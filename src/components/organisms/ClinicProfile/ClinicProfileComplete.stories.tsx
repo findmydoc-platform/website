@@ -116,16 +116,64 @@ async function choose(canvas: ReturnType<typeof within>, label: string, name: st
 
 export const Full: Story = {}
 
+export const LongSelections: Story = {
+  args: {
+    data: {
+      ...storyData,
+      treatments: [
+        {
+          ...storyData.treatments[0]!,
+          name: 'Comprehensive preventive consultation and follow-up assessment',
+          priceFrom: 120.5,
+        },
+        { id: 'without-price', name: 'Specialist consultation and review of previous treatment' },
+      ],
+      doctors: [
+        { ...storyData.doctors[0]!, name: 'Dr. Alexandra Katharina Elisabeth von Hardenberg' },
+        storyData.doctors[1]!,
+      ],
+    },
+  },
+}
+
 export const SelectionSync: Story = {
+  args: {
+    data: {
+      ...storyData,
+      treatments: [{ ...storyData.treatments[0]!, priceFrom: 0 }, ...storyData.treatments.slice(1)],
+    },
+  },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const treatment = args.data.treatments[0]!
     await choose(canvas, 'Treatment', treatment.name)
     await expect(canvas.getByRole('combobox', { name: 'Treatment' })).toHaveTextContent(treatment.name)
+    const summary = canvas.queryByRole('complementary', { name: 'Plan your inquiry' })
+    if (summary) await expect(within(summary).getByText('From €0')).toBeVisible()
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
     await expect(
       await canvas.findByRole('button', { name: `${treatment.name}, selected for your inquiry` }),
     ).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(canvas.getByRole('tab', { name: /doctors/i }))
+    const doctor = args.data.doctors[0]!
+    const profile = await canvas.findByRole('button', { name: `View profile for ${doctor.name}` })
+    await userEvent.click(profile)
+    const dialog = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Choose for inquiry' }))
+    await expect(profile).toHaveFocus()
+    await userEvent.click(profile)
+    const openedAgain = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
+    await expect(openedAgain.getByText('Selected for your inquiry')).toBeVisible()
+    await expect(openedAgain.queryByRole('button', { name: 'Choose for inquiry' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await expect(profile).toHaveFocus()
+    if (summary) {
+      const choices = within(summary)
+      await userEvent.click(choices.getByRole('button', { name: 'Remove treatment selection' }))
+      await expect(choices.getByRole('button', { name: 'Choose a treatment' })).toHaveFocus()
+      await expect(choices.getByText(doctor.name)).toBeVisible()
+      await expect(choices.queryByText('From €0')).not.toBeInTheDocument()
+    }
   },
 }
 export const Sparse: Story = {
@@ -168,8 +216,25 @@ export const FailedPhoto: Story = {
   args: {
     data: {
       ...storyData,
-      galleryImages: [{ id: 'unavailable', src: '/missing-storybook-photo.jpg', alt: 'Unavailable clinic photo' }],
+      galleryImages: [
+        { id: 'unavailable', src: '/missing-storybook-photo.jpg', alt: 'Unavailable clinic photo' },
+        storyData.galleryImages[0]!,
+      ],
     },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const trigger = canvas.getByRole('button', { name: 'View all photos' })
+    await userEvent.click(trigger)
+    const dialog = within(await within(document.body).findByRole('dialog'))
+    const status = dialog.getByRole('status')
+    await waitFor(() => expect(status).toBeVisible())
+    await waitFor(() => expect(status).toHaveTextContent(/escape/i))
+    await userEvent.click(dialog.getByRole('button', { name: 'Next photo' }))
+    await expect(await dialog.findByRole('img', { name: args.data.galleryImages[1]!.alt })).toBeVisible()
+    await expect(status).not.toHaveTextContent(/escape/i)
+    await userEvent.keyboard('{Escape}')
+    await expect(trigger).toHaveFocus()
   },
 }
 export const SignedIn: Story = { args: { scenario: 'signed-in' } }
@@ -180,7 +245,10 @@ export const Pending: Story = { args: { scenario: 'pending' } }
 export const GuestInquiry: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Message' }), 'Please contact me about the options.')
+    const message = canvas.getByRole('textbox', { name: 'Message' })
+    const messageText = 'Please contact me about the options.'
+    await userEvent.type(message, messageText)
+    await expect(message).toHaveAccessibleDescription(`${messageText.length} / 3000 characters`)
     await userEvent.type(canvas.getByRole('textbox', { name: 'First Name' }), 'Alex')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Last Name' }), 'Patient')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Phone Number' }), '+49 12345678')
@@ -211,7 +279,7 @@ export const SignedInRetry: Story = {
 }
 
 export const PickerKeyboard: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('combobox', { name: 'Treatment' })
     trigger.focus()
@@ -224,6 +292,51 @@ export const PickerKeyboard: Story = {
     await expect(search).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
+
+    for (const [label, choices] of [
+      ['Treatment', args.data.treatments],
+      ['Doctor', args.data.doctors],
+    ] as const) {
+      const name = choices.at(-1)!.name
+      await choose(canvas, label, name)
+      const picker = canvas.getByRole('combobox', { name: label })
+      await userEvent.keyboard('{Enter}')
+      const searchLabel = `Search ${label.toLowerCase()} options`
+      const popup = within(await within(document.body).findByRole('dialog', { name: searchLabel }))
+      const reopened = popup.getByRole('combobox', { name: searchLabel })
+      await expect(reopened).toHaveFocus()
+      const list = popup.getByRole('listbox')
+      const activeChoice = await popup.findByRole('option', { name, selected: true })
+      await expect(reopened).toHaveAttribute('aria-activedescendant', activeChoice.id)
+      await waitFor(() => {
+        const listBounds = list.getBoundingClientRect()
+        const optionBounds = activeChoice.getBoundingClientRect()
+        expect(optionBounds.top).toBeGreaterThanOrEqual(listBounds.top - 1)
+        expect(optionBounds.top).toBeLessThan(listBounds.bottom)
+      })
+      await userEvent.keyboard('{ArrowUp}')
+      const adjacent = await popup.findByRole('option', { name: choices.at(-2)!.name, selected: true })
+      await expect(reopened).toHaveAttribute('aria-activedescendant', adjacent.id)
+      await userEvent.keyboard('{ArrowDown}{Enter}')
+      await expect(picker).toHaveFocus()
+      await expect(picker).toHaveTextContent(name)
+
+      await userEvent.keyboard('{Enter}')
+      const filteredPopup = within(await within(document.body).findByRole('dialog', { name: searchLabel }))
+      const filteredSearch = filteredPopup.getByRole('combobox', { name: searchLabel })
+      await userEvent.type(filteredSearch, 'nonexistent option')
+      await waitFor(() => {
+        expect(filteredPopup.queryAllByRole('option')).toHaveLength(0)
+        expect(filteredSearch).not.toHaveAttribute('aria-activedescendant')
+      })
+      await userEvent.clear(filteredSearch)
+      await userEvent.type(filteredSearch, choices[0]!.name)
+      const filteredChoice = await filteredPopup.findByRole('option', { name: choices[0]!.name, selected: true })
+      await expect(filteredSearch).toHaveAttribute('aria-activedescendant', filteredChoice.id)
+      await userEvent.keyboard('{Escape}')
+      await expect(picker).toHaveFocus()
+      await expect(picker).toHaveTextContent(name)
+    }
   },
 }
 
@@ -264,8 +377,16 @@ export const LocationFromDirectory: Story = {
 export const TabDuringScroll: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const overview = canvas.getByRole('tab', { name: 'Overview' })
     const treatments = canvas.getByRole('tab', { name: /treatments/i })
+    overview.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(treatments).toHaveFocus()
+    await userEvent.tab()
+    await userEvent.tab({ shift: true })
+    await expect(overview).toHaveFocus()
     window.scrollTo({ top: 1600, behavior: 'instant' })
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     treatments.focus({ preventScroll: true })
     await userEvent.keyboard('{Enter}{Tab}')
     await expect(await canvas.findByRole('searchbox', { name: 'Search treatments' })).toHaveFocus()
@@ -288,8 +409,14 @@ export const DirectoryPanelBack: Story = {
     await expect(search).toHaveValue(treatment.name)
     await expect(detail).toHaveFocus()
     await userEvent.click(detail)
-    await userEvent.click(panel.getByRole('button', { name: 'Choose for inquiry' }))
-    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Contact the clinic' })).toHaveFocus())
+    await expect(panel.getByRole('link', { name: 'Compare clinics for this treatment' })).toHaveAttribute(
+      'href',
+      treatment.comparisonLink?.href,
+    )
+    await userEvent.click(panel.getByRole('button', { name: 'Choose treatment & inquire' }))
+    const heading = canvas.getByRole('heading', { name: 'Contact the clinic' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    await expect(heading.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight)
     await expect(canvas.getByRole('combobox', { name: 'Treatment' })).toHaveTextContent(treatment.name)
   },
 }

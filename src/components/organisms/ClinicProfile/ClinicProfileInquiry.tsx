@@ -57,7 +57,8 @@ type ClinicProfileInquiryProps = {
 const inputClassName =
   'h-14 w-full rounded-[28px] border border-primary/45 bg-background px-4 text-sm text-secondary outline-hidden transition-colors placeholder:text-secondary/45 focus:border-primary focus:ring-2 focus:ring-primary/20 read-only:cursor-not-allowed read-only:border-border read-only:bg-muted read-only:text-secondary/75 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
 const textAreaClassName =
-  'min-h-32 w-full rounded-[24px] border border-primary/45 bg-background px-4 py-3 text-sm text-secondary outline-hidden transition-colors placeholder:text-secondary/45 focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
+  'min-h-32 w-full rounded-[24px] border border-primary/45 bg-background px-4 py-3 text-sm text-secondary outline-hidden motion-safe:transition-colors placeholder:text-secondary/75 focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
+const MESSAGE_MAX_LENGTH = 3000
 
 const isAutofilled = (element: Element): boolean => {
   for (const selector of [':autofill', ':-webkit-autofill']) {
@@ -97,6 +98,7 @@ export function ClinicProfileInquiry({
 }: ClinicProfileInquiryProps) {
   const headingId = `${sectionId}-heading`
   const feedbackId = `${sectionId}-feedback`
+  const messageCountId = `${sectionId}-message-count`
   const selectionInstructionId = `${sectionId}-selection-instruction`
   const doctorHasError = selectionError === 'selection' || selectionError === 'doctor'
   const treatmentHasError = selectionError === 'selection' || selectionError === 'treatment'
@@ -134,7 +136,10 @@ export function ClinicProfileInquiry({
 
       if (!target) return
 
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      target.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'center',
+      })
       target.focus({ preventScroll: true })
     })
   }, [feedbackRef, message, messageTone, selectionError])
@@ -311,10 +316,13 @@ export function ClinicProfileInquiry({
               placeholder="Tell us about your request and what you want to clarify."
               value={fields.note}
               onChange={(event) => handleFieldChange('note', event)}
-              maxLength={3000}
+              maxLength={MESSAGE_MAX_LENGTH}
               required
-              {...formValidation.getFieldProps('message')}
+              {...formValidation.getFieldProps('message', messageCountId)}
             />
+            <p id={messageCountId} className="text-right text-xs text-secondary/75">
+              {fields.note.length} / {MESSAGE_MAX_LENGTH} characters
+            </p>
             <FieldError id={formValidation.getFieldErrorId('message')}>
               {formValidation.getFieldError('message')}
             </FieldError>

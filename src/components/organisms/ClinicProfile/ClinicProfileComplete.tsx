@@ -13,6 +13,9 @@ import type { ClinicContactRequestSubmitter, ClinicDetailData } from '@/features
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { ClinicProfileExperience } from './ClinicProfileExperience'
 import type { ClinicProfileProps } from './ClinicProfile'
+import motion from './ClinicProfileMotion.module.css'
+import { formatTreatmentPrice } from './clinicProfileDisplay'
+import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 export type ClinicProfileCompleteProps = {
   data: ClinicDetailData
@@ -82,10 +85,7 @@ export function ClinicProfileComplete({
     const target = inquiryHeading.current
     if (!target) return
     target.focus({ preventScroll: true })
-    target.scrollIntoView({
-      block: 'start',
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
+    target.scrollIntoView({ block: 'start', behavior: 'instant' })
   }
   const available = data.doctors.length > 0 || data.treatments.length > 0
 
@@ -121,6 +121,8 @@ export function ClinicProfileComplete({
   const selectedDoctor = data.doctors.find((doctor) => doctor.id === state.selectedDoctorId)
   const selectedTreatment = data.treatments.find((treatment) => treatment.id === state.selectedTreatmentId)
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
+  const selectedPrice =
+    selectedTreatment?.priceFrom != null ? formatTreatmentPrice(selectedTreatment.priceFrom) : undefined
   const mobileActionVisible = showMobileAction && !state.hasSubmittedContact
   const reviewPanel = <ClinicProfileReviews ratingValue={data.trust.ratingValue} reviews={data.reviews} />
   const lastSelection = React.useRef({ treatment: selectedTreatment?.id, doctor: selectedDoctor?.id })
@@ -134,8 +136,11 @@ export function ClinicProfileComplete({
           ? 'doctor'
           : null
     lastSelection.current = selection
-    if (!kind || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const preference = clinicMotionPreference()
+    if (!kind || preference.matches) return
+    let animation: Animation | undefined
     const frame = requestAnimationFrame(() => {
+      if (preference.matches) return
       const checks = experience.current?.querySelectorAll<HTMLElement>(`[data-clinic-choice="${kind}"]`)
       const visible = Array.from(checks || []).find((check) => {
         const { top, right, bottom, left, width } = check.getBoundingClientRect()
@@ -146,12 +151,20 @@ export function ClinicProfileComplete({
           check.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
         )
       })
-      visible?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], {
+      animation = visible?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], {
         duration: 160,
         easing: 'cubic-bezier(.2,.7,.2,1)',
       })
     })
-    return () => cancelAnimationFrame(frame)
+    const cancel = () => {
+      cancelAnimationFrame(frame)
+      animation?.cancel()
+    }
+    const unsubscribe = cancelClinicMotionOnReduce(cancel, preference)
+    return () => {
+      unsubscribe()
+      cancel()
+    }
   }, [selectedTreatment?.id, selectedDoctor?.id])
 
   return (
@@ -212,17 +225,24 @@ export function ClinicProfileComplete({
                 >
                   <div className="min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain">
                     {selectionName ? (
-                      <h2 className="text-[27px] font-semibold tracking-tight">Your inquiry</h2>
+                      <Heading as="h2" size="h4" align="left" className="text-[27px] font-semibold tracking-tight">
+                        Your inquiry
+                      </Heading>
                     ) : (
                       <>
                         <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">
                           Your next step
                         </p>
-                        <h2 className="mt-2 text-[30px] leading-tight font-semibold tracking-tight">
+                        <Heading
+                          as="h2"
+                          size="h4"
+                          align="left"
+                          className="mt-2 text-[30px] leading-tight font-semibold tracking-tight"
+                        >
                           Let's talk about
                           <br />
                           your care.
-                        </h2>
+                        </Heading>
                         <p className="mt-3 text-sm text-secondary/75">
                           Ask the clinic about your options, costs or planning your visit.
                         </p>
@@ -241,6 +261,7 @@ export function ClinicProfileComplete({
                         <InquiryChoice
                           type="treatment"
                           selected={selectedTreatment?.name}
+                          price={selectedPrice}
                           onBrowse={showTreatments}
                           onRemove={() => state.handleTreatmentSelectionChange('')}
                         />
@@ -304,21 +325,34 @@ export function ClinicProfileComplete({
         }
       />
       {available ? (
-        <div
+        <section
+          aria-label="Inquiry summary"
           inert={!mobileActionVisible}
           aria-hidden={!mobileActionVisible}
-          className={`fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-background px-6 pt-2.5 pb-[max(.625rem,env(safe-area-inset-bottom))] shadow-lg motion-safe:transition-opacity motion-safe:duration-150 sm:pt-1 sm:pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden ${mobileActionVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+          className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2.5 pb-[max(.625rem,env(safe-area-inset-bottom))] shadow-lg sm:px-6 sm:pt-1 sm:pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden`}
         >
-          <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold sm:text-sm">
-            {selectionName ? (
-              <Check
-                aria-hidden="true"
-                data-clinic-choice={selectedTreatment ? 'treatment' : 'doctor'}
-                className="size-3 shrink-0 text-primary"
-              />
+          <div className="min-w-0 space-y-1 text-xs leading-tight font-semibold sm:text-sm">
+            {selectedTreatment ? (
+              <div className="flex items-start gap-1.5">
+                <Check aria-hidden="true" data-clinic-choice="treatment" className="size-3 shrink-0 text-primary" />
+                <span className="min-w-0 truncate" title={selectedTreatment.name}>
+                  {selectedTreatment.name}
+                </span>
+              </div>
             ) : null}
-            <span className="truncate">{selectionName || 'Your next step'}</span>
-          </span>
+            {selectedDoctor ? (
+              <div className="flex items-start gap-1.5">
+                <Check aria-hidden="true" data-clinic-choice="doctor" className="size-3 shrink-0 text-primary" />
+                <span className="min-w-0 truncate" title={selectedDoctor.name}>
+                  {selectedDoctor.name}
+                </span>
+              </div>
+            ) : null}
+            {selectedPrice ? (
+              <p className="pl-[1.125rem] text-xs font-normal text-secondary/75">From {selectedPrice}</p>
+            ) : null}
+            {selectionName ? null : <span>Your next step</span>}
+          </div>
           <Button
             type="button"
             className="min-h-11 shrink-0 rounded-full px-3 text-xs sm:px-4 sm:text-sm"
@@ -326,7 +360,7 @@ export function ClinicProfileComplete({
           >
             Make an inquiry <ArrowRight aria-hidden="true" />
           </Button>
-        </div>
+        </section>
       ) : null}
     </div>
   )
@@ -335,23 +369,43 @@ export function ClinicProfileComplete({
 function InquiryChoice({
   type,
   selected,
+  price,
   onBrowse,
   onRemove,
 }: {
   type: 'treatment' | 'doctor'
   selected?: string
+  price?: string
   onBrowse: (event: React.MouseEvent<HTMLElement>) => void
   onRemove: () => void
 }) {
   const browse = React.useRef<HTMLButtonElement>(null)
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 text-xs">
+    <div className="text-xs">
       {selected ? (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold [overflow-wrap:anywhere]">
-          <Check aria-hidden="true" data-clinic-choice={type} className="size-3 shrink-0 text-primary" />
-          {selected}
-        </span>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
+          <div className="min-w-0 pt-1">
+            <span className="flex items-start gap-1.5 font-semibold [overflow-wrap:anywhere]">
+              <Check aria-hidden="true" data-clinic-choice={type} className="mt-0.5 size-3 shrink-0 text-primary" />
+              <span className="min-w-0">{selected}</span>
+            </span>
+            {price ? <p className="mt-1 pl-[1.125rem] text-secondary/75">From {price}</p> : null}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`Remove ${type} selection`}
+            className="size-11 rounded-full"
+            onClick={() => {
+              onRemove()
+              browse.current?.focus({ preventScroll: true })
+            }}
+          >
+            <X aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
       ) : null}
       <Button
         ref={browse}
@@ -362,21 +416,6 @@ function InquiryChoice({
       >
         {selected ? `Change ${type}` : `Choose a ${type}`}
       </Button>
-      {selected ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={`Remove ${type} selection`}
-          className="size-11 shrink-0 rounded-full"
-          onClick={() => {
-            onRemove()
-            browse.current?.focus({ preventScroll: true })
-          }}
-        >
-          <X aria-hidden="true" className="size-4" />
-        </Button>
-      ) : null}
     </div>
   )
 }

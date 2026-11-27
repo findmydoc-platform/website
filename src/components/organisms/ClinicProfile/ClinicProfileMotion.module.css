@@ -7,7 +7,7 @@
 }
 
 .overlay[data-state='open'] {
-  animation: enter-backdrop 240ms ease-out both;
+  animation: enter-backdrop 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .panel[data-state='closed'],
@@ -17,11 +17,12 @@
 }
 
 .overlay {
-  background: rgb(8 8 39 / 40%);
+  --clinic-dialog-scrim: rgb(8 8 39 / 40%);
+  background: var(--clinic-dialog-scrim);
 }
 
 .filterUpdated {
-  animation: confirm-filter 320ms ease-out;
+  animation: confirm-filter 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .panel > button:last-child,
@@ -38,53 +39,90 @@
 }
 
 .tabEntry {
-  animation: enter-tab 450ms ease-out both;
+  animation: enter-tab 450ms ease-in-out both;
 }
 
 .photoEntry {
-  animation: enter-photo 180ms ease-in-out both;
+  animation: enter-photo 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.thumbnail {
+  transition:
+    opacity 160ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    outline-color 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.inquiryRail {
+  transition:
+    opacity 160ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.inquiryRail[aria-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
 }
 
 .copied {
-  animation: confirm-copy 320ms ease-out;
+  animation: confirm-copy 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.favoriteFill {
+  fill: var(--primary);
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+}
+
+.favoriteIcon[data-saved='true'] .favoriteFill {
+  transform: scaleY(1);
+}
+
+.favoriteGlint {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .favoriteSaved {
-  animation: confirm-favorite 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: confirm-favorite 500ms linear;
 }
 
-.favoriteRemoved {
-  animation: clear-favorite 180ms ease-out;
+.favoriteSaved .favoriteFill {
+  animation: fill-favorite 500ms linear;
+}
+
+.favoriteSaved .favoriteGlint {
+  animation: glint-favorite 500ms linear;
+}
+
+.favoriteRemoved .favoriteFill {
+  animation: clear-favorite 180ms linear;
 }
 
 @keyframes enter-panel {
   from {
-    opacity: 0;
     transform: translateX(24px);
   }
   to {
-    opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
 @keyframes enter-gallery {
   from {
-    opacity: 0;
     transform: translateY(8px);
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 @keyframes enter-backdrop {
   from {
-    opacity: 0;
+    background-color: transparent;
   }
   to {
-    opacity: 1;
+    background-color: var(--clinic-dialog-scrim);
   }
 }
 
@@ -108,15 +146,18 @@
 
 @keyframes confirm-copy {
   0% {
-    opacity: 0;
-    transform: scale(0.7);
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    transform: scale(0.88);
   }
   70% {
-    opacity: 1;
-    transform: scale(1.1);
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
+    transform: scale(1.08);
   }
   100% {
-    opacity: 1;
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
     transform: scale(1);
   }
 }
@@ -131,26 +172,50 @@
 }
 
 @keyframes confirm-favorite {
-  0% {
-    transform: scale(0.8);
-  }
-  40% {
-    transform: scale(1.2);
+  0%,
+  50% {
+    transform: scale(1);
   }
   75% {
-    transform: scale(0.96);
+    transform: scale(1.09);
   }
   100% {
     transform: scale(1);
   }
 }
 
+@keyframes fill-favorite {
+  from {
+    transform: scaleY(0);
+  }
+  65%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes glint-favorite {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  72% {
+    opacity: 0.55;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
 @keyframes clear-favorite {
   from {
-    transform: scale(1.12);
+    transform: scaleY(1);
   }
   to {
-    transform: scale(1);
+    transform: scaleY(0);
   }
 }
 
@@ -162,8 +227,19 @@
   .photoEntry,
   .copied,
   .favoriteSaved,
-  .favoriteRemoved,
+  .favoriteSaved .favoriteFill,
+  .favoriteSaved .favoriteGlint,
+  .favoriteRemoved .favoriteFill,
   .filterUpdated {
     animation: none;
+  }
+
+  .thumbnail,
+  .inquiryRail {
+    transition: none;
+  }
+
+  .inquiryRail[aria-hidden='true'] {
+    transform: none;
   }
 }

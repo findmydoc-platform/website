@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 export const clinicTabs = [
   { id: 'overview', label: 'Overview' },
@@ -23,6 +24,7 @@ export function useClinicProfileTabs(id: string) {
   const requested = React.useRef<ClinicTab>('overview')
   const entry = React.useRef(0)
 
+  React.useEffect(() => cancelClinicMotionOnReduce(() => setFade(false)), [])
   React.useEffect(
     () => () => {
       entry.current += 1
@@ -39,7 +41,7 @@ export function useClinicProfileTabs(id: string) {
     requested.current = tab
     setActive(tab)
     setFade(false)
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const preference = clinicMotionPreference()
     const start = window.scrollY
     const target = Math.min(
       start + (anchor.current?.getBoundingClientRect().top || 0),
@@ -157,14 +159,15 @@ export function ClinicProfileTabs({
   const strip = React.useRef<HTMLDivElement>(null)
   const navigation = React.useRef<HTMLDivElement>(null)
   const buttons = React.useRef<Partial<Record<ClinicTab, HTMLButtonElement | null>>>({})
+  const activeTab = React.useRef(active)
+  const indicator = React.useRef<HTMLSpanElement>(null)
+  const indicatorMotion = React.useRef<Animation | null>(null)
   const [roving, setRoving] = React.useState(active)
   const [overflow, setOverflow] = React.useState({ needed: false, before: false, after: false })
-  const [underline, setUnderline] = React.useState({ left: 0, width: 0 })
 
   const measure = React.useCallback(() => {
     const list = strip.current
     if (!list || !navigation.current) return
-    const selected = buttons.current[active]
     const contentWidth = Object.values(buttons.current).reduce((width, button) => width + (button?.offsetWidth || 0), 0)
     const needed = contentWidth > navigation.current.clientWidth
     const before = list.scrollLeft > 1
@@ -174,15 +177,9 @@ export function ClinicProfileTabs({
         ? current
         : { needed, before, after },
     )
-    if (selected)
-      setUnderline((current) =>
-        current.left === selected.offsetLeft && current.width === selected.offsetWidth
-          ? current
-          : { left: selected.offsetLeft, width: selected.offsetWidth },
-      )
-  }, [active])
+  }, [])
 
-  const reveal = (item: ClinicTab) => {
+  const reveal = React.useCallback((item: ClinicTab) => {
     const list = strip.current
     const button = buttons.current[item]
     if (!list || !button) return
@@ -190,21 +187,52 @@ export function ClinicProfileTabs({
     const right = left + button.offsetWidth
     if (left < list.scrollLeft + (list.scrollLeft > 0 ? 44 : 0)) list.scrollLeft = Math.max(0, left - 44)
     if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth
-  }
+  }, [])
+
+  const alignIndicator = React.useCallback((item: ClinicTab, animate: boolean) => {
+    const line = indicator.current
+    const tab = buttons.current[item]
+    if (!line || !tab) return
+    const computed = animate && !clinicMotionPreference().matches ? getComputedStyle(line) : null
+    const previous = computed ? { transform: computed.transform, width: computed.width } : null
+    const next = { transform: `translateX(${tab.offsetLeft}px)`, width: `${tab.offsetWidth}px` }
+    indicatorMotion.current?.cancel()
+    Object.assign(line.style, next)
+    indicatorMotion.current = previous
+      ? line.animate([previous, next], { duration: 160, easing: 'cubic-bezier(.2,.7,.2,1)' })
+      : null
+  }, [])
 
   React.useLayoutEffect(() => {
-    const observer = new ResizeObserver(measure)
+    const onResize = () => {
+      reveal(activeTab.current)
+      alignIndicator(activeTab.current, false)
+      measure()
+    }
+    const observer = new ResizeObserver(onResize)
     if (navigation.current) observer.observe(navigation.current)
     if (strip.current) observer.observe(strip.current)
-    for (const button of Object.values(buttons.current)) if (button) observer.observe(button)
-    measure()
-    return () => observer.disconnect()
-  }, [measure])
+    let mounted = true
+    void document.fonts.ready.then(() => {
+      if (mounted) onResize()
+    })
+    const unsubscribe = cancelClinicMotionOnReduce(() => indicatorMotion.current?.cancel())
+    return () => {
+      mounted = false
+      observer.disconnect()
+      unsubscribe()
+      indicatorMotion.current?.cancel()
+    }
+  }, [alignIndicator, measure, reveal])
 
   React.useLayoutEffect(() => {
+    const previous = activeTab.current
+    activeTab.current = active
     setRoving(active)
     reveal(active)
-  }, [active])
+    alignIndicator(active, previous !== active)
+    measure()
+  }, [active, alignIndicator, measure, reveal])
 
   const moveStrip = (direction: number) => {
     const list = strip.current
@@ -234,6 +262,9 @@ export function ClinicProfileTabs({
           aria-label="Clinic information"
           className="relative flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden"
           onScroll={measure}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setRoving(active)
+          }}
         >
           {clinicTabs.map((tab, index) => {
             const selected = active === tab.id
@@ -279,9 +310,9 @@ export function ClinicProfileTabs({
             )
           })}
           <span
+            ref={indicator}
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-secondary motion-safe:transition-[transform,width] motion-safe:duration-160"
-            style={{ width: underline.width, transform: `translateX(${underline.left}px)` }}
+            className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-secondary"
           />
         </div>
         {overflow.needed ? (

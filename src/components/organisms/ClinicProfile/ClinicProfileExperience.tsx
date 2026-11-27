@@ -1,7 +1,18 @@
 'use client'
 
 import * as React from 'react'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Globe2, Search, ShieldCheck, Stethoscope, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Globe2,
+  Search,
+  ShieldCheck,
+  Stethoscope,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
 import { Heading } from '@/components/atoms/Heading'
@@ -12,6 +23,7 @@ import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
 import motion from './ClinicProfileMotion.module.css'
 import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
+import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 type BrowseAction = (event: React.MouseEvent<HTMLElement>) => void
 type ClinicProfileBrowseActions = {
@@ -276,16 +288,41 @@ export function ClinicProfileExperience({
         if (!item) return null
         return (
           <div className="space-y-6">
-            {item.category ? <p className="text-secondary/75">{item.category}</p> : null}
-            {item.priceFrom != null ? (
-              <p className="font-semibold">From {formatTreatmentPrice(item.priceFrom)}</p>
+            {item.category || item.priceFrom != null ? (
+              <div className="space-y-4 rounded-[20px] bg-primary/5 p-5 sm:p-6">
+                {item.category ? (
+                  <p className="text-[10px] font-semibold tracking-widest text-primary-hover uppercase">
+                    {item.category}
+                  </p>
+                ) : null}
+                {item.priceFrom != null ? (
+                  <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-secondary/75">
+                    From{' '}
+                    <strong className="text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
+                      {formatTreatmentPrice(item.priceFrom)}
+                    </strong>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" onClick={() => selectTreatmentAndInquire(item.id)}>
-                Choose for inquiry <ArrowRight aria-hidden="true" />
+            <div
+              className={`grid justify-items-start gap-3 ${item.category || item.priceFrom != null ? 'border-t border-border pt-6' : ''}`}
+            >
+              <Button
+                type="button"
+                className="min-h-11 w-full rounded-full whitespace-normal"
+                onClick={() => selectTreatmentAndInquire(item.id)}
+              >
+                Choose treatment &amp; inquire <ArrowRight aria-hidden="true" />
               </Button>
               {item.comparisonLink ? (
-                <UiLink href={item.comparisonLink.href} label={item.comparisonLink.label} appearance="inline" />
+                <UiLink
+                  href={item.comparisonLink.href}
+                  appearance="link"
+                  className="min-h-11 justify-start gap-2 px-0 text-left text-xs font-semibold whitespace-normal text-primary hover:text-primary-hover"
+                >
+                  Compare clinics for this treatment <ExternalLink aria-hidden="true" className="size-4" />
+                </UiLink>
               ) : null}
             </div>
           </div>
@@ -296,27 +333,43 @@ export function ClinicProfileExperience({
         if (!item) return null
         return (
           <div className="space-y-6">
-            <div className="flex flex-wrap gap-6">
-              <div className="relative aspect-[4/5] w-28 shrink-0 overflow-hidden rounded-2xl sm:w-40">
+            <div className="flex flex-wrap gap-4 sm:gap-6">
+              <div className="relative aspect-[3/4] w-[90px] shrink-0 overflow-hidden rounded-2xl sm:w-40">
                 <Media htmlElement={null} src={item.image.src} alt="" fill imgClassName="object-cover" size="160px" />
               </div>
-              <div className="min-w-0 space-y-3 text-secondary/75">
-                {visibleSpecialty(item.specialty) ? <p>{visibleSpecialty(item.specialty)}</p> : null}
-                {item.qualifications?.length ? <p>{item.qualifications.join(' · ')}</p> : null}
+              <div className="min-w-0 flex-1 space-y-2 text-sm text-secondary/75">
+                {visibleSpecialty(item.specialty) ? (
+                  <p className="text-[10px] font-semibold tracking-widest text-primary-hover uppercase">
+                    {visibleSpecialty(item.specialty)}
+                  </p>
+                ) : null}
+                {item.qualifications?.length ? (
+                  <p className="text-lg font-semibold text-secondary">{item.qualifications.join(' · ')}</p>
+                ) : null}
                 {item.yearsExperience != null ? <p>{item.yearsExperience} years of experience</p> : null}
                 {item.languages?.length ? <p>{item.languages.join(' · ')}</p> : null}
               </div>
             </div>
             {item.description ? <p className="leading-7 text-secondary/75">{item.description}</p> : null}
-            <Button
-              type="button"
-              onClick={() => {
-                onDoctorChange(item.id)
-                setStack([])
-              }}
-            >
-              Choose for inquiry <ArrowRight aria-hidden="true" />
-            </Button>
+            <div className="border-t border-border pt-6">
+              {selectedDoctorId === item.id ? (
+                <p className="flex items-center gap-2 text-sm font-semibold text-secondary">
+                  <Check className="size-4 text-primary" aria-hidden="true" />
+                  Selected for your inquiry
+                </p>
+              ) : (
+                <Button
+                  type="button"
+                  className="min-h-11 w-full rounded-full whitespace-normal"
+                  onClick={() => {
+                    onDoctorChange(item.id)
+                    setStack([])
+                  }}
+                >
+                  Choose for inquiry <ArrowRight aria-hidden="true" />
+                </Button>
+              )}
+            </div>
           </div>
         )
       }
@@ -528,7 +581,7 @@ export function ClinicProfileExperience({
       >
         <DialogContent
           className={`${motion.panel} fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-[min(720px,100vw)] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none ${current?.destination.type === 'location' ? 'sm:max-w-[min(1200px,calc(100vw-64px))]' : ''}`}
-          overlayClassName={motion.overlay}
+          overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             title.current?.focus({ preventScroll: true })
@@ -560,13 +613,13 @@ export function ClinicProfileExperience({
               </Button>
             ) : null}
             <div className="min-w-0">
-              <p className="mb-1 text-[10px] font-semibold tracking-widest text-secondary/75 uppercase">
+              <p className="mb-1 text-[9px] font-semibold tracking-widest text-secondary/75 uppercase sm:text-[10px]">
                 {data.clinicName}
               </p>
               <DialogTitle
                 ref={title}
                 tabIndex={-1}
-                className="text-left text-[22px] leading-tight text-secondary outline-none sm:text-[26px]"
+                className="text-left text-[22px] leading-tight [overflow-wrap:anywhere] text-secondary outline-none sm:text-[26px]"
               >
                 {current ? titleFor(current.destination) : null}
               </DialogTitle>
@@ -602,7 +655,7 @@ function TreatmentPreview({
       <Button
         type="button"
         variant="outline"
-        className={`flex h-full min-h-48 w-full flex-col items-start justify-between gap-3 rounded-2xl p-4 text-left whitespace-normal shadow-sm motion-safe:transition-colors motion-safe:duration-160 sm:p-6 ${selected ? 'border-primary/25 bg-primary/5' : 'border-transparent bg-card'}`}
+        className={`flex h-full min-h-48 w-full flex-col items-start justify-between gap-3 rounded-2xl p-4 text-left whitespace-normal shadow-sm motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:p-6 ${selected ? 'border-primary/25 bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
         <span className="flex size-11 items-center justify-center rounded-full border border-primary/30 text-primary">
@@ -661,7 +714,7 @@ function DoctorCard({
         />
       </button>
       <div
-        className={`relative min-w-0 motion-safe:transition-colors motion-safe:duration-160 ${compact ? 'rounded-xl p-2 sm:p-3' : 'mt-3 -ml-2 rounded-2xl p-3 shadow-sm sm:mt-5 sm:-ml-5 sm:p-6'} ${selected ? 'bg-primary/5' : compact ? 'bg-transparent' : 'bg-card'}`}
+        className={`relative min-w-0 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${compact ? 'rounded-xl p-2 sm:p-3' : 'mt-3 -ml-2 rounded-2xl p-3 shadow-sm sm:mt-5 sm:-ml-5 sm:p-6'} ${selected ? 'bg-primary/5' : compact ? 'bg-transparent' : 'bg-card'}`}
       >
         <Heading
           as="h3"
@@ -695,7 +748,7 @@ function DoctorCard({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 px-0 text-left whitespace-normal"
+            className="min-h-11 px-0 text-left whitespace-normal motion-reduce:transition-none"
             aria-label={selected ? `${item.name}, selected for your inquiry` : `Choose ${item.name} for inquiry`}
             aria-pressed={selected}
             onClick={onSelect}
@@ -728,6 +781,7 @@ function Directory(props: DirectoryProps) {
   const [filterCue, setFilterCue] = React.useState(0)
   const searchRef = React.useRef<HTMLInputElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
+  React.useEffect(() => cancelClinicMotionOnReduce(() => setFilterCue(0)), [])
   const { type, items, selectedId, onSelect, onOpen, inPanel } = props
   const categories = [
     ...new Set(
@@ -747,11 +801,14 @@ function Directory(props: DirectoryProps) {
   const pages = Math.ceil(filtered.length / 6)
   const shown = inPanel ? filtered : filtered.slice((page - 1) * 6, page * 6)
   const label = type === 'doctors' ? 'Doctors' : 'Treatments'
+  const confirmFilter = () => {
+    if (!clinicMotionPreference().matches) setFilterCue((cue) => cue + 1)
+  }
   const reset = () => {
     setQuery('')
     setCategory('all')
     setPage(1)
-    setFilterCue((cue) => cue + 1)
+    confirmFilter()
     searchRef.current?.focus({ preventScroll: true })
   }
   return (
@@ -788,6 +845,7 @@ function Directory(props: DirectoryProps) {
                   onChange={(event) => {
                     setQuery(event.target.value)
                     setPage(1)
+                    setFilterCue(0)
                   }}
                 />
               </label>
@@ -801,6 +859,7 @@ function Directory(props: DirectoryProps) {
                   onClick={() => {
                     setQuery('')
                     setPage(1)
+                    setFilterCue(0)
                     searchRef.current?.focus({ preventScroll: true })
                   }}
                 >
@@ -816,7 +875,7 @@ function Directory(props: DirectoryProps) {
                 onChange={(event) => {
                   setCategory(event.target.value)
                   setPage(1)
-                  setFilterCue((cue) => cue + 1)
+                  confirmFilter()
                 }}
               >
                 <option value="all">All specialties</option>
@@ -858,7 +917,7 @@ function Directory(props: DirectoryProps) {
                       </Heading>
                     ) : null}
                     <article
-                      className={`border-b border-border px-2 py-4 motion-safe:transition-colors motion-safe:duration-160 sm:-mx-3 sm:px-3 ${selectedId === item.id ? 'bg-primary/5' : ''}`}
+                      className={`border-b border-border px-2 py-4 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:-mx-3 sm:px-3 ${selectedId === item.id ? 'bg-primary/5' : ''}`}
                     >
                       <div className="flex flex-wrap justify-between gap-3">
                         <div className="min-w-0">
@@ -886,7 +945,7 @@ function Directory(props: DirectoryProps) {
                         <Button
                           type="button"
                           variant="ghost"
-                          className="min-h-11 px-2"
+                          className="min-h-11 px-2 motion-reduce:transition-none"
                           aria-label={
                             selectedId === item.id
                               ? `${item.name}, selected for your inquiry`

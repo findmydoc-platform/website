@@ -7,6 +7,7 @@ import { Heading } from '@/components/atoms/Heading'
 import { Input } from '@/components/atoms/input'
 import { RatingStars } from '@/components/molecules/RatingSummary'
 import type { ClinicDetailReview, ClinicDetailReviews } from '@/features/clinicDetail/contracts'
+import motion from './ClinicProfileReviews.module.css'
 
 const PAGE_SIZE = 6
 const dateFormatter = new Intl.DateTimeFormat('en', {
@@ -16,8 +17,25 @@ const dateFormatter = new Intl.DateTimeFormat('en', {
   timeZone: 'UTC',
 })
 
+function animateReviewFeedback(element: HTMLElement | null, frames: Keyframe[], duration: number, id: string) {
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+  if (!element || preference.matches) return
+  const animation = element.animate(frames, { duration, easing: 'cubic-bezier(.2,.7,.2,1)' })
+  animation.id = id
+  const stopOnReduce = (event: MediaQueryListEvent) => {
+    if (event.matches) animation.cancel()
+  }
+  preference.addEventListener('change', stopOnReduce)
+  const release = () => preference.removeEventListener('change', stopOnReduce)
+  void animation.finished.then(release, release)
+  return animation
+}
+
 export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
   const name = review.authorName?.trim() || 'Patient'
+  const responseBody = React.useRef<HTMLDivElement>(null)
+  const responseMotion = React.useRef<Animation | undefined>(undefined)
+  React.useEffect(() => () => responseMotion.current?.cancel(), [])
   return (
     <article className="space-y-4 border-t border-border py-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -42,11 +60,25 @@ export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
           </p>
           {review.notice ? <ReviewNotice notice={review.notice} /> : null}
           {review.response ? (
-            <details className="rounded-xl bg-primary/5 text-sm text-primary">
+            <details
+              className={`${motion.response} rounded-xl bg-primary/5 text-sm text-primary-hover`}
+              onToggle={(event) => {
+                responseMotion.current?.cancel()
+                if (event.currentTarget.open) {
+                  responseMotion.current = animateReviewFeedback(
+                    responseBody.current,
+                    [{ transform: 'translateY(-3px)' }, { transform: 'none' }],
+                    160,
+                    'review-response',
+                  )
+                }
+              }}
+            >
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                Read the clinic's response <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+                Read the clinic's response{' '}
+                <ChevronDown aria-hidden="true" className={`${motion.responseChevron} size-4 shrink-0`} />
               </summary>
-              <div className="space-y-2 px-4 pb-4 text-secondary">
+              <div ref={responseBody} className="space-y-2 px-4 pb-4 text-secondary">
                 <p className="font-semibold [overflow-wrap:anywhere]">{review.response.clinicName}</p>
                 <time className="text-xs text-secondary/75" dateTime={review.response.approvedAt}>
                   {dateFormatter.format(new Date(review.response.approvedAt))}
@@ -85,6 +117,20 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
   const searchRef = React.useRef<HTMLInputElement>(null)
   const ratingRef = React.useRef<HTMLSelectElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
+  const resultMotion = React.useRef<Animation | undefined>(undefined)
+  React.useEffect(() => () => resultMotion.current?.cancel(), [])
+  const confirmFilter = () => {
+    resultMotion.current?.cancel()
+    const results = resultsRef.current
+    if (!results) return
+    const colors = getComputedStyle(results)
+    resultMotion.current = animateReviewFeedback(
+      results,
+      [{ color: colors.getPropertyValue('--primary') }, { color: colors.color }],
+      320,
+      'review-filter-result',
+    )
+  }
   const filterId = React.useId()
   React.useEffect(() => {
     const mobile = window.matchMedia('(max-width: 639px)')
@@ -127,6 +173,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
     setRating('all')
     setSort('newest')
     setPage(1)
+    confirmFilter()
     searchRef.current?.focus({ preventScroll: true })
   }
 
@@ -178,8 +225,9 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                   onChange={(event) => {
                     setQuery(event.target.value)
                     setPage(1)
+                    resultMotion.current?.cancel()
                   }}
-                  className="h-12 rounded-full pl-11"
+                  className="h-12 rounded-full pl-11 placeholder:text-secondary/75"
                 />
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3">
@@ -206,6 +254,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                     onChange={(event) => {
                       setRating(event.target.value)
                       setPage(1)
+                      confirmFilter()
                     }}
                   >
                     <option value="all">All ratings</option>
@@ -225,6 +274,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                     onChange={(event) => {
                       setSort(event.target.value)
                       setPage(1)
+                      confirmFilter()
                     }}
                   >
                     <option value="newest">Most recent</option>

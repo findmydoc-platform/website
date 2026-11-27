@@ -124,7 +124,7 @@ export function ClinicProfileGallery({
       >
         <DialogContent
           className={`${motion.gallery} inset-0 m-auto flex h-dvh max-h-dvh w-full max-w-[1100px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 min-[600px]:h-[90dvh] min-[600px]:w-[96vw] min-[600px]:rounded-[22px]`}
-          overlayClassName={motion.overlay}
+          overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             title.current?.focus({ preventScroll: true })
@@ -139,7 +139,7 @@ export function ClinicProfileGallery({
             <DialogTitle
               ref={title}
               tabIndex={-1}
-              className="text-[24px] leading-tight text-secondary outline-none sm:text-[26px]"
+              className="text-left text-[24px] leading-tight text-secondary outline-none sm:text-[26px]"
             >
               A closer look at the clinic
             </DialogTitle>
@@ -173,6 +173,15 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
     return () => window.clearTimeout(timeout)
   }, [previous])
 
+  React.useEffect(() => {
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const releasePreviousPhoto = () => {
+      if (motionPreference.matches) setPrevious(null)
+    }
+    motionPreference.addEventListener('change', releasePreviousPhoto)
+    return () => motionPreference.removeEventListener('change', releasePreviousPhoto)
+  }, [])
+
   React.useLayoutEffect(() => {
     const strip = thumbnailStrip.current
     const thumbnail = strip?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
@@ -188,13 +197,14 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
     requested.current = index
     const key = ++sequence.current
     pendingKey.current = key
+    setPrevious(null)
     setPending(shown.index === index ? null : { index, key })
   }
 
   const ready = (layer: PhotoLayer, failed: boolean) => {
     if (pendingKey.current !== layer.key) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    setPrevious(reduced ? null : shown)
+    setPrevious(!reduced && !failed && initialReady && failedKey !== shown.key ? shown : null)
     setShown(layer)
     setPending(null)
     setFailedKey(failed ? layer.key : null)
@@ -204,6 +214,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
   const move = (direction: number) => choose((requested.current + direction + images.length) % images.length)
   const layers = [previous, shown, pending].filter((layer): layer is PhotoLayer => layer !== null)
   const current = images[shown.index]
+  const failed = failedKey === shown.key
 
   React.useEffect(() => {
     const dialog = thumbnailStrip.current?.closest('[role="dialog"]')
@@ -231,7 +242,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
           return (
             <div
               key={layer.key}
-              aria-hidden={!currentLayer}
+              aria-hidden={!currentLayer || failed}
               className={`absolute inset-0 bg-site-canvas ${layer.key === pending?.key ? 'opacity-0' : ''} ${currentLayer && previous ? motion.photoEntry : ''}`}
             >
               <ViewerPhoto
@@ -248,9 +259,6 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
           )
         })}
       </div>
-      <p role="status" className="sr-only">
-        {failedKey === shown.key ? 'Photo unavailable.' : ''}
-      </p>
       <div className="my-3 flex min-h-11 items-center justify-between gap-2">
         {images.length > 1 ? (
           <Button
@@ -264,11 +272,20 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             <ChevronLeft aria-hidden="true" />
           </Button>
         ) : null}
-        <div aria-live="polite" className="mx-auto min-w-0 text-center text-xs text-secondary/75">
+        <div role="status" className="mx-auto min-w-0 text-center text-xs text-secondary/75">
           <p>
             Photo {shown.index + 1} of {images.length}
           </p>
-          {current?.caption ? <p className="mt-1">{current.caption}</p> : null}
+          {failed ? (
+            <p className="mt-1 text-secondary">
+              This photo could not be loaded.{' '}
+              {images.length > 1
+                ? 'Choose another photo or press Escape to close.'
+                : 'Close the gallery or press Escape.'}
+            </p>
+          ) : current?.caption ? (
+            <p className="mt-1">{current.caption}</p>
+          ) : null}
         </div>
         {images.length > 1 ? (
           <Button
@@ -292,7 +309,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             <button
               key={image.id}
               type="button"
-              className="relative h-11 w-12 shrink-0 overflow-hidden rounded-lg opacity-65 outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary aria-pressed:opacity-100 aria-pressed:outline-2 aria-pressed:outline-primary min-[600px]:h-[52px] min-[600px]:w-[72px]"
+              className={`${motion.thumbnail} relative h-11 w-12 shrink-0 overflow-hidden rounded-lg opacity-65 outline-2 outline-offset-2 outline-transparent focus-visible:outline-primary aria-pressed:opacity-100 aria-pressed:outline-primary min-[600px]:h-[52px] min-[600px]:w-[72px]`}
               aria-label={`View photo ${photoIndex + 1}: ${image.alt}`}
               aria-pressed={shown.index === photoIndex}
               onClick={() => choose(photoIndex)}

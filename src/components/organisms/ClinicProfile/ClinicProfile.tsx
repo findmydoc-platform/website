@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Check, ChevronRight, Heart, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
+import { Check, ChevronRight, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
@@ -10,6 +10,10 @@ import { Breadcrumb } from '@/components/molecules/Breadcrumb'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileGallery } from './ClinicProfileGallery'
 import motion from './ClinicProfileMotion.module.css'
+import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
+
+const heartPath =
+  'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z'
 
 export type ClinicProfileProps = {
   data: ClinicDetailData
@@ -59,8 +63,11 @@ export function ClinicProfile({
 }: ClinicProfileProps) {
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
   const copyRequest = React.useRef(0)
-  const previousFavorite = React.useRef(favorite.saved)
+  const copyFeedbackRequest = React.useRef<number | null>(null)
+  const [copyFeedback, setCopyFeedback] = React.useState<number | null>(null)
+  const favoriteIntent = React.useRef<boolean | null>(null)
   const [favoriteFeedback, setFavoriteFeedback] = React.useState<'saved' | 'removed' | null>(null)
+  const favoriteId = React.useId()
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const [mapOpen, setMapOpen] = React.useState(false)
   const locationRef = React.useRef<HTMLElement>(null)
@@ -79,11 +86,23 @@ export function ClinicProfile({
     const timeout = window.setTimeout(() => setShareStatus('idle'), 2000)
     return () => window.clearTimeout(timeout)
   }, [shareStatus])
-  React.useEffect(() => {
-    if (previousFavorite.current === favorite.saved) return
-    previousFavorite.current = favorite.saved
-    setFavoriteFeedback(favorite.saved ? 'saved' : 'removed')
+  React.useLayoutEffect(() => {
+    setFavoriteFeedback(favoriteIntent.current === favorite.saved ? (favorite.saved ? 'saved' : 'removed') : null)
+    favoriteIntent.current = null
   }, [favorite.saved])
+  React.useEffect(() => {
+    if (favorite.error) favoriteIntent.current = null
+  }, [favorite.error])
+  React.useEffect(
+    () =>
+      cancelClinicMotionOnReduce(() => {
+        copyFeedbackRequest.current = null
+        favoriteIntent.current = null
+        setCopyFeedback(null)
+        setFavoriteFeedback(null)
+      }),
+    [],
+  )
   const ReviewEvidence = onReviewsClick ? 'button' : 'span'
   const evidenceCount =
     Number(data.trust.ratingValue !== null && data.trust.reviewCount > 0) +
@@ -195,6 +214,7 @@ export function ClinicProfile({
             onOpenChange={() => {
               copyRequest.current += 1
               setShareStatus('idle')
+              setCopyFeedback(null)
             }}
           >
             <PopoverTrigger asChild>
@@ -214,9 +234,14 @@ export function ClinicProfile({
                 className="min-h-11 w-full"
                 onClick={() => {
                   const request = ++copyRequest.current
+                  copyFeedbackRequest.current = clinicMotionPreference().matches ? null : request
                   void share.onCopy().then(
                     () => {
-                      if (request === copyRequest.current) setShareStatus('copied')
+                      if (request !== copyRequest.current) return
+                      setShareStatus('copied')
+                      if (copyFeedbackRequest.current === request && !clinicMotionPreference().matches) {
+                        setCopyFeedback(request)
+                      }
                     },
                     () => {
                       if (request === copyRequest.current) setShareStatus('failed')
@@ -226,7 +251,8 @@ export function ClinicProfile({
               >
                 {shareStatus === 'copied' ? (
                   <>
-                    <Check aria-hidden="true" className={motion.copied} /> Copied
+                    <Check aria-hidden="true" key={copyFeedback} className={copyFeedback ? motion.copied : undefined} />{' '}
+                    Copied
                   </>
                 ) : (
                   'Copy link'
@@ -258,19 +284,48 @@ export function ClinicProfile({
             className="min-h-11 gap-2 px-1 text-xs underline underline-offset-4 md:px-2 md:text-sm"
             aria-pressed={favorite.isPatient ? favorite.saved : undefined}
             disabled={favorite.pending}
-            onClick={favorite.isPatient ? favorite.onToggle : favorite.onSignIn}
+            onClick={() => {
+              if (favorite.isPatient) {
+                favoriteIntent.current = clinicMotionPreference().matches ? null : !favorite.saved
+                favorite.onToggle()
+              } else favorite.onSignIn()
+            }}
           >
-            <span
-              className={
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              data-saved={favorite.saved}
+              className={`${motion.favoriteIcon} size-4 ${favorite.saved ? 'text-primary' : ''} ${
                 favoriteFeedback === 'saved'
                   ? motion.favoriteSaved
                   : favoriteFeedback === 'removed'
                     ? motion.favoriteRemoved
-                    : undefined
-              }
+                    : ''
+              }`}
             >
-              <Heart aria-hidden="true" className={favorite.saved ? 'size-4 fill-current text-primary' : 'size-4'} />
-            </span>
+              <defs>
+                <clipPath id={`${favoriteId}-heart`}>
+                  <path d={heartPath} />
+                </clipPath>
+                <linearGradient id={`${favoriteId}-glint`}>
+                  <stop stopColor="white" stopOpacity="0" />
+                  <stop offset=".5" stopColor="white" stopOpacity=".85" />
+                  <stop offset="1" stopColor="white" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <g clipPath={`url(#${favoriteId}-heart)`}>
+                <rect className={motion.favoriteFill} width="24" height="24" />
+                <path className={motion.favoriteGlint} d="M5 0h7l-5 24H0Z" fill={`url(#${favoriteId}-glint)`} />
+              </g>
+              <path
+                d={heartPath}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
             {favorite.pending ? 'Saving…' : favorite.saved ? 'Saved' : 'Save'}
           </Button>
         </div>

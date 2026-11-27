@@ -17,25 +17,114 @@ type Props = {
   onChange: (value: string) => void
 }
 
+const PICKER_PADDING = 16
+const PICKER_OFFSET = 4
+const PICKER_OPTION_SPACE = PICKER_PADDING + PICKER_OFFSET + 48 + 44 + 10
+
+function makeRoomForOptions(trigger: HTMLButtonElement) {
+  const rect = trigger.getBoundingClientRect()
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+  const height = viewport?.height ?? window.innerHeight
+  const above = rect.top - top
+  const below = top + height - rect.bottom
+  if (above >= 60 && below >= 0 && Math.max(above, below) >= PICKER_OPTION_SPACE) return
+
+  // Center the trigger where possible. On short screens, leave room for the search and an option above it.
+  const target = Math.max(PICKER_OPTION_SPACE, (height - rect.height) / 2)
+  window.scrollBy({ top: above - target, behavior: 'instant' })
+}
+
+function PickerResults({
+  search,
+  children,
+}: {
+  search: React.RefObject<HTMLInputElement | null>
+  children: React.ReactNode
+}) {
+  const list = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const input = search.current
+    const results = list.current
+    if (!input || !results) return
+
+    // cmdk can leave its input pointing at an option removed by filtering.
+    const syncActiveOption = () => {
+      const option = results.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
+      const activeId = option?.id || null
+      if (activeId !== input.getAttribute('aria-activedescendant')) {
+        if (activeId) input.setAttribute('aria-activedescendant', activeId)
+        else input.removeAttribute('aria-activedescendant')
+      }
+      return option
+    }
+    const revealActiveOption = () => {
+      const option = syncActiveOption()
+      if (!option || !results.clientHeight) return
+      const top = results.getBoundingClientRect().top + results.clientTop
+      const bottom = top + results.clientHeight
+      const bounds = option.getBoundingClientRect()
+      // Adjust only the list. Oversized rows should start at the top so their name is readable.
+      if (bounds.top < top || bounds.height > results.clientHeight) results.scrollTop += bounds.top - top
+      else if (bounds.bottom > bottom) results.scrollTop += bounds.bottom - bottom
+    }
+    const optionsObserver = new MutationObserver(syncActiveOption)
+    optionsObserver.observe(results, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-selected'],
+    })
+    optionsObserver.observe(input, { attributes: true, attributeFilter: ['aria-activedescendant'] })
+    const sizeObserver = new ResizeObserver(revealActiveOption)
+    sizeObserver.observe(results)
+    revealActiveOption()
+    return () => {
+      sizeObserver.disconnect()
+      optionsObserver.disconnect()
+    }
+  }, [search])
+
+  return (
+    <CommandList ref={list} className="max-h-none min-h-0 overscroll-contain">
+      {children}
+    </CommandList>
+  )
+}
+
 export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(function ClinicInquiryPicker(
   { id, label, options, value, describedBy, invalid, onChange },
   ref,
 ) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
+  const [active, setActive] = React.useState('')
+  const trigger = React.useRef<HTMLButtonElement>(null)
   const search = React.useRef<HTMLInputElement>(null)
   const selected = options.find((option) => option.id === value)
+  const searchLabel = `Search ${label.toLowerCase()} options`
+  React.useImperativeHandle(ref, () => trigger.current!, [])
+
+  const updateQuery = (next: string) => {
+    setQuery(next)
+    setActive('')
+  }
+
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (next) setQuery('')
+        if (next) {
+          if (trigger.current) makeRoomForOptions(trigger.current)
+          setQuery('')
+          setActive(selected?.id || options[0]?.id || '')
+        }
       }}
     >
       <PopoverTrigger asChild>
         <Button
-          ref={ref}
+          ref={trigger}
           id={id}
           type="button"
           role="combobox"
@@ -44,7 +133,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           variant="outline"
-          className="h-12 w-full justify-between rounded-full border-primary/45 px-4 text-left text-sm whitespace-normal"
+          className={`h-auto min-h-12 w-full justify-between rounded-full border-primary/45 px-4 text-left text-sm whitespace-normal motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${selected ? 'bg-primary/5' : ''}`}
         >
           <span className="flex min-w-0 items-center gap-1.5">
             {selected ? (
@@ -54,28 +143,32 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 className="size-3 shrink-0 text-primary"
               />
             ) : null}
-            <span className="truncate">{selected?.name || `Select a ${label.toLowerCase()}`}</span>
+            <span className={`min-w-0 [overflow-wrap:anywhere] ${selected ? 'font-semibold' : ''}`}>
+              {selected?.name || `Select a ${label.toLowerCase()}`}
+            </span>
           </span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label={searchLabel}
         align="start"
-        collisionPadding={16}
+        collisionPadding={PICKER_PADDING}
+        sideOffset={PICKER_OFFSET}
         className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-hidden p-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          search.current?.focus()
+          search.current?.focus({ preventScroll: true })
         }}
       >
-        <Command>
-          <div className="relative">
+        <Command value={active} onValueChange={setActive} className="h-auto max-h-[inherit]">
+          <div className="relative shrink-0">
             <CommandInput
               ref={search}
-              aria-label={`Search ${label.toLowerCase()} options`}
+              aria-label={searchLabel}
               placeholder={`Search ${label.toLowerCase()}s`}
               value={query}
-              onValueChange={setQuery}
+              onValueChange={updateQuery}
             />
             {query ? (
               <Button
@@ -85,15 +178,15 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 className="absolute top-1 right-1 size-9"
                 aria-label="Clear search"
                 onClick={() => {
-                  setQuery('')
-                  search.current?.focus()
+                  updateQuery('')
+                  search.current?.focus({ preventScroll: true })
                 }}
               >
                 <X aria-hidden="true" />
               </Button>
             ) : null}
           </div>
-          <CommandList className="max-h-[min(290px,calc(var(--radix-popover-content-available-height)-70px))]">
+          <PickerResults search={search}>
             <CommandEmpty>No matching options.</CommandEmpty>
             <CommandGroup>
               {options.map((option) => (
@@ -103,7 +196,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                   aria-label={option.name}
                   aria-description={[option.detail, option.trailing].filter(Boolean).join(', ') || undefined}
                   keywords={[option.name, ...(option.keywords || [])]}
-                  className="min-h-11 gap-2 px-3 py-2"
+                  className={`min-h-11 gap-2 px-3 py-2 ${option.id === value ? 'bg-primary/5' : ''}`}
                   onSelect={() => {
                     onChange(option.id)
                     setOpen(false)
@@ -111,10 +204,10 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 >
                   <Check
                     aria-hidden="true"
-                    className={`mr-2 size-4 ${option.id === value ? 'opacity-100' : 'opacity-0'}`}
+                    className={`mr-2 size-4 text-primary-hover ${option.id === value ? 'opacity-100' : 'opacity-0'}`}
                   />
                   <span className="min-w-0 flex-1 break-words">
-                    <span className="block">{option.name}</span>
+                    <span className={`block ${option.id === value ? 'font-semibold' : ''}`}>{option.name}</span>
                     {option.detail ? <span className="block text-xs text-secondary/75">{option.detail}</span> : null}
                   </span>
                   {option.trailing ? (
@@ -123,7 +216,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 </CommandItem>
               ))}
             </CommandGroup>
-          </CommandList>
+          </PickerResults>
         </Command>
       </PopoverContent>
     </Popover>

@@ -118,7 +118,7 @@ export const FilteringAndSelection: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
     await expect(
-      within(await canvas.findByRole('tabpanel', { name: /treatments/i })).getByText('From €0.00'),
+      within(await canvas.findByRole('tabpanel', { name: /treatments/i })).getByText('From €0'),
     ).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: /select Alpha consultation for inquiry/i }))
     await userEvent.click(canvas.getByRole('button', { name: 'Next' }))

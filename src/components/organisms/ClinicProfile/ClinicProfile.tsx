@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Globe2, Heart, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
+import { Check, ChevronRight, Heart, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/atoms/popo
 import { Breadcrumb } from '@/components/molecules/Breadcrumb'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileGallery } from './ClinicProfileGallery'
+import motion from './ClinicProfileMotion.module.css'
 
 export type ClinicProfileProps = {
   data: ClinicDetailData
@@ -22,7 +23,14 @@ export type ClinicProfileProps = {
   }
   share: { url: string; onCopy: () => Promise<void> }
   map: { allowed: boolean; embedHref?: string }
-  onReviewsClick?: () => void
+  onReviewsClick?: (event: React.MouseEvent<HTMLElement>) => void
+  onLanguagesClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  onVerificationClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  onMapClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  onAddressClick?: () => void
+  locationHeadingRef?: React.Ref<HTMLHeadingElement>
+  showLocation?: boolean
+  locationInert?: boolean
   navigation?: React.ReactNode
   showDescription?: boolean
   children?: React.ReactNode
@@ -37,12 +45,22 @@ export function ClinicProfile({
   map,
   navigation,
   onReviewsClick,
+  onLanguagesClick,
+  onVerificationClick,
+  onMapClick,
+  onAddressClick,
+  locationHeadingRef,
+  showLocation = true,
+  locationInert,
   showDescription = true,
   children,
   inquiryAside,
   afterLocation,
 }: ClinicProfileProps) {
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
+  const copyRequest = React.useRef(0)
+  const previousFavorite = React.useRef(favorite.saved)
+  const [favoriteFeedback, setFavoriteFeedback] = React.useState<'saved' | 'removed' | null>(null)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const [mapOpen, setMapOpen] = React.useState(false)
   const locationRef = React.useRef<HTMLElement>(null)
@@ -56,80 +74,115 @@ export function ClinicProfile({
   React.useEffect(() => {
     if (!map.allowed) setMapOpen(false)
   }, [map.allowed])
+  React.useEffect(() => {
+    if (shareStatus !== 'copied') return
+    const timeout = window.setTimeout(() => setShareStatus('idle'), 2000)
+    return () => window.clearTimeout(timeout)
+  }, [shareStatus])
+  React.useEffect(() => {
+    if (previousFavorite.current === favorite.saved) return
+    previousFavorite.current = favorite.saved
+    setFavoriteFeedback(favorite.saved ? 'saved' : 'removed')
+  }, [favorite.saved])
   const ReviewEvidence = onReviewsClick ? 'button' : 'span'
   const evidenceCount =
     Number(data.trust.ratingValue !== null && data.trust.reviewCount > 0) +
     Number(data.trust.verification !== 'unverified') +
     Number(data.trust.languages.length > 0)
-  const hasEvidence =
-    data.trust.reviewCount > 0 || data.trust.verification !== 'unverified' || data.trust.languages.length > 0
+  const hasEvidence = evidenceCount > 0
   const evidence = hasEvidence ? (
     <div
-      className="grid items-center gap-1 bg-black/65 px-2 py-2 text-[10px] text-white sm:gap-4 sm:px-6 sm:py-3 sm:text-sm"
-      style={{ gridTemplateColumns: `repeat(${evidenceCount}, minmax(0, 1fr))` }}
+      className="grid min-h-[70px] items-stretch divide-x divide-white/25 bg-black/70 py-2 text-xs text-white lg:min-h-20 lg:text-sm"
+      style={{
+        gridTemplateColumns: evidenceCount === 3 ? '1fr 1fr 1.25fr' : `repeat(${evidenceCount}, minmax(0, 1fr))`,
+      }}
     >
       {data.trust.ratingValue !== null && data.trust.reviewCount > 0 ? (
         <ReviewEvidence
           type={onReviewsClick ? 'button' : undefined}
-          className="flex min-h-11 min-w-0 items-center gap-1 text-left sm:gap-2"
+          className="flex min-h-11 min-w-0 items-center gap-1 px-1.5 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset min-[390px]:px-2.5 sm:gap-2 sm:px-3 lg:px-5"
           onClick={onReviewsClick}
         >
           <Star aria-hidden="true" className="size-4 shrink-0 fill-current text-yellow-400 sm:size-5" />
-          <span>
+          <span className="min-w-0 flex-1">
             <strong>{data.trust.ratingValue.toFixed(1)} / 5</strong>
-            <small className="block">{data.trust.reviewCount} reviews</small>
+            <small className="block leading-tight">{data.trust.reviewCount} reviews</small>
           </span>
+          {onReviewsClick ? <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 lg:block" /> : null}
         </ReviewEvidence>
       ) : null}
       {data.trust.verification !== 'unverified' ? (
         <button
           type="button"
-          className="flex min-h-11 min-w-0 items-center gap-1 text-left focus-visible:ring-2 focus-visible:ring-white sm:gap-2"
-          onClick={openDetails}
+          className="flex min-h-11 min-w-0 items-center gap-1 px-1.5 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset min-[390px]:px-2.5 sm:gap-2 sm:px-3 lg:px-5"
+          onClick={onVerificationClick || openDetails}
         >
           <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-yellow-400 sm:size-5" />
-          <span>
+          <span className="min-w-0 flex-1">
             <strong className="capitalize">{data.trust.verification}</strong>
-            <small className="block">Verification</small>
+            <small className="block leading-tight">Verification</small>
           </span>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 lg:block" />
         </button>
       ) : null}
       {data.trust.languages.length ? (
         <button
           type="button"
-          className="flex min-h-11 min-w-0 items-center gap-1 text-left focus-visible:ring-2 focus-visible:ring-white sm:gap-2"
-          onClick={openDetails}
+          className="flex min-h-11 min-w-0 items-center gap-1 px-1.5 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset min-[390px]:px-2.5 sm:gap-2 sm:px-3 lg:px-5"
+          aria-label={`Clinic languages: ${data.trust.languages.join(', ')}`}
+          onClick={onLanguagesClick || openDetails}
         >
-          <Globe2 aria-hidden="true" className="size-4 shrink-0 text-yellow-400 sm:size-5" />
-          <span>
-            <strong>
+          <svg
+            aria-hidden="true"
+            className="size-[18px] shrink-0 text-yellow-400 sm:size-[22px] lg:size-[26px]"
+            viewBox="0.5 3.5 22 17.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 20v-3h3.2a2 2 0 0 0 2-2v-1H12l-2.4-3.2V9a4.5 4.5 0 0 0-9 0v.8c0 2.6 2.4 3.7 2.4 6.2v4" />
+            <path d="M15.2 9.5a3.6 3.6 0 0 1 0 5M18.4 7a7.2 7.2 0 0 1 0 10" />
+          </svg>
+          <span className="min-w-0 flex-1">
+            <strong className="[overflow-wrap:anywhere]">
               {data.trust.languages.slice(0, 2).join(', ')}
               {data.trust.languages.length > 2 ? ` +${data.trust.languages.length - 2}` : ''}
             </strong>
-            <small className="block">Clinic languages</small>
+            <small className="block leading-tight">Clinic languages</small>
           </span>
+          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 lg:block" />
         </button>
       ) : null}
     </div>
   ) : null
   const hasLocation = Boolean(data.location.fullAddress || data.location.coordinates)
   return (
-    <main className="mx-auto max-w-[1280px] px-4 py-8 text-secondary sm:px-8 lg:px-12">
-      <Breadcrumb items={data.breadcrumbs} className="mb-6 text-xs" />
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
+      <Breadcrumb items={data.breadcrumbs} className="mb-5 text-xs [&_*]:text-secondary/75" />
+      <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4">
         <div className="min-w-0">
-          <Heading as="h1" size="h2" align="left" className="break-words text-secondary">
+          <Heading
+            as="h1"
+            size="h2"
+            align="left"
+            className="text-[30px] leading-tight [overflow-wrap:anywhere] text-secondary max-[374px]:text-[27px] md:text-[42px]"
+          >
             {data.clinicName}
           </Heading>
           {data.location.fullAddress ? (
             <Button
               type="button"
               variant="link"
-              className="mt-2 h-auto max-w-full justify-start p-0 text-left whitespace-normal text-muted-foreground"
-              onClick={() => {
-                locationRef.current?.scrollIntoView()
-                locationRef.current?.focus()
-              }}
+              className="mt-1 h-auto min-h-11 max-w-full flex-wrap items-center justify-start gap-x-2 gap-y-0 p-0 text-left text-xs whitespace-normal text-secondary/75 sm:mt-2 sm:text-sm"
+              onClick={
+                onAddressClick ||
+                (() => {
+                  locationRef.current?.scrollIntoView()
+                  locationRef.current?.focus()
+                })
+              }
             >
               <MapPin aria-hidden="true" className="size-4 shrink-0" />
               {data.location.fullAddress}
@@ -137,10 +190,19 @@ export function ClinicProfile({
             </Button>
           ) : null}
         </div>
-        <div className="flex items-center gap-1 sm:gap-2">
-          <Popover>
+        <div className="flex items-center gap-5 self-end">
+          <Popover
+            onOpenChange={() => {
+              copyRequest.current += 1
+              setShareStatus('idle')
+            }}
+          >
             <PopoverTrigger asChild>
-              <Button type="button" variant="ghost" className="min-h-11">
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 gap-2 px-1 text-xs underline underline-offset-4 md:px-2 md:text-sm"
+              >
                 <Share2 aria-hidden="true" className="size-4" />
                 Share
               </Button>
@@ -151,13 +213,24 @@ export function ClinicProfile({
                 variant="secondary"
                 className="min-h-11 w-full"
                 onClick={() => {
+                  const request = ++copyRequest.current
                   void share.onCopy().then(
-                    () => setShareStatus('copied'),
-                    () => setShareStatus('failed'),
+                    () => {
+                      if (request === copyRequest.current) setShareStatus('copied')
+                    },
+                    () => {
+                      if (request === copyRequest.current) setShareStatus('failed')
+                    },
                   )
                 }}
               >
-                Copy link
+                {shareStatus === 'copied' ? (
+                  <>
+                    <Check aria-hidden="true" className={motion.copied} /> Copied
+                  </>
+                ) : (
+                  'Copy link'
+                )}
               </Button>
               {shareStatus === 'failed' ? (
                 <label className="mt-3 block text-sm">
@@ -182,12 +255,22 @@ export function ClinicProfile({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11"
+            className="min-h-11 gap-2 px-1 text-xs underline underline-offset-4 md:px-2 md:text-sm"
             aria-pressed={favorite.isPatient ? favorite.saved : undefined}
             disabled={favorite.pending}
             onClick={favorite.isPatient ? favorite.onToggle : favorite.onSignIn}
           >
-            <Heart aria-hidden="true" className={favorite.saved ? 'size-4 fill-current' : 'size-4'} />
+            <span
+              className={
+                favoriteFeedback === 'saved'
+                  ? motion.favoriteSaved
+                  : favoriteFeedback === 'removed'
+                    ? motion.favoriteRemoved
+                    : undefined
+              }
+            >
+              <Heart aria-hidden="true" className={favorite.saved ? 'size-4 fill-current text-primary' : 'size-4'} />
+            </span>
             {favorite.pending ? 'Saving…' : favorite.saved ? 'Saved' : 'Save'}
           </Button>
         </div>
@@ -197,14 +280,16 @@ export function ClinicProfile({
       </p>
       <ClinicProfileGallery clinicName={data.clinicName} images={data.galleryImages} evidence={evidence} />
       {navigation}
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12">
+      <div
+        className={`mt-7 grid gap-10 sm:mt-8 ${inquiryAside ? 'lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_310px] xl:gap-14' : ''}`}
+      >
         <div className="min-w-0 space-y-10">
           {showDescription && data.description ? (
             <section>
               <Heading as="h2" size="h4" align="left" className="text-secondary">
                 About {data.clinicName}
               </Heading>
-              <p className="mt-4 leading-7 text-muted-foreground">{data.description}</p>
+              <p className="mt-4 leading-7 text-secondary/75">{data.description}</p>
               <Button type="button" variant="link" className="mt-4 min-h-11 p-0" onClick={openDetails}>
                 Get to know the clinic →
               </Button>
@@ -214,57 +299,68 @@ export function ClinicProfile({
         </div>
         {inquiryAside ? (
           <aside aria-label="Plan your inquiry" className="hidden lg:block">
-            <div className="sticky top-6">{inquiryAside}</div>
+            <div className="sticky top-20">{inquiryAside}</div>
           </aside>
         ) : null}
       </div>
-      <section
-        ref={locationRef}
-        tabIndex={-1}
-        className="mt-16 border-t pt-12 outline-none"
-        aria-label="Clinic location"
-      >
-        <p className="text-xs font-semibold tracking-widest text-primary uppercase">Plan your visit</p>
-        <Heading as="h2" size="h4" align="left" className="mt-3">
-          Location
-        </Heading>
-        {data.location.fullAddress ? (
-          <p className="mt-4 text-muted-foreground">{data.location.fullAddress}</p>
-        ) : (
-          <p className="mt-4 text-muted-foreground">
-            {data.location.coordinates
-              ? 'Address information has not been added to this profile.'
-              : 'Location information has not been added to this profile.'}
-          </p>
-        )}
-        {hasLocation && data.location.coordinates ? (
-          <div className="relative mt-6 h-72 overflow-hidden rounded-3xl bg-secondary/5 sm:h-96">
-            {map.allowed && map.embedHref ? (
-              <iframe
-                title={`Map of ${data.clinicName}`}
-                src={map.embedHref}
-                loading="lazy"
-                className="h-full w-full border-0"
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-                {map.allowed ? 'Map preview unavailable.' : 'Map is hidden until optional cookies are accepted.'}
-              </div>
-            )}
-            {map.allowed && map.embedHref ? (
-              <Button
-                type="button"
-                variant="secondary"
-                className="absolute right-4 bottom-4 min-h-11 rounded-full"
-                ref={mapTrigger}
-                onClick={() => setMapOpen(true)}
-              >
-                View location
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
+      {showLocation && hasLocation ? (
+        <section
+          ref={locationRef}
+          tabIndex={-1}
+          inert={locationInert}
+          aria-hidden={locationInert || undefined}
+          className="mt-11 border-t pt-10 outline-none sm:mt-14 sm:pt-12"
+          aria-label="Clinic location"
+        >
+          <p className="text-xs font-semibold tracking-widest text-primary uppercase">Plan your visit</p>
+          <Heading
+            as="h2"
+            size="h4"
+            align="left"
+            ref={locationHeadingRef}
+            tabIndex={-1}
+            className="mt-2 scroll-mt-20 text-[27px] outline-none lg:text-[32px]"
+          >
+            Location
+          </Heading>
+          {data.location.fullAddress ? (
+            <p className="mt-4 text-secondary/75">{data.location.fullAddress}</p>
+          ) : (
+            <p className="mt-4 text-secondary/75">
+              {data.location.coordinates
+                ? 'Address information has not been added to this profile.'
+                : 'Location information has not been added to this profile.'}
+            </p>
+          )}
+          {hasLocation && data.location.coordinates ? (
+            <div className="relative mt-6 h-72 overflow-hidden rounded-3xl bg-secondary/5 sm:h-96">
+              {map.allowed && map.embedHref ? (
+                <iframe
+                  title={`Map of ${data.clinicName}`}
+                  src={map.embedHref}
+                  loading="lazy"
+                  className="h-full w-full border-0"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center p-6 text-center text-secondary/75">
+                  {map.allowed ? 'Map preview unavailable.' : 'Map is hidden until optional cookies are accepted.'}
+                </div>
+              )}
+              {map.allowed && map.embedHref ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="absolute right-4 bottom-4 min-h-11 rounded-full"
+                  ref={mapTrigger}
+                  onClick={onMapClick || (() => setMapOpen(true))}
+                >
+                  View location
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
       {afterLocation}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent

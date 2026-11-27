@@ -11,6 +11,7 @@ import { Label } from '@/components/atoms/label'
 import { Textarea } from '@/components/atoms/textarea'
 import { UiLink } from '@/components/molecules/Link'
 import { ClinicInquiryPicker } from './ClinicInquiryPicker'
+import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
 import { INQUIRY_SUBMISSION_CONSENT_TEXT } from '@/features/inquiryCommunication/consent'
 import {
@@ -26,6 +27,7 @@ import type { ContactFormFields, ContactFormSelectionError } from '@/components/
 type ClinicProfileInquiryProps = {
   sectionId: string
   sectionRef: React.RefObject<HTMLElement | null>
+  headingRef?: React.Ref<HTMLHeadingElement>
   fields: ContactFormFields
   inquiryCreation: PatientInquiryCreationContext
   isPhoneLocked: boolean
@@ -71,6 +73,7 @@ const isAutofilled = (element: Element): boolean => {
 export function ClinicProfileInquiry({
   sectionId,
   sectionRef,
+  headingRef,
   fields,
   inquiryCreation,
   isPhoneLocked,
@@ -183,16 +186,18 @@ export function ClinicProfileInquiry({
           <p className="text-xs font-semibold tracking-widest text-primary uppercase">Start a conversation</p>
           <Heading
             id={headingId}
+            ref={headingRef}
             as="h2"
             align="left"
             size="h2"
-            className="text-3xl leading-tight text-secondary sm:text-4xl"
+            tabIndex={-1}
+            className="scroll-mt-20 text-[32px] leading-tight text-secondary outline-none sm:text-[38px]"
           >
-            Contact the clinic
+            <span className="text-primary">Contact</span> the clinic
           </Heading>
         </div>
 
-        <p className="text-muted-foreground">
+        <p className="text-secondary/75">
           Tell us what you have in mind. The clinic can help you understand your options and plan the next step.
         </p>
 
@@ -218,7 +223,7 @@ export function ClinicProfileInquiry({
             </Alert>
           ) : null}
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             {treatments.length ? (
               <Field>
                 <Label htmlFor={`${sectionId}-treatment`} className="text-sm font-medium text-secondary">
@@ -232,6 +237,8 @@ export function ClinicProfileInquiry({
                     id: item.id,
                     name: item.name,
                     keywords: item.category ? [item.category] : [],
+                    detail: item.category,
+                    trailing: item.priceFrom == null ? undefined : `From ${formatTreatmentPrice(item.priceFrom)}`,
                   }))}
                   value={selectedTreatmentId}
                   onChange={onTreatmentChange}
@@ -243,7 +250,10 @@ export function ClinicProfileInquiry({
                     type="button"
                     variant="link"
                     className="min-h-11 self-start p-0"
-                    onClick={() => onTreatmentChange('')}
+                    onClick={() => {
+                      onTreatmentChange('')
+                      treatmentSelectRef.current?.focus()
+                    }}
                   >
                     Clear treatment
                   </Button>
@@ -262,10 +272,8 @@ export function ClinicProfileInquiry({
                   options={doctors.map((item) => ({
                     id: item.id,
                     name: item.name,
-                    keywords: [
-                      ...(item.specialty === 'General Practice' ? [] : [item.specialty]),
-                      ...(item.languages || []),
-                    ],
+                    keywords: [visibleSpecialty(item.specialty), ...(item.languages || [])].filter(Boolean),
+                    detail: [visibleSpecialty(item.specialty), ...(item.languages || [])].filter(Boolean).join(' · '),
                   }))}
                   value={selectedDoctorId}
                   onChange={onDoctorChange}
@@ -277,21 +285,24 @@ export function ClinicProfileInquiry({
                     type="button"
                     variant="link"
                     className="min-h-11 self-start p-0"
-                    onClick={() => onDoctorChange('')}
+                    onClick={() => {
+                      onDoctorChange('')
+                      doctorSelectRef.current?.focus()
+                    }}
                   >
                     No doctor preference
                   </Button>
                 ) : null}
               </Field>
             ) : null}
-            <p id={selectionInstructionId} className="text-sm text-muted-foreground md:col-span-2">
+            <p id={selectionInstructionId} className="text-sm text-secondary/75 sm:col-span-2">
               Select at least one doctor or treatment before submitting the request.
             </p>
           </div>
 
           <Field data-invalid={formValidation.getFieldError('message') ? true : undefined}>
             <Label htmlFor={`${sectionId}-message`} className="text-sm font-medium text-secondary">
-              Message
+              Message <FieldRequirement />
             </Label>
             <Textarea
               id={`${sectionId}-message`}
@@ -328,7 +339,7 @@ export function ClinicProfileInquiry({
                 ...(isPhoneLocked ? [['Phone number', fields.phoneNumber]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
-                  <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</p>
+                  <p className="text-xs font-semibold tracking-wide text-secondary/75 uppercase">{label}</p>
                   <p className="mt-1 text-sm font-medium break-words text-secondary">{value}</p>
                 </div>
               ))}
@@ -338,7 +349,7 @@ export function ClinicProfileInquiry({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('firstName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-firstName`} className="text-sm font-medium text-secondary">
-                    First Name
+                    First Name <FieldRequirement />
                   </Label>
                   <Input
                     id={`${sectionId}-firstName`}
@@ -359,7 +370,7 @@ export function ClinicProfileInquiry({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('lastName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-lastName`} className="text-sm font-medium text-secondary">
-                    Last Name
+                    Last Name <FieldRequirement />
                   </Label>
                   <Input
                     id={`${sectionId}-lastName`}
@@ -382,7 +393,7 @@ export function ClinicProfileInquiry({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-phoneNumber`} className="text-sm font-medium text-secondary">
-                    Phone Number
+                    Phone Number <FieldRequirement />
                   </Label>
                   <Input
                     id={`${sectionId}-phoneNumber`}
@@ -403,7 +414,7 @@ export function ClinicProfileInquiry({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('email') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-email`} className="text-sm font-medium text-secondary">
-                    Email
+                    Email <FieldRequirement />
                   </Label>
                   <Input
                     id={`${sectionId}-email`}
@@ -429,7 +440,7 @@ export function ClinicProfileInquiry({
           {identityLocked && !isPhoneLocked ? (
             <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
               <Label htmlFor={`${sectionId}-phoneNumber`} className="text-sm font-medium text-secondary">
-                Phone Number
+                Phone Number <FieldRequirement />
               </Label>
               <Input
                 id={`${sectionId}-phoneNumber`}
@@ -456,7 +467,7 @@ export function ClinicProfileInquiry({
           <div className="grid gap-5 md:grid-cols-2">
             <Field>
               <Label htmlFor={`${sectionId}-treatmentTimeline`} className="text-sm font-medium text-secondary">
-                How Soon Are You Considering Treatment?
+                How Soon Are You Considering Treatment? <FieldRequirement optional />
               </Label>
               <select
                 id={`${sectionId}-treatmentTimeline`}
@@ -476,7 +487,7 @@ export function ClinicProfileInquiry({
 
             <Field>
               <Label htmlFor={`${sectionId}-preferredContactWindow`} className="text-sm font-medium text-secondary">
-                When Should We Contact You?
+                When Should We Contact You? <FieldRequirement optional />
               </Label>
               <select
                 id={`${sectionId}-preferredContactWindow`}
@@ -587,5 +598,13 @@ export function ClinicProfileInquiry({
         </form>
       </div>
     </section>
+  )
+}
+
+function FieldRequirement({ optional = false }: { optional?: boolean }) {
+  return (
+    <span aria-hidden="true" className="text-xs font-normal text-secondary/75">
+      {optional ? '(optional)' : '(required)'}
+    </span>
   )
 }

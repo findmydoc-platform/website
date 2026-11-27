@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { clinicDetailFixture } from '@/stories/fixtures/clinicDetail'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
@@ -49,9 +49,10 @@ export const Gallery: Story = {
     trigger.focus()
     await userEvent.keyboard('{Enter}')
     const dialog = await within(document.body).findByRole('dialog')
-    await expect(dialog).toBeVisible()
+    await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.click(within(dialog).getByRole('button', { name: 'Next photo' }))
-    await expect(within(dialog).getByText('Photo 2 of 5')).toBeVisible()
+    const nextPhoto = await within(dialog).findByRole('img', { name: data.galleryImages[1]!.alt })
+    await waitFor(() => expect(nextPhoto).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
   },

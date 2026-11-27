@@ -1,0 +1,301 @@
+'use client'
+
+import * as React from 'react'
+import { flushSync } from 'react-dom'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+
+export const clinicTabs = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'treatments', label: 'Treatments' },
+  { id: 'reviews', label: 'Reviews' },
+  { id: 'doctors', label: 'Doctors' },
+] as const
+
+export type ClinicTab = (typeof clinicTabs)[number]['id']
+type TabEntry = { onComplete?: () => void; skipAnchor?: boolean }
+
+export function useClinicProfileTabs(id: string) {
+  const [active, setActive] = React.useState<ClinicTab>('overview')
+  const [displayed, setDisplayed] = React.useState<ClinicTab>('overview')
+  const [fade, setFade] = React.useState(false)
+  const anchor = React.useRef<HTMLDivElement>(null)
+  const cancel = React.useRef<(() => void) | undefined>(undefined)
+  const requested = React.useRef<ClinicTab>('overview')
+  const entry = React.useRef(0)
+
+  React.useEffect(
+    () => () => {
+      entry.current += 1
+      cancel.current?.()
+    },
+    [],
+  )
+
+  const activate = (tab: ClinicTab, { onComplete, skipAnchor }: TabEntry = {}) => {
+    if (requested.current === tab && !onComplete) return
+    const previous = requested.current
+    cancel.current?.()
+    const generation = ++entry.current
+    requested.current = tab
+    setActive(tab)
+    setFade(false)
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const start = window.scrollY
+    const target = Math.min(
+      start + (anchor.current?.getBoundingClientRect().top || 0),
+      Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+    )
+    const distance = target - start
+    const reveal = (motion: boolean) => {
+      setDisplayed(tab)
+      setFade(motion)
+    }
+    const complete = () => {
+      if (onComplete)
+        requestAnimationFrame(() => {
+          if (entry.current === generation) onComplete()
+        })
+    }
+    if (skipAnchor || preference.matches || Math.abs(distance) <= 24) {
+      if (!skipAnchor) window.scrollTo({ top: target, behavior: 'instant' })
+      reveal(!skipAnchor && !preference.matches && previous !== tab)
+      complete()
+      return
+    }
+
+    let frame = 0
+    let revealed = false
+    let lastScroll = start
+    const duration = Math.min(520, 320 + Math.abs(distance) * 0.16)
+    const started = performance.now()
+    const cleanup = () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('wheel', interrupt)
+      window.removeEventListener('touchstart', interrupt)
+      window.removeEventListener('pointerdown', interrupt)
+      window.removeEventListener('keydown', keydown, true)
+      window.removeEventListener('scroll', externalScroll)
+      preference.removeEventListener('change', settle)
+      cancel.current = undefined
+    }
+    const interrupt = () => {
+      cleanup()
+      if (!revealed) reveal(false)
+    }
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' && !revealed) {
+        cleanup()
+        flushSync(() => reveal(false))
+        window.scrollTo({ top: target, behavior: 'instant' })
+        if (!event.shiftKey && event.target instanceof Element && event.target.closest('[role="tab"]')) {
+          const panel = document.getElementById(`${id}-panel-${tab}`)
+          const destination =
+            panel?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled), a[href]') || panel
+          if (destination) {
+            event.preventDefault()
+            destination.focus({ preventScroll: true })
+          }
+        }
+      } else if (['Tab', 'PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) {
+        interrupt()
+      }
+    }
+    const externalScroll = () => {
+      if (Math.abs(window.scrollY - lastScroll) > 3) interrupt()
+    }
+    const settle = () => {
+      if (!preference.matches) return
+      cleanup()
+      window.scrollTo({ top: target, behavior: 'instant' })
+      if (!revealed) reveal(false)
+      else setFade(false)
+      complete()
+    }
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - started) / duration)
+      const eased = progress ** 3 * (progress * (progress * 6 - 15) + 10)
+      const top = start + distance * eased
+      window.scrollTo({ top, behavior: 'instant' })
+      lastScroll = window.scrollY
+      if (!revealed && (Math.abs(top - target) <= 24 || progress === 1)) {
+        revealed = true
+        reveal(previous !== tab)
+      }
+      if (progress < 1) frame = requestAnimationFrame(step)
+      else {
+        cleanup()
+        complete()
+      }
+    }
+
+    cancel.current = cleanup
+    window.addEventListener('wheel', interrupt, { passive: true })
+    window.addEventListener('touchstart', interrupt, { passive: true })
+    window.addEventListener('pointerdown', interrupt, { passive: true })
+    window.addEventListener('keydown', keydown, true)
+    window.addEventListener('scroll', externalScroll, { passive: true })
+    preference.addEventListener('change', settle)
+    frame = requestAnimationFrame(step)
+  }
+
+  return { active, displayed, fade, anchor, activate }
+}
+
+export function ClinicProfileTabs({
+  id,
+  active,
+  anchor,
+  counts,
+  onActivate,
+}: {
+  id: string
+  active: ClinicTab
+  anchor: React.RefObject<HTMLDivElement | null>
+  counts: Record<Exclude<ClinicTab, 'overview'>, number>
+  onActivate: (tab: ClinicTab) => void
+}) {
+  const strip = React.useRef<HTMLDivElement>(null)
+  const navigation = React.useRef<HTMLDivElement>(null)
+  const buttons = React.useRef<Partial<Record<ClinicTab, HTMLButtonElement | null>>>({})
+  const [roving, setRoving] = React.useState(active)
+  const [overflow, setOverflow] = React.useState({ needed: false, before: false, after: false })
+  const [underline, setUnderline] = React.useState({ left: 0, width: 0 })
+
+  const measure = React.useCallback(() => {
+    const list = strip.current
+    if (!list || !navigation.current) return
+    const selected = buttons.current[active]
+    const contentWidth = Object.values(buttons.current).reduce((width, button) => width + (button?.offsetWidth || 0), 0)
+    const needed = contentWidth > navigation.current.clientWidth
+    const before = list.scrollLeft > 1
+    const after = list.scrollLeft < list.scrollWidth - list.clientWidth - 1
+    setOverflow((current) =>
+      current.needed === needed && current.before === before && current.after === after
+        ? current
+        : { needed, before, after },
+    )
+    if (selected)
+      setUnderline((current) =>
+        current.left === selected.offsetLeft && current.width === selected.offsetWidth
+          ? current
+          : { left: selected.offsetLeft, width: selected.offsetWidth },
+      )
+  }, [active])
+
+  const reveal = (item: ClinicTab) => {
+    const list = strip.current
+    const button = buttons.current[item]
+    if (!list || !button) return
+    const left = button.offsetLeft
+    const right = left + button.offsetWidth
+    if (left < list.scrollLeft + (list.scrollLeft > 0 ? 44 : 0)) list.scrollLeft = Math.max(0, left - 44)
+    if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth
+  }
+
+  React.useLayoutEffect(() => {
+    const observer = new ResizeObserver(measure)
+    if (navigation.current) observer.observe(navigation.current)
+    if (strip.current) observer.observe(strip.current)
+    for (const button of Object.values(buttons.current)) if (button) observer.observe(button)
+    measure()
+    return () => observer.disconnect()
+  }, [measure])
+
+  React.useLayoutEffect(() => {
+    setRoving(active)
+    reveal(active)
+  }, [active])
+
+  const moveStrip = (direction: number) => {
+    const list = strip.current
+    if (!list) return
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    list.scrollBy({ left: direction * Math.max(96, list.clientWidth * 0.55), behavior })
+  }
+
+  return (
+    <>
+      <div ref={anchor} className="mt-4" />
+      <div ref={navigation} className="sticky top-0 z-30 flex border-b border-border bg-site-canvas">
+        {overflow.needed ? (
+          <button
+            type="button"
+            aria-label="Show earlier tabs"
+            disabled={!overflow.before}
+            className="absolute inset-y-0 left-0 z-10 flex w-11 items-center justify-center bg-site-canvas shadow-[8px_0_12px_var(--site-canvas)] focus-visible:outline-primary disabled:invisible"
+            onClick={() => moveStrip(-1)}
+          >
+            <ChevronLeft aria-hidden="true" className="size-5" />
+          </button>
+        ) : null}
+        <div
+          ref={strip}
+          role="tablist"
+          aria-label="Clinic information"
+          className="relative flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden"
+          onScroll={measure}
+        >
+          {clinicTabs.map((tab, index) => {
+            const selected = active === tab.id
+            const count = tab.id === 'overview' ? 0 : counts[tab.id]
+            return (
+              <button
+                key={tab.id}
+                ref={(node) => {
+                  buttons.current[tab.id] = node
+                }}
+                id={`${id}-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`${id}-panel-${tab.id}`}
+                tabIndex={roving === tab.id ? 0 : -1}
+                className={`flex min-h-[58px] shrink-0 items-center gap-1 px-2.5 text-xs whitespace-nowrap outline-offset-[-4px] first:pl-0 focus-visible:outline-2 focus-visible:outline-primary sm:gap-1.5 sm:px-5 sm:text-sm ${selected ? 'font-semibold text-secondary' : 'text-secondary/75'}`}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true })
+                  setRoving(tab.id)
+                  onActivate(tab.id)
+                }}
+                onKeyDown={(event) => {
+                  const indexes: Record<string, number> = {
+                    ArrowRight: (index + 1) % clinicTabs.length,
+                    ArrowLeft: (index + clinicTabs.length - 1) % clinicTabs.length,
+                    Home: 0,
+                    End: clinicTabs.length - 1,
+                  }
+                  const next = clinicTabs[indexes[event.key] ?? -1]
+                  if (!next) return
+                  event.preventDefault()
+                  setRoving(next.id)
+                  buttons.current[next.id]?.focus({ preventScroll: true })
+                  reveal(next.id)
+                }}
+              >
+                {tab.label}
+                {count ? (
+                  <span className="rounded-full bg-secondary/5 px-1 py-0.5 text-[10px] sm:px-1.5">{count}</span>
+                ) : null}
+              </button>
+            )
+          })}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-secondary motion-safe:transition-[transform,width] motion-safe:duration-160"
+            style={{ width: underline.width, transform: `translateX(${underline.left}px)` }}
+          />
+        </div>
+        {overflow.needed ? (
+          <button
+            type="button"
+            aria-label="Show later tabs"
+            disabled={!overflow.after}
+            className="flex w-11 shrink-0 items-center justify-center focus-visible:outline-primary disabled:invisible"
+            onClick={() => moveStrip(1)}
+          >
+            <ChevronRight aria-hidden="true" className="size-5" />
+          </button>
+        ) : null}
+      </div>
+    </>
+  )
+}

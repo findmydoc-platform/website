@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { clinicDetailFixture } from '@/stories/fixtures/clinicDetail'
 import { ClinicProfileExperience, type ClinicProfileExperienceProps } from './ClinicProfileExperience'
 
@@ -62,7 +62,7 @@ export const Discovery: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
-    const search = canvas.getByRole('searchbox', { name: /search treatments/i })
+    const search = await canvas.findByRole('searchbox', { name: /search treatments/i })
     await userEvent.type(search, 'Genetic Counseling')
     await expect(canvas.getByRole('heading', { name: 'Genetic Counseling' })).toBeVisible()
     const select = canvas.getByRole('button', { name: /select Genetic Counseling for inquiry/i })
@@ -70,7 +70,8 @@ export const Discovery: Story = {
     await expect(select).toHaveAttribute('aria-pressed', 'true')
     const detail = canvas.getByRole('button', { name: /treatment details for Genetic Counseling/i })
     await userEvent.click(detail)
-    await expect(await within(document.body).findByRole('dialog')).toBeVisible()
+    const dialog = await within(document.body).findByRole('dialog')
+    await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(detail).toHaveFocus()
   },
@@ -83,13 +84,13 @@ export const Sparse: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: 'Treatments' }))
-    await expect(canvas.getByRole('tabpanel', { name: 'Treatments' })).toBeVisible()
+    await expect(await canvas.findByRole('tabpanel', { name: 'Treatments' })).toBeVisible()
     await expect(canvas.queryByRole('searchbox')).not.toBeInTheDocument()
     await userEvent.click(canvas.getByRole('tab', { name: 'Doctors' }))
-    await expect(canvas.getByRole('tabpanel', { name: 'Doctors' })).toBeVisible()
+    await expect(await canvas.findByRole('tabpanel', { name: 'Doctors' })).toBeVisible()
     await expect(canvas.queryByRole('searchbox')).not.toBeInTheDocument()
     await userEvent.click(canvas.getByRole('tab', { name: /reviews/i }))
-    await expect(canvas.getByRole('tabpanel', { name: /reviews/i })).toBeVisible()
+    await expect(await canvas.findByRole('tabpanel', { name: /reviews/i })).toBeVisible()
   },
 }
 
@@ -116,7 +117,9 @@ export const FilteringAndSelection: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
-    await expect(within(canvas.getByRole('tabpanel', { name: /treatments/i })).getByText('From €0.00')).toBeVisible()
+    await expect(
+      within(await canvas.findByRole('tabpanel', { name: /treatments/i })).getByText('From €0.00'),
+    ).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: /select Alpha consultation for inquiry/i }))
     await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Previous' }))
@@ -132,9 +135,10 @@ export const FilteringAndSelection: Story = {
       canvas.getByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
     ).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(canvas.getByRole('tab', { name: /doctors/i }))
-    const specialty = canvas.getByRole('combobox', { name: /filter by specialty/i })
+    const doctors = within(await canvas.findByRole('tabpanel', { name: /doctors/i }))
+    const specialty = doctors.getByRole('combobox', { name: /filter by specialty/i })
     await expect(within(specialty).queryByRole('option', { name: 'General Practice' })).not.toBeInTheDocument()
-    await userEvent.type(canvas.getByRole('searchbox', { name: /search name/i }), 'Swedish')
+    await userEvent.type(doctors.getByRole('searchbox', { name: /search name/i }), 'Swedish')
     await expect(canvas.getByRole('heading', { name: 'Dr. Alex Example' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: /choose Dr. Alex Example for inquiry/i }))
     const details = canvas.getByRole('button', { name: /view profile for Dr. Alex Example/i })
@@ -145,7 +149,7 @@ export const FilteringAndSelection: Story = {
     await expect(details).toHaveFocus()
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
     await expect(
-      canvas.getByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
+      await canvas.findByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
     ).toHaveAttribute('aria-pressed', 'true')
   },
 }

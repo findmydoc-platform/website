@@ -29,7 +29,7 @@ export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
         </span>
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
-          <time dateTime={review.reviewDate} className="text-xs text-muted-foreground">
+          <time dateTime={review.reviewDate} className="text-xs text-secondary/75">
             {dateFormatter.format(new Date(review.reviewDate))}
           </time>
         </div>
@@ -37,7 +37,7 @@ export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
       </div>
       {review.kind === 'text' ? (
         <>
-          <p className="text-sm leading-7 [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
+          <p className="text-sm leading-7 [overflow-wrap:anywhere] whitespace-pre-line text-secondary/75">
             {review.comment}
           </p>
           {review.notice ? <ReviewNotice notice={review.notice} /> : null}
@@ -48,7 +48,7 @@ export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
               </summary>
               <div className="space-y-2 px-4 pb-4 text-secondary">
                 <p className="font-semibold [overflow-wrap:anywhere]">{review.response.clinicName}</p>
-                <time className="text-xs text-muted-foreground" dateTime={review.response.approvedAt}>
+                <time className="text-xs text-secondary/75" dateTime={review.response.approvedAt}>
                   {dateFormatter.format(new Date(review.response.approvedAt))}
                 </time>
                 <p className="leading-6 [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
@@ -127,7 +127,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
     setRating('all')
     setSort('newest')
     setPage(1)
-    requestAnimationFrame(() => searchRef.current?.focus())
+    searchRef.current?.focus({ preventScroll: true })
   }
 
   return (
@@ -136,30 +136,30 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
         Reviews
       </Heading>
       {reviews.totalCount === 0 ? (
-        <p className="mt-6 text-sm leading-6 text-muted-foreground">No reviews have been published yet.</p>
+        <p className="mt-6 text-sm leading-6 text-secondary/75">No reviews have been published yet.</p>
       ) : (
         <>
           <div className="mt-6 flex flex-wrap items-center gap-5">
             {ratingValue !== null ? (
               <strong className="text-5xl tracking-tight">
-                {ratingValue.toFixed(1)} <span className="text-sm font-normal text-muted-foreground">/ 5</span>
+                {ratingValue.toFixed(1)} <span className="text-sm font-normal text-secondary/75">/ 5</span>
               </strong>
             ) : null}
             <div className="space-y-2">
               {ratingValue !== null ? <RatingStars value={ratingValue} /> : null}
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-secondary/75">
                 {reviews.totalCount} patient {reviews.totalCount === 1 ? 'review' : 'reviews'}
               </p>
             </div>
           </div>
           {!reviews.items.length ? (
-            <p className="mt-8 text-sm leading-6 text-muted-foreground">
+            <p className="mt-8 text-sm leading-6 text-secondary/75">
               Published reviews are not available to display on this page.
             </p>
           ) : (
             <div className="mt-8">
               {partial ? (
-                <p className="mb-2 text-sm text-muted-foreground">
+                <p className="mb-2 text-sm text-secondary/75">
                   Browsing {reviews.items.length} loaded {reviews.items.length === 1 ? 'review' : 'reviews'} of{' '}
                   {reviews.totalCount} published reviews. Additional reviews are not available here.
                 </p>
@@ -167,7 +167,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
               <div className="relative">
                 <Search
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-secondary/75"
                 />
                 <Input
                   ref={searchRef}
@@ -195,7 +195,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                 </Button>
                 <label
                   id={`${filterId}-rating`}
-                  className={`${filtersOpen ? 'block' : 'hidden'} col-span-2 text-left text-xs font-normal text-muted-foreground sm:col-span-1 sm:block`}
+                  className={`${filtersOpen ? 'block' : 'hidden'} col-span-2 text-left text-xs font-normal text-secondary/75 sm:col-span-1 sm:block`}
                 >
                   Rating
                   <select
@@ -216,7 +216,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                     ))}
                   </select>
                 </label>
-                <label className="col-start-2 row-start-1 text-left text-xs font-normal text-muted-foreground sm:col-auto sm:row-auto">
+                <label className="col-start-2 row-start-1 text-left text-xs font-normal text-secondary/75 sm:col-auto sm:row-auto">
                   <span className="sr-only sm:not-sr-only">Sort by</span>
                   <select
                     aria-label="Sort reviews"
@@ -238,7 +238,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                 tabIndex={-1}
                 role="status"
                 aria-live="polite"
-                className="mt-4 mb-4 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-4 mb-4 text-xs text-secondary/75 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {results.length
                   ? `${start + 1}–${start + visible.length} of ${results.length} loaded reviews`

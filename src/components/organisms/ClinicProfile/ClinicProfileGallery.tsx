@@ -1,35 +1,40 @@
 'use client'
 
 import * as React from 'react'
+import Image from 'next/image'
 import { ChevronLeft, ChevronRight, Grid2X2, ImageOff } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
 import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailGalleryImage } from '@/features/clinicDetail/contracts'
+import { DEFAULT_IMAGE_QUALITY } from '@/imageConfig'
+import motion from './ClinicProfileMotion.module.css'
 
-function Photo({ image, contain = false }: { image: ClinicDetailGalleryImage; contain?: boolean }) {
+function PhotoFallback() {
+  return (
+    <span
+      role="img"
+      aria-label="Photo unavailable"
+      className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-sm text-secondary/75"
+    >
+      <ImageOff aria-hidden="true" />
+      Photo unavailable
+    </span>
+  )
+}
+
+function Photo({ image, thumbnail = false }: { image: ClinicDetailGalleryImage; thumbnail?: boolean }) {
   const [failed, setFailed] = React.useState(false)
-  React.useEffect(() => setFailed(false), [image.src])
-  if (failed)
-    return (
-      <span
-        role="img"
-        aria-label="Photo unavailable"
-        className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-sm text-muted-foreground"
-      >
-        <ImageOff aria-hidden="true" />
-        Photo unavailable
-      </span>
-    )
+  if (failed) return <PhotoFallback />
   return (
     <Media
       htmlElement={null}
       src={image.src}
-      alt={image.alt}
+      alt={thumbnail ? '' : image.alt}
       fill
       onError={() => setFailed(true)}
-      imgClassName={contain ? 'object-contain' : 'object-cover'}
-      size="(min-width: 1280px) 800px, 100vw"
+      imgClassName="object-cover"
+      size={thumbnail ? '72px' : '(min-width: 1280px) 800px, 100vw'}
     />
   )
 }
@@ -45,26 +50,32 @@ export function ClinicProfileGallery({
 }) {
   const [index, setIndex] = React.useState<number | null>(null)
   const trigger = React.useRef<HTMLButtonElement | null>(null)
+  const title = React.useRef<HTMLHeadingElement>(null)
   const visible = images.slice(0, 5)
+  const single = visible.length === 1
   const open = (event: React.MouseEvent<HTMLButtonElement>, next: number) => {
     trigger.current = event.currentTarget
     setIndex(next)
   }
   if (!images.length)
-    return (
-      <section aria-label="Clinic information" className="overflow-hidden rounded-3xl">
+    return evidence ? (
+      <section aria-label="Clinic information" className="overflow-hidden rounded-[18px] sm:rounded-3xl">
         {evidence}
       </section>
-    )
+    ) : null
+
   return (
     <>
-      <section aria-label="Clinic photo gallery" className="relative overflow-hidden rounded-3xl">
+      <section
+        aria-label="Clinic photo gallery"
+        className="relative overflow-hidden rounded-[18px] min-[600px]:rounded-3xl"
+      >
         <div
-          className={
-            visible.length > 1
-              ? 'grid h-72 grid-cols-1 gap-2 sm:h-96 lg:h-[410px] lg:grid-cols-[3fr_2fr]'
-              : 'grid h-72 grid-cols-1 sm:h-96 lg:h-[410px]'
-          }
+          className={`grid h-[310px] grid-cols-1 grid-rows-[minmax(0,1fr)] gap-2 ${
+            single
+              ? 'min-[600px]:h-[360px]'
+              : `min-[600px]:h-[330px] md:h-[360px] lg:h-[410px] ${visible.length === 2 ? 'min-[600px]:grid-cols-[1.65fr_1fr]' : 'min-[600px]:grid-cols-[1.8fr_1fr] md:grid-cols-[1.65fr_1fr]'}`
+          }`}
         >
           <div className="relative min-w-0 overflow-hidden">
             <button
@@ -73,29 +84,23 @@ export function ClinicProfileGallery({
               aria-label="Open clinic photo gallery"
               onClick={(event) => open(event, 0)}
             >
-              <Photo image={visible[0]!} />
+              <Photo key={visible[0]!.src} image={visible[0]!} />
             </button>
             <div className="absolute inset-x-0 bottom-0 z-10">{evidence}</div>
           </div>
-          {visible.length > 1 ? (
+          {!single ? (
             <div
-              className={
-                visible.length === 2
-                  ? 'hidden grid-cols-1 grid-rows-1 gap-2 lg:grid'
-                  : visible.length === 3
-                    ? 'hidden grid-cols-1 grid-rows-2 gap-2 lg:grid'
-                    : 'hidden grid-cols-2 grid-rows-2 gap-2 lg:grid'
-              }
+              className={`hidden min-w-0 gap-2 min-[600px]:grid ${visible.length === 2 ? 'grid-cols-1 grid-rows-1' : visible.length === 3 ? 'grid-cols-1 grid-rows-2' : 'grid-cols-2 grid-rows-2'}`}
             >
               {visible.slice(1).map((image, i) => (
                 <button
                   key={image.id}
                   type="button"
-                  className="relative min-h-0 overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                  className={`relative min-h-0 overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${visible.length === 4 && i === 2 ? 'col-span-2' : ''}`}
                   aria-label={`View ${image.alt}`}
                   onClick={(event) => open(event, i + 1)}
                 >
-                  <Photo image={image} />
+                  <Photo key={image.src} image={image} />
                 </button>
               ))}
             </div>
@@ -103,12 +108,12 @@ export function ClinicProfileGallery({
         </div>
         <Button
           type="button"
-          variant="secondary"
-          className="absolute top-4 right-4 z-20 min-h-11 rounded-full lg:top-auto lg:bottom-4"
+          variant="outline"
+          className={`absolute top-3 right-3 z-20 min-h-11 gap-2 rounded-full border-white/75 bg-background px-3 text-xs md:right-5 md:px-4 md:text-sm ${single ? 'md:top-5' : 'md:top-auto md:bottom-5'}`}
           onClick={(event) => open(event, 0)}
         >
           <Grid2X2 aria-hidden="true" className="size-4" />
-          {images.length === 1 ? 'View photo' : 'View all photos'}
+          {single ? 'View photo' : 'View all photos'}
         </Button>
       </section>
       <Dialog
@@ -118,55 +123,216 @@ export function ClinicProfileGallery({
         }}
       >
         <DialogContent
-          className="h-dvh max-h-none w-screen max-w-none gap-0 border-0 bg-secondary p-4 text-white sm:rounded-none"
+          className={`${motion.gallery} inset-0 m-auto flex h-dvh max-h-dvh w-full max-w-[1100px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 min-[600px]:h-[90dvh] min-[600px]:w-[96vw] min-[600px]:rounded-[22px]`}
+          overlayClassName={motion.overlay}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            title.current?.focus({ preventScroll: true })
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            trigger.current?.focus()
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowRight')
-              setIndex((current) => (current === null ? null : (current + 1) % images.length))
-            if (event.key === 'ArrowLeft')
-              setIndex((current) => (current === null ? null : (current + images.length - 1) % images.length))
+            trigger.current?.focus({ preventScroll: true })
           }}
         >
-          <DialogTitle className="sr-only">{clinicName} photo gallery</DialogTitle>
-          <DialogDescription className="sr-only">
-            Browse the clinic photos using the arrow buttons or arrow keys.
-          </DialogDescription>
-          {index !== null ? (
-            <div className="flex min-h-0 flex-col items-center gap-3 pt-12 pb-4">
-              <p aria-live="polite" className="text-sm">
-                Photo {index + 1} of {images.length}
-              </p>
-              <div className="relative min-h-0 w-full flex-1">
-                <Photo image={images[index]!} contain />
-              </div>
-              {images[index]?.caption ? <p className="text-center text-sm">{images[index].caption}</p> : null}
-              {images.length > 1 ? (
-                <div className="flex gap-4">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setIndex((index + images.length - 1) % images.length)}
-                    aria-label="Previous photo"
-                  >
-                    <ChevronLeft aria-hidden="true" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setIndex((index + 1) % images.length)}
-                    aria-label="Next photo"
-                  >
-                    <ChevronRight aria-hidden="true" />
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          <header className="shrink-0 border-b border-border px-5 py-5 pr-16 sm:px-9">
+            <p className="mb-1 text-[10px] font-semibold tracking-widest text-secondary/75 uppercase">{clinicName}</p>
+            <DialogTitle
+              ref={title}
+              tabIndex={-1}
+              className="text-[24px] leading-tight text-secondary outline-none sm:text-[26px]"
+            >
+              A closer look at the clinic
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Browse the clinic photos using the arrow buttons or arrow keys.
+            </DialogDescription>
+          </header>
+          {index !== null ? <GalleryViewer initial={index} images={images} /> : null}
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+type PhotoLayer = { index: number; key: number }
+
+function GalleryViewer({ initial, images }: { initial: number; images: ClinicDetailGalleryImage[] }) {
+  const sequence = React.useRef(0)
+  const requested = React.useRef(initial)
+  const pendingKey = React.useRef(0)
+  const [shown, setShown] = React.useState<PhotoLayer>({ index: initial, key: 0 })
+  const [previous, setPrevious] = React.useState<PhotoLayer | null>(null)
+  const [pending, setPending] = React.useState<PhotoLayer | null>(null)
+  const [initialReady, setInitialReady] = React.useState(false)
+  const [failedKey, setFailedKey] = React.useState<number | null>(null)
+  const thumbnailStrip = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    if (!previous) return
+    const timeout = window.setTimeout(() => setPrevious(null), 180)
+    return () => window.clearTimeout(timeout)
+  }, [previous])
+
+  React.useLayoutEffect(() => {
+    const strip = thumbnailStrip.current
+    const thumbnail = strip?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+    if (!strip || !thumbnail) return
+    const left = thumbnail.offsetLeft
+    const right = left + thumbnail.offsetWidth
+    if (left < strip.scrollLeft + 4) strip.scrollLeft = left - 4
+    if (right > strip.scrollLeft + strip.clientWidth - 4) strip.scrollLeft = right - strip.clientWidth + 4
+  }, [shown.index])
+
+  const choose = (index: number) => {
+    if (requested.current === index) return
+    requested.current = index
+    const key = ++sequence.current
+    pendingKey.current = key
+    setPending(shown.index === index ? null : { index, key })
+  }
+
+  const ready = (layer: PhotoLayer, failed: boolean) => {
+    if (pendingKey.current !== layer.key) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setPrevious(reduced ? null : shown)
+    setShown(layer)
+    setPending(null)
+    setFailedKey(failed ? layer.key : null)
+    setInitialReady(true)
+  }
+
+  const move = (direction: number) => choose((requested.current + direction + images.length) % images.length)
+  const layers = [previous, shown, pending].filter((layer): layer is PhotoLayer => layer !== null)
+  const current = images[shown.index]
+
+  React.useEffect(() => {
+    const dialog = thumbnailStrip.current?.closest('[role="dialog"]')
+    if (!dialog) return
+    const navigate = (event: Event) => {
+      if (!(event instanceof KeyboardEvent) || event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      event.preventDefault()
+      move(event.key === 'ArrowRight' ? 1 : -1)
+    }
+    dialog.addEventListener('keydown', navigate)
+    return () => dialog.removeEventListener('keydown', navigate)
+  })
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-9 sm:py-8">
+      <div
+        aria-busy={!initialReady || Boolean(pending)}
+        className="relative h-[50dvh] min-h-24 overflow-hidden rounded-xl bg-site-canvas min-[600px]:h-[52dvh]"
+      >
+        {layers.map((layer) => {
+          const image = images[layer.index]
+          if (!image) return null
+          const currentLayer = layer.key === shown.key
+          return (
+            <div
+              key={layer.key}
+              aria-hidden={!currentLayer}
+              className={`absolute inset-0 bg-site-canvas ${layer.key === pending?.key ? 'opacity-0' : ''} ${currentLayer && previous ? motion.photoEntry : ''}`}
+            >
+              <ViewerPhoto
+                image={image}
+                onReady={(failed) => {
+                  if (layer.key === pending?.key) ready(layer, failed)
+                  else if (currentLayer && layer.key === 0) {
+                    setInitialReady(true)
+                    if (failed) setFailedKey(layer.key)
+                  }
+                }}
+              />
+            </div>
+          )
+        })}
+      </div>
+      <p role="status" className="sr-only">
+        {failedKey === shown.key ? 'Photo unavailable.' : ''}
+      </p>
+      <div className="my-3 flex min-h-11 items-center justify-between gap-2">
+        {images.length > 1 ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            className="size-11 shrink-0 rounded-full"
+            onClick={() => move(-1)}
+            aria-label="Previous photo"
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+        ) : null}
+        <div aria-live="polite" className="mx-auto min-w-0 text-center text-xs text-secondary/75">
+          <p>
+            Photo {shown.index + 1} of {images.length}
+          </p>
+          {current?.caption ? <p className="mt-1">{current.caption}</p> : null}
+        </div>
+        {images.length > 1 ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            className="size-11 shrink-0 rounded-full"
+            onClick={() => move(1)}
+            aria-label="Next photo"
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
+      {images.length > 1 ? (
+        <div
+          ref={thumbnailStrip}
+          className="relative mx-auto flex w-fit max-w-full items-center gap-2.5 overflow-x-auto px-1 py-1.5"
+        >
+          {images.map((image, photoIndex) => (
+            <button
+              key={image.id}
+              type="button"
+              className="relative h-11 w-12 shrink-0 overflow-hidden rounded-lg opacity-65 outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary aria-pressed:opacity-100 aria-pressed:outline-2 aria-pressed:outline-primary min-[600px]:h-[52px] min-[600px]:w-[72px]"
+              aria-label={`View photo ${photoIndex + 1}: ${image.alt}`}
+              aria-pressed={shown.index === photoIndex}
+              onClick={() => choose(photoIndex)}
+            >
+              <Photo key={image.src} image={image} thumbnail />
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function ViewerPhoto({ image, onReady }: { image: ClinicDetailGalleryImage; onReady: (failed: boolean) => void }) {
+  const [failed, setFailed] = React.useState(false)
+  if (failed) return <PhotoFallback />
+  return (
+    <Image
+      src={image.src}
+      alt={image.alt}
+      fill
+      sizes="(max-width: 1100px) 96vw, 1100px"
+      quality={DEFAULT_IMAGE_QUALITY}
+      loading="eager"
+      className="object-contain"
+      onLoad={(event) => {
+        const image = event.currentTarget
+        const show = () => onReady(false)
+        void image.decode().then(show, () => {
+          if (image.naturalWidth) show()
+          else {
+            setFailed(true)
+            onReady(true)
+          }
+        })
+      }}
+      onError={() => {
+        setFailed(true)
+        onReady(true)
+      }}
+    />
   )
 }

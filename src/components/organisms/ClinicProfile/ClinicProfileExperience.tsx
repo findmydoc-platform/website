@@ -1,18 +1,23 @@
 'use client'
 
 import * as React from 'react'
-import { ArrowRight, Check, ChevronRight, Globe2, Search, ShieldCheck, Stethoscope } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Globe2, Search, ShieldCheck, Stethoscope, X } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
 import { Heading } from '@/components/atoms/Heading'
+import { UiLink } from '@/components/molecules/Link'
 import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
+import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
+import motion from './ClinicProfileMotion.module.css'
+import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
 
-export type ClinicProfileBrowseActions = {
-  showTreatments: () => void
-  showDoctors: () => void
-  showReviews: () => void
+type BrowseAction = (event: React.MouseEvent<HTMLElement>) => void
+type ClinicProfileBrowseActions = {
+  showTreatments: BrowseAction
+  showDoctors: BrowseAction
+  showReviews: BrowseAction
 }
 type InquirySlot = React.ReactNode | ((actions: ClinicProfileBrowseActions) => React.ReactNode)
 
@@ -27,22 +32,18 @@ export type ClinicProfileExperienceProps = Omit<
   selectedTreatmentId: string | null
   onDoctorChange: (id: string | null) => void
   onTreatmentChange: (id: string | null) => void
+  onInquiry?: () => void
   reviews?: React.ReactNode
 }
 
-type Tab = 'overview' | 'treatments' | 'reviews' | 'doctors'
-type Detail = { type: 'doctor' | 'treatment'; id: string } | { type: 'about' | 'information' } | null
-const tabs: { id: Tab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'treatments', label: 'Treatments' },
-  { id: 'reviews', label: 'Reviews' },
-  { id: 'doctors', label: 'Doctors' },
-]
+type PanelDestination =
+  | { type: 'doctor' | 'treatment'; id: string }
+  | { type: 'about' | 'verification' | 'languages' | 'location' | 'treatments' | 'doctors' | 'reviews' }
+
+type PanelFrame = { destination: PanelDestination; opener: HTMLElement; key: number }
+
 const treatmentCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor | undefined) =>
   item && 'category' in item ? item.category : undefined
-const visibleSpecialty = (specialty: string) => (specialty === 'General Practice' ? '' : specialty)
-const money = (value: number) =>
-  new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(value)
 
 export function ClinicProfileExperience({
   data,
@@ -50,335 +51,537 @@ export function ClinicProfileExperience({
   selectedTreatmentId,
   onDoctorChange,
   onTreatmentChange,
+  onInquiry,
   reviews,
   overviewReviews,
   inquiryAside,
   afterLocation,
   ...profile
 }: ClinicProfileExperienceProps) {
-  const [active, setActive] = React.useState<Tab>('overview')
-  const [detail, setDetail] = React.useState<Detail>(null)
-  const trigger = React.useRef<HTMLElement | null>(null)
-  const tabRefs = React.useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
-  const tabListRef = React.useRef<HTMLDivElement>(null)
   const id = React.useId()
-  const openDetail = (type: 'doctor' | 'treatment', itemId: string, element: HTMLElement) => {
-    trigger.current = element
-    setDetail({ type, id: itemId })
-  }
-  const openInformation = (event: React.MouseEvent<HTMLButtonElement>) => {
-    trigger.current = event.currentTarget
-    setDetail({ type: 'information' })
-  }
-  const showTab = (tab: Tab) => {
-    setActive(tab)
-    tabRefs.current[tab]?.focus()
-  }
-  const doctor = detail?.type === 'doctor' ? data.doctors.find((item) => item.id === detail.id) : undefined
-  const treatment = detail?.type === 'treatment' ? data.treatments.find((item) => item.id === detail.id) : undefined
+  const { active, displayed, fade, anchor, activate } = useClinicProfileTabs(id)
+  const [directoryEntry, setDirectoryEntry] = React.useState({ treatments: 0, doctors: 0, reviews: 0 })
+  const [stack, setStack] = React.useState<PanelFrame[]>([])
+  const returnFocus = React.useRef<HTMLElement | null>(null)
+  const openTrigger = React.useRef<HTMLElement | null>(null)
+  const title = React.useRef<HTMLHeadingElement>(null)
+  const locationHeading = React.useRef<HTMLHeadingElement>(null)
+  const goToInquiry = React.useRef(false)
+  const nextKey = React.useRef(0)
+  const current = stack.at(-1)
   const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 4)
-  const browseActions: ClinicProfileBrowseActions = {
-    showTreatments: () => showTab('treatments'),
-    showDoctors: () => showTab('doctors'),
-    showReviews: () => showTab('reviews'),
+
+  React.useLayoutEffect(() => {
+    if (!current) return
+    const destination = returnFocus.current || title.current
+    returnFocus.current = null
+    destination?.focus({ preventScroll: true })
+  }, [current])
+
+  const open = (destination: PanelDestination, opener: HTMLElement) => {
+    if (!current) openTrigger.current = opener
+    setStack([...stack, { destination, opener, key: nextKey.current++ }])
   }
-  const navigation = (
-    <div className="relative mt-7 border-b border-border">
-      <div
-        ref={tabListRef}
-        role="tablist"
-        aria-label="Clinic information"
-        className="flex [scrollbar-width:none] overflow-x-auto pr-8 sm:pr-0 [&::-webkit-scrollbar]:hidden"
-      >
-        {tabs.map((tab, index) => {
-          const count =
-            tab.id === 'treatments'
-              ? data.treatments.length
-              : tab.id === 'doctors'
-                ? data.doctors.length
-                : tab.id === 'reviews'
-                  ? data.reviews.totalCount
-                  : 0
-          return (
-            <button
-              key={tab.id}
-              ref={(node) => {
-                tabRefs.current[tab.id] = node
-              }}
-              id={`${id}-tab-${tab.id}`}
+
+  const openDetail = (type: 'doctor' | 'treatment', itemId: string, element: HTMLElement) =>
+    open({ type, id: itemId }, element)
+
+  const browse = (type: 'treatments' | 'doctors' | 'reviews', event: React.MouseEvent<HTMLElement>) => {
+    if (active === 'overview' || current) {
+      open({ type }, event.currentTarget)
+      return
+    }
+    setDirectoryEntry((entry) => ({ ...entry, [type]: entry[type] + 1 }))
+    activate(type, {
+      onComplete: () => {
+        const panel = document.getElementById(`${id}-panel-${type}`)
+        const target = panel?.querySelector('h2') || panel
+        target?.setAttribute('tabindex', '-1')
+        target?.focus({ preventScroll: true })
+      },
+    })
+  }
+
+  const browseActions: ClinicProfileBrowseActions = {
+    showTreatments: (event) => browse('treatments', event),
+    showDoctors: (event) => browse('doctors', event),
+    showReviews: (event) => browse('reviews', event),
+  }
+
+  const selectTreatmentAndInquire = (treatmentId: string) => {
+    onTreatmentChange(treatmentId)
+    goToInquiry.current = Boolean(onInquiry)
+    setStack([])
+  }
+
+  const titleFor = (destination: PanelDestination) => {
+    switch (destination.type) {
+      case 'treatments':
+        return 'Find your treatment'
+      case 'doctors':
+        return 'Meet our specialists'
+      case 'reviews':
+        return 'Patient experiences'
+      case 'about':
+        return 'About the clinic'
+      case 'languages':
+        return 'Clinic languages'
+      case 'verification':
+        return 'findmydoc verification'
+      case 'location':
+        return `Location of ${data.clinicName}`
+      case 'treatment':
+        return data.treatments.find((item) => item.id === destination.id)?.name || 'Treatment'
+      case 'doctor':
+        return data.doctors.find((item) => item.id === destination.id)?.name || 'Doctor profile'
+    }
+  }
+
+  const directory = (type: 'doctors' | 'treatments', inPanel = false) =>
+    type === 'doctors' ? (
+      <Directory
+        type={type}
+        items={data.doctors}
+        selectedId={selectedDoctorId}
+        inPanel={inPanel}
+        onSelect={(itemId) => {
+          onDoctorChange(itemId)
+          if (inPanel) setStack([])
+        }}
+        onOpen={(itemId, element) => openDetail('doctor', itemId, element)}
+      />
+    ) : (
+      <Directory
+        type={type}
+        items={data.treatments}
+        selectedId={selectedTreatmentId}
+        inPanel={inPanel}
+        onSelect={(itemId) => {
+          onTreatmentChange(itemId)
+          if (inPanel) setStack([])
+        }}
+        onOpen={(itemId, element) => openDetail('treatment', itemId, element)}
+      />
+    )
+
+  const renderPanel = (destination: PanelDestination) => {
+    switch (destination.type) {
+      case 'treatments':
+      case 'doctors':
+        return directory(destination.type, true)
+      case 'reviews':
+        return reviews
+      case 'about':
+        return (
+          <div className="space-y-6">
+            {data.galleryImages[1] ? (
+              <div className="relative aspect-[2/1] overflow-hidden rounded-2xl">
+                <Media
+                  htmlElement={null}
+                  src={data.galleryImages[1].src}
+                  alt={data.galleryImages[1].alt}
+                  fill
+                  imgClassName="object-cover"
+                  size="640px"
+                />
+              </div>
+            ) : null}
+            {data.description ? <p className="leading-7 text-secondary/75">{data.description}</p> : null}
+            <div className="flex flex-wrap gap-3">
+              {data.trust.languages.length ? (
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
+                >
+                  Clinic languages <ChevronRight aria-hidden="true" />
+                </Button>
+              ) : null}
+              {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
+                >
+                  Verification and accreditations <ChevronRight aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        )
+      case 'languages':
+        return (
+          <div className="space-y-5 text-sm leading-relaxed text-secondary/75 sm:text-base">
+            <p>Languages listed by the clinic.</p>
+            <dl className="grid gap-1 border-y border-border py-4 sm:grid-cols-[2fr_3fr] sm:gap-4">
+              <dt className="font-semibold text-secondary">Supported clinic languages</dt>
+              <dd>{data.trust.languages.join(', ')}</dd>
+            </dl>
+            {data.doctors.some((item) => item.languages?.length) ? (
+              <div className="border-b border-border pb-4">
+                <p>Individual doctors' language skills are listed on their profiles.</p>
+                <Button
+                  variant="link"
+                  type="button"
+                  className="mt-2 min-h-11 px-0 text-left whitespace-normal"
+                  onClick={browseActions.showDoctors}
+                >
+                  Find a specialist by language <ArrowRight aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )
+      case 'verification':
+        return (
+          <div className="space-y-5 text-sm leading-relaxed text-secondary/75 sm:text-base">
+            <p>Verification is a findmydoc profile status. Accreditations are listed separately.</p>
+            <dl className="divide-y divide-border border-y border-border">
+              <div className="grid gap-1 py-4 sm:grid-cols-[2fr_3fr] sm:gap-4">
+                <dt className="font-semibold text-secondary">Verification</dt>
+                <dd className="capitalize">
+                  {data.trust.verification === 'unverified' ? 'Not verified' : data.trust.verification}
+                </dd>
+              </div>
+              {data.trust.accreditations.length ? (
+                <div className="grid gap-1 py-4 sm:grid-cols-[2fr_3fr] sm:gap-4">
+                  <dt className="font-semibold text-secondary">Accreditations</dt>
+                  <dd>{data.trust.accreditations.join(', ')}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+        )
+      case 'location':
+        return (
+          <div className="flex h-full min-h-64 flex-col gap-4">
+            {data.location.fullAddress ? <p className="text-secondary/75">{data.location.fullAddress}</p> : null}
+            {profile.map.allowed && profile.map.embedHref ? (
+              <iframe
+                title={`Interactive map of ${data.clinicName}`}
+                src={profile.map.embedHref}
+                className="min-h-64 w-full flex-1 rounded-2xl border-0"
+              />
+            ) : (
+              <p className="text-secondary/75">
+                {profile.map.allowed
+                  ? 'Map preview unavailable.'
+                  : 'Map is hidden until optional cookies are accepted.'}
+              </p>
+            )}
+          </div>
+        )
+      case 'treatment': {
+        const item = data.treatments.find((treatment) => treatment.id === destination.id)
+        if (!item) return null
+        return (
+          <div className="space-y-6">
+            {item.category ? <p className="text-secondary/75">{item.category}</p> : null}
+            {item.priceFrom != null ? (
+              <p className="font-semibold">From {formatTreatmentPrice(item.priceFrom)}</p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" onClick={() => selectTreatmentAndInquire(item.id)}>
+                Choose for inquiry <ArrowRight aria-hidden="true" />
+              </Button>
+              {item.comparisonLink ? (
+                <UiLink href={item.comparisonLink.href} label={item.comparisonLink.label} appearance="inline" />
+              ) : null}
+            </div>
+          </div>
+        )
+      }
+      case 'doctor': {
+        const item = data.doctors.find((doctor) => doctor.id === destination.id)
+        if (!item) return null
+        return (
+          <div className="space-y-6">
+            <div className="flex flex-wrap gap-6">
+              <div className="relative aspect-[4/5] w-28 shrink-0 overflow-hidden rounded-2xl sm:w-40">
+                <Media htmlElement={null} src={item.image.src} alt="" fill imgClassName="object-cover" size="160px" />
+              </div>
+              <div className="min-w-0 space-y-3 text-secondary/75">
+                {visibleSpecialty(item.specialty) ? <p>{visibleSpecialty(item.specialty)}</p> : null}
+                {item.qualifications?.length ? <p>{item.qualifications.join(' · ')}</p> : null}
+                {item.yearsExperience != null ? <p>{item.yearsExperience} years of experience</p> : null}
+                {item.languages?.length ? <p>{item.languages.join(' · ')}</p> : null}
+              </div>
+            </div>
+            {item.description ? <p className="leading-7 text-secondary/75">{item.description}</p> : null}
+            <Button
               type="button"
-              role="tab"
-              aria-selected={active === tab.id}
-              aria-controls={`${id}-panel-${tab.id}`}
-              tabIndex={active === tab.id ? 0 : -1}
-              className={`min-h-12 shrink-0 border-b-2 px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary sm:px-5 ${active === tab.id ? 'border-secondary font-semibold text-secondary' : 'border-transparent text-muted-foreground'}`}
-              onClick={() => setActive(tab.id)}
-              onKeyDown={(event) => {
-                const next =
-                  event.key === 'ArrowRight'
-                    ? (index + 1) % tabs.length
-                    : event.key === 'ArrowLeft'
-                      ? (index + tabs.length - 1) % tabs.length
-                      : event.key === 'Home'
-                        ? 0
-                        : event.key === 'End'
-                          ? tabs.length - 1
-                          : -1
-                if (next >= 0) {
-                  event.preventDefault()
-                  showTab(tabs[next]!.id)
-                }
+              onClick={() => {
+                onDoctorChange(item.id)
+                setStack([])
               }}
             >
-              {tab.label}
-              {count > 0 ? ' ' : null}
-              {count > 0 ? (
-                <span className="ml-1 rounded bg-muted px-1 text-[10px] sm:ml-2 sm:text-xs">{count}</span>
+              Choose for inquiry <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
+        )
+      }
+    }
+  }
+
+  const showLocation = () => {
+    const focusLocation = () => {
+      const element = locationHeading.current
+      if (!element) return
+      element.focus({ preventScroll: true })
+      element.scrollIntoView({
+        block: 'start',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+    }
+    activate('overview', { skipAnchor: true, onComplete: focusLocation })
+  }
+
+  const tabContent = (tab: ClinicTab) => {
+    if (tab === 'treatments' || tab === 'doctors') return directory(tab)
+    if (tab === 'reviews') return reviews
+    return (
+      <div className="space-y-10 sm:space-y-12">
+        {data.description ? (
+          <section>
+            <Heading as="h2" size="h4" align="left" className="text-[26px] text-secondary lg:text-[32px]">
+              About {data.clinicName}
+            </Heading>
+            <p className="mt-4 text-sm leading-relaxed text-secondary/75 sm:text-base">{data.description}</p>
+            <Button
+              type="button"
+              variant="link"
+              className="mt-3 min-h-11 p-0"
+              onClick={(event) => open({ type: 'about' }, event.currentTarget)}
+            >
+              Get to know the clinic <ArrowRight aria-hidden="true" />
+            </Button>
+          </section>
+        ) : null}
+        {previewTreatments.length ? (
+          <section className="border-t border-border pt-8">
+            <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">Find your next step</p>
+            <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+              Treatments
+            </Heading>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4">
+              {previewTreatments.map((item) => (
+                <TreatmentPreview
+                  key={item.id}
+                  item={item}
+                  selected={selectedTreatmentId === item.id}
+                  onOpen={(element) => openDetail('treatment', item.id, element)}
+                />
+              ))}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-5 min-h-11 rounded-full"
+              onClick={browseActions.showTreatments}
+            >
+              View all treatments <ArrowRight aria-hidden="true" />
+            </Button>
+          </section>
+        ) : null}
+        {typeof overviewReviews === 'function' ? overviewReviews(browseActions) : overviewReviews}
+        {data.doctors.length ? (
+          <section className="border-t border-border pt-8">
+            <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">
+              The people behind your care
+            </p>
+            <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+              Our doctors
+            </Heading>
+            <div className="mt-5 grid gap-4">
+              {data.doctors.slice(0, 3).map((item) => (
+                <DoctorCard
+                  key={item.id}
+                  item={item}
+                  selected={selectedDoctorId === item.id}
+                  onOpen={(element) => openDetail('doctor', item.id, element)}
+                  onSelect={() => onDoctorChange(item.id)}
+                />
+              ))}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-5 min-h-11 rounded-full"
+              onClick={browseActions.showDoctors}
+            >
+              Meet all doctors <ArrowRight aria-hidden="true" />
+            </Button>
+          </section>
+        ) : null}
+        {data.trust.languages.length || data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
+          <section className="border-t border-border pt-8">
+            <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">The practical details</p>
+            <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+              More about the clinic
+            </Heading>
+            <div className="mt-4 grid gap-x-7 sm:grid-cols-2">
+              {data.trust.languages.length ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-20 justify-start gap-3 rounded-none border-b border-border px-0 text-left whitespace-normal"
+                  onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
+                >
+                  <Globe2 className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <strong className="block text-sm">Languages</strong>
+                    <span className="text-xs text-secondary/75">{data.trust.languages.join(', ')}</span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                </Button>
               ) : null}
-            </button>
-          )
-        })}
+              {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-20 justify-start gap-3 rounded-none border-b border-border px-0 text-left whitespace-normal"
+                  onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
+                >
+                  <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <strong className="block text-sm">Verification</strong>
+                    <span className="text-xs text-secondary/75 capitalize">{data.trust.verification}</span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
+            <Button
+              type="button"
+              variant="link"
+              className="mt-4 min-h-11 p-0"
+              onClick={(event) => open({ type: 'about' }, event.currentTarget)}
+            >
+              All clinic information <ArrowRight aria-hidden="true" />
+            </Button>
+          </section>
+        ) : null}
       </div>
-      <button
-        type="button"
-        aria-label="Show later tabs"
-        className="absolute inset-y-0 right-0 flex w-8 items-center justify-center bg-background text-secondary sm:hidden"
-        onClick={() => tabListRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
-      >
-        <ChevronRight aria-hidden="true" className="size-4" />
-      </button>
-    </div>
-  )
+    )
+  }
+
   return (
     <>
       <ClinicProfile
         {...profile}
         data={data}
         showDescription={false}
-        onReviewsClick={() => showTab('reviews')}
-        navigation={navigation}
+        onReviewsClick={(event) => open({ type: 'reviews' }, event.currentTarget)}
+        onLanguagesClick={(event) => open({ type: 'languages' }, event.currentTarget)}
+        onVerificationClick={(event) => open({ type: 'verification' }, event.currentTarget)}
+        onMapClick={(event) => open({ type: 'location' }, event.currentTarget)}
+        onAddressClick={showLocation}
+        locationHeadingRef={locationHeading}
+        showLocation={displayed === 'overview'}
+        locationInert={active !== displayed}
+        navigation={
+          <ClinicProfileTabs
+            id={id}
+            active={active}
+            anchor={anchor}
+            counts={{
+              treatments: data.treatments.length,
+              doctors: data.doctors.length,
+              reviews: data.reviews.totalCount,
+            }}
+            onActivate={activate}
+          />
+        }
         inquiryAside={typeof inquiryAside === 'function' ? inquiryAside(browseActions) : inquiryAside}
         afterLocation={typeof afterLocation === 'function' ? afterLocation(browseActions) : afterLocation}
       >
-        {tabs.map((tab) => (
+        {clinicTabs.map((tab) => (
           <section
             key={tab.id}
             role="tabpanel"
             id={`${id}-panel-${tab.id}`}
             aria-labelledby={`${id}-tab-${tab.id}`}
-            hidden={active !== tab.id}
-            tabIndex={0}
+            hidden={displayed !== tab.id}
+            inert={displayed !== active}
+            aria-hidden={displayed !== active && displayed === tab.id ? true : undefined}
+            tabIndex={
+              tab.id === 'overview' ||
+              (tab.id === 'treatments' && !data.treatments.length) ||
+              (tab.id === 'doctors' && !data.doctors.length) ||
+              (tab.id === 'reviews' && !data.reviews.items.length)
+                ? 0
+                : undefined
+            }
+            className={displayed === tab.id && fade ? motion.tabEntry : undefined}
           >
-            {tab.id === 'overview' ? (
-              <div className="space-y-12">
-                {data.description ? (
-                  <section>
-                    <Heading as="h2" size="h4" align="left" className="text-secondary">
-                      About {data.clinicName}
-                    </Heading>
-                    <p className="mt-4 leading-7 text-muted-foreground">{data.description}</p>
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="mt-4 min-h-11 p-0"
-                      onClick={(event) => {
-                        trigger.current = event.currentTarget
-                        setDetail({ type: 'about' })
-                      }}
-                    >
-                      Get to know the clinic <ArrowRight aria-hidden="true" />
-                    </Button>
-                  </section>
-                ) : null}
-                {previewTreatments.length ? (
-                  <section className="border-t border-border pt-10">
-                    <p className="text-xs font-semibold tracking-widest text-primary uppercase">Find your next step</p>
-                    <Heading as="h2" size="h4" align="left" className="mt-3 text-secondary">
-                      Treatments
-                    </Heading>
-                    <div className="mt-5 grid grid-cols-2 gap-3">
-                      {previewTreatments.map((item) => (
-                        <TreatmentPreview
-                          key={item.id}
-                          item={item}
-                          selected={selectedTreatmentId === item.id}
-                          onOpen={(element) => openDetail('treatment', item.id, element)}
-                        />
-                      ))}
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="mt-5 min-h-11"
-                      onClick={() => showTab('treatments')}
-                    >
-                      View all treatments <ArrowRight aria-hidden="true" />
-                    </Button>
-                  </section>
-                ) : null}
-                {typeof overviewReviews === 'function' ? overviewReviews(browseActions) : overviewReviews}
-                {data.doctors.length ? (
-                  <section className="border-t border-border pt-10">
-                    <p className="text-xs font-semibold tracking-widest text-primary uppercase">
-                      The people behind your care
-                    </p>
-                    <Heading as="h2" size="h4" align="left" className="mt-3 text-secondary">
-                      Our doctors
-                    </Heading>
-                    <div className="mt-5 grid gap-4">
-                      {data.doctors.slice(0, 3).map((item) => (
-                        <DoctorCard
-                          key={item.id}
-                          item={item}
-                          selected={selectedDoctorId === item.id}
-                          onOpen={(element) => openDetail('doctor', item.id, element)}
-                          onSelect={() => onDoctorChange(item.id)}
-                        />
-                      ))}
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="mt-5 min-h-11"
-                      onClick={() => showTab('doctors')}
-                    >
-                      Meet all doctors <ArrowRight aria-hidden="true" />
-                    </Button>
-                  </section>
-                ) : null}
-                {data.trust.languages.length ||
-                data.trust.verification !== 'unverified' ||
-                data.trust.accreditations.length ? (
-                  <section className="border-t border-border pt-10">
-                    <p className="text-xs font-semibold tracking-widest text-primary uppercase">
-                      The practical details
-                    </p>
-                    <Heading as="h2" size="h4" align="left" className="mt-3 text-secondary">
-                      More about the clinic
-                    </Heading>
-                    <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                      The information that helps you prepare, whenever you need it.
-                    </p>
-                    <div className="mt-6 grid gap-x-7 sm:grid-cols-2">
-                      {data.trust.languages.length ? (
-                        <button
-                          type="button"
-                          className="flex min-h-20 w-full items-center gap-3 border-b border-border text-left"
-                          onClick={openInformation}
-                        >
-                          <Globe2 className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                          <span className="min-w-0 flex-1">
-                            <strong className="block text-sm">Languages</strong>
-                            <span className="text-xs text-muted-foreground">{data.trust.languages.join(', ')}</span>
-                          </span>
-                          <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      {data.trust.verification !== 'unverified' ? (
-                        <button
-                          type="button"
-                          className="flex min-h-20 w-full items-center gap-3 border-b border-border text-left"
-                          onClick={openInformation}
-                        >
-                          <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                          <span className="min-w-0 flex-1">
-                            <strong className="block text-sm">Verification</strong>
-                            <span className="text-xs text-muted-foreground capitalize">{data.trust.verification}</span>
-                          </span>
-                          <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
-                        </button>
-                      ) : null}
-                    </div>
-                    <Button type="button" variant="link" className="mt-5 min-h-11 p-0" onClick={openInformation}>
-                      All clinic information <ArrowRight aria-hidden="true" />
-                    </Button>
-                  </section>
-                ) : null}
-              </div>
-            ) : null}
-            {tab.id === 'treatments' && active === tab.id ? (
-              <Directory
-                type="treatments"
-                items={data.treatments}
-                selectedId={selectedTreatmentId}
-                onSelect={onTreatmentChange}
-                onOpen={(itemId, element) => openDetail('treatment', itemId, element)}
-              />
-            ) : null}
-            {tab.id === 'doctors' && active === tab.id ? (
-              <Directory
-                type="doctors"
-                items={data.doctors}
-                selectedId={selectedDoctorId}
-                onSelect={onDoctorChange}
-                onOpen={(itemId, element) => openDetail('doctor', itemId, element)}
-              />
-            ) : null}
-            {tab.id === 'reviews' ? reviews : null}
+            <React.Fragment key={tab.id === 'overview' ? tab.id : directoryEntry[tab.id]}>
+              {tabContent(tab.id)}
+            </React.Fragment>
           </section>
         ))}
       </ClinicProfile>
       <Dialog
-        open={!!detail}
-        onOpenChange={(open) => {
-          if (!open) setDetail(null)
+        open={Boolean(current)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setStack([])
         }}
       >
         <DialogContent
-          className="fixed top-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-xl translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none p-6 sm:p-10"
+          className={`${motion.panel} fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-[min(720px,100vw)] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none ${current?.destination.type === 'location' ? 'sm:max-w-[min(1200px,calc(100vw-64px))]' : ''}`}
+          overlayClassName={motion.overlay}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            title.current?.focus({ preventScroll: true })
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            if (trigger.current?.isConnected) trigger.current.focus()
-            else tabRefs.current[active]?.focus()
+            if (goToInquiry.current) {
+              goToInquiry.current = false
+              onInquiry?.()
+            } else {
+              openTrigger.current?.focus({ preventScroll: true })
+            }
           }}
         >
-          <DialogTitle className="pr-12 text-2xl">
-            {doctor?.name || treatment?.name || `About ${data.clinicName}`}
-          </DialogTitle>
-          <DialogDescription>Information supplied on this clinic profile.</DialogDescription>
-          {detail?.type === 'about' ? <p className="leading-7">{data.description}</p> : null}
-          {detail?.type === 'information' ? (
-            <div className="space-y-3 text-sm">
-              <p>Verification is a findmydoc profile status. Accreditations are listed separately.</p>
-              <p>
-                Verification:{' '}
-                <span className="capitalize">
-                  {data.trust.verification === 'unverified' ? 'Not verified' : data.trust.verification}
-                </span>
+          <header className="flex min-h-[82px] shrink-0 items-center gap-2 border-b border-border px-6 py-4 pr-20 sm:min-h-[97px] sm:gap-3 sm:px-9 sm:pr-20">
+            {stack.length > 1 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Back"
+                className="size-11 shrink-0 rounded-full"
+                onClick={() => {
+                  returnFocus.current = current?.opener || null
+                  setStack(stack.slice(0, -1))
+                }}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </Button>
+            ) : null}
+            <div className="min-w-0">
+              <p className="mb-1 text-[10px] font-semibold tracking-widest text-secondary/75 uppercase">
+                {data.clinicName}
               </p>
-              {data.trust.accreditations.length ? <p>Accreditations: {data.trust.accreditations.join(', ')}</p> : null}
-              {data.trust.languages.length ? <p>Languages: {data.trust.languages.join(', ')}</p> : null}
-            </div>
-          ) : null}
-          {treatment ? (
-            <div className="space-y-4">
-              {treatment.category ? <p>{treatment.category}</p> : null}
-              {treatment.priceFrom != null ? <p className="font-semibold">From {money(treatment.priceFrom)}</p> : null}
-              <Button
-                type="button"
-                onClick={() => onTreatmentChange(treatment.id)}
-                aria-pressed={selectedTreatmentId === treatment.id}
+              <DialogTitle
+                ref={title}
+                tabIndex={-1}
+                className="text-left text-[22px] leading-tight text-secondary outline-none sm:text-[26px]"
               >
-                {selectedTreatmentId === treatment.id ? 'Selected for your inquiry' : 'Choose for inquiry'}
-              </Button>
+                {current ? titleFor(current.destination) : null}
+              </DialogTitle>
+              <DialogDescription className="sr-only">Information supplied on this clinic profile.</DialogDescription>
             </div>
-          ) : null}
-          {doctor ? (
-            <div className="space-y-4">
-              {visibleSpecialty(doctor.specialty) ? <p>{visibleSpecialty(doctor.specialty)}</p> : null}
-              {doctor.description ? <p className="leading-7">{doctor.description}</p> : null}
-              {doctor.qualifications?.length ? <p>{doctor.qualifications.join(' · ')}</p> : null}
-              {doctor.yearsExperience != null ? <p>{doctor.yearsExperience} years of experience</p> : null}
-              {doctor.languages?.length ? <p>{doctor.languages.join(' · ')}</p> : null}
-              <Button
-                type="button"
-                onClick={() => onDoctorChange(doctor.id)}
-                aria-pressed={selectedDoctorId === doctor.id}
-              >
-                {selectedDoctorId === doctor.id ? 'Selected for your inquiry' : 'Choose for inquiry'}
-              </Button>
+          </header>
+          {stack.map((frame) => (
+            <div
+              key={frame.key}
+              hidden={frame !== current}
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8"
+            >
+              {renderPanel(frame.destination)}
             </div>
-          ) : null}
+          ))}
         </DialogContent>
       </Dialog>
     </>
@@ -399,17 +602,19 @@ function TreatmentPreview({
       <Button
         type="button"
         variant="outline"
-        className="flex h-full min-h-48 w-full flex-col items-start justify-between gap-3 rounded-2xl border-transparent bg-card p-4 text-left whitespace-normal shadow-sm sm:p-6"
+        className={`flex h-full min-h-48 w-full flex-col items-start justify-between gap-3 rounded-2xl p-4 text-left whitespace-normal shadow-sm motion-safe:transition-colors motion-safe:duration-160 sm:p-6 ${selected ? 'border-primary/25 bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
         <span className="flex size-11 items-center justify-center rounded-full border border-primary/30 text-primary">
           <Stethoscope className="size-5" aria-hidden="true" />
         </span>
-        {item.category ? <span className="text-xs text-muted-foreground">{item.category}</span> : null}
-        <span className="max-w-full text-lg font-semibold [overflow-wrap:anywhere]">{item.name}</span>
+        {item.category ? <span className="text-xs text-secondary/75">{item.category}</span> : null}
+        <span className="max-w-full text-base leading-tight font-semibold [overflow-wrap:anywhere] sm:text-lg">
+          {item.name}
+        </span>
         {selected ? <span className="text-xs text-primary">Selected for your inquiry</span> : null}
-        <span className="flex w-full items-center justify-between">
-          {item.priceFrom != null ? <span>From {money(item.priceFrom)}</span> : <span />}
+        <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          {item.priceFrom != null ? <span>From {formatTreatmentPrice(item.priceFrom)}</span> : <span />}
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <ArrowRight aria-hidden="true" className="size-4" />
           </span>
@@ -422,68 +627,89 @@ function TreatmentPreview({
 function DoctorCard({
   item,
   selected,
+  compact = false,
   onOpen,
   onSelect,
 }: {
   item: ClinicDetailDoctor
   selected: boolean
+  compact?: boolean
   onOpen: (element: HTMLElement) => void
   onSelect: () => void
 }) {
   return (
     <article
-      className={`rounded-2xl border p-5 ${selected ? 'border-primary bg-primary/5' : 'border-transparent bg-card shadow-sm'}`}
+      className={
+        compact
+          ? 'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-border py-4 sm:gap-4'
+          : 'grid grid-cols-[minmax(4.5rem,32%)_minmax(0,1fr)] items-start'
+      }
     >
-      <div className="flex gap-4">
-        <div className="relative h-28 w-24 shrink-0 overflow-hidden rounded-xl sm:h-36 sm:w-32">
-          <Media htmlElement={null} src={item.image.src} alt="" fill imgClassName="object-cover" size="128px" />
-        </div>
-        <div className="min-w-0">
-          <Heading as="h3" size="h5" align="left" className="break-words">
-            {item.name}
-          </Heading>
-          {visibleSpecialty(item.specialty) ? (
-            <p className="mt-1 text-sm text-muted-foreground">{visibleSpecialty(item.specialty)}</p>
-          ) : null}
-          {item.qualifications?.length || item.yearsExperience != null ? (
-            <p className="mt-2 text-sm">
-              {[item.qualifications?.join(', '), item.yearsExperience != null ? `${item.yearsExperience} years` : '']
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          ) : null}
-          {item.languages?.length ? (
-            <p className="mt-1 text-sm text-muted-foreground">{item.languages.join(' · ')}</p>
-          ) : null}
-        </div>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-4">
-        <Button
-          type="button"
-          variant="link"
-          className="min-h-11 p-0"
-          aria-label={`View profile for ${item.name}`}
-          onClick={(event) => onOpen(event.currentTarget)}
+      <button
+        type="button"
+        aria-label={`Open portrait of ${item.name}`}
+        onClick={(event) => onOpen(event.currentTarget)}
+        className={`group relative aspect-square shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'my-2 w-16 rounded-xl sm:w-20' : 'w-full rounded-2xl'}`}
+      >
+        <Media
+          htmlElement={null}
+          src={item.image.src}
+          alt=""
+          fill
+          imgClassName="object-cover motion-safe:transition-transform motion-safe:duration-180 [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:scale-[1.015]"
+          size={compact ? '80px' : '200px'}
+        />
+      </button>
+      <div
+        className={`relative min-w-0 motion-safe:transition-colors motion-safe:duration-160 ${compact ? 'rounded-xl p-2 sm:p-3' : 'mt-3 -ml-2 rounded-2xl p-3 shadow-sm sm:mt-5 sm:-ml-5 sm:p-6'} ${selected ? 'bg-primary/5' : compact ? 'bg-transparent' : 'bg-card'}`}
+      >
+        <Heading
+          as="h3"
+          size="h5"
+          align="left"
+          className={`leading-snug [overflow-wrap:anywhere] ${compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl lg:text-2xl'}`}
         >
-          View profile <ArrowRight aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="min-h-11 px-2"
-          aria-label={selected ? `${item.name}, selected for your inquiry` : `Choose ${item.name} for inquiry`}
-          aria-pressed={selected}
-          onClick={onSelect}
-        >
-          {selected ? (
-            <>
-              <Check aria-hidden="true" />
-              Selected for your inquiry
-            </>
-          ) : (
-            'Choose for inquiry'
-          )}
-        </Button>
+          {item.name}
+        </Heading>
+        {visibleSpecialty(item.specialty) ? (
+          <p className="mt-1 text-sm text-secondary/75">{visibleSpecialty(item.specialty)}</p>
+        ) : null}
+        {item.qualifications?.length || item.yearsExperience != null ? (
+          <p className="mt-2 text-sm">
+            {[item.qualifications?.join(', '), item.yearsExperience != null ? `${item.yearsExperience} years` : '']
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        ) : null}
+        {item.languages?.length ? <p className="mt-1 text-sm text-secondary/75">{item.languages.join(' · ')}</p> : null}
+        <div className="mt-2 flex flex-wrap items-center gap-x-4">
+          <Button
+            type="button"
+            variant="link"
+            className="min-h-11 p-0"
+            aria-label={`View profile for ${item.name}`}
+            onClick={(event) => onOpen(event.currentTarget)}
+          >
+            View profile <ArrowRight aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-11 px-0 text-left whitespace-normal"
+            aria-label={selected ? `${item.name}, selected for your inquiry` : `Choose ${item.name} for inquiry`}
+            aria-pressed={selected}
+            onClick={onSelect}
+          >
+            {selected ? (
+              <>
+                <Check aria-hidden="true" />
+                Selected for your inquiry
+              </>
+            ) : (
+              'Choose for inquiry'
+            )}
+          </Button>
+        </div>
       </div>
     </article>
   )
@@ -491,16 +717,18 @@ function DoctorCard({
 
 type DirectoryProps = {
   selectedId: string | null
-  onSelect: (id: string | null) => void
+  inPanel?: boolean
+  onSelect: (id: string) => void
   onOpen: (id: string, element: HTMLElement) => void
 } & ({ type: 'treatments'; items: ClinicDetailTreatment[] } | { type: 'doctors'; items: ClinicDetailDoctor[] })
 function Directory(props: DirectoryProps) {
   const [query, setQuery] = React.useState('')
   const [category, setCategory] = React.useState('all')
   const [page, setPage] = React.useState(1)
+  const [filterCue, setFilterCue] = React.useState(0)
   const searchRef = React.useRef<HTMLInputElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
-  const { type, items, selectedId, onSelect, onOpen } = props
+  const { type, items, selectedId, onSelect, onOpen, inPanel } = props
   const categories = [
     ...new Set(
       items
@@ -517,56 +745,78 @@ function Directory(props: DirectoryProps) {
     )
   })
   const pages = Math.ceil(filtered.length / 6)
-  const shown = filtered.slice((page - 1) * 6, page * 6)
+  const shown = inPanel ? filtered : filtered.slice((page - 1) * 6, page * 6)
   const label = type === 'doctors' ? 'Doctors' : 'Treatments'
   const reset = () => {
     setQuery('')
     setCategory('all')
     setPage(1)
-    searchRef.current?.focus()
+    setFilterCue((cue) => cue + 1)
+    searchRef.current?.focus({ preventScroll: true })
   }
   return (
     <div>
-      <Heading as="h2" size="h3" align="left" className="text-secondary">
-        {label}
-      </Heading>
+      {!inPanel ? (
+        <Heading as="h2" size="h3" align="left" tabIndex={-1} className="text-secondary">
+          {label}
+        </Heading>
+      ) : null}
       {!items.length ? (
-        <p className="mt-6 text-muted-foreground">
+        <p className="mt-6 text-secondary/75">
           {type === 'doctors'
             ? 'Doctor profiles have not been added to this profile yet.'
             : 'Treatment information has not been added to this profile.'}
         </p>
       ) : (
         <>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <label className="relative flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-3.5 left-4 size-5 text-muted-foreground"
-              />
-              <span className="sr-only">
-                {type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
-              </span>
-              <input
-                ref={searchRef}
-                type="search"
-                value={query}
-                placeholder={type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
-                className="min-h-12 w-full rounded-full border border-input bg-transparent pr-4 pl-12 outline-primary"
-                onChange={(event) => {
-                  setQuery(event.target.value)
-                  setPage(1)
-                }}
-              />
-            </label>
+          <div className={`flex flex-col gap-3 sm:flex-row ${inPanel ? '' : 'mt-6'}`}>
+            <div className="relative flex-1">
+              <label>
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-3.5 left-4 size-5 text-secondary/75"
+                />
+                <span className="sr-only">
+                  {type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
+                </span>
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  placeholder={type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
+                  className="min-h-12 w-full rounded-full border border-input bg-background pr-12 pl-12 outline-primary placeholder:text-secondary/75 [&::-webkit-search-cancel-button]:hidden"
+                  onChange={(event) => {
+                    setQuery(event.target.value)
+                    setPage(1)
+                  }}
+                />
+              </label>
+              {query ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute top-0.5 right-1 size-11 rounded-full"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery('')
+                    setPage(1)
+                    searchRef.current?.focus({ preventScroll: true })
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
             <label>
               <span className="sr-only">Filter by specialty</span>
               <select
                 value={category}
-                className="min-h-12 w-full rounded-full border border-input bg-transparent px-4 sm:w-auto"
+                className="min-h-12 w-full rounded-full border border-input bg-background px-4 sm:w-auto"
                 onChange={(event) => {
                   setCategory(event.target.value)
                   setPage(1)
+                  setFilterCue((cue) => cue + 1)
                 }}
               >
                 <option value="all">All specialties</option>
@@ -578,19 +828,24 @@ function Directory(props: DirectoryProps) {
               </select>
             </label>
           </div>
-          <p ref={resultsRef} tabIndex={-1} role="status" className="mt-4 text-sm text-muted-foreground">
-            {filtered.length
-              ? `${(page - 1) * 6 + 1}–${Math.min(page * 6, filtered.length)} of ${filtered.length}`
-              : '0'}{' '}
-            {label.toLowerCase()}
+          <p ref={resultsRef} tabIndex={-1} role="status" className="mt-4 text-sm text-secondary/75">
+            <span key={filterCue} className={filterCue ? `rounded ${motion.filterUpdated}` : undefined}>
+              {filtered.length
+                ? inPanel
+                  ? filtered.length
+                  : `${(page - 1) * 6 + 1}–${Math.min(page * 6, filtered.length)} of ${filtered.length}`
+                : '0'}{' '}
+              {label.toLowerCase()}
+            </span>
           </p>
           {shown.length ? (
-            <div className={type === 'doctors' ? 'mt-6 grid gap-4 sm:grid-cols-2' : 'mt-4'}>
+            <div className="mt-4">
               {shown.map((item, index) =>
                 'specialty' in item ? (
                   <DoctorCard
                     key={item.id}
                     item={item}
+                    compact
                     selected={selectedId === item.id}
                     onOpen={(element) => onOpen(item.id, element)}
                     onSelect={() => onSelect(item.id)}
@@ -598,11 +853,13 @@ function Directory(props: DirectoryProps) {
                 ) : (
                   <React.Fragment key={item.id}>
                     {item.category && (index === 0 || treatmentCategory(shown[index - 1]) !== item.category) ? (
-                      <Heading as="h3" size="h6" align="left" className="mt-6 text-sm text-muted-foreground">
+                      <Heading as="h3" size="h6" align="left" className="mt-6 text-sm text-secondary/75">
                         {item.category}
                       </Heading>
                     ) : null}
-                    <article className={`border-b border-border py-5 ${selectedId === item.id ? 'bg-primary/5' : ''}`}>
+                    <article
+                      className={`border-b border-border px-2 py-4 motion-safe:transition-colors motion-safe:duration-160 sm:-mx-3 sm:px-3 ${selectedId === item.id ? 'bg-primary/5' : ''}`}
+                    >
                       <div className="flex flex-wrap justify-between gap-3">
                         <div className="min-w-0">
                           <Heading
@@ -614,7 +871,7 @@ function Directory(props: DirectoryProps) {
                             {item.name}
                           </Heading>
                         </div>
-                        {item.priceFrom != null ? <strong>From {money(item.priceFrom)}</strong> : null}
+                        {item.priceFrom != null ? <strong>From {formatTreatmentPrice(item.priceFrom)}</strong> : null}
                       </div>
                       <div className="mt-2 flex flex-wrap gap-x-4">
                         <Button
@@ -661,7 +918,7 @@ function Directory(props: DirectoryProps) {
               </Button>
             </div>
           )}
-          {pages > 1 ? (
+          {!inPanel && pages > 1 ? (
             <nav aria-label={`${label} pages`} className="mt-6 flex flex-wrap items-center gap-2">
               <Button
                 type="button"

@@ -51,8 +51,8 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
         >
           {name.charAt(0).toLocaleUpperCase()}
         </span>
-        <div className="min-w-0 flex-1 text-sm">
-          <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
+        <div className="min-w-0 flex-1 text-xs leading-normal">
+          <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
           <time dateTime={review.reviewDate} className="text-xs text-secondary/75">
             {dateFormatter.format(new Date(review.reviewDate))}
           </time>
@@ -62,14 +62,14 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
       {review.kind === 'text' ? (
         <>
           <p
-            className={`[overflow-wrap:anywhere] whitespace-pre-line text-foreground/80 ${preview ? 'text-[13px] leading-relaxed sm:text-sm' : 'text-sm leading-7'}`}
+            className={`leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line text-foreground/75 ${preview ? 'text-[13px]' : 'text-sm'}`}
           >
             {review.comment}
           </p>
           {review.notice ? <ReviewNotice notice={review.notice} /> : null}
           {review.response ? (
             <details
-              className={`${motion.response} rounded-xl bg-primary/5 text-sm text-primary-hover`}
+              className={`${motion.response} rounded-xl bg-primary/5 text-xs leading-relaxed text-primary-hover`}
               onToggle={(event) => {
                 responseMotion.current?.cancel()
                 if (event.currentTarget.open) {
@@ -91,7 +91,7 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
                 <time className="text-xs text-secondary/75" dateTime={review.response.approvedAt}>
                   {dateFormatter.format(new Date(review.response.approvedAt))}
                 </time>
-                <p className="leading-6 [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
+                <p className="leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
               </div>
             </details>
           ) : null}
@@ -196,7 +196,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
         <>
           <div className="mt-6 flex flex-wrap items-center gap-5">
             {ratingValue !== null ? (
-              <strong className="text-5xl tracking-tight">
+              <strong className="text-[46px] leading-none tracking-tight">
                 {ratingValue.toFixed(1)} <span className="text-sm font-normal text-secondary/75">/ 5</span>
               </strong>
             ) : null}
@@ -214,7 +214,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
           ) : (
             <div className="mt-8">
               {partial ? (
-                <p className="mb-2 text-sm text-secondary/75">
+                <p className="mb-2 text-sm text-foreground/75">
                   Browsing {reviews.items.length} loaded {reviews.items.length === 1 ? 'review' : 'reviews'} of{' '}
                   {reviews.totalCount} published reviews. Additional reviews are not available here.
                 </p>

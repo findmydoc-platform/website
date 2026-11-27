@@ -185,7 +185,12 @@ export function ClinicProfileComplete({
           data.reviews.items.length ? (
             <section className="border-t border-border pt-8">
               <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">In their own words</p>
-              <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+              <Heading
+                as="h2"
+                size="h4"
+                align="left"
+                className="mt-2 text-[27px] leading-[1.2] text-secondary lg:text-[32px]"
+              >
                 Patient experiences
               </Heading>
               <div className="mt-5 flex items-center gap-5">
@@ -248,7 +253,7 @@ export function ClinicProfileComplete({
                             <br />
                             your care.
                           </Heading>
-                          <p className="mt-3 text-sm leading-relaxed text-foreground/80">
+                          <p className="mt-3 text-[13px] leading-[1.8] text-foreground/80">
                             Ask the clinic about your options, costs or planning your visit.
                           </p>
                         </>

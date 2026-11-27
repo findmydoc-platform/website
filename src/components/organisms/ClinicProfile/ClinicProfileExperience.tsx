@@ -334,7 +334,7 @@ export function ClinicProfileExperience({
             >
               <Button
                 type="button"
-                className="min-h-11 w-full gap-3 rounded-full whitespace-normal"
+                className="min-h-11 w-full gap-3 rounded-full text-xs font-bold whitespace-normal sm:text-sm"
                 onClick={() => selectTreatmentAndInquire(item.id)}
               >
                 Choose treatment &amp; inquire <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
@@ -375,7 +375,9 @@ export function ClinicProfileExperience({
                   </p>
                 ) : null}
                 {item.qualifications?.length ? (
-                  <p className="text-lg font-bold text-secondary sm:text-xl">{item.qualifications.join(', ')}</p>
+                  <p className="text-lg leading-[1.2] font-bold text-secondary sm:text-xl">
+                    {item.qualifications.join(', ')}
+                  </p>
                 ) : null}
                 {item.yearsExperience != null ? <p>{item.yearsExperience} years of experience</p> : null}
                 {item.languages?.length ? (
@@ -398,7 +400,7 @@ export function ClinicProfileExperience({
               ) : (
                 <Button
                   type="button"
-                  className="min-h-11 w-full gap-3 rounded-full whitespace-normal"
+                  className="min-h-11 w-full gap-3 rounded-full text-xs font-bold whitespace-normal sm:text-sm"
                   onClick={() => {
                     onDoctorChange(item.id)
                     setStack([])
@@ -434,10 +436,10 @@ export function ClinicProfileExperience({
       <div className="space-y-10 sm:space-y-12">
         {data.description ? (
           <section>
-            <Heading as="h2" size="h4" align="left" className="text-[26px] text-secondary lg:text-[32px]">
+            <Heading as="h2" size="h4" align="left" className="text-[26px] leading-[1.2] text-secondary lg:text-[32px]">
               About {data.clinicName}
             </Heading>
-            <p className="mt-4 text-sm leading-relaxed text-secondary/75 sm:text-base">{data.description}</p>
+            <p className="mt-4 text-sm leading-[1.8] text-foreground/75 sm:text-[15px]">{data.description}</p>
             <Button
               type="button"
               variant="link"
@@ -451,7 +453,12 @@ export function ClinicProfileExperience({
         {previewTreatments.length ? (
           <section className="border-t border-border pt-8">
             <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">Find your next step</p>
-            <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+            <Heading
+              as="h2"
+              size="h4"
+              align="left"
+              className="mt-2 text-[27px] leading-[1.2] text-secondary lg:text-[32px]"
+            >
               Treatments
             </Heading>
             <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4">
@@ -480,7 +487,12 @@ export function ClinicProfileExperience({
             <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">
               The people behind your care
             </p>
-            <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+            <Heading
+              as="h2"
+              size="h4"
+              align="left"
+              className="mt-2 text-[27px] leading-[1.2] text-secondary lg:text-[32px]"
+            >
               Our doctors
             </Heading>
             <div className="@container mt-5 grid gap-6 sm:gap-7">
@@ -507,7 +519,12 @@ export function ClinicProfileExperience({
         {data.trust.languages.length || data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
           <section className="border-t border-border pt-8">
             <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">The practical details</p>
-            <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
+            <Heading
+              as="h2"
+              size="h4"
+              align="left"
+              className="mt-2 text-[27px] leading-[1.2] text-secondary lg:text-[32px]"
+            >
               More about the clinic
             </Heading>
             <div className="mt-4 grid gap-x-7 sm:grid-cols-2">
@@ -901,7 +918,13 @@ function Directory(props: DirectoryProps) {
   return (
     <div>
       {!inPanel ? (
-        <Heading as="h2" size="h3" align="left" tabIndex={-1} className="text-secondary">
+        <Heading
+          as="h2"
+          size="h3"
+          align="left"
+          tabIndex={-1}
+          className="text-[27px] leading-[1.2] text-secondary md:text-[32px] lg:text-[32px]"
+        >
           {label}
         </Heading>
       ) : null}
@@ -982,7 +1005,12 @@ function Directory(props: DirectoryProps) {
               />
             </label>
           </div>
-          <p ref={resultsRef} tabIndex={-1} role="status" className="mt-4 text-sm text-secondary/75">
+          <p
+            ref={resultsRef}
+            tabIndex={-1}
+            role="status"
+            className="mt-4 text-[11px] leading-relaxed text-foreground/80"
+          >
             <span key={filterCue} className={filterCue ? `rounded ${motion.filterUpdated}` : undefined}>
               {filtered.length
                 ? inPanel

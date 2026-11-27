@@ -9,22 +9,22 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/atoms/popo
 import { Breadcrumb } from '@/components/molecules/Breadcrumb'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileGallery } from './ClinicProfileGallery'
+import { ClinicProfileFavoriteButton, type ClinicProfileFavorite } from './ClinicProfileFavoriteButton'
 import motion from './ClinicProfileMotion.module.css'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
-const heartPath =
-  'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z'
+const evidenceItemClass =
+  'relative flex min-h-11 min-w-0 items-center gap-1.5 px-2 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset max-[374px]:gap-1 max-[374px]:px-1.5 md:gap-2 md:px-2.5 min-[1200px]:gap-3 min-[1200px]:px-4'
+const evidenceChevronClass = 'hidden size-4 shrink-0 min-[1200px]:block'
+const verificationTone = {
+  bronze: 'bg-verification-bronze text-verification-bronze-foreground',
+  silver: 'bg-verification-silver text-verification-silver-foreground',
+  gold: 'bg-verification-gold text-verification-gold-foreground',
+}
 
 export type ClinicProfileProps = {
   data: ClinicDetailData
-  favorite: {
-    isPatient: boolean
-    saved: boolean
-    pending?: boolean
-    error?: string
-    onToggle: () => void
-    onSignIn: () => void
-  }
+  favorite: ClinicProfileFavorite
   share: { url: string; onCopy: () => Promise<void> }
   map: { allowed: boolean; embedHref?: string }
   onReviewsClick?: (event: React.MouseEvent<HTMLElement>) => void
@@ -65,9 +65,6 @@ export function ClinicProfile({
   const copyRequest = React.useRef(0)
   const copyFeedbackRequest = React.useRef<number | null>(null)
   const [copyFeedback, setCopyFeedback] = React.useState<number | null>(null)
-  const favoriteIntent = React.useRef<boolean | null>(null)
-  const [favoriteFeedback, setFavoriteFeedback] = React.useState<'saved' | 'removed' | null>(null)
-  const favoriteId = React.useId()
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const [mapOpen, setMapOpen] = React.useState(false)
   const locationRef = React.useRef<HTMLElement>(null)
@@ -86,20 +83,11 @@ export function ClinicProfile({
     const timeout = window.setTimeout(() => setShareStatus('idle'), 2000)
     return () => window.clearTimeout(timeout)
   }, [shareStatus])
-  React.useLayoutEffect(() => {
-    setFavoriteFeedback(favoriteIntent.current === favorite.saved ? (favorite.saved ? 'saved' : 'removed') : null)
-    favoriteIntent.current = null
-  }, [favorite.saved])
-  React.useEffect(() => {
-    if (favorite.error) favoriteIntent.current = null
-  }, [favorite.error])
   React.useEffect(
     () =>
       cancelClinicMotionOnReduce(() => {
         copyFeedbackRequest.current = null
-        favoriteIntent.current = null
         setCopyFeedback(null)
-        setFavoriteFeedback(null)
       }),
     [],
   )
@@ -111,49 +99,53 @@ export function ClinicProfile({
   const hasEvidence = evidenceCount > 0
   const evidence = hasEvidence ? (
     <div
-      className="grid min-h-[70px] items-stretch divide-x divide-white/25 bg-black/70 py-2 text-xs text-white lg:min-h-20 lg:text-sm"
+      className="grid min-h-[70px] items-stretch bg-[#10161c]/60 px-0.5 py-2 text-xs leading-tight text-white backdrop-blur-[3px] md:min-h-[78px] md:px-1 md:py-3 [&>:not(:last-child)]:after:pointer-events-none [&>:not(:last-child)]:after:absolute [&>:not(:last-child)]:after:top-1/2 [&>:not(:last-child)]:after:right-0 [&>:not(:last-child)]:after:h-6 [&>:not(:last-child)]:after:w-px [&>:not(:last-child)]:after:-translate-y-1/2 [&>:not(:last-child)]:after:bg-white/15 md:[&>:not(:last-child)]:after:h-8"
       style={{
-        gridTemplateColumns: evidenceCount === 3 ? '1fr 1fr 1.25fr' : `repeat(${evidenceCount}, minmax(0, 1fr))`,
+        gridTemplateColumns: evidenceCount === 3 ? '.9fr 1fr 1.2fr' : `repeat(${evidenceCount}, minmax(0, 1fr))`,
       }}
     >
       {data.trust.ratingValue !== null && data.trust.reviewCount > 0 ? (
         <ReviewEvidence
           type={onReviewsClick ? 'button' : undefined}
-          className="flex min-h-11 min-w-0 items-center gap-1 px-1.5 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset min-[390px]:px-2.5 sm:gap-2 sm:px-3 lg:px-5"
+          className={evidenceItemClass}
           onClick={onReviewsClick}
         >
-          <Star aria-hidden="true" className="size-4 shrink-0 fill-current text-yellow-400 sm:size-5" />
+          <Star aria-hidden="true" className="size-4 shrink-0 fill-current text-yellow-400 md:size-[22px]" />
           <span className="min-w-0 flex-1">
-            <strong>{data.trust.ratingValue.toFixed(1)} / 5</strong>
-            <small className="block leading-tight">{data.trust.reviewCount} reviews</small>
+            <strong className="text-[13px] md:text-[15px] lg:text-[17px]">
+              {data.trust.ratingValue.toFixed(1)} <span className="text-[11px] font-normal">/ 5</span>
+            </strong>
+            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">
+              {data.trust.reviewCount} reviews
+            </small>
           </span>
-          {onReviewsClick ? <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 lg:block" /> : null}
+          {onReviewsClick ? <ChevronRight aria-hidden="true" className={evidenceChevronClass} /> : null}
         </ReviewEvidence>
       ) : null}
       {data.trust.verification !== 'unverified' ? (
-        <button
-          type="button"
-          className="flex min-h-11 min-w-0 items-center gap-1 px-1.5 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset min-[390px]:px-2.5 sm:gap-2 sm:px-3 lg:px-5"
-          onClick={onVerificationClick || openDetails}
-        >
-          <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-yellow-400 sm:size-5" />
-          <span className="min-w-0 flex-1">
-            <strong className="capitalize">{data.trust.verification}</strong>
-            <small className="block leading-tight">Verification</small>
+        <button type="button" className={evidenceItemClass} onClick={onVerificationClick || openDetails}>
+          <span
+            className={`grid h-5 w-[18px] shrink-0 place-items-center rounded-[5px] md:h-[26px] md:w-6 md:rounded-md ${verificationTone[data.trust.verification]}`}
+          >
+            <ShieldCheck aria-hidden="true" className="size-3.5 md:size-[18px]" />
           </span>
-          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 lg:block" />
+          <span className="min-w-0 flex-1">
+            <strong className="text-[13px] capitalize md:text-[15px] lg:text-[17px]">{data.trust.verification}</strong>
+            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Verification</small>
+          </span>
+          <ChevronRight aria-hidden="true" className={evidenceChevronClass} />
         </button>
       ) : null}
       {data.trust.languages.length ? (
         <button
           type="button"
-          className="flex min-h-11 min-w-0 items-center gap-1 px-1.5 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset min-[390px]:px-2.5 sm:gap-2 sm:px-3 lg:px-5"
+          className={evidenceItemClass}
           aria-label={`Clinic languages: ${data.trust.languages.join(', ')}`}
           onClick={onLanguagesClick || openDetails}
         >
           <svg
             aria-hidden="true"
-            className="size-[18px] shrink-0 text-yellow-400 sm:size-[22px] lg:size-[26px]"
+            className="size-[19px] shrink-0 text-yellow-400 md:size-[22px] lg:size-[26px]"
             viewBox="0.5 3.5 22 17.5"
             fill="none"
             stroke="currentColor"
@@ -165,13 +157,13 @@ export function ClinicProfile({
             <path d="M15.2 9.5a3.6 3.6 0 0 1 0 5M18.4 7a7.2 7.2 0 0 1 0 10" />
           </svg>
           <span className="min-w-0 flex-1">
-            <strong className="[overflow-wrap:anywhere]">
+            <strong className="font-semibold [overflow-wrap:anywhere] md:text-[13px] lg:text-sm">
               {data.trust.languages.slice(0, 2).join(', ')}
               {data.trust.languages.length > 2 ? ` +${data.trust.languages.length - 2}` : ''}
             </strong>
-            <small className="block leading-tight">Clinic languages</small>
+            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Clinic languages</small>
           </span>
-          <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 lg:block" />
+          <ChevronRight aria-hidden="true" className={evidenceChevronClass} />
         </button>
       ) : null}
     </div>
@@ -179,14 +171,14 @@ export function ClinicProfile({
   const hasLocation = Boolean(data.location.fullAddress || data.location.coordinates)
   return (
     <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
-      <Breadcrumb items={data.breadcrumbs} className="mb-5 text-xs [&_*]:text-secondary/75" />
-      <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4">
+      <Breadcrumb items={data.breadcrumbs} className="mb-5 text-xs lg:mb-4 [&_*]:text-secondary/75" />
+      <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4 lg:mb-4">
         <div className="min-w-0">
           <Heading
             as="h1"
             size="h2"
             align="left"
-            className="text-[30px] leading-tight [overflow-wrap:anywhere] text-secondary max-[374px]:text-[27px] md:text-[42px]"
+            className="text-[30px] leading-[1.2] tracking-[-0.035em] [overflow-wrap:anywhere] text-secondary max-[374px]:text-[27px] md:text-[42px] lg:text-[42px]"
           >
             {data.clinicName}
           </Heading>
@@ -194,7 +186,7 @@ export function ClinicProfile({
             <Button
               type="button"
               variant="link"
-              className="mt-1 h-auto min-h-11 max-w-full flex-wrap items-center justify-start gap-x-2 gap-y-0 p-0 text-left text-xs whitespace-normal text-secondary/75 sm:mt-2 sm:text-sm"
+              className="mt-1 h-auto min-h-11 max-w-full flex-wrap items-center justify-start gap-x-2 gap-y-0 p-0 text-left text-xs whitespace-normal text-secondary/75 sm:mt-2 sm:text-sm lg:mt-0 lg:text-[13px]"
               onClick={
                 onAddressClick ||
                 (() => {
@@ -278,56 +270,7 @@ export function ClinicProfile({
               </p>
             </PopoverContent>
           </Popover>
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-h-11 gap-2 px-1 text-xs underline underline-offset-4 md:px-2 md:text-sm"
-            aria-pressed={favorite.isPatient ? favorite.saved : undefined}
-            disabled={favorite.pending}
-            onClick={() => {
-              if (favorite.isPatient) {
-                favoriteIntent.current = clinicMotionPreference().matches ? null : !favorite.saved
-                favorite.onToggle()
-              } else favorite.onSignIn()
-            }}
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              data-saved={favorite.saved}
-              className={`${motion.favoriteIcon} size-4 ${favorite.saved ? 'text-primary' : ''} ${
-                favoriteFeedback === 'saved'
-                  ? motion.favoriteSaved
-                  : favoriteFeedback === 'removed'
-                    ? motion.favoriteRemoved
-                    : ''
-              }`}
-            >
-              <defs>
-                <clipPath id={`${favoriteId}-heart`}>
-                  <path d={heartPath} />
-                </clipPath>
-                <linearGradient id={`${favoriteId}-glint`}>
-                  <stop stopColor="white" stopOpacity="0" />
-                  <stop offset=".5" stopColor="white" stopOpacity=".85" />
-                  <stop offset="1" stopColor="white" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <g clipPath={`url(#${favoriteId}-heart)`}>
-                <rect className={motion.favoriteFill} width="24" height="24" />
-                <path className={motion.favoriteGlint} d="M5 0h7l-5 24H0Z" fill={`url(#${favoriteId}-glint)`} />
-              </g>
-              <path
-                d={heartPath}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            {favorite.pending ? 'Saving…' : favorite.saved ? 'Saved' : 'Save'}
-          </Button>
+          <ClinicProfileFavoriteButton favorite={favorite} />
         </div>
       </div>
       <p role="status" className="text-sm text-destructive">
@@ -354,7 +297,9 @@ export function ClinicProfile({
         </div>
         {inquiryAside ? (
           <aside aria-label="Plan your inquiry" className="hidden lg:block">
-            <div className="sticky top-20">{inquiryAside}</div>
+            <div className="sticky top-[90px] pt-10 [@media(max-height:760px)]:top-20 [@media(max-height:760px)]:pt-0">
+              {inquiryAside}
+            </div>
           </aside>
         ) : null}
       </div>

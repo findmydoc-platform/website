@@ -168,8 +168,7 @@ export function ClinicProfileTabs({
   const measure = React.useCallback(() => {
     const list = strip.current
     if (!list || !navigation.current) return
-    const contentWidth = Object.values(buttons.current).reduce((width, button) => width + (button?.offsetWidth || 0), 0)
-    const needed = contentWidth > navigation.current.clientWidth
+    const needed = list.scrollWidth > navigation.current.clientWidth + 1
     const before = list.scrollLeft > 1
     const after = list.scrollLeft < list.scrollWidth - list.clientWidth - 1
     setOverflow((current) =>
@@ -244,7 +243,7 @@ export function ClinicProfileTabs({
   return (
     <>
       <div ref={anchor} className="mt-4" />
-      <div ref={navigation} className="sticky top-0 z-30 flex border-b border-border bg-site-canvas">
+      <div ref={navigation} className="sticky top-0 z-30 -mx-6 flex border-b border-border bg-site-canvas md:mx-0">
         {overflow.needed ? (
           <button
             type="button"
@@ -260,7 +259,7 @@ export function ClinicProfileTabs({
           ref={strip}
           role="tablist"
           aria-label="Clinic information"
-          className="relative flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden"
+          className="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-7 overflow-x-auto px-12 md:gap-8 md:px-0 [&::-webkit-scrollbar]:hidden"
           onScroll={measure}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setRoving(active)
@@ -281,7 +280,7 @@ export function ClinicProfileTabs({
                 aria-selected={selected}
                 aria-controls={`${id}-panel-${tab.id}`}
                 tabIndex={roving === tab.id ? 0 : -1}
-                className={`flex min-h-[58px] shrink-0 items-center gap-1 px-2.5 text-xs whitespace-nowrap outline-offset-[-4px] first:pl-0 focus-visible:outline-2 focus-visible:outline-primary sm:gap-1.5 sm:px-5 sm:text-sm ${selected ? 'font-semibold text-secondary' : 'text-secondary/75'}`}
+                className={`flex min-h-[58px] min-w-11 shrink-0 items-center gap-1.5 text-xs whitespace-nowrap outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary md:text-sm ${selected ? 'font-semibold text-secondary' : 'text-secondary/75'}`}
                 onClick={(event) => {
                   event.currentTarget.focus({ preventScroll: true })
                   setRoving(tab.id)
@@ -303,9 +302,7 @@ export function ClinicProfileTabs({
                 }}
               >
                 {tab.label}
-                {count ? (
-                  <span className="rounded-full bg-secondary/5 px-1 py-0.5 text-[10px] sm:px-1.5">{count}</span>
-                ) : null}
+                {count ? <span className="rounded-sm bg-secondary/5 px-1.5 text-[10px]">{count}</span> : null}
               </button>
             )
           })}

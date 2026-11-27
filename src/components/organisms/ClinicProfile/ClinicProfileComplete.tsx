@@ -13,8 +13,9 @@ import type { ClinicContactRequestSubmitter, ClinicDetailData } from '@/features
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { ClinicProfileExperience } from './ClinicProfileExperience'
 import type { ClinicProfileProps } from './ClinicProfile'
+import { ClinicProfileFavoriteButton } from './ClinicProfileFavoriteButton'
 import motion from './ClinicProfileMotion.module.css'
-import { formatTreatmentPrice } from './clinicProfileDisplay'
+import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 export type ClinicProfileCompleteProps = {
@@ -220,67 +221,87 @@ export function ClinicProfileComplete({
         inquiryAside={
           available
             ? ({ showDoctors, showTreatments }) => (
-                <div
-                  className={`flex max-h-[calc(100dvh-6rem)] flex-col rounded-3xl border border-border bg-card p-5 shadow-sm xl:p-6 ${selectionName ? 'border-primary/25' : ''}`}
-                >
-                  <div className="min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain">
-                    {selectionName ? (
-                      <Heading as="h2" size="h4" align="left" className="text-[27px] font-semibold tracking-tight">
-                        Your inquiry
-                      </Heading>
-                    ) : (
-                      <>
-                        <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">
-                          Your next step
-                        </p>
+                <>
+                  <div className="flex max-h-[calc(100dvh-12rem)] flex-col rounded-3xl border border-primary/15 bg-card px-6 py-6 shadow-[0_8px_24px_rgb(0_78_165/0.08)] [@media(max-height:760px)]:max-h-[calc(100dvh-8.75rem)] [@media(max-height:760px)]:p-4">
+                    <div className="min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain [@media(max-height:760px)]:scroll-pb-2 [@media(max-height:760px)]:[mask-image:linear-gradient(black_calc(100%-0.5rem),transparent)] [@media(max-height:760px)]:pb-2">
+                      {selectionName ? (
                         <Heading
                           as="h2"
-                          size="h4"
+                          size="h6"
                           align="left"
-                          className="mt-2 text-[30px] leading-tight font-semibold tracking-tight"
+                          className="text-lg leading-tight font-medium text-foreground/80 lg:text-lg"
                         >
-                          Let's talk about
-                          <br />
-                          your care.
+                          Your inquiry
                         </Heading>
-                        <p className="mt-3 text-sm text-secondary/75">
-                          Ask the clinic about your options, costs or planning your visit.
-                        </p>
-                      </>
-                    )}
-                    <div className="mt-5 rounded-xl bg-primary/5 px-3 py-2">
-                      {!selectionName ? (
+                      ) : (
                         <>
-                          <p className="text-xs font-semibold">Your selection</p>
-                          {data.treatments.length ? (
-                            <p className="mt-1 text-xs text-secondary/75">No treatment selected yet</p>
-                          ) : null}
+                          <p className="text-[10px] font-semibold tracking-widest text-foreground/80 uppercase">
+                            Your next step
+                          </p>
+                          <Heading
+                            as="h2"
+                            size="h4"
+                            align="left"
+                            className="mt-3 leading-tight text-secondary lg:text-[28px]"
+                          >
+                            Let's talk about
+                            <br />
+                            your care.
+                          </Heading>
+                          <p className="mt-3 text-sm leading-relaxed text-foreground/80">
+                            Ask the clinic about your options, costs or planning your visit.
+                          </p>
                         </>
-                      ) : null}
-                      {data.treatments.length ? (
-                        <InquiryChoice
-                          type="treatment"
-                          selected={selectedTreatment?.name}
-                          price={selectedPrice}
-                          onBrowse={showTreatments}
-                          onRemove={() => state.handleTreatmentSelectionChange('')}
-                        />
-                      ) : null}
-                      {data.doctors.length ? (
-                        <InquiryChoice
-                          type="doctor"
-                          selected={selectedDoctor?.name}
-                          onBrowse={showDoctors}
-                          onRemove={() => state.handleDoctorSelectionChange('')}
-                        />
-                      ) : null}
+                      )}
+                      <div className={selectionName ? 'mt-3 space-y-2' : 'mt-5 space-y-1 border-t border-border pt-4'}>
+                        {!selectionName ? (
+                          <>
+                            <p className="text-[10px] font-bold tracking-widest text-foreground/80 uppercase">
+                              Your selection
+                            </p>
+                            {data.treatments.length ? (
+                              <p className="mt-1 text-xs text-foreground/80">No treatment selected yet</p>
+                            ) : null}
+                          </>
+                        ) : null}
+                        {data.treatments.length ? (
+                          <InquiryChoice
+                            type="treatment"
+                            selected={selectedTreatment?.name}
+                            detail={selectedPrice ? `From ${selectedPrice}` : undefined}
+                            onBrowse={showTreatments}
+                            onRemove={() => state.handleTreatmentSelectionChange('')}
+                          />
+                        ) : null}
+                        {data.doctors.length ? (
+                          <InquiryChoice
+                            type="doctor"
+                            selected={selectedDoctor?.name}
+                            detail={selectedDoctor && visibleSpecialty(selectedDoctor.specialty)}
+                            onBrowse={showDoctors}
+                            onRemove={() => state.handleDoctorSelectionChange('')}
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="mt-3 shrink-0 border-t border-border pt-4 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">
+                      <Button
+                        type="button"
+                        className="min-h-11 w-full rounded-full text-[13px] font-bold"
+                        onClick={jumpToInquiry}
+                      >
+                        Make an inquiry <ArrowRight aria-hidden="true" className="size-4" />
+                      </Button>
+                      <p className="mt-3 text-center text-[11px] text-foreground/80 [@media(max-height:760px)]:mt-2">
+                        No commitment. Not a booking.
+                      </p>
                     </div>
                   </div>
-                  <Button type="button" className="mt-4 min-h-11 w-full shrink-0 rounded-full" onClick={jumpToInquiry}>
-                    Make an inquiry <ArrowRight aria-hidden="true" />
-                  </Button>
-                  <p className="mt-2 shrink-0 text-center text-xs text-secondary/75">No commitment. Not a booking.</p>
-                </div>
+                  <div className="mt-2">
+                    <ClinicProfileFavoriteButton favorite={favorite} placement="inquiry" />
+                    {favorite.error ? <p className="text-center text-xs text-destructive">{favorite.error}</p> : null}
+                  </div>
+                </>
               )
             : undefined
         }
@@ -329,7 +350,7 @@ export function ClinicProfileComplete({
           aria-label="Inquiry summary"
           inert={!mobileActionVisible}
           aria-hidden={!mobileActionVisible}
-          className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2.5 pb-[max(.625rem,env(safe-area-inset-bottom))] shadow-lg sm:px-6 sm:pt-1 sm:pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden`}
+          className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2.5 pb-[max(.625rem,env(safe-area-inset-bottom))] shadow-lg min-[375px]:px-6 sm:pt-1 sm:pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden`}
         >
           <div className="min-w-0 space-y-1 text-xs leading-tight font-semibold sm:text-sm">
             {selectedTreatment ? (
@@ -351,14 +372,21 @@ export function ClinicProfileComplete({
             {selectedPrice ? (
               <p className="pl-[1.125rem] text-xs font-normal text-secondary/75">From {selectedPrice}</p>
             ) : null}
-            {selectionName ? null : <span>Your next step</span>}
+            {selectionName ? null : (
+              <div className="space-y-0.5">
+                <span className="block text-secondary">Your next step</span>
+                <span className="block text-[11px] leading-snug font-normal text-foreground/80">
+                  Questions about your care?
+                </span>
+              </div>
+            )}
           </div>
           <Button
             type="button"
             className="min-h-11 shrink-0 rounded-full px-3 text-xs sm:px-4 sm:text-sm"
             onClick={jumpToInquiry}
           >
-            Make an inquiry <ArrowRight aria-hidden="true" />
+            Make an inquiry <ArrowRight aria-hidden="true" className="size-4" />
           </Button>
         </section>
       ) : null}
@@ -369,28 +397,28 @@ export function ClinicProfileComplete({
 function InquiryChoice({
   type,
   selected,
-  price,
+  detail,
   onBrowse,
   onRemove,
 }: {
   type: 'treatment' | 'doctor'
   selected?: string
-  price?: string
+  detail?: string
   onBrowse: (event: React.MouseEvent<HTMLElement>) => void
   onRemove: () => void
 }) {
   const browse = React.useRef<HTMLButtonElement>(null)
 
   return (
-    <div className="text-xs">
+    <div>
       {selected ? (
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
           <div className="min-w-0 pt-1">
-            <span className="flex items-start gap-1.5 font-semibold [overflow-wrap:anywhere]">
-              <Check aria-hidden="true" data-clinic-choice={type} className="mt-0.5 size-3 shrink-0 text-primary" />
-              <span className="min-w-0">{selected}</span>
-            </span>
-            {price ? <p className="mt-1 pl-[1.125rem] text-secondary/75">From {price}</p> : null}
+            <p className="text-lg leading-snug font-bold [overflow-wrap:anywhere] text-secondary">
+              <Check aria-hidden="true" data-clinic-choice={type} className="mr-1 inline-block size-3 text-primary" />
+              {selected}
+            </p>
+            {detail ? <p className="mt-1 text-xs leading-relaxed text-foreground/80">{detail}</p> : null}
           </div>
           <Button
             type="button"
@@ -411,10 +439,11 @@ function InquiryChoice({
         ref={browse}
         type="button"
         variant="link"
-        className="min-h-11 justify-start p-0 text-left text-xs whitespace-normal"
+        className="min-h-11 justify-start gap-2 p-0 text-left text-xs font-bold whitespace-normal text-primary-hover"
         onClick={onBrowse}
       >
         {selected ? `Change ${type}` : `Choose a ${type}`}
+        <ArrowRight aria-hidden="true" className="size-4" />
       </Button>
     </div>
   )

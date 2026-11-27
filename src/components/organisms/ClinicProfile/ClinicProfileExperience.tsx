@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  CircleCheck,
   ExternalLink,
   Globe2,
   Search,
@@ -19,6 +20,7 @@ import { Heading } from '@/components/atoms/Heading'
 import { UiLink } from '@/components/molecules/Link'
 import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
+import { cn } from '@/utilities/ui'
 import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
 import motion from './ClinicProfileMotion.module.css'
@@ -332,29 +334,41 @@ export function ClinicProfileExperience({
         const item = data.doctors.find((doctor) => doctor.id === destination.id)
         if (!item) return null
         return (
-          <div className="space-y-6">
-            <div className="flex flex-wrap gap-4 sm:gap-6">
-              <div className="relative aspect-[3/4] w-[90px] shrink-0 overflow-hidden rounded-2xl sm:w-40">
-                <Media htmlElement={null} src={item.image.src} alt="" fill imgClassName="object-cover" size="160px" />
+          <div className="space-y-6 sm:space-y-7">
+            <div className="flex items-center gap-[18px] sm:gap-6">
+              <div className="relative h-[120px] w-[90px] shrink-0 overflow-hidden rounded-2xl sm:h-[150px] sm:w-[120px]">
+                <Media
+                  htmlElement={null}
+                  src={item.image.src}
+                  alt=""
+                  fill
+                  imgClassName="object-cover object-top"
+                  size="(min-width: 640px) 120px, 90px"
+                />
               </div>
-              <div className="min-w-0 flex-1 space-y-2 text-sm text-secondary/75">
+              <div className="min-w-0 flex-1 space-y-2 text-xs [overflow-wrap:anywhere] text-foreground/75">
                 {visibleSpecialty(item.specialty) ? (
                   <p className="text-[10px] font-semibold tracking-widest text-primary-hover uppercase">
                     {visibleSpecialty(item.specialty)}
                   </p>
                 ) : null}
                 {item.qualifications?.length ? (
-                  <p className="text-lg font-semibold text-secondary">{item.qualifications.join(' · ')}</p>
+                  <p className="text-lg font-bold text-secondary sm:text-xl">{item.qualifications.join(', ')}</p>
                 ) : null}
                 {item.yearsExperience != null ? <p>{item.yearsExperience} years of experience</p> : null}
-                {item.languages?.length ? <p>{item.languages.join(' · ')}</p> : null}
+                {item.languages?.length ? (
+                  <p className="flex items-start gap-1.5">
+                    <Globe2 className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{item.languages.join(', ')}</span>
+                  </p>
+                ) : null}
               </div>
             </div>
-            {item.description ? <p className="leading-7 text-secondary/75">{item.description}</p> : null}
+            {item.description ? <p className="leading-7 text-foreground/75">{item.description}</p> : null}
             <div className="border-t border-border pt-6">
               {selectedDoctorId === item.id ? (
-                <p className="flex items-center gap-2 text-sm font-semibold text-secondary">
-                  <Check className="size-4 text-primary" aria-hidden="true" />
+                <p className="flex min-h-11 items-center gap-2 text-[13px] text-foreground/75">
+                  <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
                   Selected for your inquiry
                 </p>
               ) : (
@@ -445,7 +459,7 @@ export function ClinicProfileExperience({
             <Heading as="h2" size="h4" align="left" className="mt-2 text-[27px] text-secondary lg:text-[32px]">
               Our doctors
             </Heading>
-            <div className="mt-5 grid gap-4">
+            <div className="@container mt-5 grid gap-6 sm:gap-7">
               {data.doctors.slice(0, 3).map((item) => (
                 <DoctorCard
                   key={item.id}
@@ -695,67 +709,98 @@ function DoctorCard({
       className={
         compact
           ? 'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-border py-4 sm:gap-4'
-          : 'grid grid-cols-[minmax(4.5rem,32%)_minmax(0,1fr)] items-start'
+          : 'grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] grid-rows-[1rem_auto] sm:grid-cols-[minmax(0,33%)_minmax(0,1fr)] sm:grid-rows-[1.25rem_auto]'
       }
     >
       <button
         type="button"
         aria-label={`Open portrait of ${item.name}`}
         onClick={(event) => onOpen(event.currentTarget)}
-        className={`group relative aspect-square shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'my-2 w-16 rounded-xl sm:w-20' : 'w-full rounded-2xl'}`}
+        className={`group relative shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'my-2 aspect-square w-16 rounded-xl sm:w-20' : 'z-20 col-start-1 row-span-2 row-start-1 aspect-[4/5] w-full min-w-0 self-start rounded-2xl sm:z-auto sm:aspect-square sm:max-h-[44cqw] sm:self-stretch'}`}
       >
         <Media
           htmlElement={null}
           src={item.image.src}
           alt=""
           fill
-          imgClassName="object-cover motion-safe:transition-transform motion-safe:duration-180 [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:scale-[1.015]"
-          size={compact ? '80px' : '200px'}
+          imgClassName={`object-cover motion-safe:transition-transform motion-safe:duration-180 [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:scale-[1.015] ${compact ? '' : 'object-top'}`}
+          size={compact ? '80px' : '(min-width: 640px) 33vw, 96px'}
         />
       </button>
       <div
-        className={`relative min-w-0 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${compact ? 'rounded-xl p-2 sm:p-3' : 'mt-3 -ml-2 rounded-2xl p-3 shadow-sm sm:mt-5 sm:-ml-5 sm:p-6'} ${selected ? 'bg-primary/5' : compact ? 'bg-transparent' : 'bg-card'}`}
+        className={cn(
+          'relative min-w-0 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none',
+          compact
+            ? 'rounded-xl p-2 sm:p-3'
+            : 'z-10 col-span-2 col-start-1 row-start-2 flex flex-col rounded-2xl p-4 shadow-md sm:col-span-1 sm:col-start-2 sm:-ml-5 sm:p-6',
+          compact && selected && 'bg-primary/5',
+          !compact && (selected ? 'bg-[color-mix(in_oklab,var(--primary)_5%,var(--card))]' : 'bg-card'),
+        )}
       >
-        <Heading
-          as="h3"
-          size="h5"
-          align="left"
-          className={`leading-snug [overflow-wrap:anywhere] ${compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl lg:text-2xl'}`}
+        <div className={compact ? undefined : 'ml-24 min-h-[5.25rem] sm:ml-0 sm:min-h-0'}>
+          <Heading
+            as="h3"
+            size="h5"
+            align="left"
+            className={`leading-snug [overflow-wrap:anywhere] ${compact ? 'text-base sm:text-lg' : 'text-xl text-secondary sm:flex sm:min-h-11 sm:items-center sm:text-2xl'}`}
+          >
+            {item.name}
+          </Heading>
+          {visibleSpecialty(item.specialty) ? (
+            <p
+              className={compact ? 'mt-1 text-sm text-secondary/75' : 'mt-0.5 text-[15px] text-secondary sm:text-base'}
+            >
+              {visibleSpecialty(item.specialty)}
+            </p>
+          ) : null}
+        </div>
+        {item.qualifications?.length || item.yearsExperience != null || item.languages?.length ? (
+          <div
+            className={`mt-2 text-sm [overflow-wrap:anywhere] ${compact ? '' : 'text-foreground/75 sm:mt-3 sm:space-y-1'}`}
+          >
+            {item.qualifications?.length || item.yearsExperience != null ? (
+              <p>
+                {[item.qualifications?.join(', '), item.yearsExperience != null ? `${item.yearsExperience} years` : '']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            ) : null}
+            {item.languages?.length ? (
+              <p className={compact ? 'mt-1 text-secondary/75' : undefined}>{item.languages.join(' · ')}</p>
+            ) : null}
+          </div>
+        ) : null}
+        <div
+          className={
+            compact
+              ? 'mt-2 flex flex-wrap items-center gap-x-4'
+              : 'mt-auto flex flex-col items-start pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-5 sm:pt-4'
+          }
         >
-          {item.name}
-        </Heading>
-        {visibleSpecialty(item.specialty) ? (
-          <p className="mt-1 text-sm text-secondary/75">{visibleSpecialty(item.specialty)}</p>
-        ) : null}
-        {item.qualifications?.length || item.yearsExperience != null ? (
-          <p className="mt-2 text-sm">
-            {[item.qualifications?.join(', '), item.yearsExperience != null ? `${item.yearsExperience} years` : '']
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        ) : null}
-        {item.languages?.length ? <p className="mt-1 text-sm text-secondary/75">{item.languages.join(' · ')}</p> : null}
-        <div className="mt-2 flex flex-wrap items-center gap-x-4">
           <Button
             type="button"
             variant="link"
-            className="min-h-11 p-0"
+            className={`min-h-11 p-0 ${compact ? '' : 'h-auto items-center gap-2.5 font-bold'}`}
             aria-label={`View profile for ${item.name}`}
             onClick={(event) => onOpen(event.currentTarget)}
           >
-            View profile <ArrowRight aria-hidden="true" />
+            View profile <ArrowRight className={compact ? undefined : 'size-[18px] shrink-0'} aria-hidden="true" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 px-0 text-left whitespace-normal motion-reduce:transition-none"
+            className={cn(
+              'min-h-11 px-0 text-left whitespace-normal motion-reduce:transition-none',
+              !compact && 'h-auto gap-1.5 py-0 text-[13px] font-normal hover:bg-transparent',
+              !compact && (selected ? 'text-foreground/75 hover:text-foreground/75' : 'text-secondary hover:underline'),
+            )}
             aria-label={selected ? `${item.name}, selected for your inquiry` : `Choose ${item.name} for inquiry`}
             aria-pressed={selected}
             onClick={onSelect}
           >
             {selected ? (
               <>
-                <Check aria-hidden="true" />
+                <Check className={compact ? undefined : 'size-4 shrink-0'} aria-hidden="true" />
                 Selected for your inquiry
               </>
             ) : (

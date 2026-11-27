@@ -4,6 +4,10 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ClinicContactRequestError, type ClinicDetailData } from '@/features/clinicDetail/contracts'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { clinicDetailFixture } from '@/stories/fixtures/clinicDetail'
+import { getStoryImageSrc } from '@/stories/fixtures/assets'
+import doctorPortraitOne from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-dental-female-1.webp'
+import doctorPortraitTwo from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-dental-male-1.webp'
+import doctorPortraitThree from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-body-contouring-female-1.webp'
 import { Header } from '@/components/templates/Header/Component'
 import { Footer } from '@/components/templates/Footer/Component'
 import { PublicAccountMenu } from '@/components/templates/Header/PublicAccountMenu'
@@ -13,11 +17,14 @@ import { ClinicProfileComplete } from './ClinicProfileComplete'
 
 type Scenario = 'guest' | 'signed-in' | 'reauthentication' | 'error' | 'pending'
 type Ports = 'default' | 'copy-fails' | 'save-fails' | 'map-allowed'
+const fallbackPortrait = { src: '/images/placeholders/doctor-neutral-placeholder.webp', alt: '' }
+const demoPortraits = [doctorPortraitOne, doctorPortraitTwo, doctorPortraitThree].map(getStoryImageSrc)
 const storyData: ClinicDetailData = {
   ...clinicDetailFixture,
-  doctors: clinicDetailFixture.doctors
-    .slice(0, 12)
-    .map((doctor) => ({ ...doctor, image: { src: '/images/placeholders/doctor-neutral-placeholder.webp', alt: '' } })),
+  doctors: clinicDetailFixture.doctors.slice(0, 12).map((doctor, index) => ({
+    ...doctor,
+    image: demoPortraits[index] ? { src: demoPortraits[index], alt: '' } : fallbackPortrait,
+  })),
   trust: { ...clinicDetailFixture.trust, reviewCount: clinicDetailFixture.reviews.totalCount },
 }
 const guest: PatientInquiryCreationContext = { kind: 'guest' }
@@ -115,6 +122,29 @@ async function choose(canvas: ReturnType<typeof within>, label: string, name: st
 }
 
 export const Full: Story = {}
+
+export const DoctorPortraitFallback: Story = {
+  args: {
+    data: {
+      ...storyData,
+      doctors: [{ ...storyData.doctors[0]!, image: fallbackPortrait }, ...storyData.doctors.slice(1)],
+    },
+  },
+}
+
+export const SaveFromInquiryCard: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const card = canvas.queryByRole('complementary', { name: 'Plan your inquiry' })
+    if (!card) return
+    const asideSave = within(card).getByRole('button', { name: 'Save clinic for later' })
+    await userEvent.click(asideSave)
+    await expect(asideSave).toHaveFocus()
+    await expect(canvas.getByRole('button', { name: 'Saved', pressed: true })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Saved', pressed: true }))
+    await expect(within(card).getByRole('button', { name: 'Save clinic for later', pressed: false })).toBeVisible()
+  },
+}
 
 export const LongSelections: Story = {
   args: {

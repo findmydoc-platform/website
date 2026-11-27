@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import { Input } from '@/components/atoms/input'
@@ -31,17 +31,23 @@ function animateReviewFeedback(element: HTMLElement | null, frames: Keyframe[], 
   return animation
 }
 
-export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
+export function ReviewEntry({ review, preview = false }: { review: ClinicDetailReview; preview?: boolean }) {
   const name = review.authorName?.trim() || 'Patient'
   const responseBody = React.useRef<HTMLDivElement>(null)
   const responseMotion = React.useRef<Animation | undefined>(undefined)
   React.useEffect(() => () => responseMotion.current?.cancel(), [])
   return (
-    <article className="space-y-4 border-t border-border py-6">
+    <article
+      className={
+        preview
+          ? 'space-y-3 py-2 not-first:border-t not-first:border-border not-first:pt-5 sm:pt-2 sm:pr-6 sm:not-first:border-t-0 sm:not-first:pt-2 sm:even:pr-0 sm:even:pl-6'
+          : 'space-y-4 border-t border-border py-6'
+      }
+    >
       <div className="flex flex-wrap items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-secondary"
+          className={`flex shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-secondary ${preview ? 'size-9 text-xs' : 'size-10 text-sm'}`}
         >
           {name.charAt(0).toLocaleUpperCase()}
         </span>
@@ -51,11 +57,13 @@ export function ReviewEntry({ review }: { review: ClinicDetailReview }) {
             {dateFormatter.format(new Date(review.reviewDate))}
           </time>
         </div>
-        <RatingStars value={review.ratingValue} />
+        <RatingStars value={review.ratingValue} emptyStarClassName="fill-none text-primary" />
       </div>
       {review.kind === 'text' ? (
         <>
-          <p className="text-sm leading-7 [overflow-wrap:anywhere] whitespace-pre-line text-secondary/75">
+          <p
+            className={`[overflow-wrap:anywhere] whitespace-pre-line text-foreground/80 ${preview ? 'text-[13px] leading-relaxed sm:text-sm' : 'text-sm leading-7'}`}
+          >
             {review.comment}
           </p>
           {review.notice ? <ReviewNotice notice={review.notice} /> : null}
@@ -227,29 +235,29 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                     setPage(1)
                     resultMotion.current?.cancel()
                   }}
-                  className="h-12 rounded-full pl-11 placeholder:text-secondary/75"
+                  className="h-12 appearance-none rounded-full bg-transparent pl-11 text-sm font-normal shadow-none placeholder:text-foreground/65"
                 />
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <Button
                   type="button"
                   variant="outline"
-                  className="col-start-1 row-start-1 min-h-12 rounded-full sm:hidden"
+                  className="col-start-1 row-start-1 min-h-12 rounded-full bg-transparent font-normal text-secondary sm:hidden"
                   aria-expanded={filtersOpen}
                   aria-controls={`${filterId}-rating`}
                   onClick={() => setFiltersOpen((open) => !open)}
                 >
-                  Filters{rating !== 'all' ? ' (1)' : ''}
+                  <SlidersHorizontal aria-hidden="true" className="size-4" /> Filters{rating !== 'all' ? ' (1)' : ''}
                 </Button>
                 <label
                   id={`${filterId}-rating`}
-                  className={`${filtersOpen ? 'block' : 'hidden'} col-span-2 text-left text-xs font-normal text-secondary/75 sm:col-span-1 sm:block`}
+                  className={`${filtersOpen ? 'block' : 'hidden'} relative col-span-2 text-left text-xs font-normal text-secondary/75 sm:col-span-1 sm:block`}
                 >
                   Rating
                   <select
                     ref={ratingRef}
                     aria-label="Filter reviews by rating"
-                    className="mt-2 h-12 w-full rounded-full border border-input bg-background px-3 text-sm font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring"
+                    className="mt-2 block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring"
                     value={rating}
                     onChange={(event) => {
                       setRating(event.target.value)
@@ -264,12 +272,16 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                       </option>
                     ))}
                   </select>
+                  <ChevronsUpDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-4 bottom-4 size-4 text-secondary"
+                  />
                 </label>
-                <label className="col-start-2 row-start-1 text-left text-xs font-normal text-secondary/75 sm:col-auto sm:row-auto">
+                <label className="relative col-start-2 row-start-1 text-left text-xs font-normal text-secondary/75 sm:col-auto sm:row-auto">
                   <span className="sr-only sm:not-sr-only">Sort by</span>
                   <select
                     aria-label="Sort reviews"
-                    className="h-12 w-full rounded-full border border-input bg-background px-3 text-xs font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring sm:mt-2 sm:text-sm"
+                    className="block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring sm:mt-2"
                     value={sort}
                     onChange={(event) => {
                       setSort(event.target.value)
@@ -281,6 +293,10 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                     <option value="highest">Highest rated</option>
                     <option value="lowest">Lowest rated</option>
                   </select>
+                  <ChevronsUpDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-4 bottom-4 size-4 text-secondary"
+                  />
                 </label>
               </div>
               <p

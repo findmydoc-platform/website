@@ -4,13 +4,19 @@ import * as React from 'react'
 import {
   ArrowLeft,
   ArrowRight,
+  Bone,
   Check,
+  ChevronsUpDown,
   ChevronRight,
   CircleCheck,
+  Ear,
+  Eye,
   ExternalLink,
   Globe2,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Stethoscope,
   X,
 } from 'lucide-react'
@@ -58,6 +64,14 @@ type PanelFrame = { destination: PanelDestination; opener: HTMLElement; key: num
 
 const treatmentCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor | undefined) =>
   item && 'category' in item ? item.category : undefined
+
+const specialtyIcons = new Map([
+  ['Dental care', Stethoscope],
+  ['Eye care', Eye],
+  ['Orthopaedics', Bone],
+  ['Dermatology', Sparkles],
+  ['Ear, nose & throat', Ear],
+])
 
 export function ClinicProfileExperience({
   data,
@@ -189,7 +203,7 @@ export function ClinicProfileExperience({
         return (
           <div className="space-y-6">
             {data.galleryImages[1] ? (
-              <div className="relative aspect-[2/1] overflow-hidden rounded-2xl">
+              <div className="relative h-44 overflow-hidden rounded-2xl sm:h-60">
                 <Media
                   htmlElement={null}
                   src={data.galleryImages[1].src}
@@ -201,23 +215,31 @@ export function ClinicProfileExperience({
               </div>
             ) : null}
             {data.description ? <p className="leading-7 text-secondary/75">{data.description}</p> : null}
-            <div className="flex flex-wrap gap-3">
+            {data.doctors.length ? (
+              <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-3 text-[13px]">
+                <dt className="text-foreground/80">Listed specialists</dt>
+                <dd className="text-secondary">{data.doctors.length}</dd>
+              </dl>
+            ) : null}
+            <div className="grid justify-items-start gap-4 border-t border-border pt-6">
               {data.trust.languages.length ? (
                 <Button
-                  variant="outline"
+                  variant="link"
                   type="button"
+                  className="min-h-11 p-0"
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
                 >
-                  Clinic languages <ChevronRight aria-hidden="true" />
+                  Clinic languages <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
                 <Button
-                  variant="outline"
+                  variant="link"
                   type="button"
+                  className="min-h-11 p-0"
                   onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
                 >
-                  Verification and accreditations <ChevronRight aria-hidden="true" />
+                  Verification and accreditations <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
             </div>
@@ -298,7 +320,7 @@ export function ClinicProfileExperience({
                   </p>
                 ) : null}
                 {item.priceFrom != null ? (
-                  <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-secondary/75">
+                  <p className="flex min-h-[46px] flex-wrap items-baseline gap-x-1 pt-1 text-sm text-foreground/80 sm:min-h-[57px]">
                     From{' '}
                     <strong className="text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
                       {formatTreatmentPrice(item.priceFrom)}
@@ -312,10 +334,10 @@ export function ClinicProfileExperience({
             >
               <Button
                 type="button"
-                className="min-h-11 w-full rounded-full whitespace-normal"
+                className="min-h-11 w-full gap-3 rounded-full whitespace-normal"
                 onClick={() => selectTreatmentAndInquire(item.id)}
               >
-                Choose treatment &amp; inquire <ArrowRight aria-hidden="true" />
+                Choose treatment &amp; inquire <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
               </Button>
               {item.comparisonLink ? (
                 <UiLink
@@ -364,7 +386,9 @@ export function ClinicProfileExperience({
                 ) : null}
               </div>
             </div>
-            {item.description ? <p className="leading-7 text-foreground/75">{item.description}</p> : null}
+            {item.description ? (
+              <p className="text-sm leading-[1.8] text-foreground/75 sm:text-base">{item.description}</p>
+            ) : null}
             <div className="border-t border-border pt-6">
               {selectedDoctorId === item.id ? (
                 <p className="flex min-h-11 items-center gap-2 text-[13px] text-foreground/75">
@@ -374,13 +398,13 @@ export function ClinicProfileExperience({
               ) : (
                 <Button
                   type="button"
-                  className="min-h-11 w-full rounded-full whitespace-normal"
+                  className="min-h-11 w-full gap-3 rounded-full whitespace-normal"
                   onClick={() => {
                     onDoctorChange(item.id)
                     setStack([])
                   }}
                 >
-                  Choose for inquiry <ArrowRight aria-hidden="true" />
+                  Choose for inquiry <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
                 </Button>
               )}
             </div>
@@ -443,7 +467,7 @@ export function ClinicProfileExperience({
             <Button
               type="button"
               variant="outline"
-              className="mt-5 min-h-11 rounded-full"
+              className="mt-5 min-h-11 gap-3 rounded-full border-primary/30 bg-transparent px-5 text-xs font-semibold text-primary-hover sm:px-7 sm:text-sm"
               onClick={browseActions.showTreatments}
             >
               View all treatments <ArrowRight aria-hidden="true" />
@@ -664,25 +688,35 @@ function TreatmentPreview({
   selected: boolean
   onOpen: (element: HTMLElement) => void
 }) {
+  const Icon = specialtyIcons.get(item.category ?? '') ?? Stethoscope
   return (
     <article>
       <Button
         type="button"
         variant="outline"
-        className={`flex h-full min-h-48 w-full flex-col items-start justify-between gap-3 rounded-2xl p-4 text-left whitespace-normal shadow-sm motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:p-6 ${selected ? 'border-primary/25 bg-primary/5' : 'border-transparent bg-card'}`}
+        className={`flex h-full min-h-48 w-full flex-col items-start gap-1.5 rounded-2xl px-3.5 py-4 text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:px-6 sm:py-6 ${selected ? 'border-primary/25 bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
-        <span className="flex size-11 items-center justify-center rounded-full border border-primary/30 text-primary">
-          <Stethoscope className="size-5" aria-hidden="true" />
+        <span className="mb-2 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary sm:size-12">
+          <Icon className="size-5 sm:size-6" aria-hidden="true" />
         </span>
-        {item.category ? <span className="text-xs text-secondary/75">{item.category}</span> : null}
-        <span className="max-w-full text-base leading-tight font-semibold [overflow-wrap:anywhere] sm:text-lg">
+        {item.category ? <span className="text-[10px] font-normal text-foreground/80">{item.category}</span> : null}
+        <span className="max-w-full text-base leading-tight font-bold [overflow-wrap:anywhere] text-secondary sm:text-lg">
           {item.name}
         </span>
         {selected ? <span className="text-xs text-primary">Selected for your inquiry</span> : null}
-        <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          {item.priceFrom != null ? <span>From {formatTreatmentPrice(item.priceFrom)}</span> : <span />}
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+        <span className="mt-auto flex w-full items-center justify-between gap-x-1 pt-4 sm:gap-x-2">
+          {item.priceFrom != null ? (
+            <span className="min-w-0 text-[10px] font-normal text-foreground/80 sm:text-xs">
+              From{' '}
+              <strong className="text-base leading-none font-bold whitespace-nowrap text-secondary sm:text-xl">
+                {formatTreatmentPrice(item.priceFrom)}
+              </strong>
+            </span>
+          ) : (
+            <span />
+          )}
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-8">
             <ArrowRight aria-hidden="true" className="size-4" />
           </span>
         </span>
@@ -706,17 +740,18 @@ function DoctorCard({
 }) {
   return (
     <article
-      className={
+      className={cn(
         compact
-          ? 'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-border py-4 sm:gap-4'
-          : 'grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] grid-rows-[1rem_auto] sm:grid-cols-[minmax(0,33%)_minmax(0,1fr)] sm:grid-rows-[1.25rem_auto]'
-      }
+          ? 'grid grid-cols-[72px_minmax(0,1fr)] items-start gap-x-4 gap-y-1.5 border-b border-border px-3 py-4 first:border-t @min-[480px]:grid-cols-[80px_minmax(0,1fr)] @min-[480px]:gap-x-[18px] @min-[480px]:px-0 @min-[480px]:py-[18px]'
+          : 'grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] grid-rows-[1rem_auto] sm:grid-cols-[minmax(0,33%)_minmax(0,1fr)] sm:grid-rows-[1.25rem_auto]',
+        compact && selected && 'bg-primary/5',
+      )}
     >
       <button
         type="button"
         aria-label={`Open portrait of ${item.name}`}
         onClick={(event) => onOpen(event.currentTarget)}
-        className={`group relative shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'my-2 aspect-square w-16 rounded-xl sm:w-20' : 'z-20 col-start-1 row-span-2 row-start-1 aspect-[4/5] w-full min-w-0 self-start rounded-2xl sm:z-auto sm:aspect-square sm:max-h-[44cqw] sm:self-stretch'}`}
+        className={`group relative shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'col-start-1 row-start-1 mt-0.5 aspect-[4/5] w-full rounded-xl' : 'z-20 col-start-1 row-span-2 row-start-1 aspect-[4/5] w-full min-w-0 self-start rounded-2xl sm:z-auto sm:aspect-square sm:max-h-[44cqw] sm:self-stretch'}`}
       >
         <Media
           htmlElement={null}
@@ -731,24 +766,33 @@ function DoctorCard({
         className={cn(
           'relative min-w-0 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none',
           compact
-            ? 'rounded-xl p-2 sm:p-3'
+            ? 'contents @min-[480px]:col-start-2 @min-[480px]:row-start-1 @min-[480px]:grid @min-[480px]:content-start @min-[600px]:grid-cols-[minmax(0,1fr)_minmax(184px,36%)] @min-[600px]:gap-x-6'
             : 'z-10 col-span-2 col-start-1 row-start-2 flex flex-col rounded-2xl p-4 shadow-md sm:col-span-1 sm:col-start-2 sm:-ml-5 sm:p-6',
-          compact && selected && 'bg-primary/5',
           !compact && (selected ? 'bg-[color-mix(in_oklab,var(--primary)_5%,var(--card))]' : 'bg-card'),
         )}
       >
-        <div className={compact ? undefined : 'ml-24 min-h-[5.25rem] sm:ml-0 sm:min-h-0'}>
+        <div
+          className={
+            compact
+              ? 'col-start-2 row-start-1 min-w-0 @min-[480px]:col-start-1'
+              : 'ml-24 min-h-[5.25rem] sm:ml-0 sm:min-h-0'
+          }
+        >
           <Heading
             as="h3"
             size="h5"
             align="left"
-            className={`leading-snug [overflow-wrap:anywhere] ${compact ? 'text-base sm:text-lg' : 'text-xl text-secondary sm:flex sm:min-h-11 sm:items-center sm:text-2xl'}`}
+            className={`leading-snug [overflow-wrap:anywhere] ${compact ? 'flex min-h-8 items-center text-[19px] text-secondary md:text-[19px] lg:text-[19px]' : 'text-xl text-secondary sm:flex sm:min-h-11 sm:items-center sm:text-2xl'}`}
           >
             {item.name}
           </Heading>
           {visibleSpecialty(item.specialty) ? (
             <p
-              className={compact ? 'mt-1 text-sm text-secondary/75' : 'mt-0.5 text-[15px] text-secondary sm:text-base'}
+              className={
+                compact
+                  ? 'text-sm [overflow-wrap:anywhere] text-secondary'
+                  : 'mt-0.5 text-[15px] text-secondary sm:text-base'
+              }
             >
               {visibleSpecialty(item.specialty)}
             </p>
@@ -756,7 +800,7 @@ function DoctorCard({
         </div>
         {item.qualifications?.length || item.yearsExperience != null || item.languages?.length ? (
           <div
-            className={`mt-2 text-sm [overflow-wrap:anywhere] ${compact ? '' : 'text-foreground/75 sm:mt-3 sm:space-y-1'}`}
+            className={`[overflow-wrap:anywhere] ${compact ? 'col-span-full space-y-0.5 text-[13px] leading-relaxed text-foreground/75 @min-[480px]:col-span-1 @min-[480px]:col-start-1 @min-[480px]:mt-1' : 'mt-2 text-sm text-foreground/75 sm:mt-3 sm:space-y-1'}`}
           >
             {item.qualifications?.length || item.yearsExperience != null ? (
               <p>
@@ -765,22 +809,20 @@ function DoctorCard({
                   .join(' · ')}
               </p>
             ) : null}
-            {item.languages?.length ? (
-              <p className={compact ? 'mt-1 text-secondary/75' : undefined}>{item.languages.join(' · ')}</p>
-            ) : null}
+            {item.languages?.length ? <p>{item.languages.join(' · ')}</p> : null}
           </div>
         ) : null}
         <div
           className={
             compact
-              ? 'mt-2 flex flex-wrap items-center gap-x-4'
+              ? 'col-span-full flex flex-col flex-wrap items-start @min-[370px]:flex-row @min-[370px]:items-center @min-[370px]:gap-x-[18px] @min-[480px]:pt-1 @min-[600px]:col-span-1 @min-[600px]:col-start-2 @min-[600px]:row-span-2 @min-[600px]:row-start-1 @min-[600px]:flex-col @min-[600px]:items-start @min-[600px]:gap-0 @min-[600px]:pt-0'
               : 'mt-auto flex flex-col items-start pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-5 sm:pt-4'
           }
         >
           <Button
             type="button"
             variant="link"
-            className={`min-h-11 p-0 ${compact ? '' : 'h-auto items-center gap-2.5 font-bold'}`}
+            className={`h-auto min-h-11 items-center p-0 font-bold ${compact ? 'gap-2 text-[13px]' : 'gap-2.5'}`}
             aria-label={`View profile for ${item.name}`}
             onClick={(event) => onOpen(event.currentTarget)}
           >
@@ -791,8 +833,8 @@ function DoctorCard({
             variant="ghost"
             className={cn(
               'min-h-11 px-0 text-left whitespace-normal motion-reduce:transition-none',
-              !compact && 'h-auto gap-1.5 py-0 text-[13px] font-normal hover:bg-transparent',
-              !compact && (selected ? 'text-foreground/75 hover:text-foreground/75' : 'text-secondary hover:underline'),
+              'h-auto gap-1.5 py-0 text-[13px] font-normal hover:bg-transparent',
+              selected ? 'text-foreground/75 hover:text-foreground/75' : 'text-secondary hover:underline',
             )}
             aria-label={selected ? `${item.name}, selected for your inquiry` : `Choose ${item.name} for inquiry`}
             aria-pressed={selected}
@@ -886,7 +928,7 @@ function Directory(props: DirectoryProps) {
                   type="search"
                   value={query}
                   placeholder={type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
-                  className="min-h-12 w-full rounded-full border border-input bg-background pr-12 pl-12 outline-primary placeholder:text-secondary/75 [&::-webkit-search-cancel-button]:hidden"
+                  className="h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-12 pl-12 text-sm font-normal text-secondary outline-primary placeholder:text-foreground/65 [&::-webkit-search-cancel-button]:hidden"
                   onChange={(event) => {
                     setQuery(event.target.value)
                     setPage(1)
@@ -912,11 +954,15 @@ function Directory(props: DirectoryProps) {
                 </Button>
               ) : null}
             </div>
-            <label>
+            <label className="relative w-full max-w-60 shrink-0 sm:w-48">
               <span className="sr-only">Filter by specialty</span>
+              <SlidersHorizontal
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-foreground/75"
+              />
               <select
                 value={category}
-                className="min-h-12 w-full rounded-full border border-input bg-background px-4 sm:w-auto"
+                className="block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-10 text-sm font-normal text-secondary outline-primary"
                 onChange={(event) => {
                   setCategory(event.target.value)
                   setPage(1)
@@ -930,6 +976,10 @@ function Directory(props: DirectoryProps) {
                   </option>
                 ))}
               </select>
+              <ChevronsUpDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-secondary"
+              />
             </label>
           </div>
           <p ref={resultsRef} tabIndex={-1} role="status" className="mt-4 text-sm text-secondary/75">
@@ -943,7 +993,7 @@ function Directory(props: DirectoryProps) {
             </span>
           </p>
           {shown.length ? (
-            <div className="mt-4">
+            <div className="@container mt-4">
               {shown.map((item, index) =>
                 'specialty' in item ? (
                   <DoctorCard
@@ -957,31 +1007,40 @@ function Directory(props: DirectoryProps) {
                 ) : (
                   <React.Fragment key={item.id}>
                     {item.category && (index === 0 || treatmentCategory(shown[index - 1]) !== item.category) ? (
-                      <Heading as="h3" size="h6" align="left" className="mt-6 text-sm text-secondary/75">
-                        {item.category}
+                      <Heading
+                        as="h3"
+                        size="h6"
+                        align="left"
+                        className="mt-5 flex items-center gap-2 px-3 text-sm font-semibold text-foreground/80 md:text-sm lg:text-sm @min-[480px]:px-0"
+                      >
+                        <Stethoscope aria-hidden="true" className="size-4 shrink-0 text-primary" /> {item.category}
                       </Heading>
                     ) : null}
                     <article
-                      className={`border-b border-border px-2 py-4 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:-mx-3 sm:px-3 ${selectedId === item.id ? 'bg-primary/5' : ''}`}
+                      className={`border-b border-border px-3 py-4 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none @min-[480px]:min-h-[120px] @min-[480px]:px-0 @min-[480px]:py-[18px] ${selectedId === item.id ? 'bg-primary/5' : ''}`}
                     >
-                      <div className="flex flex-wrap justify-between gap-3">
+                      <div className="grid gap-y-1 @min-[480px]:grid-cols-[minmax(0,1fr)_auto] @min-[480px]:gap-x-5">
                         <div className="min-w-0">
                           <Heading
                             as={item.category ? 'h4' : 'h3'}
                             size="h5"
                             align="left"
-                            className="mt-1 break-words text-secondary"
+                            className="mt-1 text-[19px] leading-tight break-words text-secondary md:text-[19px] lg:text-[19px]"
                           >
                             {item.name}
                           </Heading>
                         </div>
-                        {item.priceFrom != null ? <strong>From {formatTreatmentPrice(item.priceFrom)}</strong> : null}
+                        {item.priceFrom != null ? (
+                          <strong className="text-sm text-secondary @min-[480px]:pt-2 @min-[480px]:text-[15px]">
+                            From {formatTreatmentPrice(item.priceFrom)}
+                          </strong>
+                        ) : null}
                       </div>
-                      <div className="mt-2 flex flex-wrap gap-x-4">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-6">
                         <Button
                           type="button"
                           variant="link"
-                          className="min-h-11 p-0"
+                          className="h-auto min-h-11 items-center gap-2 p-0 text-[13px] font-bold"
                           aria-label={`Treatment details for ${item.name}`}
                           onClick={(event) => onOpen(item.id, event.currentTarget)}
                         >
@@ -990,7 +1049,7 @@ function Directory(props: DirectoryProps) {
                         <Button
                           type="button"
                           variant="ghost"
-                          className="min-h-11 px-2 motion-reduce:transition-none"
+                          className="h-auto min-h-11 px-0 py-0 text-[13px] font-normal hover:bg-transparent motion-reduce:transition-none"
                           aria-label={
                             selectedId === item.id
                               ? `${item.name}, selected for your inquiry`

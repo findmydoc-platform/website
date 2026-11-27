@@ -109,7 +109,7 @@ export function ClinicProfileGallery({
         <Button
           type="button"
           variant="outline"
-          className={`absolute top-3 right-3 z-20 min-h-11 gap-2 rounded-full border-white/75 bg-background px-3 text-xs md:right-5 md:px-4 md:text-sm ${single ? 'md:top-5' : 'md:top-auto md:bottom-5'}`}
+          className={`absolute top-3 right-3 z-20 min-h-11 gap-2 rounded-full border-white/75 bg-background px-3 text-[10px] font-bold text-foreground md:right-5 md:px-4 md:text-xs ${single ? 'md:top-5' : 'md:top-auto md:bottom-5'}`}
           onClick={(event) => open(event, 0)}
         >
           <Grid2X2 aria-hidden="true" className="size-4" />
@@ -123,7 +123,7 @@ export function ClinicProfileGallery({
         }}
       >
         <DialogContent
-          className={`${motion.gallery} inset-0 m-auto flex h-dvh max-h-dvh w-full max-w-[1100px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 min-[600px]:h-[90dvh] min-[600px]:w-[96vw] min-[600px]:rounded-[22px]`}
+          className={`${motion.gallery} inset-0 m-auto flex h-dvh max-h-dvh w-full max-w-[1100px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 min-[600px]:h-[90dvh] min-[600px]:w-[96vw] min-[600px]:rounded-[22px] sm:rounded-[22px]`}
           overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
@@ -134,12 +134,14 @@ export function ClinicProfileGallery({
             trigger.current?.focus({ preventScroll: true })
           }}
         >
-          <header className="shrink-0 border-b border-border px-5 py-5 pr-16 sm:px-9">
-            <p className="mb-1 text-[10px] font-semibold tracking-widest text-secondary/75 uppercase">{clinicName}</p>
+          <header className="shrink-0 border-b border-border px-6 py-[18px] pr-16 sm:px-9 sm:py-5">
+            <p className="mb-1 text-[9px] font-semibold tracking-[0.18em] text-foreground/80 uppercase sm:text-[10px]">
+              {clinicName}
+            </p>
             <DialogTitle
               ref={title}
               tabIndex={-1}
-              className="text-left text-[24px] leading-tight text-secondary outline-none sm:text-[26px]"
+              className="text-left text-[22px] leading-tight text-secondary outline-none sm:text-[26px]"
             >
               A closer look at the clinic
             </DialogTitle>
@@ -230,7 +232,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
   })
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-9 sm:py-8">
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8">
       <div
         aria-busy={!initialReady || Boolean(pending)}
         className="relative h-[50dvh] min-h-24 overflow-hidden rounded-xl bg-site-canvas min-[600px]:h-[52dvh]"
@@ -259,22 +261,28 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
           )
         })}
       </div>
-      <div className="my-3 flex min-h-11 items-center justify-between gap-2">
+      <div className="my-3 flex min-h-11 items-center justify-between gap-2 sm:mt-4">
         {images.length > 1 ? (
           <Button
             type="button"
             size="icon"
-            variant="outline"
-            className="size-11 shrink-0 rounded-full"
+            variant="ghost"
+            className="size-11 shrink-0 rounded-full text-foreground"
             onClick={() => move(-1)}
             aria-label="Previous photo"
           >
             <ChevronLeft aria-hidden="true" />
           </Button>
         ) : null}
-        <div role="status" className="mx-auto min-w-0 text-center text-xs text-secondary/75">
+        <div role="status" className="mx-auto min-w-0 text-center text-[11px] leading-relaxed text-foreground/80">
+          <span className="sr-only">
+            Photo {shown.index + 1} of {images.length}.{' '}
+          </span>
           <p>
-            Photo {shown.index + 1} of {images.length}
+            <span aria-hidden="true">
+              {shown.index + 1} / {images.length}
+            </span>
+            {!failed && (current?.caption || current?.alt) ? <> · {current.caption || current.alt}</> : null}
           </p>
           {failed ? (
             <p className="mt-1 text-secondary">
@@ -283,16 +291,14 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
                 ? 'Choose another photo or press Escape to close.'
                 : 'Close the gallery or press Escape.'}
             </p>
-          ) : current?.caption ? (
-            <p className="mt-1">{current.caption}</p>
           ) : null}
         </div>
         {images.length > 1 ? (
           <Button
             type="button"
             size="icon"
-            variant="outline"
-            className="size-11 shrink-0 rounded-full"
+            variant="ghost"
+            className="size-11 shrink-0 rounded-full text-foreground"
             onClick={() => move(1)}
             aria-label="Next photo"
           >

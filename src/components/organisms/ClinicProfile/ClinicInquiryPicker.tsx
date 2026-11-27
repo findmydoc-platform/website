@@ -133,7 +133,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           variant="outline"
-          className={`h-auto min-h-12 w-full justify-between rounded-full border-primary/45 px-4 text-left text-sm whitespace-normal motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${selected ? 'bg-primary/5' : ''}`}
+          className={`h-auto min-h-12 w-full justify-between rounded-full border-border bg-transparent px-3.5 text-left text-[13px] whitespace-normal text-secondary aria-invalid:border-destructive/70 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${selected ? 'bg-primary/5' : ''}`}
         >
           <span className="flex min-w-0 items-center gap-1.5">
             {selected ? (
@@ -155,7 +155,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
         align="start"
         collisionPadding={PICKER_PADDING}
         sideOffset={PICKER_OFFSET}
-        className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-hidden p-0"
+        className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-2xl border-primary/20 p-0 shadow-[0_12px_36px_rgb(7_0_76/0.13)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           search.current?.focus({ preventScroll: true })
@@ -188,7 +188,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
           </div>
           <PickerResults search={search}>
             <CommandEmpty>No matching options.</CommandEmpty>
-            <CommandGroup>
+            <CommandGroup className="p-1.5">
               {options.map((option) => (
                 <CommandItem
                   key={option.id}
@@ -196,7 +196,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                   aria-label={option.name}
                   aria-description={[option.detail, option.trailing].filter(Boolean).join(', ') || undefined}
                   keywords={[option.name, ...(option.keywords || [])]}
-                  className={`min-h-11 gap-2 px-3 py-2 ${option.id === value ? 'bg-primary/5' : ''}`}
+                  className={`min-h-[50px] cursor-pointer items-start gap-2 rounded-[9px] px-2 py-2.5 text-secondary data-[selected=true]:bg-primary/8 data-[selected=true]:text-secondary ${option.id === value ? 'bg-primary/5' : ''}`}
                   onSelect={() => {
                     onChange(option.id)
                     setOpen(false)
@@ -204,15 +204,16 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 >
                   <Check
                     aria-hidden="true"
-                    className={`mr-2 size-4 text-primary-hover ${option.id === value ? 'opacity-100' : 'opacity-0'}`}
+                    className={`mt-0.5 size-4 text-primary-hover ${option.id === value ? 'visible' : 'invisible'}`}
                   />
-                  <span className="min-w-0 flex-1 break-words">
-                    <span className={`block ${option.id === value ? 'font-semibold' : ''}`}>{option.name}</span>
-                    {option.detail ? <span className="block text-xs text-secondary/75">{option.detail}</span> : null}
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <span className="block text-sm font-semibold">{option.name}</span>
+                    {option.detail || option.trailing ? (
+                      <span className="mt-0.5 block text-xs text-foreground/80">
+                        {[option.detail, option.trailing].filter(Boolean).join(' · ')}
+                      </span>
+                    ) : null}
                   </span>
-                  {option.trailing ? (
-                    <span className="shrink-0 text-xs text-secondary/75">{option.trailing}</span>
-                  ) : null}
                 </CommandItem>
               ))}
             </CommandGroup>

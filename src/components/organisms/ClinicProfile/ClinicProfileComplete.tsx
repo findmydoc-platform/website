@@ -190,26 +190,26 @@ export function ClinicProfileComplete({
               </Heading>
               <div className="mt-5 flex items-center gap-5">
                 {data.trust.ratingValue != null ? (
-                  <strong className="shrink-0 text-4xl whitespace-nowrap">
+                  <strong className="shrink-0 text-[42px] leading-none tracking-tight whitespace-nowrap text-secondary sm:text-[44px]">
                     {data.trust.ratingValue.toFixed(1)}{' '}
                     <span className="text-sm font-normal text-secondary/75">/ 5</span>
                   </strong>
                 ) : null}
-                <div className="space-y-1">
+                <div className="flex flex-col items-start gap-1">
                   {data.trust.ratingValue != null ? <RatingStars value={data.trust.ratingValue} /> : null}
                   <Button
                     type="button"
                     variant="link"
                     onClick={showReviews}
-                    className="h-auto min-h-11 p-0 text-sm underline"
+                    className="h-auto min-h-11 p-0 text-xs font-normal text-primary-hover underline"
                   >
                     {data.reviews.totalCount} patient reviews
                   </Button>
                 </div>
               </div>
-              <div className="mt-4 grid gap-x-6 sm:grid-cols-2">
+              <div className="mt-4 grid gap-y-5 sm:grid-cols-2 sm:gap-x-6 sm:[&>*+*]:border-l sm:[&>*+*]:border-border">
                 {data.reviews.items.slice(0, 2).map((review) => (
-                  <ReviewEntry key={review.id} review={review} />
+                  <ReviewEntry key={review.id} review={review} preview />
                 ))}
               </div>
               <Button type="button" variant="outline" className="mt-2 min-h-11 rounded-full" onClick={showReviews}>
@@ -350,9 +350,9 @@ export function ClinicProfileComplete({
           aria-label="Inquiry summary"
           inert={!mobileActionVisible}
           aria-hidden={!mobileActionVisible}
-          className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2.5 pb-[max(.625rem,env(safe-area-inset-bottom))] shadow-lg min-[375px]:px-6 sm:pt-1 sm:pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden`}
+          className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex min-h-[69px] items-center justify-between gap-3 border-t bg-background px-6 pt-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] shadow-lg min-[600px]:gap-[18px] min-[600px]:px-8 lg:hidden`}
         >
-          <div className="min-w-0 space-y-1 text-xs leading-tight font-semibold sm:text-sm">
+          <div className="min-w-0 space-y-1 text-[11px] leading-tight font-semibold min-[600px]:text-xs">
             {selectedTreatment ? (
               <div className="flex items-start gap-1.5">
                 <Check aria-hidden="true" data-clinic-choice="treatment" className="size-3 shrink-0 text-primary" />
@@ -383,10 +383,10 @@ export function ClinicProfileComplete({
           </div>
           <Button
             type="button"
-            className="min-h-11 shrink-0 rounded-full px-3 text-xs sm:px-4 sm:text-sm"
+            className="min-h-11 min-w-[126px] shrink-0 gap-2 rounded-full px-3 text-[11px] font-bold min-[375px]:min-w-[137px] min-[600px]:min-h-[46px] min-[600px]:min-w-[167px] min-[600px]:text-xs"
             onClick={jumpToInquiry}
           >
-            Make an inquiry <ArrowRight aria-hidden="true" className="size-4" />
+            Make an inquiry <ArrowRight aria-hidden="true" className="size-3.5 min-[600px]:size-4" />
           </Button>
         </section>
       ) : null}

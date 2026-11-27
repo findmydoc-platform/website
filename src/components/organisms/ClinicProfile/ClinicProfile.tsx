@@ -172,7 +172,7 @@ export function ClinicProfile({
   return (
     <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
       <Breadcrumb items={data.breadcrumbs} className="mb-5 text-xs lg:mb-4 [&_*]:text-secondary/75" />
-      <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4 lg:mb-4">
+      <div className="mb-7 flex flex-col items-start gap-1 min-[600px]:mb-[11px] md:mb-[7px] md:flex-row md:items-end md:justify-between md:gap-4 lg:mb-4">
         <div className="min-w-0">
           <Heading
             as="h1"

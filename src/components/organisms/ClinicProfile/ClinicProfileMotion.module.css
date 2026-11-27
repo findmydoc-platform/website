@@ -28,13 +28,22 @@
 .panel > button:last-child,
 .gallery > button:last-child {
   top: 18px;
-  right: 24px;
+  right: 14px;
+  color: var(--foreground);
+  opacity: 1;
+}
+
+.panel > button:last-child > svg,
+.gallery > button:last-child > svg {
+  width: 20px;
+  height: 20px;
 }
 
 @media (min-width: 640px) {
   .panel > button:last-child,
   .gallery > button:last-child {
     top: 26px;
+    right: 24px;
   }
 }
 

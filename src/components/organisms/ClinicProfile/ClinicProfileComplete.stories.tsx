@@ -13,6 +13,7 @@ import { Footer } from '@/components/templates/Footer/Component'
 import { PublicAccountMenu } from '@/components/templates/Header/PublicAccountMenu'
 import { headerData, footerData } from '@/stories/templates/fixtures'
 import { normalizeHeaderNavItems, normalizeFooterNavGroups } from '@/utilities/normalizeNavItems'
+import { buildOpenStreetMapEmbedHref } from '@/utilities/openStreetMap'
 import { ClinicProfileComplete } from './ClinicProfileComplete'
 
 type Scenario = 'guest' | 'signed-in' | 'reauthentication' | 'error' | 'pending'
@@ -34,7 +35,17 @@ const signedIn: PatientInquiryCreationContext = {
   loginHref: '#',
 }
 const reauthentication: PatientInquiryCreationContext = { kind: 'reauthentication-required', loginHref: '#' }
-function StoryPage({ data, scenario, ports }: { data: ClinicDetailData; scenario: Scenario; ports: Ports }) {
+function StoryPage({
+  data,
+  scenario,
+  ports,
+  mapEmbedHref,
+}: {
+  data: ClinicDetailData
+  scenario: Scenario
+  ports: Ports
+  mapEmbedHref?: string
+}) {
   const [saved, setSaved] = React.useState(false)
   const [saveError, setSaveError] = React.useState('')
   const attempts = React.useRef(0)
@@ -90,7 +101,11 @@ function StoryPage({ data, scenario, ports }: { data: ClinicDetailData; scenario
             Storybook simulation. No inquiry is sent or saved.
           </p>
         }
-        map={ports === 'map-allowed' ? { allowed: true, embedHref: 'about:blank' } : { allowed: false }}
+        map={
+          ports === 'map-allowed'
+            ? { allowed: true, embedHref: mapEmbedHref ?? buildOpenStreetMapEmbedHref(data.location) }
+            : { allowed: false }
+        }
       />
       <Footer footerGroups={normalizeFooterNavGroups(footerData)} />
     </div>
@@ -121,7 +136,7 @@ async function choose(canvas: ReturnType<typeof within>, label: string, name: st
   await expect(trigger).toHaveFocus()
 }
 
-export const Full: Story = {}
+export const Full: Story = { args: { ports: 'map-allowed' } }
 
 export const DoctorPortraitFallback: Story = {
   args: {
@@ -227,7 +242,7 @@ export const Sparse: Story = {
 }
 export const MapAllowed: Story = { args: { ports: 'map-allowed' } }
 export const MapKeyboard: Story = {
-  args: { ports: 'map-allowed' },
+  args: { ports: 'map-allowed', mapEmbedHref: 'about:blank' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('button', { name: /^View location$/ })

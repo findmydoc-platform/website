@@ -350,7 +350,7 @@ export function ClinicProfile({
                 <Button
                   type="button"
                   variant="secondary"
-                  className="absolute right-4 bottom-4 min-h-11 rounded-full"
+                  className="absolute right-4 bottom-14 min-h-11 rounded-full sm:bottom-7"
                   ref={mapTrigger}
                   onClick={onMapClick || (() => setMapOpen(true))}
                 >

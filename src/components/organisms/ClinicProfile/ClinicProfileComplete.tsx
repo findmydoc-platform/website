@@ -217,8 +217,14 @@ export function ClinicProfileComplete({
                   <ReviewEntry key={review.id} review={review} preview />
                 ))}
               </div>
-              <Button type="button" variant="outline" className="mt-2 min-h-11 rounded-full" onClick={showReviews}>
-                Read reviews <ArrowRight aria-hidden="true" />
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="mt-2 gap-3 rounded-full motion-reduce:transition-none"
+                onClick={showReviews}
+              >
+                Read reviews <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
               </Button>
             </section>
           ) : null
@@ -292,10 +298,10 @@ export function ClinicProfileComplete({
                     <div className="mt-3 shrink-0 border-t border-border pt-4 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">
                       <Button
                         type="button"
-                        className="min-h-11 w-full rounded-full text-[13px] font-bold"
+                        className={`${motion.primaryAction} min-h-11 w-full gap-3 rounded-full text-[13px] font-bold motion-reduce:transition-none`}
                         onClick={jumpToInquiry}
                       >
-                        Make an inquiry <ArrowRight aria-hidden="true" className="size-4" />
+                        Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px]" />
                       </Button>
                       <p className="mt-3 text-center text-[11px] text-foreground/80 [@media(max-height:760px)]:mt-2">
                         No commitment. Not a booking.
@@ -388,10 +394,10 @@ export function ClinicProfileComplete({
           </div>
           <Button
             type="button"
-            className="min-h-11 min-w-[126px] shrink-0 gap-2 rounded-full px-3 text-[11px] font-bold min-[375px]:min-w-[137px] min-[600px]:min-h-[46px] min-[600px]:min-w-[167px] min-[600px]:text-xs"
+            className={`${motion.primaryAction} min-h-11 min-w-[126px] shrink-0 gap-2 rounded-full px-3 text-[11px] font-bold motion-reduce:transition-none min-[375px]:min-w-[137px] min-[600px]:min-h-[46px] min-[600px]:min-w-[167px] min-[600px]:text-xs`}
             onClick={jumpToInquiry}
           >
-            Make an inquiry <ArrowRight aria-hidden="true" className="size-3.5 min-[600px]:size-4" />
+            Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-3.5 min-[600px]:size-4" />
           </Button>
         </section>
       ) : null}

@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Check, ChevronRight, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
+import { Check, ChevronRight, Expand, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
@@ -11,16 +11,13 @@ import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileGallery } from './ClinicProfileGallery'
 import { ClinicProfileFavoriteButton, type ClinicProfileFavorite } from './ClinicProfileFavoriteButton'
 import motion from './ClinicProfileMotion.module.css'
+import { verificationTone } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 const evidenceItemClass =
   'relative flex min-h-11 min-w-0 items-center gap-1.5 px-2 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset max-[374px]:gap-1 max-[374px]:px-1.5 md:gap-2 md:px-2.5 min-[1200px]:gap-3 min-[1200px]:px-4'
-const evidenceChevronClass = 'hidden size-4 shrink-0 min-[1200px]:block'
-const verificationTone = {
-  bronze: 'bg-verification-bronze text-verification-bronze-foreground',
-  silver: 'bg-verification-silver text-verification-silver-foreground',
-  gold: 'bg-verification-gold text-verification-gold-foreground',
-}
+const evidenceActionClass = `${evidenceItemClass} cursor-pointer transition-colors duration-150 hover:bg-white/[.043] motion-reduce:transition-none`
+const evidenceChevronClass = 'hidden size-[15px] shrink-0 min-[1200px]:block'
 
 export type ClinicProfileProps = {
   data: ClinicDetailData
@@ -107,7 +104,7 @@ export function ClinicProfile({
       {data.trust.ratingValue !== null && data.trust.reviewCount > 0 ? (
         <ReviewEvidence
           type={onReviewsClick ? 'button' : undefined}
-          className={evidenceItemClass}
+          className={onReviewsClick ? evidenceActionClass : evidenceItemClass}
           onClick={onReviewsClick}
         >
           <Star aria-hidden="true" className="size-4 shrink-0 fill-current text-yellow-400 md:size-[22px]" />
@@ -119,11 +116,13 @@ export function ClinicProfile({
               {data.trust.reviewCount} reviews
             </small>
           </span>
-          {onReviewsClick ? <ChevronRight aria-hidden="true" className={evidenceChevronClass} /> : null}
+          {onReviewsClick ? (
+            <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
+          ) : null}
         </ReviewEvidence>
       ) : null}
       {data.trust.verification !== 'unverified' ? (
-        <button type="button" className={evidenceItemClass} onClick={onVerificationClick || openDetails}>
+        <button type="button" className={evidenceActionClass} onClick={onVerificationClick || openDetails}>
           <span
             className={`grid h-5 w-[18px] shrink-0 place-items-center rounded-[5px] md:h-[26px] md:w-6 md:rounded-md ${verificationTone[data.trust.verification]}`}
           >
@@ -133,13 +132,13 @@ export function ClinicProfile({
             <strong className="text-[13px] capitalize md:text-[15px] lg:text-[17px]">{data.trust.verification}</strong>
             <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Verification</small>
           </span>
-          <ChevronRight aria-hidden="true" className={evidenceChevronClass} />
+          <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
         </button>
       ) : null}
       {data.trust.languages.length ? (
         <button
           type="button"
-          className={evidenceItemClass}
+          className={evidenceActionClass}
           aria-label={`Clinic languages: ${data.trust.languages.join(', ')}`}
           onClick={onLanguagesClick || openDetails}
         >
@@ -163,7 +162,7 @@ export function ClinicProfile({
             </strong>
             <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Clinic languages</small>
           </span>
-          <ChevronRight aria-hidden="true" className={evidenceChevronClass} />
+          <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
         </button>
       ) : null}
     </div>
@@ -171,7 +170,10 @@ export function ClinicProfile({
   const hasLocation = Boolean(data.location.fullAddress || data.location.coordinates)
   return (
     <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
-      <Breadcrumb items={data.breadcrumbs} className="mb-5 text-xs lg:mb-4 [&_*]:text-secondary/75" />
+      <Breadcrumb
+        items={data.breadcrumbs}
+        className={`${motion.quietText} ${motion.breadcrumb} mb-5 text-xs lg:mb-4`}
+      />
       <div className="mb-7 flex flex-col items-start gap-1 min-[600px]:mb-[11px] md:mb-[7px] md:flex-row md:items-end md:justify-between md:gap-4 lg:mb-4">
         <div className="min-w-0">
           <Heading
@@ -186,7 +188,7 @@ export function ClinicProfile({
             <Button
               type="button"
               variant="link"
-              className="mt-1 h-auto min-h-11 max-w-full flex-wrap items-center justify-start gap-x-2 gap-y-0 p-0 text-left text-xs whitespace-normal text-secondary/75 sm:mt-2 sm:text-sm lg:mt-0 lg:text-[13px]"
+              className={`${motion.quietText} mt-1 h-auto min-h-11 max-w-full flex-wrap items-center justify-start gap-x-2 gap-y-0 p-0 text-left text-xs font-normal whitespace-normal hover:no-underline sm:mt-2 sm:text-sm lg:mt-0 lg:text-[13px]`}
               onClick={
                 onAddressClick ||
                 (() => {
@@ -213,7 +215,7 @@ export function ClinicProfile({
               <Button
                 type="button"
                 variant="ghost"
-                className="min-h-11 gap-2 px-1 text-xs underline underline-offset-4 md:px-2 md:text-sm"
+                className="min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]"
               >
                 <Share2 aria-hidden="true" className="size-4" />
                 Share
@@ -296,7 +298,10 @@ export function ClinicProfile({
           {children}
         </div>
         {inquiryAside ? (
-          <aside aria-label="Plan your inquiry" className="hidden lg:block">
+          <aside
+            aria-label="Plan your inquiry"
+            className="hidden lg:-mt-[29px] lg:block [@media(max-height:760px)]:lg:mt-0"
+          >
             <div className="sticky top-[90px] pt-10 [@media(max-height:760px)]:top-20 [@media(max-height:760px)]:pt-0">
               {inquiryAside}
             </div>
@@ -324,7 +329,7 @@ export function ClinicProfile({
             Location
           </Heading>
           {data.location.fullAddress ? (
-            <p className="mt-4 text-secondary/75">{data.location.fullAddress}</p>
+            <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
           ) : (
             <p className="mt-4 text-secondary/75">
               {data.location.coordinates
@@ -333,7 +338,7 @@ export function ClinicProfile({
             </p>
           )}
           {hasLocation && data.location.coordinates ? (
-            <div className="relative mt-6 h-72 overflow-hidden rounded-3xl bg-secondary/5 sm:h-96">
+            <div className="relative mt-6 h-[330px] overflow-hidden rounded-[18px] bg-secondary/5 min-[600px]:h-[340px] min-[600px]:rounded-3xl">
               {map.allowed && map.embedHref ? (
                 <iframe
                   title={`Map of ${data.clinicName}`}
@@ -350,11 +355,12 @@ export function ClinicProfile({
                 <Button
                   type="button"
                   variant="secondary"
-                  className="absolute right-4 bottom-14 min-h-11 rounded-full sm:bottom-7"
+                  size="lg"
+                  className="absolute right-3 bottom-14 gap-3 rounded-full motion-reduce:transition-none min-[600px]:right-5 min-[600px]:bottom-8"
                   ref={mapTrigger}
                   onClick={onMapClick || (() => setMapOpen(true))}
                 >
-                  View location
+                  View location <Expand aria-hidden="true" strokeWidth={1.7} className="size-[18px] shrink-0" />
                 </Button>
               ) : null}
             </div>

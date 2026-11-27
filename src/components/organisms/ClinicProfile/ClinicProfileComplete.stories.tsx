@@ -252,6 +252,22 @@ export const MapKeyboard: Story = {
     await expect(trigger).toHaveFocus()
   },
 }
+export const VerificationPanelNavigation: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const verification = canvas.getByRole('button', { name: /^Verification\b/i })
+    await userEvent.click(verification)
+    const dialog = within(await within(document.body).findByRole('dialog'))
+    const accreditationLink = dialog.getByRole('button', { name: /explore accreditations/i })
+    await userEvent.click(accreditationLink)
+    const list = await dialog.findByRole('list')
+    await expect(within(list).getByText(args.data.trust.accreditations[0]!)).toBeVisible()
+    await userEvent.click(dialog.getByRole('button', { name: 'Back' }))
+    await expect(accreditationLink).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    await expect(verification).toHaveFocus()
+  },
+}
 export const CopyFailure: Story = { args: { ports: 'copy-fails' } }
 export const SaveFailure: Story = { args: { ports: 'save-fails' } }
 export const SinglePhoto: Story = {

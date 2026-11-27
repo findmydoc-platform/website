@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Stethoscope,
+  UsersRound,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
@@ -28,9 +29,10 @@ import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 import { cn } from '@/utilities/ui'
 import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
+import { ClinicProfilePagination } from './ClinicProfilePagination'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
 import motion from './ClinicProfileMotion.module.css'
-import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
+import { formatTreatmentPrice, verificationTone, visibleSpecialty } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 type BrowseAction = (event: React.MouseEvent<HTMLElement>) => void
@@ -58,7 +60,10 @@ export type ClinicProfileExperienceProps = Omit<
 
 type PanelDestination =
   | { type: 'doctor' | 'treatment'; id: string }
-  | { type: 'about' | 'verification' | 'languages' | 'location' | 'treatments' | 'doctors' | 'reviews' }
+  | {
+      type:
+        'about' | 'verification' | 'accreditations' | 'languages' | 'location' | 'treatments' | 'doctors' | 'reviews'
+    }
 
 type PanelFrame = { destination: PanelDestination; opener: HTMLElement; key: number }
 
@@ -156,8 +161,10 @@ export function ClinicProfileExperience({
         return 'Clinic languages'
       case 'verification':
         return 'findmydoc verification'
+      case 'accreditations':
+        return 'Accreditations'
       case 'location':
-        return `Location of ${data.clinicName}`
+        return 'Location'
       case 'treatment':
         return data.treatments.find((item) => item.id === destination.id)?.name || 'Treatment'
       case 'doctor':
@@ -247,59 +254,105 @@ export function ClinicProfileExperience({
         )
       case 'languages':
         return (
-          <div className="space-y-5 text-sm leading-relaxed text-secondary/75 sm:text-base">
-            <p>Languages listed by the clinic.</p>
-            <dl className="grid gap-1 border-y border-border py-4 sm:grid-cols-[2fr_3fr] sm:gap-4">
-              <dt className="font-semibold text-secondary">Supported clinic languages</dt>
-              <dd>{data.trust.languages.join(', ')}</dd>
+          <div className="space-y-6">
+            <p className={`${motion.quietText} text-sm leading-[1.8] min-[600px]:text-base`}>
+              Languages listed by the clinic.
+            </p>
+            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:gap-x-6 min-[600px]:text-[13px]">
+              <dt className={motion.quietText}>Supported clinic languages</dt>
+              <dd className="font-medium text-secondary">{data.trust.languages.join(', ')}</dd>
             </dl>
             {data.doctors.some((item) => item.languages?.length) ? (
-              <div className="border-b border-border pb-4">
-                <p>Individual doctors' language skills are listed on their profiles.</p>
+              <div className="space-y-4 border-t border-border pt-6">
+                <p className={`${motion.quietText} text-sm leading-[1.8]`}>
+                  Individual doctors' language skills are listed on their profiles.
+                </p>
                 <Button
                   variant="link"
                   type="button"
-                  className="mt-2 min-h-11 px-0 text-left whitespace-normal"
+                  className="h-auto min-h-11 items-center justify-start gap-2.5 p-0 text-left font-bold whitespace-normal motion-reduce:transition-none"
                   onClick={browseActions.showDoctors}
                 >
-                  Find a specialist by language <ArrowRight aria-hidden="true" />
+                  Find a specialist by language{' '}
+                  <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
                 </Button>
               </div>
             ) : null}
           </div>
         )
-      case 'verification':
+      case 'verification': {
+        const status = data.trust.verification
         return (
-          <div className="space-y-5 text-sm leading-relaxed text-secondary/75 sm:text-base">
-            <p>Verification is a findmydoc profile status. Accreditations are listed separately.</p>
-            <dl className="divide-y divide-border border-y border-border">
-              <div className="grid gap-1 py-4 sm:grid-cols-[2fr_3fr] sm:gap-4">
-                <dt className="font-semibold text-secondary">Verification</dt>
-                <dd className="capitalize">
-                  {data.trust.verification === 'unverified' ? 'Not verified' : data.trust.verification}
-                </dd>
+          <div className="space-y-6">
+            {status !== 'unverified' ? (
+              <div className="flex items-center gap-5">
+                <span
+                  className={`flex h-[52px] w-12 shrink-0 items-center justify-center rounded-lg ${verificationTone[status]}`}
+                >
+                  <ShieldCheck aria-hidden="true" strokeWidth={1.7} className="size-[30px]" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-[28px] leading-[1.8] font-bold text-secondary capitalize">
+                    {status}
+                  </strong>
+                  <span className={`${motion.quietText} block text-xs leading-[1.8]`}>findmydoc verification</span>
+                </span>
               </div>
-              {data.trust.accreditations.length ? (
-                <div className="grid gap-1 py-4 sm:grid-cols-[2fr_3fr] sm:gap-4">
-                  <dt className="font-semibold text-secondary">Accreditations</dt>
-                  <dd>{data.trust.accreditations.join(', ')}</dd>
-                </div>
-              ) : null}
-            </dl>
+            ) : (
+              <p className="text-lg font-bold text-secondary">Not verified</p>
+            )}
+            <p className={`${motion.quietText} text-sm leading-[1.8]`}>
+              Verification describes profile checks. It is separate from patient reviews and external accreditation, and
+              does not guarantee a medical outcome.
+            </p>
+            {data.trust.accreditations.length ? (
+              <div className="border-t border-border pt-6">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-11 items-center justify-start gap-2.5 p-0 text-left font-bold whitespace-normal motion-reduce:transition-none"
+                  onClick={(event) => open({ type: 'accreditations' }, event.currentTarget)}
+                >
+                  Explore accreditations <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+                </Button>
+              </div>
+            ) : null}
           </div>
+        )
+      }
+      case 'accreditations':
+        return (
+          <ul className="space-y-3 text-sm leading-[1.8] text-secondary">
+            {data.trust.accreditations.map((accreditation, index) => (
+              <li key={`${accreditation}-${index}`} className="flex items-start gap-2.5">
+                <CircleCheck
+                  aria-hidden="true"
+                  strokeWidth={1.7}
+                  className="mt-0.5 size-[18px] shrink-0 text-primary"
+                />
+                <span>{accreditation}</span>
+              </li>
+            ))}
+          </ul>
         )
       case 'location':
         return (
-          <div className="flex h-full min-h-64 flex-col gap-4">
-            {data.location.fullAddress ? <p className="text-secondary/75">{data.location.fullAddress}</p> : null}
+          <div className="flex min-w-0 flex-col gap-5 min-[900px]:h-full min-[900px]:min-h-[360px] min-[900px]:gap-6">
+            {data.location.fullAddress ? (
+              <p className={`${motion.quietText} text-sm leading-[1.8] [overflow-wrap:anywhere]`}>
+                {data.location.fullAddress}
+              </p>
+            ) : null}
             {profile.map.allowed && profile.map.embedHref ? (
-              <iframe
-                title={`Interactive map of ${data.clinicName}`}
-                src={profile.map.embedHref}
-                className="min-h-64 w-full flex-1 rounded-2xl border-0"
-              />
+              <div className="h-[clamp(360px,46dvh,400px)] w-[calc(100%+3rem)] shrink-0 self-center overflow-hidden bg-muted min-[600px]:w-[calc(100%+4.5rem)] min-[900px]:h-auto min-[900px]:min-h-64 min-[900px]:w-full min-[900px]:flex-1 min-[900px]:rounded-3xl">
+                <iframe
+                  title={`Interactive map of ${data.clinicName}`}
+                  src={profile.map.embedHref}
+                  className="block h-full w-full border-0"
+                />
+              </div>
             ) : (
-              <p className="text-secondary/75">
+              <p className={`${motion.quietText} text-sm leading-[1.8]`}>
                 {profile.map.allowed
                   ? 'Map preview unavailable.'
                   : 'Map is hidden until optional cookies are accepted.'}
@@ -334,10 +387,11 @@ export function ClinicProfileExperience({
             >
               <Button
                 type="button"
-                className="min-h-11 w-full gap-3 rounded-full text-xs font-bold whitespace-normal sm:text-sm"
+                className={`${motion.primaryAction} min-h-11 w-full gap-3 rounded-full text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
                 onClick={() => selectTreatmentAndInquire(item.id)}
               >
-                Choose treatment &amp; inquire <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                Choose treatment &amp; inquire{' '}
+                <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
               </Button>
               {item.comparisonLink ? (
                 <UiLink
@@ -400,13 +454,14 @@ export function ClinicProfileExperience({
               ) : (
                 <Button
                   type="button"
-                  className="min-h-11 w-full gap-3 rounded-full text-xs font-bold whitespace-normal sm:text-sm"
+                  className={`${motion.primaryAction} min-h-11 w-full gap-3 rounded-full text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
                   onClick={() => {
                     onDoctorChange(item.id)
                     setStack([])
                   }}
                 >
-                  Choose for inquiry <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                  Choose for inquiry{' '}
+                  <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
                 </Button>
               )}
             </div>
@@ -440,13 +495,19 @@ export function ClinicProfileExperience({
               About {data.clinicName}
             </Heading>
             <p className="mt-4 text-sm leading-[1.8] text-foreground/75 sm:text-[15px]">{data.description}</p>
+            {data.doctors.length ? (
+              <p className={`${motion.quietText} mt-[18px] flex items-center gap-1.5 text-[10px] sm:text-[11px]`}>
+                <UsersRound aria-hidden="true" strokeWidth={1.7} className="size-[15px] shrink-0" />
+                {data.doctors.length} {data.doctors.length === 1 ? 'specialist' : 'specialists'}
+              </p>
+            ) : null}
             <Button
               type="button"
               variant="link"
-              className="mt-3 min-h-11 p-0"
+              className="mt-2 min-h-11 items-center gap-2.5 p-0 font-bold motion-reduce:transition-none"
               onClick={(event) => open({ type: 'about' }, event.currentTarget)}
             >
-              Get to know the clinic <ArrowRight aria-hidden="true" />
+              Get to know the clinic <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
             </Button>
           </section>
         ) : null}
@@ -473,11 +534,12 @@ export function ClinicProfileExperience({
             </div>
             <Button
               type="button"
-              variant="outline"
-              className="mt-5 min-h-11 gap-3 rounded-full border-primary/30 bg-transparent px-5 text-xs font-semibold text-primary-hover sm:px-7 sm:text-sm"
+              variant="secondary"
+              size="lg"
+              className="mt-6 gap-3 rounded-full motion-reduce:transition-none"
               onClick={browseActions.showTreatments}
             >
-              View all treatments <ArrowRight aria-hidden="true" />
+              View all treatments <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
             </Button>
           </section>
         ) : null}
@@ -508,11 +570,12 @@ export function ClinicProfileExperience({
             </div>
             <Button
               type="button"
-              variant="outline"
-              className="mt-5 min-h-11 rounded-full"
+              variant="secondary"
+              size="lg"
+              className="mt-6 gap-3 rounded-full motion-reduce:transition-none"
               onClick={browseActions.showDoctors}
             >
-              Meet all doctors <ArrowRight aria-hidden="true" />
+              Meet all doctors <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
             </Button>
           </section>
         ) : null}
@@ -527,45 +590,57 @@ export function ClinicProfileExperience({
             >
               More about the clinic
             </Heading>
-            <div className="mt-4 grid gap-x-7 sm:grid-cols-2">
+            <div className="mt-3 grid gap-x-7 min-[600px]:grid-cols-2">
               {data.trust.languages.length ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  className="min-h-20 justify-start gap-3 rounded-none border-b border-border px-0 text-left whitespace-normal"
+                  className="h-auto min-h-[88px] justify-start gap-3.5 rounded-none border-b border-border px-0 text-left whitespace-normal hover:bg-transparent motion-reduce:transition-none min-[600px]:min-h-[100px]"
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
                 >
-                  <Globe2 className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <Globe2 className="size-[21px] shrink-0 text-primary" strokeWidth={1.7} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <strong className="block text-sm">Languages</strong>
-                    <span className="text-xs text-secondary/75">{data.trust.languages.join(', ')}</span>
+                    <strong className="block text-[13px] text-secondary">Languages</strong>
+                    <span className={`${motion.quietText} mt-1 block text-[11px] font-normal`}>
+                      {data.trust.languages.join(', ')}
+                    </span>
                   </span>
-                  <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                  <ChevronRight
+                    className={`${motion.quietText} size-4 shrink-0`}
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
                 </Button>
               ) : null}
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  className="min-h-20 justify-start gap-3 rounded-none border-b border-border px-0 text-left whitespace-normal"
+                  className="h-auto min-h-[88px] justify-start gap-3.5 rounded-none border-b border-border px-0 text-left whitespace-normal hover:bg-transparent motion-reduce:transition-none min-[600px]:min-h-[100px]"
                   onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
                 >
-                  <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <ShieldCheck className="size-[21px] shrink-0 text-primary" strokeWidth={1.7} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <strong className="block text-sm">Verification</strong>
-                    <span className="text-xs text-secondary/75 capitalize">{data.trust.verification}</span>
+                    <strong className="block text-[13px] text-secondary">Verification</strong>
+                    <span className={`${motion.quietText} mt-1 block text-[11px] font-normal capitalize`}>
+                      {data.trust.verification}
+                    </span>
                   </span>
-                  <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                  <ChevronRight
+                    className={`${motion.quietText} size-4 shrink-0`}
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
                 </Button>
               ) : null}
             </div>
             <Button
               type="button"
               variant="link"
-              className="mt-4 min-h-11 p-0"
+              className="mt-4 min-h-11 items-center gap-2.5 p-0 font-bold motion-reduce:transition-none"
               onClick={(event) => open({ type: 'about' }, event.currentTarget)}
             >
-              All clinic information <ArrowRight aria-hidden="true" />
+              All clinic information <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
             </Button>
           </section>
         ) : null}
@@ -635,7 +710,13 @@ export function ClinicProfileExperience({
         }}
       >
         <DialogContent
-          className={`${motion.panel} fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-[min(720px,100vw)] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none ${current?.destination.type === 'location' ? 'sm:max-w-[min(1200px,calc(100vw-64px))]' : ''}`}
+          className={cn(
+            motion.panel,
+            'fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none',
+            current?.destination.type === 'location'
+              ? 'max-w-full min-[900px]:max-w-[min(1200px,calc(100vw-64px))]'
+              : 'max-w-full min-[600px]:max-w-[min(720px,95vw)]',
+          )}
           overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
@@ -651,30 +732,33 @@ export function ClinicProfileExperience({
             }
           }}
         >
-          <header className="flex min-h-[82px] shrink-0 items-center gap-2 border-b border-border px-6 py-4 pr-20 sm:min-h-[97px] sm:gap-3 sm:px-9 sm:pr-20">
+          <header className="flex shrink-0 items-center gap-2 border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9">
             {stack.length > 1 ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 aria-label="Back"
-                className="size-11 shrink-0 rounded-full"
+                className={`${motion.softHover} -ml-4 size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
                 onClick={() => {
                   returnFocus.current = current?.opener || null
                   setStack(stack.slice(0, -1))
                 }}
               >
-                <ArrowLeft aria-hidden="true" />
+                <ArrowLeft aria-hidden="true" strokeWidth={1.7} className="size-[22px]" />
               </Button>
             ) : null}
             <div className="min-w-0">
-              <p className="mb-1 text-[9px] font-semibold tracking-widest text-secondary/75 uppercase sm:text-[10px]">
+              <p
+                className={`${motion.quietText} mb-[7px] text-[8px] leading-[1.5] font-bold tracking-[1px] [overflow-wrap:anywhere] uppercase min-[600px]:tracking-[2px]`}
+              >
                 {data.clinicName}
               </p>
               <DialogTitle
                 ref={title}
                 tabIndex={-1}
-                className="text-left text-[22px] leading-tight [overflow-wrap:anywhere] text-secondary outline-none sm:text-[26px]"
+                aria-label={current?.destination.type === 'location' ? `Location of ${data.clinicName}` : undefined}
+                className="text-left text-[22px] leading-[1.2] font-bold tracking-[-0.03em] [overflow-wrap:anywhere] text-secondary outline-none min-[600px]:text-[26px]"
               >
                 {current ? titleFor(current.destination) : null}
               </DialogTitle>
@@ -685,7 +769,12 @@ export function ClinicProfileExperience({
             <div
               key={frame.key}
               hidden={frame !== current}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8"
+              className={cn(
+                'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-6 min-[600px]:px-9 min-[600px]:pt-[30px]',
+                frame.destination.type === 'location'
+                  ? 'pb-[calc(1.875rem+env(safe-area-inset-bottom))] min-[900px]:pb-[30px]'
+                  : 'pb-[calc(2.25rem+env(safe-area-inset-bottom))] min-[600px]:pb-[50px]',
+              )}
             >
               {renderPanel(frame.destination)}
             </div>
@@ -711,7 +800,7 @@ function TreatmentPreview({
       <Button
         type="button"
         variant="outline"
-        className={`flex h-full min-h-48 w-full flex-col items-start gap-1.5 rounded-2xl px-3.5 py-4 text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:px-6 sm:py-6 ${selected ? 'border-primary/25 bg-primary/5' : 'border-transparent bg-card'}`}
+        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-1.5 rounded-2xl px-3.5 py-4 text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:px-6 sm:py-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
         <span className="mb-2 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary sm:size-12">
@@ -733,8 +822,10 @@ function TreatmentPreview({
           ) : (
             <span />
           )}
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-8">
-            <ArrowRight aria-hidden="true" className="size-4" />
+          <span
+            className={`${motion.treatmentArrow} flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-8`}
+          >
+            <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[15px] min-[600px]:size-[18px]" />
           </span>
         </span>
       </Button>
@@ -768,14 +859,14 @@ function DoctorCard({
         type="button"
         aria-label={`Open portrait of ${item.name}`}
         onClick={(event) => onOpen(event.currentTarget)}
-        className={`group relative shrink-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'col-start-1 row-start-1 mt-0.5 aspect-[4/5] w-full rounded-xl' : 'z-20 col-start-1 row-span-2 row-start-1 aspect-[4/5] w-full min-w-0 self-start rounded-2xl sm:z-auto sm:aspect-square sm:max-h-[44cqw] sm:self-stretch'}`}
+        className={`group relative shrink-0 cursor-pointer overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'col-start-1 row-start-1 mt-0.5 aspect-[4/5] w-full rounded-xl' : 'z-20 col-start-1 row-span-2 row-start-1 aspect-[4/5] w-full min-w-0 self-start rounded-2xl sm:z-auto sm:aspect-square sm:max-h-[44cqw] sm:self-stretch'}`}
       >
         <Media
           htmlElement={null}
           src={item.image.src}
           alt=""
           fill
-          imgClassName={`object-cover motion-safe:transition-transform motion-safe:duration-180 [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:scale-[1.015] ${compact ? '' : 'object-top'}`}
+          imgClassName={`object-cover motion-safe:transition-transform motion-safe:duration-180 motion-safe:ease-in-out [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:scale-[1.015] ${compact ? '' : 'object-top'}`}
           size={compact ? '80px' : '(min-width: 640px) 33vw, 96px'}
         />
       </button>
@@ -801,7 +892,15 @@ function DoctorCard({
             align="left"
             className={`leading-snug [overflow-wrap:anywhere] ${compact ? 'flex min-h-8 items-center text-[19px] text-secondary md:text-[19px] lg:text-[19px]' : 'text-xl text-secondary sm:flex sm:min-h-11 sm:items-center sm:text-2xl'}`}
           >
-            {item.name}
+            <Button
+              type="button"
+              variant="ghost"
+              size="clear"
+              className={`${motion.detailName} max-w-full justify-start text-left whitespace-normal text-secondary hover:bg-transparent hover:underline hover:underline-offset-4 ${compact ? 'min-h-8' : 'min-h-11'}`}
+              onClick={(event) => onOpen(event.currentTarget)}
+            >
+              {item.name}
+            </Button>
           </Heading>
           {visibleSpecialty(item.specialty) ? (
             <p
@@ -843,7 +942,7 @@ function DoctorCard({
             aria-label={`View profile for ${item.name}`}
             onClick={(event) => onOpen(event.currentTarget)}
           >
-            View profile <ArrowRight className={compact ? undefined : 'size-[18px] shrink-0'} aria-hidden="true" />
+            View profile <ArrowRight className="size-[18px] shrink-0" strokeWidth={1.7} aria-hidden="true" />
           </Button>
           <Button
             type="button"
@@ -903,7 +1002,8 @@ function Directory(props: DirectoryProps) {
     )
   })
   const pages = Math.ceil(filtered.length / 6)
-  const shown = inPanel ? filtered : filtered.slice((page - 1) * 6, page * 6)
+  const currentPage = Math.min(page, Math.max(1, pages))
+  const shown = inPanel ? filtered : filtered.slice((currentPage - 1) * 6, currentPage * 6)
   const label = type === 'doctors' ? 'Doctors' : 'Treatments'
   const confirmFilter = () => {
     if (!clinicMotionPreference().matches) setFilterCue((cue) => cue + 1)
@@ -964,7 +1064,7 @@ function Directory(props: DirectoryProps) {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="absolute top-0.5 right-1 size-11 rounded-full"
+                  className="absolute top-0.5 right-1 size-11 rounded-full text-foreground hover:bg-transparent hover:text-foreground"
                   aria-label="Clear search"
                   onClick={() => {
                     setQuery('')
@@ -973,7 +1073,7 @@ function Directory(props: DirectoryProps) {
                     searchRef.current?.focus({ preventScroll: true })
                   }}
                 >
-                  <X aria-hidden="true" />
+                  <X aria-hidden="true" strokeWidth={1.7} className="size-4" />
                 </Button>
               ) : null}
             </div>
@@ -1015,7 +1115,7 @@ function Directory(props: DirectoryProps) {
               {filtered.length
                 ? inPanel
                   ? filtered.length
-                  : `${(page - 1) * 6 + 1}–${Math.min(page * 6, filtered.length)} of ${filtered.length}`
+                  : `${(currentPage - 1) * 6 + 1}–${Math.min(currentPage * 6, filtered.length)} of ${filtered.length}`
                 : '0'}{' '}
               {label.toLowerCase()}
             </span>
@@ -1055,7 +1155,15 @@ function Directory(props: DirectoryProps) {
                             align="left"
                             className="mt-1 text-[19px] leading-tight break-words text-secondary md:text-[19px] lg:text-[19px]"
                           >
-                            {item.name}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="clear"
+                              className={`${motion.detailName} min-h-8 max-w-full justify-start text-left whitespace-normal text-secondary hover:bg-transparent hover:underline hover:underline-offset-4`}
+                              onClick={(event) => onOpen(item.id, event.currentTarget)}
+                            >
+                              {item.name}
+                            </Button>
                           </Heading>
                         </div>
                         {item.priceFrom != null ? (
@@ -1072,7 +1180,8 @@ function Directory(props: DirectoryProps) {
                           aria-label={`Treatment details for ${item.name}`}
                           onClick={(event) => onOpen(item.id, event.currentTarget)}
                         >
-                          Treatment details <ArrowRight aria-hidden="true" />
+                          Treatment details{' '}
+                          <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
                         </Button>
                         <Button
                           type="button"
@@ -1109,34 +1218,16 @@ function Directory(props: DirectoryProps) {
               </Button>
             </div>
           )}
-          {!inPanel && pages > 1 ? (
-            <nav aria-label={`${label} pages`} className="mt-6 flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={page === 1}
-                onClick={() => {
-                  setPage(page - 1)
-                  requestAnimationFrame(() => resultsRef.current?.focus())
-                }}
-              >
-                Previous
-              </Button>
-              <span className="px-2 text-sm">
-                {page} / {pages}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={page === pages}
-                onClick={() => {
-                  setPage(page + 1)
-                  requestAnimationFrame(() => resultsRef.current?.focus())
-                }}
-              >
-                Next
-              </Button>
-            </nav>
+          {!inPanel ? (
+            <ClinicProfilePagination
+              page={currentPage}
+              pageCount={pages}
+              label={`${label} pages`}
+              onChange={(nextPage) => {
+                setPage(nextPage)
+                requestAnimationFrame(() => resultsRef.current?.focus())
+              }}
+            />
           ) : null}
         </>
       )}

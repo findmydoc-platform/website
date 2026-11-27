@@ -11,6 +11,7 @@ import { Label } from '@/components/atoms/label'
 import { Textarea } from '@/components/atoms/textarea'
 import { UiLink } from '@/components/molecules/Link'
 import { ClinicInquiryPicker } from './ClinicInquiryPicker'
+import motion from './ClinicProfileMotion.module.css'
 import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
 import { INQUIRY_SUBMISSION_CONSENT_TEXT } from '@/features/inquiryCommunication/consent'
@@ -55,7 +56,7 @@ type ClinicProfileInquiryProps = {
 }
 
 const inputClassName =
-  'h-12 w-full rounded-full border border-primary/40 bg-transparent px-4 text-[13px] text-secondary outline-hidden transition-colors placeholder:text-secondary/45 focus:border-primary focus:ring-2 focus:ring-primary/20 read-only:cursor-not-allowed read-only:border-border read-only:bg-muted read-only:text-secondary/75 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
+  'h-12 w-full rounded-full border border-primary/40 bg-transparent px-4 text-[13px] text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 read-only:cursor-not-allowed read-only:border-border read-only:bg-muted read-only:text-secondary/75 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
 const textAreaClassName =
   'min-h-[130px] w-full rounded-[20px] border border-primary/40 bg-transparent px-4 py-3 text-[13px] leading-relaxed text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
 const selectClassName = `${inputClassName} cursor-pointer border-border`
@@ -208,7 +209,7 @@ export function ClinicProfileInquiry({
         </p>
 
         <form
-          className="space-y-5 pt-6 text-left sm:pt-4 [&_label]:text-left"
+          className="space-y-5 pt-3 text-left sm:pt-2 [&_label]:text-left"
           onSubmit={handleSubmit}
           onInvalid={formValidation.handleInvalid}
           aria-busy={isSubmitting}
@@ -228,6 +229,8 @@ export function ClinicProfileInquiry({
               ) : null}
             </Alert>
           ) : null}
+
+          <p className="text-xs leading-relaxed text-foreground/75">Fields marked * are required.</p>
 
           <div className="grid gap-5 sm:grid-cols-2">
             {treatments.length ? (
@@ -308,7 +311,7 @@ export function ClinicProfileInquiry({
 
           <Field className="pt-2 sm:pt-3" data-invalid={formValidation.getFieldError('message') ? true : undefined}>
             <Label htmlFor={`${sectionId}-message`} className="text-[13px] font-medium text-secondary">
-              Message <FieldRequirement />
+              Message <RequiredMarker />
             </Label>
             <Textarea
               id={`${sectionId}-message`}
@@ -321,7 +324,7 @@ export function ClinicProfileInquiry({
               required
               {...formValidation.getFieldProps('message', messageCountId)}
             />
-            <p id={messageCountId} className="text-right text-[10px] text-foreground/80">
+            <p id={messageCountId} className={`${motion.smallMetadata} text-right`}>
               {fields.note.length} / {MESSAGE_MAX_LENGTH} characters
             </p>
             <FieldError id={formValidation.getFieldErrorId('message')}>
@@ -358,7 +361,7 @@ export function ClinicProfileInquiry({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('firstName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-firstName`} className="text-[13px] font-medium text-secondary">
-                    First Name <FieldRequirement />
+                    First Name <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-firstName`}
@@ -379,7 +382,7 @@ export function ClinicProfileInquiry({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('lastName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-lastName`} className="text-[13px] font-medium text-secondary">
-                    Last Name <FieldRequirement />
+                    Last Name <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-lastName`}
@@ -402,13 +405,14 @@ export function ClinicProfileInquiry({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-phoneNumber`} className="text-[13px] font-medium text-secondary">
-                    Phone Number <FieldRequirement />
+                    Phone Number <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-phoneNumber`}
                     type="tel"
                     name="phoneNumber"
                     autoComplete="tel"
+                    placeholder="+49"
                     className={inputClassName}
                     value={fields.phoneNumber}
                     onChange={(event) => handleFieldChange('phoneNumber', event)}
@@ -423,13 +427,14 @@ export function ClinicProfileInquiry({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('email') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-email`} className="text-[13px] font-medium text-secondary">
-                    Email <FieldRequirement />
+                    Email <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-email`}
                     type="email"
                     name="email"
                     autoComplete="email"
+                    placeholder="you@example.com"
                     className={inputClassName}
                     value={fields.email}
                     onChange={(event) => handleFieldChange('email', event)}
@@ -449,13 +454,14 @@ export function ClinicProfileInquiry({
           {identityLocked && !isPhoneLocked ? (
             <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
               <Label htmlFor={`${sectionId}-phoneNumber`} className="text-[13px] font-medium text-secondary">
-                Phone Number <FieldRequirement />
+                Phone Number <RequiredMarker />
               </Label>
               <Input
                 id={`${sectionId}-phoneNumber`}
                 type="tel"
                 name="phoneNumber"
                 autoComplete="tel"
+                placeholder="+49"
                 className={inputClassName}
                 value={fields.phoneNumber}
                 onChange={(event) => handleFieldChange('phoneNumber', event)}
@@ -475,12 +481,19 @@ export function ClinicProfileInquiry({
 
           <div className="grid gap-5 md:grid-cols-2">
             <Field>
-              <Label htmlFor={`${sectionId}-treatmentTimeline`} className="text-[13px] font-medium text-secondary">
-                How Soon Are You Considering Treatment? <FieldRequirement optional />
+              <Label
+                htmlFor={`${sectionId}-treatmentTimeline`}
+                className="text-[13px] leading-tight font-medium text-secondary"
+              >
+                How Soon Are You Considering Treatment?
               </Label>
+              <p id={`${sectionId}-treatmentTimeline-optional`} className="text-xs text-foreground/75">
+                Optional
+              </p>
               <select
                 id={`${sectionId}-treatmentTimeline`}
                 name="treatmentTimeline"
+                aria-describedby={`${sectionId}-treatmentTimeline-optional`}
                 className={selectClassName}
                 value={fields.treatmentTimeline}
                 onChange={(event) => handleFieldChange('treatmentTimeline', event)}
@@ -495,12 +508,19 @@ export function ClinicProfileInquiry({
             </Field>
 
             <Field>
-              <Label htmlFor={`${sectionId}-preferredContactWindow`} className="text-[13px] font-medium text-secondary">
-                When Should We Contact You? <FieldRequirement optional />
+              <Label
+                htmlFor={`${sectionId}-preferredContactWindow`}
+                className="text-[13px] leading-tight font-medium text-secondary"
+              >
+                When Should We Contact You?
               </Label>
+              <p id={`${sectionId}-preferredContactWindow-optional`} className="text-xs text-foreground/75">
+                Optional
+              </p>
               <select
                 id={`${sectionId}-preferredContactWindow`}
                 name="preferredContactWindow"
+                aria-describedby={`${sectionId}-preferredContactWindow-optional`}
                 className={selectClassName}
                 value={fields.preferredContactWindow}
                 onChange={(event) => handleFieldChange('preferredContactWindow', event)}
@@ -589,7 +609,7 @@ export function ClinicProfileInquiry({
 
           <Button
             type="submit"
-            className="w-full rounded-full px-8 sm:w-auto"
+            className={`${motion.primaryAction} min-h-11 w-full rounded-full px-8 font-bold motion-reduce:transition-none sm:w-auto`}
             disabled={formBlocked || isSubmitting || isSubmitted}
           >
             {isSubmitting
@@ -610,10 +630,6 @@ export function ClinicProfileInquiry({
   )
 }
 
-function FieldRequirement({ optional = false }: { optional?: boolean }) {
-  return (
-    <span aria-hidden="true" className="text-xs font-normal text-secondary/75">
-      {optional ? '(optional)' : '(required)'}
-    </span>
-  )
+function RequiredMarker() {
+  return <span aria-hidden="true">*</span>
 }

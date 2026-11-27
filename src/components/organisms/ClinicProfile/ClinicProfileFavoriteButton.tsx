@@ -59,8 +59,8 @@ export function ClinicProfileFavoriteButton({
       variant="ghost"
       className={
         isInquiryAction
-          ? 'min-h-11 w-full gap-2 text-xs text-foreground/80'
-          : 'min-h-11 gap-2 px-1 text-xs underline underline-offset-4 md:px-2 md:text-sm'
+          ? `${motion.quietText} min-h-12 w-full gap-2 text-[11px] font-normal hover:bg-transparent`
+          : 'min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]'
       }
       aria-pressed={favorite.isPatient ? favorite.saved : undefined}
       disabled={favorite.pending}

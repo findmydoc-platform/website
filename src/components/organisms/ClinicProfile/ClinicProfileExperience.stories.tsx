@@ -117,12 +117,15 @@ export const FilteringAndSelection: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
-    await expect(
-      within(await canvas.findByRole('tabpanel', { name: /treatments/i })).getByText('From €0'),
-    ).toBeVisible()
+    const treatments = within(await canvas.findByRole('tabpanel', { name: /treatments/i }))
+    await expect(treatments.getByText('From €0')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: /select Alpha consultation for inquiry/i }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Previous' }))
+    const pages = within(treatments.getByRole('navigation', { name: 'Treatments pages' }))
+    const secondPage = pages.getByRole('button', { name: 'Page 2' })
+    await userEvent.click(secondPage)
+    await expect(secondPage).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(treatments.getByRole('status')).toHaveFocus())
+    await userEvent.click(pages.getByRole('button', { name: 'Previous page' }))
     await expect(
       canvas.getByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
     ).toHaveAttribute('aria-pressed', 'true')

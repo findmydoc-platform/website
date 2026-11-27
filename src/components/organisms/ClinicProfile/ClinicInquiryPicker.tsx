@@ -133,7 +133,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           variant="outline"
-          className={`h-auto min-h-12 w-full justify-between rounded-full border-border bg-transparent px-3.5 text-left text-[13px] whitespace-normal text-secondary aria-invalid:border-destructive/70 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${selected ? 'bg-primary/5' : ''}`}
+          className={`h-auto min-h-12 w-full justify-between rounded-full border-border px-3.5 text-left text-[13px] whitespace-normal text-secondary aria-invalid:border-destructive/70 motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none ${selected ? 'bg-primary/5 hover:bg-primary/5' : 'bg-transparent hover:bg-transparent'}`}
         >
           <span className="flex min-w-0 items-center gap-1.5">
             {selected ? (
@@ -175,7 +175,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="absolute top-1 right-1 size-9"
+                className="absolute top-1 right-1 size-9 hover:bg-transparent hover:text-primary-hover motion-reduce:transition-none"
                 aria-label="Clear search"
                 onClick={() => {
                   updateQuery('')

@@ -1,11 +1,13 @@
 'use client'
 
 import * as React from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import { Input } from '@/components/atoms/input'
 import { RatingStars } from '@/components/molecules/RatingSummary'
+import { ClinicProfilePagination } from '@/components/organisms/ClinicProfile/ClinicProfilePagination'
+import clinicStyles from '@/components/organisms/ClinicProfile/ClinicProfileMotion.module.css'
 import type { ClinicDetailReview, ClinicDetailReviews } from '@/features/clinicDetail/contracts'
 import motion from './ClinicProfileReviews.module.css'
 
@@ -53,7 +55,7 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
         </span>
         <div className="min-w-0 flex-1 text-xs leading-normal">
           <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
-          <time dateTime={review.reviewDate} className="text-xs text-secondary/75">
+          <time dateTime={review.reviewDate} className={`${clinicStyles.smallMetadata} mt-0.5 block`}>
             {dateFormatter.format(new Date(review.reviewDate))}
           </time>
         </div>
@@ -67,9 +69,9 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
             {review.comment}
           </p>
           {review.notice ? <ReviewNotice notice={review.notice} /> : null}
-          {review.response ? (
+          {review.response && !preview ? (
             <details
-              className={`${motion.response} rounded-xl bg-primary/5 text-xs leading-relaxed text-primary-hover`}
+              className={`${motion.response} rounded-xl bg-[#f6f9fd] text-xs leading-relaxed text-primary`}
               onToggle={(event) => {
                 responseMotion.current?.cancel()
                 if (event.currentTarget.open) {
@@ -88,7 +90,7 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
               </summary>
               <div ref={responseBody} className="space-y-2 px-4 pb-4 text-secondary">
                 <p className="font-semibold [overflow-wrap:anywhere]">{review.response.clinicName}</p>
-                <time className="text-xs text-secondary/75" dateTime={review.response.approvedAt}>
+                <time className={clinicStyles.smallMetadata} dateTime={review.response.approvedAt}>
                   {dateFormatter.format(new Date(review.response.approvedAt))}
                 </time>
                 <p className="leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
@@ -238,11 +240,11 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                   className="h-12 appearance-none rounded-full bg-transparent pl-11 text-sm font-normal shadow-none placeholder:text-foreground/65"
                 />
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-3 sm:grid-cols-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className="col-start-1 row-start-1 min-h-12 rounded-full bg-transparent font-normal text-secondary sm:hidden"
+                  className="col-start-1 row-start-1 min-h-12 gap-1.5 rounded-full bg-transparent font-normal text-secondary hover:bg-transparent motion-reduce:transition-none sm:hidden"
                   aria-expanded={filtersOpen}
                   aria-controls={`${filterId}-rating`}
                   onClick={() => setFiltersOpen((open) => !open)}
@@ -304,7 +306,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                 tabIndex={-1}
                 role="status"
                 aria-live="polite"
-                className="mt-4 mb-4 text-xs text-secondary/75 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-4 mb-4 text-[11px] leading-relaxed text-foreground/75 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {results.length
                   ? `${start + 1}–${start + visible.length} of ${results.length} loaded reviews`
@@ -313,59 +315,16 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
               {visible.length ? (
                 visible.map((review) => <ReviewEntry key={review.id} review={review} />)
               ) : (
-                <Button type="button" variant="outline" onClick={reset}>
+                <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={reset}>
                   Clear filters
                 </Button>
               )}
-              {pageCount > 1 ? (
-                <nav
-                  aria-label="Review pages"
-                  className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5"
-                >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label="Previous page"
-                    className="px-3 sm:px-4"
-                    disabled={currentPage === 1}
-                    onClick={() => changePage(currentPage - 1)}
-                  >
-                    <ChevronLeft aria-hidden="true" className="size-4" />
-                    <span className="hidden sm:inline">Previous</span>
-                  </Button>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount]))
-                      .filter((number) => number > 0 && number <= pageCount)
-                      .sort((a, b) => a - b)
-                      .map((number, index, numbers) => (
-                        <React.Fragment key={number}>
-                          {index > 0 && number - numbers[index - 1]! > 1 ? <span aria-hidden="true">…</span> : null}
-                          <Button
-                            type="button"
-                            variant={number === currentPage ? 'secondary' : 'ghost'}
-                            size="icon"
-                            aria-label={`Page ${number}`}
-                            aria-current={number === currentPage ? 'page' : undefined}
-                            onClick={() => changePage(number)}
-                          >
-                            {number}
-                          </Button>
-                        </React.Fragment>
-                      ))}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label="Next page"
-                    className="px-3 sm:px-4"
-                    disabled={currentPage === pageCount}
-                    onClick={() => changePage(currentPage + 1)}
-                  >
-                    <span className="hidden sm:inline">Next</span>
-                    <ChevronRight aria-hidden="true" className="size-4" />
-                  </Button>
-                </nav>
-              ) : null}
+              <ClinicProfilePagination
+                page={currentPage}
+                pageCount={pageCount}
+                label="Review pages"
+                onChange={changePage}
+              />
             </div>
           )}
         </>

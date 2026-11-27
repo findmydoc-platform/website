@@ -4,6 +4,7 @@ import * as React from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
+import motion from './ClinicProfileMotion.module.css'
 
 export const clinicTabs = [
   { id: 'overview', label: 'Overview' },
@@ -14,6 +15,8 @@ export const clinicTabs = [
 
 export type ClinicTab = (typeof clinicTabs)[number]['id']
 type TabEntry = { onComplete?: () => void; skipAnchor?: boolean }
+const overflowControlWidth = 44
+const scrollInset = 48
 
 export function useClinicProfileTabs(id: string) {
   const [active, setActive] = React.useState<ClinicTab>('overview')
@@ -157,7 +160,6 @@ export function ClinicProfileTabs({
   onActivate: (tab: ClinicTab) => void
 }) {
   const strip = React.useRef<HTMLDivElement>(null)
-  const navigation = React.useRef<HTMLDivElement>(null)
   const buttons = React.useRef<Partial<Record<ClinicTab, HTMLButtonElement | null>>>({})
   const activeTab = React.useRef(active)
   const indicator = React.useRef<HTMLSpanElement>(null)
@@ -167,8 +169,8 @@ export function ClinicProfileTabs({
 
   const measure = React.useCallback(() => {
     const list = strip.current
-    if (!list || !navigation.current) return
-    const needed = list.scrollWidth > navigation.current.clientWidth + 1
+    if (!list) return
+    const needed = list.scrollWidth > list.clientWidth + 1
     const before = list.scrollLeft > 1
     const after = list.scrollLeft < list.scrollWidth - list.clientWidth - 1
     setOverflow((current) =>
@@ -181,11 +183,11 @@ export function ClinicProfileTabs({
   const reveal = React.useCallback((item: ClinicTab) => {
     const list = strip.current
     const button = buttons.current[item]
-    if (!list || !button) return
-    const left = button.offsetLeft
-    const right = left + button.offsetWidth
-    if (left < list.scrollLeft + (list.scrollLeft > 0 ? 44 : 0)) list.scrollLeft = Math.max(0, left - 44)
-    if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth
+    if (!list || !button || list.scrollWidth <= list.clientWidth) return
+    const box = list.getBoundingClientRect()
+    const target = button.getBoundingClientRect()
+    if (target.left < box.left + overflowControlWidth) list.scrollLeft += target.left - box.left - scrollInset
+    else if (target.right > box.right - overflowControlWidth) list.scrollLeft += target.right - box.right + scrollInset
   }, [])
 
   const alignIndicator = React.useCallback((item: ClinicTab, animate: boolean) => {
@@ -209,7 +211,6 @@ export function ClinicProfileTabs({
       measure()
     }
     const observer = new ResizeObserver(onResize)
-    if (navigation.current) observer.observe(navigation.current)
     if (strip.current) observer.observe(strip.current)
     let mounted = true
     void document.fonts.ready.then(() => {
@@ -233,33 +234,43 @@ export function ClinicProfileTabs({
     measure()
   }, [active, alignIndicator, measure, reveal])
 
-  const moveStrip = (direction: number) => {
+  const moveStrip = (direction: 'earlier' | 'later') => {
     const list = strip.current
     if (!list) return
-    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    list.scrollBy({ left: direction * Math.max(96, list.clientWidth * 0.55), behavior })
+    const box = list.getBoundingClientRect()
+    const bounds = clinicTabs.flatMap(({ id }) => {
+      const button = buttons.current[id]
+      return button ? [button.getBoundingClientRect()] : []
+    })
+    const target =
+      direction === 'later'
+        ? bounds.find((tab) => tab.right > box.right - overflowControlWidth)
+        : bounds.reverse().find((tab) => tab.left < box.left + overflowControlWidth)
+    if (!target) return
+    const left = direction === 'later' ? target.right - box.right + scrollInset : target.left - box.left - scrollInset
+    list.scrollBy({ left, behavior: clinicMotionPreference().matches ? 'instant' : 'smooth' })
   }
 
   return (
     <>
       <div ref={anchor} className="mt-4" />
-      <div ref={navigation} className="sticky top-0 z-30 -mx-6 flex border-b border-border bg-site-canvas md:mx-0">
+      <div className="sticky top-0 z-30 -mx-6 flex border-b border-border bg-site-canvas md:mx-0">
         {overflow.needed ? (
           <button
             type="button"
             aria-label="Show earlier tabs"
             disabled={!overflow.before}
-            className="absolute inset-y-0 left-0 z-10 flex w-11 items-center justify-center bg-site-canvas shadow-[8px_0_12px_var(--site-canvas)] focus-visible:outline-primary disabled:invisible"
-            onClick={() => moveStrip(-1)}
+            className="absolute inset-y-0 left-0 z-10 flex w-11 cursor-pointer items-center justify-center bg-site-canvas text-secondary shadow-[8px_0_12px_var(--site-canvas)] outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary disabled:invisible"
+            onClick={() => moveStrip('earlier')}
           >
-            <ChevronLeft aria-hidden="true" className="size-5" />
+            <ChevronLeft aria-hidden="true" className="size-[18px]" strokeWidth={1.7} />
           </button>
         ) : null}
         <div
           ref={strip}
           role="tablist"
           aria-label="Clinic information"
-          className="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-7 overflow-x-auto px-12 md:gap-8 md:px-0 [&::-webkit-scrollbar]:hidden"
+          className="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-6 overflow-x-auto px-12 md:gap-[30px] md:px-0 [&::-webkit-scrollbar]:hidden"
           onScroll={measure}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setRoving(active)
@@ -280,7 +291,7 @@ export function ClinicProfileTabs({
                 aria-selected={selected}
                 aria-controls={`${id}-panel-${tab.id}`}
                 tabIndex={roving === tab.id ? 0 : -1}
-                className={`flex min-h-[58px] min-w-11 shrink-0 items-center gap-1.5 text-xs whitespace-nowrap outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary md:text-sm ${selected ? 'font-semibold text-secondary' : 'text-secondary/75'}`}
+                className={`flex min-h-[58px] min-w-11 shrink-0 cursor-pointer items-center gap-[7px] text-xs whitespace-nowrap outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary md:min-h-[65px] md:text-sm ${selected ? 'font-bold text-secondary' : motion.quietText}`}
                 onClick={(event) => {
                   event.currentTarget.focus({ preventScroll: true })
                   setRoving(tab.id)
@@ -302,7 +313,7 @@ export function ClinicProfileTabs({
                 }}
               >
                 {tab.label}
-                {count ? <span className="rounded-sm bg-secondary/5 px-1.5 text-[10px]">{count}</span> : null}
+                {count ? <span className="rounded-sm bg-secondary/5 px-[5px] text-[10px]">{count}</span> : null}
               </button>
             )
           })}
@@ -317,10 +328,10 @@ export function ClinicProfileTabs({
             type="button"
             aria-label="Show later tabs"
             disabled={!overflow.after}
-            className="flex w-11 shrink-0 items-center justify-center focus-visible:outline-primary disabled:invisible"
-            onClick={() => moveStrip(1)}
+            className="absolute inset-y-0 right-0 z-10 flex w-11 cursor-pointer items-center justify-center bg-site-canvas text-secondary shadow-[-8px_0_12px_var(--site-canvas)] outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary disabled:invisible"
+            onClick={() => moveStrip('later')}
           >
-            <ChevronRight aria-hidden="true" className="size-5" />
+            <ChevronRight aria-hidden="true" className="size-[18px]" strokeWidth={1.7} />
           </button>
         ) : null}
       </div>

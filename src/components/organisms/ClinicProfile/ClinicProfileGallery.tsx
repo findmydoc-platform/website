@@ -33,7 +33,7 @@ function Photo({ image, thumbnail = false }: { image: ClinicDetailGalleryImage; 
       alt={thumbnail ? '' : image.alt}
       fill
       onError={() => setFailed(true)}
-      imgClassName="object-cover"
+      imgClassName={thumbnail ? 'object-cover' : `${motion.galleryTileImage} object-cover`}
       size={thumbnail ? '72px' : '(min-width: 1280px) 800px, 100vw'}
     />
   )
@@ -80,7 +80,7 @@ export function ClinicProfileGallery({
           <div className="relative min-w-0 overflow-hidden">
             <button
               type="button"
-              className="absolute inset-0 w-full focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+              className={`${motion.galleryTile} absolute inset-0 w-full cursor-pointer focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset`}
               aria-label="Open clinic photo gallery"
               onClick={(event) => open(event, 0)}
             >
@@ -96,7 +96,7 @@ export function ClinicProfileGallery({
                 <button
                   key={image.id}
                   type="button"
-                  className={`relative min-h-0 overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${visible.length === 4 && i === 2 ? 'col-span-2' : ''}`}
+                  className={`${motion.galleryTile} relative min-h-0 cursor-pointer overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${visible.length === 4 && i === 2 ? 'col-span-2' : ''}`}
                   aria-label={`View ${image.alt}`}
                   onClick={(event) => open(event, i + 1)}
                 >
@@ -109,7 +109,7 @@ export function ClinicProfileGallery({
         <Button
           type="button"
           variant="outline"
-          className={`absolute top-3 right-3 z-20 min-h-11 gap-2 rounded-full border-white/75 bg-background px-3 text-[10px] font-bold text-foreground md:right-5 md:px-4 md:text-xs ${single ? 'md:top-5' : 'md:top-auto md:bottom-5'}`}
+          className={`absolute top-3 right-3 z-20 min-h-11 gap-2 rounded-full border-white/75 bg-background px-3 text-[10px] font-bold text-foreground hover:bg-[#edf4ff] hover:text-foreground motion-reduce:transition-none md:right-5 md:px-4 md:text-xs ${single ? 'md:top-5' : 'md:top-auto md:bottom-5'}`}
           onClick={(event) => open(event, 0)}
         >
           <Grid2X2 aria-hidden="true" className="size-4" />
@@ -267,7 +267,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             type="button"
             size="icon"
             variant="ghost"
-            className="size-11 shrink-0 rounded-full text-foreground"
+            className={`${motion.softHover} size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
             onClick={() => move(-1)}
             aria-label="Previous photo"
           >
@@ -298,7 +298,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             type="button"
             size="icon"
             variant="ghost"
-            className="size-11 shrink-0 rounded-full text-foreground"
+            className={`${motion.softHover} size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
             onClick={() => move(1)}
             aria-label="Next photo"
           >
@@ -315,7 +315,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             <button
               key={image.id}
               type="button"
-              className={`${motion.thumbnail} relative h-11 w-12 shrink-0 overflow-hidden rounded-lg opacity-65 outline-2 outline-offset-2 outline-transparent focus-visible:outline-primary aria-pressed:opacity-100 aria-pressed:outline-primary min-[600px]:h-[52px] min-[600px]:w-[72px]`}
+              className={`${motion.thumbnail} relative h-11 w-12 shrink-0 cursor-pointer overflow-hidden rounded-lg opacity-65 outline-2 outline-offset-2 outline-transparent hover:opacity-100 focus-visible:outline-primary aria-pressed:opacity-100 aria-pressed:outline-primary min-[600px]:h-[52px] min-[600px]:w-[72px]`}
               aria-label={`View photo ${photoIndex + 1}: ${image.alt}`}
               aria-pressed={shown.index === photoIndex}
               onClick={() => choose(photoIndex)}

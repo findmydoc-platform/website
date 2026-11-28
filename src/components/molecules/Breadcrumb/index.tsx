@@ -5,6 +5,7 @@ import { cn } from '@/utilities/ui'
 export type BreadcrumbItem = {
   label: string
   href: string
+  hrefLang?: string
   current?: boolean
   lang?: string
 }
@@ -79,7 +80,11 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({
                   {item.label}
                 </span>
               ) : (
-                <Link href={item.href} className={cn('max-w-full break-words transition-colors', colors.link)}>
+                <Link
+                  href={item.href}
+                  hrefLang={item.hrefLang}
+                  className={cn('max-w-full break-words transition-colors', colors.link)}
+                >
                   {item.label}
                 </Link>
               )}

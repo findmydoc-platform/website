@@ -1,8 +1,8 @@
 import React from 'react'
 
 import { localizePublicNavigation, resolveAccountHref } from '@/app/(frontend)/_data/publicNavigation'
-import { getHoldingLegalLinks, getPublishedNavigationPageSlugs } from '@/app/(frontend)/_data/holdingLegalLinks'
-import { resolveCmsDocumentLocale } from '@/app/(frontend)/_data/documentLocale'
+import { getHoldingLegalLinks, getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { resolveFrontendLocale } from '@/app/(frontend)/_data/documentLocale'
 import { FrontendChrome } from '@/app/(frontend)/FrontendChrome.client'
 import { extractSupabaseUserData } from '@/auth/utilities/jwtValidation'
 import type { AuthData } from '@/auth/types/authTypes'
@@ -20,10 +20,10 @@ import { isNonProductionRuntime } from '@/features/runtimePolicy'
 import { projectHoldingFooterGroups, projectHoldingHeaderNavItems } from '@/features/temporaryLandingMode/navigation'
 import { readHoldingViewRequestHeader, readPublicSiteModeRequestHeader } from '@/features/temporaryLandingMode'
 import { resolveHoldingMode } from '@/features/temporaryLandingMode/resolver'
+import { CLINIC_PARTNER_PATHS, publishedEditorialDestination } from '@/i18n/editorialLandingPaths'
 import { PATIENT_LOGIN_PATH, PATIENT_LOGOUT_PATH } from '@/i18n/patientAuthPath'
-import { FRONTEND_PATH_HEADER, UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
-import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { getPublicChromeCopy } from '@/features/uiCopy/publicChrome'
+import { getEditorialLandingLanguages } from '@/utilities/landing/editorialLandingAvailability'
 import { getCachedGlobal } from '@/utilities/getGlobals'
 import { getServerSideURL } from '@/utilities/getURL'
 import { normalizeFooterNavGroups, normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'
@@ -67,11 +67,9 @@ export default async function FrontendTemplate({ children }: { children: React.R
   }
   const resolvedMode = requestMode ?? (await resolveHoldingMode(requestUrl)).mode
   const showSiteChrome = holdingView !== 'standalone'
-  const pathname = requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/'
-  const explicitLocale = requestHeaders.get(UI_COPY_LOCALE_HEADER)
-  const [authData, cmsLocale] = await Promise.all([
+  const [authData, { locale }] = await Promise.all([
     showSiteChrome ? extractSupabaseUserData({ headers: requestHeaders }) : null,
-    showSiteChrome && !explicitLocale ? resolveCmsDocumentLocale(requestHeaders) : undefined,
+    showSiteChrome ? resolveFrontendLocale(requestHeaders) : { locale: 'de' as const },
   ])
   const isHoldingPublicView = resolvedMode === 'holding' && authData?.userType !== 'platform'
   const showPreviewBadge = isNonProductionRuntime(process.env)
@@ -80,25 +78,41 @@ export default async function FrontendTemplate({ children }: { children: React.R
   const headerLogoSrc = configuredHeaderLogoSrc
   const footerLogoSrc = configuredFooterLogoSrc
 
-  const locale =
-    cmsLocale ??
-    (explicitLocale === 'de' || explicitLocale === 'en' ? explicitLocale : publicPageLocaleFromPath(pathname))
   const copy = getPublicChromeCopy(locale)
-  const [footerGlobal, headerGlobal, legalLinks, englishPages] = showSiteChrome
-    ? await Promise.all([
-        getCachedGlobal('footer', 1, locale)(),
-        getCachedGlobal('header', 1, locale)(),
-        getHoldingLegalLinks(locale),
-        locale === 'en' && !isHoldingPublicView ? getPublishedNavigationPageSlugs('en') : [],
-      ])
-    : ([null, null, {}, []] as const)
+  const alternateLocale = locale === 'de' ? 'en' : 'de'
+  const [footerGlobal, headerGlobal, legalLinks, home, about, clinicPartners, alternateFooter, alternateHeader] =
+    showSiteChrome
+      ? await Promise.all([
+          getCachedGlobal('footer', 1, locale)(),
+          getCachedGlobal('header', 1, locale)(),
+          getHoldingLegalLinks(locale),
+          getPublicHomeDestination(locale, isHoldingPublicView),
+          isHoldingPublicView ? undefined : getEditorialLandingLanguages('about'),
+          isHoldingPublicView ? undefined : getEditorialLandingLanguages('clinicPartners'),
+          isHoldingPublicView ? null : getCachedGlobal('footer', 1, alternateLocale)(),
+          isHoldingPublicView ? null : getCachedGlobal('header', 1, alternateLocale)(),
+        ])
+      : ([null, null, {}, { href: '/', hrefLang: 'de' }, undefined, undefined, null, null] as const)
+  const editorial = { about, clinicPartners }
+  const accountPartner = clinicPartners
+    ? publishedEditorialDestination(CLINIC_PARTNER_PATHS, locale, clinicPartners)
+    : null
   const localized = localizePublicNavigation({
-    headerItems: normalizeHeaderNavItems(headerGlobal as HeaderType | null, locale),
-    footerGroups: normalizeFooterNavGroups(footerGlobal as FooterType | null, locale),
+    headerItems: normalizeHeaderNavItems(
+      headerGlobal as HeaderType | null,
+      locale,
+      alternateHeader as HeaderType | null,
+    ),
+    footerGroups: normalizeFooterNavGroups(
+      footerGlobal as FooterType | null,
+      locale,
+      alternateFooter as FooterType | null,
+    ),
     locale,
     holding: isHoldingPublicView,
     copy,
     legalLinks,
+    editorial,
   })
   const footerGroups = isHoldingPublicView
     ? projectHoldingFooterGroups(localized.footerGroups, siteOrigin)
@@ -106,15 +120,13 @@ export default async function FrontendTemplate({ children }: { children: React.R
   const headerNavItems = isHoldingPublicView
     ? projectHoldingHeaderNavItems(localized.headerItems, siteOrigin)
     : localized.headerItems
-  const homeHref =
-    locale === 'en' && (isHoldingPublicView || englishPages.some((slug) => slug === 'home')) ? '/en' : '/'
   const accountMenuState =
     showSiteChrome && !isHoldingPublicView
       ? resolvePublicAccountMenuState(authData, copy.account.title)
       : DEFAULT_ACCOUNT_MENU_STATE
   const accountMenuLinks: Partial<PublicAccountMenuLinks> = {
     ...LIVE_PATIENT_ACCOUNT_MENU_LINKS,
-    clinicPartner: resolveAccountHref('/partners/clinics', locale),
+    clinicPartner: accountPartner?.href ?? null,
     dashboard: resolveAccountHref('/patient/inquiries', locale),
     favorites: resolveAccountHref('/patient/favorites', locale),
     login: resolveAccountHref(PATIENT_LOGIN_PATH, locale),
@@ -131,7 +143,8 @@ export default async function FrontendTemplate({ children }: { children: React.R
             <Header
               navItems={headerNavItems}
               navigationCopy={copy.nav}
-              homeHref={homeHref}
+              homeHref={home.href}
+              homeHrefLang={home.hrefLang}
               languageSwitcher={
                 <HeaderLanguageSwitcher copyByLocale={languageSwitcherCopy} hideWithoutRoute={isHoldingPublicView} />
               }
@@ -139,6 +152,7 @@ export default async function FrontendTemplate({ children }: { children: React.R
               rightActions={
                 isHoldingPublicView ? null : (
                   <PublicAccountMenu
+                    clinicPartnerHrefLang={accountPartner?.hrefLang}
                     copy={{
                       ...accountCopy,
                       openPatient:

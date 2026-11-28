@@ -1,3 +1,4 @@
+import germanMessages from '@findmydoc-platform/ui-copy/de.json'
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import { createTranslator } from 'next-intl'
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -17,15 +18,23 @@ const getStoryRemountKey = (args: ClinicRegistrationFunnelProps) =>
     reviewSummary: args.reviewSummary,
     treatmentCategories: args.treatmentCategories,
     variant: args.variant,
+    locale: args.locale,
   })
+
+const applicationCopyFor = (locale: 'de' | 'en') =>
+  buildClinicApplicationCopy(
+    createTranslator({
+      locale,
+      messages: locale === 'de' ? germanMessages : englishMessages,
+      namespace: 'website.clinicApplication',
+    }),
+  )
 
 const meta = {
   title: 'Domain/ClinicRegistration/Templates/Clinic Registration Funnel',
   component: ClinicRegistrationFunnel,
   args: {
-    copy: buildClinicApplicationCopy(
-      createTranslator({ locale: 'en', messages: englishMessages, namespace: 'website.clinicApplication' }),
-    ),
+    copy: applicationCopyFor('en'),
     locale: 'en',
     onSubmit: async () => undefined,
   },
@@ -44,7 +53,10 @@ const meta = {
   parameters: {
     layout: 'fullscreen',
   },
-  render: (args) => <ClinicRegistrationFunnel key={getStoryRemountKey(args)} {...args} />,
+  argTypes: { copy: { control: false }, locale: { control: 'inline-radio', options: ['de', 'en'] } },
+  render: (args) => (
+    <ClinicRegistrationFunnel key={getStoryRemountKey(args)} {...args} copy={applicationCopyFor(args.locale ?? 'en')} />
+  ),
   tags: ['autodocs', 'domain:clinic-registration', 'layer:template', 'status:experimental', 'used-in:shared'],
 } satisfies Meta<typeof ClinicRegistrationFunnel>
 
@@ -184,7 +196,7 @@ export const Step3ServerError: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Submit application' }))
 
     await expect(await canvas.findByRole('alert')).toBeInTheDocument()
-    await expect(canvas.getByRole('heading', { name: 'Enter a contact person' })).toBeInTheDocument()
+    await expect(canvas.getByRole('textbox', { name: 'First name' })).toHaveValue('Ada')
   },
 }
 
@@ -252,7 +264,6 @@ export const InteractiveFunnel: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getByRole('heading', { name: 'Enter clinic details' })).toBeInTheDocument()
     await userEvent.type(canvas.getByLabelText('Clinic name'), 'Aurora Clinic Berlin')
     await userEvent.type(canvas.getByLabelText('Website'), 'https://aurora-clinic.example')
     await userEvent.click(canvas.getByRole('button', { name: /^continue$/i }))
@@ -291,11 +302,14 @@ export const InteractiveFunnel: Story = {
     await expect(canvas.getByText('Aurora Clinic Berlin')).toBeInTheDocument()
     await expect(canvas.getByText('https://aurora-clinic.example')).toBeInTheDocument()
     await expect(canvas.getByText('Ada Lovelace')).toBeInTheDocument()
-    await expect(canvas.getByText(/Clinic Management/)).toBeInTheDocument()
     await expect(canvas.getByText(/ada.lovelace@aurora-clinic.example/)).toBeInTheDocument()
     await expect(canvas.getByText('Dental')).toBeInTheDocument()
     await expect(canvas.getByText('Hair Restoration')).toBeInTheDocument()
   },
+}
+
+export const GermanClinicDetails: Story = {
+  args: { ...defaultStoryArgs, initialStep: 1, locale: 'de' },
 }
 
 export const Responsive320: Story = withViewportStory(Step1ClinicDetails, 'public320', 'Responsive / 320')

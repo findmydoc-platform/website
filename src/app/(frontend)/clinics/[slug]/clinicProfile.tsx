@@ -1,3 +1,5 @@
+import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import type { Metadata } from 'next'
 import { cookies, draftMode, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
@@ -38,9 +40,10 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
     : await getCachedPublicClinicDetailServerData(slug, locale)
   if (!clinicDetailData) notFound()
 
-  const [cookieConsentConfigs, favoriteAuthContext] = await Promise.all([
+  const [cookieConsentConfigs, favoriteAuthContext, home] = await Promise.all([
     getCookieConsentConfigs(),
     resolveFavoriteClinicAuthContext({ payload, headers: requestHeaders }),
+    getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(requestHeaders))),
   ])
   const cookieConsentConfig = cookieConsentConfigs[locale]
   const cookieConsentInitialConsent = cookieConsentConfig
@@ -77,14 +80,19 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
       ? { kind: 'reauthentication-required' as const, loginHref }
       : { kind: 'guest' as const }
 
+  const data = {
+    ...clinicDetailData,
+    breadcrumbs: clinicDetailData.breadcrumbs.map((item, index) => (index === 0 ? { ...item, ...home } : item)),
+  }
+
   return (
     <>
       {!draft ? (
         <CmsLanguageSwitchRoute locale={locale} targets={clinicLanguagePaths(clinicDetailData.clinicSlug)} />
       ) : null}
-      <JsonLdScript data={draft ? null : buildClinicDetailPageJsonLd(clinicDetailData, locale)} />
+      <JsonLdScript data={draft ? null : buildClinicDetailPageJsonLd(data, locale)} />
       <ClinicDetailClientAdapter
-        data={clinicDetailData}
+        data={data}
         locale={locale}
         favorite={{
           isPatient: favoriteAuthContext.isPatient,

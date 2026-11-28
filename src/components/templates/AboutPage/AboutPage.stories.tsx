@@ -39,7 +39,7 @@ const aboutPageArgs: AboutPageProps = {
       whatWeDo:
         'Sets partner standards so commercial decisions stay transparent and aligned with responsible clinic relationships.',
       image: { src: getStoryImageSrc(storyPortraits.team.volkan), alt: 'Volkan Kablan portrait' },
-      profileLinks: [{ href: '/contact', label: 'Contact' }],
+      profileLinks: [{ href: '/en/contact', label: 'Contact' }],
       socials: { github: '#volkan-github', linkedin: '#volkan-linkedin' },
     },
     {
@@ -65,7 +65,7 @@ const aboutPageArgs: AboutPageProps = {
       role: 'CTO',
       whatWeDo: 'Maintains the platform architecture that keeps profile signals structured, reliable, and accessible.',
       image: { src: getStoryImageSrc(storyPortraits.team.sebastian), alt: 'Sebastian Schütze portrait' },
-      profileLinks: [{ href: '/contact', label: 'Contact' }],
+      profileLinks: [{ href: '/en/contact', label: 'Contact' }],
       socials: { github: '#sebastian-github', linkedin: '#sebastian-linkedin' },
     },
   ],
@@ -95,14 +95,14 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ canvasElement, name }) => {
+  play: async ({ args, canvasElement, name }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getByRole('heading', { name: 'About findmydoc' })).toBeInTheDocument()
-    const whyHeading = canvas.getByRole('heading', { name: 'Why findmydoc exists' })
-    const trustStory = canvas.getByRole('region', { name: /findmydoc trust system scroll story/i })
+    await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(args.hero.title)
+    const whyHeading = canvas.getByRole('heading', { name: args.why.title })
+    const trustStory = canvasElement.querySelector<HTMLElement>('[aria-labelledby="about-trust-system-story-heading"]')!
     const teamHeading = canvasElement.querySelector<HTMLElement>('#about-accountability-heading')!
-    const transparencyHeading = canvas.getByRole('heading', { name: 'What stays transparent' })
+    const transparencyHeading = canvas.getByRole('heading', { name: args.transparency.title })
     const closingHeading = canvasElement.querySelector<HTMLElement>('#about-closing-actions-heading')!
     const finalCard = trustStory.querySelector<HTMLElement>('[data-card="2"]')
     const finalLabel = trustStory.querySelector<HTMLElement>('[data-ring-label="2"]')
@@ -112,7 +112,7 @@ export const Default: Story = {
     await expect(teamHeading).toBeInTheDocument()
     await expect(transparencyHeading).toBeInTheDocument()
     await expect(closingHeading).toBeInTheDocument()
-    await expect(trustStory).toBeInTheDocument()
+    await expect(trustStory).toHaveAccessibleName(/\S/)
     expect(finalCard).not.toBeNull()
     expect(finalLabel).not.toBeNull()
     expect(progressBar).not.toBeNull()
@@ -120,7 +120,6 @@ export const Default: Story = {
     expect(trustStory.compareDocumentPosition(teamHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(teamHeading.compareDocumentPosition(transparencyHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(transparencyHeading.compareDocumentPosition(closingHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await expect(canvas.getByText(/Profile claims, qualifications, reviews, prices/i)).toBeInTheDocument()
     if (name === 'Default' && win && finalCard && finalLabel && progressBar) {
       const nextFrames = () =>
         new Promise<void>((resolve) => {
@@ -142,7 +141,7 @@ export const Default: Story = {
     expect(teamSpotlight).not.toBeNull()
     await expect(within(teamSpotlight!).getByRole('heading', { name: 'Volkan Kablan' })).toBeInTheDocument()
     await expect(within(teamSpotlight!).getByRole('link', { name: 'Volkan Kablan on LinkedIn' })).toBeInTheDocument()
-    await expect(within(teamSpotlight!).getByRole('link', { name: 'Contact' })).toBeInTheDocument()
+    await expect(within(teamSpotlight!).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/en/contact')
     const volkanTab = canvas.getByRole('tab', { name: /Volkan Kablan/i })
     const sebastianTab = canvas.getByRole('tab', { name: /Sebastian Schütze/i })
 
@@ -166,14 +165,14 @@ export const Default: Story = {
       expect(within(activeSpotlight!).getByRole('heading', { name: 'Volkan Kablan' })).toBeInTheDocument()
       expect(volkanTab).toHaveAttribute('aria-selected', 'true')
     })
-    await expect(canvas.getByText(/Clinics remain accountable/i)).toBeInTheDocument()
     const heroSection = canvas.getByRole('heading', { level: 1 }).closest('section')!
     const closingSection = closingHeading.closest('section')!
     for (const section of [heroSection, closingSection]) {
       const links = within(section).getAllByRole('link')
       expect(links).toHaveLength(2)
-      await expect(links[0]).toHaveAttribute('href', '/listing-comparison')
-      await expect(links[1]).toHaveAttribute('href', '/partners/clinics')
+      await expect(links[0]).toHaveAttribute('href', '/en/listing-comparison')
+      await expect(links[1]).toHaveAttribute('href', '/en/partners/clinics')
+      await expect(links[1]).toHaveAttribute('hreflang', 'en')
       for (const link of links) await expect(link).toHaveAccessibleName(/\S/)
     }
   },

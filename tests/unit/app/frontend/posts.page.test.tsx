@@ -12,6 +12,12 @@ vi.mock('next-intl/server', () => ({
     (key: string) =>
       `${locale} ${key} fixture`,
 }))
+vi.mock('@/app/(frontend)/_data/holdingLegalLinks', () => ({
+  getPublicHomeDestination: async (locale: 'en' | 'de', holding: boolean) => ({
+    href: locale === 'en' && holding ? '/en' : '/',
+    hrefLang: locale === 'en' && holding ? 'en' : 'de',
+  }),
+}))
 vi.mock('@/utilities/content/serverData', () => ({ getCachedPostArchivePage: mocks.archive }))
 vi.mock('@/features/languageSwitch/LanguageSwitchRouteProvider.client', () => ({
   LanguageSwitchRoute: () => null,

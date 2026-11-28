@@ -37,6 +37,12 @@ describe('isReservedPageSlug', () => {
     ['en', 'register/patient', true],
     ['en', 'auth/password/reset', true],
     ['en', 'auth/password/help', false],
+    ['en', 'patient/inquiries', true],
+    ['en', 'patient/inquiries/example', true],
+    ['en', 'patient/inquiries/about/example', false],
+    ['en', 'clinics/example', true],
+    ['de', 'clinics/example', true],
+    ['en', 'clinic-guide/example', false],
     [undefined, 'en/team', false],
   ] as const)('classifies %s slug %s consistently with outer slashes', (locale, slug, reserved) => {
     expect(isReservedPageSlug(slug, locale)).toBe(reserved)

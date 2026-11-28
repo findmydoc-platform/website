@@ -10,7 +10,7 @@ test('medical specialties collection screen is reachable for platform staff @smo
   await openAdminCollectionPage(page, 'medical-specialties')
 
   await expect(page).toHaveURL(/\/admin\/collections\/medical-specialties(?:\/)?$/)
-  await expect(page.getByText('Medical Specialties', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('a[href="/admin/collections/medical-specialties/create"]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 
@@ -20,7 +20,7 @@ test('treatments collection screen is reachable for platform staff @smoke', asyn
   await openAdminCollectionPage(page, 'treatments')
 
   await expect(page).toHaveURL(/\/admin\/collections\/treatments(?:\/)?$/)
-  await expect(page.getByText('Treatments', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('a[href="/admin/collections/treatments/create"]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 

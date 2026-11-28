@@ -135,7 +135,7 @@ const verifyPatientMenuItems = async () => {
   await expect(screen.queryByRole('menuitem', { name: 'Help' })).not.toBeInTheDocument()
   const signOutItem = screen.getByRole('menuitem', { name: 'Sign out' })
   await expect(signOutItem).toHaveAttribute('href', '/logout')
-  await expect(screen.getAllByRole('menuitem').at(-1)).toHaveTextContent('Sign out')
+  await expect(screen.getAllByRole('menuitem').at(-1)).toHaveAttribute('href', '/logout')
 }
 
 const verifyLivePatientMenuItems = async () => {
@@ -147,7 +147,7 @@ const verifyLivePatientMenuItems = async () => {
   await expect(screen.queryByRole('menuitem', { name: 'Help' })).not.toBeInTheDocument()
   const signOutItem = screen.getByRole('menuitem', { name: 'Sign out' })
   await expect(signOutItem).toHaveAttribute('href', '/logout')
-  await expect(screen.getAllByRole('menuitem').at(-1)).toHaveTextContent('Sign out')
+  await expect(screen.getAllByRole('menuitem').at(-1)).toHaveAttribute('href', '/logout')
 }
 
 export const Guest: Story = {

@@ -141,6 +141,14 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
+   DO $$
+   BEGIN
+     IF EXISTS (SELECT 1 FROM "medical_specialties_locales")
+       OR EXISTS (SELECT 1 FROM "treatments_locales")
+       OR EXISTS (SELECT 1 FROM "cities_locales") THEN
+       RAISE EXCEPTION 'Cannot drop localized content tables while stored locale rows exist. Roll back the application and keep the expanded schema.';
+     END IF;
+   END $$;
    DROP TABLE "medical_specialties_locales" CASCADE;
   DROP TABLE "treatments_locales" CASCADE;
   DROP TABLE "cities_locales" CASCADE;`)

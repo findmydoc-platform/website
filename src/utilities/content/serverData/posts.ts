@@ -77,7 +77,7 @@ export type FindPublishedPostsArgs = {
   limit?: number
   page?: number
   pagination?: boolean
-  sort?: string
+  sort?: string | string[]
   where?: Where
 }
 
@@ -439,19 +439,41 @@ type ArchivePost = {
 const POSTS_PER_ARCHIVE_PAGE = 12
 const POST_ARCHIVE_REVALIDATE_SECONDS = 600
 
-async function readPostArchiveIndex(payload: Payload): Promise<ArchivePost[]> {
-  const readIndex = async (locale: ContentLocale) => {
+async function readPostArchiveIndex(payload: Payload, limit = 0): Promise<ArchivePost[]> {
+  const readIndex = async (locale: ContentLocale, readLimit: number, where?: Where) => {
     const result = await queryPosts<PostArchiveIndexDoc>(payload, {
       contentLocale: { locale },
       depth: 0,
-      limit: 0,
+      limit: readLimit,
       pagination: false,
+      where,
+      ...(readLimit > 0 ? { sort: ['-publishedAt', '-id'] } : {}),
       select: { slug: true, legacyEnglishSlug: true, publishedAt: true, updatedAt: true },
     })
 
     return result.docs.filter(({ slug }) => slug && isValidPublicPostSlug(slug))
   }
-  const [german, english] = await Promise.all([readIndex('de'), readIndex('en')])
+  const [german, english] = await Promise.all([readIndex('de', limit), readIndex('en', limit)])
+  // A bounded result can omit an existing German rendition or a German slug
+  // that claims an English post's historical canonical. Check only those candidates.
+  if (limit > 0 && english.length) {
+    const knownIds = new Set(german.map(({ id }) => id))
+    const knownSlugs = new Set(german.map(({ slug }) => slug))
+    const englishOnly = english.filter(({ id }) => !knownIds.has(id))
+    const missingLegacySlugs = englishOnly.flatMap(({ legacyEnglishSlug }) => {
+      const slug = resolveLegacyEnglishPostSlug(legacyEnglishSlug)
+      return slug && !knownSlugs.has(slug) ? [slug] : []
+    })
+    if (englishOnly.length) {
+      const germanMatches = await readIndex('de', englishOnly.length + missingLegacySlugs.length, {
+        or: [
+          { id: { in: englishOnly.map(({ id }) => id) } },
+          ...(missingLegacySlugs.length ? [{ slug: { in: missingLegacySlugs } }] : []),
+        ],
+      })
+      german.push(...germanMatches.filter(({ id }) => !knownIds.has(id)))
+    }
+  }
   const posts = new Map<number, ArchivePost>()
   const germanPaths = new Set<string>()
 
@@ -523,6 +545,29 @@ async function assemblePostArchivePage(
     totalPages: Math.ceil(index.length / POSTS_PER_ARCHIVE_PAGE),
   }
 }
+
+export const getCachedLandingPostTeasers = unstable_cache(
+  async (preferredLocale: ContentLocale): Promise<PostArchiveEntry[]> => {
+    const payload = await getPayload({ config: configPromise })
+    const read = async () => {
+      const posts = await readPostArchiveIndex(payload, 3)
+      const publications = posts.slice(0, 3).flatMap((post) => {
+        const publication = post[preferredLocale] ?? post.de ?? post.en
+        return publication ? [publication] : []
+      })
+      return readPostArchiveCards(payload, publications)
+    }
+
+    try {
+      return await read()
+    } catch (error) {
+      if (!(error instanceof PostArchiveIndexChanged)) throw error
+      return read()
+    }
+  },
+  ['landing-post-teasers'],
+  { tags: buildPostListDataCacheTags(), revalidate: POST_ARCHIVE_REVALIDATE_SECONDS },
+)
 
 export async function getCachedPostArchivePage(
   options: PostArchiveOptions,

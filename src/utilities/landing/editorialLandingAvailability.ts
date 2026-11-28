@@ -1,23 +1,55 @@
+import { getPayload, type Payload } from 'payload'
+import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 
-import type { LandingPage } from '@/payload-types'
+import config from '@payload-config'
+import { buildCollectionTag, buildGlobalTag } from '@/utilities/cachePolicy'
 import type { ContentLocale } from '@/utilities/contentLocalization'
-import { getCachedGlobal } from '@/utilities/getGlobals'
 
-export type EditorialLanding = 'about' | 'clinicPartners'
+export const EDITORIAL_LANDING_GLOBALS = {
+  about: 'aboutLanding',
+  clinicPartners: 'partnerLanding',
+} as const
 
-// Fixed Landing Pages have no draft versions. A headline identifies an
-// authored rendition without coupling its availability to other documents.
-export function hasEditorialLanding(global: Partial<LandingPage>, page: EditorialLanding) {
-  return Boolean(global[page]?.hero?.title?.trim())
+export type EditorialLanding = keyof typeof EDITORIAL_LANDING_GLOBALS
+
+export async function findPublishedEditorialLanding<Page extends EditorialLanding>(
+  payload: Payload,
+  page: Page,
+  locale: ContentLocale,
+  depth = 0,
+) {
+  // The global and its versions are staff-only in Payload. Public routes read the
+  // selected locale's persisted document and never consult drafts or fallback.
+  const doc = await payload.findGlobal({
+    slug: EDITORIAL_LANDING_GLOBALS[page],
+    locale,
+    fallbackLocale: false,
+    draft: false,
+    overrideAccess: true,
+    depth,
+  })
+  return doc._status === 'published' ? doc : null
 }
 
-const readLocalizedLandingPages = cache(
-  async (locale: ContentLocale) => getCachedGlobal('landingPages', 0, locale)() as Promise<LandingPage>,
+export const getPublishedEditorialLanding = cache(
+  async <Page extends EditorialLanding>(page: Page, locale: ContentLocale, depth = 0) =>
+    unstable_cache(
+      async () => findPublishedEditorialLanding(await getPayload({ config }), page, locale, depth),
+      ['published-editorial-landing', page, locale, String(depth)],
+      {
+        tags: [
+          buildGlobalTag(EDITORIAL_LANDING_GLOBALS[page]),
+          ...(depth > 0 ? [buildCollectionTag('pages'), buildCollectionTag('posts')] : []),
+        ],
+      },
+    )(),
 )
 
 export async function getEditorialLandingLanguages(page: EditorialLanding) {
-  const [de, en] = await Promise.all([readLocalizedLandingPages('de'), readLocalizedLandingPages('en')])
-
-  return { de: hasEditorialLanding(de, page), en: hasEditorialLanding(en, page) }
+  const [de, en] = await Promise.all([
+    getPublishedEditorialLanding(page, 'de'),
+    getPublishedEditorialLanding(page, 'en'),
+  ])
+  return { de: Boolean(de), en: Boolean(en) }
 }

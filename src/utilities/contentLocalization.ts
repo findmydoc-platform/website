@@ -1,3 +1,5 @@
+import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
+import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
 import { SAVED_CLINICS_SLUG } from '@/i18n/savedClinicsPath'
 import { TURKISH_CLINIC_LANDING_SLUG } from '@/utilities/routing/publicLandingPaths'
 
@@ -80,6 +82,10 @@ export function isReservedPageSlug(slug: string, locale: string | undefined): bo
   const path = trimmedSlug.slice(start, end)
   if (path === 'about' || path === 'partners/clinics' || path === SAVED_CLINICS_SLUG)
     return locale === 'de' || locale === 'en'
+  if (locale === 'de' || locale === 'en') {
+    const localizedPath = `${locale === 'en' ? '/en' : ''}/${path}`
+    if (clinicProfileLocaleFromPath(localizedPath) || patientInquiriesLocaleFromPath(localizedPath)) return true
+  }
   if (locale === 'de') return path === TURKISH_CLINIC_LANDING_SLUG || /^en(?:\/|$)/.test(path)
   if (locale === 'en') return /^posts\/(?:[^/]+|page\/[^/]+)$/.test(path) || reservedEnglishPageSlugs.has(path)
   return false

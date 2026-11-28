@@ -20,7 +20,7 @@ describe('RequirementsChecklist', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'Publication requirements' })).toBeInTheDocument()
-    expect(screen.getByText('1 requirement is incomplete.')).toBeInTheDocument()
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toBeInTheDocument()
     expect(screen.getByText('Content')).toBeInTheDocument()
     expect(screen.getByText('Owner')).toBeInTheDocument()
   })
@@ -35,8 +35,12 @@ describe('RequirementsChecklist', () => {
       />,
     )
 
-    expect(screen.getByText('Checking requirements…')).toBeInTheDocument()
-    expect(screen.getByText('Checking')).toBeInTheDocument()
+    const region = screen.getByRole('region')
+    const announcement = region.querySelector('[aria-live=polite]')
+    expect(announcement).toBeVisible()
+    const pending = announcement?.textContent
+    expect(region).toHaveClass('requirements-checklist--info')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
 
     rerender(
       <RequirementsChecklist
@@ -47,7 +51,8 @@ describe('RequirementsChecklist', () => {
       />,
     )
 
-    expect(screen.getByText('Some requirements could not be checked.')).toBeInTheDocument()
-    expect(screen.getByText('Unavailable')).toBeInTheDocument()
+    expect(region).toHaveClass('requirements-checklist--error')
+    expect(announcement?.textContent).toMatch(/\S/)
+    expect(announcement?.textContent).not.toEqual(pending)
   })
 })

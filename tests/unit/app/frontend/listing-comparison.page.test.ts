@@ -139,7 +139,10 @@ describe('listing comparison page route metadata', () => {
       pageModule.generateMetadata({
         searchParams: Promise.resolve({}),
       }),
-    ).resolves.toMatchObject({ title: 'Klinikpreise vergleichen' })
+    ).resolves.toMatchObject({
+      alternates: { canonical: '/listing-comparison' },
+      openGraph: { locale: 'de_DE' },
+    })
   })
 
   it('canonicalizes query variants and marks them noindex, follow', async () => {
@@ -192,7 +195,7 @@ describe('listing comparison page route metadata', () => {
 
     expect(routeMocks.buildListingComparisonJsonLd).toHaveBeenCalledWith({
       breadcrumbs: [
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '/', hrefLang: 'de' },
         { label: 'Clinics', href: '/listing-comparison' },
       ],
       canonicalPath: '/listing-comparison',

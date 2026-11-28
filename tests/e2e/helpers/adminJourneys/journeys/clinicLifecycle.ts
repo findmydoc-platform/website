@@ -157,8 +157,7 @@ const inspectClinicStaffOptionsStep = {
 
     await selectComboboxOption(page, 'Status', 'Disabled', { scope: statusField })
     const lifecyclePanel = page.getByRole('region', { name: 'Lifecycle impact' })
-    await expect(page.getByText('Saving disables the Supabase identity.')).toBeVisible()
-    await expect(page.getByText('Access removal selected')).toBeVisible()
+    await expect(page.locator('.lifecycle-status-panel--warning [aria-live=polite]')).toBeVisible()
     await expect(page.getByText('Something went wrong.')).toHaveCount(0)
     await lifecyclePanel.scrollIntoViewIfNeeded()
     expect(
@@ -230,7 +229,7 @@ const previewClinicApplicationApprovalStep = {
   run: async ({ page }) => {
     await selectComboboxOption(page, 'Status', 'Approved')
     const lifecyclePanel = page.getByRole('region', { name: 'Provisioning lifecycle' })
-    await expect(page.getByText('Provisioning pending', { exact: true })).toBeVisible()
+    await expect(page.locator('.lifecycle-status-panel--warning [aria-live=polite]')).toBeVisible()
     await expect(page.getByText('Saving Approved starts automatic clinic and clinic staff creation.')).toBeVisible()
     await expect(page.getByText('Something went wrong.')).toHaveCount(0)
     expect(

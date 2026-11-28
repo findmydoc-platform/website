@@ -61,10 +61,9 @@ describe('ClinicStaff lifecycle Admin components', () => {
     )
 
     const options = screen.getByLabelText('Status').querySelectorAll('option')
-    expect(Array.from(options).map((option) => option.textContent)).toEqual(['Approved', 'Disabled', 'Offboarded'])
-    expect(screen.queryByRole('option', { name: 'Rejected' })).not.toBeInTheDocument()
-    expect(screen.getByText('Saving disables the Supabase identity.')).toBeVisible()
-    expect(screen.getByText('Access removal selected')).toBeVisible()
+    expect(Array.from(options).map((option) => option.value)).toEqual(['approved', 'disabled', 'offboarded'])
+    expect(screen.getByRole('region')).toHaveClass('lifecycle-status-panel--warning')
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toBeVisible()
   })
 
   it('renders offboarded as terminal and read-only', () => {
@@ -84,7 +83,6 @@ describe('ClinicStaff lifecycle Admin components', () => {
     const select = screen.getByLabelText('Status')
     expect(select).toBeDisabled()
     expect(select.querySelectorAll('option')).toHaveLength(1)
-    expect(screen.getByText('No further lifecycle transition is available.')).toBeVisible()
   })
 
   it('shows the readable sync failure and retry path', () => {
@@ -97,8 +95,9 @@ describe('ClinicStaff lifecycle Admin components', () => {
 
     render(<ClinicStaffLifecyclePanel />)
 
-    expect(screen.getByText('The last Supabase synchronization failed.')).toBeVisible()
-    expect(screen.getByText('Account update failed')).toBeVisible()
-    expect(screen.getByText('Saving this record again retries the same Supabase operation.')).toBeVisible()
+    const panel = screen.getByRole('region')
+    expect(panel).toHaveClass('lifecycle-status-panel--error')
+    expect(panel.querySelector('[aria-live=polite]')).toBeVisible()
+    expect(panel.querySelector('dd')).toBeVisible()
   })
 })

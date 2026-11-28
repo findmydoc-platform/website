@@ -9,7 +9,7 @@ import { ListingComparison } from '@/components/templates/ListingComparison/Comp
 import { FavoriteClinicAction } from '@/features/favorites/FavoriteClinicAction.client'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { useLanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
-import { getListingComparisonTranslator } from '@/features/listingComparison/copy'
+import type { getListingComparisonPageCopy } from '@/features/listingComparison/copy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { SortControl } from '@/components/molecules/SortControl'
 import { Pagination } from '@/components/molecules/Pagination'
@@ -19,7 +19,6 @@ import {
   LISTING_COMPARISON_PRICE_MIN_DEFAULT,
   type ListingComparisonQueryState,
 } from '@/utilities/listingComparison/queryState'
-import { SORT_OPTIONS, type SortOption } from '@/utilities/listingComparison/sort'
 import { normalizePriceBounds, type PriceBounds } from '@/utilities/listingComparison/priceRange'
 import { ListingComparisonFilters } from './ListingComparisonFilters.client'
 import { useListingComparisonUrlState } from './useListingComparisonUrlState'
@@ -93,6 +92,7 @@ export type ListingComparisonTrust = {
 }
 
 export type ListingComparisonPageClientProps = {
+  copy: ReturnType<typeof getListingComparisonPageCopy>
   locale: UiCopyLocale
   hero: {
     title: string
@@ -125,15 +125,8 @@ const iconMap = {
   fileText: FileText,
 } satisfies Record<ListingComparisonTrustStatInput['icon'], React.ComponentType>
 
-const sortLabelKeys = {
-  rank: 'sortRank',
-  'price-asc': 'sortPriceAscending',
-  'price-desc': 'sortPriceDescending',
-  'rating-desc': 'sortHighestRated',
-  'name-asc': 'sortName',
-} as const satisfies Record<SortOption, string>
-
 export function ListingComparisonPageClient({
+  copy,
   locale,
   hero,
   trust,
@@ -145,11 +138,6 @@ export function ListingComparisonPageClient({
   pagination,
   specialtyContext,
 }: ListingComparisonPageClientProps) {
-  const t = getListingComparisonTranslator(locale)
-  const sortOptions = React.useMemo(
-    () => SORT_OPTIONS.map(({ value }) => ({ value, label: t(sortLabelKeys[value]) })),
-    [t],
-  )
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -209,26 +197,15 @@ export function ListingComparisonPageClient({
 
   const onResultElement = useListingResultImpressions(resultViewSignature)
 
-  const specialtyChipLabel = React.useMemo(() => {
-    if (specialtyContext.selected.length === 0) return null
-    return specialtyContext.selected[0]?.label ?? null
-  }, [specialtyContext.selected])
-
   return (
     <ListingComparison
       hero={hero}
       locale={locale}
-      copy={{
-        skipToResults: t('skipToResults'),
-        filtersAndResults: t('filtersAndResults'),
-        filters: t('filters'),
-        results: t('results'),
-        resultCount: t('resultCount', { visible: results.length, total: pagination.totalResults }),
-        jumpToFilters: t('jumpToFilters'),
-      }}
+      copy={copy.results}
       filters={
         <ListingComparisonFilters
           key={filterResetSignature}
+          messages={copy.filters}
           locale={locale}
           treatmentSearchValue={treatmentSearch}
           onTreatmentSearchChange={setTreatmentSearch}
@@ -277,12 +254,12 @@ export function ListingComparisonPageClient({
       }}
       resultsContext={
         specialtyContext.breadcrumbs.length > 0 ? (
-          <Breadcrumb label={t('breadcrumb')} items={specialtyContext.breadcrumbs} />
+          <Breadcrumb label={copy.breadcrumb} items={specialtyContext.breadcrumbs} />
         ) : null
       }
       sortControl={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {specialtyChipLabel ? (
+          {copy.specialty ? (
             <button
               type="button"
               onClick={() => {
@@ -290,30 +267,29 @@ export function ListingComparisonPageClient({
                 clearSpecialtySelection()
               }}
               className="inline-flex items-center rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              title={t('removeSpecialtyTitle')}
-              aria-label={t('removeSpecialty', { specialty: specialtyChipLabel })}
+              title={copy.specialty.removeTitle}
+              aria-label={copy.specialty.removeLabel}
             >
-              {t('specialtyChip', { specialty: specialtyChipLabel })} ×
+              {copy.specialty.chip} ×
             </button>
           ) : null}
-          <SortControl label={t('sort')} value={sortSelection} onValueChange={setSortSelection} options={sortOptions} />
+          <SortControl
+            label={copy.sort.title}
+            value={sortSelection}
+            onValueChange={setSortSelection}
+            options={copy.sort.options}
+          />
         </div>
       }
       emptyState={
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-          {t('noClinics')}
+        <div data-empty-results className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+          {copy.empty}
         </div>
       }
       resultsFooter={
         pagination.totalPages > 1 ? (
           <Pagination
-            copy={{
-              label: t('pagination'),
-              next: t('nextPage'),
-              previous: t('previousPage'),
-              nextLabel: t('nextPageLabel'),
-              previousLabel: t('previousPageLabel'),
-            }}
+            copy={copy.pagination}
             page={pagination.page}
             totalPages={pagination.totalPages}
             getPathForPage={buildPageHref}

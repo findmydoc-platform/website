@@ -165,7 +165,10 @@ export const Behavior_GuestContactSubmission: Story = {
       }),
       false,
     )
-    await expect(contactForm.getByRole('status')).toHaveTextContent('Your inquiry is saved but not sent.')
+    await expect(within(contactForm.getByRole('status')).getByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('/register/patient'),
+    )
     await expect(contactForm.getByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
   },
 }

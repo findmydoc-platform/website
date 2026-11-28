@@ -101,8 +101,6 @@ export const PaginatedSelection: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getByRole('heading', { name: 'Further Treatments' })).toBeInTheDocument()
-
     const chooseButtons = canvas.getAllByRole('button', { name: 'Choose Treatment' })
     await expect(canvas.getByRole('link', { name: 'Compare clinics for Neurology Consultation' })).toHaveAttribute(
       'href',

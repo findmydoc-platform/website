@@ -30,10 +30,7 @@ describe('Clinic group movement transport', () => {
   it('uses the saved current group and dedicated command, and shows a rejected stale operation without claiming success', async () => {
     const fetcher = vi.fn(async (_url: unknown, options?: RequestInit) =>
       options?.method === 'POST'
-        ? Response.json(
-            { errors: [{ message: 'Clinic group membership changed. Reload before trying again.' }] },
-            { status: 409 },
-          )
+        ? Response.json({ errors: [{ message: 'Synthetic clinic membership conflict 208.' }] }, { status: 409 })
         : Response.json({ docs: [{ id: 2, name: 'Destination network' }], hasNextPage: false }),
     )
     vi.stubGlobal('fetch', fetcher)
@@ -42,7 +39,9 @@ describe('Clinic group movement transport', () => {
     fireEvent.change(screen.getByLabelText('Destination'), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: 'Move clinic' }))
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Clinic group membership changed.'))
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Synthetic clinic membership conflict 208.'),
+    )
     expect(fetcher).toHaveBeenCalledWith(
       '/api/clinics/4/group-membership',
       expect.objectContaining({

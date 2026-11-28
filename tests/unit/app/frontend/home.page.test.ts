@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   payloadFindMock: vi.fn(),
   payloadFindGlobalMock: vi.fn(),
   getCachedLatestPostsMock: vi.fn(),
-  getCachedPostArchivePageMock: vi.fn(),
+  getCachedLandingPostTeasersMock: vi.fn(),
   getLandingMedicalSpecialtyCategoriesMock: vi.fn(),
   normalizePostMock: vi.fn((post: unknown) => post),
   temporaryLandingPageComponent: vi.fn(() => null),
@@ -62,7 +62,7 @@ vi.mock('@/utilities/blog/normalizePost', () => ({
 
 vi.mock('@/utilities/content/serverData', () => ({
   getCachedLatestPosts: mocks.getCachedLatestPostsMock,
-  getCachedPostArchivePage: mocks.getCachedPostArchivePageMock,
+  getCachedLandingPostTeasers: mocks.getCachedLandingPostTeasersMock,
 }))
 
 vi.mock('@/utilities/media/resolveMediaImage', () => ({
@@ -91,7 +91,7 @@ describe('frontend home page route', () => {
     mocks.payloadFindMock.mockResolvedValue({ docs: [] })
     mocks.payloadFindGlobalMock.mockResolvedValue(cloneBaselineLandingPages())
     mocks.getCachedLatestPostsMock.mockResolvedValue([])
-    mocks.getCachedPostArchivePageMock.mockResolvedValue({ docs: [] })
+    mocks.getCachedLandingPostTeasersMock.mockResolvedValue([])
     mocks.getLandingMedicalSpecialtyCategoriesMock.mockResolvedValue({
       categories: [],
       items: [],

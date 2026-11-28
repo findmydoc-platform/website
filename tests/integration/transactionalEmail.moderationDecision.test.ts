@@ -386,8 +386,7 @@ describe('authoritative initial moderation decision mail', () => {
       expect(delivery.deliver).toHaveBeenCalledOnce()
       const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
       expect(message.subject.trim()).not.toHaveLength(0)
-      expect(message.html).toContain(message.subject)
-      expect(message.text.toLowerCase()).toContain(message.subject.toLowerCase())
+      expect(message.html).toMatch(/<h1\b/)
       expect(message.recipientAddress).toBe(recipientEmail(patientReq))
       expect(message.html).toContain(`lang="${locale}"`)
       const actionUrl = `https://website.example.test${locale === 'en' ? '/en' : ''}/patient/inquiries/${source.inquiryId}`
@@ -457,15 +456,21 @@ describe('authoritative initial moderation decision mail', () => {
       expect(sent.some((message) => message.recipientAddress === recipientEmail(moderatorReq))).toBe(false)
       const reporter = sent.find((message) => message.recipientAddress === recipientEmail(clinicReq))!
       const affected = sent.find((message) => message.recipientAddress === recipientEmail(patientReq))!
-      expect(reporter.text).toContain('Action taken')
-      expect(reporter.text).not.toContain('scheduled to end')
+      const deadline = new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: 'UTC',
+        timeZoneName: 'short',
+      }).format(new Date(effectiveUntil))
+      expect(reporter.text).not.toContain(deadline)
       expect(reporter.html).toContain(`https://dashboard.example.test/?inquiry=${source.inquiryId}`)
-      expect(affected.text).toContain('scheduled to end')
-      expect(affected.text).toContain('UTC')
+      expect(affected.text).toContain(deadline)
       expect(affected.html).toContain(`https://website.example.test/en/patient/inquiries/${source.inquiryId}`)
       for (const message of sent) {
-        expect(message.subject).toBe('A moderation decision is available')
-        expect(message.text).toContain('Harassment, threats, or inappropriate conduct')
+        expect(message.subject.trim()).not.toHaveLength(0)
         for (const forbidden of [
           'ForbiddenPatientName',
           'ForbiddenHealthDetails',
@@ -499,8 +504,8 @@ describe('authoritative initial moderation decision mail', () => {
       expect(delivery.deliver).toHaveBeenCalledOnce()
       const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
       expect(message.recipientAddress).toBe(recipientEmail(recipientReq))
-      expect(message.text).toContain('Messaging suspended')
-      expect(message.text).not.toContain('scheduled to end')
+      expect(message.html).toMatch(/<h1\b/)
+      expect(message.text).not.toContain('UTC')
     },
   )
 

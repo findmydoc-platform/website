@@ -534,19 +534,27 @@ const buildGlobalPlan = (global: CoreGlobalRevalidationSlug, event: GlobalRevali
         tags: [buildGlobalTag('cookieConsent'), buildSurfaceTag('public-chrome')],
         paths: [],
       })
-    case 'landingPages':
+    case 'aboutLanding':
+    case 'partnerLanding':
       return createPlan({
         ...base,
         cacheClasses: ['aggregated-public'],
-        surfaceIds: ['home', 'about', 'partners-clinics', 'surface:sitemap:pages'],
+        surfaceIds: ['about', 'partners-clinics', 'surface:sitemap:pages'],
         tags: [
-          buildGlobalTag('landingPages'),
-          buildSurfaceTag('home'),
+          buildGlobalTag(global),
           buildSurfaceTag('about'),
           buildSurfaceTag('partners-clinics'),
           buildSitemapTag('pages'),
         ],
-        paths: [buildFixedPublicPath('home'), ...Object.values(ABOUT_PATHS), ...Object.values(CLINIC_PARTNER_PATHS)],
+        paths: [...Object.values(ABOUT_PATHS), ...Object.values(CLINIC_PARTNER_PATHS)],
+      })
+    case 'landingPages':
+      return createPlan({
+        ...base,
+        cacheClasses: ['aggregated-public'],
+        surfaceIds: ['home', 'surface:sitemap:pages'],
+        tags: [buildGlobalTag(global), buildSurfaceTag('home'), buildSitemapTag('pages')],
+        paths: [buildFixedPublicPath('home'), '/en'],
       })
   }
 }

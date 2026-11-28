@@ -490,7 +490,7 @@ export function PatientInquiriesController({
       loginHref={loginHref}
       mode={resolvedMode}
       state={state}
-      preparations={initialPreparations ? preparations : undefined}
+      preparations={initialPreparations ? { ...preparations, signInHref: loginHref } : undefined}
     />
   )
 }

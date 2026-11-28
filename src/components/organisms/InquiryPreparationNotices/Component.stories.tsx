@@ -21,6 +21,7 @@ const meta = {
   component: InquiryPreparationNotices,
   tags: ['autodocs', 'domain:inquiry', 'layer:organism', 'status:stable', 'used-in:route:patient-inquiries'],
   args: {
+    signInHref: '/en/login/patient?next=%2Fen%2Fpatient%2Finquiries',
     items: [
       {
         reference: 'synthetic-preparation',
@@ -89,12 +90,12 @@ export const IndependentFailures: Story = {
         clinicName: 'Synthetic clinic C',
       },
     ],
-    errors: { 'clinic-b': 'This inquiry was not sent. Try again before it expires.' },
+    errors: { 'clinic-b': 'Synthetic preparation failure 792.' },
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const notices = canvas.getAllByRole('listitem')
-    await expect(within(notices[0]!).getByRole('alert')).toHaveTextContent('This inquiry was not sent.')
+    await expect(within(notices[0]!).getByRole('alert')).toHaveTextContent('Synthetic preparation failure 792.')
     await expect(within(notices[1]!).queryByRole('alert')).not.toBeInTheDocument()
     await userEvent.click(within(notices[1]!).getByRole('button', { name: 'Try again' }))
     await expect(args.onRetry).toHaveBeenCalledWith('clinic-c')

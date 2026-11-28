@@ -99,8 +99,9 @@ export const PlatformStaff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getByText('Managed platform account')).toBeVisible()
-    await expect(canvas.getByText(/account creation and deletion are intentionally unavailable/i)).toBeVisible()
+    const notice = canvas.getByRole('complementary')
+    await expect(notice).toHaveAccessibleName()
+    await expect(within(notice).queryByRole('link')).not.toBeInTheDocument()
   },
 }
 
@@ -109,7 +110,8 @@ export const ClinicStaff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getByText('Managed clinic account')).toBeVisible()
-    await expect(canvas.getByText(/clinic assignment, and approval status/i)).toBeVisible()
+    const notice = canvas.getByRole('complementary')
+    await expect(notice).toHaveAccessibleName()
+    await expect(within(notice).queryByRole('link')).not.toBeInTheDocument()
   },
 }

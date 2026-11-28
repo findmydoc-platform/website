@@ -18,21 +18,18 @@ export const ClosingActionsSection: React.FC<{ copy: AboutPageCopy['closing'] }>
           <p className="mt-4 text-base leading-7 text-secondary/76 sm:text-lg sm:leading-8">{copy.description}</p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
-          <UiLink
-            href={copy.actions[0].href}
-            label={copy.actions[0].label}
-            appearance={copy.actions[0].appearance}
-            className="rounded-full"
-            size="lg"
-          />
-          <UiLink
-            href={copy.actions[1].href}
-            label={copy.actions[1].label}
-            appearance={copy.actions[1].appearance}
-            className="rounded-full"
-            hoverEffect="slideFill"
-            size="lg"
-          />
+          {copy.actions.map((action) => (
+            <UiLink
+              key={action.href}
+              href={action.href}
+              hrefLang={'hrefLang' in action ? action.hrefLang : undefined}
+              label={action.label}
+              appearance={action.appearance}
+              className="rounded-full"
+              hoverEffect={action.appearance === 'secondary' ? 'slideFill' : undefined}
+              size="lg"
+            />
+          ))}
         </div>
       </div>
     </Container>

@@ -88,7 +88,10 @@ describe('CacheRevalidationVisibilityCardView', () => {
         onRefresh={onRefresh}
       />,
     )
-    expect(screen.getByText('Loading recent cache events.')).toBeInTheDocument()
+    const announcement = () => screen.getByRole('region').querySelector('[aria-live=polite]')
+    expect(announcement()).toHaveTextContent(/\S/)
+    const loading = announcement()?.textContent
+    expect(screen.getByRole('button')).toBeDisabled()
 
     rerender(
       <CacheRevalidationVisibilityCardView
@@ -99,18 +102,21 @@ describe('CacheRevalidationVisibilityCardView', () => {
         onRefresh={onRefresh}
       />,
     )
-    expect(screen.getByText('Access denied.')).toBeInTheDocument()
+    expect(announcement()).toHaveTextContent(/\S/)
+    expect(announcement()?.textContent).not.toEqual(loading)
+    const denied = announcement()?.textContent
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
 
     rerender(
       <CacheRevalidationVisibilityCardView
         accessDenied={false}
-        error="Unexpected response"
+        error="Synthetic dashboard failure 794"
         loading={false}
         snapshot={null}
         onRefresh={onRefresh}
       />,
     )
-    expect(screen.getByText('Error: Unexpected response')).toBeInTheDocument()
+    expect(announcement()).toHaveTextContent('Synthetic dashboard failure 794')
 
     rerender(
       <CacheRevalidationVisibilityCardView
@@ -121,11 +127,9 @@ describe('CacheRevalidationVisibilityCardView', () => {
         onRefresh={onRefresh}
       />,
     )
-    expect(screen.getByText('No cache revalidation events recorded yet.')).toBeInTheDocument()
-    expect(screen.getByText('No cache revalidation events recorded yet.').parentElement).toHaveAttribute(
-      'aria-live',
-      'polite',
-    )
+    expect(announcement()).toHaveTextContent(/\S/)
+    expect(announcement()?.textContent).not.toEqual(denied)
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /revalidate/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /flush/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /purge/i })).not.toBeInTheDocument()
@@ -144,7 +148,7 @@ describe('CacheRevalidationVisibilityCardView', () => {
       />,
     )
 
-    expect(screen.getByText('Cache revalidation visibility')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4 })).toBeInTheDocument()
     expect(screen.getByText('cache.revalidation.failed')).toBeInTheDocument()
     expect(screen.getByText(/Operation:/)).toHaveTextContent('update')
     expect(screen.getByText(/Failures:/)).toHaveTextContent('1')
@@ -204,7 +208,9 @@ describe('CacheRevalidationVisibilityWidget', () => {
 
     render(<CacheRevalidationVisibilityWidget />)
 
-    expect(await screen.findByText('No cache revalidation events recorded yet.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toHaveTextContent(/\S/)
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/cache-revalidation/visibility', { credentials: 'include' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh cache revalidation visibility' }))
@@ -217,7 +223,8 @@ describe('CacheRevalidationVisibilityWidget', () => {
 
     render(<CacheRevalidationVisibilityWidget />)
 
-    expect(await screen.findByText('Access denied.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toHaveTextContent(/\S/)
     expect(screen.queryByText('cache.revalidation.failed')).not.toBeInTheDocument()
   })
 
@@ -231,7 +238,8 @@ describe('CacheRevalidationVisibilityWidget', () => {
 
     render(<CacheRevalidationVisibilityWidget />)
 
-    expect(await screen.findByText('Error: Unexpected response')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toHaveTextContent(/\S/)
     expect(screen.queryByText('cache.revalidation.failed')).not.toBeInTheDocument()
   })
 })

@@ -1,10 +1,9 @@
 // Temporary direct invalidation exception. Remove this legacy path-level behavior with #1468.
-import { revalidatePath, revalidateTag } from 'next/cache.js'
+import { revalidatePath } from 'next/cache.js'
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, PayloadRequest } from 'payload'
 import { executeRevalidationPlan, planRevalidation } from '@/utilities/cacheRevalidation'
 
-const PLATFORM_CONTENT_MEDIA_LANDING_TAGS = ['global_landingPages', 'pages-sitemap'] as const
-const PLATFORM_CONTENT_MEDIA_LANDING_PATHS = ['/', '/about', '/partners/clinics'] as const
+const landingGlobals = ['landingPages', 'aboutLanding', 'partnerLanding'] as const
 
 const POSTS_PER_PAGE = 12
 const REVALIDATE_SLUG_PAGE_SIZE = 100
@@ -15,16 +14,6 @@ type SlugDoc = {
 
 const isSlugDoc = (doc: unknown): doc is { slug: string } =>
   Boolean(doc && typeof doc === 'object' && typeof (doc as SlugDoc).slug === 'string')
-
-const revalidateLandingConsumers = (): void => {
-  for (const tag of PLATFORM_CONTENT_MEDIA_LANDING_TAGS) {
-    revalidateTag(tag, { expire: 0 })
-  }
-
-  for (const path of PLATFORM_CONTENT_MEDIA_LANDING_PATHS) {
-    revalidatePath(path)
-  }
-}
 
 async function findPublishedSlugs(req: PayloadRequest, collection: 'pages' | 'posts'): Promise<string[]> {
   const slugs: string[] = []
@@ -105,7 +94,12 @@ async function revalidatePlatformContentMediaConsumerCaches(req: PayloadRequest)
     { logger: req.payload.logger },
   )
 
-  revalidateLandingConsumers()
+  for (const global of landingGlobals) {
+    executeRevalidationPlan(
+      planRevalidation({ kind: 'global', global, operation: 'global-update', source: { kind: 'payload-hook' } }),
+      { logger: req.payload.logger },
+    )
+  }
   await revalidatePublishedPages(req)
   await revalidatePublishedPosts(req)
 }

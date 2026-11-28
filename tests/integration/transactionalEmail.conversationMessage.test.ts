@@ -6,6 +6,7 @@ import {
   sendClinicInquiryMessage,
   updateClinicInquiryState,
 } from '@/features/inquiryCommunication/service'
+import { UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
 import { bindTransactionalEmail } from '@/features/transactionalEmail/payloadIntegration'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import type { DeliveryAdapter } from '@/features/transactionalEmail/delivery'
@@ -90,7 +91,7 @@ describe('conversation command through the existing delivery worker', () => {
     }
   })
 
-  async function acceptMessage(journeyLocale?: 'de' | 'en', websiteLocale?: 'de' | 'en') {
+  async function acceptMessage(journeyLocale?: 'de' | 'en') {
     const { inquiry } = await createVerifiedPatientInquiry(patientReq, {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
@@ -102,7 +103,6 @@ describe('conversation command through the existing delivery worker', () => {
       treatmentTimeline: 'within_two_weeks',
     })
     inquiryIds.push(inquiry.id)
-    if (websiteLocale) patientReq.headers.set('x-findmydoc-ui-copy-locale', websiteLocale)
     const result = await sendClinicInquiryMessage(clinicReq, {
       inquiryId: inquiry.id,
       expectedRevision: 0,
@@ -173,12 +173,14 @@ describe('conversation command through the existing delivery worker', () => {
   ] as const)(
     'sends a notice in the original $inquiryLocale language after the patient changes locale',
     async ({ inquiryLocale, otherLocale, path }) => {
-      const accepted = await acceptMessage(inquiryLocale, otherLocale)
+      const accepted = await acceptMessage(inquiryLocale)
+      const workerReq = await createLocalReq({ user: clinicReq.user ?? undefined }, payload)
+      workerReq.headers.set(UI_COPY_LOCALE_HEADER, otherLocale)
       const deliver = vi.fn<DeliveryAdapter['deliver']>().mockResolvedValue({
         type: 'accepted',
         messageId: 'fake-conversation-notice',
       })
-      await createTransactionalEmailWorker(clinicReq, {
+      await createTransactionalEmailWorker(workerReq, {
         delivery: { deliver },
         suppression: async () => 'cleared',
       }).run(accepted.operationId)
@@ -186,6 +188,10 @@ describe('conversation command through the existing delivery worker', () => {
       const notice = deliver.mock.calls[0]![0]!
       const actionUrl = `https://example.test${path}${accepted.inquiryId}`
       expect(notice.recipientAddress).toBe(patientEmail)
+      expect(notice.subject.trim()).toBeTruthy()
+      expect(notice.html).toMatch(/<h1\b[^>]*>[^<]+<\/h1>/)
+      expect(notice.html.match(/<a\b/g)).toHaveLength(1)
+      expect(notice.text.replace(actionUrl, '').trim()).toBeTruthy()
       expect(notice.html).toContain(`lang="${inquiryLocale}"`)
       expect(notice.html).toContain(`href="${actionUrl}"`)
       expect(notice.text).toContain(actionUrl)

@@ -97,7 +97,9 @@ export function ListingComparison({
             <div className="grid gap-8 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start">
               <div
                 id={filtersContainerId}
-                className="order-1 min-w-0 lg:order-1"
+                role="region"
+                tabIndex={-1}
+                className="order-1 min-w-0 scroll-mt-20 focus-visible:outline-2 focus-visible:outline-ring lg:order-1"
                 aria-label={copy?.filters ?? 'Filters'}
               >
                 {filters}

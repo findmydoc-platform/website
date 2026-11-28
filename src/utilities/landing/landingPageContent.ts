@@ -1,3 +1,4 @@
+import { getPublishedEditorialLanding } from './editorialLandingAvailability'
 import type React from 'react'
 import type { Metadata } from 'next'
 import { CheckCircle, Eye, Target, TrendingUp } from 'lucide-react'
@@ -457,7 +458,7 @@ export const normalizeHomeLandingContent = (landingPages: LandingPage) => {
   } satisfies HomeLandingContent
 }
 
-export const normalizeAboutLandingContent = (landingPages: LandingPage) => {
+export const normalizeAboutLandingContent = (landingPages: Partial<Pick<LandingPage, 'about' | 'clinicPartners'>>) => {
   const about = requireLandingSection(landingPages.about, 'about')
   const seo = requireLandingSection(about.seo, 'about.seo')
   const hero = requireLandingSection(about.hero, 'about.hero')
@@ -486,7 +487,10 @@ const normalizeSectionIntro = (intro: { title?: string | null; description?: str
   description: intro.description ?? '',
 })
 
-export const normalizeClinicPartnerLandingContent = (landingPages: LandingPage, locale: ContentLocale = 'de') => {
+export const normalizeClinicPartnerLandingContent = (
+  landingPages: Partial<Pick<LandingPage, 'about' | 'clinicPartners'>>,
+  locale: ContentLocale = 'de',
+) => {
   const clinicPartners = requireLandingSection(landingPages.clinicPartners, 'clinicPartners')
   const seo = requireLandingSection(clinicPartners.seo, 'clinicPartners.seo')
   const hero = requireLandingSection(clinicPartners.hero, 'clinicPartners.hero')
@@ -549,14 +553,17 @@ export const getHomeLandingContent = async (locale: ContentLocale = 'de'): Promi
   return normalizeHomeLandingContent(requireLandingPagesGlobal(landingPages))
 }
 
-export const getAboutLandingContent = async (locale: ContentLocale): Promise<AboutLandingContent> => {
-  const landingPages = (await getCachedGlobal('landingPages', 2, locale)()) as LandingPage | null | undefined
+async function readEditorialLandingContent(locale: ContentLocale) {
+  const [about, clinicPartners] = await Promise.all([
+    getPublishedEditorialLanding('about', locale, 2),
+    getPublishedEditorialLanding('clinicPartners', locale, 2),
+  ])
 
-  return normalizeAboutLandingContent(requireLandingPagesGlobal(landingPages))
+  return { about: about ?? undefined, clinicPartners: clinicPartners ?? undefined }
 }
 
-export const getClinicPartnerLandingContent = async (locale: ContentLocale): Promise<ClinicPartnerLandingContent> => {
-  const landingPages = (await getCachedGlobal('landingPages', 2, locale)()) as LandingPage | null | undefined
+export const getAboutLandingContent = async (locale: ContentLocale): Promise<AboutLandingContent> =>
+  normalizeAboutLandingContent(await readEditorialLandingContent(locale))
 
-  return normalizeClinicPartnerLandingContent(requireLandingPagesGlobal(landingPages), locale)
-}
+export const getClinicPartnerLandingContent = async (locale: ContentLocale): Promise<ClinicPartnerLandingContent> =>
+  normalizeClinicPartnerLandingContent(await readEditorialLandingContent(locale), locale)

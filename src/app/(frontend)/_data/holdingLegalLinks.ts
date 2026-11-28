@@ -6,7 +6,7 @@ import { cache } from 'react'
 import { getTemporaryLandingPageContent } from '@/features/temporaryLandingMode/content'
 import type { TemporaryLandingLocale } from '@/features/temporaryLandingMode/i18n'
 import { resolveHoldingLegalLinks } from '@/features/temporaryLandingMode/navigation'
-import { buildSlugTag } from '@/utilities/cachePolicy'
+import { buildCollectionTag, buildSlugTag } from '@/utilities/cachePolicy'
 import { findPublishedPageSlugs } from '@/utilities/content/serverData/pages'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { MANAGED_LEGAL_PAGE_SLUGS } from '@/utilities/legalPages'
@@ -20,7 +20,7 @@ export const getPublishedNavigationPageSlugs = cache(
       return findPublishedPageSlugs(payload, navigationSlugs, locale)
     },
     ['public-navigation-page-slugs'],
-    { tags: navigationSlugs.map((slug) => buildSlugTag('pages', slug)) },
+    { tags: [buildCollectionTag('pages'), ...navigationSlugs.map((slug) => buildSlugTag('pages', slug))] },
   ),
 )
 
@@ -31,3 +31,8 @@ export const getHoldingLegalLinks = cache(async (locale: TemporaryLandingLocale)
   ])
   return resolveHoldingLegalLinks(getTemporaryLandingPageContent(locale).footerLinks, locale, german, english)
 })
+
+export async function getPublicHomeDestination(locale: ContentLocale, holding: boolean) {
+  const englishHome = locale === 'en' && (holding || (await getPublishedNavigationPageSlugs('en')).includes('home'))
+  return englishHome ? ({ href: '/en', hrefLang: 'en' } as const) : ({ href: '/', hrefLang: 'de' } as const)
+}

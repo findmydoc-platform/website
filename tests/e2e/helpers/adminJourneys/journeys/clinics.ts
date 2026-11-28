@@ -38,7 +38,7 @@ const inspectSavedClinicApprovalRequirementsStep: AdminJourneyStep<ClinicApprova
   run: async ({ page }) => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await openAdminTab(page, 'Details & Status')
-    await expect(page.getByText('All requirements are complete.')).toBeVisible()
+    await expect(page.locator('.requirements-checklist--success [aria-live=polite]')).toBeVisible()
     await expect(page.getByText('The following fields are invalid')).toHaveCount(0)
   },
   stepId: 'inspect-saved-approval-requirements',

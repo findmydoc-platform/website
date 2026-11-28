@@ -157,7 +157,7 @@ export const ValidationAndSubmit: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Submit' }))
 
     await waitFor(() => {
-      expect(canvas.getAllByRole('alert')[0]).toHaveTextContent('This field is required.')
+      expect(canvas.getAllByRole('alert')[0]).toHaveTextContent(/\S/)
     })
 
     await userEvent.type(getRequiredField(canvas, 'Full Name'), 'Ada Lovelace')

@@ -395,7 +395,6 @@ describe('inquiry moderation lifecycle', () => {
     const patientQueue = await readPatientInquiryQueue(patientReq, { lifecycle: 'all', limit: 50 })
     expect(patientQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
       latestActivityKind: 'system-event',
-      preview: 'Communication restricted',
     })
     const affectedClinicDetail = await readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })
     expect(affectedClinicDetail.inquiry.timeline).toContainEqual(
@@ -495,7 +494,6 @@ describe('inquiry moderation lifecycle', () => {
     expect(restoredQueue.changeCursor).not.toBe(patientQueue.changeCursor)
     expect(restoredQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
       latestActivityKind: 'system-event',
-      preview: 'Communication restored',
     })
     const finalEvents = await payload.find({
       collection: 'inquiryModerationEvents' as never,

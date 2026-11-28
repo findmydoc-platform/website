@@ -1,3 +1,5 @@
+import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
@@ -60,7 +62,10 @@ export async function renderBlogArchive(locale: ContentLocale, page = 1) {
   const featuredPost = page === 1 ? normalizedPosts[0] : undefined
   const gridPosts = page === 1 ? normalizedPosts.slice(1) : normalizedPosts
   const breadcrumbs: BreadcrumbItem[] = [
-    { label: t('navigation.home'), href: locale === 'en' ? '/en' : '/' },
+    {
+      label: t('navigation.home'),
+      ...(await getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(await headers())))),
+    },
     { label: t('navigation.blog'), href: buildPostsPagePath(1, { locale }) },
   ]
   if (page > 1) {

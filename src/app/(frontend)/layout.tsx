@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import React from 'react'
 
 import { getCookieConsentConfigs } from './_data/cookieConsent'
-import { resolveCmsDocumentLocale } from './_data/documentLocale'
+import { resolveFrontendLocale } from './_data/documentLocale'
 import { AdminBarClientAdapter } from '@/app/(frontend)/AdminBarClientAdapter.client'
 import { TreatmentSearchHandoffProvider } from '@/app/(frontend)/listing-comparison/TreatmentSearchHandoff.client'
 import { SupabaseAuthHashUrlScrubber } from '@/app/(frontend)/_components/SupabaseAuthHashUrlScrubber.client'
@@ -31,8 +31,6 @@ import {
 import { LanguageSwitchRouteProvider } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { PatientAuthFormHandoffProvider } from '@/features/languageSwitch/PatientAuthFormHandoff.client'
 import { DocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
-import { FRONTEND_PATH_HEADER, UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
-import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PublicErrorCopyProvider } from './_components/PublicErrorCopyProvider.client'
 import { VercelToolbar } from '@vercel/toolbar/next'
@@ -54,11 +52,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const holdingDescription = holdingLocale
     ? `${getTemporaryLandingPageContent(TEMPORARY_LANDING_DEFAULT_LOCALE).statusLabel}. ${getTemporaryLandingBlogCopy(TEMPORARY_LANDING_DEFAULT_LOCALE).description}`
     : undefined
-  const [{ isEnabled }, requestCookies, cookieConsent, cmsLocale] = await Promise.all([
+  const [{ isEnabled }, requestCookies, cookieConsent, frontendLocale] = await Promise.all([
     draftMode(),
     cookies(),
     getCookieConsentConfigs(),
-    holdingLocale ? undefined : resolveCmsDocumentLocale(requestHeaders),
+    holdingLocale ? undefined : resolveFrontendLocale(requestHeaders),
   ])
   const consentVersion = cookieConsent.en?.consentVersion
   const initialConsent =
@@ -66,12 +64,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       ? null
       : parseCookieConsentState(requestCookies.get(COOKIE_CONSENT_COOKIE_NAME)?.value ?? null, consentVersion)
 
-  const path = requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/'
-  const explicitLocale = requestHeaders.get(UI_COPY_LOCALE_HEADER)
-  const documentLanguage =
-    holdingLocale ??
-    cmsLocale ??
-    (explicitLocale === 'de' || explicitLocale === 'en' ? explicitLocale : publicPageLocaleFromPath(path))
+  const cmsLocale = frontendLocale?.cmsLocale
+  const documentLanguage = holdingLocale ?? frontendLocale?.locale
 
   return (
     <html lang={documentLanguage} suppressHydrationWarning>

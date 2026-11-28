@@ -253,7 +253,7 @@ export function LandingCategoriesShell({
           hoverEffect="slideFill"
           size="lg"
           shape="pill"
-          className="text-base font-bold"
+          className="h-auto min-h-11 max-w-full py-2 text-center text-base leading-snug font-bold [overflow-wrap:anywhere] whitespace-normal"
         />
       </div>
     </React.Fragment>

@@ -13,7 +13,7 @@ import { getListingComparisonServerData } from '@/utilities/listingComparison/se
 import { buildPagePath, buildSitemapTag } from '@/utilities/cachePolicy'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { TEMPORARY_LANDING_PATHS } from '@/features/temporaryLandingMode/i18n'
-import { hasEditorialLanding } from '@/utilities/landing/editorialLandingAvailability'
+import { getEditorialLandingLanguages } from '@/utilities/landing/editorialLandingAvailability'
 import { getServerSideURL } from '@/utilities/getURL'
 
 const fixedPublicPaths = [
@@ -54,36 +54,18 @@ const getPagesSitemap = unstable_cache(
     const SITE_URL =
       process.env.NEXT_PUBLIC_SERVER_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'https://example.com'
 
-    const [germanPages, englishPages, listingComparisonData, germanLandings, englishLandings] = await Promise.all([
+    const [germanPages, englishPages, listingComparisonData, about, partners] = await Promise.all([
       findPageSitemapDocs(payload, 'de'),
       findPageSitemapDocs(payload, 'en'),
       getListingComparisonServerData(payload),
-      payload.findGlobal({
-        slug: 'landingPages',
-        locale: 'de',
-        fallbackLocale: false,
-        overrideAccess: false,
-        depth: 0,
-      }),
-      payload.findGlobal({
-        slug: 'landingPages',
-        locale: 'en',
-        fallbackLocale: false,
-        overrideAccess: false,
-        depth: 0,
-      }),
+      getEditorialLandingLanguages('about'),
+      getEditorialLandingLanguages('clinicPartners'),
     ])
 
     const sitemapByPath = new Map<string, SitemapEntry>()
-
-    const editorialPaths = (
-      [
-        ['de', germanLandings],
-        ['en', englishLandings],
-      ] as const
-    ).flatMap(([locale, landings]) => [
-      ...(hasEditorialLanding(landings, 'about') ? [ABOUT_PATHS[locale]] : []),
-      ...(hasEditorialLanding(landings, 'clinicPartners') ? [CLINIC_PARTNER_PATHS[locale]] : []),
+    const editorialPaths = (['de', 'en'] as const).flatMap((locale) => [
+      ...(about[locale] ? [ABOUT_PATHS[locale]] : []),
+      ...(partners[locale] ? [CLINIC_PARTNER_PATHS[locale]] : []),
     ])
 
     for (const path of [...fixedPublicPaths, ...editorialPaths]) {
@@ -119,7 +101,7 @@ const getPagesSitemap = unstable_cache(
 
     return Array.from(sitemapByPath.values())
   },
-  ['pages-sitemap', 'localized-editorial-landings'],
+  ['pages-sitemap', 'published-editorial-landings'],
   {
     tags: [buildSitemapTag('pages')],
   },

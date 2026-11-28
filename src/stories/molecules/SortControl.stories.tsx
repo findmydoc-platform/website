@@ -3,7 +3,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import * as React from 'react'
 
 import { SortControl } from '@/components/molecules/SortControl'
-import { SORT_OPTIONS, type SortOption } from '@/utilities/listingComparison/sort'
+import { type SortOption } from '@/utilities/listingComparison/sort'
 
 const meta = {
   title: 'Shared/Molecules/SortControl',
@@ -14,10 +14,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const sortOptions = [
+  { value: 'rank' as const, label: 'Synthetic order A' },
+  { value: 'price-asc' as const, label: 'Synthetic order B' },
+]
+
 export const Default: Story = {
   args: {
     label: 'Sort',
-    options: SORT_OPTIONS,
+    options: sortOptions,
     value: 'rank' satisfies SortOption,
     onValueChange: () => undefined,
   },
@@ -29,7 +34,7 @@ export const Default: Story = {
       <SortControl
         value={value}
         onValueChange={(v: SortOption) => setValue(v)}
-        options={SORT_OPTIONS}
+        options={sortOptions}
         label={args.label}
       />
     )
@@ -40,9 +45,9 @@ export const Default: Story = {
     const trigger = canvas.getByRole('combobox', { name: /sort/i })
 
     await userEvent.click(trigger)
-    const priceOption = await body.findByRole('option', { name: /price: low to high/i })
+    const priceOption = await body.findByRole('option', { name: 'Synthetic order B' })
     await userEvent.click(priceOption)
 
-    expect(trigger).toHaveTextContent(/price: low to high/i)
+    expect(trigger).toHaveTextContent('Synthetic order B')
   },
 }

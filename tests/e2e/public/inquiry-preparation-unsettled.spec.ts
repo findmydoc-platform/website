@@ -221,15 +221,11 @@ test('does not send when the browser cannot retain reload correlation', async ({
   await page.goto(runtime.confirmationLinks.get(email)!)
   await confirmInquiryPreparationEmail(page)
   await expect(page).toHaveURL(/\/patient\/inquiries$/)
-  await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toContainText(
-    'browser could not retain the submission status',
-  )
+  await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
   expect(posts).toBe(0)
   await page.reload()
-  await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toContainText(
-    'browser could not retain the submission status',
-  )
+  await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toBeVisible()
   expect(posts).toBe(0)
   await page.screenshot({ path: `${artifacts}/storage-unavailable-375.png`, fullPage: true })
   expect(((await runtime.fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(0)

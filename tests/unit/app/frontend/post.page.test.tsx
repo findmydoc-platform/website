@@ -50,6 +50,11 @@ vi.mock('react', async (importOriginal) => {
   }
 })
 
+vi.mock('@/app/(frontend)/_data/holdingLegalLinks', () => ({
+  getPublicHomeDestination: async (_locale: 'de' | 'en', holding: boolean) =>
+    holding ? { href: '/en', hrefLang: 'en' } : { href: '/', hrefLang: 'de' },
+}))
+
 vi.mock('next/headers', () => ({
   draftMode: mocks.draftModeMock,
   headers: mocks.headersMock,
@@ -212,7 +217,6 @@ describe('frontend post detail route', () => {
     expect(mocks.getCachedPublicPostRouteMock).toHaveBeenCalledWith('hello-world', 'de')
     expect(mocks.findPostBySlugMock).not.toHaveBeenCalled()
     expect(mocks.getPayloadMock).not.toHaveBeenCalled()
-    expect(mocks.headersMock).not.toHaveBeenCalled()
     expect(mocks.resolveMediaImageMock).toHaveBeenCalledWith(
       {
         url: '/api/platformContentMedia/file/post-hero.webp',
@@ -241,7 +245,7 @@ describe('frontend post detail route', () => {
       }
     }> | null
     expect(heroElement?.props.breadcrumbs).toEqual([
-      { label: 'de navigation.home fixture', href: '/' },
+      { label: 'de navigation.home fixture', href: '/', hrefLang: 'de' },
       { label: 'de navigation.blog fixture', href: '/posts' },
       { label: 'Hallo Welt', href: '/posts/hello-world', lang: 'de' },
     ])

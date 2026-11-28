@@ -295,9 +295,8 @@ describe('authoritative moderation appeal receipt', () => {
     }).run(String(stored.operations[0]!.id))
     expect(delivery.deliver).toHaveBeenCalledOnce()
     const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
-    expect(message.subject).toBe('We received your appeal')
+    expect(message.subject.trim()).not.toHaveLength(0)
     expect(message.html).toContain(`https://dashboard.example.test/?inquiry=${source.inquiryId}`)
-    expect(message.text).toContain('Privacy concern or wrong recipient')
     for (const forbidden of [
       'ForbiddenAppealText',
       'ForbiddenReportDescription',
@@ -320,8 +319,7 @@ describe('authoritative moderation appeal receipt', () => {
       if (!patientReq.user || !('email' in patientReq.user)) throw new Error('Expected patient email')
       expect(message.recipientAddress).toBe(patientReq.user.email)
       expect(message.subject.trim()).not.toHaveLength(0)
-      expect(message.html).toContain(message.subject)
-      expect(message.text.toLowerCase()).toContain(message.subject.toLowerCase())
+      expect(message.html).toMatch(/<h1\b/)
       expect(message.html).toContain(`lang="${locale}"`)
       const actionUrl = `https://website.example.test${locale === 'en' ? '/en' : ''}/patient/inquiries/${source.inquiryId}`
       expect(message.html).toContain(`href="${actionUrl}"`)

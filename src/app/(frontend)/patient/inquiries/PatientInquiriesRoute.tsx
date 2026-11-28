@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import configPromise from '@payload-config'
 import { createLocalReq, getPayload } from 'payload'
+import { getInquiryHandoffTranslator } from '@/features/inquiryPreparations/copy'
 import { readPreparationBinding } from '@/features/inquiryPreparations/context'
 import { readInquiryPreparations } from '@/features/inquiryCommunication/service'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
@@ -50,7 +51,7 @@ export async function renderPatientInquiriesIndex(locale: UiCopyLocale) {
         cursor = page.nextCursor
       } while (cursor)
     } catch {
-      initialError = getInquiryTranslator(locale)('handoff.readError')
+      initialError = getInquiryHandoffTranslator(locale)('handoff.readError')
     }
   }
 

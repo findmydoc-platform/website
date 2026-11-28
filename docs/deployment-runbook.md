@@ -111,6 +111,12 @@ Rules:
   deleted data, recover it from the pre-migration backup or roll forward.
 - Prefer soft-delete or archival states before hard deletion when business data may still be needed.
 
+### Localized content rollback
+
+Roll back to a compatible application version and keep the expanded schema if a release with localized catalogue labels, clinic or doctor profile content, or editorial landing publication needs to be reverted. The migration rollback guards refuse to drop populated locale and editorial tables. The old application reads its previous fields. Localized edits remain in the expanded tables for the next deployment.
+
+If a later approved migration removes those tables, take or confirm a recoverable backup, record the affected row counts, and rehearse the restore in a disposable environment. To recover deleted data, restore the pre-migration snapshot or use point-in-time recovery to an isolated database and reapply subsequent authorized writes before switching production traffic.
+
 ### Controlled cutovers and deferred cleanup
 
 Use a controlled cutover when app versions cannot safely share a write path or an app-only rollback would leave the database in an incompatible state. Define the order of operations, any write pause, the checks required before resuming writes, and the rollback boundary.

@@ -1,6 +1,4 @@
 import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
-import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
-import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
 import { buildPagePath, buildPostPath } from '@/utilities/cachePolicy'
@@ -58,8 +56,6 @@ export function buildCmsRedirectPath(
     if (
       collection === 'pages' &&
       (DEDICATED_PAGE_PATHS.has(path) ||
-        clinicProfileLocaleFromPath(path) ||
-        patientInquiriesLocaleFromPath(path) ||
         RESERVED_PAGE_NAMESPACE.test(path) ||
         DEDICATED_DYNAMIC_PAGE.test(path) ||
         isPublicStaticAssetPath(path))

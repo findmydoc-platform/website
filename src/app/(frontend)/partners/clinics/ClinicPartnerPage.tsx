@@ -6,7 +6,8 @@ import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import { resolveEditorialLandingRoute } from '../../_data/editorialLandingRoute'
 import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
-import { CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
+import { ABOUT_PATHS, CLINIC_PARTNER_PATHS, localizeEditorialHref } from '@/i18n/editorialLandingPaths'
+import { getEditorialLandingLanguages } from '@/utilities/landing/editorialLandingAvailability'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
 import { Heading } from '@/components/atoms/Heading'
@@ -23,7 +24,7 @@ import { CallToAction } from '@/components/organisms/CallToAction'
 import { FAQSection } from '@/components/organisms/FAQ'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
 import { ClinicRegistrationLandingSection } from '../../_components/ClinicRegistrationLandingSection'
-import { getCachedPostArchivePage } from '@/utilities/content/serverData'
+import { getCachedLandingPostTeasers } from '@/utilities/content/serverData'
 import { normalizeArchiveCard } from '../../posts/archiveCards'
 import { clinicApplicationCopy } from '@/features/uiCopy/clinicApplication.server'
 import { getClinicRegistrationTreatmentCategories } from '@/utilities/clinicRegistration/treatmentCategories'
@@ -39,20 +40,27 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
   if (!route.available) return route.renderUnavailable()
 
   const payload = await getPayload({ config: configPromise })
-  const [landingContent, posts, landingSpecialtyCategories, clinicRegistrationTreatmentCategories, applicationCopy] =
-    await Promise.all([
-      getClinicPartnerLandingContent(locale),
-      getCachedPostArchivePage({ preferredLocale: locale }),
-      getLandingMedicalSpecialtyCategories(payload, locale),
-      getClinicRegistrationTreatmentCategories(payload, locale),
-      clinicApplicationCopy(locale),
-    ])
+  const [
+    landingContent,
+    posts,
+    landingSpecialtyCategories,
+    clinicRegistrationTreatmentCategories,
+    applicationCopy,
+    publishedAbout,
+  ] = await Promise.all([
+    getClinicPartnerLandingContent(locale),
+    getCachedLandingPostTeasers(locale),
+    getLandingMedicalSpecialtyCategories(payload, locale),
+    getClinicRegistrationTreatmentCategories(payload, locale),
+    clinicApplicationCopy(locale),
+    getEditorialLandingLanguages('about'),
+  ])
 
   const t = createTranslator({ locale, messages: catalogs[locale], namespace: 'website.home' })
   const blog = createTranslator({ locale, messages: catalogs[locale], namespace: 'blog' })
   const testimonials = landingContent.testimonials.filter(({ quote, role }) => Boolean(quote && role))
   const testimonialPosition = (index: number) => ({ index: index + 1, total: testimonials.length })
-  const normalizedPosts = posts.docs.slice(0, 3).map((entry) => {
+  const normalizedPosts = posts.map((entry) => {
     const postCopy = createTranslator({ locale: entry.locale, messages: catalogs[entry.locale], namespace: 'blog' })
     return {
       ...normalizeArchiveCard(entry, postCopy('author.editorial')),
@@ -62,6 +70,8 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
     }
   })
   const partnerContactHref = '#contact'
+  const teamHref = landingContent.teamCta.buttonLink
+  const teamLink = teamHref ? localizeEditorialHref(teamHref, ABOUT_PATHS, locale, publishedAbout) : undefined
 
   return (
     <article className="flex min-h-screen flex-col">
@@ -138,7 +148,8 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
           team={landingContent.team}
           title={landingContent.teamIntro.title}
           description={landingContent.teamIntro.description}
-          ctaHref={landingContent.teamCta.buttonLink}
+          ctaHref={teamLink === null ? undefined : (teamLink?.href ?? teamHref)}
+          ctaHrefLang={teamLink?.hrefLang}
           ctaLabel={landingContent.teamCta.buttonText}
         />
       </ScrollReveal>

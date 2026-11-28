@@ -20,6 +20,7 @@ type LandingHeroImageObject = {
 
 export type LandingHeroAction = {
   href: string
+  hrefLang?: string
   label: string
   appearance?: Exclude<UiLinkProps['appearance'], 'inline'>
   newTab?: boolean
@@ -77,6 +78,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             <UiLink
               key={`${action.href}-${action.label}`}
               href={action.href}
+              hrefLang={action.hrefLang}
               label={action.label}
               appearance={appearance}
               className={isImageBackdrop ? 'rounded-full' : undefined}

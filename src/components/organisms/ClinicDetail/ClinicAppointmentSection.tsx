@@ -12,7 +12,7 @@ import { Textarea } from '@/components/atoms/textarea'
 import { Media } from '@/components/molecules/Media'
 import { UiLink } from '@/components/molecules/Link'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import {
   inquiryPreferredContactWindowOptions,
@@ -97,7 +97,7 @@ export function ClinicAppointmentSection({
   onTreatmentChange,
   onSubmit,
 }: ClinicAppointmentSectionProps) {
-  const t = getInquiryTranslator(locale)
+  const t = getInquiryFormTranslator(locale)
   const headingId = `${sectionId}-heading`
   const feedbackId = `${sectionId}-feedback`
   const selectionInstructionId = `${sectionId}-selection-instruction`

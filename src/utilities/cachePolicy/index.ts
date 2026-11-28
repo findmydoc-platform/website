@@ -133,7 +133,14 @@ export const CACHE_TAGGABLE_COLLECTIONS = [
 
 export type CacheTaggableCollection = (typeof CACHE_TAGGABLE_COLLECTIONS)[number]
 
-export const CACHE_POLICY_GLOBALS = ['header', 'footer', 'landingPages', 'cookieConsent'] as const
+export const CACHE_POLICY_GLOBALS = [
+  'header',
+  'footer',
+  'landingPages',
+  'aboutLanding',
+  'partnerLanding',
+  'cookieConsent',
+] as const
 
 export type CachePolicyGlobal = (typeof CACHE_POLICY_GLOBALS)[number]
 
@@ -369,7 +376,7 @@ export const CACHE_POLICY_CATALOG = [
     tagFamilies: ['global', 'surface', 'surface:sitemap'],
     pathRelationship: 'known-paths',
     pathFamilies: ['fixed-public-path'],
-    globals: ['landingPages'],
+    globals: ['aboutLanding', 'partnerLanding'],
     surfaces: ['about'],
     sitemapSurfaces: ['pages'],
   },
@@ -383,7 +390,7 @@ export const CACHE_POLICY_CATALOG = [
     pathRelationship: 'known-paths',
     pathFamilies: ['fixed-public-path'],
     collections: ['posts', 'medical-specialties', 'treatments'],
-    globals: ['landingPages'],
+    globals: ['aboutLanding', 'partnerLanding'],
     surfaces: ['partners-clinics'],
     sitemapSurfaces: ['pages'],
   },
@@ -483,7 +490,35 @@ export const CACHE_POLICY_CATALOG = [
     pathFamilies: ['fixed-public-path'],
     globals: ['landingPages'],
     collections: ['pages', 'posts'],
-    surfaces: ['home', 'about', 'partners-clinics'],
+    surfaces: ['home'],
+  },
+  {
+    id: 'global:aboutLanding',
+    kind: 'global',
+    cacheClass: 'aggregated-public',
+    boundary: 'public',
+    owner: 'global-hook',
+    tagFamilies: ['global', 'collection', 'surface', 'surface:sitemap'],
+    pathRelationship: 'known-paths',
+    pathFamilies: ['fixed-public-path'],
+    globals: ['aboutLanding'],
+    collections: ['pages', 'posts'],
+    surfaces: ['about', 'partners-clinics'],
+    sitemapSurfaces: ['pages'],
+  },
+  {
+    id: 'global:partnerLanding',
+    kind: 'global',
+    cacheClass: 'aggregated-public',
+    boundary: 'public',
+    owner: 'global-hook',
+    tagFamilies: ['global', 'collection', 'surface', 'surface:sitemap'],
+    pathRelationship: 'known-paths',
+    pathFamilies: ['fixed-public-path'],
+    globals: ['partnerLanding'],
+    collections: ['pages', 'posts'],
+    surfaces: ['about', 'partners-clinics'],
+    sitemapSurfaces: ['pages'],
   },
   {
     id: 'global:cookieConsent',

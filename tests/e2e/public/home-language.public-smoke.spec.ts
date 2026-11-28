@@ -170,3 +170,44 @@ for (const variant of variants) {
     await expectNoBrowserIssues(issues)
   })
 }
+
+test('German Full home keeps the long category destination reachable at narrow widths @full-home', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    scenario !== 'bilingual' && scenario !== 'german-only',
+    'Requires the German Full home and taxonomy baseline',
+  )
+  await setCookieConsent(context)
+  await page.goto(germanHome)
+  const tab = page.getByRole('tab', { name: 'Haarwiederherstellung', exact: true })
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  const category = (await tab.getAttribute('id'))?.split('-').at(-1)
+  expect(category).toMatch(/^\d+$/)
+  const cta = page.locator(`a[href="/listing-comparison?specialty=${category}"]`)
+  for (const width of [320, 375, 768]) {
+    await page.setViewportSize({ width, height: 600 })
+    await cta.scrollIntoViewIfNeeded()
+    await expect(cta).toBeInViewport()
+    expect(
+      await cta.evaluate((link) => {
+        const outer = link.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(link)
+        return (
+          outer.height >= 44 &&
+          outer.left >= 0 &&
+          outer.right <= window.innerWidth &&
+          Array.from(range.getClientRects()).every(
+            (part) => part.left >= outer.left - 1 && part.right <= outer.right + 1 && part.bottom <= outer.bottom + 1,
+          )
+        )
+      }),
+    ).toBe(true)
+    await cta.screenshot({ path: testInfo.outputPath(`full-home-category-cta-${width}.png`) })
+  }
+  await cta.click()
+  await expect(page).toHaveURL(`/listing-comparison?specialty=${category}`)
+})

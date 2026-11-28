@@ -27,19 +27,18 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
-export const ViewAllClinicsHoverText: Story = {
+export const ViewAllClinicsHover: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
     const cta = canvas.getByRole('link', { name: 'View all clinics' })
-    await expect(cta).toBeInTheDocument()
-    await expect(cta).toHaveTextContent('View all clinics')
+    await expect(cta).toHaveAttribute('href', '/listing-comparison')
 
     // Ensure the slide-fill hover effect sets white text on hover.
     await expect(cta.className).toContain('hover:text-primary-foreground')
 
     await userEvent.hover(cta)
-    await expect(cta).toHaveTextContent('View all clinics')
+    await expect(cta).toBeVisible()
   },
 }
 
@@ -86,3 +85,39 @@ export const CategorySwitchScramble1280: Story = withViewportStory(
   'public1280',
   'Category switch scramble / 1280',
 )
+
+const hairCategory = { label: 'Haarwiederherstellung', value: 'hair' }
+const LongLocalizedCategory: Story = {
+  args: {
+    categories: clinicCategoriesData.map((category) =>
+      category.value === hairCategory.value ? hairCategory : category,
+    ),
+    copy: {
+      all: 'Alle',
+      filters: 'Fachgebiete',
+      viewAll: 'Alle Kliniken durchsuchen',
+      moreByCategory: { [hairCategory.value]: 'Kliniken für Haarwiederherstellung entdecken' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('tab', { name: hairCategory.label }))
+    const href = `/listing-comparison?specialty=${hairCategory.value}`
+    const link = canvas.getAllByRole('link').find((item) => item.getAttribute('href') === href)
+    await expect(link).toBeVisible()
+    const bounds = link!.getBoundingClientRect()
+    const viewport = canvasElement.ownerDocument.documentElement.clientWidth
+    const text = canvasElement.ownerDocument.createRange()
+    text.selectNodeContents(link!)
+    await expect(bounds.height).toBeGreaterThanOrEqual(44)
+    await expect(bounds.left).toBeGreaterThanOrEqual(0)
+    await expect(bounds.right).toBeLessThanOrEqual(viewport)
+    for (const line of text.getClientRects()) {
+      await expect(line.left).toBeGreaterThanOrEqual(bounds.left - 1)
+      await expect(line.right).toBeLessThanOrEqual(bounds.right + 1)
+    }
+  },
+}
+
+export const LongLocalizedCategory320 = withViewportStory(LongLocalizedCategory, 'public320', 'Long category / 320')
+export const LongLocalizedCategory375 = withViewportStory(LongLocalizedCategory, 'public375', 'Long category / 375')

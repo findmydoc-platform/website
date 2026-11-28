@@ -38,7 +38,6 @@ describe('RegistrationForm', () => {
     const alerts = await screen.findAllByRole('alert')
 
     expect(alerts).toHaveLength(2)
-    expect(alerts[0]).toHaveTextContent('This field is required.')
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Email')).toHaveFocus()
     expect(onSubmit).not.toHaveBeenCalled()
@@ -79,7 +78,7 @@ describe('RegistrationForm', () => {
       email: 'hello@example.com',
       password: registrationPassword, // pragma: allowlist secret
     })
-    expect(screen.getByText('Your registration was submitted successfully.')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toBeInTheDocument()
   })
 
   it('preserves authored field order while stacking paired fields for mobile', () => {

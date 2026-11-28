@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
@@ -154,7 +155,11 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
   context,
 }) => {
   const clinic = runtime.clinics[0]!
-  const email = 'english-preparation-browser@example.test'
+  const email = `english-preparation-browser-${randomUUID()}@example.test`
+  const treatment = (await fixtureCommand('treatment', clinic.id)) as {
+    id: number
+    labels: Record<'de' | 'en', string>
+  }
   const count = async () => ((await fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs
   const before = await count()
   runtime.existingUser(email)
@@ -194,22 +199,32 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect.poll(count).toBe(before + 1)
 
-  for (const [locale, formName, doctorLabel, messageLabel, sendLabel, detailLabel, consent] of [
+  for (const [locale, formName, treatmentLabel, messageLabel, sendLabel, detailLabel, consent] of [
     [
       'en',
       'Clinic appointment request',
-      'Doctor',
+      'Treatment',
       'Message',
       'Submit Contact Request',
       'View in My inquiries',
       /process my contact details/,
     ],
-    ['de', 'Klinikanfrage', 'Arzt', 'Nachricht', 'Anfrage absenden', 'Unter „Meine Anfragen“ ansehen', /Kontaktdaten/],
+    [
+      'de',
+      'Klinikanfrage',
+      'Behandlung',
+      'Nachricht',
+      'Anfrage absenden',
+      'Unter „Meine Anfragen“ ansehen',
+      /Kontaktdaten/,
+    ],
   ] as const) {
     const prefix = locale === 'en' ? '/en' : ''
     await page.goto(`${prefix}/clinics/${clinic.slug}`)
     const form = page.getByRole('form', { name: formName })
-    await form.getByRole('combobox', { name: doctorLabel, exact: true }).selectOption(String(clinic.doctorId))
+    await form
+      .getByRole('combobox', { name: treatmentLabel, exact: true })
+      .selectOption(String(treatment.id), { timeout: 10_000 })
     const message = form.getByRole('textbox', { name: messageLabel })
     await form.getByRole('checkbox', { name: consent }).check()
     const send = form.getByRole('button', { name: sendLabel })
@@ -232,6 +247,12 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
     await detailLink.click()
     await expect(page).toHaveURL(new URL(`${prefix}/patient/inquiries/${inquiry.id}`, origin).href)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    await expect(
+      page
+        .getByRole('region')
+        .filter({ has: page.getByRole('heading', { name: clinic.name }) })
+        .getByText(treatment.labels[locale], { exact: true }),
+    ).toBeVisible()
     const request = page.getByText(locale === 'de' ? 'Ursprüngliche Anfrage' : 'Original request', { exact: true })
     await request.click()
     await expect(page.getByText(`Synthetic ${locale} patient inquiry.`, { exact: true }).last()).toBeVisible()
@@ -247,10 +268,71 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
     await page.getByRole('link', { name: otherLocale === 'en' ? 'English' : 'Deutsch', exact: true }).click()
     await expect(page).toHaveURL(new URL(`${otherPrefix}/patient/inquiries/${inquiry.id}`, origin).href)
     await expect(page.locator('html')).toHaveAttribute('lang', otherLocale)
+    await expect(
+      page
+        .getByRole('region')
+        .filter({ has: page.getByRole('heading', { name: clinic.name }) })
+        .getByText(treatment.labels[otherLocale], { exact: true }),
+    ).toBeVisible()
     await page.getByText(otherLocale === 'de' ? 'Ursprüngliche Anfrage' : 'Original request', { exact: true }).click()
     await expect(page.getByText(`Synthetic ${locale} patient inquiry.`, { exact: true }).last()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.screenshot({ path: `${artifacts}/conversation-${otherLocale}-short-height.png`, fullPage: true })
+
+    await page.goto(`${prefix}/patient/inquiries`)
+    const queueEntry = page.locator(`a[href="${prefix}/patient/inquiries/${inquiry.id}"]`)
+    await expect(queueEntry.getByText(treatment.labels[locale], { exact: true })).toBeVisible()
+    await queueEntry.click()
+    await expect(page).toHaveURL(new URL(`${prefix}/patient/inquiries/${inquiry.id}`, origin).href)
+
+    const reportTrigger = page.getByRole('button', {
+      name: locale === 'de' ? 'Konversation melden' : 'Report conversation',
+    })
+    const dialog = page.getByRole('dialog')
+    const heading = dialog.getByRole('heading', { level: 2 })
+    const close = dialog.getByRole('button', { name: locale === 'de' ? 'Schließen' : 'Close', exact: true })
+    const expectShortDialog = async () => {
+      await expect(dialog).toHaveAttribute('aria-modal', 'true')
+      await expect(heading).toBeVisible()
+      const title = (await heading.boundingBox())!
+      const button = (await close.boundingBox())!
+      expect(title.x + title.width).toBeLessThanOrEqual(button.x)
+    }
+    await reportTrigger.focus()
+    await page.keyboard.press('Enter')
+    await expectShortDialog()
+    await page.keyboard.press('Escape')
+    await expect(reportTrigger).toBeFocused()
+    await reportTrigger.click()
+    await dialog.locator('select').selectOption('privacy-concern')
+    const reportReceipt = page.waitForResponse(
+      (result) => new URL(result.url()).pathname === '/api/patient/inquiries/report',
+    )
+    await dialog.locator('button[type=submit]').click()
+    expect((await reportReceipt).status()).toBe(201)
+    await expect(heading).toBeFocused()
+    await expectShortDialog()
+    await dialog.screenshot({ path: `${artifacts}/report-${locale}-375x400.png` })
+    await close.click()
+
+    await fixtureCommand('restrict', inquiry.id)
+    await page.reload()
+    await page.getByRole('button', { name: locale === 'de' ? 'Einspruch einlegen' : 'Appeal decision' }).click()
+    await expectShortDialog()
+    await expect(dialog.getByRole('textbox')).toBeFocused()
+    await dialog.getByRole('textbox').fill(`Synthetic appeal ${locale}`)
+    const appealReceipt = page.waitForResponse(
+      (result) => new URL(result.url()).pathname === '/api/patient/inquiries/appeal',
+    )
+    await dialog.locator('button[type=submit]').click()
+    const result = await appealReceipt
+    expect(result.ok()).toBe(true)
+    expect(await result.json()).toMatchObject({ submitted: true })
+    await expect(heading).toBeFocused()
+    await expectShortDialog()
+    await dialog.screenshot({ path: `${artifacts}/appeal-${locale}-375x400.png` })
+    await close.click()
+    await expect(dialog).toHaveCount(0)
 
     const signedOut = await browser.newContext({ baseURL: origin })
     try {

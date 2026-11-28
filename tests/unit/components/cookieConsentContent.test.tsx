@@ -43,16 +43,8 @@ describe('cookie consent content through the shared adapter', () => {
     )
     render(<CookieConsentClientAdapter config={config} initialConsent={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    expect(screen.getByText('PostHog')).toBeInTheDocument()
-    expect(screen.getByText('OpenStreetMap')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'PostHog privacy notice' })).toHaveAttribute(
-      'href',
-      'https://posthog.com/privacy',
-    )
-    expect(screen.getByRole('link', { name: 'OpenStreetMap privacy notice' })).toHaveAttribute(
-      'href',
-      'https://osmfoundation.org/wiki/Privacy_Policy',
-    )
+    expect(document.querySelector('a[href="https://posthog.com/privacy"]')).toBeVisible()
+    expect(document.querySelector('a[href="https://osmfoundation.org/wiki/Privacy_Policy"]')).toBeVisible()
   })
 
   it.each([
@@ -139,8 +131,8 @@ describe('cookie consent content through the shared adapter', () => {
     expect(isCookieConsentToolAllowed('openstreetmap', config, allAllowed)).toBe(false)
     render(<CookieConsentClientAdapter config={config} initialConsent={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    expect(screen.queryByText('PostHog')).not.toBeInTheDocument()
-    expect(screen.queryByText('OpenStreetMap')).not.toBeInTheDocument()
+    expect(document.querySelector('a[href="https://posthog.com/privacy"]')).not.toBeInTheDocument()
+    expect(document.querySelector('a[href="https://osmfoundation.org/wiki/Privacy_Policy"]')).not.toBeInTheDocument()
     expect(document.cookie).not.toContain('findmydoc_cookie_consent=')
   })
 })

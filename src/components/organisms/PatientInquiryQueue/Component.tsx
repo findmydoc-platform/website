@@ -128,7 +128,7 @@ const InquiryRow = ({
           <StatusBadge lifecycle={item.lifecycle} label={t(`inbox.status.${item.lifecycle}`)} />
           {item.moderationBadge?.conversationRestricted ? (
             <span className="inline-flex items-center gap-1.5 rounded-md bg-warning/15 px-2.5 py-1 text-xs font-semibold text-foreground">
-              <LockKeyhole className="size-3.5" aria-hidden="true" /> Restricted
+              <LockKeyhole className="size-3.5" aria-hidden="true" /> {t('inbox.moderation.status.restricted')}
             </span>
           ) : null}
           <time dateTime={item.lastActivityAt}>{formatActivityTime(item.lastActivityAt, now, locale)}</time>

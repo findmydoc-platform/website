@@ -1,19 +1,19 @@
 import type { PayloadRequest } from 'payload'
 import {
-  REPORT_DECIDED_SUBJECT,
+  REPORT_DECIDED_SUBJECTS,
   ReportDecidedEmail,
   type ReportCategory,
   type AffectedReportDecisionStatus,
 } from '@findmydoc-platform/email-templates'
 import { render, toPlainText } from '@react-email/render'
 import { isClinicStaffAccessReady, readClinicAccessState } from '@/auth/utilities/clinicAccessState'
-import { getClinicDashboardOrigin } from '@/auth/utilities/clinicDashboardOrigin'
 import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { hasInquiryPackageHardDeleteBarrier, inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
 import type { ClinicStaff } from '@/payload-types'
 import type { CatalogEntry, CatalogRevalidation } from './catalog'
 import type { TransactionalEmailCommand } from './commands'
 import { TransactionalEmailError } from './errors'
+import { moderationEmailTarget } from './moderationEmailTarget'
 
 type Command = Extract<TransactionalEmailCommand, { type: 'moderation.report-decided' }>
 type Source = Record<string, unknown> & { id: number | string }
@@ -49,20 +49,6 @@ async function find(req: PayloadRequest, collection: string, recordId: unknown):
     where: { id: { equals: record } },
   } as never)
   return (result.docs[0] as Source | undefined) ?? null
-}
-
-function patientInquiryUrl(inquiryId: string) {
-  const origin = new URL(process.env.NEXT_PUBLIC_SERVER_URL ?? '')
-  if (
-    !['https:', 'http:'].includes(origin.protocol) ||
-    origin.username ||
-    origin.password ||
-    origin.pathname !== '/' ||
-    origin.search ||
-    origin.hash
-  )
-    throw new TransactionalEmailError('source-missing')
-  return new URL(`/patient/inquiries/${encodeURIComponent(inquiryId)}`, origin).toString()
 }
 
 export function createModerationReportDecidedCatalogEntry(req: PayloadRequest): CatalogEntry<Command> {
@@ -232,6 +218,7 @@ export function createModerationReportDecidedCatalogEntry(req: PayloadRequest): 
           ? report.effectiveUntil
           : undefined,
       inquiryId: String(inquiry.id),
+      journeyLocale: inquiry.journeyLocale,
     }
   }
   return {
@@ -252,10 +239,7 @@ export function createModerationReportDecidedCatalogEntry(req: PayloadRequest): 
         status: 'eligible',
         recipient: { address: source.address, binding: source.binding },
         async prepare() {
-          const actionUrl =
-            source.kind === 'patient'
-              ? patientInquiryUrl(source.inquiryId)
-              : new URL(`/?inquiry=${encodeURIComponent(source.inquiryId)}`, getClinicDashboardOrigin()).toString()
+          const { actionUrl, locale } = moderationEmailTarget(source.kind, source.inquiryId, source.journeyLocale)
           const html = await render(
             source.audience === 'affected' && source.outcome !== 'no-action' ? (
               <ReportDecidedEmail
@@ -263,6 +247,7 @@ export function createModerationReportDecidedCatalogEntry(req: PayloadRequest): 
                 status={source.outcome}
                 decisionCategory={source.category}
                 actionUrl={actionUrl}
+                locale={locale}
                 effectiveUntil={source.effectiveUntil}
               />
             ) : (
@@ -271,10 +256,16 @@ export function createModerationReportDecidedCatalogEntry(req: PayloadRequest): 
                 status={source.outcome === 'no-action' ? 'no-action' : 'action-taken'}
                 decisionCategory={source.category}
                 actionUrl={actionUrl}
+                locale={locale}
               />
             ),
           )
-          return { recipientAddress: source.address, subject: REPORT_DECIDED_SUBJECT, html, text: toPlainText(html) }
+          return {
+            recipientAddress: source.address,
+            subject: REPORT_DECIDED_SUBJECTS[locale],
+            html,
+            text: toPlainText(html),
+          }
         },
       }
     },

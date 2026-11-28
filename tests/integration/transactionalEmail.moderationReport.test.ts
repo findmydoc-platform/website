@@ -128,16 +128,19 @@ describe('authoritative moderation report receipt', () => {
       | 'harassment-threats'
       | 'spam-fraud-impersonation'
       | 'suspected-illegal-content' = 'privacy-concern',
+    journeyLocale?: 'de' | 'en',
   ) {
     const created = await createVerifiedPatientInquiry(patientReq, {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
       consent: true,
       idempotencyKey: `${prefix}-inquiry-${inquiryIds.length}`,
+      journeyLocale,
       message: 'ForbiddenHealthDetails',
       phoneNumber: '+493000000001',
     })
     inquiryIds.push(created.inquiry.id)
+    if (journeyLocale) patientReq.headers.set('x-findmydoc-ui-copy-locale', journeyLocale === 'de' ? 'en' : 'de')
     const conversation = (
       await payload.find({
         collection: 'inquiryConversations',
@@ -158,8 +161,12 @@ describe('authoritative moderation report receipt', () => {
     }
   }
 
-  async function report(actorReq = patientReq, category: Parameters<typeof reportInputFor>[0] = 'privacy-concern') {
-    const reportInput = await reportInputFor(category)
+  async function report(
+    actorReq = patientReq,
+    category: Parameters<typeof reportInputFor>[0] = 'privacy-concern',
+    journeyLocale?: 'de' | 'en',
+  ) {
+    const reportInput = await reportInputFor(category, journeyLocale)
     const receipt = await createInquiryModerationReport(actorReq, reportInput)
     const event = (
       await payload.find({
@@ -178,41 +185,52 @@ describe('authoritative moderation report receipt', () => {
     return { inquiryId: reportInput.inquiryId, eventId: event.id, caseId: receipt.reportId, reportInput, receipt }
   }
 
-  it('delivers the authoritative neutral package receipt to its patient reporter through the normal command catalog', async () => {
-    const source = await report()
-    const command = {
-      type: 'moderation.report-received' as const,
-      moderationEventId: source.eventId,
-      recipientSlot: 'reporter' as const,
-    }
-    const accepted = await bindTransactionalEmail(patientReq).accept(command)
-    await expect(bindTransactionalEmail(patientReq).accept(command)).resolves.toMatchObject({
-      operationId: accepted.operationId,
-      deduplicated: true,
-    })
-    const delivery: DeliveryAdapter = {
-      deliver: vi.fn<DeliveryAdapter['deliver']>(async () => ({ type: 'accepted', messageId: 'fake-report-receipt' })),
-    }
-    await createTransactionalEmailWorker(await createLocalReq({}, payload), {
-      delivery,
-      suppression: async () => 'cleared',
-    }).run(accepted.operationId)
-    expect(delivery.deliver).toHaveBeenCalledOnce()
-    const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
-    expect(message).toMatchObject({ recipientAddress: recipientEmail(patientReq), subject: 'We received your report' })
-    expect(message.html).toContain(`https://website.example.test/patient/inquiries/${source.inquiryId}`)
-    expect(message.text).toContain('Privacy concern or wrong recipient')
-    for (const forbidden of [
-      'ForbiddenPatientName',
-      'ForbiddenHealthDetails',
-      'ForbiddenReportDescription',
-      'moderationCase',
-      'targetType',
-    ]) {
-      expect(message.html).not.toContain(forbidden)
-      expect(message.text).not.toContain(forbidden)
-    }
-  })
+  it.each(['de', 'en'] as const)(
+    'delivers the neutral report receipt in the original %s inquiry language',
+    async (locale) => {
+      const source = await report(patientReq, 'privacy-concern', locale)
+      const command = {
+        type: 'moderation.report-received' as const,
+        moderationEventId: source.eventId,
+        recipientSlot: 'reporter' as const,
+      }
+      const accepted = await bindTransactionalEmail(patientReq).accept(command)
+      await expect(bindTransactionalEmail(patientReq).accept(command)).resolves.toMatchObject({
+        operationId: accepted.operationId,
+        deduplicated: true,
+      })
+      const delivery: DeliveryAdapter = {
+        deliver: vi.fn<DeliveryAdapter['deliver']>(async () => ({
+          type: 'accepted',
+          messageId: 'fake-report-receipt',
+        })),
+      }
+      await createTransactionalEmailWorker(await createLocalReq({}, payload), {
+        delivery,
+        suppression: async () => 'cleared',
+      }).run(accepted.operationId)
+      expect(delivery.deliver).toHaveBeenCalledOnce()
+      const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
+      expect(message.recipientAddress).toBe(recipientEmail(patientReq))
+      expect(message.subject.trim()).not.toHaveLength(0)
+      expect(message.html).toContain(message.subject)
+      expect(message.text.toLowerCase()).toContain(message.subject.toLowerCase())
+      expect(message.html).toContain(`lang="${locale}"`)
+      const actionUrl = `https://website.example.test${locale === 'en' ? '/en' : ''}/patient/inquiries/${source.inquiryId}`
+      expect(message.html).toContain(`href="${actionUrl}"`)
+      expect(message.text).toContain(actionUrl)
+      for (const forbidden of [
+        'ForbiddenPatientName',
+        'ForbiddenHealthDetails',
+        'ForbiddenReportDescription',
+        'moderationCase',
+        'targetType',
+      ]) {
+        expect(message.html).not.toContain(forbidden)
+        expect(message.text).not.toContain(forbidden)
+      }
+    },
+  )
 
   const commandFor = (eventId: number) => ({
     type: 'moderation.report-received' as const,

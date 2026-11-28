@@ -31,6 +31,7 @@ import { Textarea } from '@/components/atoms/textarea'
 import {
   InquiryAppealDialog,
   InquiryReportDialog,
+  inquiryModerationCategoryLabel,
   type InquiryAppealFormValues,
   type InquiryReportFormValues,
   type InquiryReportTarget,
@@ -88,15 +89,6 @@ const formatBytes = (bytes: number, locale: UiCopyLocale): string =>
     ? `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-const categoryLabel = (category?: string): string =>
-  ({
-    'harassment-threats': 'Harassment or threats',
-    other: 'Other',
-    'privacy-concern': 'Privacy concern or wrong recipient',
-    'spam-fraud-impersonation': 'Spam, fraud or impersonation',
-    'suspected-illegal-content': 'Suspected illegal content',
-  })[category ?? ''] ?? 'Policy concern'
-
 const plainTextWithLinks = (text: string): React.ReactNode[] =>
   text.split(/(https?:\/\/[^\s]+)/gu).map((part, index) => {
     if (!part.startsWith('http://') && !part.startsWith('https://')) return part
@@ -139,7 +131,7 @@ const Attachment = ({
     return (
       <div className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm text-muted-foreground">
         <p className="inline-flex items-center gap-2 font-medium">
-          <Trash2 className="size-4" aria-hidden="true" /> Attachment deleted
+          <Trash2 className="size-4" aria-hidden="true" /> {t('inbox.moderation.status.attachmentDeleted')}
         </p>
       </div>
     )
@@ -148,11 +140,15 @@ const Attachment = ({
     return (
       <div className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm">
         <p className="inline-flex items-center gap-2 font-medium text-muted-foreground">
-          <LockKeyhole className="size-4" aria-hidden="true" /> Attachment unavailable
+          <LockKeyhole className="size-4" aria-hidden="true" /> {t('inbox.moderation.status.attachmentUnavailable')}
         </p>
         {item.attachmentModeration?.isCurrentActorAffected ? (
           <div className="mt-2 text-xs leading-5 text-muted-foreground">
-            <p>findmydoc restricted this attachment · {categoryLabel(item.attachmentModeration.category)}</p>
+            <p>
+              {t('inbox.moderation.status.attachmentRestricted', {
+                category: inquiryModerationCategoryLabel(locale, item.attachmentModeration.category),
+              })}
+            </p>
             {item.attachmentModeration.appeal?.state === 'available' ? (
               <Button
                 type="button"
@@ -161,10 +157,10 @@ const Attachment = ({
                 className="min-h-11 px-0"
                 onClick={() => onAppeal(item.attachmentModeration?.appeal?.caseId ?? '')}
               >
-                Appeal decision
+                {t('inbox.moderation.action.appeal')}
               </Button>
             ) : item.attachmentModeration.appeal?.state === 'submitted' ? (
-              <p>Appeal submitted</p>
+              <p>{t('inbox.moderation.appeal.confirmation')}</p>
             ) : null}
           </div>
         ) : null}
@@ -208,7 +204,7 @@ const Attachment = ({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={() => onReport(reportTarget, reportTriggerRef.current)}>
-                    <Flag aria-hidden="true" /> Report attachment
+                    <Flag aria-hidden="true" /> {t('inbox.moderation.action.reportAttachment')}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -249,7 +245,7 @@ const MessageActions = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => onReport(target, triggerRef.current)}>
-          <Flag aria-hidden="true" /> Report message
+          <Flag aria-hidden="true" /> {t('inbox.moderation.action.reportMessage')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -294,9 +290,9 @@ const Timeline = ({
                 {item.event === 'reopened'
                   ? t('inbox.conversation.reopened')
                   : item.event === 'moderation-restricted'
-                    ? 'findmydoc restricted communication in this inquiry.'
+                    ? t('inbox.moderation.status.timelineRestricted')
                     : item.event === 'moderation-restored'
-                      ? 'findmydoc restored communication in this inquiry.'
+                      ? t('inbox.moderation.status.timelineRestored')
                       : t('inbox.conversation.statusChanged')}
               </p>
             </li>
@@ -361,8 +357,7 @@ const Timeline = ({
                         onReport={onReport}
                         target={{
                           inquiryId: detail.id,
-                          label: 'message',
-                          preview: item.text ?? 'Message',
+                          preview: item.text ?? t('inbox.moderation.report.messagePreview'),
                           targetId: item.id,
                           targetType: 'message',
                         }}
@@ -383,11 +378,16 @@ const Timeline = ({
                   ) : item.contentState === 'restricted' ? (
                     <div className="text-sm text-muted-foreground">
                       <p className="inline-flex items-center gap-2 font-medium">
-                        <LockKeyhole className="size-4" aria-hidden="true" /> Message unavailable
+                        <LockKeyhole className="size-4" aria-hidden="true" />{' '}
+                        {t('inbox.moderation.status.messageUnavailable')}
                       </p>
                       {item.moderation?.isCurrentActorAffected ? (
                         <div className="mt-2 text-xs leading-5">
-                          <p>findmydoc restricted this message · {categoryLabel(item.moderation.category)}</p>
+                          <p>
+                            {t('inbox.moderation.status.messageRestricted', {
+                              category: inquiryModerationCategoryLabel(locale, item.moderation.category),
+                            })}
+                          </p>
                           {item.moderation.appeal?.state === 'available' ? (
                             <Button
                               type="button"
@@ -396,10 +396,10 @@ const Timeline = ({
                               className="min-h-11 px-0"
                               onClick={() => onAppeal(item.moderation?.appeal?.caseId ?? '')}
                             >
-                              Appeal decision
+                              {t('inbox.moderation.action.appeal')}
                             </Button>
                           ) : item.moderation.appeal?.state === 'submitted' ? (
-                            <p>Appeal submitted</p>
+                            <p>{t('inbox.moderation.appeal.confirmation')}</p>
                           ) : null}
                         </div>
                       ) : null}
@@ -416,7 +416,6 @@ const Timeline = ({
                       !current && item.attachment
                         ? {
                             inquiryId: detail.id,
-                            label: 'attachment',
                             preview: item.attachment.fileName,
                             targetId: item.attachment.id,
                             targetType: 'attachment',
@@ -672,7 +671,7 @@ export function PatientInquiryConversation({
             </span>
             {detail.moderation?.conversation.state === 'restricted' ? (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-warning/15 px-2 py-1 text-xs font-semibold text-foreground">
-                <LockKeyhole className="size-3.5" aria-hidden="true" /> Restricted
+                <LockKeyhole className="size-3.5" aria-hidden="true" /> {t('inbox.moderation.status.restricted')}
               </span>
             ) : null}
           </span>
@@ -682,12 +681,11 @@ export function PatientInquiryConversation({
           size="icon"
           variant="ghost"
           className="col-start-3 row-start-1 size-11 sm:col-start-4 lg:col-start-3"
-          aria-label="Report conversation"
+          aria-label={t('inbox.moderation.action.reportConversation')}
           onClick={(event) =>
             openReport(
               {
                 inquiryId: detail.id,
-                label: 'conversation',
                 preview: t('inbox.conversation.withClinic', { name: detail.clinic.displayName }),
                 targetId: detail.binding.kind === 'patient' ? detail.binding.conversationId : detail.id,
                 targetType: 'conversation',
@@ -714,17 +712,21 @@ export function PatientInquiryConversation({
                 tabIndex={-1}
               >
                 {detail.moderation?.identity.state === 'messaging-suspended'
-                  ? 'Messaging is suspended for this account'
-                  : 'Messaging in this conversation is restricted'}
+                  ? t('inbox.moderation.status.identitySuspended')
+                  : t('inbox.moderation.status.conversationRestricted')}
               </Heading>
               <p className="text-muted-foreground">
                 {restriction.isCurrentActorAffected
-                  ? `findmydoc applied this restriction · ${categoryLabel(restriction.category)}`
-                  : 'findmydoc restricted the other participant. You can still read the conversation.'}
+                  ? t('inbox.moderation.status.currentActorRestricted', {
+                      category: inquiryModerationCategoryLabel(locale, restriction.category),
+                    })
+                  : t('inbox.moderation.status.otherActorRestricted')}
               </p>
               {restriction.isCurrentActorAffected && restriction.effectiveUntil ? (
                 <p className="text-muted-foreground">
-                  Until {new Date(restriction.effectiveUntil).toLocaleString('en-GB')}
+                  {t('inbox.moderation.status.until', {
+                    date: new Date(restriction.effectiveUntil).toLocaleString(locale === 'de' ? 'de-DE' : 'en-GB'),
+                  })}
                 </p>
               ) : null}
               {restriction.isCurrentActorAffected && restriction.appeal?.state === 'available' ? (
@@ -735,10 +737,10 @@ export function PatientInquiryConversation({
                   className="min-h-11 px-0"
                   onClick={() => setAppealCaseId(restriction.appeal?.caseId)}
                 >
-                  Appeal decision
+                  {t('inbox.moderation.action.appeal')}
                 </Button>
               ) : restriction.isCurrentActorAffected && restriction.appeal?.state === 'submitted' ? (
-                <p className="font-medium text-foreground">Appeal submitted</p>
+                <p className="font-medium text-foreground">{t('inbox.moderation.appeal.confirmation')}</p>
               ) : null}
             </div>
           </div>
@@ -978,6 +980,7 @@ export function PatientInquiryConversation({
         </div>
       )}
       <InquiryReportDialog
+        locale={locale}
         open={Boolean(reportTarget)}
         returnFocusElement={reportReturnFocusRef.current}
         target={reportTarget}
@@ -988,10 +991,11 @@ export function PatientInquiryConversation({
         onSubmit={(values) =>
           reportTarget
             ? onSubmitReport(reportTarget, values)
-            : Promise.resolve({ error: 'No report target.', ok: false })
+            : Promise.resolve({ error: t('inbox.moderation.report.failed'), ok: false })
         }
       />
       <InquiryAppealDialog
+        locale={locale}
         caseId={appealCaseId}
         open={Boolean(appealCaseId)}
         onFallbackFocus={() => {
@@ -1002,7 +1006,9 @@ export function PatientInquiryConversation({
           if (!open) setAppealCaseId(undefined)
         }}
         onSubmit={(values) =>
-          appealCaseId ? onSubmitAppeal(appealCaseId, values) : Promise.resolve({ error: 'No appeal case.', ok: false })
+          appealCaseId
+            ? onSubmitAppeal(appealCaseId, values)
+            : Promise.resolve({ error: t('inbox.moderation.appeal.failed'), ok: false })
         }
       />
     </section>

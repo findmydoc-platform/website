@@ -265,43 +265,78 @@ describe('PatientInquiriesController', () => {
     expect(sendMessage).not.toHaveBeenCalled()
   })
 
-  it('submits a conversation report with a stable browser idempotency key and shows confirmation', async () => {
-    const report = vi.fn().mockResolvedValue({ received: true, reportId: 'case-1' })
-    const api = createApi({ report })
+  it.each([
+    {
+      locale: 'en',
+      trigger: 'Report conversation',
+      reason: 'Reason',
+      details: 'Additional details',
+      submit: 'Submit report',
+    },
+    {
+      locale: 'de',
+      trigger: 'Konversation melden',
+      reason: 'Grund',
+      details: 'Weitere Angaben',
+      submit: 'Meldung absenden',
+    },
+  ] as const)(
+    'submits a conversation report, handles errors, and focuses the receipt in $locale',
+    async ({ locale, trigger, reason, details, submit }) => {
+      const report = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Synthetic reporting failure'))
+        .mockResolvedValue({ received: true, reportId: 'case-1' })
+      const api = createApi({ report })
 
-    render(
-      <PatientInquiriesController
-        api={api}
-        initialInquiryId="inquiry-1"
-        loginHref="/login/patient?next=%2Fpatient%2Finquiries%2Finquiry-1"
-        mode="detail"
-      />,
-    )
+      render(
+        <PatientInquiriesController
+          api={api}
+          initialInquiryId="inquiry-1"
+          loginHref="/login/patient?next=%2Fpatient%2Finquiries%2Finquiry-1"
+          mode="detail"
+          locale={locale}
+        />,
+      )
 
-    await screen.findAllByText('Would Tuesday work?')
-    fireEvent.click(screen.getByRole('button', { name: 'Report conversation' }))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), {
-      target: { value: 'privacy-concern' },
-    })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Additional details' }), {
-      target: { value: 'Synthetic wrong-recipient report.' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit report' }))
+      await screen.findAllByText('Would Tuesday work?')
+      fireEvent.click(screen.getByRole('button', { name: trigger }))
+      const reasonField = screen.getByRole('combobox', { name: reason })
+      fireEvent.click(screen.getByRole('button', { name: submit }))
+      expect(reasonField.getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(reasonField)
+      expect(report).not.toHaveBeenCalled()
+      fireEvent.change(reasonField, {
+        target: { value: 'privacy-concern' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: details }), {
+        target: { value: 'Synthetic wrong-recipient report.' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: submit }))
 
-    await waitFor(() => expect(report).toHaveBeenCalledTimes(1))
-    expect(report).toHaveBeenCalledWith(
-      expect.objectContaining({
-        category: 'privacy-concern',
-        description: 'Synthetic wrong-recipient report.',
-        idempotencyKey: expect.stringMatching(/\S{8,}/u),
-        inquiryId: 'inquiry-1',
-        targetId: 'conversation-1',
-        targetType: 'conversation',
-      }),
-    )
-    const confirmation = await screen.findByRole('heading', { name: 'Report received' })
-    await waitFor(() => expect(document.activeElement).toBe(confirmation))
-  })
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent?.trim()).toBeTruthy()
+      expect((screen.getByRole('textbox', { name: details }) as HTMLTextAreaElement).value).toBe(
+        'Synthetic wrong-recipient report.',
+      )
+      fireEvent.click(screen.getByRole('button', { name: submit }))
+      await waitFor(() => expect(report).toHaveBeenCalledTimes(2))
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: 'privacy-concern',
+          description: 'Synthetic wrong-recipient report.',
+          idempotencyKey: expect.stringMatching(/\S{8,}/u),
+          inquiryId: 'inquiry-1',
+          targetId: 'conversation-1',
+          targetType: 'conversation',
+        }),
+      )
+      const dialog = screen.getByRole('dialog')
+      await waitFor(() => expect(dialog.querySelector('form')).toBeNull())
+      const confirmation = dialog.querySelector('h2')
+      await waitFor(() => expect(document.activeElement).toBe(confirmation))
+    },
+  )
 
   it('reuses a failed report key only while the report content is unchanged', async () => {
     const report = vi.fn().mockRejectedValue(new Error('synthetic report failure'))
@@ -398,75 +433,85 @@ describe('PatientInquiriesController', () => {
     )
   })
 
-  it('submits the one available appeal and refreshes the server projection', async () => {
-    const restrictedDetail: InquiryDetailDTO = {
-      ...detail,
-      actions: { ...detail.actions, canReply: false },
-      binding: { ...detail.binding, canReply: false },
-      moderation: {
-        conversation: {
-          appeal: { caseId: 'case-1', state: 'available' },
-          category: 'privacy-concern',
-          isCurrentActorAffected: true,
-          state: 'restricted',
+  it.each([
+    { locale: 'en', trigger: 'Appeal decision', field: 'Appeal', submit: 'Submit appeal', done: 'Done' },
+    { locale: 'de', trigger: 'Einspruch einlegen', field: 'Einspruch', submit: 'Einspruch einreichen', done: 'Fertig' },
+  ] as const)(
+    'submits the one available appeal and refreshes the server projection in $locale',
+    async ({ locale, trigger, field, submit, done }) => {
+      const restrictedDetail: InquiryDetailDTO = {
+        ...detail,
+        actions: { ...detail.actions, canReply: false },
+        binding: { ...detail.binding, canReply: false },
+        moderation: {
+          conversation: {
+            appeal: { caseId: 'case-1', state: 'available' },
+            category: 'privacy-concern',
+            isCurrentActorAffected: true,
+            state: 'restricted',
+          },
+          identity: { state: 'available' },
         },
-        identity: { state: 'available' },
-      },
-    }
-    const appeal = vi.fn().mockResolvedValue({ submitted: true })
-    const appealSubmittedDetail: InquiryDetailDTO = {
-      ...restrictedDetail,
-      moderation: {
-        conversation: {
-          appeal: { caseId: 'case-1', state: 'submitted' },
-          category: 'privacy-concern',
-          isCurrentActorAffected: true,
-          state: 'restricted',
+      }
+      const appeal = vi.fn().mockResolvedValue({ submitted: true })
+      const appealSubmittedDetail: InquiryDetailDTO = {
+        ...restrictedDetail,
+        moderation: {
+          conversation: {
+            appeal: { caseId: 'case-1', state: 'submitted' },
+            category: 'privacy-concern',
+            isCurrentActorAffected: true,
+            state: 'restricted',
+          },
+          identity: { state: 'available' },
         },
-        identity: { state: 'available' },
-      },
-    }
-    const readDetail = vi
-      .fn()
-      .mockResolvedValueOnce({
-        changeCursor: 'detail-restricted',
-        inquiry: restrictedDetail,
-        unchanged: false,
+      }
+      const readDetail = vi
+        .fn()
+        .mockResolvedValueOnce({
+          changeCursor: 'detail-restricted',
+          inquiry: restrictedDetail,
+          unchanged: false,
+        })
+        .mockResolvedValue({
+          changeCursor: 'detail-appeal-submitted',
+          inquiry: appealSubmittedDetail,
+          unchanged: false,
+        })
+      const api = createApi({ appeal, readDetail })
+
+      render(
+        <PatientInquiriesController
+          api={api}
+          initialInquiryId="inquiry-1"
+          loginHref="/login/patient?next=%2Fpatient%2Finquiries%2Finquiry-1"
+          mode="detail"
+          locale={locale}
+        />,
+      )
+
+      const appealButton = await screen.findByRole('button', { name: trigger })
+      const restrictionHeading = appealButton.closest('[role=status]')?.querySelector('h3')
+      expect(restrictionHeading).toBeTruthy()
+      fireEvent.click(appealButton)
+      fireEvent.change(screen.getByRole('textbox', { name: field }), {
+        target: { value: 'Synthetic appeal for review.' },
       })
-      .mockResolvedValue({
-        changeCursor: 'detail-appeal-submitted',
-        inquiry: appealSubmittedDetail,
-        unchanged: false,
-      })
-    const api = createApi({ appeal, readDetail })
+      fireEvent.click(screen.getByRole('button', { name: submit }))
 
-    render(
-      <PatientInquiriesController
-        api={api}
-        initialInquiryId="inquiry-1"
-        loginHref="/login/patient?next=%2Fpatient%2Finquiries%2Finquiry-1"
-        mode="detail"
-      />,
-    )
-
-    await screen.findByText('Messaging in this conversation is restricted')
-    fireEvent.click(screen.getByRole('button', { name: 'Appeal decision' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Appeal' }), {
-      target: { value: 'Synthetic appeal for review.' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit appeal' }))
-
-    await waitFor(() => expect(appeal).toHaveBeenCalledWith({ caseId: 'case-1', text: 'Synthetic appeal for review.' }))
-    expect(readDetail.mock.calls.length).toBeGreaterThanOrEqual(2)
-    const confirmation = await screen.findByRole('heading', { name: 'Appeal submitted' })
-    await waitFor(() => expect(document.activeElement).toBe(confirmation))
-    expect(screen.queryByRole('button', { name: 'Appeal decision' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    const restrictionHeading = screen.getByRole('heading', {
-      name: 'Messaging in this conversation is restricted',
-    })
-    await waitFor(() => expect(document.activeElement).toBe(restrictionHeading))
-  })
+      await waitFor(() =>
+        expect(appeal).toHaveBeenCalledWith({ caseId: 'case-1', text: 'Synthetic appeal for review.' }),
+      )
+      expect(readDetail.mock.calls.length).toBeGreaterThanOrEqual(2)
+      const dialog = screen.getByRole('dialog')
+      await waitFor(() => expect(dialog.querySelector('form')).toBeNull())
+      const confirmation = dialog.querySelector('h2')
+      await waitFor(() => expect(document.activeElement).toBe(confirmation))
+      expect(screen.queryByRole('button', { name: trigger })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: done }))
+      await waitFor(() => expect(document.activeElement).toBe(restrictionHeading))
+    },
+  )
 
   it('refreshes first after an ambiguous send and retries only explicitly with the same key', async () => {
     const sendMessage = vi

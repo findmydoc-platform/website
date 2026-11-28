@@ -361,7 +361,10 @@ export type InquiryListItemDTO = {
   patientName: string
   preview: string
   patientPresentation?: {
-    interest?: { kind: 'consultation'; doctorName: string } | { kind: 'general' }
+    interest?:
+      | { kind: 'treatment'; labels: { de: string; en: string } }
+      | { kind: 'consultation'; doctorName: string }
+      | { kind: 'general' }
     previewNotice?: PatientInquiryPreviewNotice
   }
   revision: number

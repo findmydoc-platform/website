@@ -6,6 +6,7 @@ import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { isClinicPersonalIdentityReady } from '@/auth/utilities/clinicStaffAssignment'
 import { readInquiryClinicAccess } from '@/features/inquiryAggregate/clinicAccess'
 import { createHash, randomUUID } from 'node:crypto'
+import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import type { PayloadRequest, Where } from 'payload'
 
 import type {
@@ -295,6 +296,7 @@ const findOne = async (
   req: PayloadRequest,
   collection: string,
   where: Record<string, unknown>,
+  localization?: { locale: 'all'; fallbackLocale: false },
 ): Promise<StoredRecord | null> => {
   const result = await req.payload.find({
     collection: collection as never,
@@ -302,8 +304,10 @@ const findOne = async (
     limit: 1,
     overrideAccess: true,
     pagination: false,
-    req,
+    // The Payload Local API assigns locale and query depth on the supplied request.
+    req: localization ? { ...req, query: { ...req.query } } : req,
     where,
+    ...localization,
   } as never)
   return result.docs[0] ? asRecord(result.docs[0]) : null
 }
@@ -579,11 +583,18 @@ const readPatient = async (req: PayloadRequest, id: RelationId): Promise<StoredR
   return patient
 }
 
-const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord) => {
+const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord, audience: 'patient' | 'clinic') => {
   const treatmentId = relationId(inquiry.treatment)
   const doctorId = relationId(inquiry.doctor)
   const [treatment, doctor] = await Promise.all([
-    treatmentId === null ? null : findOne(req, 'treatments', { id: { equals: treatmentId } }),
+    treatmentId === null
+      ? null
+      : findOne(
+          req,
+          'treatments',
+          { id: { equals: treatmentId } },
+          audience === 'patient' ? { locale: 'all', fallbackLocale: false } : undefined,
+        ),
     doctorId === null ? null : findOne(req, 'doctors', { id: { equals: doctorId } }),
   ])
   const doctorName = doctor
@@ -591,11 +602,18 @@ const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord) => {
     : ''
   const treatmentName = text(treatment?.name)
   const label = treatmentName || (doctorName ? `Consultation with ${doctorName}` : 'General clinic inquiry')
-  const interestNotice: NonNullable<InquiryDetailDTO['patientPresentation']>['interest'] = treatmentName
-    ? undefined
-    : doctorName
-      ? { kind: 'consultation', doctorName }
-      : { kind: 'general' }
+  let interestNotice: NonNullable<InquiryDetailDTO['patientPresentation']>['interest']
+  if (treatmentName) {
+    if (audience === 'patient' && treatment) {
+      const taxonomy = { name: treatmentName, displayName: treatment.displayName }
+      interestNotice = {
+        kind: 'treatment',
+        labels: { de: getTaxonomyDisplayName(taxonomy, 'de'), en: getTaxonomyDisplayName(taxonomy, 'en') },
+      }
+    }
+  } else {
+    interestNotice = doctorName ? { kind: 'consultation', doctorName } : { kind: 'general' }
+  }
 
   return {
     interestNotice,
@@ -1047,7 +1065,7 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
   const moderationState = await readInquiryModerationState(req, inquiry.id, actor)
   const [clinic, { interestNotice, ...interest }, timeline] = await Promise.all([
     buildClinicDescriptor(req, inquiry),
-    buildInterest(req, inquiry),
+    buildInterest(req, inquiry, 'patient'),
     readTimeline(req, inquiry, actor, moderationState),
   ])
   const displayName =
@@ -1138,7 +1156,7 @@ const buildClinicDetail = async (
     await Promise.all([
       buildClinicDescriptor(req, inquiry),
       ownerId === null && !identityDeleted ? Promise.resolve(null) : readConversation(req, inquiry.id),
-      buildInterest(req, inquiry),
+      buildInterest(req, inquiry, 'clinic'),
       readTimeline(req, inquiry, actor, moderationState),
       operational ? readPosition(req, inquiry, actor) : Promise.resolve(null),
     ])

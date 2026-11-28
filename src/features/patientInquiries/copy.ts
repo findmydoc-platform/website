@@ -16,6 +16,7 @@ export function requestOptionLabel(locale: UiCopyLocale, value: string): string 
 export function patientInquiryInterestLabel(locale: UiCopyLocale, item: InquiryListItemDTO): string {
   const interest = item.patientPresentation?.interest
   if (!interest) return item.interest.label
+  if (interest.kind === 'treatment') return interest.labels[locale]
   const t = getInquiryTranslator(locale)
   return interest.kind === 'consultation'
     ? t('inbox.interest.consultation', { name: interest.doctorName })

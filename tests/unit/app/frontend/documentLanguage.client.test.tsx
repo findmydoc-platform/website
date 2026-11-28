@@ -28,7 +28,7 @@ it('preserves the server-selected CMS language after hydration', () => {
 })
 
 it('matches the rendered CMS language in client navigation and restores the ordinary route default', () => {
-  route.pathname = '/about'
+  route.pathname = '/en/about'
   const { rerender } = render(<DocumentLanguage />)
   expect(document.documentElement.lang).toBe('en')
 
@@ -52,9 +52,13 @@ it('matches the rendered CMS language in client navigation and restores the ordi
   rerender(<DocumentLanguage />)
   expect(document.documentElement.lang).toBe('de')
 
-  route.pathname = '/about'
+  route.pathname = '/en/about'
   rerender(<DocumentLanguage />)
   expect(document.documentElement.lang).toBe('en')
+
+  route.pathname = '/about'
+  rerender(<DocumentLanguage />)
+  expect(document.documentElement.lang).toBe('de')
 })
 
 it('updates the Holding document language during navigation and clears it when leaving Holding', () => {
@@ -90,7 +94,11 @@ it('updates the Holding document language during navigation and clears it when l
   )
   expect(document.documentElement.lang).toBe('de')
 
-  route.pathname = '/posts'
+  route.pathname = '/en/posts'
   rerender(<DocumentLanguage />)
   expect(document.documentElement.lang).toBe('en')
+
+  route.pathname = '/posts'
+  rerender(<DocumentLanguage />)
+  expect(document.documentElement.lang).toBe('de')
 })

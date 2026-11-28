@@ -392,7 +392,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as MedicalSpecialtyChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/', '/partners/clinics'])
+    expect(getPathCalls()).toEqual(['/', '/partners/clinics', '/en/partners/clinics'])
     expect(getPathCalls().some((path) => path.startsWith('/clinics/'))).toBe(false)
     expect(getTagCalls()).toEqual([
       'entity:medical-specialties:77',

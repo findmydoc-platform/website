@@ -68,16 +68,21 @@ describe('PayloadRedirects', () => {
     expect(findByID).not.toHaveBeenCalled()
   })
 
-  it('resolves page references by id through public-safe live reads', async () => {
+  it.each([
+    ['de', '/legacy-about', 'about', '/about'],
+    ['en', '/en/legacy-about', 'about', '/en/about'],
+    ['de', '/legacy-clinic-partners', 'partners/clinics', '/partners/clinics'],
+    ['en', '/en/legacy-clinic-partners', 'partners/clinics', '/en/partners/clinics'],
+  ] as const)('resolves a published %s editorial Page reference by ID', async (locale, source, slug, destination) => {
     const findByID = vi.fn().mockResolvedValue({
-      slug: 'about',
+      slug,
       _status: 'published',
       deletedAt: null,
     })
     mocks.getPayload.mockResolvedValue({ findByID })
     mocks.redirectsLoader.mockResolvedValue([
       {
-        from: '/legacy-about',
+        from: source,
         to: {
           type: 'reference',
           reference: { relationTo: 'pages', value: '12' },
@@ -85,7 +90,7 @@ describe('PayloadRedirects', () => {
       },
     ])
 
-    await expectRedirect('/legacy-about', '/about')
+    await expectRedirect(source, destination)
 
     expect(findByID).toHaveBeenCalledWith({
       collection: 'pages',
@@ -93,7 +98,7 @@ describe('PayloadRedirects', () => {
       depth: 0,
       draft: false,
       overrideAccess: false,
-      locale: 'de',
+      locale,
       fallbackLocale: false,
       select: {
         slug: true,

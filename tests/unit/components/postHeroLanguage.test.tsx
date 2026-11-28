@@ -6,13 +6,13 @@ import { expect, it } from 'vitest'
 import { BlogCard } from '@/components/organisms/Blog/BlogCard'
 import { PostHero } from '@/components/organisms/Heroes/PostHero'
 
-it('announces German editorial text and the fixed English Hero text in their respective languages', () => {
+it('inherits the article language for localized breadcrumbs and marks explicit English text', () => {
   render(
     <article lang="de">
       <PostHero
         title="Grüner Tee"
         breadcrumbs={[
-          { href: '/', label: 'Home' },
+          { href: '/', label: 'Startseite' },
           { href: '/posts/gruener-tee', label: 'Grüner Tee', lang: 'de' },
         ]}
         readTime="1 min read"
@@ -22,7 +22,7 @@ it('announces German editorial text and the fixed English Hero text in their res
   )
 
   expect(screen.getByRole('heading', { name: 'Grüner Tee' }).closest('[lang]')?.getAttribute('lang')).toBe('de')
-  expect(screen.getByRole('link', { name: 'Home' }).closest('[lang]')?.getAttribute('lang')).toBe('en')
+  expect(screen.getByRole('link', { name: 'Startseite' }).closest('[lang]')?.getAttribute('lang')).toBe('de')
   expect(
     screen.getByText('Grüner Tee', { selector: '[aria-current=page]' }).closest('[lang]')?.getAttribute('lang'),
   ).toBe('de')

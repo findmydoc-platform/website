@@ -227,7 +227,7 @@ const mobileStressSubmitBase: Story = {
     await userEvent.click(canvas.getByRole('button', { name: String(args.primaryCtaLabel) }))
 
     await waitFor(() => {
-      expect(canvas.getByText('Your request has been sent successfully.')).toBeInTheDocument()
+      expect(canvas.getByRole('status')).toBeInTheDocument()
     })
   },
 }

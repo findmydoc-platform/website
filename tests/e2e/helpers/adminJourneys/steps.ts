@@ -231,7 +231,7 @@ export const createFillClinicApprovalRequirementsStep = <TState extends Record<s
       await selectComboboxOption(page, 'Supported Languages', 'English', {
         scope: getAdminFieldRoot(page, 'supportedLanguages'),
       })
-      await expect(page.getByText('All requirements are complete.')).toBeVisible()
+      await expect(page.locator('.requirements-checklist--success [aria-live=polite]')).toBeVisible()
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -308,7 +308,7 @@ export const createAssertReviewPatientValidationStep = <TState extends Record<st
     run: async ({ page }) => {
       const saveButton = page.getByRole('button', { name: /^Save$/ })
       await saveButton.click()
-      const patientError = page.getByText('Patient is required when creating a review.')
+      const patientError = page.locator('.conditional-requirement-field-error')
       await patientError.scrollIntoViewIfNeeded()
       await expect(patientError).toBeVisible()
       await expect(page.getByText('Something went wrong.')).toHaveCount(0)

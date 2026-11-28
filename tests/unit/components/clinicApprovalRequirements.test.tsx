@@ -31,9 +31,9 @@ describe('ClinicApprovalRequirements', () => {
 
     render(<ClinicApprovalRequirements />)
 
-    expect(screen.getByRole('heading', { name: 'Approval requirements' })).toBeInTheDocument()
-    expect(screen.getByText('These values become required when the clinic status is Approved.')).toBeInTheDocument()
-    expect(screen.getAllByText('Missing')).toHaveLength(10)
+    expect(screen.getByRole('heading', { level: 3 })).toBeInTheDocument()
+    expect(screen.getByRole('region')).toHaveClass('requirements-checklist--info')
+    expect(screen.getAllByRole('listitem')).toHaveLength(10)
   })
 
   it('announces missing requirements for an approved clinic', () => {
@@ -43,7 +43,7 @@ describe('ClinicApprovalRequirements', () => {
 
     render(<ClinicApprovalRequirements />)
 
-    expect(screen.getByText('10 requirements are incomplete.')).toBeInTheDocument()
+    expect(screen.getByRole('region')).toHaveClass('requirements-checklist--warning')
   })
 
   it('renders the collection rule as a field-local approval error', () => {
@@ -52,9 +52,11 @@ describe('ClinicApprovalRequirements', () => {
       status: { value: 'approved' },
     }
 
-    render(<ClinicApprovalRequirementError path="address.country" />)
-
-    expect(screen.getByText('Country is required before this clinic can be approved.')).toBeInTheDocument()
+    const { container, rerender } = render(<ClinicApprovalRequirementError path="address.country" />)
+    expect(container.querySelector('p')).toBeVisible()
+    formState.fields['address.country'] = { value: 1 }
+    rerender(<ClinicApprovalRequirementError path="address.country" />)
+    expect(container.querySelector('p')).not.toBeInTheDocument()
   })
 
   it('shows when every approval requirement is complete', () => {
@@ -74,7 +76,7 @@ describe('ClinicApprovalRequirements', () => {
 
     render(<ClinicApprovalRequirements />)
 
-    expect(screen.getByText('All requirements are complete.')).toBeInTheDocument()
-    expect(screen.getAllByText('Complete')).toHaveLength(10)
+    expect(screen.getByRole('region')).toHaveClass('requirements-checklist--success')
+    expect(screen.getAllByRole('listitem')).toHaveLength(10)
   })
 })

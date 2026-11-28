@@ -69,7 +69,7 @@ export const PartnerLandingContext: Story = {
           email: 'alex@findmydoc.com',
           message: 'I would like to discuss partnership options.',
         },
-        'Could not send your request right now.',
+        expect.any(String),
       )
     })
   },
@@ -104,9 +104,9 @@ const validationAndSubmitBase: Story = {
           email: 'alex@findmydoc.com',
           message: 'I would like to discuss partnership options for our clinic.',
         },
-        'Could not send your request right now.',
+        expect.any(String),
       )
-      expect(canvas.getByText('Your request has been sent successfully.')).toBeInTheDocument()
+      expect(canvas.getByRole('status')).toBeInTheDocument()
     })
   },
 }

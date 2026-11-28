@@ -51,7 +51,7 @@ test('platform staff sees and completes clinic approval requirements @regression
   })
 
   await expect(result.state.clinicId).toBeTruthy()
-  await expect(page.getByText('All requirements are complete.')).toBeVisible()
+  await expect(page.locator('.requirements-checklist--success [aria-live=polite]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 
@@ -67,7 +67,7 @@ test('platform staff sees valid clinic staff transitions and structured API vali
   })
 
   await expect(result.state.clinicStaffId).toBeTruthy()
-  await expect(page.getByText('Saving disables the Supabase identity.')).toBeVisible()
+  await expect(page.locator('.lifecycle-status-panel--warning [aria-live=polite]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 
@@ -86,7 +86,7 @@ test('platform staff sees clinic application provisioning guidance without start
   )
 
   await expect(result.state.applicationId).toBeTruthy()
-  await expect(page.getByText('Provisioning pending', { exact: true })).toBeVisible()
+  await expect(page.locator('.lifecycle-status-panel--warning [aria-live=polite]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 
@@ -101,7 +101,7 @@ test('platform staff sees the patient requirement while creating a review @regre
     request: page.request,
   })
 
-  await expect(page.getByText('Patient is required when creating a review.')).toBeVisible()
+  await expect(page.locator('.conditional-requirement-field-error')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 

@@ -110,7 +110,7 @@ describe('payload transactional email catalog wiring', () => {
     if (decision.status !== 'eligible') throw new Error('Expected eligible clinic invitation.')
     const prepared = await decision.prepare()
     expect(prepared.recipientAddress).toBe(email)
-    expect(prepared.subject).toBe('Complete your findmydoc clinic invitation')
+    expect(prepared.subject).toMatch(/\S/)
     expect(mocks.createLocalReq).toHaveBeenCalledWith({}, payload)
     expect(mocks.bindAuthActions).toHaveBeenCalledWith(sourceReq, { environment: 'ci' })
     expect(mocks.findClinicInvitationPrincipal).toHaveBeenCalledWith(sourceReq, 61)

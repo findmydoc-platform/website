@@ -113,14 +113,13 @@ describe('sortListingComparison', () => {
 })
 
 describe('SORT_OPTIONS', () => {
-  it('contains all sort options with labels', () => {
-    expect(SORT_OPTIONS).toHaveLength(5)
-    expect(SORT_OPTIONS).toEqual([
-      { value: 'rank', label: 'Best match' },
-      { value: 'price-asc', label: 'Price: Low to High' },
-      { value: 'price-desc', label: 'Price: High to Low' },
-      { value: 'rating-desc', label: 'Highest rated' },
-      { value: 'name-asc', label: 'Name: A-Z' },
+  it('exposes every supported query sort in navigation order', () => {
+    expect(SORT_OPTIONS.map(({ value }) => value)).toEqual([
+      'rank',
+      'price-asc',
+      'price-desc',
+      'rating-desc',
+      'name-asc',
     ])
   })
 })

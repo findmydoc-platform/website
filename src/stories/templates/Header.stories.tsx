@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Header } from '@/components/templates/Header/Component'
-import { PreviewDataNotice, PREVIEW_DATA_NOTICE_COPY } from '@/components/templates/PreviewDataNotice/Component'
+import { PreviewDataNotice } from '@/components/templates/PreviewDataNotice/Component'
 import { headerData, headerDataWithSubmenus } from './fixtures'
 import { withMockRouter } from '../utils/routerDecorator'
 import { normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'

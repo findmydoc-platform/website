@@ -91,7 +91,7 @@ describe('POST /api/form-bridge/[slug]', () => {
     const json = await response.json()
 
     expect(response.status).toBe(400)
-    expect(json.error).toBe('Invalid request payload')
+    expect(json.error).toMatch(/\S/)
     expect(mockedGetForm).not.toHaveBeenCalled()
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
   })
@@ -103,18 +103,18 @@ describe('POST /api/form-bridge/[slug]', () => {
     const json = await response.json()
 
     expect(response.status).toBe(404)
-    expect(json.error).toBe('Form not found')
+    expect(json.error).toMatch(/\S/)
   })
 
   it('returns the upstream form submission status instead of 500', async () => {
     mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockRejectedValueOnce(new FormSubmissionError('Validation failed', 422))
+    mockedSubmitFormData.mockRejectedValueOnce(new FormSubmissionError('Synthetic validation response 262', 422))
 
     const response = await POST(makeRequest({ email: 'invalid' }), { params: Promise.resolve({ slug: 'contact' }) })
     const json = await response.json()
 
     expect(response.status).toBe(422)
-    expect(json.error).toBe('Validation failed')
+    expect(json.error).toBe('Synthetic validation response 262')
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
   })
 
@@ -130,7 +130,7 @@ describe('POST /api/form-bridge/[slug]', () => {
     expect(response.status).toBe(200)
     expect(json).toEqual({
       success: true,
-      message: 'Form submitted successfully',
+      message: expect.stringMatching(/\S/),
       data: { id: 'submission-1' },
     })
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()

@@ -214,7 +214,12 @@ describe('PatientInquiriesController', () => {
   })
 
   it('treats the filter as part of the queue snapshot identity', async () => {
-    const closedItem = { ...item, id: 'inquiry-closed', lifecycle: 'closed' as const, preview: 'Closed inquiry.' }
+    const closedItem = {
+      ...item,
+      id: 'inquiry-closed',
+      lifecycle: 'closed' as const,
+      preview: 'Synthetic closed thread 761',
+    }
     const readQueue = vi
       .fn()
       .mockResolvedValueOnce(queue)
@@ -230,7 +235,7 @@ describe('PatientInquiriesController', () => {
     await screen.findByText('Would Tuesday work?')
     fireEvent.click(screen.getByRole('button', { name: /Closed/u }))
 
-    expect(await screen.findByText('Closed inquiry.')).toBeTruthy()
+    expect(await screen.findByText('Synthetic closed thread 761')).toBeTruthy()
     expect(screen.queryByText('Would Tuesday work?')).toBeNull()
     expect(readQueue).toHaveBeenLastCalledWith({ lifecycle: 'closed', limit: 25 })
   })
@@ -310,7 +315,7 @@ describe('PatientInquiriesController', () => {
       />,
     )
 
-    expect(await screen.findByText('Replies are unavailable for this inquiry.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: item.clinic.displayName })).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
     expect(sendMessage).not.toHaveBeenCalled()
   })

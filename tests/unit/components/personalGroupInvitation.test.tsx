@@ -40,14 +40,8 @@ describe('personal group invitation operator control', () => {
     expect(invite).not.toHaveBeenCalled()
   })
   it('announces an unknown result and blocks submissions while the group has unsaved changes', () => {
-    render(
-      <PersonalGroupInvitationPanel
-        dirty
-        error="Preparation is unconfirmed. Retry the same person."
-        onInvite={vi.fn()}
-      />,
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent('Preparation is unconfirmed. Retry the same person.')
+    render(<PersonalGroupInvitationPanel dirty error="Synthetic preparation failure 408." onInvite={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Synthetic preparation failure 408.')
     expect(screen.getByRole('button', { name: 'Prepare personal invitation' })).toBeDisabled()
     expect(screen.getByText('Save or discard group changes before preparing an invitation.')).toBeVisible()
   })

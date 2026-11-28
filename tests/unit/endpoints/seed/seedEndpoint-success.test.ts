@@ -272,7 +272,7 @@ describe('seed endpoints success paths', () => {
         collection: 'posts' as const,
         fileName: 'posts',
       },
-      expectedTag: 'collection:posts',
+      expectedTags: ['collection:posts'],
     },
     {
       label: 'globals',
@@ -281,9 +281,9 @@ describe('seed endpoints success paths', () => {
         stepName: 'globals',
         title: 'Seed globals',
       },
-      expectedTag: 'global:landingPages',
+      expectedTags: ['global:landingPages', 'global:cookieConsent', 'collection:pages', 'surface:sitemap:pages'],
     },
-  ])('flushes conservative public scope for a recovered $label job', async ({ job, expectedTag, label }) => {
+  ])('flushes conservative public scope for a recovered $label job', async ({ job, expectedTags, label }) => {
     const { payload, req } = makePayloadReq({ type: 'demo', reset: '1' })
     const staleRunId = `seed-run-stale-${label}`
     await createActiveSeedRun(payload, staleRunId, '553', job)
@@ -308,7 +308,7 @@ describe('seed endpoints success paths', () => {
       finalFlush: { status: 'executed' },
     })
     expect(recoveredRun?.jobs[0]?.output).toMatchObject({ publicWorkStarted: true })
-    expect(revalidateTag).toHaveBeenCalledWith(expectedTag, { expire: 0 })
+    for (const tag of expectedTags) expect(revalidateTag).toHaveBeenCalledWith(tag, { expire: 0 })
   })
 
   it('keeps a non-terminal Payload job active', async () => {

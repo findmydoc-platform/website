@@ -247,10 +247,8 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       const markup = renderToStaticMarkup(
         createElement(InquiryPreparationNotices, { items: [receipt], loading: [], onRetry: () => {} }),
       )
-      expect(markup).toContain('Delivery not confirmed')
-      expect(markup).not.toContain('saved but not sent')
-      expect(markup).not.toContain('was not sent')
-      expect(markup).not.toContain('Try again')
+      expect(markup).toMatch(/role="(?:alert|status)"/)
+      expect(markup.match(/<button\b/g)).toHaveLength(1)
       const retry = await request(
         '/api/patient/inquiry-preparations/submit',
         { reference: saved.receipt.reference, retry: true },

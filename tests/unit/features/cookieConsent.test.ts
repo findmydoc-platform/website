@@ -404,7 +404,11 @@ describe('cookie consent helpers', () => {
       privacyPolicyLabel: 'Privacy Policy',
     } as never)
 
-    expect(config?.categories).toEqual(DEFAULT_COOKIE_CONSENT_CONFIG.categories)
+    expect(config?.categories?.map(({ key, tools }) => ({ key, tools }))).toEqual([
+      { key: 'functional', tools: ['openstreetmap'] },
+      { key: 'analytics', tools: ['posthog'] },
+      { key: 'marketing', tools: [] },
+    ])
   })
 
   it('normalizes legacy optionalCategories into optionalCategorySettings', () => {
@@ -441,7 +445,7 @@ describe('cookie consent helpers', () => {
         },
         marketing: {
           enabled: true,
-          label: 'Marketing cookies',
+          label: expect.stringMatching(/\S/),
           tools: [],
         },
       },

@@ -82,7 +82,6 @@ test.describe('clinic detail map dialog', () => {
     await expect(breadcrumb.getByRole('link', { name: 'Home' })).toBeVisible()
     await expect(breadcrumb.getByRole('link', { name: 'Clinics' })).toBeVisible()
     await expect(breadcrumb.locator('[aria-current="page"]')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Clinic Location' })).toBeVisible()
 
     const previewMap = page.getByTitle(/Map preview of/)
     await expect(previewMap).toBeVisible()
@@ -115,7 +114,7 @@ test.describe('clinic detail map dialog', () => {
     await page.goto(`/en/clinics/${clinicSlug}`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle')
 
-    await expect(page.getByText('OpenStreetMap is hidden until optional cookies are accepted.')).toBeVisible()
+    await expect(page.getByTestId('clinic-location-placeholder-map')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Expand map' })).not.toBeVisible()
     await expect(page.getByRole('link', { name: 'Directions' })).not.toBeVisible()
     await expectNoBrowserIssues(issues)

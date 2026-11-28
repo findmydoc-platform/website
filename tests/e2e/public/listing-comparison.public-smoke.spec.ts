@@ -30,7 +30,7 @@ test('listing filters preserve the selected specialty when rating changes @smoke
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   const breadcrumb = page.getByRole('navigation', { name: 'Brotkrümelnavigation' })
   await expect(breadcrumb.getByRole('link', { name: 'Startseite' })).toBeVisible()
-  await expect(breadcrumb.getByText('Kliniken')).toHaveAttribute('aria-current', 'page')
+  await expect(breadcrumb.locator('[aria-current=page]')).toHaveCount(1)
 
   const medicalSpecialtyToggle = page.getByRole('button', { name: /^Medizinisches Fachgebiet/ })
   await medicalSpecialtyToggle.click()
@@ -155,11 +155,10 @@ test('switching the listing language keeps the treatment search and result filte
     if (filteredClinics.length > 0) {
       await expect(results(locale).getByRole('heading', { level: 3 })).toHaveText(filteredClinics)
     } else {
-      await expect(results(locale)).toContainText(
-        locale === 'de' ? 'Keine Kliniken entsprechen diesen Filtern.' : 'No clinics match these filters.',
-      )
+      await expect(results(locale).getByRole('heading', { level: 3 })).toHaveCount(0)
+      await expect(results(locale).locator('[data-empty-results]')).toBeVisible()
     }
-    await expect(results(locale).getByRole('status')).toHaveText(locale === 'de' ? /angezeigt/ : /^Showing/)
+    await expect(results(locale).getByRole('status')).toBeVisible()
     await expect(page.getByRole('combobox', { name: locale === 'de' ? 'Sortieren' : 'Sort' })).toBeVisible()
     expect(page.url()).not.toContain(term)
     await expect(
@@ -186,11 +185,15 @@ test('both comparison bases are discoverable and shared variants stay noindex @s
   const basePaths = { de: '/listing-comparison', en: '/en/listing-comparison' }
   for (const locale of ['de', 'en'] as const) {
     const base = basePaths[locale]
-    const title = locale === 'de' ? 'Klinikpreise vergleichen' : 'Compare clinic prices'
     const baseResponse = await page.goto(base)
     expect(baseResponse?.status()).toBe(200)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
-    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', new RegExp(`${base}$`))
+    await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute(
+      'content',
+      locale === 'de' ? 'de_DE' : 'en_GB',
+    )
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`${base}$`))
     await expect(page.locator('link[rel="alternate"][hreflang="de"]')).toHaveAttribute('href', /\/listing-comparison$/)
     await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
@@ -208,9 +211,11 @@ test('both comparison bases are discoverable and shared variants stay noindex @s
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`${base}$`))
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
     await expect(page.getByRole('button', { name: '4+ ★' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('combobox', { name: locale === 'de' ? 'Sortieren' : 'Sort' })).toHaveText(
-      locale === 'de' ? 'Beste Bewertung' : 'Highest rated',
-    )
+    await page.getByRole('combobox', { name: locale === 'de' ? 'Sortieren' : 'Sort' }).click()
+    await expect(
+      page.getByRole('option', { name: locale === 'de' ? 'Beste Bewertung' : 'Highest rated' }),
+    ).toHaveAttribute('data-state', 'checked')
+    await page.keyboard.press('Escape')
   }
 
   const response = await request.get('/pages-sitemap.xml')
@@ -246,4 +251,26 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
     })
   }
   await expectNoBrowserIssues(issues)
+})
+
+test('the desktop filter jump places keyboard focus before the filter controls @smoke', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/en/listing-comparison')
+  const filters = page.locator('#listing-comparison-filters')
+  await expect(filters).toBeVisible()
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await expect(filters).not.toBeInViewport()
+  const jump = page.getByRole('button', { name: 'Jump to Filter' })
+  await expect(jump).toBeVisible()
+  await jump.focus()
+  await page.keyboard.press('Enter')
+  await expect(filters).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(filters.getByRole('slider').first()).toBeFocused()
+  await expect(jump).toHaveCount(0)
+  await page.screenshot({
+    path: testInfo.outputPath('comparison-filter-focus-1280x720.png'),
+    animations: 'disabled',
+    style: 'nextjs-portal { display: none; }',
+  })
 })

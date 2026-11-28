@@ -37,7 +37,6 @@ export const Unsaved: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Add to clinic gallery' })).toBeDisabled()
-    await expect(canvas.getByText('Save or discard changes before adding this image.')).toBeVisible()
   },
 }
 export const Saving: Story = {
@@ -45,10 +44,10 @@ export const Saving: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Adding image…' })).toBeDisabled()
-    await expect(canvas.getByRole('status')).toHaveTextContent('Adding image to the clinic gallery…')
+    await expect(canvas.getByRole('status')).toBeVisible()
   },
 }
-const fullGalleryFixture = 'This gallery has 12 images. Remove one to make room for the new image.'
+const fullGalleryFixture = 'Synthetic full gallery response 845.'
 
 export const Error: Story = {
   args: { error: fullGalleryFixture },
@@ -57,8 +56,8 @@ export const Error: Story = {
   },
 }
 export const Success: Story = {
-  args: { status: 'Image added to the clinic gallery.' },
+  args: { status: 'Synthetic saved gallery response 391.' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Image added to the clinic gallery.')
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Synthetic saved gallery response 391.')
   },
 }

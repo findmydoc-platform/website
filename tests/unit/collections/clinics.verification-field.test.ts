@@ -54,12 +54,7 @@ describe('Clinics collection verification field', () => {
     expect(verificationField).toBeTruthy()
     expect(verificationField?.type).toBe('select')
     expect(verificationField?.defaultValue).toBe('unverified')
-    expect(verificationField?.options).toEqual([
-      { label: 'Unverified', value: 'unverified' },
-      { label: 'Bronze', value: 'bronze' },
-      { label: 'Silver', value: 'silver' },
-      { label: 'Gold', value: 'gold' },
-    ])
+    expect(verificationField?.options?.map(({ value }) => value)).toEqual(['unverified', 'bronze', 'silver', 'gold'])
   })
 
   it('keeps internal primary contact fields optional before clinic approval', () => {

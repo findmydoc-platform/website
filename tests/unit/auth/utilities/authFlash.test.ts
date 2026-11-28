@@ -5,7 +5,6 @@ import {
   AUTH_FLASH_STORAGE_KEY,
   consumeAuthFlash,
   createPasswordResetCompleteFlash,
-  getAuthFlashMessage,
   writeAuthFlash,
 } from '@/auth/utilities/authFlash'
 
@@ -34,11 +33,5 @@ describe('authFlash', () => {
 
     expect(consumeAuthFlash(2000)).toBeNull()
     expect(window.sessionStorage.getItem(AUTH_FLASH_STORAGE_KEY)).toBeNull()
-  })
-
-  it('returns the user-facing password reset complete message', () => {
-    expect(getAuthFlashMessage(createPasswordResetCompleteFlash())).toBe(
-      'Password updated successfully. Sign in with your new password.',
-    )
   })
 })

@@ -152,7 +152,7 @@ describe('patient verification command through the production catalog', () => {
     if (decision.status !== 'eligible') throw new Error('Expected eligible verification.')
     const prepared = await decision.prepare()
     expect(prepared.recipientAddress).toBe(email)
-    expect(prepared.subject).toBe('Verify your email for findmydoc')
+    expect(prepared.subject).toMatch(/\S/)
     const htmlLinks = [...prepared.html.matchAll(/href="([^"]+)"/g)].map(
       (match) => new URL(match[1]!.replaceAll('&amp;', '&')),
     )

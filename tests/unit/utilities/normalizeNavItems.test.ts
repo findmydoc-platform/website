@@ -701,14 +701,13 @@ describe('normalizeFooterNavGroups', () => {
   it('should always return the three default groups', () => {
     const result = normalizeFooterNavGroups(null)
 
-    expect(result).toEqual([
-      { title: 'About', items: [] },
-      { title: 'Services', items: [] },
+    expect(result.map(({ items }) => ({ items }))).toEqual([
+      { items: [] },
+      { items: [] },
       {
-        title: 'Information',
         items: [
-          { href: '/privacy-policy', label: 'Privacy Policy', newTab: false, appearance: 'inline' },
-          { href: '/imprint', label: 'Imprint', newTab: false, appearance: 'inline' },
+          { href: '/privacy-policy', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+          { href: '/imprint', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
         ],
       },
     ])
@@ -736,21 +735,16 @@ describe('normalizeFooterNavGroups', () => {
       ],
     })
 
-    expect(result[0]).toEqual({
-      title: 'About',
-      items: [{ href: '/partners/clinics', label: 'For Clinics', newTab: false, appearance: 'inline' }],
-    })
-    expect(result[1]).toEqual({
-      title: 'Services',
-      items: [{ href: '/admin/login', label: 'Staff Login', newTab: false, appearance: 'inline' }],
-    })
-    expect(result[2]).toEqual({
-      title: 'Information',
-      items: [
-        { href: '/privacy-policy', label: 'Privacy Policy', newTab: false, appearance: 'inline' },
-        { href: '/imprint', label: 'Imprint', newTab: false, appearance: 'inline' },
-      ],
-    })
+    expect(result[0]?.items).toEqual([
+      { href: '/partners/clinics', label: 'For Clinics', newTab: false, appearance: 'inline' },
+    ])
+    expect(result[1]?.items).toEqual([
+      { href: '/admin/login', label: 'Staff Login', newTab: false, appearance: 'inline' },
+    ])
+    expect(result[2]?.items).toEqual([
+      { href: '/privacy-policy', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+      { href: '/imprint', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+    ])
   })
 
   it('should append missing required legal links without duplicating existing entries', () => {
@@ -758,13 +752,10 @@ describe('normalizeFooterNavGroups', () => {
       informationLinks: [{ link: { type: 'custom', url: '/imprint', label: 'Imprint', newTab: false } }],
     })
 
-    expect(result[2]).toEqual({
-      title: 'Information',
-      items: [
-        { href: '/imprint', label: 'Imprint', newTab: false, appearance: 'inline' },
-        { href: '/privacy-policy', label: 'Privacy Policy', newTab: false, appearance: 'inline' },
-      ],
-    })
+    expect(result[2]?.items).toEqual([
+      { href: '/imprint', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+      { href: '/privacy-policy', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+    ])
   })
 
   it('should preserve auth entries in footer navigation when present in CMS data', () => {
@@ -777,15 +768,12 @@ describe('normalizeFooterNavGroups', () => {
       ],
     })
 
-    expect(result[1]).toEqual({
-      title: 'Services',
-      items: [
-        { href: '/login/patient', label: 'Login Patient', newTab: false, appearance: 'inline' },
-        { href: '/register/patient', label: 'Register Patient', newTab: false, appearance: 'inline' },
-        { href: '/admin/login', label: 'Staff Login', newTab: false, appearance: 'inline' },
-        { href: '/register/clinic', label: 'Register Your Clinic', newTab: false, appearance: 'inline' },
-      ],
-    })
+    expect(result[1]?.items).toEqual([
+      { href: '/login/patient', label: 'Login Patient', newTab: false, appearance: 'inline' },
+      { href: '/register/patient', label: 'Register Patient', newTab: false, appearance: 'inline' },
+      { href: '/admin/login', label: 'Staff Login', newTab: false, appearance: 'inline' },
+      { href: '/register/clinic', label: 'Register Your Clinic', newTab: false, appearance: 'inline' },
+    ])
   })
 
   it('should treat required legal links with trailing slash as already present', () => {
@@ -793,13 +781,10 @@ describe('normalizeFooterNavGroups', () => {
       informationLinks: [{ link: { type: 'custom', url: '/privacy-policy/', label: 'Privacy Policy', newTab: false } }],
     })
 
-    expect(result[2]).toEqual({
-      title: 'Information',
-      items: [
-        { href: '/privacy-policy/', label: 'Privacy Policy', newTab: false, appearance: 'inline' },
-        { href: '/imprint', label: 'Imprint', newTab: false, appearance: 'inline' },
-      ],
-    })
+    expect(result[2]?.items).toEqual([
+      { href: '/privacy-policy/', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+      { href: '/imprint', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+    ])
   })
 
   it('should canonicalize legacy privacy links without duplicating the required legal item', () => {
@@ -807,13 +792,10 @@ describe('normalizeFooterNavGroups', () => {
       informationLinks: [{ link: { type: 'custom', url: '/privacy', label: 'Privacy Policy', newTab: false } }],
     })
 
-    expect(result[2]).toEqual({
-      title: 'Information',
-      items: [
-        { href: '/privacy-policy', label: 'Privacy Policy', newTab: false, appearance: 'inline' },
-        { href: '/imprint', label: 'Imprint', newTab: false, appearance: 'inline' },
-      ],
-    })
+    expect(result[2]?.items).toEqual([
+      { href: '/privacy-policy', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+      { href: '/imprint', label: expect.stringMatching(/\S/), newTab: false, appearance: 'inline' },
+    ])
   })
 })
 

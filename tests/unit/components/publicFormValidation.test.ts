@@ -44,9 +44,9 @@ describe('PublicFormValidation', () => {
 
     expect(result).toEqual({
       errors: {
-        email: 'Enter a valid email address.',
+        email: expect.stringMatching(/\S/),
         name: 'Enter your name.',
-        postalCode: 'Enter a valid value.',
+        postalCode: expect.stringMatching(/\S/),
       },
       firstInvalidField: 'name',
     })

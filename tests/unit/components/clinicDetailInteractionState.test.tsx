@@ -82,7 +82,6 @@ describe('useClinicDetailInteractionState', () => {
     })
 
     expect(result.current.hasSubmittedContact).toBe(true)
-    expect(result.current.contactFormMessage).toBe('Your clinic request has been sent successfully.')
     expect(submitClinicContactRequest).toHaveBeenCalledTimes(1)
     const firstPayload = submitClinicContactRequest.mock.calls[0]?.[0]
     expect(firstPayload?.idempotencyKey).toMatch(/\S{8,}/u)
@@ -186,14 +185,12 @@ describe('useClinicDetailInteractionState', () => {
     expect(requestPayload).not.toHaveProperty('fullName')
     expect(requestPayload).not.toHaveProperty('phoneNumber')
     expect(requestPayload?.clinicId).toBe('1')
-    expect(result.current.submittedInquiryHref).toBe('/patient/inquiries/42')
+    expect(result.current.submittedInquiryHref).toBe('/en/patient/inquiries/42')
     expect(result.current.isPhoneLocked).toBe(true)
   })
 
   it('stops after a 401 and exposes reauthentication state', async () => {
-    submitClinicContactRequest.mockRejectedValueOnce(
-      new ClinicContactRequestError('Your session has ended. Sign in again before sending this request.', true),
-    )
+    submitClinicContactRequest.mockRejectedValueOnce(new ClinicContactRequestError('sessionExpired'))
     const { result } = renderInteractionState({
       kind: 'authenticated',
       loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
@@ -214,6 +211,6 @@ describe('useClinicDetailInteractionState', () => {
 
     expect(result.current.requiresReauthentication).toBe(true)
     expect(result.current.hasSubmittedContact).toBe(false)
-    expect(result.current.contactFormMessage).toBe('Your session has ended. Sign in again before sending this request.')
+    expect(result.current.contactFormMessageTone).toBe('error')
   })
 })

@@ -1,0 +1,22 @@
+import germanMessages from '@findmydoc-platform/ui-copy/de.json'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import { createTranslator } from 'next-intl'
+
+import type { UiCopyLocale } from '@/i18n/requestLocale'
+
+function createInquiryTranslator(locale: UiCopyLocale) {
+  return createTranslator({
+    locale,
+    messages: locale === 'de' ? germanMessages : englishMessages,
+    namespace: 'website.inquiry',
+  })
+}
+
+const translators = {
+  de: createInquiryTranslator('de'),
+  en: createInquiryTranslator('en'),
+}
+
+export function getInquiryTranslator(locale: UiCopyLocale) {
+  return translators[locale]
+}

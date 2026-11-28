@@ -185,6 +185,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
       idempotencyKey: 'synthetic-activation',
+      journeyLocale: 'en',
       firstName: 'Account',
       lastName: 'Patient',
       email: 'synthetic-activation@example.test',
@@ -193,6 +194,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
       consent: true,
       accountAuthorization: true,
     })
+    expect(prepared.status).toBe(201)
     const saved = await prepared.json()
     const untrustedPreparation = await request('/api/patient/inquiry-preparations', {
       clinicId: String(clinicId),
@@ -217,6 +219,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
             headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: originalCookie },
             body: JSON.stringify({
               email: 'synthetic-activation@example.test',
+              locale: 'de',
               password: 'SyntheticPatient123', // pragma: allowlist secret
               firstName: 'Account',
               lastName: 'Patient',
@@ -377,6 +380,14 @@ describe('authorized inquiry preparation HTTP boundary', () => {
       'synthetic-patient',
     )
     expect(await queue.json()).toMatchObject({ items: [expect.objectContaining({ id: receipt.inquiryId })] })
+    // The private field consumed by downstream notifications follows the original preparation.
+    const inquiry = await payload.findByID({
+      collection: 'patientClinicInquiries',
+      id: receipt.inquiryId,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(inquiry).toMatchObject({ journeyLocale: 'en', doctor: doctorId })
   })
 
   it('does not authorize a reconciled identity with uncertain password setup through email verification alone', async () => {

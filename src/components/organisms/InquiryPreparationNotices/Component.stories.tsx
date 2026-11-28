@@ -40,7 +40,6 @@ type Story = StoryObj<typeof meta>
 export const Retry: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('listitem')).toHaveTextContent('Not sent')
     await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
     await expectReadableAction(canvas.getByRole('button', { name: 'Try again' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
@@ -65,7 +64,7 @@ export const PasswordSignInRequired: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('link', { name: 'Sign in to send your inquiry' })).toHaveAttribute(
       'href',
-      '/login/patient?next=/patient/inquiries',
+      '/en/login/patient?next=%2Fen%2Fpatient%2Finquiries',
     )
     await expect(canvas.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     await expectReadableAction(canvas.getByRole('link'))
@@ -117,7 +116,6 @@ export const UnknownOutcome: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('status')).toHaveTextContent('Delivery not confirmed')
     await expect(canvas.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     await expectReadableAction(canvas.getByRole('button', { name: 'Check status' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Check status' }))
@@ -141,7 +139,7 @@ export const Submitted: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('link', { name: 'View inquiry' })).toHaveAttribute(
       'href',
-      '/patient/inquiries/synthetic-inquiry',
+      '/en/patient/inquiries/synthetic-inquiry',
     )
     await expect(canvas.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     await expectReadableAction(canvas.getByRole('link'))

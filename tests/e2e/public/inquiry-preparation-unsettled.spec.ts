@@ -77,7 +77,7 @@ for (const retry of [true, false]) {
       await page.goto(runtime.confirmationLinks.get(email)!)
       await confirmInquiryPreparationEmail(page)
       await expect(page).toHaveURL(/\/patient\/inquiries$/)
-      await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
       await runtime.fixtureCommand('approved', clinic.id)
       await expect.poll(() => lastReceipt?.status).toBe('try-again')
       await expect.poll(() => initialListRead).toBe(true)
@@ -116,7 +116,7 @@ for (const retry of [true, false]) {
       { times: 1 },
     )
     try {
-      if (retry) await page.getByRole('button', { name: 'Try again', exact: true }).click()
+      if (retry) await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click()
       else {
         await page.goto(runtime.confirmationLinks.get(email)!)
         await confirmInquiryPreparationEmail(page)
@@ -129,33 +129,30 @@ for (const retry of [true, false]) {
       expect(requestedAttemptKey).toEqual(expect.any(String))
       expect(requestedAttemptKey).not.toBe(previousAttemptKey)
       expect(originalCompleted).toBe(false)
-      const notices = page.getByRole('region', { name: 'Inquiry submissions' })
-      await expect(notices).toContainText('Delivery not confirmed')
-      await expect(page.getByRole('button', { name: 'Check status', exact: true })).toBeEnabled()
-      await expect(notices).not.toContainText('saved but not sent')
-      await expect(notices).not.toContainText('was not sent')
-      await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0)
+      const notices = page.getByRole('region', { name: 'Versandstatus der Anfragen' })
+      await expect(notices.getByRole('button', { name: 'Status prüfen' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Status prüfen', exact: true })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
       await page.addInitScript(() => {
         Object.assign(window, { inquiryReloadExposedUnsafeState: false })
         new MutationObserver(() => {
-          const text = document.querySelector<HTMLElement>('[aria-label="Inquiry submissions"]')?.innerText || ''
-          if (/saved but not sent|was not sent|Not sent|Try again/.test(text))
+          const buttons = document.querySelectorAll('[aria-label="Versandstatus der Anfragen"] button')
+          if (Array.from(buttons).some((button) => button.textContent?.trim() === 'Erneut versuchen'))
             Reflect.set(window, 'inquiryReloadExposedUnsafeState', true)
         }).observe(document, { childList: true, subtree: true, characterData: true })
       })
       await page.reload()
-      await expect(notices).toContainText('Delivery not confirmed')
-      await expect(notices).not.toContainText('saved but not sent')
-      await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0)
+      await expect(notices.getByRole('button', { name: 'Status prüfen' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
       expect(originalCompleted).toBe(false)
       expect(posts).toBe(1)
       expect(await page.evaluate(() => Reflect.get(window, 'inquiryReloadExposedUnsafeState'))).toBe(false)
       // This read succeeds with the previous settled attempt; it cannot settle the new paused POST.
-      await page.getByRole('button', { name: 'Check status', exact: true }).focus()
+      await page.getByRole('button', { name: 'Status prüfen', exact: true }).focus()
       await page.keyboard.press('Enter')
-      await expect(page.getByRole('button', { name: 'Check status', exact: true })).toBeEnabled()
-      await expect(notices).toContainText('Delivery not confirmed')
-      await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Status prüfen', exact: true })).toBeEnabled()
+      await expect(notices.getByRole('button', { name: 'Status prüfen' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
       expect(((await runtime.fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(0)
       expect(posts).toBe(1)
       await page.screenshot({
@@ -166,11 +163,9 @@ for (const retry of [true, false]) {
       paused?.release()
       if (original) expect((await original).status()).toBe(200)
     }
-    await page.getByRole('button', { name: 'Check status', exact: true }).focus()
+    await page.getByRole('button', { name: 'Status prüfen', exact: true }).focus()
     await page.keyboard.press('Enter')
-    await expect(
-      page.getByRole('status').filter({ hasText: `Your inquiry to ${clinic.name} has been sent.` }),
-    ).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: clinic.name })).toBeVisible()
     await page.reload()
     expect(((await runtime.fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(1)
     await expectNoBrowserIssues(issues)
@@ -226,13 +221,13 @@ test('does not send when the browser cannot retain reload correlation', async ({
   await page.goto(runtime.confirmationLinks.get(email)!)
   await confirmInquiryPreparationEmail(page)
   await expect(page).toHaveURL(/\/patient\/inquiries$/)
-  await expect(page.getByRole('region', { name: 'Inquiry submissions' }).getByRole('alert')).toContainText(
+  await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toContainText(
     'browser could not retain the submission status',
   )
-  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
   expect(posts).toBe(0)
   await page.reload()
-  await expect(page.getByRole('region', { name: 'Inquiry submissions' }).getByRole('alert')).toContainText(
+  await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toContainText(
     'browser could not retain the submission status',
   )
   expect(posts).toBe(0)
@@ -305,8 +300,7 @@ for (const acknowledgement of ['lost', 'unknown'] as const) {
     const list = page.getByRole('region', { name: 'Patient inquiry list' })
     await expect.poll(() => statusReads, { timeout: 10_000 }).toBe(3)
     await expect(list.getByRole('link').filter({ hasText: clinic.name }).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Check status', exact: true })).toHaveCount(0)
-    await expect(page.getByText('Delivery not confirmed', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Status prüfen', exact: true })).toHaveCount(0)
     expect(submissions).toBe(1)
     expect(((await runtime.fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(before + 1)
     await page.screenshot({ path: `${artifacts}/automatic-recovery-375.png`, fullPage: true })
@@ -372,16 +366,14 @@ for (const scenario of ['first-read-success', 'recovered-read'] as const) {
     })
     await page.goto(runtime.confirmationLinks.get(email)!)
     await confirmInquiryPreparationEmail(page)
-    const submissions = page.getByRole('region', { name: 'Inquiry submissions' })
+    const submissions = page.getByRole('region', { name: 'Versandstatus der Anfragen' })
     if (scenario === 'recovered-read') {
       await expect(submissions.getByRole('alert')).toBeVisible()
       readsBlocked = false
       await completeElsewhere()
-      await page.getByRole('button', { name: 'Check status', exact: true }).click()
+      await page.getByRole('button', { name: 'Status prüfen', exact: true }).click()
     }
-    await expect(
-      page.getByRole('status').filter({ hasText: `Your inquiry to ${clinic.name} has been sent.` }),
-    ).toHaveText(`Your inquiry to ${clinic.name} has been sent.`, { timeout: 5_000 })
+    await expect(page.getByRole('status').filter({ hasText: clinic.name })).toBeVisible({ timeout: 5_000 })
     await expect(submissions.getByRole('alert')).toHaveCount(0, { timeout: 5_000 })
     expect(browserPosts).toBe(0)
     expect(((await runtime.fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(before + 1)

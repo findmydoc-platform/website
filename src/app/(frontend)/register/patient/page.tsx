@@ -7,6 +7,7 @@ import {
   PublicAuthRouteShell,
 } from '@/app/(frontend)/_components/PublicAuthRouteShell'
 import { patientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import { uiCopyLocaleFromHeaders } from '@/i18n/requestLocale'
 import { headers } from 'next/headers'
@@ -34,6 +35,8 @@ export default async function PatientRegistrationPage({
   const locale = uiCopyLocaleFromHeaders(requestHeaders)
   const loginPath = localizedPatientAuthPath('/login/patient', locale)
   const inquiryQuery = preparation && inquiry ? `?inquiry=${encodeURIComponent(inquiry)}` : ''
+  const registrationSuccessQuery = new URLSearchParams({ message: 'patient-check-email' })
+  if (preparation && inquiry) registrationSuccessQuery.set('inquiry', inquiry)
 
   return (
     <PublicAuthRouteShell>
@@ -49,8 +52,8 @@ export default async function PatientRegistrationPage({
           initialValues: preparation
             ? { firstName: preparation.firstName, lastName: preparation.lastName, email: preparation.email }
             : undefined,
-          loginHref: inquiryQuery ? `${loginPath}${inquiryQuery}&next=/patient/inquiries` : loginPath,
-          successHref: `${loginPath}?message=patient-check-email`,
+          loginHref: inquiryQuery ? `${loginPath}${inquiryQuery}&next=${patientInquiriesPath(locale)}` : loginPath,
+          successHref: `${loginPath}?${registrationSuccessQuery}`,
         }}
         resend={{ copy: await patientVerificationResendCopy(), initialEmail: preparation?.email }}
       />

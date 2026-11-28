@@ -10,6 +10,7 @@ import type {
 import { PatientInquiriesPage } from '@/components/templates/PatientInquiriesPage/Component'
 import { useInquiryPreparationHandoff } from '@/features/inquiryPreparations/InquiryPreparationHandoff.client'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { InquiryDetailDTO, PatientInquiryQueueInput } from '@/features/inquiryCommunication/contracts'
 
 import { PatientInquiriesApiError, createPatientInquiriesBrowserApi, type PatientInquiriesApi } from './browserGateway'
@@ -26,6 +27,7 @@ type PatientInquiriesControllerProps = {
   api?: PatientInquiriesApi
   initialInquiryId?: string
   loginHref: string
+  locale?: UiCopyLocale
   mode: 'detail' | 'index'
   pollIntervalMs?: number
   initialPreparations?: PreparationReceipt[]
@@ -79,6 +81,7 @@ export function PatientInquiriesController({
   api: providedApi,
   initialInquiryId,
   loginHref,
+  locale = 'en',
   mode,
   pollIntervalMs = 15_000,
   initialPreparations,
@@ -87,6 +90,7 @@ export function PatientInquiriesController({
   const { refresh: refreshPreparations, ...preparations } = useInquiryPreparationHandoff({
     initialItems: initialPreparations,
     initialError: preparationError,
+    locale,
   })
   const api = React.useMemo(() => providedApi ?? createPatientInquiriesBrowserApi(), [providedApi])
   const [state, dispatch] = React.useReducer(

@@ -4,6 +4,7 @@ import { clinicApplicationLocaleFromPath } from '@/i18n/clinicApplicationPath'
 import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { contactLocaleFromPath } from '@/i18n/contactPath'
 import { listingComparisonLocaleFromPath } from '@/i18n/listingComparisonPath'
+import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
 import { savedClinicsLocaleFromPath } from '@/i18n/savedClinicsPath'
 import {
   AUTH_CONFIRMATION_PATH,
@@ -79,6 +80,7 @@ export function uiCopyLocaleFromPath(
     clinicProfileLocaleFromPath(pathname) ??
     listingComparisonLocaleFromPath(pathname) ??
     savedClinicsLocaleFromPath(pathname) ??
+    patientInquiriesLocaleFromPath(pathname) ??
     patientAuthLocaleFromPath(pathname, searchParams)
   )
 }

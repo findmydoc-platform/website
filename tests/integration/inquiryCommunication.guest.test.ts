@@ -154,7 +154,7 @@ describe('anonymous clinic contact HTTP preparation', () => {
     )
 
     expect(response.status).toBe(400)
-    await expect(response.json()).resolves.toEqual({ error: 'The prepared inquiry could not be processed.' })
+    await expect(response.json()).resolves.toMatchObject({ field: kind })
     const resumed = await readPreparations(cookie)
     await expect(resumed.json()).resolves.toMatchObject({ preparations: [{ reference: receipt.reference }] })
   })

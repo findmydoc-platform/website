@@ -1,2 +1,6 @@
-export const INQUIRY_SUBMISSION_CONSENT_TEXT =
-  'I agree that findmydoc may process my contact details and request context to coordinate follow-up.'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
+
+export function inquiryConsentText(locale: UiCopyLocale = 'en'): string {
+  return getInquiryTranslator(locale)('form.consent')
+}

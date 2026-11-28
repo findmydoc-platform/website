@@ -2962,6 +2962,7 @@ export interface PatientClinicInquiry {
   creationActorKey?: string | null;
   creationIdempotencyKey?: string | null;
   creationRequestHash?: string | null;
+  journeyLocale?: ('de' | 'en') | null;
   retentionPolicyVersion?: string | null;
   retentionReviewBasisAt?: string | null;
   retentionReviewDueAt?: string | null;
@@ -3330,6 +3331,7 @@ export interface InquiryPreparation {
   preferredContactWindow?: string | null;
   treatmentTimeline?: string | null;
   consentText?: string | null;
+  journeyLocale?: ('de' | 'en') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -5624,6 +5626,7 @@ export interface PatientClinicInquiriesSelect<T extends boolean = true> {
   creationActorKey?: T;
   creationIdempotencyKey?: T;
   creationRequestHash?: T;
+  journeyLocale?: T;
   retentionPolicyVersion?: T;
   retentionReviewBasisAt?: T;
   retentionReviewDueAt?: T;
@@ -5922,6 +5925,7 @@ export interface InquiryPreparationsSelect<T extends boolean = true> {
   preferredContactWindow?: T;
   treatmentTimeline?: T;
   consentText?: T;
+  journeyLocale?: T;
   updatedAt?: T;
   createdAt?: T;
 }

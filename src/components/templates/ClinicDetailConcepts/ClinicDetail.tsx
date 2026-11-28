@@ -24,6 +24,7 @@ import {
   sortTreatmentsByPrice,
 } from '@/features/clinicDetail/presentation'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
 import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
@@ -36,10 +37,7 @@ const FURTHER_TREATMENT_PAGE_SIZE = 6
 const HERO_DOCTOR_PREVIEW_COUNT = 15
 const CONTENT_SECTION_SPACING = 'pb-content-section lg:pb-content-section-wide'
 const CONTACT_FORM_ID = 'clinic-contact-form'
-const CONTACT_SECTION_IMAGE = {
-  src: '/images/clinic-detail/contact-fallback-home-image30.jpg',
-  alt: 'Doctor preparing a clinic consultation',
-}
+const CONTACT_SECTION_IMAGE = '/images/clinic-detail/contact-fallback-home-image30.jpg'
 const GUEST_INQUIRY_CREATION: PatientInquiryCreationContext = { kind: 'guest' }
 
 const TREATMENT_ICONS = [Syringe, Stethoscope, HeartPulse, Activity] as const
@@ -101,13 +99,14 @@ export function ClinicDetail({
     cookieConsentConfig,
     cookieConsentInitialConsent,
   )
-  const appointmentImage = CONTACT_SECTION_IMAGE
+  const appointmentImage = { src: CONTACT_SECTION_IMAGE, alt: getInquiryTranslator(locale)('form.imageAlt') }
   const clinicId = String(data.clinicId)
   const contactFormInitialFields = React.useMemo(() => contactFormFieldsFor(inquiryCreation), [inquiryCreation])
   const pagePath = clinicProfilePath(data.clinicSlug, routeLocale ?? 'de')
   const trackedProfileViewKeyRef = React.useRef<string | null>(null)
 
   const interaction = useClinicDetailInteractionState({
+    locale,
     clinicId: data.clinicId,
     clinicSlug: data.clinicSlug,
     doctors: data.doctors,
@@ -328,6 +327,7 @@ export function ClinicDetail({
 
       <Container className="pt-2 pb-10 lg:pt-8 lg:pb-16">
         <ClinicAppointmentSection
+          locale={locale}
           sectionId={CONTACT_FORM_ID}
           sectionRef={interaction.contactFormRef}
           feedbackRef={interaction.contactFormFeedbackRef}

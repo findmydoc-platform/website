@@ -48,7 +48,7 @@ import {
   patientInquiryQueueInputSchema,
   verifiedInquiryCreateInputSchema,
 } from './contracts'
-import { INQUIRY_SUBMISSION_CONSENT_TEXT } from './consent'
+import { inquiryConsentText } from './consent'
 import {
   createS3InquiryAttachmentStorage,
   type InquiryAttachmentMimeType,
@@ -96,6 +96,7 @@ export class InquiryCommunicationServiceError extends Error {
     readonly kind: InquiryCommunicationServiceErrorKind,
     message: string,
     readonly current?: InquiryDetailDTO,
+    readonly field?: 'doctor' | 'treatment',
   ) {
     super(message)
     this.name = 'InquiryCommunicationServiceError'
@@ -158,6 +159,12 @@ const patientId = (req: PayloadRequest): RelationId => {
 }
 
 const requestHash = (input: unknown): string => createHash('sha256').update(JSON.stringify(input)).digest('hex')
+
+const verifiedInquiryRequestHash = (input: VerifiedInquiryCreateInput) => {
+  // Locale is captured on the first commit. It does not change what counts as a replay.
+  const { journeyLocale: _locale, ...request } = input
+  return requestHash(request)
+}
 
 const messageRequestHash = (input: ExternalMessageInput): string =>
   requestHash({
@@ -520,7 +527,12 @@ const validateInquiryTarget = async (
       ],
     })
     if (!doctor) {
-      throw new InquiryCommunicationServiceError('invalid-input', 'Doctor is not available for this clinic.')
+      throw new InquiryCommunicationServiceError(
+        'invalid-input',
+        'Doctor is not available for this clinic.',
+        undefined,
+        'doctor',
+      )
     }
   }
 
@@ -533,7 +545,12 @@ const validateInquiryTarget = async (
       ],
     })
     if (!treatment) {
-      throw new InquiryCommunicationServiceError('invalid-input', 'Treatment is not available for this clinic.')
+      throw new InquiryCommunicationServiceError(
+        'invalid-input',
+        'Treatment is not available for this clinic.',
+        undefined,
+        'treatment',
+      )
     }
   }
 }
@@ -547,7 +564,7 @@ const findCreationReplay = async (
     and: [{ patient: { equals: ownerId } }, { creationIdempotencyKey: { equals: input.idempotencyKey } }],
   })
   if (!inquiry) return null
-  if (text(inquiry.creationRequestHash) !== requestHash(input)) {
+  if (text(inquiry.creationRequestHash) !== verifiedInquiryRequestHash(input)) {
     throw new InquiryCommunicationServiceError('conflict', 'The idempotency key was already used for other input.')
   }
   return inquiry
@@ -3149,11 +3166,12 @@ const createPatientInquiryInCommand = async (
         consent: {
           accepted: true,
           acceptedAt: consent?.acceptedAt ?? now,
-          text: consent?.text ?? INQUIRY_SUBMISSION_CONSENT_TEXT,
+          text: consent?.text ?? inquiryConsentText(input.journeyLocale),
         },
         creationActorKey: ownerActorKey,
         creationIdempotencyKey: input.idempotencyKey,
-        creationRequestHash: requestHash(input),
+        creationRequestHash: verifiedInquiryRequestHash(input),
+        journeyLocale: input.journeyLocale,
         doctor: input.doctorId ? payloadId(input.doctorId) : null,
         email,
         externalSequence: 0,
@@ -3362,7 +3380,7 @@ export const submitGuestClinicInquiry = async (
           clinicNotificationSequence: 1,
           clinicUnreadEpoch: 0,
           clinicUnreadFloor: 0,
-          consent: { accepted: true, acceptedAt: now, text: INQUIRY_SUBMISSION_CONSENT_TEXT },
+          consent: { accepted: true, acceptedAt: now, text: inquiryConsentText() },
           creationActorKey: guestActorKey,
           creationRequestHash: hash,
           doctor: input.doctorId ?? null,
@@ -3549,7 +3567,8 @@ export async function preparePatientInquiry(
             message: input.message,
             preferredContactWindow: input.preferredContactWindow,
             treatmentTimeline: input.treatmentTimeline,
-            consentText: INQUIRY_SUBMISSION_CONSENT_TEXT,
+            journeyLocale: input.journeyLocale,
+            consentText: inquiryConsentText(input.journeyLocale),
           },
         } as never),
       )
@@ -3885,6 +3904,8 @@ export async function submitInquiryPreparation(
                 doctorId: relationId(record.doctor) ? String(relationId(record.doctor)) : undefined,
                 treatmentId: relationId(record.treatment) ? String(relationId(record.treatment)) : undefined,
                 idempotencyKey: text(record.submissionKey),
+                journeyLocale:
+                  record.journeyLocale === 'de' || record.journeyLocale === 'en' ? record.journeyLocale : undefined,
                 consent: true,
                 message: text(record.message),
                 phoneNumber: text(record.phoneNumber),
@@ -3913,6 +3934,7 @@ export async function submitInquiryPreparation(
                   preferredContactWindow: null,
                   treatmentTimeline: null,
                   consentText: null,
+                  journeyLocale: null,
                 },
               } as never),
             )

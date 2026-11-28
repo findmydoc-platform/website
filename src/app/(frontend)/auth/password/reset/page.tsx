@@ -9,6 +9,7 @@ import { readPreparationBinding } from '@/features/inquiryPreparations/context'
 import { readInquiryPreparationRegistration } from '@/features/inquiryCommunication/service'
 import { recoveryRequestCopy } from '@/features/uiCopy/passwordRecovery'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import { uiCopyLocaleFromHeaders } from '@/i18n/requestLocale'
 
 export function generateMetadata() {
@@ -45,10 +46,11 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
           inquiry,
         )
       : null
+  const locale = uiCopyLocaleFromHeaders(requestHeaders)
   const copy = await recoveryRequestCopy(preparation?.expiresAt)
   const patientSignInHref =
     preparation && inquiry
-      ? `${copy.patientSignInHref}?inquiry=${encodeURIComponent(inquiry)}&next=/patient/inquiries`
+      ? `${copy.patientSignInHref}?inquiry=${encodeURIComponent(inquiry)}&next=${patientInquiriesPath(locale)}`
       : copy.patientSignInHref
 
   const languageSwitchParams = new URLSearchParams()
@@ -77,7 +79,7 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
         initialEmail={preparation?.email}
         preparationNotice={copy.preparationNotice}
         languageSwitch={{
-          locale: uiCopyLocaleFromHeaders(requestHeaders),
+          locale,
           targets: {
             de: localizedPatientAuthPath('/auth/password/reset', 'de') + suffix,
             en: localizedPatientAuthPath('/auth/password/reset', 'en') + suffix,

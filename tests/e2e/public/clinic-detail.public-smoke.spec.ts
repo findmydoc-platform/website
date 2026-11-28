@@ -145,15 +145,15 @@ test.describe('clinic detail map dialog', () => {
     await page.getByLabel('Last Name').fill('Patient')
     await page.getByLabel('Phone Number').fill('+49 30 123456')
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email)
-    await page.getByLabel('How Soon Are You Considering Treatment?').selectOption('within_two_weeks')
-    await page.getByLabel('When Should We Contact You?').selectOption('morning')
+    await page.getByLabel('How soon are you considering treatment?').selectOption('within_two_weeks')
+    await page.getByLabel('When should we contact you?').selectOption('morning')
     await page.getByLabel('Message').fill('Please contact me about this clinic.')
     await page.getByLabel(/I agree that findmydoc may process/i).check()
 
     await page.getByRole('checkbox', { name: /authorize creation/i }).check()
     await page.getByRole('button', { name: 'Save inquiry and create account' }).click()
 
-    await expect(page.getByRole('status')).toContainText('Your inquiry is saved but not sent.')
+    await expect(page.getByRole('status').getByRole('link', { name: 'Continue account creation' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
 
     expect(readInquiry(slugPrefix, email)).toMatchObject({ found: false, count: 0, totalClinicCount: 0 })
@@ -170,7 +170,7 @@ test.describe('clinic detail map dialog', () => {
     await page.getByRole('checkbox', { name: /authorize creation/i }).check()
     await page.getByRole('button', { name: 'Save inquiry and create account' }).click()
 
-    await expect(page.getByRole('status')).toContainText('Your inquiry is saved but not sent.')
+    await expect(page.getByRole('status').getByRole('link', { name: 'Continue account creation' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
 
     expect(readInquiry(slugPrefix, secondEmail)).toMatchObject({ found: false, count: 0, totalClinicCount: 0 })

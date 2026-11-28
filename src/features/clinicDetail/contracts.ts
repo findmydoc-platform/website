@@ -135,6 +135,7 @@ export type ClinicContactRequestPayload = {
   doctorId?: string
   treatmentId?: string
   idempotencyKey: string
+  journeyLocale?: UiCopyLocale
   treatmentTimeline?: string
   preferredContactWindow?: string
   message: string
@@ -167,13 +168,23 @@ export type ClinicDetailAnalyticsPort = {
   onProfileViewed: (event: ClinicDetailProfileViewedEvent) => boolean
 }
 
+export type ClinicContactRequestFailure =
+  | 'sessionExpired'
+  | 'doctorUnavailable'
+  | 'treatmentUnavailable'
+  | 'unsupportedBrowser'
+  | 'unconfirmedSave'
+  | 'unconfirmedSend'
+  | 'failed'
+
 export class ClinicContactRequestError extends Error {
-  constructor(
-    message: string,
-    readonly requiresReauthentication: boolean,
-  ) {
-    super(message)
+  constructor(readonly reason: ClinicContactRequestFailure) {
+    super(reason)
     this.name = 'ClinicContactRequestError'
+  }
+
+  get requiresReauthentication() {
+    return this.reason === 'sessionExpired'
   }
 }
 

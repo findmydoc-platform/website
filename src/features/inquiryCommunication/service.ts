@@ -304,7 +304,8 @@ const findOne = async (
     limit: 1,
     overrideAccess: true,
     pagination: false,
-    req,
+    // The Payload Local API assigns locale and query depth on the supplied request.
+    req: localization ? { ...req, query: { ...req.query } } : req,
     where,
     ...localization,
   } as never)

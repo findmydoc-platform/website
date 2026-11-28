@@ -73,7 +73,7 @@ export const ConfirmedDelivery: Story = {
     await expect(canvas.getAllByRole('listitem')).toHaveLength(1)
     await expect(canvas.getByRole('link')).toHaveAttribute(
       'href',
-      `/patient/inquiries/${patientInquiryQueue.items[0]!.id}`,
+      `/en/patient/inquiries/${patientInquiryQueue.items[0]!.id}`,
     )
     await expect(canvas.getByRole('status')).toHaveTextContent('Your inquiry has been sent.')
   },

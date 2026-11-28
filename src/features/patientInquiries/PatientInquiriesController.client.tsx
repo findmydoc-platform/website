@@ -47,9 +47,14 @@ const isSessionError = (error: unknown): error is PatientInquiriesApiError =>
 
 const messageForError = (t: ReturnType<typeof getInquiryTranslator>, error: unknown, fallback: string): string => {
   if (!(error instanceof PatientInquiriesApiError)) return fallback
-  if (error.code === 'INQUIRY_NOT_FOUND') return t('inbox.error.unavailable')
+  if (error.code === 'INQUIRY_NOT_FOUND' || error.code === 'MODERATION_NOT_FOUND') return t('inbox.error.unavailable')
   if (error.code === 'INQUIRY_ACCESS_DENIED') return t('inbox.error.unavailable')
-  if (error.code === 'INQUIRY_INVALID_STATE') return t('inbox.error.stateChanged')
+  if (
+    error.code === 'INQUIRY_INVALID_STATE' ||
+    error.code === 'MODERATION_INVALID_STATE' ||
+    error.code === 'MODERATION_CONFLICT'
+  )
+    return t('inbox.error.stateChanged')
   if (error.code === 'INQUIRY_RATE_LIMITED' || error.code === 'MODERATION_RATE_LIMITED') {
     return t('inbox.error.rateLimit')
   }
@@ -423,9 +428,9 @@ export function PatientInquiriesController({
       } catch (error: unknown) {
         if (isSessionError(error)) {
           endSession()
-          return { error: 'Your session has ended.', ok: false }
+          return { error: t('inbox.session.title'), ok: false }
         }
-        return { error: messageForError(t, error, 'The report could not be submitted. Try again.'), ok: false }
+        return { error: messageForError(t, error, t('inbox.moderation.report.failed')), ok: false }
       }
     },
     [api, endSession, t],
@@ -441,9 +446,9 @@ export function PatientInquiriesController({
       } catch (error: unknown) {
         if (isSessionError(error)) {
           endSession()
-          return { error: 'Your session has ended.', ok: false }
+          return { error: t('inbox.session.title'), ok: false }
         }
-        return { error: messageForError(t, error, 'The appeal could not be submitted. Try again.'), ok: false }
+        return { error: messageForError(t, error, t('inbox.moderation.appeal.failed')), ok: false }
       }
     },
     [api, endSession, loadDetail, t],

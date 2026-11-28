@@ -155,16 +155,19 @@ describe('authoritative initial moderation decision mail', () => {
   async function report(
     reporterReq: PayloadRequest = patientReq,
     targetType: 'conversation' | 'message' = 'conversation',
+    journeyLocale?: 'de' | 'en',
   ) {
     const created = await createVerifiedPatientInquiry(patientReq, {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
       consent: true,
       idempotencyKey: `${prefix}-inquiry-${inquiryIds.length}`,
+      journeyLocale,
       message: 'ForbiddenHealthDetails',
       phoneNumber: '+493000000001',
     })
     inquiryIds.push(created.inquiry.id)
+    if (journeyLocale) patientReq.headers.set('x-findmydoc-ui-copy-locale', journeyLocale === 'de' ? 'en' : 'de')
     const conversation = (
       await payload.find({
         collection: 'inquiryConversations',
@@ -367,35 +370,41 @@ describe('authoritative initial moderation decision mail', () => {
     return { inquiry, cases: cases.docs, events: events.docs, audits: audits.docs, ...mail }
   }
 
-  it('delivers the authoritative no-action decision to its reporter using the package template and protected Inquiry target', async () => {
-    const source = await report()
-    await decideInquiryModerationCase(moderatorReq, {
-      caseId: source.caseId,
-      category: 'spam-fraud-impersonation',
-      outcome: 'no-action',
-      reason: 'ForbiddenInternalReason',
-    })
-    const event = await decisionEvent(source.caseId)
-    const accepted = await bindTransactionalEmail(moderatorReq).accept(commandFor(event.id))
-    const { delivery } = await deliver(accepted.operationId)
-    expect(delivery.deliver).toHaveBeenCalledOnce()
-    const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
-    expect(message.subject).toBe('A moderation decision is available')
-    expect(message.recipientAddress).toBe(recipientEmail(patientReq))
-    expect(message.text).toContain('No action')
-    expect(message.html).toContain(`https://website.example.test/patient/inquiries/${source.inquiryId}`)
-    expect(message.text).toContain('Spam, fraud, or impersonation')
-    for (const forbidden of [
-      'ForbiddenPatientName',
-      'ForbiddenHealthDetails',
-      'ForbiddenReportDescription',
-      'ForbiddenInternalReason',
-    ]) {
-      expect(message.text).not.toContain(forbidden)
-      expect(message.html).not.toContain(forbidden)
-    }
-    expect((await operations(event.id)).docs).toHaveLength(1)
-  })
+  it.each(['de', 'en'] as const)(
+    'delivers the authoritative report decision in the original %s inquiry language',
+    async (locale) => {
+      const source = await report(patientReq, 'conversation', locale)
+      await decideInquiryModerationCase(moderatorReq, {
+        caseId: source.caseId,
+        category: 'spam-fraud-impersonation',
+        outcome: 'no-action',
+        reason: 'ForbiddenInternalReason',
+      })
+      const event = await decisionEvent(source.caseId)
+      const accepted = await bindTransactionalEmail(moderatorReq).accept(commandFor(event.id))
+      const { delivery } = await deliver(accepted.operationId)
+      expect(delivery.deliver).toHaveBeenCalledOnce()
+      const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
+      expect(message.subject.trim()).not.toHaveLength(0)
+      expect(message.html).toContain(message.subject)
+      expect(message.text.toLowerCase()).toContain(message.subject.toLowerCase())
+      expect(message.recipientAddress).toBe(recipientEmail(patientReq))
+      expect(message.html).toContain(`lang="${locale}"`)
+      const actionUrl = `https://website.example.test${locale === 'en' ? '/en' : ''}/patient/inquiries/${source.inquiryId}`
+      expect(message.html).toContain(`href="${actionUrl}"`)
+      expect(message.text).toContain(actionUrl)
+      for (const forbidden of [
+        'ForbiddenPatientName',
+        'ForbiddenHealthDetails',
+        'ForbiddenReportDescription',
+        'ForbiddenInternalReason',
+      ]) {
+        expect(message.text).not.toContain(forbidden)
+        expect(message.html).not.toContain(forbidden)
+      }
+      expect((await operations(event.id)).docs).toHaveLength(1)
+    },
+  )
 
   it('accepts exactly the reporter operation inside the normal no-action decision transaction', async () => {
     const source = await report()
@@ -453,7 +462,7 @@ describe('authoritative initial moderation decision mail', () => {
       expect(reporter.html).toContain(`https://dashboard.example.test/?inquiry=${source.inquiryId}`)
       expect(affected.text).toContain('scheduled to end')
       expect(affected.text).toContain('UTC')
-      expect(affected.html).toContain(`https://website.example.test/patient/inquiries/${source.inquiryId}`)
+      expect(affected.html).toContain(`https://website.example.test/en/patient/inquiries/${source.inquiryId}`)
       for (const message of sent) {
         expect(message.subject).toBe('A moderation decision is available')
         expect(message.text).toContain('Harassment, threats, or inappropriate conduct')

@@ -30,6 +30,7 @@ export type ComboboxProps = {
   className?: string
   buttonClassName?: string
   contentClassName?: string
+  fitViewport?: boolean
   disabled?: boolean
 }
 
@@ -49,6 +50,7 @@ export const Combobox: React.FC<ComboboxProps> = ({
   className,
   buttonClassName,
   contentClassName,
+  fitViewport = false,
   disabled = false,
 }) => {
   const [open, setOpen] = React.useState(false)
@@ -78,10 +80,18 @@ export const Combobox: React.FC<ComboboxProps> = ({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className={cn('w-[--radix-popover-trigger-width] p-0', contentClassName)} align="start">
-        <Command className={className}>
+      <PopoverContent
+        className={cn(
+          'w-[--radix-popover-trigger-width] p-0',
+          fitViewport && 'flex max-h-[var(--radix-popover-content-available-height)] flex-col',
+          contentClassName,
+        )}
+        align="start"
+        collisionPadding={fitViewport ? 8 : undefined}
+      >
+        <Command className={cn(fitViewport && 'min-h-0', className)}>
           <CommandInput aria-label={searchAriaLabel ?? searchPlaceholder} placeholder={searchPlaceholder} />
-          <CommandList>
+          <CommandList className={fitViewport ? 'min-h-0 overscroll-contain' : undefined}>
             <CommandEmpty>{emptyLabel}</CommandEmpty>
             <CommandGroup>
               {options.map((opt) => (

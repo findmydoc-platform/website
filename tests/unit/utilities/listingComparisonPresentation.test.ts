@@ -38,7 +38,7 @@ describe('mapListingCardResults media resolution', () => {
       },
     })
 
-    const result = mapListingCardResults([buildRow(clinic)], new Map())
+    const result = mapListingCardResults([buildRow(clinic)], new Map(), { locale: 'de' })
 
     expect(result[0]?.media.src).toBe('/images/clinic/from-relation.jpg')
     expect(result[0]?.media.alt).toBe('Alpha image')

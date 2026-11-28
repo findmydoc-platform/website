@@ -3,6 +3,7 @@ import type { Payload } from 'payload'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 
+import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
 import type { Page, Post, Redirect } from '@/payload-types'
 import { buildPagePath, buildPostPath } from '@/utilities/cachePolicy'
 import {
@@ -107,6 +108,11 @@ async function resolveRedirectTargetPathById({
 
   const slug = typeof target.slug === 'string' ? target.slug.trim() : ''
   if (!slug) return null
+  if (collection === 'pages') {
+    // Existing published Page references can still target these dedicated editorial routes.
+    if (`/${slug}` === ABOUT_PATHS.de) return ABOUT_PATHS[locale]
+    if (`/${slug}` === CLINIC_PARTNER_PATHS.de) return CLINIC_PARTNER_PATHS[locale]
+  }
   if (sameLocale) return buildCmsRedirectPath(collection, locale, slug)
   if (collection === 'pages' && isReservedPageSlug(slug, locale)) return null
 

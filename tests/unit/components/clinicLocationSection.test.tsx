@@ -58,7 +58,8 @@ describe('ClinicLocationSection', () => {
     expect(expandedMap).toHaveAttribute('tabindex', '-1')
     expect(screen.getByTestId('map-preview-interaction-guard')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close map' }))
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close map' }))
 
     expect(screen.queryByRole('dialog', { name: 'Expanded Map View' })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Expand map' })).toHaveFocus())

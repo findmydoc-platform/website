@@ -232,7 +232,7 @@ export function ClinicLocationSection({
         </div>
 
         <DialogContent
-          closeLabel={t('location.close')}
+          closeLabel={t('location.closeDialog')}
           className="flex h-[min(88dvh,900px)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[1400px] flex-col overflow-hidden border-primary/25 bg-background/96 p-0 shadow-brand-soft sm:max-h-[calc(100dvh-4rem)] sm:w-[min(calc(100vw-4rem),1400px)]"
           overlayClassName="bg-secondary/35 backdrop-blur-sm"
           onCloseAutoFocus={(event) => {

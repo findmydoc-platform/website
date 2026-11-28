@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -5,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { BlogCardCollection } from '@/components/organisms/Blog/BlogCardCollection'
 
 describe('BlogCardCollection', () => {
-  it('renders placeholder image when none is provided', () => {
+  it('renders a decorative placeholder when no article image is provided', () => {
     const posts = [
       {
         title: 'No media',
@@ -18,7 +19,9 @@ describe('BlogCardCollection', () => {
 
     const markup = renderToStaticMarkup(React.createElement(BlogCardCollection, { posts }))
 
-    expect(markup).toContain('<img')
-    expect(markup).toContain('Blog placeholder')
+    const document = new JSDOM(markup).window.document
+    const placeholder = document.querySelector('img[src*="/images/blog-placeholder-1600-900.svg"]')
+
+    expect(placeholder?.getAttribute('alt')).toBe('')
   })
 })

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
+import { setCookieConsent } from '../helpers/cookieConsent'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 import type { createClinicReviewBrowserFixture } from '../../fixtures/createClinicReviewBrowserFixture'
 
@@ -18,6 +19,10 @@ let fixture: Awaited<ReturnType<typeof createClinicReviewBrowserFixture>>
 
 test.beforeAll(async () => {
   fixture = (await runtime.fixtureCommand('review-profile')) as typeof fixture
+})
+
+test.beforeEach(async ({ context }) => {
+  await setCookieConsent(context)
 })
 
 const locales = [

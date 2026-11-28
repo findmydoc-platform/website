@@ -161,3 +161,31 @@ export async function prepareLandingPagesSeedData(
 
   return draft
 }
+
+// Only provision the native documents on an empty CMS. Never republish a
+// withdrawn locale or overwrite a landing page edited after migration.
+export async function seedEditorialLandings(payload: Payload, data: SeedObject) {
+  for (const [slug, key] of [
+    ['aboutLanding', 'about'],
+    ['partnerLanding', 'clinicPartners'],
+  ] as const) {
+    const existing = await payload.findGlobal({
+      slug,
+      locale: 'all',
+      fallbackLocale: false,
+      draft: false,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (existing.id != null) continue
+    await payload.updateGlobal({
+      slug,
+      data: { ...requireRecord(data[key], key), _status: 'published' },
+      locale: 'all',
+      fallbackLocale: false,
+      publishAllLocales: true,
+      overrideAccess: true,
+      context: { disableRevalidate: true },
+    })
+  }
+}

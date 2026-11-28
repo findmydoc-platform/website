@@ -4,7 +4,7 @@ import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { link } from '@/fields/link'
 import { landingSocialHosts, validateLandingHref } from '@/utilities/landing/safeLandingHref'
 
-import { revalidateLandingPages } from './hooks/revalidateLandingPages'
+import { createLandingRevalidationHook } from './hooks/revalidateLandingPages'
 
 const socialLandingLinkMessage = 'Use # or an https:// URL for the matching social network.'
 const landingCtaButtonTextMaxLength = 48
@@ -456,7 +456,7 @@ const localizeEditorialLandingFields = (fields: Field[]): Field[] =>
       return [{ ...field, localized: true, required: false }]
     }
 
-    return [field]
+    return [{ ...field }]
   })
 
 function localizeHomeText(fields: Field[]): Field[] {
@@ -470,6 +470,115 @@ function localizeHomeText(fields: Field[]): Field[] {
     return field
   })
 }
+
+const clinicPartnersFields: Field[] = [
+  {
+    name: 'seo',
+    type: 'group',
+    fields: pageSeoFields,
+  },
+  {
+    name: 'hero',
+    type: 'group',
+    fields: heroFields,
+  },
+  {
+    name: 'features',
+    type: 'group',
+    fields: [...sectionIntroFields, featuresField],
+  },
+  {
+    name: 'process',
+    type: 'group',
+    fields: processFields,
+  },
+  {
+    name: 'categoriesIntro',
+    type: 'group',
+    fields: sectionIntroFields,
+  },
+  {
+    name: 'cta',
+    type: 'group',
+    fields: ctaFields,
+  },
+  teamField,
+  {
+    name: 'teamIntro',
+    type: 'group',
+    fields: sectionIntroFields,
+  },
+  {
+    name: 'teamCta',
+    label: 'Team CTA',
+    type: 'group',
+    fields: ctaButtonFields(),
+  },
+  testimonialsField,
+  {
+    name: 'testimonialsIntro',
+    type: 'group',
+    fields: sectionIntroFields,
+  },
+  {
+    name: 'faq',
+    type: 'group',
+    fields: faqFields,
+  },
+  {
+    name: 'blogTeaser',
+    type: 'group',
+    fields: sectionIntroFields,
+  },
+  {
+    name: 'registrationIntro',
+    type: 'group',
+    fields: sectionIntroFields,
+  },
+  {
+    name: 'contact',
+    type: 'group',
+    fields: sectionIntroFields,
+  },
+]
+
+const aboutFields: Field[] = [
+  {
+    name: 'seo',
+    type: 'group',
+    fields: pageSeoFields,
+  },
+  {
+    name: 'hero',
+    type: 'group',
+    fields: heroFields,
+  },
+  {
+    name: 'why',
+    type: 'group',
+    fields: [
+      {
+        name: 'title',
+        type: 'text',
+        required: true,
+      },
+      compactTextItemsField('Short statements shown in the why-we-exist section.'),
+    ],
+  },
+  aboutTeamField,
+  {
+    name: 'transparency',
+    type: 'group',
+    fields: [
+      {
+        name: 'title',
+        type: 'text',
+        required: true,
+      },
+      compactTextItemsField('Transparency points shown near the end of the about page.'),
+    ],
+  },
+]
 
 export const LandingPages: GlobalConfig = {
   slug: 'landingPages',
@@ -558,123 +667,47 @@ export const LandingPages: GlobalConfig = {
         },
         {
           name: 'clinicPartners',
-          label: 'Clinic partner landing',
-          fields: localizeEditorialLandingFields([
-            {
-              name: 'seo',
-              type: 'group',
-              fields: pageSeoFields,
-            },
-            {
-              name: 'hero',
-              type: 'group',
-              fields: heroFields,
-            },
-            {
-              name: 'features',
-              type: 'group',
-              fields: [...sectionIntroFields, featuresField],
-            },
-            {
-              name: 'process',
-              type: 'group',
-              fields: processFields,
-            },
-            {
-              name: 'categoriesIntro',
-              type: 'group',
-              fields: sectionIntroFields,
-            },
-            {
-              name: 'cta',
-              type: 'group',
-              fields: ctaFields,
-            },
-            teamField,
-            {
-              name: 'teamIntro',
-              type: 'group',
-              fields: sectionIntroFields,
-            },
-            {
-              name: 'teamCta',
-              label: 'Team CTA',
-              type: 'group',
-              fields: ctaButtonFields(),
-            },
-            testimonialsField,
-            {
-              name: 'testimonialsIntro',
-              type: 'group',
-              fields: sectionIntroFields,
-            },
-            {
-              name: 'faq',
-              type: 'group',
-              fields: faqFields,
-            },
-            {
-              name: 'blogTeaser',
-              type: 'group',
-              fields: sectionIntroFields,
-            },
-            {
-              name: 'registrationIntro',
-              type: 'group',
-              fields: sectionIntroFields,
-            },
-            {
-              name: 'contact',
-              type: 'group',
-              fields: sectionIntroFields,
-            },
-          ]),
+          label: 'Clinic partner landing (legacy)',
+          admin: { readOnly: true },
+          fields: localizeEditorialLandingFields(clinicPartnersFields),
         },
         {
           name: 'about',
-          label: 'About page',
-          fields: localizeEditorialLandingFields([
-            {
-              name: 'seo',
-              type: 'group',
-              fields: pageSeoFields,
-            },
-            {
-              name: 'hero',
-              type: 'group',
-              fields: heroFields,
-            },
-            {
-              name: 'why',
-              type: 'group',
-              fields: [
-                {
-                  name: 'title',
-                  type: 'text',
-                  required: true,
-                },
-                compactTextItemsField('Short statements shown in the why-we-exist section.'),
-              ],
-            },
-            aboutTeamField,
-            {
-              name: 'transparency',
-              type: 'group',
-              fields: [
-                {
-                  name: 'title',
-                  type: 'text',
-                  required: true,
-                },
-                compactTextItemsField('Transparency points shown near the end of the about page.'),
-              ],
-            },
-          ]),
+          label: 'About page (legacy)',
+          admin: { readOnly: true },
+          fields: localizeEditorialLandingFields(aboutFields),
         },
       ],
     },
   ],
   hooks: {
-    afterChange: [revalidateLandingPages],
+    afterChange: [createLandingRevalidationHook('landingPages')],
   },
 }
+
+function editorialLandingGlobal(slug: 'aboutLanding' | 'partnerLanding', label: string, fields: Field[]): GlobalConfig {
+  return {
+    slug,
+    label,
+    access: {
+      read: isPlatformStaff,
+      readVersions: isPlatformStaff,
+      update: isPlatformStaff,
+    },
+    admin: {
+      group: 'Content & Media',
+      description: 'Publish or withdraw this landing page in the selected language.',
+    },
+    fields: localizeEditorialLandingFields(fields),
+    hooks: {
+      afterChange: [createLandingRevalidationHook(slug)],
+    },
+    versions: {
+      drafts: { localizeStatus: true, schedulePublish: true },
+      max: 50,
+    },
+  }
+}
+
+export const AboutLanding = editorialLandingGlobal('aboutLanding', 'About page', aboutFields)
+export const PartnerLanding = editorialLandingGlobal('partnerLanding', 'Clinic partner landing', clinicPartnersFields)

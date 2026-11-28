@@ -63,10 +63,7 @@ describe('frontend sitemap routes', () => {
 
     vi.clearAllMocks()
     routeMocks.getPayload.mockResolvedValue({ findGlobal: routeMocks.findGlobal })
-    routeMocks.findGlobal.mockResolvedValue({
-      clinicPartners: { hero: { title: 'Partner fixture' } },
-      about: { hero: { title: 'About fixture' } },
-    })
+    routeMocks.findGlobal.mockResolvedValue({ _status: 'published' })
     routeMocks.getListingComparisonServerData.mockResolvedValue({
       freshness: {
         updatedAt: '2026-01-06T00:00:00.000Z',
@@ -166,7 +163,7 @@ describe('frontend sitemap routes', () => {
     })
     expect(routeMocks.unstableCache).toHaveBeenCalledWith(
       expect.any(Function),
-      ['pages-sitemap', 'localized-editorial-landings'],
+      ['pages-sitemap', 'published-editorial-landings'],
       {
         tags: ['surface:sitemap:pages'],
       },
@@ -213,9 +210,9 @@ describe('frontend sitemap routes', () => {
   })
 
   it('excludes an unpopulated fixed rendition from search even if its slug exists as a CMS page', async () => {
-    routeMocks.findGlobal
-      .mockResolvedValueOnce({ about: { hero: { title: 'German fixture' } } })
-      .mockResolvedValueOnce({})
+    routeMocks.findGlobal.mockImplementation(async ({ slug, locale }) => ({
+      _status: slug === 'aboutLanding' && locale === 'en' ? 'draft' : 'published',
+    }))
     routeMocks.findPageSitemapDocs.mockImplementation(async (_payload, locale) =>
       locale === 'en' ? [{ slug: 'about' }] : [],
     )

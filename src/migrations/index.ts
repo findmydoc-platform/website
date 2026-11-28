@@ -126,6 +126,8 @@ import * as migration_20261128_161951_localized_clinic_team_profiles from './202
 import * as migration_20261128_162629_localized_editorial_landing_pages from './20261128_162629_localized_editorial_landing_pages'
 import * as migration_20261128_172242_inquiry_journey_locale from './20261128_172242_inquiry_journey_locale'
 
+import * as migration_20261128_205318_independent_editorial_landing_publication from './20261128_205318_independent_editorial_landing_publication'
+
 export const migrations = [
   {
     up: migration_20260112_225205.up,
@@ -761,5 +763,10 @@ export const migrations = [
     up: migration_20261128_172242_inquiry_journey_locale.up,
     down: migration_20261128_172242_inquiry_journey_locale.down,
     name: '20261128_172242_inquiry_journey_locale',
+  },
+  {
+    up: migration_20261128_205318_independent_editorial_landing_publication.up,
+    down: migration_20261128_205318_independent_editorial_landing_publication.down,
+    name: '20261128_205318_independent_editorial_landing_publication',
   },
 ]

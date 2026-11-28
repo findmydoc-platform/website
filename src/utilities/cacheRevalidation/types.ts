@@ -14,7 +14,7 @@ export type PublicDocumentStatus = 'draft' | 'published'
 
 export type CoreCollectionRevalidationCollection = 'pages' | 'posts'
 
-export type CoreGlobalRevalidationSlug = 'header' | 'footer' | 'landingPages' | 'cookieConsent'
+export type CoreGlobalRevalidationSlug = CachePolicyGlobal
 
 export type ClinicSurfaceRevalidationCollection =
   | 'clinics'

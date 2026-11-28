@@ -216,6 +216,8 @@ describe('cache policy contract', () => {
       'global:header',
       'global:footer',
       'global:landingPages',
+      'global:aboutLanding',
+      'global:partnerLanding',
       'global:cookieConsent',
       'collection:redirects',
       'collection:listing-support',

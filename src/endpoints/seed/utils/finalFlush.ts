@@ -50,6 +50,8 @@ const PUBLIC_GLOBALS = [
   'header',
   'footer',
   'landingPages',
+  'aboutLanding',
+  'partnerLanding',
   'cookieConsent',
 ] as const satisfies readonly CachePolicyGlobal[]
 
@@ -63,8 +65,11 @@ const isFinalFlushComplete = (finalFlush: SeedRunFinalFlushRecord | undefined): 
 const GLOBAL_FLUSH_SCOPE: Record<CachePolicyGlobal, ScopeEntry> = {
   header: { surfaces: ['public-chrome'] },
   footer: { surfaces: ['public-chrome'] },
-  landingPages: { surfaces: ['home', 'about', 'partners-clinics'], sitemaps: ['pages'] },
-  cookieConsent: { surfaces: ['public-chrome'] },
+  landingPages: { surfaces: ['home'], sitemaps: ['pages'] },
+  aboutLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
+  partnerLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
+  // Cookie consent seeding can provision the managed privacy and imprint Pages.
+  cookieConsent: { collections: ['pages'], surfaces: ['public-chrome'], sitemaps: ['pages'] },
 }
 
 const COLLECTION_FLUSH_SCOPE: Partial<Record<CacheTaggableCollection, ScopeEntry>> = {
@@ -89,7 +94,7 @@ const COLLECTION_FLUSH_SCOPE: Partial<Record<CacheTaggableCollection, ScopeEntry
   doctorMedia: {},
   platformContentMedia: {
     collections: ['pages', 'posts'],
-    globals: ['landingPages'],
+    globals: ['landingPages', 'aboutLanding', 'partnerLanding'],
   },
 }
 
@@ -112,6 +117,7 @@ const addGlobalScope = (scope: SeedFinalFlushScope, global: CachePolicyGlobal): 
   scope.globals.add(global)
 
   const entry = GLOBAL_FLUSH_SCOPE[global]
+  for (const collection of entry.collections ?? []) scope.collections.add(collection)
   for (const surface of entry.surfaces ?? []) {
     scope.surfaces.add(surface)
   }

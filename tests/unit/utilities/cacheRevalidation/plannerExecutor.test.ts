@@ -234,15 +234,9 @@ describe('cache revalidation planner', () => {
       }),
     ).toMatchObject({
       cacheClasses: ['aggregated-public'],
-      surfaceIds: ['home', 'about', 'partners-clinics', 'surface:sitemap:pages'],
-      tags: [
-        'global:landingPages',
-        'surface:home',
-        'surface:about',
-        'surface:partners-clinics',
-        'surface:sitemap:pages',
-      ],
-      paths: ['/', '/about', '/en/about', '/partners/clinics', '/en/partners/clinics'],
+      surfaceIds: ['home', 'surface:sitemap:pages'],
+      tags: ['global:landingPages', 'surface:home', 'surface:sitemap:pages'],
+      paths: ['/', '/en'],
     })
 
     expect(

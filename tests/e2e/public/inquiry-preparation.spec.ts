@@ -150,6 +150,7 @@ test('prepares, registers, confirms on another device and deliberately retries t
 
 test('keeps an English saved inquiry through sign-in and submits directly as a patient in either language', async ({
   page,
+  browser,
   context,
 }) => {
   const clinic = runtime.clinics[0]!
@@ -227,6 +228,40 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
     await expect(detailLink).toHaveAttribute('href', `${prefix}/patient/inquiries/${inquiry.id}`)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await form.getByRole('status').screenshot({ path: `${artifacts}/submitted-${locale}-320.png` })
+
+    await detailLink.click()
+    await expect(page).toHaveURL(new URL(`${prefix}/patient/inquiries/${inquiry.id}`, origin).href)
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    const request = page.getByText(locale === 'de' ? 'Ursprüngliche Anfrage' : 'Original request', { exact: true })
+    await request.click()
+    await expect(page.getByText(`Synthetic ${locale} patient inquiry.`, { exact: true }).last()).toBeVisible()
+    for (const width of [320, 375, 640, 768, 1024]) {
+      await page.setViewportSize({ width, height: 812 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await page.screenshot({ path: `${artifacts}/conversation-${locale}-${width}.png`, fullPage: true })
+    }
+    await page.setViewportSize({ width: 375, height: 400 })
+    await page.getByRole('button', { name: new RegExp(`, ${locale.toUpperCase()}$`) }).click()
+    const otherLocale = locale === 'de' ? 'en' : 'de'
+    const otherPrefix = otherLocale === 'en' ? '/en' : ''
+    await page.getByRole('link', { name: otherLocale === 'en' ? 'English' : 'Deutsch', exact: true }).click()
+    await expect(page).toHaveURL(new URL(`${otherPrefix}/patient/inquiries/${inquiry.id}`, origin).href)
+    await expect(page.locator('html')).toHaveAttribute('lang', otherLocale)
+    await page.getByText(otherLocale === 'de' ? 'Ursprüngliche Anfrage' : 'Original request', { exact: true }).click()
+    await expect(page.getByText(`Synthetic ${locale} patient inquiry.`, { exact: true }).last()).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.screenshot({ path: `${artifacts}/conversation-${otherLocale}-short-height.png`, fullPage: true })
+
+    const signedOut = await browser.newContext({ baseURL: origin })
+    try {
+      const privateDetail = await signedOut.newPage()
+      await privateDetail.goto(`${prefix}/patient/inquiries/${inquiry.id}`)
+      const loginUrl = new URL(privateDetail.url())
+      expect(loginUrl.pathname).toBe(`${prefix}/login/patient`)
+      expect(loginUrl.searchParams.get('next')).toBe(`${prefix}/patient/inquiries/${inquiry.id}`)
+    } finally {
+      await signedOut.close()
+    }
   }
 
   expect(await count()).toBe(before + 3)

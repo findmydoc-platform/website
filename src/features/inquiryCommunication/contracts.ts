@@ -333,6 +333,14 @@ export type InquiryTimelineItemDTO =
       kind: 'system-event'
     }
 
+export type PatientInquiryPreviewNotice =
+  | 'message-deleted'
+  | 'message-restricted'
+  | 'attachment'
+  | 'attachment-deleted'
+  | 'attachment-restricted'
+  | Extract<InquiryTimelineItemDTO, { kind: 'system-event' }>['event']
+
 export type InquiryListItemDTO = {
   binding: InquiryBindingDTO
   clinic: { displayName: string; id: string; messagingAvailable: boolean }
@@ -352,6 +360,10 @@ export type InquiryListItemDTO = {
   moderationBadge?: { conversationRestricted: boolean }
   patientName: string
   preview: string
+  patientPresentation?: {
+    interest?: { kind: 'consultation'; doctorName: string } | { kind: 'general' }
+    previewNotice?: PatientInquiryPreviewNotice
+  }
   revision: number
   unread: InquiryUnreadDTO
 }

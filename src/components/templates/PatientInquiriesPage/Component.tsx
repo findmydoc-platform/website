@@ -14,6 +14,8 @@ import type {
 } from '@/components/molecules/InquiryModerationDialog/Component'
 import type { PatientInquiriesState } from '@/features/patientInquiries/model'
 import type { PatientInquiryDetailView } from '@/features/patientInquiries/viewModel'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { cn } from '@/utilities/ui'
 
 export type PatientInquiriesPageActions = {
@@ -40,6 +42,7 @@ type PatientInquiryQueueProps = React.ComponentProps<typeof PatientInquiryQueue>
 type PatientInquiriesPageProps = {
   actions: PatientInquiriesPageActions
   detailView?: PatientInquiryDetailView
+  locale?: UiCopyLocale
   loginHref: string
   mode: 'detail' | 'index'
   now?: Date
@@ -50,12 +53,14 @@ type PatientInquiriesPageProps = {
 export function PatientInquiriesPage({
   actions,
   detailView,
+  locale = 'en',
   loginHref,
   mode,
   now,
   state,
   preparations,
 }: PatientInquiriesPageProps) {
+  const t = getInquiryTranslator(locale)
   const accessibleFeatureColors = '[--destructive:#b91c1c] [--muted-foreground:#666666] [--success:196_70%_28%]'
   const sessionHeadingRef = React.useRef<HTMLHeadingElement>(null)
 
@@ -78,11 +83,11 @@ export function PatientInquiriesPage({
             className="text-3xl text-secondary"
             tabIndex={-1}
           >
-            Your session has ended
+            {t('inbox.session.title')}
           </Heading>
-          <p className="mt-3 text-muted-foreground">Sign in again to view your private inquiries.</p>
+          <p className="mt-3 text-muted-foreground">{t('inbox.session.description')}</p>
           <Button asChild className="mt-7 min-w-52">
-            <Link href={loginHref}>Sign in</Link>
+            <Link href={loginHref}>{t('inbox.session.signIn')}</Link>
           </Button>
         </section>
       </div>
@@ -99,13 +104,13 @@ export function PatientInquiriesPage({
       <div className="mx-auto max-w-[90rem]">
         {mode === 'detail' ? (
           <Heading as="h1" align="left" className="sr-only lg:hidden" size="h1">
-            My inquiries
+            {t('inbox.metadata.index.title')}
           </Heading>
         ) : null}
         <div className={cn('mb-6', mode === 'detail' && 'hidden lg:block')}>
-          <p className="text-sm font-semibold text-primary sm:text-base">Patient account</p>
+          <p className="text-sm font-semibold text-primary sm:text-base">{t('inbox.account')}</p>
           <Heading as="h1" align="left" className="mt-2 text-3xl text-secondary" size="h3">
-            My inquiries
+            {t('inbox.metadata.index.title')}
           </Heading>
         </div>
 
@@ -114,6 +119,7 @@ export function PatientInquiriesPage({
         >
           <div className={cn(mode === 'detail' && 'hidden lg:block')}>
             <PatientInquiryQueue
+              locale={locale}
               data={state.queue.data}
               error={state.queue.error}
               filter={state.filter}
@@ -135,6 +141,7 @@ export function PatientInquiriesPage({
             <div className={cn(mode === 'index' && 'hidden lg:block')}>
               {hasDetail ? (
                 <PatientInquiryConversation
+                  locale={locale}
                   composer={state.composer}
                   detail={detailView}
                   error={state.detail.error}
@@ -152,7 +159,7 @@ export function PatientInquiriesPage({
                 />
               ) : (
                 <section className="flex min-h-[34rem] items-center justify-center rounded-xl border border-border bg-card px-8 text-center text-muted-foreground shadow-xs">
-                  Select an inquiry to read the conversation.
+                  {t('inbox.queue.select')}
                 </section>
               )}
             </div>

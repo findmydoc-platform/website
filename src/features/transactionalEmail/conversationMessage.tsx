@@ -1,5 +1,5 @@
 import {
-  CONVERSATION_MESSAGE_SUBJECT,
+  CONVERSATION_MESSAGE_SUBJECTS,
   ConversationMessageEmail,
   type ConversationMessageEmailProps,
 } from '@findmydoc-platform/email-templates'
@@ -14,6 +14,7 @@ import {
 } from '@/features/inquiryAggregate/tombstones'
 import { INQUIRY_ATTACHMENT_MIME_TYPES } from '@/features/inquiryCommunication/contracts'
 import { readInquiryModerationState } from '@/features/inquiryModeration/service'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { CatalogEntry, CatalogRevalidation } from './catalog'
 import type { TransactionalEmailCommand } from './commands'
 import type { EmailEnvironment } from './environment'
@@ -88,7 +89,7 @@ export function createConversationMessageCatalogEntry(
         depth: 0,
         overrideAccess: true,
         req,
-        select: { patient: true, clinic: true, retentionState: true, deletedAt: true },
+        select: { patient: true, clinic: true, retentionState: true, deletedAt: true, journeyLocale: true },
       }),
     )
     const conversation = await available(() =>
@@ -204,16 +205,15 @@ export function createConversationMessageCatalogEntry(
       status: 'eligible',
       recipient,
       async prepare() {
+        const locale = inquiry.journeyLocale === 'de' ? 'de' : 'en'
         const props: ConversationMessageEmailProps = {
-          actionUrl: new URL(
-            `/patient/inquiries/${encodeURIComponent(String(inquiry.id))}`,
-            origins[environment],
-          ).toString(),
+          actionUrl: new URL(patientInquiriesPath(locale, String(inquiry.id)), origins[environment]).toString(),
+          locale,
         }
         const html = await render(<ConversationMessageEmail {...props} />)
         return {
           recipientAddress: recipient.address,
-          subject: CONVERSATION_MESSAGE_SUBJECT,
+          subject: CONVERSATION_MESSAGE_SUBJECTS[locale],
           html,
           text: toPlainText(html),
         }

@@ -579,7 +579,7 @@ const readPatient = async (req: PayloadRequest, id: RelationId): Promise<StoredR
   return patient
 }
 
-const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord): Promise<InquiryDetailDTO['interest']> => {
+const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord) => {
   const treatmentId = relationId(inquiry.treatment)
   const doctorId = relationId(inquiry.doctor)
   const [treatment, doctor] = await Promise.all([
@@ -589,9 +589,16 @@ const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord): Promis
   const doctorName = doctor
     ? text(doctor.fullName) || [text(doctor.firstName), text(doctor.lastName)].filter(Boolean).join(' ')
     : ''
-  const label = text(treatment?.name) || (doctorName ? `Consultation with ${doctorName}` : 'General clinic inquiry')
+  const treatmentName = text(treatment?.name)
+  const label = treatmentName || (doctorName ? `Consultation with ${doctorName}` : 'General clinic inquiry')
+  const interestNotice: NonNullable<InquiryDetailDTO['patientPresentation']>['interest'] = treatmentName
+    ? undefined
+    : doctorName
+      ? { kind: 'consultation', doctorName }
+      : { kind: 'general' }
 
   return {
+    interestNotice,
     ...(doctorId === null ? {} : { doctorId: String(doctorId) }),
     label,
     ...(text(inquiry.preferredContactWindow) ? { preferredContactWindow: text(inquiry.preferredContactWindow) } : {}),
@@ -904,7 +911,11 @@ const readTimeline = async (
 const latestActivity = (
   inquiry: StoredRecord,
   timeline: InquiryDetailDTO['timeline'],
-): { kind: InquiryDetailDTO['latestActivityKind']; preview: string } => {
+): {
+  kind: InquiryDetailDTO['latestActivityKind']
+  preview: string
+  notice?: NonNullable<InquiryDetailDTO['patientPresentation']>['previewNotice']
+} => {
   let latest: InquiryDetailDTO['timeline'][number] | undefined
   for (let index = timeline.length - 1; index >= 0; index -= 1) {
     const candidate = timeline[index]
@@ -915,17 +926,20 @@ const latestActivity = (
   }
   if (!latest) return { kind: 'inquiry', preview: text(inquiry.message).slice(0, 160) }
   if (latest.kind === 'external-message') {
-    if (latest.contentState === 'hard-deleted') return { kind: latest.kind, preview: 'Message deleted' }
-    if (latest.contentState === 'restricted') return { kind: latest.kind, preview: 'Message unavailable' }
+    if (latest.contentState === 'hard-deleted')
+      return { kind: latest.kind, preview: 'Message deleted', notice: 'message-deleted' }
+    if (latest.contentState === 'restricted')
+      return { kind: latest.kind, preview: 'Message unavailable', notice: 'message-restricted' }
     if (latest.attachmentState === 'hard-deleted' && !latest.text) {
-      return { kind: latest.kind, preview: 'Attachment deleted' }
+      return { kind: latest.kind, preview: 'Attachment deleted', notice: 'attachment-deleted' }
     }
     if (latest.attachmentState === 'restricted' && !latest.text) {
-      return { kind: latest.kind, preview: 'Attachment unavailable' }
+      return { kind: latest.kind, preview: 'Attachment unavailable', notice: 'attachment-restricted' }
     }
     return {
       kind: latest.kind,
       preview: (latest.text || latest.attachment?.fileName || 'Attachment').slice(0, 160),
+      ...(!latest.text && !latest.attachment?.fileName ? { notice: 'attachment' as const } : {}),
     }
   }
   if (latest.kind === 'internal-note') {
@@ -944,7 +958,7 @@ const latestActivity = (
     'moderation-restored': 'Communication restored',
     'legacy-closed-migrated': 'Legacy closed inquiry migrated',
   } as const
-  return { kind: latest.kind, preview: labels[latest.event] }
+  return { kind: latest.kind, preview: labels[latest.event], notice: latest.event }
 }
 
 const operationalInquiryHandlingStatuses = new Set(['submitted', 'in_review', 'contacted', 'spam'])
@@ -1031,7 +1045,7 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
   }
   await assertOperationalInquiry(req, inquiry)
   const moderationState = await readInquiryModerationState(req, inquiry.id, actor)
-  const [clinic, interest, timeline] = await Promise.all([
+  const [clinic, { interestNotice, ...interest }, timeline] = await Promise.all([
     buildClinicDescriptor(req, inquiry),
     buildInterest(req, inquiry),
     readTimeline(req, inquiry, actor, moderationState),
@@ -1097,6 +1111,7 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
       ...(text(inquiry.treatmentTimeline) ? { treatmentTimeline: text(inquiry.treatmentTimeline) } : {}),
     },
     patientName: displayName,
+    patientPresentation: { interest: interestNotice, previewNotice: latest.notice },
     preview: latest.preview,
     revision: numberValue(inquiry.revision),
     timeline,
@@ -1119,13 +1134,14 @@ const buildClinicDetail = async (
   const packageDeleted = retentionState === 'hard-deleted'
   const operational = isOperationalInquiry(inquiry) && !packageDeleted
   const moderationState = await readInquiryModerationState(req, inquiry.id, actor)
-  const [clinic, conversation, interest, timeline, position] = await Promise.all([
-    buildClinicDescriptor(req, inquiry),
-    ownerId === null && !identityDeleted ? Promise.resolve(null) : readConversation(req, inquiry.id),
-    buildInterest(req, inquiry),
-    readTimeline(req, inquiry, actor, moderationState),
-    operational ? readPosition(req, inquiry, actor) : Promise.resolve(null),
-  ])
+  const [clinic, conversation, { interestNotice: _interestNotice, ...interest }, timeline, position] =
+    await Promise.all([
+      buildClinicDescriptor(req, inquiry),
+      ownerId === null && !identityDeleted ? Promise.resolve(null) : readConversation(req, inquiry.id),
+      buildInterest(req, inquiry),
+      readTimeline(req, inquiry, actor, moderationState),
+      operational ? readPosition(req, inquiry, actor) : Promise.resolve(null),
+    ])
   const createdAt = text(inquiry.createdAt)
   const lastActivityAt = text(inquiry.lastActivityAt) || createdAt
   const unread = clinicUnreadProjection(inquiry, position)
@@ -1223,6 +1239,7 @@ const toListItem = (detail: InquiryDetailDTO): InquiryListItemDTO => ({
     : {}),
   patientName: detail.patientName,
   preview: detail.preview,
+  ...(detail.patientPresentation ? { patientPresentation: detail.patientPresentation } : {}),
   revision: detail.revision,
   unread: detail.unread,
 })

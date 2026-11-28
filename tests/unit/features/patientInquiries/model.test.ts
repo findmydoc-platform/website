@@ -300,8 +300,8 @@ describe('patient inquiries model', () => {
       type: 'application/pdf',
     })
 
-    expect(validatePatientInquiryFile(valid)).toBeNull()
-    expect(validatePatientInquiryFile(invalidType)).toBe('Choose a PNG, JPEG, WebP or PDF file up to 5 MB.')
-    expect(validatePatientInquiryFile(tooLarge)).toBe('Choose a PNG, JPEG, WebP or PDF file up to 5 MB.')
+    expect(validatePatientInquiryFile(valid)).toBe(true)
+    expect(validatePatientInquiryFile(invalidType)).toBe(false)
+    expect(validatePatientInquiryFile(tooLarge)).toBe(false)
   })
 })

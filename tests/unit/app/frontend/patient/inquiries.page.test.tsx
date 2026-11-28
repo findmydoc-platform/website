@@ -42,6 +42,14 @@ describe('patient inquiries routes', () => {
     await expect(page.default()).rejects.toThrow('redirect:/login/patient?next=%2Fpatient%2Finquiries')
   })
 
+  it('redirects an unauthenticated English detail request to the exact protected return target', async () => {
+    routeMocks.resolveAuth.mockResolvedValue({ isPatient: false, patient: null })
+    const page = await import('@/app/(frontend)/en/patient/inquiries/[inquiryId]/page')
+    await expect(page.default({ params: Promise.resolve({ inquiryId: 'synthetic+id' }) })).rejects.toThrow(
+      'redirect:/en/login/patient?next=%2Fen%2Fpatient%2Finquiries%2Fsynthetic%252Bid',
+    )
+  })
+
   it('preserves the opaque inquiry id in the authenticated detail and login paths', async () => {
     const page = await import('@/app/(frontend)/patient/inquiries/[inquiryId]/page')
     const result = (await page.default({

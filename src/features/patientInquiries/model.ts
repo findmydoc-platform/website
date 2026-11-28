@@ -265,7 +265,7 @@ export const patientInquiriesReducer = (
         composer: {
           ...state.composer,
           attachmentDraftId: action.draftId,
-          error: 'Delivery not confirmed.',
+          error: undefined,
           idempotencyKey: action.idempotencyKey,
           retryReady: false,
           sendStatus: 'ambiguous',
@@ -304,6 +304,7 @@ export const patientInquiriesReducer = (
                     lastActivityAt: action.inquiry.lastActivityAt,
                     lifecycle: action.inquiry.lifecycle,
                     preview: action.inquiry.preview,
+                    patientPresentation: action.inquiry.patientPresentation,
                     revision: action.inquiry.revision,
                     unread: action.inquiry.unread,
                   }
@@ -329,9 +330,7 @@ export const patientInquiriesReducer = (
   }
 }
 
-export const validatePatientInquiryFile = (file: File): string | null =>
+export const validatePatientInquiryFile = (file: File): boolean =>
   INQUIRY_ATTACHMENT_MIME_TYPES.includes(file.type as (typeof INQUIRY_ATTACHMENT_MIME_TYPES)[number]) &&
   file.size > 0 &&
   file.size <= INQUIRY_ATTACHMENT_MAX_BYTES
-    ? null
-    : 'Choose a PNG, JPEG, WebP or PDF file up to 5 MB.'

@@ -1,3 +1,15 @@
-export { default, metadata } from '@/app/(frontend)/patient/inquiries/[inquiryId]/page'
+import {
+  patientInquiriesMetadata,
+  renderPatientInquiryDetail,
+  type PatientInquiryDetailProps,
+} from '@/app/(frontend)/patient/inquiries/PatientInquiriesRoute'
 
 export const dynamic = 'force-dynamic'
+
+export function generateMetadata() {
+  return patientInquiriesMetadata('en', 'detail')
+}
+
+export default function Page(props: PatientInquiryDetailProps) {
+  return renderPatientInquiryDetail('en', props)
+}

@@ -297,7 +297,7 @@ for (const acknowledgement of ['lost', 'unknown'] as const) {
     })
     await page.goto(runtime.confirmationLinks.get(email)!)
     await confirmInquiryPreparationEmail(page)
-    const list = page.getByRole('region', { name: 'Patient inquiry list' })
+    const list = page.getByRole('region', { name: 'Liste der Patientenanfragen' })
     await expect.poll(() => statusReads, { timeout: 10_000 }).toBe(3)
     await expect(list.getByRole('link').filter({ hasText: clinic.name }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Status prüfen', exact: true })).toHaveCount(0)

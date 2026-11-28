@@ -567,7 +567,7 @@ describe('PatientInquiriesController', () => {
 
     const inquiryLink = await screen.findByRole('link', { name: /Izmir Coast Dental/u })
     expect(api.updateReadPosition).not.toHaveBeenCalled()
-    expect(inquiryLink.getAttribute('href')).toBe('/patient/inquiries/inquiry-1')
+    expect(inquiryLink.getAttribute('href')).toBe('/en/patient/inquiries/inquiry-1')
   })
 
   it('does not write a patient read position without a visible clinic message', async () => {
@@ -660,7 +660,7 @@ describe('PatientInquiriesController', () => {
     expect(
       screen
         .getAllByRole('link')
-        .filter((link) => link.getAttribute('href')?.startsWith('/patient/inquiries/inquiry-')),
+        .filter((link) => link.getAttribute('href')?.startsWith('/en/patient/inquiries/inquiry-')),
     ).toHaveLength(2)
   })
 

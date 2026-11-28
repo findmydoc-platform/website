@@ -79,7 +79,10 @@ test('existing patient keeps inquiry details through sign-in and recovery naviga
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect(
-    page.getByRole('region', { name: 'Patient inquiry list' }).getByRole('link').filter({ hasText: clinics[0]!.name }),
+    page
+      .getByRole('region', { name: 'Liste der Patientenanfragen' })
+      .getByRole('link')
+      .filter({ hasText: clinics[0]!.name }),
   ).toHaveAttribute('href', /^\/patient\/inquiries\//)
   await expect(page.getByText(clinics[0]!.name, { exact: true }).first()).toBeVisible()
   await page.setViewportSize({ width: 1024, height: 900 })

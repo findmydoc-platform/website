@@ -35,7 +35,10 @@ import {
   type InquiryReportFormValues,
   type InquiryReportTarget,
 } from '@/components/molecules/InquiryModerationDialog/Component'
-import { formatInquiryRequestOption } from '@/features/inquiryRequest/options'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import { patientInquiryInterestLabel, requestOptionLabel } from '@/features/patientInquiries/copy'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientInquiryComposerState } from '@/features/patientInquiries/model'
 import type { PatientInquiryDetailView, PatientInquiryTimelineItemView } from '@/features/patientInquiries/viewModel'
 import { cn } from '@/utilities/ui'
@@ -44,6 +47,7 @@ type PatientInquiryConversationProps = {
   composer: PatientInquiryComposerState
   detail?: PatientInquiryDetailView
   error?: string
+  locale?: UiCopyLocale
   now?: Date
   onBack: () => void
   onClearFailed: () => void
@@ -68,17 +72,21 @@ const getInitials = (name: string): string =>
     .map((part) => part[0]?.toUpperCase())
     .join('') || 'CL'
 
-const formatTime = (value: string): string =>
-  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+const formatTime = (value: string, locale: UiCopyLocale): string =>
+  new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+    new Date(value),
+  )
 
-const formatDay = (value: string, now: Date): string => {
+const formatDay = (value: string, now: Date, locale: UiCopyLocale): string => {
   const date = new Date(value)
-  if (date.toDateString() === now.toDateString()) return 'Today'
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }).format(date)
+  if (date.toDateString() === now.toDateString()) return getInquiryTranslator(locale)('inbox.date.today')
+  return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long' }).format(date)
 }
 
-const formatBytes = (bytes: number): string =>
-  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+const formatBytes = (bytes: number, locale: UiCopyLocale): string =>
+  bytes >= 1024 * 1024
+    ? `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
 const categoryLabel = (category?: string): string =>
   ({
@@ -112,16 +120,19 @@ const plainTextWithLinks = (text: string): React.ReactNode[] =>
   })
 
 const Attachment = ({
+  locale,
   item,
   onAppeal,
   onReport,
   reportTarget,
 }: {
+  locale: UiCopyLocale
   item: PatientInquiryTimelineItemView
   onAppeal: (caseId: string) => void
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
   reportTarget?: InquiryReportTarget
 }) => {
+  const t = getInquiryTranslator(locale)
   const reportTriggerRef = React.useRef<HTMLButtonElement>(null)
   if (item.kind !== 'external-message') return null
   if (item.attachmentState === 'hard-deleted') {
@@ -168,7 +179,7 @@ const Attachment = ({
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-1">
         <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
           <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
-          {formatBytes(item.attachment.sizeBytes)}
+          {formatBytes(item.attachment.sizeBytes, locale)}
         </span>
         {item.attachmentDownloadHref || reportTarget ? (
           <div className="ml-auto flex flex-wrap items-center justify-end">
@@ -176,7 +187,7 @@ const Attachment = ({
               <a
                 className="inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden"
                 href={item.attachmentDownloadHref}
-                aria-label={`Download ${item.attachment.fileName}`}
+                aria-label={t('inbox.attachment.download', { name: item.attachment.fileName })}
               >
                 <Download className="size-5" aria-hidden="true" />
               </a>
@@ -190,7 +201,7 @@ const Attachment = ({
                     size="icon"
                     variant="ghost"
                     className="size-11"
-                    aria-label={`Attachment actions for ${item.attachment.fileName}`}
+                    aria-label={t('inbox.attachment.actions', { name: item.attachment.fileName })}
                   >
                     <Ellipsis className="size-4" aria-hidden="true" />
                   </Button>
@@ -210,14 +221,17 @@ const Attachment = ({
 }
 
 const MessageActions = ({
+  locale,
   item,
   onReport,
   target,
 }: {
+  locale: UiCopyLocale
   item: PatientInquiryTimelineItemView
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
   target: InquiryReportTarget
 }) => {
+  const t = getInquiryTranslator(locale)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu>
@@ -228,7 +242,7 @@ const MessageActions = ({
           size="icon"
           variant="ghost"
           className="size-11"
-          aria-label={`Message actions for Clinic message at ${formatTime(item.createdAt)}`}
+          aria-label={t('inbox.conversation.messageActions', { time: formatTime(item.createdAt, locale) })}
         >
           <Ellipsis className="size-4" aria-hidden="true" />
         </Button>
@@ -243,22 +257,25 @@ const MessageActions = ({
 }
 
 const Timeline = ({
+  locale,
   detail,
   firstUnreadId,
   now,
   onAppeal,
   onReport,
 }: {
+  locale: UiCopyLocale
   detail: PatientInquiryDetailView
   firstUnreadId?: string
   now: Date
   onAppeal: (caseId: string) => void
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
 }) => {
+  const t = getInquiryTranslator(locale)
   const visibleTimeline = detail.timeline.filter((item) => item.kind !== 'internal-note')
   let lastDay = ''
   return (
-    <ol aria-label="Inquiry messages" className="space-y-5 px-4 py-6 sm:px-6 lg:px-7">
+    <ol aria-label={t('inbox.conversation.messages')} className="space-y-5 px-4 py-6 sm:px-6 lg:px-7">
       {visibleTimeline.map((item) => {
         const day = new Date(item.createdAt).toDateString()
         const showDay = day !== lastDay
@@ -269,18 +286,18 @@ const Timeline = ({
               {showDay ? (
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
                   <span className="h-px flex-1 bg-border" />
-                  {formatDay(item.createdAt, now)}
+                  {formatDay(item.createdAt, now, locale)}
                   <span className="h-px flex-1 bg-border" />
                 </div>
               ) : null}
               <p className="text-center text-sm text-muted-foreground" role="status">
                 {item.event === 'reopened'
-                  ? 'The clinic reopened this inquiry.'
+                  ? t('inbox.conversation.reopened')
                   : item.event === 'moderation-restricted'
                     ? 'findmydoc restricted communication in this inquiry.'
                     : item.event === 'moderation-restored'
                       ? 'findmydoc restored communication in this inquiry.'
-                      : 'The inquiry status changed.'}
+                      : t('inbox.conversation.statusChanged')}
               </p>
             </li>
           )
@@ -293,12 +310,19 @@ const Timeline = ({
             {showDay ? (
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
-                {formatDay(item.createdAt, now)}
+                {formatDay(item.createdAt, now, locale)}
                 <span className="h-px flex-1 bg-border" />
               </div>
             ) : null}
             <article
-              aria-label={`${hardDeleted ? 'Deleted' : current ? 'You' : 'Clinic'} message at ${formatTime(item.createdAt)}`}
+              aria-label={t(
+                hardDeleted
+                  ? 'inbox.conversation.deletedAt'
+                  : current
+                    ? 'inbox.conversation.patientAt'
+                    : 'inbox.conversation.clinicAt',
+                { time: formatTime(item.createdAt, locale) },
+              )}
               className={cn('flex gap-3', (current || hardDeleted) && 'justify-end')}
             >
               {!current && !hardDeleted ? (
@@ -323,13 +347,16 @@ const Timeline = ({
                     hardDeleted ? 'justify-end' : 'justify-between',
                   )}
                 >
-                  {!hardDeleted ? <strong>{current ? 'You' : 'Clinic'}</strong> : null}
+                  {!hardDeleted ? (
+                    <strong>{current ? t('inbox.conversation.you') : t('inbox.conversation.clinic')}</strong>
+                  ) : null}
                   <span className="inline-flex items-center gap-2">
                     <time className="text-muted-foreground" dateTime={item.createdAt}>
-                      {formatTime(item.createdAt)}
+                      {formatTime(item.createdAt, locale)}
                     </time>
                     {!current && item.contentState !== 'restricted' && item.contentState !== 'hard-deleted' ? (
                       <MessageActions
+                        locale={locale}
                         item={item}
                         onReport={onReport}
                         target={{
@@ -351,7 +378,7 @@ const Timeline = ({
                 >
                   {item.contentState === 'hard-deleted' ? (
                     <p className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                      <Trash2 className="size-4" aria-hidden="true" /> Message deleted
+                      <Trash2 className="size-4" aria-hidden="true" /> {t('inbox.conversation.deleted')}
                     </p>
                   ) : item.contentState === 'restricted' ? (
                     <div className="text-sm text-muted-foreground">
@@ -381,6 +408,7 @@ const Timeline = ({
                     <p className="whitespace-pre-wrap">{plainTextWithLinks(item.text)}</p>
                   ) : null}
                   <Attachment
+                    locale={locale}
                     item={item}
                     onAppeal={onAppeal}
                     onReport={onReport}
@@ -410,6 +438,7 @@ export function PatientInquiryConversation({
   composer,
   detail,
   error,
+  locale = 'en',
   now = new Date(),
   onBack,
   onClearFailed,
@@ -422,6 +451,7 @@ export function PatientInquiryConversation({
   onTextChange,
   status,
 }: PatientInquiryConversationProps) {
+  const t = getInquiryTranslator(locale)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const messageInputRef = React.useRef<HTMLTextAreaElement>(null)
   const restoreMessageFocusRef = React.useRef(false)
@@ -475,11 +505,11 @@ export function PatientInquiryConversation({
       if (document.activeElement === document.body) messageInputRef.current?.focus()
     }
     if ((previous === 'sending' || previous === 'uploading') && composer.sendStatus === 'idle' && !composer.error) {
-      setAnnouncement('Message sent.')
+      setAnnouncement(t('inbox.conversation.sent'))
     } else if (composer.sendStatus === 'uploading') {
-      setAnnouncement('Uploading attachment.')
+      setAnnouncement(t('inbox.attachment.uploadingAnnouncement'))
     }
-  }, [composer.error, composer.sendStatus])
+  }, [composer.error, composer.sendStatus, t])
 
   React.useEffect(() => {
     if (!detail || status !== 'ready') return
@@ -503,15 +533,15 @@ export function PatientInquiryConversation({
         scrollTimelineToEnd()
       } else if (added) {
         setHasNewMessages(true)
-        setAnnouncement('New clinic message received.')
+        setAnnouncement(t('inbox.conversation.received'))
       }
     })
-  }, [detail, scrollTimelineToEnd, status])
+  }, [detail, scrollTimelineToEnd, status, t])
 
   if (status === 'loading' || status === 'idle') {
     return (
       <section
-        aria-label="Loading inquiry conversation"
+        aria-label={t('inbox.conversation.loading')}
         aria-busy="true"
         className="min-h-[34rem] animate-pulse rounded-xl border border-border bg-card p-6"
       >
@@ -534,11 +564,11 @@ export function PatientInquiryConversation({
           className="text-xl text-secondary"
           tabIndex={-1}
         >
-          We couldn’t load this inquiry
+          {t('inbox.conversation.loadError')}
         </Heading>
-        <p className="mt-2 text-muted-foreground">{error ?? 'Check your connection and try again.'}</p>
+        <p className="mt-2 text-muted-foreground">{error ?? t('inbox.error.connection')}</p>
         <Button className="mt-6 min-h-11" onClick={onRetry}>
-          Try again
+          {t('inbox.tryAgain')}
         </Button>
       </section>
     )
@@ -560,7 +590,7 @@ export function PatientInquiryConversation({
           ? 'col-start-2 row-start-2 max-sm:col-start-1 max-sm:row-start-3'
           : 'max-[374px]:col-start-1 max-[374px]:row-start-2',
       )}
-      aria-label="Attach a file"
+      aria-label={t('inbox.attachment.add')}
       aria-describedby={composer.fileError ? fileErrorId : undefined}
       disabled={busy}
       onClick={() => fileInputRef.current?.click()}
@@ -581,7 +611,7 @@ export function PatientInquiryConversation({
       variant={hasSendError ? 'outline' : 'default'}
       onClick={onSend}
     >
-      {busy ? 'Sending…' : 'Send'}
+      {busy ? t('inbox.conversation.sending') : t('inbox.conversation.send')}
     </Button>
   )
   const restriction =
@@ -594,17 +624,17 @@ export function PatientInquiryConversation({
   return (
     <section
       className="flex min-w-0 flex-col rounded-xl border border-border bg-card shadow-xs lg:min-h-[34rem]"
-      aria-label={`Conversation with ${detail.clinic.displayName}`}
+      aria-label={t('inbox.conversation.withClinic', { name: detail.clinic.displayName })}
     >
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
       <header className="grid shrink-0 grid-cols-[2rem_minmax(0,1fr)_2.75rem] items-start gap-x-2 border-b border-border px-4 py-2 sm:grid-cols-[2.75rem_2rem_minmax(0,1fr)_2.75rem] sm:gap-x-3 sm:px-6 sm:py-3 lg:grid-cols-[2rem_minmax(0,1fr)_2.75rem]">
         <Link
-          href="/patient/inquiries"
+          href={patientInquiriesPath(locale)}
           className="col-start-1 row-start-1 inline-flex size-11 items-center justify-center rounded-lg text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden lg:hidden"
           onClick={onBack}
-          aria-label="Back to my inquiries"
+          aria-label={t('inbox.conversation.back')}
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </Link>
@@ -627,7 +657,9 @@ export function PatientInquiryConversation({
             {detail.clinic.displayName}
           </Heading>
           {detail.originalRequest.contentState !== 'hard-deleted' ? (
-            <p className="mt-0.5 text-sm leading-5 wrap-anywhere text-muted-foreground">{detail.interest.label}</p>
+            <p className="mt-0.5 text-sm leading-5 wrap-anywhere text-muted-foreground">
+              {patientInquiryInterestLabel(locale, detail)}
+            </p>
           ) : null}
           <span className="mt-1 flex flex-wrap items-center gap-2">
             <span
@@ -636,7 +668,7 @@ export function PatientInquiryConversation({
                 closed ? 'bg-muted text-muted-foreground' : 'bg-success/10 text-success',
               )}
             >
-              {closed ? 'Closed' : 'Open'}
+              {closed ? t('inbox.status.closed') : t('inbox.status.open')}
             </span>
             {detail.moderation?.conversation.state === 'restricted' ? (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-warning/15 px-2 py-1 text-xs font-semibold text-foreground">
@@ -656,7 +688,7 @@ export function PatientInquiryConversation({
               {
                 inquiryId: detail.id,
                 label: 'conversation',
-                preview: `Conversation with ${detail.clinic.displayName}`,
+                preview: t('inbox.conversation.withClinic', { name: detail.clinic.displayName }),
                 targetId: detail.binding.kind === 'patient' ? detail.binding.conversationId : detail.id,
                 targetType: 'conversation',
               },
@@ -718,8 +750,8 @@ export function PatientInquiryConversation({
           <div className="flex items-start gap-3">
             <Building2 className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="text-sm leading-6">
-              <p className="font-semibold text-foreground">This clinic is no longer available for messages</p>
-              <p className="text-muted-foreground">Your previous inquiry and messages remain available to read.</p>
+              <p className="font-semibold text-foreground">{t('inbox.conversation.clinicUnavailable')}</p>
+              <p className="text-muted-foreground">{t('inbox.conversation.clinicUnavailableHelp')}</p>
             </div>
           </div>
         </div>
@@ -727,12 +759,12 @@ export function PatientInquiryConversation({
 
       <details className="group shrink-0 border-b border-border bg-muted/20 px-5 sm:px-7">
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden">
-          Original request
+          {t('inbox.conversation.original')}
         </summary>
         <div className="pb-4">
           {detail.originalRequest.contentState === 'hard-deleted' ? (
             <p className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-              <ShieldAlert className="size-4" aria-hidden="true" /> Inquiry deleted
+              <ShieldAlert className="size-4" aria-hidden="true" /> {t('inbox.conversation.inquiryDeleted')}
             </p>
           ) : detail.originalRequest.message ? (
             <p className="text-sm leading-6 wrap-anywhere whitespace-pre-wrap text-foreground">
@@ -744,14 +776,14 @@ export function PatientInquiryConversation({
             <dl className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
               {detail.originalRequest.preferredContactWindow ? (
                 <div>
-                  <dt className="font-medium text-foreground">Preferred contact window</dt>
-                  <dd>{formatInquiryRequestOption(detail.originalRequest.preferredContactWindow)}</dd>
+                  <dt className="font-medium text-foreground">{t('inbox.conversation.contactWindow')}</dt>
+                  <dd>{requestOptionLabel(locale, detail.originalRequest.preferredContactWindow)}</dd>
                 </div>
               ) : null}
               {detail.originalRequest.treatmentTimeline ? (
                 <div>
-                  <dt className="font-medium text-foreground">Treatment timeline</dt>
-                  <dd>{formatInquiryRequestOption(detail.originalRequest.treatmentTimeline)}</dd>
+                  <dt className="font-medium text-foreground">{t('inbox.conversation.treatmentTimeline')}</dt>
+                  <dd>{requestOptionLabel(locale, detail.originalRequest.treatmentTimeline)}</dd>
                 </div>
               ) : null}
             </dl>
@@ -761,7 +793,7 @@ export function PatientInquiryConversation({
 
       <div
         ref={timelineRef}
-        aria-label="Conversation history"
+        aria-label={t('inbox.conversation.history')}
         role="region"
         tabIndex={0}
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-lg:max-h-[max(16rem,65dvh)]"
@@ -771,6 +803,7 @@ export function PatientInquiryConversation({
         }}
       >
         <Timeline
+          locale={locale}
           detail={detail}
           firstUnreadId={firstUnreadId}
           now={now}
@@ -784,7 +817,7 @@ export function PatientInquiryConversation({
             className="sticky bottom-3 left-1/2 min-h-11 -translate-x-1/2 shadow-lg"
             onClick={scrollTimelineToEnd}
           >
-            New messages
+            {t('inbox.conversation.newMessages')}
           </Button>
         ) : null}
       </div>
@@ -796,18 +829,16 @@ export function PatientInquiryConversation({
           </span>
           <div>
             <Heading as="h3" align="left" size="h6" className="text-base text-foreground">
-              This inquiry is closed
+              {t('inbox.conversation.closed')}
             </Heading>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              You can read previous messages. Only the clinic can reopen this inquiry.
-            </p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">{t('inbox.conversation.closedHelp')}</p>
           </div>
         </div>
       ) : !replyAllowed ? (
         <div className="shrink-0 border-t border-border px-5 py-6 text-sm text-muted-foreground sm:px-7">
           {detail.clinic.messagingAvailable
-            ? 'Replies are unavailable for this inquiry.'
-            : 'This conversation is read-only because the clinic is no longer available.'}
+            ? t('inbox.conversation.replyUnavailable')
+            : t('inbox.conversation.readOnly')}
         </div>
       ) : (
         <div className="shrink-0 rounded-b-xl border-t border-border bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
@@ -826,20 +857,20 @@ export function PatientInquiryConversation({
                 <FileImage className="size-7 text-primary" aria-hidden="true" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="font-medium wrap-anywhere">{composer.file?.name ?? 'Invalid attachment'}</p>
+                <p className="font-medium wrap-anywhere">{composer.file?.name ?? t('inbox.attachment.invalid')}</p>
                 {composer.file ? (
-                  <p className="text-sm text-muted-foreground">{formatBytes(composer.file.size)}</p>
+                  <p className="text-sm text-muted-foreground">{formatBytes(composer.file.size, locale)}</p>
                 ) : null}
                 {composer.sendStatus === 'uploading' ? (
                   <div className="mt-2 space-y-1 text-sm text-primary">
                     <p className="inline-flex items-center gap-2">
                       <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                       {typeof composer.uploadProgress === 'number'
-                        ? `Uploading… ${composer.uploadProgress}%`
-                        : 'Uploading…'}
+                        ? t('inbox.attachment.uploadProgress', { progress: composer.uploadProgress })
+                        : t('inbox.attachment.uploading')}
                     </p>
                     <progress
-                      aria-label="Attachment upload progress"
+                      aria-label={t('inbox.attachment.progressLabel')}
                       className="block h-2 w-full accent-primary"
                       max={100}
                       value={composer.uploadProgress}
@@ -851,11 +882,11 @@ export function PatientInquiryConversation({
                     {composer.fileError}
                   </p>
                 ) : null}
-                <p className="mt-1 text-xs text-muted-foreground">PNG, JPEG, WebP or PDF · Maximum 5 MB</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t('inbox.attachment.formats')}</p>
               </div>
               <button
                 type="button"
-                aria-label="Remove attachment"
+                aria-label={t('inbox.attachment.remove')}
                 className="inline-flex size-11 items-center justify-center rounded-lg hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={busy}
                 onClick={() => onFileChange(undefined)}
@@ -877,14 +908,14 @@ export function PatientInquiryConversation({
               ref={fileInputRef}
               type="file"
               hidden
-              aria-label="Attachment"
+              aria-label={t('inbox.attachment.label')}
               accept="image/png,image/jpeg,image/webp,application/pdf"
               onChange={(event) => onFileChange(event.target.files?.[0])}
             />
             {hasSendError ? null : attachmentButton}
             <Textarea
               ref={messageInputRef}
-              aria-label="Message"
+              aria-label={t('inbox.conversation.composer')}
               aria-describedby={hasSendError ? sendErrorId : undefined}
               className={cn(
                 'min-h-12 resize-none rounded-lg py-3',
@@ -893,7 +924,7 @@ export function PatientInquiryConversation({
                   : 'max-[374px]:col-span-2 max-[374px]:row-start-1',
               )}
               maxLength={3000}
-              placeholder="Write a message"
+              placeholder={t('inbox.conversation.composerPlaceholder')}
               value={composer.text}
               disabled={busy}
               onChange={(event) => onTextChange(event.target.value)}
@@ -908,7 +939,10 @@ export function PatientInquiryConversation({
                   >
                     <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 wrap-anywhere">
-                      {composer.error ?? (composer.sendStatus === 'ambiguous' ? 'Delivery not confirmed.' : 'Not sent')}
+                      {composer.error ??
+                        (composer.sendStatus === 'ambiguous'
+                          ? t('inbox.error.deliveryUnconfirmed')
+                          : t('inbox.error.notSent'))}
                     </span>
                   </p>
                   <Button
@@ -922,7 +956,7 @@ export function PatientInquiryConversation({
                     }}
                     disabled={composer.sendStatus === 'ambiguous' && !composer.retryReady}
                   >
-                    Try again
+                    {t('inbox.tryAgain')}
                   </Button>
                 </div>
                 <Button
@@ -934,7 +968,7 @@ export function PatientInquiryConversation({
                     onClearFailed()
                   }}
                 >
-                  Discard draft
+                  {t('inbox.conversation.discardDraft')}
                 </Button>
               </div>
             ) : null}

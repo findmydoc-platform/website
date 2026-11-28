@@ -525,13 +525,13 @@ export function ClinicAppointmentSection({
             tabIndex={message ? -1 : undefined}
             className={message && !formBlocked ? 'text-left break-words' : 'sr-only'}
           >
-            {!formBlocked ? (message ?? '') : ''}
+            {!formBlocked && message ? <p>{message}</p> : null}
             {message && !formBlocked && preparationRegistrationHref ? (
               <UiLink
                 href={preparationRegistrationHref}
                 label={t('form.continueRegistration')}
                 appearance="inline"
-                className="mt-2 inline-flex font-medium text-secondary underline underline-offset-4"
+                className="mt-2 inline-flex min-h-11 items-center font-medium text-secondary underline underline-offset-4"
               />
             ) : null}
             {message && !formBlocked && submittedInquiryHref ? (

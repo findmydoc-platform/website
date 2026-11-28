@@ -112,6 +112,56 @@ describe('PatientInquiriesController', () => {
     vi.restoreAllMocks()
   })
 
+  it.each([
+    ['de', 'Synthetic German treatment'],
+    ['en', 'Synthetic English treatment'],
+  ] as const)('shows the %s treatment name in both the list and detail', async (locale, expected) => {
+    const localizedInterest = {
+      interest: {
+        kind: 'treatment',
+        labels: { de: 'Synthetic German treatment', en: 'Synthetic English treatment' },
+      },
+    } as const
+    const api = createApi({
+      readDetail: vi.fn().mockResolvedValue({
+        changeCursor: 'detail-1',
+        inquiry: { ...detail, patientPresentation: localizedInterest },
+        unchanged: false,
+      }),
+      readQueue: vi.fn().mockResolvedValue({
+        ...queue,
+        items: [{ ...item, patientPresentation: localizedInterest }],
+      }),
+    })
+
+    render(
+      <PatientInquiriesController
+        api={api}
+        initialInquiryId={item.id}
+        locale={locale}
+        loginHref="/login/patient"
+        mode="detail"
+      />,
+    )
+
+    await waitFor(() => expect(screen.getAllByText(expected, { exact: true })).toHaveLength(2))
+    expect(screen.queryByText(item.interest.label, { exact: true })).toBeNull()
+  })
+
+  it('retains the canonical treatment name for an older inquiry response in German', async () => {
+    render(
+      <PatientInquiriesController
+        api={createApi()}
+        initialInquiryId={item.id}
+        locale="de"
+        loginHref="/login/patient"
+        mode="detail"
+      />,
+    )
+
+    await waitFor(() => expect(screen.getAllByText(item.interest.label, { exact: true })).toHaveLength(2))
+  })
+
   it('marks an explicit deep link read once and never repeats the write during polling', async () => {
     const api = createApi()
 

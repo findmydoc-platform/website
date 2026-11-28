@@ -4,6 +4,7 @@ import { CLINIC_APPLICATION_PATHS } from './clinicApplicationPath'
 import { CONTACT_PATHS } from './contactPath'
 import { LISTING_COMPARISON_PATHS } from './listingComparisonPath'
 import { localizedPatientAuthPath, PATIENT_LOGIN_PATH, PATIENT_LOGOUT_PATH } from './patientAuthPath'
+import { PATIENT_INQUIRIES_PATHS } from './patientInquiriesPath'
 import { SAVED_CLINICS_PATHS } from './savedClinicsPath'
 import { uiCopyLocaleFromPath, type UiCopyLocale } from './requestLocale'
 
@@ -20,7 +21,7 @@ export const publicNavigationPaths: Record<string, { en?: string }> = {
   [PATIENT_LOGOUT_PATH]: { en: localizedPatientAuthPath(PATIENT_LOGOUT_PATH, 'en') },
   '/register/patient': { en: localizedPatientAuthPath('/register/patient', 'en') },
   [SAVED_CLINICS_PATHS.de]: { en: SAVED_CLINICS_PATHS.en },
-  '/patient/inquiries': {},
+  [PATIENT_INQUIRIES_PATHS.de]: { en: PATIENT_INQUIRIES_PATHS.en },
 }
 
 export function publicPageLocaleFromPath(pathname: string): UiCopyLocale {

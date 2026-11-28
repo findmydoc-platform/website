@@ -131,15 +131,15 @@ describe('ClinicDetailClientAdapter', () => {
     const result = submitClinicContactRequest(requestPayload, true)
 
     await expect(result).rejects.toMatchObject({
-      message: 'Your session has ended. Sign in again before sending this request.',
+      reason: 'sessionExpired',
       requiresReauthentication: true,
     } satisfies Partial<ClinicContactRequestError>)
   })
 
-  it('preserves a string domain error without forcing reauthentication', async () => {
+  it('identifies an unavailable doctor through the API error field without forcing reauthentication', async () => {
     global.fetch = vi.fn(
       async () =>
-        new Response(JSON.stringify({ error: 'Doctor is not available for this clinic.' }), {
+        new Response(JSON.stringify({ error: { code: 'INQUIRY_INVALID_INPUT', field: 'doctor' } }), {
           status: 422,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -148,7 +148,7 @@ describe('ClinicDetailClientAdapter', () => {
     const result = submitClinicContactRequest(requestPayload, false)
 
     await expect(result).rejects.toMatchObject({
-      message: 'Doctor is not available for this clinic.',
+      reason: 'doctorUnavailable',
       requiresReauthentication: false,
     } satisfies Partial<ClinicContactRequestError>)
   })
@@ -165,7 +165,7 @@ describe('ClinicDetailClientAdapter', () => {
     const result = submitClinicContactRequest(requestPayload, false)
 
     await expect(result).rejects.toMatchObject({
-      message: 'Could not confirm your saved inquiry.',
+      reason: 'unconfirmedSave',
       requiresReauthentication: false,
     } satisfies Partial<ClinicContactRequestError>)
   })

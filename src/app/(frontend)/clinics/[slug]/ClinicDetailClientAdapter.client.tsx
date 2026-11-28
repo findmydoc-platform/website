@@ -30,11 +30,7 @@ const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
 }
 
 export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (payload, authenticated) => {
-  if (!authenticated && !navigator.locks)
-    throw new ClinicContactRequestError(
-      'This browser cannot save your inquiry safely. Please use an updated browser.',
-      false,
-    )
+  if (!authenticated && !navigator.locks) throw new ClinicContactRequestError('unsupportedBrowser')
   const send = () =>
     fetch(authenticated ? '/api/patient/inquiries' : '/api/patient/inquiry-preparations', {
       method: 'POST',
@@ -45,18 +41,16 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
   const response = await (authenticated ? send() : navigator.locks.request('findmydoc-inquiry-preparations', send))
 
   if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}))
-    const error = (errorPayload as { error?: unknown }).error
-    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
-    const requiresReauthentication = response.status === 401 || code === 'INQUIRY_UNAUTHORIZED'
-    const errorMessage =
-      response.status === 401
-        ? 'Your session has ended. Sign in again before sending this request.'
-        : typeof error === 'string'
-          ? error
-          : 'Could not send your clinic request right now.'
-
-    throw new ClinicContactRequestError(errorMessage, requiresReauthentication)
+    const failure = (await response.json().catch(() => null)) as {
+      error?: { code?: string; field?: unknown }
+      field?: unknown
+    } | null
+    if (response.status === 401 || failure?.error?.code === 'INQUIRY_UNAUTHORIZED')
+      throw new ClinicContactRequestError('sessionExpired')
+    const field = failure?.error?.field ?? failure?.field
+    if (field === 'doctor') throw new ClinicContactRequestError('doctorUnavailable')
+    if (field === 'treatment') throw new ClinicContactRequestError('treatmentUnavailable')
+    throw new ClinicContactRequestError('failed')
   }
 
   const responseBody = (await response.json().catch(() => ({}))) as {
@@ -71,10 +65,10 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
       id: responseBody.reference,
       preparation: { reference: responseBody.reference, expiresAt: responseBody.expiresAt },
     }
-  if (!authenticated) throw new ClinicContactRequestError('Could not confirm your saved inquiry.', false)
+  if (!authenticated) throw new ClinicContactRequestError('unconfirmedSave')
   const id = responseBody.inquiry?.id ?? responseBody.id
   if (typeof id !== 'string' && typeof id !== 'number') {
-    throw new ClinicContactRequestError('Could not confirm your clinic request.', false)
+    throw new ClinicContactRequestError('unconfirmedSend')
   }
 
   return { id: String(id) }

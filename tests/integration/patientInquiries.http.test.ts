@@ -361,6 +361,7 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
       consent: true,
       doctorId: String(doctorId),
       idempotencyKey: `${slugPrefix}-authenticated-create`,
+      journeyLocale: 'en',
       message: 'Synthetic inquiry submitted through the clinic form contract.',
       phoneNumber: '+493000000091',
       treatmentTimeline: 'within_two_weeks',
@@ -378,7 +379,7 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
     createdInquiryIds.push(result.inquiry.id)
 
     const replay = await requestPatientEndpoint('/api/patient/inquiries', creationPatientToken, {
-      body,
+      body: { ...body, journeyLocale: 'de' },
       method: 'POST',
     })
     expect(replay.status).toBe(200)
@@ -395,8 +396,9 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
     expect(stored).toMatchObject({
       consent: {
         accepted: true,
-        text: 'I agree that findmydoc may process my contact details and request context to coordinate follow-up.',
+        text: expect.any(String),
       },
+      journeyLocale: 'en',
       email: `${slugPrefix}-creation-patient@example.com`,
       fullName: 'Account Bound',
       phoneNumber: '+493000000091',

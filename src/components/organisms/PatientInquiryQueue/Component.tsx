@@ -1,3 +1,5 @@
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { AlertCircle, ChevronRight, Inbox, LoaderCircle, LockKeyhole } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
@@ -65,11 +67,13 @@ const StatusBadge = ({ lifecycle }: Pick<InquiryListItemDTO, 'lifecycle'>) => (
 )
 
 const InquiryRow = ({
+  locale = 'de',
   item,
   now,
   onSelect,
   selected,
 }: {
+  locale?: UiCopyLocale
   item: InquiryListItemDTO
   now: Date
   onSelect: (inquiryId: string) => void
@@ -77,7 +81,7 @@ const InquiryRow = ({
 }) => (
   <li>
     <Link
-      href={`/patient/inquiries/${encodeURIComponent(item.id)}`}
+      href={patientInquiriesPath(locale, item.id)}
       aria-current={selected ? 'page' : undefined}
       data-inquiry-id={item.id}
       className={cn(
@@ -231,7 +235,13 @@ export function PatientInquiryQueue({
           renderSubmitted={(prepared) => {
             const item = data?.items.find((entry) => entry.id === prepared.inquiryId)
             return item ? (
-              <InquiryRow item={item} now={now} onSelect={onSelect} selected={item.id === selectedInquiryId} />
+              <InquiryRow
+                item={item}
+                locale={preparations.locale}
+                now={now}
+                onSelect={onSelect}
+                selected={item.id === selectedInquiryId}
+              />
             ) : null
           }}
         />

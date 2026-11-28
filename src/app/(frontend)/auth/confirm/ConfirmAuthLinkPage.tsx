@@ -110,6 +110,7 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
     return (
       <LocalizedConfirmation locale={locale} type={type}>
         <PatientVerificationForm
+          locale={locale}
           copy={{ ...copy, invalid: invalidDetails.join(' ') || copy.invalid }}
           csrf={csrf}
           invalidTitle={invalidTitle}

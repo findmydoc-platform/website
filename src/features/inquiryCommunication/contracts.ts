@@ -73,12 +73,15 @@ export const guestInquiryCreateInputSchema = z
     }
   })
 
+export const inquiryJourneyLocaleSchema = z.enum(['de', 'en'])
+
 export const verifiedInquiryCreateInputSchema = z
   .object({
     clinicId: inquiryIdSchema,
     consent: z.literal(true),
     doctorId: optionalIdentifierSchema,
     idempotencyKey: inquiryIdempotencyKeySchema,
+    journeyLocale: inquiryJourneyLocaleSchema.optional(),
     message: nonBlankInquiryTextSchema,
     phoneNumber: z.string().trim().min(1).max(80).optional(),
     preferredContactWindow: z.string().trim().min(1).max(80).optional(),

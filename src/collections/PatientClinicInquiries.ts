@@ -54,6 +54,7 @@ const inquiryDomainFields = [
   'creationActorKey',
   'creationIdempotencyKey',
   'creationRequestHash',
+  'journeyLocale',
   'retentionPolicyVersion',
   'retentionReviewBasisAt',
   'retentionReviewDueAt',
@@ -69,7 +70,7 @@ const patientClinicInquiryStatusTransitions = {
   spam: [],
 } as const satisfies Record<PatientClinicInquiryStatus, readonly PatientClinicInquiryStatus[]>
 
-const submissionEvidenceFields = ['consent'] as const
+const submissionEvidenceFields = ['consent', 'journeyLocale'] as const
 const immutableSubmissionFields = [
   'patient',
   'clinic',
@@ -582,6 +583,17 @@ export const PatientClinicInquiries: CollectionConfig = {
     {
       name: 'creationRequestHash',
       type: 'text',
+      access: {
+        create: privateInquiryDomainFieldAccess,
+        read: privateInquiryDomainFieldAccess,
+        update: privateInquiryDomainFieldAccess,
+      },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'journeyLocale',
+      type: 'select',
+      options: ['de', 'en'],
       access: {
         create: privateInquiryDomainFieldAccess,
         read: privateInquiryDomainFieldAccess,

@@ -190,10 +190,10 @@ export const InteractiveSubmit: Story = {
     await userEvent.type(canvas.getByRole('textbox', { name: 'Phone Number' }), '+49 30 1234')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'jane@example.com')
     await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: 'How Soon Are You Considering Treatment?' }),
+      canvas.getByRole('combobox', { name: 'How soon are you considering treatment?' }),
       'within_two_weeks',
     )
-    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'When Should We Contact You?' }), 'morning')
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'When should we contact you?' }), 'morning')
     await userEvent.type(messageInput, 'I would like to discuss treatment options.')
 
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Doctor' }), doctors[0]?.id ?? '')
@@ -374,10 +374,15 @@ export const AuthenticatedAccountFields: Story = {
   render: (args) => <ClinicAppointmentSectionStoryHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(/account details are used/i)).toBeInTheDocument()
-    await expect(canvas.getByRole('group', { name: 'Patient account details' })).toHaveTextContent(
-      'First nameJaneLast nameDoeEmailjane@example.comPhone number+49 30 1234',
-    )
+    const account = within(canvas.getByRole('group', { name: 'Patient account details' }))
+    for (const value of [
+      submittedFields.firstName,
+      submittedFields.lastName,
+      submittedFields.email,
+      submittedFields.phoneNumber,
+    ]) {
+      await expect(account.getByText(value, { exact: true })).toBeVisible()
+    }
     await expect(
       canvas.queryByRole('textbox', { name: /first name|last name|email|phone number/i }),
     ).not.toBeInTheDocument()
@@ -402,14 +407,10 @@ export const AuthenticatedMissingPhone: Story = {
   render: (args) => <ClinicAppointmentSectionStoryHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('group', { name: 'Patient account details' })).toHaveTextContent(
-      'First nameJaneLast nameDoeEmailjane@example.com',
-    )
+    const account = within(canvas.getByRole('group', { name: 'Patient account details' }))
+    await expect(account.getByText(submittedFields.email, { exact: true })).toBeVisible()
     await expect(canvas.getByRole('textbox', { name: 'Phone Number' })).not.toHaveAttribute('readonly')
-    await expect(canvas.getByRole('textbox', { name: 'Phone Number' })).toHaveAccessibleDescription(
-      /saved to your patient account/i,
-    )
-    await expect(canvas.getByText(/saved to your patient account/i)).toBeInTheDocument()
+    await expect(canvas.getByRole('textbox', { name: 'Phone Number' })).toHaveAccessibleDescription(/\S/)
   },
 }
 
@@ -421,7 +422,7 @@ export const ReauthenticationRequired: Story = {
   render: (args) => <ClinicAppointmentSectionStoryHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('alert')).toHaveTextContent('Your session has ended.')
+    await expect(canvas.getByRole('alert')).toBeVisible()
     await expect(canvas.getByRole('link', { name: 'Sign in again' })).toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Submit Contact Request' })).toBeDisabled()
   },

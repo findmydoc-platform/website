@@ -5,6 +5,7 @@ import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
 import { loadPageRoute } from './loadPageRoute'
 import { resolvePost } from './resolvePost'
 import { FRONTEND_PATH_HEADER, FRONTEND_PREVIEW_LOCALE_HEADER, UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
+import { PATIENT_INQUIRIES_PATHS } from '@/i18n/patientInquiriesPath'
 import { SAVED_CLINICS_PATHS } from '@/i18n/savedClinicsPath'
 import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import type { ContentLocale } from '@/utilities/contentLocalization'
@@ -29,7 +30,7 @@ const DEDICATED_PATHS = new Set([
   '/login/patient',
   '/logout',
   ...Object.values(SAVED_CLINICS_PATHS),
-  '/patient/inquiries',
+  ...Object.values(PATIENT_INQUIRIES_PATHS),
   '/posts',
   '/en/posts',
   ...Object.values(CLINIC_APPLICATION_PATHS),
@@ -38,7 +39,7 @@ const DEDICATED_PATHS = new Set([
 ])
 
 const DEDICATED_PATH_FAMILIES =
-  /^\/(?:admin(?:\/|$)|(?:(?:en\/)?clinics|patient\/inquiries|(?:en\/)?posts\/page)\/[^/]+$)/
+  /^\/(?:admin(?:\/|$)|(?:(?:en\/)?clinics|(?:en\/)?patient\/inquiries|(?:en\/)?posts\/page)\/[^/]+$)/
 
 export const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): Promise<ContentLocale | undefined> => {
   if (requestHeaders.has(UI_COPY_LOCALE_HEADER)) return undefined

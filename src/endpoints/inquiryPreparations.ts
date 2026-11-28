@@ -32,7 +32,13 @@ function failure(error: unknown): Response {
           } as Record<string, number>
         )[error.kind] ?? 503)
       : 503
-  return Response.json({ error: 'The prepared inquiry could not be processed.' }, { status, headers })
+  return Response.json(
+    {
+      error: 'The prepared inquiry could not be processed.',
+      ...(error instanceof InquiryCommunicationServiceError && error.field ? { field: error.field } : {}),
+    },
+    { status, headers },
+  )
 }
 const sameOrigin = (req: Parameters<PayloadHandler>[0]) => req.headers.get('origin') === new URL(req.url!).origin
 

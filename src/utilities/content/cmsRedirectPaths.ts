@@ -1,4 +1,5 @@
 import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
+import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
 import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
@@ -35,7 +36,6 @@ const DEDICATED_PAGE_PATHS = new Set([
   '/next/exit-preview',
   '/next/preview',
   '/patient/favorites',
-  '/patient/inquiries',
   '/posts',
   ...Object.values(CLINIC_APPLICATION_PATHS),
   '/register/patient',
@@ -43,7 +43,7 @@ const DEDICATED_PAGE_PATHS = new Set([
 ])
 
 const RESERVED_PAGE_NAMESPACE = /^\/(?:admin|api|_next)(?:\/|$)/
-const DEDICATED_DYNAMIC_PAGE = /^\/(?:patient\/inquiries\/[^/]+|posts\/[^/]+|posts\/page\/[^/]+)$/
+const DEDICATED_DYNAMIC_PAGE = /^\/(?:posts\/[^/]+|posts\/page\/[^/]+)$/
 
 export function buildCmsRedirectPath(
   collection: CmsRedirectCollection,
@@ -59,6 +59,7 @@ export function buildCmsRedirectPath(
       collection === 'pages' &&
       (DEDICATED_PAGE_PATHS.has(path) ||
         clinicProfileLocaleFromPath(path) ||
+        patientInquiriesLocaleFromPath(path) ||
         RESERVED_PAGE_NAMESPACE.test(path) ||
         DEDICATED_DYNAMIC_PAGE.test(path) ||
         isPublicStaticAssetPath(path))

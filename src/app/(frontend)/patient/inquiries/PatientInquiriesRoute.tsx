@@ -10,8 +10,8 @@ import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { PatientInquiriesController } from '@/features/patientInquiries/PatientInquiriesController.client'
 import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
-import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
-import type { UiCopyLocale } from '@/i18n/requestLocale'
+import { patientInquiriesLocaleFromPath, patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import { FRONTEND_PATH_HEADER, type UiCopyLocale } from '@/i18n/requestLocale'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 
 export type PatientInquiryDetailProps = { params: Promise<{ inquiryId: string }> }
@@ -66,10 +66,22 @@ export async function renderPatientInquiriesIndex(locale: UiCopyLocale) {
 }
 
 export async function renderPatientInquiryDetail(locale: UiCopyLocale, { params }: PatientInquiryDetailProps) {
-  const { inquiryId } = await params
+  const { inquiryId: routeInquiryId } = await params
+  const requestHeaders = await headers()
+  const pathname = requestHeaders.get(FRONTEND_PATH_HEADER)
+  const prefix = `${patientInquiriesPath(locale)}/`
+  let inquiryId = routeInquiryId
+
+  // The proxy records the request pathname before Next normalizes dynamic params.
+  if (pathname?.startsWith(prefix) && patientInquiriesLocaleFromPath(pathname) === locale) {
+    try {
+      inquiryId = decodeURIComponent(pathname.slice(prefix.length).replace(/\/$/, ''))
+    } catch {
+      notFound()
+    }
+  }
   if (!inquiryId || inquiryId.length > 100) notFound()
 
-  const requestHeaders = await headers()
   const loginHref = buildPatientLoginHref(patientInquiriesPath(locale, inquiryId), locale)
   const payload = await getPayload({ config: configPromise })
   const authContext = await resolveFavoriteClinicAuthContext({ payload, headers: requestHeaders })

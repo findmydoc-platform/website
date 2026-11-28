@@ -126,11 +126,27 @@ for (const variant of variants) {
 
     await specialty.focus()
     await specialty.press('Enter')
+    const specialtySearch = page.getByRole('dialog').getByRole('combobox')
+    await expect(specialtySearch).toBeFocused()
+    await specialtySearch.press('Escape')
+    await expect(specialty).toBeFocused()
+    await specialty.press('Enter')
+
+    const choices = page.getByRole('listbox')
+    await expect
+      .poll(() =>
+        choices.evaluate((list) => {
+          const { top, bottom } = list.getBoundingClientRect()
+          return top >= 0 && bottom <= window.innerHeight
+        }),
+      )
+      .toBe(true)
+    await page.screenshot({ path: testInfo.outputPath(`full-home-${variant.locale}-375x420-specialty.png`) })
     const implant = page.getByRole('option', { name: variant.implantOption, exact: true })
     await expect(implant).toBeVisible()
     const specialtyId = await implant.getAttribute('data-value')
     expect(specialtyId).toMatch(/^\d+$/)
-    await implant.click()
+    await implant.click({ timeout: 10_000 })
     await expect(specialty).toContainText(variant.implantOption)
 
     await location.click()

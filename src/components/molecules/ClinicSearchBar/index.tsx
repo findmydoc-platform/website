@@ -96,6 +96,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
             placeholder={copy.service.prompt}
             searchPlaceholder={copy.service.search}
             emptyLabel={copy.service.empty}
+            fitViewport
             disabled={serviceOptions.length === 0}
             buttonClassName={cn(
               'h-auto min-h-11 w-full justify-between border-0 bg-transparent px-0 py-1 text-left text-base font-medium lg:min-h-0',
@@ -118,6 +119,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
             placeholder={copy.location.prompt}
             searchPlaceholder={copy.location.search}
             emptyLabel={copy.location.empty}
+            fitViewport
             disabled={locationOptions.length === 0}
             buttonClassName={cn(
               'h-auto min-h-11 w-full justify-between border-0 bg-transparent px-0 py-1 text-left text-base font-medium lg:min-h-0',

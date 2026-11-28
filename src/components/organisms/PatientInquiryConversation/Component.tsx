@@ -588,7 +588,7 @@ export function PatientInquiryConversation({
         'size-12 rounded-lg',
         hasSendError
           ? 'col-start-2 row-start-2 max-sm:col-start-1 max-sm:row-start-3'
-          : 'max-[374px]:col-start-1 max-[374px]:row-start-2',
+          : 'max-[400px]:col-start-1 max-[400px]:row-start-2',
       )}
       aria-label={t('inbox.attachment.add')}
       aria-describedby={composer.fileError ? fileErrorId : undefined}
@@ -605,7 +605,7 @@ export function PatientInquiryConversation({
         'h-12 min-w-20',
         hasSendError
           ? 'col-start-3 row-start-2 max-sm:col-start-2 max-sm:row-start-3 max-sm:justify-self-end'
-          : 'max-[374px]:col-start-2 max-[374px]:row-start-2 max-[374px]:justify-self-end',
+          : 'max-[400px]:col-start-2 max-[400px]:row-start-2 max-[400px]:justify-self-end',
       )}
       disabled={!canSend}
       variant={hasSendError ? 'outline' : 'default'}
@@ -901,7 +901,7 @@ export function PatientInquiryConversation({
               'grid gap-3',
               hasSendError
                 ? 'grid-cols-[3rem_minmax(0,1fr)] items-center gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]'
-                : 'grid-cols-[3rem_minmax(0,1fr)_auto] items-end max-[374px]:grid-cols-[3rem_minmax(0,1fr)]',
+                : 'grid-cols-[3rem_minmax(0,1fr)_auto] items-end max-[400px]:grid-cols-[3rem_minmax(0,1fr)]',
             )}
           >
             <input
@@ -921,7 +921,7 @@ export function PatientInquiryConversation({
                 'min-h-12 resize-none rounded-lg py-3',
                 hasSendError
                   ? 'col-span-full row-start-1 max-sm:min-h-16'
-                  : 'max-[374px]:col-span-2 max-[374px]:row-start-1',
+                  : 'max-[400px]:col-span-2 max-[400px]:row-start-1',
               )}
               maxLength={3000}
               placeholder={t('inbox.conversation.composerPlaceholder')}

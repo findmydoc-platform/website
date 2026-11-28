@@ -1,8 +1,7 @@
 import { Button } from '@/components/atoms/button'
 import { UiLink } from '@/components/molecules/Link'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
-import { buildPatientLoginHref } from '@/features/favorites/redirects'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { getInquiryHandoffTranslator } from '@/features/inquiryPreparations/copy'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { Fragment, type ReactNode } from 'react'
@@ -18,6 +17,7 @@ export type InquiryPreparationNoticesProps = {
   errors?: Record<string, string>
   onRetry: (reference: string) => void
   onCheckStatus?: (reference: string) => void
+  signInHref?: string
   renderSubmitted?: (item: PreparationReceipt) => ReactNode
 }
 
@@ -31,9 +31,10 @@ export function InquiryPreparationNotices({
   onRetry,
   onCheckStatus,
   renderSubmitted,
+  signInHref,
 }: InquiryPreparationNoticesProps) {
   if (!items.length && !error) return null
-  const t = getInquiryTranslator(locale)
+  const t = getInquiryHandoffTranslator(locale)
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   return (
     <section aria-label={t('handoff.name')} className="min-w-0">
@@ -114,13 +115,11 @@ export function InquiryPreparationNotices({
                     {busy ? t('handoff.checking') : t('handoff.check')}
                   </Button>
                 ) : item.status === 'sign-in-required' ? (
-                  <UiLink
-                    appearance="inline"
-                    className={actionLinkClassName}
-                    href={buildPatientLoginHref(patientInquiriesPath(locale), locale)}
-                  >
-                    {t('handoff.signIn')}
-                  </UiLink>
+                  signInHref ? (
+                    <UiLink appearance="inline" className={actionLinkClassName} href={signInHref}>
+                      {t('handoff.signIn')}
+                    </UiLink>
+                  ) : null
                 ) : (
                   <Button
                     type="button"

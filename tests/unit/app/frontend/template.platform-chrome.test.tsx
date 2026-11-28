@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', () => ({
   getPayload: async () => ({
+    findGlobal: async () => ({ _status: 'published' }),
     find: async ({ locale }: { locale: string }) => ({
       docs: [{ slug: 'imprint' }, ...(locale === 'de' ? [{ slug: 'privacy-policy' }] : [])],
     }),

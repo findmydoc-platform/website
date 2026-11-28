@@ -1,3 +1,4 @@
+import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
 import { cache } from 'react'
 import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
@@ -68,3 +69,18 @@ export const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): P
   const { route } = await loadPageRoute(segments, previewLocale)
   return route?.locale
 })
+
+// The proxy's explicit locale wins for dedicated routes. CMS routes may expose
+// an original-language canonical without a language prefix.
+export async function resolveFrontendLocale(requestHeaders: Headers) {
+  const explicitLocale = requestHeaders.get(UI_COPY_LOCALE_HEADER)
+  const cmsLocale = await resolveCmsDocumentLocale(requestHeaders)
+  return {
+    cmsLocale,
+    locale:
+      cmsLocale ??
+      (explicitLocale === 'de' || explicitLocale === 'en'
+        ? explicitLocale
+        : publicPageLocaleFromPath(requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/')),
+  }
+}

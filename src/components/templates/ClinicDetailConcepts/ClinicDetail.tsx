@@ -24,7 +24,7 @@ import {
   sortTreatmentsByPrice,
 } from '@/features/clinicDetail/presentation'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
 import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
@@ -99,7 +99,7 @@ export function ClinicDetail({
     cookieConsentConfig,
     cookieConsentInitialConsent,
   )
-  const appointmentImage = { src: CONTACT_SECTION_IMAGE, alt: getInquiryTranslator(locale)('form.imageAlt') }
+  const appointmentImage = { src: CONTACT_SECTION_IMAGE, alt: getInquiryFormTranslator(locale)('form.imageAlt') }
   const clinicId = String(data.clinicId)
   const contactFormInitialFields = React.useMemo(() => contactFormFieldsFor(inquiryCreation), [inquiryCreation])
   const pagePath = clinicProfilePath(data.clinicSlug, routeLocale ?? 'de')

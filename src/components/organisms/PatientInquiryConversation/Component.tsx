@@ -129,7 +129,10 @@ const Attachment = ({
   if (item.kind !== 'external-message') return null
   if (item.attachmentState === 'hard-deleted') {
     return (
-      <div className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm text-muted-foreground">
+      <div
+        data-attachment-state={item.attachmentState}
+        className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm text-muted-foreground"
+      >
         <p className="inline-flex items-center gap-2 font-medium">
           <Trash2 className="size-4" aria-hidden="true" /> {t('inbox.moderation.status.attachmentDeleted')}
         </p>
@@ -138,7 +141,10 @@ const Attachment = ({
   }
   if (item.attachmentState === 'restricted') {
     return (
-      <div className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm">
+      <div
+        data-attachment-state={item.attachmentState}
+        className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm"
+      >
         <p className="inline-flex items-center gap-2 font-medium text-muted-foreground">
           <LockKeyhole className="size-4" aria-hidden="true" /> {t('inbox.moderation.status.attachmentUnavailable')}
         </p>
@@ -286,7 +292,7 @@ const Timeline = ({
                   <span className="h-px flex-1 bg-border" />
                 </div>
               ) : null}
-              <p className="text-center text-sm text-muted-foreground" role="status">
+              <p data-inquiry-event={item.event} className="text-center text-sm text-muted-foreground" role="status">
                 {item.event === 'reopened'
                   ? t('inbox.conversation.reopened')
                   : item.event === 'moderation-restricted'
@@ -311,6 +317,7 @@ const Timeline = ({
               </div>
             ) : null}
             <article
+              data-content-state={item.contentState}
               aria-label={t(
                 hardDeleted
                   ? 'inbox.conversation.deletedAt'
@@ -699,7 +706,11 @@ export function PatientInquiryConversation({
       </header>
 
       {restriction ? (
-        <div className="shrink-0 border-b border-warning/30 bg-warning/10 px-5 py-4 sm:px-7" role="status">
+        <div
+          data-restriction-notice={restriction.isCurrentActorAffected ? 'self' : 'other'}
+          className="shrink-0 border-b border-warning/30 bg-warning/10 px-5 py-4 sm:px-7"
+          role="status"
+        >
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden="true" />
             <div className="text-sm leading-6">
@@ -740,7 +751,9 @@ export function PatientInquiryConversation({
                   {t('inbox.moderation.action.appeal')}
                 </Button>
               ) : restriction.isCurrentActorAffected && restriction.appeal?.state === 'submitted' ? (
-                <p className="font-medium text-foreground">{t('inbox.moderation.appeal.confirmation')}</p>
+                <p data-appeal-submitted className="font-medium text-foreground">
+                  {t('inbox.moderation.appeal.confirmation')}
+                </p>
               ) : null}
             </div>
           </div>
@@ -748,7 +761,11 @@ export function PatientInquiryConversation({
       ) : null}
 
       {!detail.clinic.messagingAvailable ? (
-        <div className="shrink-0 border-b border-border bg-muted/35 px-5 py-4 sm:px-7" role="status">
+        <div
+          data-messaging-unavailable
+          className="shrink-0 border-b border-border bg-muted/35 px-5 py-4 sm:px-7"
+          role="status"
+        >
           <div className="flex items-start gap-3">
             <Building2 className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="text-sm leading-6">
@@ -759,7 +776,10 @@ export function PatientInquiryConversation({
         </div>
       ) : null}
 
-      <details className="group shrink-0 border-b border-border bg-muted/20 px-5 sm:px-7">
+      <details
+        data-content-state={detail.originalRequest.contentState}
+        className="group shrink-0 border-b border-border bg-muted/20 px-5 sm:px-7"
+      >
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden">
           {t('inbox.conversation.original')}
         </summary>

@@ -8,7 +8,7 @@ import { CheckboxWithLabel } from '@/components/molecules/CheckboxWithLabel'
 import { ListingFilters } from '@/components/organisms/Listing'
 import type { RatingFilterValue } from '@/components/molecules/RatingFilter'
 import type { CheckboxOption } from '@/components/molecules/CheckboxGroup'
-import { getListingComparisonTranslator } from '@/features/listingComparison/copy'
+import { createListingFilterTranslator, type ListingFilterMessages } from '@/features/listingComparison/filterCopy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { clampPriceRange, normalizePriceBounds, type PriceBounds } from '@/utilities/listingComparison/priceRange'
 import { cn } from '@/utilities/ui'
@@ -49,6 +49,7 @@ type ListingComparisonFilterValues = {
 }
 
 export type ListingComparisonFiltersProps = {
+  messages: ListingFilterMessages
   locale?: UiCopyLocale
   treatmentSearchValue?: string
   onTreatmentSearchChange?: (value: string) => void
@@ -258,6 +259,7 @@ function RadioOptionWithLabel({ name, label, checked, disabled, onSelect }: Radi
 
 export function ListingComparisonFilters({
   locale = 'en',
+  messages,
   treatmentSearchValue,
   onTreatmentSearchChange,
   cityOptions = [],
@@ -269,7 +271,7 @@ export function ListingComparisonFilters({
   onChange,
   defaultOpenSections,
 }: ListingComparisonFiltersProps) {
-  const t = getListingComparisonTranslator(locale)
+  const t = React.useMemo(() => createListingFilterTranslator(locale, messages), [locale, messages])
   const normalizedPriceBounds = React.useMemo(() => normalizePriceBounds(priceBounds), [priceBounds])
   const activePriceBounds = React.useMemo(
     () => ({

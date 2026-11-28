@@ -99,12 +99,48 @@ function normalizeLinkRecord(
   }
 }
 
+type NavLinkRow = { id?: string | null; link?: unknown }
+type HeaderRow = NavLinkRow & { subItems?: NavLinkRow[] | null }
+type HeaderData = { navItems?: HeaderRow[] | null }
+type FooterData = {
+  aboutLinks?: NavLinkRow[] | null
+  serviceLinks?: NavLinkRow[] | null
+  informationLinks?: NavLinkRow[] | null
+}
+
+function normalizeNavLink(
+  item: NavLinkRow,
+  alternatives: NavLinkRow[] | null | undefined,
+  options: { locale?: ContentLocale; allowGroupWithoutHref?: boolean },
+) {
+  const preferred = normalizeLinkRecord(item.link, options)
+  if (preferred || !item.id || !options.locale || !isRecord(item.link) || !isRecord(item.link.reference))
+    return preferred
+
+  const reference = item.link.reference
+  if (item.link.type !== 'reference' || reference.relationTo !== 'pages') return preferred
+  const alternate = alternatives?.find((candidate) => candidate.id === item.id)?.link
+  if (!isRecord(alternate) || alternate.type !== 'reference' || !isRecord(alternate.reference)) return null
+
+  const pageId = (value: unknown) => (isRecord(value) ? value.id : value)
+  const preferredId = pageId(reference.value)
+  if (
+    preferredId == null ||
+    alternate.reference.relationTo !== 'pages' ||
+    pageId(alternate.reference.value) !== preferredId
+  )
+    return null
+
+  return normalizeLinkRecord(alternate, { ...options, locale: options.locale === 'de' ? 'en' : 'de' })
+}
+
 function normalizeFooterGroupItems(
-  links: Array<{ link?: unknown }> | null | undefined,
+  links: NavLinkRow[] | null | undefined,
   locale?: ContentLocale,
+  alternatives?: NavLinkRow[] | null,
 ): UiLinkProps[] {
   return (links ?? [])
-    .map((item) => normalizeLinkRecord(item?.link, { locale }))
+    .map((item) => normalizeNavLink(item, alternatives, { locale }))
     .filter((item): item is HeaderSubItem => Boolean(item?.href))
     .map((item) => ({
       href: item.href,
@@ -159,21 +195,17 @@ function hrefWithoutTrailingSlash(href: string): string {
 }
 
 export function normalizeFooterNavGroups(
-  data:
-    | {
-        aboutLinks?: Array<{ link?: unknown }> | null
-        serviceLinks?: Array<{ link?: unknown }> | null
-        informationLinks?: Array<{ link?: unknown }> | null
-      }
-    | null
-    | undefined,
+  data: FooterData | null | undefined,
   locale?: ContentLocale,
+  alternative?: FooterData | null,
 ): FooterNavGroup[] {
-  const informationItems = appendRequiredLegalFooterLinks(normalizeFooterGroupItems(data?.informationLinks, locale))
+  const informationItems = appendRequiredLegalFooterLinks(
+    normalizeFooterGroupItems(data?.informationLinks, locale, alternative?.informationLinks),
+  )
 
   return [
-    { title: 'About', items: normalizeFooterGroupItems(data?.aboutLinks, locale) },
-    { title: 'Services', items: normalizeFooterGroupItems(data?.serviceLinks, locale) },
+    { title: 'About', items: normalizeFooterGroupItems(data?.aboutLinks, locale, alternative?.aboutLinks) },
+    { title: 'Services', items: normalizeFooterGroupItems(data?.serviceLinks, locale, alternative?.serviceLinks) },
     { title: 'Information', items: informationItems },
   ]
 }
@@ -183,16 +215,20 @@ export function normalizeFooterNavGroups(
  * Resolves references against the populated documents in the requested locale.
  */
 export function normalizeHeaderNavItems(
-  data: { navItems?: Array<{ link?: unknown; subItems?: Array<{ link?: unknown }> | null }> | null } | null | undefined,
+  data: HeaderData | null | undefined,
   locale?: ContentLocale,
+  alternative?: HeaderData | null,
 ): HeaderNavItem[] {
   return (data?.navItems ?? [])
     .map((item) => {
-      const resolved = normalizeLinkRecord(item?.link, { allowGroupWithoutHref: true, locale })
+      const resolved = normalizeNavLink(item, alternative?.navItems, { allowGroupWithoutHref: true, locale })
       if (!resolved) return null
+      const alternativeSubItems = alternative?.navItems?.find(
+        (candidate) => item.id && candidate.id === item.id,
+      )?.subItems
 
       const subItems = (item.subItems ?? [])
-        .map((sub) => normalizeLinkRecord(sub?.link, { locale }))
+        .map((sub) => normalizeNavLink(sub, alternativeSubItems, { locale }))
         .filter((sub): sub is HeaderSubItem => Boolean(sub?.href))
         .map((sub) => ({
           href: sub.href,

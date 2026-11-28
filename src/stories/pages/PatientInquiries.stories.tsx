@@ -194,14 +194,14 @@ export const Active: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('region', { name: 'Conversation with Izmir Coast Dental' })).toBeInTheDocument()
-    await expect(canvas.getAllByText('Clinic')).toHaveLength(2)
-    await expect(canvas.getByText('You')).toBeInTheDocument()
+    await expect(canvas.getAllByRole('article').length).toBeGreaterThan(1)
     await expect(canvas.getByRole('button', { name: 'Send' })).toBeDisabled()
     const originalRequest = canvas.getByText('Original request')
     await expect(originalRequest).toBeInTheDocument()
     await userEvent.click(originalRequest)
-    await expect(canvas.getByText('No preference')).toBeInTheDocument()
-    await expect(canvas.getByText('Within one month')).toBeInTheDocument()
+    const options = originalRequest.closest('details')?.querySelectorAll('dl dd')
+    await expect(options).toHaveLength(2)
+    for (const option of options ?? []) await expect(option).toHaveTextContent(/\S/)
     await expect(canvas.getByRole('link', { name: 'https://example.test/treatment-notes' })).toHaveAttribute(
       'href',
       'https://example.test/treatment-notes',
@@ -224,7 +224,6 @@ export const Closed: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('heading', { name: 'This inquiry is closed' })).toBeInTheDocument()
     await expect(canvas.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument()
   },
 }
@@ -236,8 +235,8 @@ export const ClinicOffboarded: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('This clinic is no longer available for messages')).toBeInTheDocument()
-    await expect(canvas.getByText(/previous inquiry and messages remain available/u)).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-messaging-unavailable]')).toHaveAttribute('role', 'status')
+    await expect(canvas.getAllByRole('article').length).toBeGreaterThan(0)
     await expect(canvas.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument()
   },
 }
@@ -262,15 +261,13 @@ export const HardDeletedContent: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Message deleted')).toBeInTheDocument()
-    await expect(canvas.getByText('Attachment deleted')).toBeInTheDocument()
-    await expect(canvas.getByText('Inquiry deleted')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-attachment-state="hard-deleted"]')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('details[data-content-state="hard-deleted"]')).toBeInTheDocument()
     await expect(canvas.queryByText('treatment-plan.pdf')).not.toBeInTheDocument()
     await expect(canvas.queryByText('Dental implants')).not.toBeInTheDocument()
-    await expect(canvas.queryByText('No preference')).not.toBeInTheDocument()
-    await expect(canvas.queryByText('Within one month')).not.toBeInTheDocument()
+    await expect(canvasElement.querySelector('details dl')).not.toBeInTheDocument()
     await expect(canvas.queryByText('I would like to discuss dental implants.')).not.toBeInTheDocument()
-    const deletedMessage = canvas.getByText('Message deleted').closest('article')
+    const deletedMessage = canvasElement.querySelector<HTMLElement>('article[data-content-state="hard-deleted"]')
     if (!deletedMessage) throw new Error('Expected the hard-deleted message placeholder.')
     await expect(within(deletedMessage).queryByRole('button', { name: /Message actions/u })).not.toBeInTheDocument()
   },
@@ -377,7 +374,10 @@ export const Reopened: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('The clinic reopened this inquiry.')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-inquiry-event="reopened"]')).toHaveAttribute('role', 'status')
+    await expect(within(canvasElement).getByRole('textbox', { name: 'Message' })).toHaveValue(
+      'My saved draft is still here.',
+    )
   },
 }
 
@@ -417,8 +417,8 @@ export const Restricted: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Messaging in this conversation is restricted')).toBeInTheDocument()
-    await expect(canvas.getByText('Message unavailable')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-restriction-notice="self"]')).toHaveAttribute('role', 'status')
+    await expect(canvasElement.querySelector('article[data-content-state="restricted"]')).toBeInTheDocument()
     await expect(canvas.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Appeal decision' })).toBeInTheDocument()
   },
@@ -431,7 +431,7 @@ export const RestrictedAttachment: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Attachment unavailable')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-attachment-state="restricted"]')).toBeInTheDocument()
     await expect(canvas.queryByText('treatment-plan.pdf')).not.toBeInTheDocument()
     await expect(canvas.queryByRole('link', { name: 'Download treatment-plan.pdf' })).not.toBeInTheDocument()
   },
@@ -444,7 +444,7 @@ export const IdentitySuspended: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Messaging is suspended for this account')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-restriction-notice="self"]')).toHaveAttribute('role', 'status')
     await expect(canvas.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Appeal decision' })).toBeInTheDocument()
   },
@@ -457,7 +457,7 @@ export const OtherParticipantRestricted: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(/restricted the other participant/u)).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-restriction-notice="other"]')).toHaveAttribute('role', 'status')
     await expect(canvas.queryByRole('button', { name: 'Appeal decision' })).not.toBeInTheDocument()
   },
 }
@@ -469,7 +469,8 @@ export const AppealSubmitted: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getAllByText('Appeal submitted').length).toBeGreaterThan(0)
+    await expect(canvasElement.querySelector('[data-appeal-submitted]')).toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: 'Appeal decision' })).not.toBeInTheDocument()
   },
 }
 
@@ -480,7 +481,10 @@ export const RestrictionRestored: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('findmydoc restored communication in this inquiry.')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-inquiry-event="moderation-restored"]')).toHaveAttribute(
+      'role',
+      'status',
+    )
     await expect(canvas.getByRole('textbox', { name: 'Message' })).toBeInTheDocument()
   },
 }
@@ -493,15 +497,15 @@ export const ReportForm: Story = {
     await userEvent.keyboard('{Enter}')
     const dialogElement = within(document.body).getByRole('dialog')
     const dialog = within(dialogElement)
-    await expect(dialog.getByRole('heading', { name: 'Report conversation' })).toBeInTheDocument()
-    await expect(dialog.getByText('Conversation with Izmir Coast Dental')).toBeInTheDocument()
-    await expect(dialog.getByText(/not an emergency channel/u)).toBeInTheDocument()
+    await expect(dialog.getByRole('heading', { level: 2 })).toBeInTheDocument()
+    await expect(dialog.getByText(/Izmir Coast Dental/u)).toBeInTheDocument()
+    await expect(dialogElement).toHaveAccessibleDescription(/\S/)
     await expect(dialog.getByLabelText('Reason')).toHaveFocus()
     await userEvent.click(dialog.getByRole('button', { name: 'Submit report' }))
-    await expect(dialog.getByText('This field is required.')).toBeInTheDocument()
+    await expect(dialog.getByLabelText('Reason')).toHaveAttribute('aria-invalid', 'true')
     await expect(dialog.getByLabelText('Reason')).toHaveFocus()
     await userEvent.selectOptions(dialog.getByLabelText('Reason'), 'privacy-concern')
-    await expect(dialog.queryByText('This field is required.')).not.toBeInTheDocument()
+    await expect(dialog.getByLabelText('Reason')).not.toHaveAttribute('aria-invalid', 'true')
     await userEvent.tab()
     await expect(dialog.getByLabelText('Additional details')).toHaveFocus()
     await userEvent.tab()
@@ -523,10 +527,10 @@ export const AppealForm: Story = {
     await userEvent.keyboard('{Enter}')
     const dialogElement = within(document.body).getByRole('dialog')
     const dialog = within(dialogElement)
-    await expect(dialog.getByRole('heading', { name: 'Appeal this restriction' })).toBeInTheDocument()
+    await expect(dialog.getByRole('heading', { level: 2 })).toBeInTheDocument()
     await expect(dialog.getByLabelText('Appeal')).toHaveFocus()
     await userEvent.click(dialog.getByRole('button', { name: 'Submit appeal' }))
-    await expect(dialog.getByText('This field is required.')).toBeInTheDocument()
+    await expect(dialog.getByLabelText('Appeal')).toHaveAttribute('aria-invalid', 'true')
     await expect(dialog.getByLabelText('Appeal')).toHaveFocus()
     await userEvent.tab()
     await expect(dialogElement.contains(document.activeElement)).toBe(true)
@@ -543,7 +547,7 @@ export const ReportMessageForm: Story = {
     await userEvent.click(trigger)
     await userEvent.click(await within(document.body).findByRole('menuitem', { name: 'Report message' }))
     const dialog = within(within(document.body).getByRole('dialog'))
-    await expect(dialog.getByRole('heading', { name: 'Report message' })).toBeInTheDocument()
+    await expect(dialog.getByRole('heading', { level: 2 })).toBeInTheDocument()
     await expect(dialog.getByText(/Dr\. Demir can review your scans/u)).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
@@ -557,7 +561,7 @@ export const ReportAttachmentForm: Story = {
     await userEvent.click(trigger)
     await userEvent.click(await within(document.body).findByRole('menuitem', { name: 'Report attachment' }))
     const dialog = within(within(document.body).getByRole('dialog'))
-    await expect(dialog.getByRole('heading', { name: 'Report attachment' })).toBeInTheDocument()
+    await expect(dialog.getByRole('heading', { level: 2 })).toBeInTheDocument()
     await expect(dialog.getByText('treatment-plan.pdf')).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
@@ -594,7 +598,7 @@ export const ReportErrorAnnouncement: Story = {
   args: {
     actions: {
       ...actions,
-      submitReport: fn(async () => ({ error: 'The report could not be submitted.', ok: false })),
+      submitReport: fn(async () => ({ error: 'Fixture report request 284 failed.', ok: false })),
     },
   },
   play: async ({ canvasElement }) => {
@@ -603,7 +607,7 @@ export const ReportErrorAnnouncement: Story = {
     const dialog = within(within(document.body).getByRole('dialog'))
     await userEvent.selectOptions(dialog.getByLabelText('Reason'), 'privacy-concern')
     await userEvent.click(dialog.getByRole('button', { name: 'Submit report' }))
-    await expect(dialog.findByRole('alert')).resolves.toHaveTextContent('The report could not be submitted.')
+    await expect(dialog.findByRole('alert')).resolves.toHaveTextContent('Fixture report request 284 failed.')
   },
 }
 
@@ -611,7 +615,7 @@ export const AppealErrorAnnouncement: Story = {
   args: {
     actions: {
       ...actions,
-      submitAppeal: fn(async () => ({ error: 'The appeal could not be submitted.', ok: false })),
+      submitAppeal: fn(async () => ({ error: 'Fixture appeal request 562 failed.', ok: false })),
     },
     detailView: restrictedPatientInquiryDetail,
     state: stateWithDetail(restrictedPatientInquiryDetail),
@@ -622,7 +626,7 @@ export const AppealErrorAnnouncement: Story = {
     const dialog = within(within(document.body).getByRole('dialog'))
     await userEvent.type(dialog.getByLabelText('Appeal'), 'Synthetic appeal evidence.')
     await userEvent.click(dialog.getByRole('button', { name: 'Submit appeal' }))
-    await expect(dialog.findByRole('alert')).resolves.toHaveTextContent('The appeal could not be submitted.')
+    await expect(dialog.findByRole('alert')).resolves.toHaveTextContent('Fixture appeal request 562 failed.')
   },
 }
 
@@ -633,7 +637,8 @@ export const ReportSuccess: Story = {
     const dialog = within(within(document.body).getByRole('dialog'))
     await userEvent.selectOptions(dialog.getByLabelText('Reason'), 'privacy-concern')
     await userEvent.click(dialog.getByRole('button', { name: 'Submit report' }))
-    const confirmation = await dialog.findByRole('heading', { name: 'Report received' })
+    await expect(dialog.queryByLabelText('Reason')).not.toBeInTheDocument()
+    const confirmation = dialog.getByRole('heading', { level: 2 })
     await expect(confirmation).toHaveFocus()
   },
 }

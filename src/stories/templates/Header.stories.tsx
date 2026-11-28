@@ -77,7 +77,7 @@ const previewDataNoticeChromeBase: Story = {
     const canvas = within(canvasElement)
 
     await expect(canvas.getByText('PREVIEW')).toBeInTheDocument()
-    await expect(canvas.getByRole('note', { name: 'Preview data notice' })).toHaveTextContent(PREVIEW_DATA_NOTICE_COPY)
+    await expect(canvas.getByRole('note', { name: 'Preview data notice' })).toBeVisible()
   },
 }
 

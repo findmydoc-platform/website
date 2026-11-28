@@ -7,7 +7,7 @@ import {
   type ClinicDetailDoctor,
   type ClinicDetailTreatment,
 } from '@/features/clinicDetail/contracts'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
@@ -82,7 +82,7 @@ export function useClinicDetailInteractionState({
   furtherTreatmentPageSize,
   onSubmitContactRequest,
 }: UseClinicDetailInteractionStateArgs): UseClinicDetailInteractionStateResult {
-  const t = getInquiryTranslator(locale)
+  const t = getInquiryFormTranslator(locale)
   const [activeHeroDoctorId, setActiveHeroDoctorId] = React.useState('')
   const [selectedDoctorId, setSelectedDoctorId] = React.useState('')
   const [selectedTreatmentId, setSelectedTreatmentId] = React.useState('')

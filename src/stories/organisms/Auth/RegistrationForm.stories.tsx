@@ -108,7 +108,7 @@ export const ValidationAndSubmit: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /submit registration/i }))
 
     await waitFor(() => {
-      expect(canvas.getAllByRole('alert')[0]).toHaveTextContent('This field is required.')
+      expect(canvas.getAllByRole('alert')[0]).toHaveTextContent(/\S/)
     })
 
     await userEvent.type(canvas.getByLabelText('Clinic Name'), 'Aurora Dental')

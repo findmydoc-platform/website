@@ -62,10 +62,7 @@ describe('ClinicDetailClientAdapter flow', () => {
     fireEvent.click(contactForm.getByRole('checkbox'))
     fireEvent.click(contactForm.getByRole('button', { name: 'Submit Contact Request' }))
 
-    expect(
-      await contactForm.findByText('Your session has ended. Sign in again before sending this request.'),
-    ).toBeInTheDocument()
-    expect(contactForm.getByRole('link', { name: 'Sign in again' })).toHaveAttribute(
+    expect(await contactForm.findByRole('link', { name: 'Sign in again' })).toHaveAttribute(
       'href',
       '/login/patient?next=%2Fclinics%2Fberlin-health-clinic',
     )

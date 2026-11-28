@@ -10,7 +10,8 @@ function createClinicReviewsCopy(locale: UiCopyLocale) {
   const t = createTranslator({
     locale,
     messages: {
-      reviews: (locale === 'de' ? germanMessages : englishMessages).website.clinicProfile.reviews,
+      reviews:
+        locale === 'de' ? germanMessages.website.clinicProfile.reviews : englishMessages.website.clinicProfile.reviews,
     },
     namespace: 'reviews',
   })

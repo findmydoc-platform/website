@@ -829,3 +829,34 @@ describe('public CMS navigation', () => {
     expect(footer[0]?.items.map(({ href }) => href)).toEqual(['/en/team', '/en/posts/news'])
   })
 })
+
+describe('published Page navigation fallback', () => {
+  const row = (value: number | { id: number; title: string; slug: string }) => ({
+    id: 'shared-translation-row',
+    link: { type: 'reference', reference: { relationTo: 'pages', value }, label: 'Synthetic entry' },
+  })
+  const primary = row(42)
+  const german = row({ id: 42, title: 'Synthetische Seite 179', slug: 'original-test-slug' })
+  const english = row({ id: 42, title: 'Synthetic page 294', slug: 'translated-test-slug' })
+
+  it('uses the preferred published translation or the alternate Page with its language marker', () => {
+    expect(normalizeHeaderNavItems({ navItems: [english] }, 'en', { navItems: [german] })[0]).toMatchObject({
+      href: '/en/translated-test-slug',
+      hrefLang: 'en',
+    })
+    expect(normalizeHeaderNavItems({ navItems: [primary] }, 'en', { navItems: [german] })[0]).toMatchObject({
+      href: '/original-test-slug',
+      hrefLang: 'de',
+      label: 'Synthetische Seite 179',
+    })
+    expect(normalizeFooterNavGroups({ aboutLinks: [primary] }, 'en', { aboutLinks: [german] })[0]?.items).toMatchObject(
+      [{ href: '/original-test-slug', hrefLang: 'de' }],
+    )
+  })
+
+  it('omits references to unpublished Pages and rejects a stale row from another Page', () => {
+    expect(normalizeHeaderNavItems({ navItems: [primary] }, 'en', { navItems: [primary] })).toEqual([])
+    const stale = row({ id: 99, title: 'Other synthetic entry', slug: 'distinct-page' })
+    expect(normalizeHeaderNavItems({ navItems: [primary] }, 'en', { navItems: [stale] })).toEqual([])
+  })
+})

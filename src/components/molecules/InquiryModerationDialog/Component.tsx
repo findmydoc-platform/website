@@ -130,6 +130,9 @@ export function InquiryReportDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        aria-modal={true}
+        closeLabel={t('inbox.moderation.action.close')}
+        lang={locale}
         className="max-h-[90svh] overflow-y-auto rounded-xl [--destructive:#b91c1c] [--muted-foreground:#666666]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -149,7 +152,7 @@ export function InquiryReportDialog({
       >
         {status === 'submitted' ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="min-h-10 pr-10 text-left">
               <DialogTitle ref={submittedHeadingRef} tabIndex={-1}>
                 {t('inbox.moderation.report.confirmation')}
               </DialogTitle>
@@ -163,7 +166,7 @@ export function InquiryReportDialog({
           </>
         ) : (
           <form onSubmit={submit} onInvalid={formValidation.handleInvalid} noValidate>
-            <DialogHeader>
+            <DialogHeader className="min-h-10 pr-10 text-left">
               <DialogTitle>
                 {t(target ? reportTitles[target.targetType] : 'inbox.moderation.report.titleFallback')}
               </DialogTitle>
@@ -324,6 +327,9 @@ export function InquiryAppealDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        aria-modal={true}
+        closeLabel={t('inbox.moderation.action.close')}
+        lang={locale}
         className="max-h-[90svh] overflow-y-auto rounded-xl [--destructive:#b91c1c] [--muted-foreground:#666666]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -340,7 +346,7 @@ export function InquiryAppealDialog({
       >
         {status === 'submitted' ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="min-h-10 pr-10 text-left">
               <DialogTitle ref={submittedHeadingRef} tabIndex={-1}>
                 {t('inbox.moderation.appeal.confirmation')}
               </DialogTitle>
@@ -354,7 +360,7 @@ export function InquiryAppealDialog({
           </>
         ) : (
           <form onSubmit={submit} onInvalid={formValidation.handleInvalid} noValidate>
-            <DialogHeader>
+            <DialogHeader className="min-h-10 pr-10 text-left">
               <DialogTitle>{t('inbox.moderation.appeal.title')}</DialogTitle>
               <DialogDescription>{t('inbox.moderation.appeal.intro')}</DialogDescription>
             </DialogHeader>

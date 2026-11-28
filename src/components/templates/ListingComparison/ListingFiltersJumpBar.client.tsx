@@ -22,6 +22,8 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
   const [isLargeViewport, setIsLargeViewport] = React.useState(false)
   const [isTargetVisible, setIsTargetVisible] = React.useState(true)
   const [isDelayedVisible, setIsDelayedVisible] = React.useState(false)
+  const [hasFocus, setHasFocus] = React.useState(false)
+  const isVisible = isDelayedVisible || hasFocus
   const [placement, setPlacement] = React.useState<BarPlacement>({
     left: VIEWPORT_MARGIN_PX,
     width: 320,
@@ -115,9 +117,9 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
     <div
       className={cn(
         'fixed top-4 right-auto z-40 hidden transition-all duration-200 ease-out lg:block',
-        isDelayedVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',
+        isVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',
       )}
-      aria-hidden={!isDelayedVisible}
+      aria-hidden={!isVisible}
       style={{
         left: `${placement.left}px`,
         width: `${placement.width}px`,
@@ -126,14 +128,19 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
       <div className="rounded-2xl border border-border bg-background p-2 shadow-sm">
         <Button
           type="button"
-          tabIndex={isDelayedVisible ? 0 : -1}
+          tabIndex={isVisible ? 0 : -1}
+          onFocus={() => setHasFocus(true)}
+          onBlur={() => setHasFocus(false)}
           variant="primary"
           size="sm"
           className="w-full justify-center"
           hoverEffect="none"
           onClick={() => {
             const target = document.getElementById(targetId)
-            target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            if (!target) return
+            target.focus({ preventScroll: true })
+            const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            target.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' })
           }}
         >
           {label}

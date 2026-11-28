@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import type { PayloadRequest } from 'payload'
+import { REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
 
 import {
   dispatchReviewChangeRevalidation,
@@ -226,6 +227,34 @@ describe('clinic related collection revalidation hooks', () => {
     expect(req.payload.findByID).not.toHaveBeenCalled()
     expect(getPathCalls()).toEqual([])
     expect(getTagCalls()).toEqual([])
+  })
+
+  it('invalidates public surfaces when the same notice changes its kind', async () => {
+    const req = buildReq()
+    const review = {
+      id: 304,
+      clinic: 12,
+      status: 'approved',
+      withdrawalState: 'active',
+      reviewDate: '2026-08-08T10:00:00.000Z',
+      starRating: 5,
+      comment: 'Synthetic public review',
+      publicComment: 'Synthetic public review',
+      publicNotice: REVIEW_REDACTION_NOTICE,
+    }
+
+    await revalidateReviewChange({
+      collection: { slug: 'reviews' } as unknown as ReviewChangeArgs['collection'],
+      context: req.context,
+      data: {},
+      doc: { ...review, publicMeasure: 'redaction' },
+      operation: 'update',
+      previousDoc: { ...review, publicMeasure: 'context' },
+      req,
+    } as ReviewChangeArgs)
+
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:reviews', 'surface:clinic-detail:12']))
   })
 
   it.each([

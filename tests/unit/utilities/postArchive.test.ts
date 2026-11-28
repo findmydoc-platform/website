@@ -19,16 +19,23 @@ vi.mock('next/cache', () => ({
     },
 }))
 
-import { getCachedPostArchivePage } from '@/utilities/content/serverData/posts'
+import { getCachedLandingPostTeasers, getCachedPostArchivePage } from '@/utilities/content/serverData/posts'
 
 type Locale = 'de' | 'en'
 type FindQuery = {
   depth: number
+  limit: number
   draft: boolean
   fallbackLocale: false
   locale: Locale
   overrideAccess: boolean
-  where: { and?: [{ _status: { equals: string } }, { id: { in: number[] } }]; _status?: { equals: string } }
+  where: {
+    and?: [
+      { _status: { equals: string } },
+      { id?: { in: number[] }; or?: Array<{ id?: { in: number[] }; slug?: { in: string[] } }> },
+    ]
+    _status?: { equals: string }
+  }
 }
 
 function publication(
@@ -47,14 +54,22 @@ function publication(
 }
 
 function setup(publications: Record<Locale, ReturnType<typeof publication>[]>) {
-  const find = vi.fn(async ({ locale, depth, where, draft, fallbackLocale, overrideAccess }: FindQuery) => {
+  const find = vi.fn(async ({ locale, depth, limit, where, draft, fallbackLocale, overrideAccess }: FindQuery) => {
     expect(draft).toBe(false)
     expect(fallbackLocale).toBe(false)
     expect(overrideAccess).toBe(false)
     expect(where.and?.[0]._status ?? where._status).toEqual({ equals: 'published' })
-    const ids = where.and?.[1].id.in
-    if (depth === 0) return { docs: publications[locale].map(({ title: _title, ...record }) => record) }
-    return { docs: publications[locale].filter(({ id }) => ids?.includes(id)) }
+    const predicates = where.and?.[1]
+    const matches = publications[locale].filter(({ id, slug }) =>
+      predicates?.or
+        ? predicates.or.some((predicate) => predicate.id?.in.includes(id) || predicate.slug?.in.includes(slug))
+        : (predicates?.id?.in.includes(id) ?? true),
+    )
+    if (depth === 0) {
+      const selected = limit > 0 ? [...matches].sort((a, b) => b.id - a.id).slice(0, limit) : matches
+      return { docs: selected.map(({ title: _title, ...record }) => record) }
+    }
+    return { docs: matches }
   })
   mocks.getPayload.mockResolvedValue({ find })
   return find
@@ -135,6 +150,27 @@ describe('public post archive', () => {
     const page = await getCachedPostArchivePage({ preferredLocale: 'en' })
 
     expect(page.docs.map(pathOf)).toEqual(['/en/posts/en-3', '/posts/legacy', '/posts/former'])
+  })
+
+  it('bounds landing teaser reads and preserves a German collision outside the latest results', async () => {
+    const find = setup({
+      de: [
+        publication(11, 'de'),
+        publication(10, 'de'),
+        publication(9, 'de'),
+        publication(1, 'de', { slug: 'legacy' }),
+      ],
+      en: [publication(14, 'en', { legacyEnglishSlug: 'legacy' }), publication(10, 'en')],
+    })
+
+    expect((await getCachedLandingPostTeasers('en')).map(pathOf)).toEqual([
+      '/en/posts/en-14',
+      '/posts/de-11',
+      '/en/posts/en-10',
+    ])
+    const queries = find.mock.calls.map(([query]) => query)
+    expect(queries.every(({ limit }) => limit > 0)).toBe(true)
+    expect(queries.filter(({ depth }) => depth !== 0).reduce((sum, { limit }) => sum + limit, 0)).toBe(3)
   })
 
   it('keeps the surviving language when publication changes during the card read', async () => {

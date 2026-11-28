@@ -21,6 +21,7 @@ const meta = {
   component: InquiryPreparationNotices,
   tags: ['autodocs', 'domain:inquiry', 'layer:organism', 'status:stable', 'used-in:route:patient-inquiries'],
   args: {
+    signInHref: '/login/patient?next=%2Fpatient%2Finquiries',
     items: [
       {
         reference: 'synthetic-preparation',

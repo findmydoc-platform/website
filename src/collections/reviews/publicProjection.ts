@@ -150,6 +150,7 @@ export type ReviewPublicCacheProjection = {
   kind: 'hidden' | PublicReviewTextProjection['kind']
   text: string | null
   notice: string | null
+  noticeKind: 'redaction' | 'context' | null
   reviewDate: string | null
   starRating: number | null
   publicAuthorName: string | null
@@ -168,6 +169,7 @@ const createReviewPublicCacheProjection = (
       kind: 'hidden',
       text: null,
       notice: null,
+      noticeKind: null,
       reviewDate: null,
       starRating: null,
       publicAuthorName: null,
@@ -184,6 +186,12 @@ const createReviewPublicCacheProjection = (
     kind: textProjection?.kind ?? 'hidden',
     text: textProjection?.kind === 'text' ? textProjection.text : null,
     notice: textProjection?.notice ?? null,
+    noticeKind:
+      textProjection?.kind === 'text' && textProjection.notice
+        ? getReviewPublicMeasure(review) === 'redaction'
+          ? 'redaction'
+          : 'context'
+        : null,
     reviewDate: normalizeText(review.reviewDate) || null,
     starRating: typeof review.starRating === 'number' && Number.isFinite(review.starRating) ? review.starRating : null,
     publicAuthorName: normalizeText(review.publicAuthorName) || null,

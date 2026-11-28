@@ -1,9 +1,12 @@
+import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
+import { createSiteMetadata } from '@/utilities/generateMeta'
 import configPromise from '@payload-config'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 
-import { getListingComparisonTranslator } from '@/features/listingComparison/copy'
+import { getListingComparisonPageCopy, getListingComparisonTranslator } from '@/features/listingComparison/copy'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { buildIndexingMetadata, resolveListingComparisonIndexing } from '@/features/searchIndexing'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
@@ -29,10 +32,16 @@ export async function listingComparisonMetadata(
 
   const t = getListingComparisonTranslator(locale)
   const indexingMetadata = buildIndexingMetadata(indexingPolicy)
+  const { openGraph } = createSiteMetadata({
+    title: t('title'),
+    description: t('subtitle'),
+    path: indexingPolicy.canonicalPath,
+  })
   return {
     ...indexingMetadata,
     title: t('title'),
     description: t('subtitle'),
+    openGraph: { ...openGraph, locale: locale === 'en' ? 'en_GB' : 'de_DE' },
     ...(indexingPolicy.reason === 'canonical-route'
       ? {
           alternates: {
@@ -68,7 +77,11 @@ export async function renderListingComparisonPage(
     : {}
 
   const t = getListingComparisonTranslator(locale)
-  const { breadcrumbs, selected } = listingData.specialtyContext
+  const { selected } = listingData.specialtyContext
+  const home = await getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(requestHeaders)))
+  const breadcrumbs = listingData.specialtyContext.breadcrumbs.map((item, index) =>
+    index === 0 ? { ...item, ...home } : item,
+  )
   const primarySpecialty = selected[0]
   const specialtySuffix = primarySpecialty
     ? t(selected.length > 1 ? 'specialtyFocusRelated' : 'specialtyFocus', { specialty: primarySpecialty.label })
@@ -96,6 +109,11 @@ export async function renderListingComparisonPage(
       />
       <ListingComparisonPageClient
         locale={locale}
+        copy={getListingComparisonPageCopy(locale, {
+          visible: listingData.results.length,
+          total: listingData.pagination.totalResults,
+          specialty: primarySpecialty?.label,
+        })}
         hero={{
           title: t('title'),
           subtitle: [t('subtitle'), specialtySuffix].filter(Boolean).join('\n'),

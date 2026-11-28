@@ -18,7 +18,7 @@ import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
-import { getCachedPostArchivePage, type PublicPageRoute } from '@/utilities/content/serverData'
+import { getCachedLandingPostTeasers, type PublicPageRoute } from '@/utilities/content/serverData'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { createSiteMetadata, generateMeta } from '@/utilities/generateMeta'
 import { getHomeLandingContent } from '@/utilities/landing/landingPageContent'
@@ -37,7 +37,7 @@ export async function renderFullHome(
   const payload = await getPayload({ config: configPromise })
   const [landingContent, posts, specialtyCategories, cityResult, englishAvailable] = await Promise.all([
     getHomeLandingContent(locale),
-    getCachedPostArchivePage({ preferredLocale: locale }),
+    getCachedLandingPostTeasers(locale),
     getLandingMedicalSpecialtyCategories(payload, locale),
     payload.find({
       collection: 'cities',
@@ -64,7 +64,7 @@ export async function renderFullHome(
     .filter(({ label }) => Boolean(label))
     .sort((a, b) => a.label.localeCompare(b.label, locale))
   const testimonialIndex = (index: number) => ({ index: index + 1, total: landingContent.testimonials.length })
-  const normalizedPosts = posts.docs.slice(0, 3).map((entry) => {
+  const normalizedPosts = posts.map((entry) => {
     const postCopy = createTranslator({ locale: entry.locale, messages: catalogs[entry.locale], namespace: 'blog' })
     return {
       ...normalizeArchiveCard(entry, postCopy('author.editorial')),

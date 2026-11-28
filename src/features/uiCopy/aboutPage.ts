@@ -7,7 +7,13 @@ import { CONTACT_PATHS } from '@/i18n/contactPath'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-export function getAboutPageCopy(locale: UiCopyLocale) {
+export function getAboutPageCopy(
+  locale: UiCopyLocale,
+  partnerDestination: { href: string; hrefLang: UiCopyLocale } | null = {
+    href: CLINIC_PARTNER_PATHS[locale],
+    hrefLang: locale,
+  },
+) {
   const t = createTranslator({
     locale,
     messages: locale === 'de' ? germanMessages : englishMessages,
@@ -19,11 +25,11 @@ export function getAboutPageCopy(locale: UiCopyLocale) {
     label: t('compare'),
     appearance: 'accent',
   } as const
-  const clinics = { href: CLINIC_PARTNER_PATHS[locale], appearance: 'secondary' } as const
+  const clinics = partnerDestination && ({ ...partnerDestination, appearance: 'secondary' } as const)
 
   return {
     contact: { href: CONTACT_PATHS[locale], label: t('contact') },
-    heroActions: [comparison, { ...clinics, label: t('forClinics') }],
+    heroActions: [comparison, ...(clinics ? [{ ...clinics, label: t('forClinics') }] : [])],
     signal: {
       intro: t('signalIntro'),
       items: [
@@ -44,7 +50,7 @@ export function getAboutPageCopy(locale: UiCopyLocale) {
       intro: t('nextStep'),
       title: t('closingTitle'),
       description: t('closingDescription'),
-      actions: [comparison, { ...clinics, label: t('apply') }] as const,
+      actions: [comparison, ...(clinics ? [{ ...clinics, label: t('apply') }] : [])],
     },
     team: {
       intro: t('teamIntro'),

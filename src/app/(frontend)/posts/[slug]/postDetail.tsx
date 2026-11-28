@@ -1,3 +1,5 @@
+import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { getTranslations } from 'next-intl/server'
@@ -48,7 +50,10 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
       <CmsTranslationUnavailable
         germanPath={germanPath}
         breadcrumbs={[
-          { label: t('home'), href: '/en' },
+          {
+            label: t('home'),
+            ...(await getPublicHomeDestination('en', Boolean(readHoldingViewRequestHeader(await headers())))),
+          },
           { label: t('blog'), href: buildPostsIndexPath({ locale: 'en' }), current: false },
         ]}
       />
@@ -73,7 +78,10 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
       : undefined
 
   const breadcrumbs = [
-    { label: t('navigation.home'), href: locale === 'en' ? '/en' : '/' },
+    {
+      label: t('navigation.home'),
+      ...(await getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(await headers())))),
+    },
     { label: t('navigation.blog'), href: buildPostsIndexPath(contentLocale) },
     { label: post.title, href: canonicalPath, lang: locale },
   ]

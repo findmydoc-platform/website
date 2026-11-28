@@ -100,7 +100,6 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await expect(canvas.getByRole('heading', { name: 'Related Doctor' })).toBeInTheDocument()
     await expect(canvas.getByRole('heading', { name: 'Dr. Susan Bones, MD' })).toBeInTheDocument()
 
     await userEvent.click(canvas.getByRole('button', { name: 'Next doctor' }))

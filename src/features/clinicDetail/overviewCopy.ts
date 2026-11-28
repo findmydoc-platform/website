@@ -7,8 +7,10 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 function createClinicProfileTranslator(locale: UiCopyLocale) {
   return createTranslator({
     locale,
-    messages: locale === 'de' ? germanMessages : englishMessages,
-    namespace: 'website.clinicProfile',
+    messages: {
+      clinicProfile: locale === 'de' ? germanMessages.website.clinicProfile : englishMessages.website.clinicProfile,
+    },
+    namespace: 'clinicProfile',
   })
 }
 

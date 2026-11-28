@@ -149,7 +149,12 @@ describe('frontend clinic detail route', () => {
       params: Promise.resolve({ slug: 'berlin-health' }),
     })
 
-    expect(routeMocks.buildClinicDetailPageJsonLd).toHaveBeenCalledWith(clinicDetailData, 'de')
+    expect(routeMocks.buildClinicDetailPageJsonLd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        breadcrumbs: [expect.objectContaining({ href: '/', hrefLang: 'de' }), ...clinicDetailData.breadcrumbs.slice(1)],
+      }),
+      'de',
+    )
     expect(routeMocks.getCachedPublicClinicDetailServerData).toHaveBeenCalledWith('berlin-health', 'de')
     expect(routeMocks.getClinicDetailServerData).not.toHaveBeenCalled()
     const jsonLdElement = findElementByType(result, routeMocks.jsonLdScriptComponent) as React.ReactElement<{
@@ -160,7 +165,10 @@ describe('frontend clinic detail route', () => {
     const clinicDetailElement = findElementByType(result, routeMocks.clinicDetailComponent) as React.ReactElement<{
       data: unknown
     }> | null
-    expect(clinicDetailElement?.props.data).toBe(clinicDetailData)
+    expect(clinicDetailElement?.props.data).toEqual({
+      ...clinicDetailData,
+      breadcrumbs: [{ ...clinicDetailData.breadcrumbs[0], hrefLang: 'de' }, ...clinicDetailData.breadcrumbs.slice(1)],
+    })
   })
 
   it('gives opt-in English search traffic its own canonical and links back to the same German clinic', async () => {

@@ -93,6 +93,7 @@ const defaultCopy: PublicAccountMenuCopy = {
 
 type PublicAccountMenuProps = {
   className?: string
+  clinicPartnerHrefLang?: string
   copy?: PublicAccountMenuCopy
   lang?: string
   links?: Partial<PublicAccountMenuLinks>
@@ -102,6 +103,7 @@ type PublicAccountMenuProps = {
 type AccountMenuLinkItemProps = {
   className?: string
   href?: PublicAccountMenuLinkValue
+  hrefLang?: string
   icon: LucideIcon
   label: string
 }
@@ -119,7 +121,7 @@ const getInitials = (name: string): string => {
   return initials || 'FM'
 }
 
-const AccountMenuLinkItem = ({ className, href, icon: Icon, label }: AccountMenuLinkItemProps) => {
+const AccountMenuLinkItem = ({ className, href, hrefLang, icon: Icon, label }: AccountMenuLinkItemProps) => {
   if (!href) return null
 
   return (
@@ -130,7 +132,7 @@ const AccountMenuLinkItem = ({ className, href, icon: Icon, label }: AccountMenu
         className,
       )}
     >
-      <Link href={href}>
+      <Link href={href} hrefLang={hrefLang}>
         <Icon aria-hidden />
         <span className="min-w-0 whitespace-normal">{label}</span>
       </Link>
@@ -141,6 +143,7 @@ const AccountMenuLinkItem = ({ className, href, icon: Icon, label }: AccountMenu
 type AccountMenuItemConfig = {
   className?: string
   href?: PublicAccountMenuLinkValue
+  hrefLang?: string
   icon: LucideIcon
   label: string
 }
@@ -202,12 +205,22 @@ const PatientTrigger = React.forwardRef<
 ))
 PatientTrigger.displayName = 'PatientTrigger'
 
-const GuestMenuContent = ({ links, copy }: { links: PublicAccountMenuLinks; copy: PublicAccountMenuCopy }) => {
+const GuestMenuContent = ({
+  links,
+  clinicPartnerHrefLang,
+  copy,
+}: {
+  links: PublicAccountMenuLinks
+  clinicPartnerHrefLang?: string
+  copy: PublicAccountMenuCopy
+}) => {
   const primaryGroup = renderMenuGroup([
     { href: links.login, icon: LogIn, label: copy.patientLogin },
     { href: links.registerPatient, icon: UserPlus, label: copy.registerPatient },
   ])
-  const secondaryGroup = renderMenuGroup([{ href: links.clinicPartner, icon: Hospital, label: copy.clinicPartners }])
+  const secondaryGroup = renderMenuGroup([
+    { href: links.clinicPartner, hrefLang: clinicPartnerHrefLang, icon: Hospital, label: copy.clinicPartners },
+  ])
 
   return (
     <>
@@ -266,6 +279,7 @@ const PatientMenuContent = ({
 
 export const PublicAccountMenu = ({
   className,
+  clinicPartnerHrefLang,
   copy = defaultCopy,
   lang = 'en',
   links: linkOverrides,
@@ -293,7 +307,7 @@ export const PublicAccountMenu = ({
           className="w-[min(18rem,calc(100vw-2rem))] duration-200 ease-out motion-reduce:duration-0 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none"
         >
           {state.kind === 'guest' ? (
-            <GuestMenuContent links={links} copy={copy} />
+            <GuestMenuContent links={links} clinicPartnerHrefLang={clinicPartnerHrefLang} copy={copy} />
           ) : (
             <PatientMenuContent links={links} copy={copy} state={state} />
           )}

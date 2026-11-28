@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { getInquiryHandoffTranslator } from '@/features/inquiryPreparations/copy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PreparationReceipt } from './contracts'
 
@@ -125,7 +125,7 @@ export function useInquiryPreparationHandoff({
   initialError?: string
   locale: UiCopyLocale
 }) {
-  const t = getInquiryTranslator(locale)
+  const t = getInquiryHandoffTranslator(locale)
   const [items, setItems] = useState(initialItems ?? [])
   const itemsRef = useRef(items)
   itemsRef.current = items

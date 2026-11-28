@@ -7,8 +7,12 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 function createInquiryTranslator(locale: UiCopyLocale) {
   return createTranslator({
     locale,
-    messages: locale === 'de' ? germanMessages : englishMessages,
-    namespace: 'website.inquiry',
+    messages: {
+      inquiry: {
+        inbox: locale === 'de' ? germanMessages.website.inquiry.inbox : englishMessages.website.inquiry.inbox,
+      },
+    },
+    namespace: 'inquiry',
   })
 }
 

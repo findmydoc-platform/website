@@ -6,7 +6,12 @@ import { Transform } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from '@playwright/test'
 import { loadLocalAndTestEnv } from '../../../scripts/test-env.mjs'
-import { setupTestDatabase, teardownTestDatabase } from '../../../scripts/test-database-harness.mjs'
+import {
+  deriveDatabaseConfig,
+  isLocalTestS3Endpoint,
+  setupTestDatabase,
+  teardownTestDatabase,
+} from '../../../scripts/test-database-harness.mjs'
 
 type SyntheticUser = {
   id: string
@@ -52,7 +57,7 @@ export function registerInquiryPreparationRuntime({
     return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, app_metadata: user.app_metadata, user_metadata: user.user_metadata })}.synthetic`
   }
 
-  async function fixtureCommand(command: string, id?: number): Promise<unknown> {
+  async function fixtureCommand(command: string, id?: number | string): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const child = spawn(
         'pnpm',
@@ -101,7 +106,14 @@ export function registerInquiryPreparationRuntime({
         keys: [{ version: 'browser-v1', secret: 'synthetic-preparation-browser-verification-key' }], // pragma: allowlist secret
       }), // pragma: allowlist secret
     })
-    await setupTestDatabase({ templateKind })
+    if (process.env.FINDMYDOC_PLAYWRIGHT_PREPARED_DB === '1') {
+      const database = deriveDatabaseConfig(process.env.DATABASE_URI)
+      if (!database.isLocalTarget || !isLocalTestS3Endpoint())
+        throw new Error('A prepared browser database must use local test services.')
+      await fixtureCommand(templateKind === 'baseline' ? 'baseline' : 'verify-db')
+    } else {
+      await setupTestDatabase({ templateKind })
+    }
     for (let index = 0; index < clinicCount; index++)
       clinics.push((await fixtureCommand('create', index + 1)) as (typeof clinics)[number])
     auth = createServer((request, response) => {
@@ -249,6 +261,23 @@ export function registerInquiryPreparationRuntime({
     resetIdentities() {
       users.clear()
       sessions.clear()
+    },
+    async platformHeaders() {
+      const id = randomUUID()
+      const { email } = (await fixtureCommand('platform', id)) as { email: string }
+      const user: SyntheticUser = {
+        id,
+        email,
+        app_metadata: { user_type: 'platform' },
+        user_metadata: { first_name: 'CMS', last_name: 'Editor' },
+        aud: 'authenticated',
+        created_at: new Date().toISOString(),
+        email_confirmed_at: new Date().toISOString(),
+      }
+      const token = tokenFor(user)
+      users.set(id, user)
+      sessions.set(token, user)
+      return { Authorization: `Bearer ${token}` }
     },
     existingUser(email: string, verified = true) {
       users.clear()

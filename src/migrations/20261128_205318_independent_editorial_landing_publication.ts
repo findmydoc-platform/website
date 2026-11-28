@@ -608,6 +608,10 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE INDEX "_partner_landing_v_rels_path_idx" ON "_partner_landing_v_rels" USING btree ("path");
   CREATE INDEX "_partner_landing_v_rels_pages_id_idx" ON "_partner_landing_v_rels" USING btree ("pages_id");
   CREATE INDEX "_partner_landing_v_rels_posts_id_idx" ON "_partner_landing_v_rels" USING btree ("posts_id");`)
+  await backfillEditorialLandingPublication(db)
+}
+
+export async function backfillEditorialLandingPublication(db: MigrateUpArgs['db']): Promise<void> {
   // Preserve the original field values, row identities, and public availability
   // of both fixed routes. Prefer localized edits over the old shared content.
   await db.execute(sql`

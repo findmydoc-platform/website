@@ -14,7 +14,12 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@payload-config', () => ({ default: {} }))
-vi.mock('payload', () => ({ getPayload: async () => ({ find: async () => ({ docs: [] }) }) }))
+vi.mock('payload', () => ({
+  getPayload: async () => ({
+    find: async () => ({ docs: [] }),
+    findGlobal: async () => ({}),
+  }),
+}))
 
 vi.mock('next/headers', () => ({
   headers: mocks.headersMock,

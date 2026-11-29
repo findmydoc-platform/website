@@ -6,16 +6,20 @@ import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
 import { Heading } from '@/components/atoms/Heading'
 import { UiLink } from '@/components/molecules/Link'
+import { PATIENT_INQUIRIES_PATHS, patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientVerificationCopy } from '@/features/uiCopy/patientVerification'
 
 export type PatientVerificationState = 'idle' | 'pending' | 'invalid' | 'retry' | 'completed' | 'inquiry-continuation'
 export function PatientVerificationForm({
   copy,
+  locale = 'de',
   csrf,
   invalidTitle,
   inquiryContinuationPending = false,
 }: Readonly<{
   copy: PatientVerificationCopy
+  locale?: UiCopyLocale
   csrf: string | null
   invalidTitle?: string
   inquiryContinuationPending?: boolean
@@ -34,11 +38,11 @@ export function PatientVerificationForm({
         redirect: 'error',
       })
       const body = await response.json().catch(() => null)
-      if (response.ok && body?.redirectTo === '/patient/inquiries') {
+      if (response.ok && body?.redirectTo === PATIENT_INQUIRIES_PATHS.de) {
         if (body.inquiryContinuationPending) setState('inquiry-continuation')
         else {
           setState('completed')
-          window.location.assign('/patient/inquiries')
+          window.location.assign(patientInquiriesPath(locale))
         }
       } else setState(response.status === 503 ? 'retry' : 'invalid')
     } catch {

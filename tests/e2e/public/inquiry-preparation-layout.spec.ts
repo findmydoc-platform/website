@@ -70,7 +70,7 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
                 recentInput: shift.hadRecentInput,
                 sources: shift.sources.map(({ node }) =>
                   node instanceof Element
-                    ? `${node.closest('[aria-label="Patient inquiry list"]') ? 'inquiry:' : ''}${node.tagName}:${node.getAttribute('aria-label') ?? node.textContent?.trim().slice(0, 90) ?? ''}`
+                    ? `${node.closest('[aria-label="Liste der Patientenanfragen"]') ? 'inquiry:' : ''}${node.tagName}:${node.getAttribute('aria-label') ?? node.textContent?.trim().slice(0, 90) ?? ''}`
                     : '',
                 ),
               })
@@ -86,11 +86,12 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         await page.goto(link!)
         await confirmInquiryPreparationEmail(page)
         await expect(page).toHaveURL(/\/patient\/inquiries$/)
-        const heading = page.getByRole('heading', { name: 'My inquiries', exact: true })
+        const heading = page.getByRole('heading', { name: 'Meine Anfragen', exact: true })
         await expect(heading).toBeVisible()
         const before = (await heading.boundingBox())!.y + (await page.evaluate(() => window.scrollY))
         await expect.poll(() => posts).toBe(count)
-        if (failingClinic) await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+        if (failingClinic)
+          await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
         else await expect(page.getByText(destinations[0]!.name, { exact: true }).last()).toBeVisible()
         await page.waitForTimeout(1800)
         const after = (await heading.boundingBox())!.y + (await page.evaluate(() => window.scrollY))
@@ -121,7 +122,7 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         }
         const inquiryShifts = shifts.filter((entry) =>
           entry.sources.some(
-            (source) => source.startsWith('inquiry:') || source.includes('Patient accountMy inquiries'),
+            (source) => source.startsWith('inquiry:') || source.includes('PatientenkontoMeine Anfragen'),
           ),
         )
         const measured = {

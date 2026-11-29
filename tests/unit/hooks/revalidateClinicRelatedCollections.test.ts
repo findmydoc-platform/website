@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import type { PayloadRequest } from 'payload'
+import { REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
 
 import {
   dispatchReviewChangeRevalidation,
@@ -61,7 +62,12 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as ClinicTreatmentChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/clinics/munich-care'])
+    expect(getPathCalls()).toEqual([
+      '/clinics/berlin-health',
+      '/en/clinics/berlin-health',
+      '/clinics/munich-care',
+      '/en/clinics/munich-care',
+    ])
     expect(getTagCalls()).toEqual([
       'entity:clinictreatments:200',
       'collection:clinictreatments',
@@ -88,7 +94,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as ClinicTreatmentChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/clinics/berlin-health'])
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toEqual(
       expect.arrayContaining([
         'entity:clinictreatments:201',
@@ -138,7 +144,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     })
 
-    expect(getPathCalls()).toEqual(['/clinics/berlin-health'])
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toEqual(
       expect.arrayContaining([
         'entity:reviews:301',
@@ -182,7 +188,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as ReviewChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/clinics/berlin-health'])
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toEqual(
       expect.arrayContaining([
         'entity:reviews:302',
@@ -223,6 +229,34 @@ describe('clinic related collection revalidation hooks', () => {
     expect(getTagCalls()).toEqual([])
   })
 
+  it('invalidates public surfaces when the same notice changes its kind', async () => {
+    const req = buildReq()
+    const review = {
+      id: 304,
+      clinic: 12,
+      status: 'approved',
+      withdrawalState: 'active',
+      reviewDate: '2026-08-08T10:00:00.000Z',
+      starRating: 5,
+      comment: 'Synthetic public review',
+      publicComment: 'Synthetic public review',
+      publicNotice: REVIEW_REDACTION_NOTICE,
+    }
+
+    await revalidateReviewChange({
+      collection: { slug: 'reviews' } as unknown as ReviewChangeArgs['collection'],
+      context: req.context,
+      data: {},
+      doc: { ...review, publicMeasure: 'redaction' },
+      operation: 'update',
+      previousDoc: { ...review, publicMeasure: 'context' },
+      req,
+    } as ReviewChangeArgs)
+
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:reviews', 'surface:clinic-detail:12']))
+  })
+
   it.each([
     { field: 'doctor', current: 42, previous: 41 },
     { field: 'treatment', current: 52, previous: 51 },
@@ -253,7 +287,7 @@ describe('clinic related collection revalidation hooks', () => {
         req,
       } as ReviewChangeArgs)
 
-      expect(getPathCalls()).toEqual(['/clinics/berlin-health'])
+      expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
       expect(getTagCalls()).toEqual(
         expect.arrayContaining([
           'entity:reviews:305',
@@ -299,7 +333,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as ReviewChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/clinics/berlin-health'])
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toEqual(
       expect.arrayContaining(['entity:reviews:304', 'collection:reviews', 'surface:clinic-detail:12']),
     )
@@ -362,7 +396,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as ReviewResponseChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/clinics/berlin-health'])
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toEqual([
       'entity:reviewResponses:401',
       'collection:reviewResponses',
@@ -387,7 +421,7 @@ describe('clinic related collection revalidation hooks', () => {
       req,
     } as MedicalSpecialtyChangeArgs)
 
-    expect(getPathCalls()).toEqual(['/', '/partners/clinics'])
+    expect(getPathCalls()).toEqual(['/', '/partners/clinics', '/en/partners/clinics'])
     expect(getPathCalls().some((path) => path.startsWith('/clinics/'))).toBe(false)
     expect(getTagCalls()).toEqual([
       'entity:medical-specialties:77',

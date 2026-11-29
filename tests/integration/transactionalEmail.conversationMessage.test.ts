@@ -6,6 +6,7 @@ import {
   sendClinicInquiryMessage,
   updateClinicInquiryState,
 } from '@/features/inquiryCommunication/service'
+import { UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
 import { bindTransactionalEmail } from '@/features/transactionalEmail/payloadIntegration'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import type { DeliveryAdapter } from '@/features/transactionalEmail/delivery'
@@ -90,12 +91,13 @@ describe('conversation command through the existing delivery worker', () => {
     }
   })
 
-  async function acceptMessage() {
+  async function acceptMessage(journeyLocale?: 'de' | 'en') {
     const { inquiry } = await createVerifiedPatientInquiry(patientReq, {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
       consent: true,
       idempotencyKey: `${prefix}-${inquiryIds.length}-create`,
+      journeyLocale,
       message: 'Private treatment inquiry',
       phoneNumber: '+493000000001',
       treatmentTimeline: 'within_two_weeks',
@@ -142,9 +144,9 @@ describe('conversation command through the existing delivery worker', () => {
     )
     expect(delivery.deliver).toHaveBeenCalledOnce()
     const prepared = vi.mocked(delivery.deliver).mock.calls[0]![0]!
-    expect(prepared).toMatchObject({ recipientAddress: patientEmail, subject: 'You have a new message on findmydoc' })
-    expect(prepared.html).toContain(`href="https://example.test/patient/inquiries/${accepted.inquiryId}"`)
-    expect(prepared.text).toContain('A clinic sent you a new message. Sign in to findmydoc to view it.')
+    expect(prepared).toMatchObject({ recipientAddress: patientEmail })
+    expect(prepared.html).toContain('lang="en"')
+    expect(prepared.html).toContain(`href="https://example.test/en/patient/inquiries/${accepted.inquiryId}"`)
     expect(prepared.text).not.toContain('Private')
     expect(log.mock.calls[0]![0]).toEqual({
       operationId: String(accepted.operationId),
@@ -164,6 +166,41 @@ describe('conversation command through the existing delivery worker', () => {
       overrideAccess: true,
     })
   })
+
+  it.each([
+    { inquiryLocale: 'de', otherLocale: 'en', path: '/patient/inquiries/' },
+    { inquiryLocale: 'en', otherLocale: 'de', path: '/en/patient/inquiries/' },
+  ] as const)(
+    'sends a notice in the original $inquiryLocale language after the patient changes locale',
+    async ({ inquiryLocale, otherLocale, path }) => {
+      const accepted = await acceptMessage(inquiryLocale)
+      const workerReq = await createLocalReq({ user: clinicReq.user ?? undefined }, payload)
+      workerReq.headers.set(UI_COPY_LOCALE_HEADER, otherLocale)
+      const deliver = vi.fn<DeliveryAdapter['deliver']>().mockResolvedValue({
+        type: 'accepted',
+        messageId: 'fake-conversation-notice',
+      })
+      await createTransactionalEmailWorker(workerReq, {
+        delivery: { deliver },
+        suppression: async () => 'cleared',
+      }).run(accepted.operationId)
+      expect(deliver).toHaveBeenCalledOnce()
+      const notice = deliver.mock.calls[0]![0]!
+      const actionUrl = `https://example.test${path}${accepted.inquiryId}`
+      expect(notice.recipientAddress).toBe(patientEmail)
+      expect(notice.subject.trim()).toBeTruthy()
+      expect(notice.html).toMatch(/<h1\b[^>]*>[^<]+<\/h1>/)
+      expect(notice.html.match(/<a\b/g)).toHaveLength(1)
+      expect(notice.text.replace(actionUrl, '').trim()).toBeTruthy()
+      expect(notice.html).toContain(`lang="${inquiryLocale}"`)
+      expect(notice.html).toContain(`href="${actionUrl}"`)
+      expect(notice.text).toContain(actionUrl)
+      for (const field of [notice.subject, notice.html, notice.text]) {
+        expect(field).not.toContain('Private clinic reply')
+        expect(field).not.toContain('Private treatment inquiry')
+      }
+    },
+  )
 
   it('never calls the delivery edge after the triggering message is trashed', async () => {
     await payload.update({

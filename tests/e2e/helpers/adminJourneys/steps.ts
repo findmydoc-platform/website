@@ -231,7 +231,7 @@ export const createFillClinicApprovalRequirementsStep = <TState extends Record<s
       await selectComboboxOption(page, 'Supported Languages', 'English', {
         scope: getAdminFieldRoot(page, 'supportedLanguages'),
       })
-      await expect(page.getByText('All requirements are complete.')).toBeVisible()
+      await expect(page.locator('.requirements-checklist--success [aria-live=polite]')).toBeVisible()
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -308,7 +308,7 @@ export const createAssertReviewPatientValidationStep = <TState extends Record<st
     run: async ({ page }) => {
       const saveButton = page.getByRole('button', { name: /^Save$/ })
       await saveButton.click()
-      const patientError = page.getByText('Patient is required when creating a review.')
+      const patientError = page.locator('.conditional-requirement-field-error')
       await patientError.scrollIntoViewIfNeeded()
       await expect(patientError).toBeVisible()
       await expect(page.getByText('Something went wrong.')).toHaveCount(0)
@@ -359,7 +359,7 @@ export const createSaveDrawerDocumentStep = <TState extends Record<string, unkno
 export const createAssertFieldValueStep = <TState extends Record<string, unknown>>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
   expectedValue: (state: TState) => number | string
-  fieldLabel: string
+  fieldLabel: string | RegExp
   label: string
   stepId: string
 }) =>
@@ -372,6 +372,8 @@ export const createAssertFieldValueStep = <TState extends Record<string, unknown
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
+
+export const CANONICAL_NAME_FIELD_LABEL = /^Name(?:\s*\*)?$/
 
 export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: string }>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
@@ -386,10 +388,12 @@ export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: s
       const specialtyName = state.specialtyName || `E2E Specialty ${Date.now()}`
       state.specialtyName = specialtyName
 
-      await expect(page.getByText('Use this collection for specialty taxonomy only.')).toBeVisible()
-      await expect(page.getByRole('link', { name: 'See seeding documentation' })).toBeVisible()
+      const seedingGuide = page
+        .getByRole('link')
+        .and(page.locator('a[href="https://github.com/findmydoc-platform/website/blob/main/docs/seeding.md"]'))
+      await expect(seedingGuide).toBeVisible()
 
-      await page.getByLabel('Name').fill(specialtyName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(specialtyName)
       await page.getByLabel('Description').fill('Created during Playwright admin journey')
     },
     stepId: options.stepId,
@@ -599,7 +603,7 @@ export const createFillTreatmentStep = <
       state.treatmentName = treatmentName
       const description = `${treatmentName} created during Playwright admin journey`
 
-      await page.getByLabel('Name').fill(treatmentName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(treatmentName)
       const descriptionEditor = await fillAdminRichTextField(page, 'Description', description, {
         fieldPath: 'description',
       })

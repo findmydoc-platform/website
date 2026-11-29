@@ -7,10 +7,15 @@ import {
   type ClinicDetailDoctor,
   type ClinicDetailTreatment,
 } from './contracts'
+import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
+import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { sanitizeSelectedId } from './clinicDetailInteraction.logic'
 
 export type UseClinicInquiryArgs = {
+  locale?: UiCopyLocale
   clinicId: number
   clinicSlug: string
   doctors: ClinicDetailDoctor[]
@@ -27,13 +32,8 @@ function createContactRequestKey(): string {
   return `contact-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function getSelectionErrorFromSubmitMessage(message: string): ContactFormSelectionError {
-  if (message === 'Doctor is not available for this clinic.') return 'doctor'
-  if (message === 'Treatment is not available for this clinic.') return 'treatment'
-  return null
-}
-
 export function useClinicInquiry({
+  locale = 'en',
   clinicId,
   clinicSlug,
   doctors,
@@ -42,6 +42,7 @@ export function useClinicInquiry({
   inquiryCreation,
   onSubmitContactRequest,
 }: UseClinicInquiryArgs) {
+  const t = getInquiryFormTranslator(locale)
   const [selectedDoctorId, setSelectedDoctorId] = React.useState('')
   const [selectedTreatmentId, setSelectedTreatmentId] = React.useState('')
   const [contactFormFields, setContactFormFields] = React.useState<ContactFormFields>(initialContactFormFields)
@@ -127,14 +128,14 @@ export function useClinicInquiry({
 
       if (requiresReauthentication || inquiryCreation.kind === 'reauthentication-required') {
         setContactFormMessageTone('error')
-        setContactFormMessage('Your session has ended. Sign in again before sending this request.')
+        setContactFormMessage(t('feedback.sessionExpired'))
         return
       }
 
       if (!selectedDoctorId && !selectedTreatmentId) {
         setContactFormMessageTone('error')
         setContactFormSelectionError('selection')
-        setContactFormMessage('Select a doctor or treatment.')
+        setContactFormMessage(t('validation.selection'))
         return
       }
 
@@ -165,6 +166,7 @@ export function useClinicInquiry({
                   phoneNumber: contactFormFields.phoneNumber,
                 }),
             idempotencyKey,
+            journeyLocale: locale,
             treatmentTimeline: contactFormFields.treatmentTimeline || undefined,
             preferredContactWindow: contactFormFields.preferredContactWindow || undefined,
             message: contactFormFields.note,
@@ -176,25 +178,35 @@ export function useClinicInquiry({
         setContactFormMessageTone('success')
         setContactFormMessage(
           result.preparation
-            ? `Your inquiry is saved but not sent. Create your account and confirm your email to send it. It expires on ${new Date(result.preparation.expiresAt).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC, seven days after authorization.`
-            : 'Your clinic request has been sent successfully.',
+            ? t('feedback.saved', {
+                expiresAt: new Intl.DateTimeFormat(locale, {
+                  dateStyle: 'short',
+                  timeStyle: 'medium',
+                  timeZone: 'UTC',
+                }).format(new Date(result.preparation.expiresAt)),
+              })
+            : t('feedback.sent'),
         )
         setPreparationRegistrationHref(
-          result.preparation ? `/register/patient?inquiry=${encodeURIComponent(result.preparation.reference)}` : null,
+          result.preparation
+            ? `${localizedPatientAuthPath('/register/patient', locale)}?inquiry=${encodeURIComponent(result.preparation.reference)}`
+            : null,
         )
         setHasSubmittedContact(true)
         setIsPhoneLocked(authenticated)
-        setSubmittedInquiryHref(authenticated ? `/patient/inquiries/${encodeURIComponent(result.id)}` : null)
+        setSubmittedInquiryHref(authenticated ? patientInquiriesPath(locale, result.id) : null)
       } catch (error: unknown) {
         setContactFormMessageTone('error')
         setHasSubmittedContact(false)
         contactSubmitLockedRef.current = false
-        const errorMessage = error instanceof Error ? error.message : 'Could not send your clinic request right now.'
-        if (error instanceof ClinicContactRequestError && error.requiresReauthentication) {
-          setRequiresReauthentication(true)
+        const reason = error instanceof ClinicContactRequestError ? error.reason : 'failed'
+        if (reason === 'sessionExpired') setRequiresReauthentication(true)
+        if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
+          setContactFormSelectionError(reason === 'doctorUnavailable' ? 'doctor' : 'treatment')
+          setContactFormMessage(t(`validation.${reason}`))
+        } else {
+          setContactFormMessage(t(`feedback.${reason}`))
         }
-        setContactFormSelectionError(getSelectionErrorFromSubmitMessage(errorMessage))
-        setContactFormMessage(errorMessage)
       } finally {
         setIsSubmittingContact(false)
       }
@@ -205,10 +217,12 @@ export function useClinicInquiry({
       hasSubmittedContact,
       inquiryCreation,
       isSubmittingContact,
+      locale,
       onSubmitContactRequest,
       requiresReauthentication,
       selectedDoctorId,
       selectedTreatmentId,
+      t,
     ],
   )
 

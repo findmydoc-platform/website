@@ -37,6 +37,7 @@ type LandingTeamProps = {
   title: string
   description: string
   ctaHref?: string
+  ctaHrefLang?: string
   ctaLabel?: string
 }
 
@@ -67,6 +68,7 @@ export const LandingTeam: React.FC<LandingTeamProps> = ({
   title,
   description,
   ctaHref,
+  ctaHrefLang,
   ctaLabel = 'Learn More',
 }) => {
   return (
@@ -149,7 +151,14 @@ export const LandingTeam: React.FC<LandingTeamProps> = ({
 
         <div className="mt-12 text-center">
           {ctaHref ? (
-            <UiLink href={ctaHref} label={ctaLabel} appearance="outline" size="lg" className={teamCtaClassName} />
+            <UiLink
+              href={ctaHref}
+              hrefLang={ctaHrefLang}
+              label={ctaLabel}
+              appearance="outline"
+              size="lg"
+              className={teamCtaClassName}
+            />
           ) : (
             <Button type="button" variant="outline" size="lg" className={teamCtaClassName} disabled>
               {ctaLabel}

@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 
+import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { ClinicDetail } from '@/components/templates/ClinicDetailConcepts'
 import {
   ClinicContactRequestError,
@@ -9,6 +10,8 @@ import {
   type ClinicContactRequestSubmitter,
   type ClinicDetailConceptProps,
 } from '@/features/clinicDetail/contracts'
+import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
+import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
 const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
@@ -27,11 +30,7 @@ const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
 }
 
 export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (payload, authenticated) => {
-  if (!authenticated && !navigator.locks)
-    throw new ClinicContactRequestError(
-      'This browser cannot save your inquiry safely. Please use an updated browser.',
-      false,
-    )
+  if (!authenticated && !navigator.locks) throw new ClinicContactRequestError('unsupportedBrowser')
   const send = () =>
     fetch(authenticated ? '/api/patient/inquiries' : '/api/patient/inquiry-preparations', {
       method: 'POST',
@@ -42,18 +41,16 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
   const response = await (authenticated ? send() : navigator.locks.request('findmydoc-inquiry-preparations', send))
 
   if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}))
-    const error = (errorPayload as { error?: unknown }).error
-    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
-    const requiresReauthentication = response.status === 401 || code === 'INQUIRY_UNAUTHORIZED'
-    const errorMessage =
-      response.status === 401
-        ? 'Your session has ended. Sign in again before sending this request.'
-        : typeof error === 'string'
-          ? error
-          : 'Could not send your clinic request right now.'
-
-    throw new ClinicContactRequestError(errorMessage, requiresReauthentication)
+    const failure = (await response.json().catch(() => null)) as {
+      error?: { code?: string; field?: unknown }
+      field?: unknown
+    } | null
+    if (response.status === 401 || failure?.error?.code === 'INQUIRY_UNAUTHORIZED')
+      throw new ClinicContactRequestError('sessionExpired')
+    const field = failure?.error?.field ?? failure?.field
+    if (field === 'doctor') throw new ClinicContactRequestError('doctorUnavailable')
+    if (field === 'treatment') throw new ClinicContactRequestError('treatmentUnavailable')
+    throw new ClinicContactRequestError('failed')
   }
 
   const responseBody = (await response.json().catch(() => ({}))) as {
@@ -68,20 +65,42 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
       id: responseBody.reference,
       preparation: { reference: responseBody.reference, expiresAt: responseBody.expiresAt },
     }
-  if (!authenticated) throw new ClinicContactRequestError('Could not confirm your saved inquiry.', false)
+  if (!authenticated) throw new ClinicContactRequestError('unconfirmedSave')
   const id = responseBody.inquiry?.id ?? responseBody.id
   if (typeof id !== 'string' && typeof id !== 'number') {
-    throw new ClinicContactRequestError('Could not confirm your clinic request.', false)
+    throw new ClinicContactRequestError('unconfirmedSend')
   }
 
   return { id: String(id) }
 }
 
-export function ClinicDetailClientAdapter(
-  props: Omit<ClinicDetailConceptProps, 'analytics' | 'onSubmitContactRequest'>,
-) {
+export function ClinicDetailClientAdapter({
+  reviewSubmissionAccess,
+  ...props
+}: Omit<ClinicDetailConceptProps, 'analytics' | 'onSubmitContactRequest' | 'reviewSubmission'> & {
+  reviewSubmissionAccess?: { isPatient: boolean; loginHref: string }
+}) {
   const isReady = usePostHogAnalyticsReady()
   const analytics = useMemo(() => ({ ...clinicDetailAnalytics, isReady }), [isReady])
 
-  return <ClinicDetail {...props} analytics={analytics} onSubmitContactRequest={submitClinicContactRequest} />
+  const { clinicId, doctors, treatments } = props.data
+  const reviewSubmission = reviewSubmissionAccess ? (
+    <ClinicReviewSubmissionForm
+      key={clinicId}
+      copy={getClinicReviewsCopy(props.locale ?? 'en').form}
+      doctors={doctors}
+      treatments={treatments}
+      loginHref={reviewSubmissionAccess.loginHref}
+      onSubmit={reviewSubmissionAccess.isPatient ? (fields) => submitClinicReview(clinicId, fields) : undefined}
+    />
+  ) : undefined
+
+  return (
+    <ClinicDetail
+      {...props}
+      analytics={analytics}
+      onSubmitContactRequest={submitClinicContactRequest}
+      reviewSubmission={reviewSubmission}
+    />
+  )
 }

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { getAdminJourneyDefinition, executeAdminJourney } from '../helpers/adminJourneys'
+import { CANONICAL_NAME_FIELD_LABEL } from '../helpers/adminJourneys/steps'
 import { createBrowserIssueCollector, expectNoBrowserIssues, openAdminCollectionPage } from '../helpers/adminUI'
 
 test.describe.configure({ mode: 'serial' })
@@ -10,7 +11,7 @@ test('medical specialties collection screen is reachable for platform staff @smo
   await openAdminCollectionPage(page, 'medical-specialties')
 
   await expect(page).toHaveURL(/\/admin\/collections\/medical-specialties(?:\/)?$/)
-  await expect(page.getByText('Medical Specialties', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('a[href="/admin/collections/medical-specialties/create"]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 
@@ -20,7 +21,7 @@ test('treatments collection screen is reachable for platform staff @smoke', asyn
   await openAdminCollectionPage(page, 'treatments')
 
   await expect(page).toHaveURL(/\/admin\/collections\/treatments(?:\/)?$/)
-  await expect(page.getByText('Treatments', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('a[href="/admin/collections/treatments/create"]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
 
@@ -33,7 +34,7 @@ test('platform staff can create a medical specialty from the admin UI @smoke', a
     request: page.request,
   })
 
-  await expect(page.getByLabel('Name')).toHaveValue(result.state.specialtyName)
+  await expect(page.getByLabel(CANONICAL_NAME_FIELD_LABEL)).toHaveValue(result.state.specialtyName)
   await expectNoBrowserIssues(issues)
 })
 
@@ -46,7 +47,7 @@ test('platform staff can create a treatment from the admin UI @smoke', async ({ 
     request: page.request,
   })
 
-  await expect(page.getByLabel('Name')).toHaveValue(result.state.treatmentName)
+  await expect(page.getByLabel(CANONICAL_NAME_FIELD_LABEL)).toHaveValue(result.state.treatmentName)
   await expect(
     page.getByText(`${result.state.treatmentName} created during Playwright admin journey`, { exact: true }),
   ).toBeVisible()

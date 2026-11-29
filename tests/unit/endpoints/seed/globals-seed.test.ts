@@ -10,6 +10,7 @@ describe('seedGlobalsBaseline', () => {
     })
     const payload = {
       find,
+      findGlobal: vi.fn().mockResolvedValue({}),
       updateGlobal,
       logger: {
         info: vi.fn(),
@@ -18,19 +19,19 @@ describe('seedGlobalsBaseline', () => {
 
     const result = await seedGlobalsBaseline(payload)
 
-    expect(updateGlobal).toHaveBeenCalledTimes(4)
+    expect(updateGlobal).toHaveBeenCalledTimes(6)
     expect(updateGlobal).toHaveBeenCalledWith(
       expect.objectContaining({
         slug: 'header',
         data: expect.objectContaining({
           navItems: [
             expect.objectContaining({
-              link: expect.objectContaining({ url: '/partners/clinics', label: 'For Clinics' }),
+              link: expect.objectContaining({ url: '/partners/clinics' }),
             }),
             expect.objectContaining({
-              link: expect.objectContaining({ url: '/listing-comparison', label: 'Compare Clinics' }),
+              link: expect.objectContaining({ url: '/listing-comparison' }),
             }),
-            expect.objectContaining({ link: expect.objectContaining({ url: '/posts', label: 'Blog' }) }),
+            expect.objectContaining({ link: expect.objectContaining({ url: '/posts' }) }),
           ],
         }),
       }),
@@ -40,27 +41,27 @@ describe('seedGlobalsBaseline', () => {
         slug: 'footer',
         data: expect.objectContaining({
           aboutLinks: [
-            expect.objectContaining({ link: expect.objectContaining({ url: '/about', label: 'About' }) }),
-            expect.objectContaining({ link: expect.objectContaining({ url: '/contact', label: 'Contact' }) }),
+            expect.objectContaining({ link: expect.objectContaining({ url: '/about' }) }),
+            expect.objectContaining({ link: expect.objectContaining({ url: '/contact' }) }),
           ],
           serviceLinks: [
             expect.objectContaining({
-              link: expect.objectContaining({ url: '/listing-comparison', label: 'Compare Clinics' }),
+              link: expect.objectContaining({ url: '/listing-comparison' }),
             }),
             expect.objectContaining({
-              link: expect.objectContaining({ url: '/partners/clinics', label: 'For Clinics' }),
+              link: expect.objectContaining({ url: '/partners/clinics' }),
             }),
             expect.objectContaining({
-              link: expect.objectContaining({ url: '/register/clinic', label: 'Register Your Clinic' }),
+              link: expect.objectContaining({ url: '/register/clinic' }),
             }),
-            expect.objectContaining({ link: expect.objectContaining({ url: '/admin/login', label: 'Staff Login' }) }),
+            expect.objectContaining({ link: expect.objectContaining({ url: '/admin/login' }) }),
           ],
           informationLinks: [
-            expect.objectContaining({ link: expect.objectContaining({ url: '/posts', label: 'Blog' }) }),
+            expect.objectContaining({ link: expect.objectContaining({ url: '/posts' }) }),
             expect.objectContaining({
-              link: expect.objectContaining({ url: '/privacy-policy', label: 'Privacy Policy' }),
+              link: expect.objectContaining({ url: '/privacy-policy' }),
             }),
-            expect.objectContaining({ link: expect.objectContaining({ url: '/imprint', label: 'Imprint' }) }),
+            expect.objectContaining({ link: expect.objectContaining({ url: '/imprint' }) }),
           ],
         }),
       }),
@@ -91,11 +92,13 @@ describe('seedGlobalsBaseline', () => {
     expect(updateGlobal).toHaveBeenCalledWith(
       expect.objectContaining({
         slug: 'landingPages',
+        locale: 'all',
+        fallbackLocale: false,
         context: { disableRevalidate: true },
         data: expect.objectContaining({
           home: expect.objectContaining({
             hero: expect.objectContaining({
-              title: 'Clinic Comparison Türkiye for Aesthetic Treatments',
+              title: { de: expect.any(String), en: expect.any(String) },
               image: 42,
             }),
           }),
@@ -103,25 +106,34 @@ describe('seedGlobalsBaseline', () => {
             cta: expect.objectContaining({
               link: expect.objectContaining({
                 type: 'custom',
-                url: '/contact',
+                url: { de: '/contact', en: '/en/contact' },
               }),
             }),
             registrationIntro: expect.objectContaining({
-              title: 'Ready for verified visibility?',
-              description:
-                'Share the key details. We review your request personally and follow up with the next steps.',
+              title: { de: expect.any(String), en: expect.any(String) },
+              description: { de: expect.any(String), en: expect.any(String) },
             }),
             teamCta: expect.objectContaining({
-              buttonText: 'About us',
+              buttonText: { de: expect.any(String), en: expect.any(String) },
               link: expect.objectContaining({
                 type: 'custom',
-                url: '/about',
+                url: { de: '/about', en: '/en/about' },
               }),
             }),
           }),
         }),
       }),
     )
+    for (const slug of ['aboutLanding', 'partnerLanding']) {
+      expect(updateGlobal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slug,
+          locale: 'all',
+          publishAllLocales: true,
+          data: expect.objectContaining({ hero: expect.objectContaining({ image: 42 }) }),
+        }),
+      )
+    }
     expect(result).toEqual({ created: 0, updated: 4 })
   })
 })

@@ -10,6 +10,10 @@ import type {
 import { PatientInquiriesPage } from '@/components/templates/PatientInquiriesPage/Component'
 import { useInquiryPreparationHandoff } from '@/features/inquiryPreparations/InquiryPreparationHandoff.client'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
+import { useLanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { InquiryDetailDTO, PatientInquiryQueueInput } from '@/features/inquiryCommunication/contracts'
 
 import { PatientInquiriesApiError, createPatientInquiriesBrowserApi, type PatientInquiriesApi } from './browserGateway'
@@ -26,6 +30,7 @@ type PatientInquiriesControllerProps = {
   api?: PatientInquiriesApi
   initialInquiryId?: string
   loginHref: string
+  locale?: UiCopyLocale
   mode: 'detail' | 'index'
   pollIntervalMs?: number
   initialPreparations?: PreparationReceipt[]
@@ -40,16 +45,21 @@ const isSessionError = (error: unknown): error is PatientInquiriesApiError =>
     error.code === 'MODERATION_UNAUTHORIZED' ||
     error.code === 'MODERATION_ACCESS_DENIED')
 
-const messageForError = (error: unknown, fallback: string): string => {
+const messageForError = (t: ReturnType<typeof getInquiryTranslator>, error: unknown, fallback: string): string => {
   if (!(error instanceof PatientInquiriesApiError)) return fallback
-  if (error.code === 'INQUIRY_NOT_FOUND') return 'This inquiry is no longer available.'
-  if (error.code === 'INQUIRY_ACCESS_DENIED') return 'This inquiry is no longer available.'
-  if (error.code === 'INQUIRY_INVALID_STATE') return 'The inquiry changed. Refresh and try again.'
+  if (error.code === 'INQUIRY_NOT_FOUND' || error.code === 'MODERATION_NOT_FOUND') return t('inbox.error.unavailable')
+  if (error.code === 'INQUIRY_ACCESS_DENIED') return t('inbox.error.unavailable')
+  if (
+    error.code === 'INQUIRY_INVALID_STATE' ||
+    error.code === 'MODERATION_INVALID_STATE' ||
+    error.code === 'MODERATION_CONFLICT'
+  )
+    return t('inbox.error.stateChanged')
   if (error.code === 'INQUIRY_RATE_LIMITED' || error.code === 'MODERATION_RATE_LIMITED') {
-    return 'Too many attempts. Wait a moment and try again.'
+    return t('inbox.error.rateLimit')
   }
   if (error.code === 'INQUIRY_PAYLOAD_TOO_LARGE' || error.code === 'INQUIRY_UNSUPPORTED_MEDIA_TYPE') {
-    return 'Choose a PNG, JPEG, WebP or PDF file up to 5 MB.'
+    return t('inbox.error.attachment')
   }
   return fallback
 }
@@ -79,14 +89,17 @@ export function PatientInquiriesController({
   api: providedApi,
   initialInquiryId,
   loginHref,
+  locale = 'en',
   mode,
   pollIntervalMs = 15_000,
   initialPreparations,
   preparationError,
 }: PatientInquiriesControllerProps) {
+  const t = getInquiryTranslator(locale)
   const { refresh: refreshPreparations, ...preparations } = useInquiryPreparationHandoff({
     initialItems: initialPreparations,
     initialError: preparationError,
+    locale,
   })
   const api = React.useMemo(() => providedApi ?? createPatientInquiriesBrowserApi(), [providedApi])
   const [state, dispatch] = React.useReducer(
@@ -99,6 +112,19 @@ export function PatientInquiriesController({
   const queueRequestIdRef = React.useRef(0)
   const reportAttemptRef = React.useRef<{ idempotencyKey: string; signature: string } | undefined>(undefined)
   stateRef.current = state
+
+  const confirmLanguageSwitch = React.useCallback(
+    () => Boolean(stateRef.current.composer.text.trim() || stateRef.current.composer.file),
+    [],
+  )
+  useLanguageSwitchRoute({
+    locale,
+    targets: {
+      de: patientInquiriesPath('de', initialInquiryId),
+      en: patientInquiriesPath('en', initialInquiryId),
+    },
+    requiresConfirmation: confirmLanguageSwitch,
+  })
 
   const endSession = React.useCallback(() => {
     detailRequestIdRef.current += 1
@@ -133,13 +159,13 @@ export function PatientInquiriesController({
         }
         if (requestId !== queueRequestIdRef.current) return false
         dispatch({
-          message: messageForError(error, 'Check your connection and try again.'),
+          message: messageForError(t, error, t('inbox.error.connection')),
           type: options.append ? 'queue-page-failed' : 'queue-failed',
         })
         return false
       }
     },
-    [api, endSession],
+    [api, endSession, t],
   )
 
   const loadDetail = React.useCallback(
@@ -164,14 +190,14 @@ export function PatientInquiriesController({
         }
         if (requestId !== detailRequestIdRef.current) return null
         if (error instanceof PatientInquiriesApiError && error.code === 'INQUIRY_NOT_FOUND') {
-          dispatch({ message: 'This inquiry is no longer available.', type: 'detail-unavailable' })
+          dispatch({ message: t('inbox.error.unavailable'), type: 'detail-unavailable' })
           return null
         }
-        dispatch({ message: messageForError(error, 'Check your connection and try again.'), type: 'detail-failed' })
+        dispatch({ message: messageForError(t, error, t('inbox.error.connection')), type: 'detail-failed' })
         return null
       }
     },
-    [api, endSession],
+    [api, endSession, t],
   )
 
   const markVisibleDetailRead = React.useCallback(
@@ -281,11 +307,11 @@ export function PatientInquiriesController({
       }
       dispatch({
         file,
-        fileError: file ? (validatePatientInquiryFile(file) ?? undefined) : undefined,
+        fileError: file && !validatePatientInquiryFile(file) ? t('inbox.error.attachment') : undefined,
         type: 'composer-file-changed',
       })
     },
-    [api],
+    [api, t],
   )
 
   const send = React.useCallback(
@@ -351,7 +377,7 @@ export function PatientInquiriesController({
         if (error instanceof PatientInquiriesApiError && error.code === 'INQUIRY_CONFLICT' && error.current) {
           dispatch({
             inquiry: error.current,
-            message: 'The inquiry changed while you were replying.',
+            message: t('inbox.error.replyConflict'),
             type: 'send-conflict',
           })
           return
@@ -362,14 +388,14 @@ export function PatientInquiriesController({
           return
         }
         dispatch({
-          message: messageForError(error, 'Not sent'),
+          message: messageForError(t, error, t('inbox.error.notSent')),
           resetIdentity: !messageAttempted,
           retryReady: messageAttempted,
           type: 'send-failed',
         })
       }
     },
-    [api, endSession, loadDetail, loadQueue],
+    [api, endSession, loadDetail, loadQueue, t],
   )
 
   const clearFailedMessage = React.useCallback(() => {
@@ -402,12 +428,12 @@ export function PatientInquiriesController({
       } catch (error: unknown) {
         if (isSessionError(error)) {
           endSession()
-          return { error: 'Your session has ended.', ok: false }
+          return { error: t('inbox.session.title'), ok: false }
         }
-        return { error: messageForError(error, 'The report could not be submitted. Try again.'), ok: false }
+        return { error: messageForError(t, error, t('inbox.moderation.report.failed')), ok: false }
       }
     },
-    [api, endSession],
+    [api, endSession, t],
   )
 
   const submitAppeal = React.useCallback(
@@ -420,12 +446,12 @@ export function PatientInquiriesController({
       } catch (error: unknown) {
         if (isSessionError(error)) {
           endSession()
-          return { error: 'Your session has ended.', ok: false }
+          return { error: t('inbox.session.title'), ok: false }
         }
-        return { error: messageForError(error, 'The appeal could not be submitted. Try again.'), ok: false }
+        return { error: messageForError(t, error, t('inbox.moderation.appeal.failed')), ok: false }
       }
     },
-    [api, endSession, loadDetail],
+    [api, endSession, loadDetail, t],
   )
 
   const resolvedMode = state.selectedInquiryId ? 'detail' : mode
@@ -460,10 +486,11 @@ export function PatientInquiriesController({
         updateMessage: (text) => dispatch({ text, type: 'composer-text-changed' }),
       }}
       detailView={detailView}
+      locale={locale}
       loginHref={loginHref}
       mode={resolvedMode}
       state={state}
-      preparations={initialPreparations ? preparations : undefined}
+      preparations={initialPreparations ? { ...preparations, signInHref: loginHref } : undefined}
     />
   )
 }

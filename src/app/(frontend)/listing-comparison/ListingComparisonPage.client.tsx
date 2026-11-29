@@ -6,9 +6,10 @@ import { BadgeCheck, FileText, Hospital, MapPin } from 'lucide-react'
 
 import type { ListingCardData } from '@/components/organisms/Listing'
 import { ListingComparison } from '@/components/templates/ListingComparison/Component'
-import { FavoriteClinicButton } from '@/features/favorites/FavoriteClinicButton'
+import { FavoriteClinicAction } from '@/features/favorites/FavoriteClinicAction.client'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { useLanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
+import type { getListingComparisonPageCopy } from '@/features/listingComparison/copy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { SortControl } from '@/components/molecules/SortControl'
 import { Pagination } from '@/components/molecules/Pagination'
@@ -18,7 +19,6 @@ import {
   LISTING_COMPARISON_PRICE_MIN_DEFAULT,
   type ListingComparisonQueryState,
 } from '@/utilities/listingComparison/queryState'
-import { SORT_OPTIONS } from '@/utilities/listingComparison/sort'
 import { normalizePriceBounds, type PriceBounds } from '@/utilities/listingComparison/priceRange'
 import { ListingComparisonFilters } from './ListingComparisonFilters.client'
 import { useListingComparisonUrlState } from './useListingComparisonUrlState'
@@ -54,6 +54,7 @@ type ListingSpecialtyOption = ListingFilterOption & {
 
 type ListingTreatmentOption = ListingFilterOption & {
   plainLabel: string
+  searchLabels?: string[]
 }
 
 type ListingTreatmentGroup = {
@@ -81,7 +82,7 @@ export type ListingComparisonTrust = {
   badges: string[]
   disclaimer?: {
     copy: React.ReactNode
-    routeLabel?: string
+    accessibleLabel?: string
     variant?: 'inline-note' | 'slim-notice-bar' | 'collapsible-disclosure'
     surface?: 'light' | 'muted'
     size?: 'default' | 'compact'
@@ -91,6 +92,7 @@ export type ListingComparisonTrust = {
 }
 
 export type ListingComparisonPageClientProps = {
+  copy: ReturnType<typeof getListingComparisonPageCopy>
   locale: UiCopyLocale
   hero: {
     title: string
@@ -124,6 +126,7 @@ const iconMap = {
 } satisfies Record<ListingComparisonTrustStatInput['icon'], React.ComponentType>
 
 export function ListingComparisonPageClient({
+  copy,
   locale,
   hero,
   trust,
@@ -142,7 +145,7 @@ export function ListingComparisonPageClient({
     const query = searchParams.toString()
     return `${pathname}${query ? `?${query}` : ''}`
   }, [pathname, searchParams])
-  const loginHref = React.useMemo(() => buildPatientLoginHref(currentPath), [currentPath])
+  const loginHref = React.useMemo(() => buildPatientLoginHref(currentPath, locale), [currentPath, locale])
   const normalizedPriceBounds = React.useMemo(
     () =>
       normalizePriceBounds(priceBounds, {
@@ -194,17 +197,15 @@ export function ListingComparisonPageClient({
 
   const onResultElement = useListingResultImpressions(resultViewSignature)
 
-  const specialtyChipLabel = React.useMemo(() => {
-    if (specialtyContext.selected.length === 0) return null
-    return specialtyContext.selected[0]?.label ?? null
-  }, [specialtyContext.selected])
-
   return (
     <ListingComparison
       hero={hero}
+      locale={locale}
+      copy={copy.results}
       filters={
         <ListingComparisonFilters
           key={filterResetSignature}
+          messages={copy.filters}
           locale={locale}
           treatmentSearchValue={treatmentSearch}
           onTreatmentSearchChange={setTreatmentSearch}
@@ -240,24 +241,25 @@ export function ListingComparisonPageClient({
         if (!Number.isFinite(clinicId)) return null
 
         return (
-          <FavoriteClinicButton
+          <FavoriteClinicAction
             clinicId={clinicId}
+            clinicName={data.name}
+            locale={locale}
             initialFavoriteId={favorites.favoriteStateByClinicId[String(clinicId)] ?? null}
             isPatient={favorites.isPatient}
             loginHref={loginHref}
             variant="icon"
-            savedAriaLabel={`Remove ${data.name} from saved clinics`}
-            unsavedAriaLabel={`Save ${data.name} to saved clinics`}
-            pendingAriaLabel={`Updating saved status for ${data.name}`}
           />
         )
       }}
       resultsContext={
-        specialtyContext.breadcrumbs.length > 0 ? <Breadcrumb items={specialtyContext.breadcrumbs} /> : null
+        specialtyContext.breadcrumbs.length > 0 ? (
+          <Breadcrumb label={copy.breadcrumb} items={specialtyContext.breadcrumbs} />
+        ) : null
       }
       sortControl={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {specialtyChipLabel ? (
+          {copy.specialty ? (
             <button
               type="button"
               onClick={() => {
@@ -265,23 +267,29 @@ export function ListingComparisonPageClient({
                 clearSpecialtySelection()
               }}
               className="inline-flex items-center rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              title="Remove active specialty filter"
-              aria-label={`Remove ${specialtyChipLabel} specialty filter`}
+              title={copy.specialty.removeTitle}
+              aria-label={copy.specialty.removeLabel}
             >
-              Specialty: {specialtyChipLabel} ×
+              {copy.specialty.chip} ×
             </button>
           ) : null}
-          <SortControl value={sortSelection} onValueChange={setSortSelection} options={SORT_OPTIONS} />
+          <SortControl
+            label={copy.sort.title}
+            value={sortSelection}
+            onValueChange={setSortSelection}
+            options={copy.sort.options}
+          />
         </div>
       }
       emptyState={
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-          No clinics match these filters.
+        <div data-empty-results className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+          {copy.empty}
         </div>
       }
       resultsFooter={
         pagination.totalPages > 1 ? (
           <Pagination
+            copy={copy.pagination}
             page={pagination.page}
             totalPages={pagination.totalPages}
             getPathForPage={buildPageHref}
@@ -293,6 +301,7 @@ export function ListingComparisonPageClient({
         trust && trust.stats.length >= 3
           ? {
               ...trust,
+              numberLocale: locale,
               stats: trust.stats.map((stat) => {
                 const Icon = iconMap[stat.icon]
 

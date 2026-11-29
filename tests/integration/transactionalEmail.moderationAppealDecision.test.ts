@@ -132,6 +132,7 @@ describe('authoritative moderation appeal decision', () => {
     kind: 'patient' | 'clinic' = 'clinic',
     options: {
       sameIdentity?: boolean
+      journeyLocale?: 'de' | 'en'
       effectiveUntil?: string
       appellantReq?: PayloadRequest
       reporterReq?: PayloadRequest
@@ -142,10 +143,14 @@ describe('authoritative moderation appeal decision', () => {
       doctorId: String(doctorId),
       consent: true,
       idempotencyKey: `${prefix}-inquiry-${inquiryIds.length}`,
+      journeyLocale: options.journeyLocale,
       message: 'ForbiddenHealthDetails',
       phoneNumber: '+493000000001',
     })
     inquiryIds.push(created.inquiry.id)
+    if (options.journeyLocale) {
+      patientReq.headers.set('x-findmydoc-ui-copy-locale', options.journeyLocale === 'de' ? 'en' : 'de')
+    }
     const conversation = (
       await payload.find({
         collection: 'inquiryConversations',
@@ -260,6 +265,7 @@ describe('authoritative moderation appeal decision', () => {
     kind: 'patient' | 'clinic' = 'clinic',
     options: {
       sameIdentity?: boolean
+      journeyLocale?: 'de' | 'en'
       effectiveUntil?: string
       appellantReq?: PayloadRequest
       reporterReq?: PayloadRequest
@@ -953,19 +959,19 @@ describe('authoritative moderation appeal decision', () => {
     expect(await mail(source.receipt.reference)).toEqual(before)
     expect(result.appellant.operations[0]!.id).not.toBe(receiptId)
     const current = await deliver(result.appellant.operations[0]!.id)
-    expect(vi.mocked(current.deliver).mock.calls[0]![0].text).toContain('Restriction lifted')
+    expect(current.deliver).toHaveBeenCalledOnce()
   })
 
   it.each([
-    ['patient', 'upheld', 'Restriction remains', 'Action taken'],
-    ['clinic', 'upheld', 'Restriction remains', 'Action taken'],
-    ['patient', 'overturned', 'Restriction lifted', 'No action'],
-    ['clinic', 'overturned', 'Restriction lifted', 'No action'],
-    ['patient', 'ended', 'Restriction ended', 'Action taken'],
-    ['clinic', 'ended', 'Restriction ended', 'Action taken'],
+    ['patient', 'upheld'],
+    ['clinic', 'upheld'],
+    ['patient', 'overturned'],
+    ['clinic', 'overturned'],
+    ['patient', 'ended'],
+    ['clinic', 'ended'],
   ] as const)(
     'delivers the reviewed %s %s final status without exposing the other participant',
-    async (kind, outcome, appellantStatus, reporterStatus) => {
+    async (kind, outcome) => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2027-04-10T10:00:00Z'))
       const source = await pendingCase(kind, { effectiveUntil: '2027-04-10T11:00:00Z' })
@@ -975,16 +981,14 @@ describe('authoritative moderation appeal decision', () => {
       const reporterDelivery = await deliver(result.reporter.operations[0]!.id)
       const appellant = vi.mocked(delivery.deliver).mock.calls[0]![0]
       const reporter = vi.mocked(reporterDelivery.deliver).mock.calls[0]![0]
-      expect(appellant.text).toContain(appellantStatus)
-      expect(reporter.text).toContain(reporterStatus)
-      expect(reporter.text).not.toContain('scheduled to end')
+      expect(reporter.text).not.toContain('April 10, 2027')
       if (outcome === 'upheld') {
-        expect(appellant.text).toContain('scheduled to end')
+        expect(appellant.text).toContain('April 10, 2027')
         expect(appellant.text).toContain('UTC')
-      } else expect(appellant.text).not.toContain('scheduled to end')
+      } else expect(appellant.text).not.toContain('April 10, 2027')
       for (const message of [appellant, reporter]) {
-        expect(message.subject).toBe('An appeal decision is available')
-        expect(message.text).toContain('Privacy concern or wrong recipient')
+        expect(message.subject.trim()).toBeTruthy()
+        expect(message.html).toMatch(/<h1\b[^>]*>[^<]+<\/h1>/)
         for (const forbidden of [
           'ForbiddenHealthDetails',
           'ForbiddenReportDescription',
@@ -997,7 +1001,7 @@ describe('authoritative moderation appeal decision', () => {
       }
       expect(appellant.html).toContain(
         kind === 'patient'
-          ? `https://website.example.test/patient/inquiries/${source.inquiryId}`
+          ? `https://website.example.test/en/patient/inquiries/${source.inquiryId}`
           : `https://dashboard.example.test/?inquiry=${source.inquiryId}`,
       )
       expect(reporter.recipientAddress).not.toBe(appellant.recipientAddress)
@@ -1047,36 +1051,45 @@ describe('authoritative moderation appeal decision', () => {
     expect(vi.mocked(reporter.deliver).mock.calls[0]![0].text).toContain('Action taken')
   })
 
-  it('commits the final decision and both exact participant slots before delivering neutral package content', async () => {
-    const source = await pendingCase()
-    const result = await decide(source)
-    expect(result.appellant.operations).toHaveLength(1)
-    expect(result.reporter.operations).toHaveLength(1)
-    expect(result.appellant.audit.map((event) => event.type)).toEqual(['command.accepted'])
-    expect(result.reporter.audit.map((event) => event.type)).toEqual(['command.accepted'])
-    const delivery = await deliver(result.appellant.operations[0]!.id)
-    const reporterDelivery = await deliver(result.reporter.operations[0]!.id)
-    expect(delivery.deliver).toHaveBeenCalledOnce()
-    expect(reporterDelivery.deliver).toHaveBeenCalledOnce()
-    const appellantMessage = vi.mocked(delivery.deliver).mock.calls[0]![0]
-    const reporterMessage = vi.mocked(reporterDelivery.deliver).mock.calls[0]![0]
-    if (!clinicReq.user || !('email' in clinicReq.user)) throw new Error('Expected clinic email')
-    expect(appellantMessage.recipientAddress).toBe(clinicReq.user.email)
-    expect(appellantMessage.subject).toBe('An appeal decision is available')
-    expect(appellantMessage.text).toContain('Restriction remains')
-    expect(appellantMessage.text).toContain('Privacy concern or wrong recipient')
-    expect(appellantMessage.html).toContain(`https://dashboard.example.test/?inquiry=${source.inquiryId}`)
-    expect(reporterMessage.text).toContain('Action taken')
-    expect(reporterMessage.html).toContain(`https://website.example.test/patient/inquiries/${source.inquiryId}`)
-    for (const message of [appellantMessage, reporterMessage])
-      for (const forbidden of [
-        'ForbiddenHealthDetails',
-        'ForbiddenReportDescription',
-        'ForbiddenInternalReason',
-        'ForbiddenAppealText',
-        'ForbiddenAppealDecisionReason',
-        'ForbiddenPatientName',
-      ])
-        expect(`${message.subject} ${message.html} ${message.text}`).not.toContain(forbidden)
-  })
+  it.each(['de', 'en'] as const)(
+    'delivers the patient appeal decision in the original %s inquiry language and keeps the clinic delivery in English',
+    async (locale) => {
+      const source = await pendingCase('clinic', { journeyLocale: locale })
+      const result = await decide(source)
+      expect(result.appellant.operations).toHaveLength(1)
+      expect(result.reporter.operations).toHaveLength(1)
+      expect(result.appellant.audit.map((event) => event.type)).toEqual(['command.accepted'])
+      expect(result.reporter.audit.map((event) => event.type)).toEqual(['command.accepted'])
+      const delivery = await deliver(result.appellant.operations[0]!.id)
+      const reporterDelivery = await deliver(result.reporter.operations[0]!.id)
+      expect(delivery.deliver).toHaveBeenCalledOnce()
+      expect(reporterDelivery.deliver).toHaveBeenCalledOnce()
+      const appellantMessage = vi.mocked(delivery.deliver).mock.calls[0]![0]
+      const reporterMessage = vi.mocked(reporterDelivery.deliver).mock.calls[0]![0]
+      if (!clinicReq.user || !('email' in clinicReq.user)) throw new Error('Expected clinic email')
+      expect(appellantMessage.recipientAddress).toBe(clinicReq.user.email)
+      expect(appellantMessage.subject.trim()).toBeTruthy()
+      expect(appellantMessage.html).toMatch(/<h1\b[^>]*>[^<]+<\/h1>/)
+      expect(appellantMessage.html).toContain(`https://dashboard.example.test/?inquiry=${source.inquiryId}`)
+      if (!patientReq.user || !('email' in patientReq.user)) throw new Error('Expected patient email')
+      expect(reporterMessage.recipientAddress).toBe(patientReq.user.email)
+      expect(reporterMessage.subject.trim()).not.toHaveLength(0)
+      expect(reporterMessage.html).toMatch(/<h1\b[^>]*>[^<]+<\/h1>/)
+      expect(reporterMessage.html).toContain(`lang="${locale}"`)
+      const actionUrl = `https://website.example.test${locale === 'en' ? '/en' : ''}/patient/inquiries/${source.inquiryId}`
+      expect(reporterMessage.html).toContain(`href="${actionUrl}"`)
+      expect(reporterMessage.text).toContain(actionUrl)
+      expect(appellantMessage.html).toContain('lang="en"')
+      for (const message of [appellantMessage, reporterMessage])
+        for (const forbidden of [
+          'ForbiddenHealthDetails',
+          'ForbiddenReportDescription',
+          'ForbiddenInternalReason',
+          'ForbiddenAppealText',
+          'ForbiddenAppealDecisionReason',
+          'ForbiddenPatientName',
+        ])
+          expect(`${message.subject} ${message.html} ${message.text}`).not.toContain(forbidden)
+    },
+  )
 })

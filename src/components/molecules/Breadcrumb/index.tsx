@@ -5,6 +5,7 @@ import { cn } from '@/utilities/ui'
 export type BreadcrumbItem = {
   label: string
   href: string
+  hrefLang?: string
   current?: boolean
   lang?: string
 }
@@ -12,6 +13,7 @@ export type BreadcrumbItem = {
 export type BreadcrumbProps = {
   items: BreadcrumbItem[]
   separator?: React.ReactNode
+  label?: string
   variant?: 'default' | 'light'
   className?: string
   lang?: string
@@ -50,6 +52,7 @@ const breadcrumbColors = {
 export const Breadcrumb: React.FC<BreadcrumbProps> = ({
   items,
   separator = '›',
+  label = 'Breadcrumb',
   variant = 'default',
   className,
   lang,
@@ -61,7 +64,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({
   const colors = breadcrumbColors[variant]
 
   return (
-    <nav className={cn('text-sm', colors.trail, className)} aria-label="Breadcrumb" lang={lang}>
+    <nav className={cn('text-sm', colors.trail, className)} aria-label={label} lang={lang}>
       <ol className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {items.map((item, index) => {
           const isCurrent = item.current ?? index === items.length - 1
@@ -77,7 +80,11 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({
                   {item.label}
                 </span>
               ) : (
-                <Link href={item.href} className={cn('max-w-full break-words transition-colors', colors.link)}>
+                <Link
+                  href={item.href}
+                  hrefLang={item.hrefLang}
+                  className={cn('max-w-full break-words transition-colors', colors.link)}
+                >
                   {item.label}
                 </Link>
               )}

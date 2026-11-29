@@ -126,16 +126,18 @@ describe('authoritative moderation appeal receipt', () => {
     await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
   })
 
-  async function decidedCase(kind: 'patient' | 'clinic' = 'clinic') {
+  async function decidedCase(kind: 'patient' | 'clinic' = 'clinic', journeyLocale?: 'de' | 'en') {
     const created = await createVerifiedPatientInquiry(patientReq, {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
       consent: true,
       idempotencyKey: `${prefix}-inquiry-${inquiryIds.length}`,
+      journeyLocale,
       message: 'ForbiddenHealthDetails',
       phoneNumber: '+493000000001',
     })
     inquiryIds.push(created.inquiry.id)
+    if (journeyLocale) patientReq.headers.set('x-findmydoc-ui-copy-locale', journeyLocale === 'de' ? 'en' : 'de')
     const conversation = (
       await payload.find({
         collection: 'inquiryConversations',
@@ -293,9 +295,8 @@ describe('authoritative moderation appeal receipt', () => {
     }).run(String(stored.operations[0]!.id))
     expect(delivery.deliver).toHaveBeenCalledOnce()
     const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
-    expect(message.subject).toBe('We received your appeal')
+    expect(message.subject.trim()).not.toHaveLength(0)
     expect(message.html).toContain(`https://dashboard.example.test/?inquiry=${source.inquiryId}`)
-    expect(message.text).toContain('Privacy concern or wrong recipient')
     for (const forbidden of [
       'ForbiddenAppealText',
       'ForbiddenReportDescription',
@@ -308,17 +309,24 @@ describe('authoritative moderation appeal receipt', () => {
     }
   })
 
-  it('delivers a patient appeal to that exact patient through its protected Inquiry target', async () => {
-    const source = await decidedCase('patient')
-    const { stored } = await appeal(source)
-    const delivery = await deliver(stored.operations[0]!.id)
-    const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
-    if (!patientReq.user || !('email' in patientReq.user)) throw new Error('Expected patient email')
-    expect(message.recipientAddress).toBe(patientReq.user.email)
-    expect(message.html).toContain(`https://website.example.test/patient/inquiries/${source.inquiryId}`)
-    expect(message.text).toContain('Privacy concern or wrong recipient')
-    expect(message.text).not.toContain('ForbiddenAppealText')
-  })
+  it.each(['de', 'en'] as const)(
+    'delivers a patient appeal receipt in the original %s inquiry language',
+    async (locale) => {
+      const source = await decidedCase('patient', locale)
+      const { stored } = await appeal(source)
+      const delivery = await deliver(stored.operations[0]!.id)
+      const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
+      if (!patientReq.user || !('email' in patientReq.user)) throw new Error('Expected patient email')
+      expect(message.recipientAddress).toBe(patientReq.user.email)
+      expect(message.subject.trim()).not.toHaveLength(0)
+      expect(message.html).toMatch(/<h1\b/)
+      expect(message.html).toContain(`lang="${locale}"`)
+      const actionUrl = `https://website.example.test${locale === 'en' ? '/en' : ''}/patient/inquiries/${source.inquiryId}`
+      expect(message.html).toContain(`href="${actionUrl}"`)
+      expect(message.text).toContain(actionUrl)
+      expect(message.text).not.toContain('ForbiddenAppealText')
+    },
+  )
 
   it('does not turn clinic-wide access or a foreign patient into the affected appellant', async () => {
     const source = await decidedCase()

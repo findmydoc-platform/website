@@ -12,7 +12,8 @@ import { Textarea } from '@/components/atoms/textarea'
 import { Media } from '@/components/molecules/Media'
 import { UiLink } from '@/components/molecules/Link'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
-import { INQUIRY_SUBMISSION_CONSENT_TEXT } from '@/features/inquiryCommunication/consent'
+import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import {
   inquiryPreferredContactWindowOptions,
   inquiryTreatmentTimelineOptions,
@@ -24,6 +25,7 @@ import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clini
 import type { ContactFormFields, ContactFormSelectionError } from './types'
 
 type ClinicAppointmentSectionProps = {
+  locale?: UiCopyLocale
   sectionId: string
   sectionRef: React.RefObject<HTMLElement | null>
   fields: ContactFormFields
@@ -70,6 +72,7 @@ const isAutofilled = (element: Element): boolean => {
 }
 
 export function ClinicAppointmentSection({
+  locale = 'en',
   sectionId,
   sectionRef,
   fields,
@@ -94,6 +97,7 @@ export function ClinicAppointmentSection({
   onTreatmentChange,
   onSubmit,
 }: ClinicAppointmentSectionProps) {
+  const t = getInquiryFormTranslator(locale)
   const headingId = `${sectionId}-heading`
   const feedbackId = `${sectionId}-feedback`
   const selectionInstructionId = `${sectionId}-selection-instruction`
@@ -107,16 +111,16 @@ export function ClinicAppointmentSection({
   const treatmentSelectRef = React.useRef<HTMLSelectElement | null>(null)
   const formValidation = usePublicFormValidation({
     messages: {
-      accountAuthorization: { valueMissing: 'Authorize account creation and this inquiry submission.' },
-      consent: { valueMissing: 'Confirm that we may process your contact details.' },
+      accountAuthorization: { valueMissing: t('validation.accountAuthorization') },
+      consent: { valueMissing: t('validation.consent') },
       email: {
-        typeMismatch: 'Enter a valid email address.',
-        valueMissing: 'Enter your email address.',
+        typeMismatch: t('validation.emailInvalid'),
+        valueMissing: t('validation.email'),
       },
-      firstName: { valueMissing: 'Enter your first name.' },
-      lastName: { valueMissing: 'Enter your last name.' },
-      message: { valueMissing: 'Enter a message.' },
-      phoneNumber: { valueMissing: 'Enter your phone number.' },
+      firstName: { valueMissing: t('validation.firstName') },
+      lastName: { valueMissing: t('validation.lastName') },
+      message: { valueMissing: t('validation.message') },
+      phoneNumber: { valueMissing: t('validation.phoneNumber') },
     },
   })
 
@@ -188,7 +192,7 @@ export function ClinicAppointmentSection({
     >
       <div className="space-y-6 lg:col-span-6 lg:space-y-8">
         <Heading id={headingId} as="h2" align="left" size="content-section" variant="navy">
-          <span className="text-primary">Contact</span> the clinic
+          {t.rich('form.heading', { accent: (text) => <span className="text-primary">{text}</span> })}
         </Heading>
 
         <form
@@ -196,16 +200,16 @@ export function ClinicAppointmentSection({
           onSubmit={handleSubmit}
           onInvalid={formValidation.handleInvalid}
           aria-busy={isSubmitting}
-          aria-label="Clinic appointment request"
+          aria-label={t('form.name')}
           noValidate
         >
           {formBlocked ? (
             <Alert ref={feedbackRef} variant="error" role="alert" className="text-left" tabIndex={-1}>
-              <p>Your session has ended. Sign in again before sending this request.</p>
+              <p>{t('feedback.sessionExpired')}</p>
               {inquiryCreation.kind !== 'guest' ? (
                 <UiLink
                   href={inquiryCreation.loginHref}
-                  label="Sign in again"
+                  label={t('form.signInAgain')}
                   appearance="inline"
                   className="mt-2 inline-flex"
                 />
@@ -215,21 +219,21 @@ export function ClinicAppointmentSection({
 
           {identityLocked ? (
             <p className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm leading-6 text-secondary">
-              Your account details are used for this request and cannot be changed here.
+              {t('form.identityLocked')}
             </p>
           ) : null}
 
           {identityLocked ? (
             <div
-              aria-label="Patient account details"
+              aria-label={t('form.accountDetails')}
               className="grid gap-4 rounded-2xl border border-border bg-muted/35 p-4 md:grid-cols-2"
               role="group"
             >
               {[
-                ['First name', fields.firstName],
-                ['Last name', fields.lastName],
-                ['Email', fields.email],
-                ...(isPhoneLocked ? [['Phone number', fields.phoneNumber]] : []),
+                [t('form.firstName'), fields.firstName],
+                [t('form.lastName'), fields.lastName],
+                [t('form.email'), fields.email],
+                ...(isPhoneLocked ? [[t('form.phoneNumber'), fields.phoneNumber]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</p>
@@ -242,7 +246,7 @@ export function ClinicAppointmentSection({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('firstName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-firstName`} className="text-sm font-medium text-secondary">
-                    First Name
+                    {t('form.firstName')}
                   </Label>
                   <Input
                     id={`${sectionId}-firstName`}
@@ -263,7 +267,7 @@ export function ClinicAppointmentSection({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('lastName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-lastName`} className="text-sm font-medium text-secondary">
-                    Last Name
+                    {t('form.lastName')}
                   </Label>
                   <Input
                     id={`${sectionId}-lastName`}
@@ -286,7 +290,7 @@ export function ClinicAppointmentSection({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-phoneNumber`} className="text-sm font-medium text-secondary">
-                    Phone Number
+                    {t('form.phoneNumber')}
                   </Label>
                   <Input
                     id={`${sectionId}-phoneNumber`}
@@ -307,7 +311,7 @@ export function ClinicAppointmentSection({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('email') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-email`} className="text-sm font-medium text-secondary">
-                    Email
+                    {t('form.email')}
                   </Label>
                   <Input
                     id={`${sectionId}-email`}
@@ -333,7 +337,7 @@ export function ClinicAppointmentSection({
           {identityLocked && !isPhoneLocked ? (
             <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
               <Label htmlFor={`${sectionId}-phoneNumber`} className="text-sm font-medium text-secondary">
-                Phone Number
+                {t('form.phoneNumber')}
               </Label>
               <Input
                 id={`${sectionId}-phoneNumber`}
@@ -349,7 +353,7 @@ export function ClinicAppointmentSection({
                 {...formValidation.getFieldProps('phoneNumber', `${sectionId}-phoneNumber-help`)}
               />
               <p id={`${sectionId}-phoneNumber-help`} className="text-sm leading-6 text-secondary/75">
-                Add your phone number once. It will be saved to your patient account before this request is created.
+                {t('form.phoneHelp')}
               </p>
               <FieldError id={formValidation.getFieldErrorId('phoneNumber')}>
                 {formValidation.getFieldError('phoneNumber')}
@@ -360,7 +364,7 @@ export function ClinicAppointmentSection({
           <div className="grid gap-5 md:grid-cols-2">
             <Field>
               <Label htmlFor={`${sectionId}-treatmentTimeline`} className="text-sm font-medium text-secondary">
-                How Soon Are You Considering Treatment?
+                {t('form.timeline')}
               </Label>
               <select
                 id={`${sectionId}-treatmentTimeline`}
@@ -369,10 +373,10 @@ export function ClinicAppointmentSection({
                 value={fields.treatmentTimeline}
                 onChange={(event) => handleFieldChange('treatmentTimeline', event)}
               >
-                <option value="">Select timeline</option>
+                <option value="">{t('form.timelinePlaceholder')}</option>
                 {inquiryTreatmentTimelineOptions.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.label}
+                    {t(`options.${option.value}`)}
                   </option>
                 ))}
               </select>
@@ -380,7 +384,7 @@ export function ClinicAppointmentSection({
 
             <Field>
               <Label htmlFor={`${sectionId}-preferredContactWindow`} className="text-sm font-medium text-secondary">
-                When Should We Contact You?
+                {t('form.contactWindow')}
               </Label>
               <select
                 id={`${sectionId}-preferredContactWindow`}
@@ -389,10 +393,10 @@ export function ClinicAppointmentSection({
                 value={fields.preferredContactWindow}
                 onChange={(event) => handleFieldChange('preferredContactWindow', event)}
               >
-                <option value="">Select contact window</option>
+                <option value="">{t('form.contactWindowPlaceholder')}</option>
                 {inquiryPreferredContactWindowOptions.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.label}
+                    {t(`options.${option.value}`)}
                   </option>
                 ))}
               </select>
@@ -401,11 +405,11 @@ export function ClinicAppointmentSection({
 
           <div className="grid gap-5 md:grid-cols-2">
             <p id={selectionInstructionId} className="sr-only">
-              Select at least one doctor or treatment before submitting the request.
+              {t('form.selectionInstruction')}
             </p>
             <Field>
               <Label htmlFor={`${sectionId}-doctor`} className="text-sm font-medium text-secondary">
-                Doctor
+                {t('form.doctor')}
               </Label>
               <select
                 ref={doctorSelectRef}
@@ -418,7 +422,7 @@ export function ClinicAppointmentSection({
                 aria-errormessage={doctorHasError ? feedbackId : undefined}
                 aria-invalid={doctorHasError || undefined}
               >
-                <option value="">Select a doctor</option>
+                <option value="">{t('form.doctorPlaceholder')}</option>
                 {doctors.map((doctor) => (
                   <option key={doctor.id} value={doctor.id}>
                     {doctor.name}
@@ -429,7 +433,7 @@ export function ClinicAppointmentSection({
 
             <Field>
               <Label htmlFor={`${sectionId}-treatment`} className="text-sm font-medium text-secondary">
-                Treatment
+                {t('form.treatment')}
               </Label>
               <select
                 ref={treatmentSelectRef}
@@ -442,7 +446,7 @@ export function ClinicAppointmentSection({
                 aria-errormessage={treatmentHasError ? feedbackId : undefined}
                 aria-invalid={treatmentHasError || undefined}
               >
-                <option value="">Select a treatment</option>
+                <option value="">{t('form.treatmentPlaceholder')}</option>
                 {treatments.map((treatment) => (
                   <option key={treatment.id} value={treatment.id}>
                     {treatment.name}
@@ -454,13 +458,13 @@ export function ClinicAppointmentSection({
 
           <Field data-invalid={formValidation.getFieldError('message') ? true : undefined}>
             <Label htmlFor={`${sectionId}-message`} className="text-sm font-medium text-secondary">
-              Message
+              {t('form.message')}
             </Label>
             <Textarea
               id={`${sectionId}-message`}
               name="message"
               className={textAreaClassName}
-              placeholder="Tell us about your request and what you want to clarify."
+              placeholder={t('form.messagePlaceholder')}
               value={fields.note}
               onChange={(event) => handleFieldChange('note', event)}
               maxLength={3000}
@@ -483,7 +487,7 @@ export function ClinicAppointmentSection({
                 required
                 {...formValidation.getFieldProps('consent')}
               />
-              <span>{INQUIRY_SUBMISSION_CONSENT_TEXT}</span>
+              <span>{t('form.consent')}</span>
             </label>
             <FieldError id={formValidation.getFieldErrorId('consent')}>
               {formValidation.getFieldError('consent')}
@@ -505,11 +509,7 @@ export function ClinicAppointmentSection({
                   required
                   {...formValidation.getFieldProps('accountAuthorization')}
                 />
-                <span>
-                  I authorize creation of my patient account and submission of this inquiry after I set my password and
-                  confirm my email. The inquiry is saved privately for seven days and is not sent before account
-                  completion.
-                </span>
+                <span>{t('form.accountAuthorization')}</span>
               </label>
               <FieldError id={formValidation.getFieldErrorId('accountAuthorization')}>
                 {formValidation.getFieldError('accountAuthorization')}
@@ -525,19 +525,19 @@ export function ClinicAppointmentSection({
             tabIndex={message ? -1 : undefined}
             className={message && !formBlocked ? 'text-left break-words' : 'sr-only'}
           >
-            {!formBlocked ? (message ?? '') : ''}
+            {!formBlocked && message ? <p>{message}</p> : null}
             {message && !formBlocked && preparationRegistrationHref ? (
               <UiLink
                 href={preparationRegistrationHref}
-                label="Continue account creation"
+                label={t('form.continueRegistration')}
                 appearance="inline"
-                className="mt-2 inline-flex font-medium text-secondary underline underline-offset-4"
+                className="mt-2 inline-flex min-h-11 items-center font-medium text-secondary underline underline-offset-4"
               />
             ) : null}
             {message && !formBlocked && submittedInquiryHref ? (
               <UiLink
                 href={submittedInquiryHref}
-                label="View in My inquiries"
+                label={t('form.viewSubmitted')}
                 appearance="inline"
                 className="mt-2 inline-flex"
               />
@@ -547,20 +547,20 @@ export function ClinicAppointmentSection({
           <Button
             type="submit"
             shape="pill"
-            className="min-h-11 w-full px-8 sm:w-auto"
+            className="h-auto min-h-11 w-full px-6 py-2 whitespace-normal sm:w-auto"
             disabled={formBlocked || isSubmitting || isSubmitted}
           >
             {isSubmitting
               ? inquiryCreation.kind === 'guest'
-                ? 'Saving request...'
-                : 'Sending Request...'
+                ? t('form.saving')
+                : t('form.sending')
               : isSubmitted
                 ? preparationRegistrationHref
-                  ? 'Inquiry saved, not sent'
-                  : 'Request sent'
+                  ? t('form.saved')
+                  : t('form.sent')
                 : inquiryCreation.kind === 'guest'
-                  ? 'Save inquiry and create account'
-                  : 'Submit Contact Request'}
+                  ? t('form.save')
+                  : t('form.send')}
           </Button>
         </form>
       </div>

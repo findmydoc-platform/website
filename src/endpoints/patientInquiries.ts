@@ -64,12 +64,14 @@ const patientPrivateJsonResponse = (body: unknown, status: number): Response =>
 const inquiryErrorResponse = (
   description: ErrorDescription,
   current?: InquiryCommunicationServiceError['current'],
+  field?: InquiryCommunicationServiceError['field'],
 ): Response =>
   patientPrivateJsonResponse(
     {
       error: {
         code: description.code,
         ...(current ? { current } : {}),
+        ...(field ? { field } : {}),
       },
     },
     description.status,
@@ -157,7 +159,7 @@ const readAttachmentId = (req: PayloadRequest): Response | string => {
 
 const serviceErrorResponse = (error: InquiryCommunicationServiceError): Response => {
   const description = ERROR_DESCRIPTIONS[error.kind as keyof typeof ERROR_DESCRIPTIONS]
-  return inquiryErrorResponse(description ?? ERROR_DESCRIPTIONS.unavailable, error.current)
+  return inquiryErrorResponse(description ?? ERROR_DESCRIPTIONS.unavailable, error.current, error.field)
 }
 
 const unexpectedErrorResponse = (req: PayloadRequest, error: unknown, operation: string): Response => {

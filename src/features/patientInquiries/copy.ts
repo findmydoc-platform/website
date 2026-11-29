@@ -1,0 +1,29 @@
+import type { InquiryListItemDTO } from '@/features/inquiryCommunication/contracts'
+import {
+  inquiryPreferredContactWindowOptions,
+  inquiryTreatmentTimelineOptions,
+} from '@/features/inquiryRequest/options'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
+
+const requestOptions = [...inquiryPreferredContactWindowOptions, ...inquiryTreatmentTimelineOptions]
+
+export function requestOptionLabel(locale: UiCopyLocale, value: string): string {
+  const option = requestOptions.find((item) => item.value === value)
+  return option ? getInquiryTranslator(locale)(`inbox.options.${option.value}`) : value
+}
+
+export function patientInquiryInterestLabel(locale: UiCopyLocale, item: InquiryListItemDTO): string {
+  const interest = item.patientPresentation?.interest
+  if (!interest) return item.interest.label
+  if (interest.kind === 'treatment') return interest.labels[locale]
+  const t = getInquiryTranslator(locale)
+  return interest.kind === 'consultation'
+    ? t('inbox.interest.consultation', { name: interest.doctorName })
+    : t('inbox.interest.general')
+}
+
+export function patientInquiryPreview(locale: UiCopyLocale, item: InquiryListItemDTO): string {
+  const notice = item.patientPresentation?.previewNotice
+  return notice ? getInquiryTranslator(locale)(`inbox.preview.${notice}`) : item.preview
+}

@@ -42,6 +42,26 @@ describe('patient inquiries routes', () => {
     await expect(page.default()).rejects.toThrow('redirect:/login/patient?next=%2Fpatient%2Finquiries')
   })
 
+  it('redirects an unauthenticated English detail request to the exact protected return target', async () => {
+    routeMocks.resolveAuth.mockResolvedValue({ isPatient: false, patient: null })
+    const page = await import('@/app/(frontend)/en/patient/inquiries/[inquiryId]/page')
+    await expect(page.default({ params: Promise.resolve({ inquiryId: 'synthetic+id' }) })).rejects.toThrow(
+      'redirect:/en/login/patient?next=%2Fen%2Fpatient%2Finquiries%2Fsynthetic%252Bid',
+    )
+  })
+
+  it('uses the actual URL segment for an exact return when Next passes an encoded parameter', async () => {
+    routeMocks.headers.mockResolvedValue(
+      new Headers({ 'x-findmydoc-frontend-path': '/en/patient/inquiries/synthetic%2Breturn' }),
+    )
+    routeMocks.resolveAuth.mockResolvedValue({ isPatient: false, patient: null })
+    const page = await import('@/app/(frontend)/en/patient/inquiries/[inquiryId]/page')
+
+    await expect(page.default({ params: Promise.resolve({ inquiryId: 'synthetic%2Breturn' }) })).rejects.toThrow(
+      'redirect:/en/login/patient?next=%2Fen%2Fpatient%2Finquiries%2Fsynthetic%252Breturn',
+    )
+  })
+
   it('preserves the opaque inquiry id in the authenticated detail and login paths', async () => {
     const page = await import('@/app/(frontend)/patient/inquiries/[inquiryId]/page')
     const result = (await page.default({

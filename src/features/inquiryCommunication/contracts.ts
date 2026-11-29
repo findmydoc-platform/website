@@ -73,12 +73,15 @@ export const guestInquiryCreateInputSchema = z
     }
   })
 
+const inquiryJourneyLocaleSchema = z.enum(['de', 'en'])
+
 export const verifiedInquiryCreateInputSchema = z
   .object({
     clinicId: inquiryIdSchema,
     consent: z.literal(true),
     doctorId: optionalIdentifierSchema,
     idempotencyKey: inquiryIdempotencyKeySchema,
+    journeyLocale: inquiryJourneyLocaleSchema.optional(),
     message: nonBlankInquiryTextSchema,
     phoneNumber: z.string().trim().min(1).max(80).optional(),
     preferredContactWindow: z.string().trim().min(1).max(80).optional(),
@@ -330,6 +333,14 @@ export type InquiryTimelineItemDTO =
       kind: 'system-event'
     }
 
+export type PatientInquiryPreviewNotice =
+  | 'message-deleted'
+  | 'message-restricted'
+  | 'attachment'
+  | 'attachment-deleted'
+  | 'attachment-restricted'
+  | Extract<InquiryTimelineItemDTO, { kind: 'system-event' }>['event']
+
 export type InquiryListItemDTO = {
   binding: InquiryBindingDTO
   clinic: { displayName: string; id: string; messagingAvailable: boolean }
@@ -349,6 +360,13 @@ export type InquiryListItemDTO = {
   moderationBadge?: { conversationRestricted: boolean }
   patientName: string
   preview: string
+  patientPresentation?: {
+    interest?:
+      | { kind: 'treatment'; labels: { de: string; en: string } }
+      | { kind: 'consultation'; doctorName: string }
+      | { kind: 'general' }
+    previewNotice?: PatientInquiryPreviewNotice
+  }
   revision: number
   unread: InquiryUnreadDTO
 }

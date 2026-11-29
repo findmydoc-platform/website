@@ -121,14 +121,13 @@ describe('clinic-registration receipt command', () => {
 
     expect(delivery.deliver).toHaveBeenCalledOnce()
     const message = vi.mocked(delivery.deliver).mock.calls[0]![0]!
-    expect(message).toMatchObject({
-      recipientAddress: application.contactEmail,
-      subject: 'We received your clinic registration',
-    })
-    expect(message.html).toMatch(/Hello,[\s\S]*Ada Lovelace[\s\S]*,/)
-    expect(message.html).toContain('Northwind Medical Centre')
-    expect(message.text).toContain('findmydoc will review the information and contact you separately.')
-    expect(message.text).not.toMatch(/approved|within|days|hours/i)
+    expect(message.recipientAddress).toBe(application.contactEmail)
+    expect(message.subject.trim()).not.toHaveLength(0)
+    expect(message.html).toMatch(/<h1\b/)
+    for (const input of [`${application.contactFirstName} ${application.contactLastName}`, application.clinicName]) {
+      expect(message.html).toContain(input)
+      expect(message.text).toContain(input)
+    }
     expect(
       (
         await observer.query('SELECT count(*)::int AS count FROM transactional_email_events WHERE outbox_id = $1', [

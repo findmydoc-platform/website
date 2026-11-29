@@ -19,9 +19,10 @@ import type {
   InquiryModerationReportCategory,
   InquiryModerationReportInput,
 } from '@/features/inquiryModeration/contracts'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 export type InquiryReportTarget = Pick<InquiryModerationReportInput, 'inquiryId' | 'targetId' | 'targetType'> & {
-  label: string
   preview: string
 }
 
@@ -34,15 +35,27 @@ export type InquiryReportFormValues = {
 
 export type InquiryAppealFormValues = { text: string }
 
-const categories: Array<{ label: string; value: InquiryModerationReportCategory }> = [
-  { label: 'Harassment or threats', value: 'harassment-threats' },
-  { label: 'Spam, fraud or impersonation', value: 'spam-fraud-impersonation' },
-  { label: 'Suspected illegal content', value: 'suspected-illegal-content' },
-  { label: 'Privacy concern or wrong recipient', value: 'privacy-concern' },
-  { label: 'Other', value: 'other' },
-]
+const categories = [
+  'harassment-threats',
+  'spam-fraud-impersonation',
+  'suspected-illegal-content',
+  'privacy-concern',
+  'other',
+] as const satisfies readonly InquiryModerationReportCategory[]
+
+export function inquiryModerationCategoryLabel(locale: UiCopyLocale, value?: string) {
+  const category = categories.find((item) => item === value)
+  return getInquiryTranslator(locale)(`inbox.moderation.category.${category ?? 'unknown'}`)
+}
+
+const reportTitles = {
+  conversation: 'inbox.moderation.action.reportConversation',
+  message: 'inbox.moderation.action.reportMessage',
+  attachment: 'inbox.moderation.action.reportAttachment',
+} as const
 
 export function InquiryReportDialog({
+  locale,
   onFallbackFocus,
   onOpenChange,
   onSubmit,
@@ -50,6 +63,7 @@ export function InquiryReportDialog({
   returnFocusElement,
   target,
 }: {
+  locale: UiCopyLocale
   onFallbackFocus?: () => void
   onOpenChange: (open: boolean) => void
   onSubmit: (values: InquiryReportFormValues) => Promise<MutationResult>
@@ -62,9 +76,19 @@ export function InquiryReportDialog({
   const [error, setError] = React.useState<string>()
   const [status, setStatus] = React.useState<'editing' | 'submitting' | 'submitted'>('editing')
   const reasonRef = React.useRef<HTMLSelectElement>(null)
+  const descriptionRef = React.useRef<HTMLTextAreaElement>(null)
   const returnFocusRef = React.useRef<HTMLElement>(null)
   const submittedHeadingRef = React.useRef<HTMLHeadingElement>(null)
-  const formValidation = usePublicFormValidation()
+  const t = getInquiryTranslator(locale)
+  const formValidation = usePublicFormValidation({
+    messages: {
+      category: { valueMissing: t('inbox.moderation.report.reasonRequired') },
+      description: {
+        valueMissing: t('inbox.moderation.report.detailsMissing'),
+        tooLong: t('inbox.moderation.error.detailsTooLong'),
+      },
+    },
+  })
 
   React.useEffect(() => {
     if (status === 'submitted') submittedHeadingRef.current?.focus()
@@ -85,6 +109,11 @@ export function InquiryReportDialog({
     event.preventDefault()
     if (!formValidation.validateForm(event.currentTarget)) return
     if (!target || !category) return
+    if (category === 'other' && !description.trim()) {
+      formValidation.setCustomFieldError('description', t('inbox.moderation.report.detailsMissing'))
+      descriptionRef.current?.focus()
+      return
+    }
     setError(undefined)
     setStatus('submitting')
     const result = await onSubmit({
@@ -93,7 +122,7 @@ export function InquiryReportDialog({
     })
     if (result.ok) setStatus('submitted')
     else {
-      setError(result.error ?? 'The report could not be submitted. Try again.')
+      setError(result.error ?? t('inbox.moderation.report.failed'))
       setStatus('editing')
     }
   }
@@ -101,6 +130,9 @@ export function InquiryReportDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        aria-modal={true}
+        closeLabel={t('inbox.moderation.action.close')}
+        lang={locale}
         className="max-h-[90svh] overflow-y-auto rounded-xl [--destructive:#b91c1c] [--muted-foreground:#666666]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -120,41 +152,39 @@ export function InquiryReportDialog({
       >
         {status === 'submitted' ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="min-h-10 pr-10 text-left">
               <DialogTitle ref={submittedHeadingRef} tabIndex={-1}>
-                Report received
+                {t('inbox.moderation.report.confirmation')}
               </DialogTitle>
-              <DialogDescription>
-                findmydoc will review the report. Reporting does not automatically restrict the conversation.
-              </DialogDescription>
+              <DialogDescription>{t('inbox.moderation.report.confirmationHelp')}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button type="button" onClick={() => handleOpenChange(false)}>
-                Done
+                {t('inbox.moderation.action.done')}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <form onSubmit={submit} onInvalid={formValidation.handleInvalid} noValidate>
-            <DialogHeader>
-              <DialogTitle>Report {target?.label ?? 'content'}</DialogTitle>
-              <DialogDescription>
-                Share the reason with findmydoc. The other participant will not see your report details.
-              </DialogDescription>
+            <DialogHeader className="min-h-10 pr-10 text-left">
+              <DialogTitle>
+                {t(target ? reportTitles[target.targetType] : 'inbox.moderation.report.titleFallback')}
+              </DialogTitle>
+              <DialogDescription>{t('inbox.moderation.report.privacy')}</DialogDescription>
             </DialogHeader>
             <div className="mt-6 space-y-5">
               <div className="rounded-lg border border-border bg-muted/35 px-3 py-3">
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Reported {target?.label ?? 'content'}
+                  {t(`inbox.moderation.report.reported.${target?.targetType ?? 'fallback'}`)}
                 </p>
                 <p className="mt-1 line-clamp-3 text-sm leading-6 text-foreground">{target?.preview}</p>
               </div>
               <Field className="space-y-2" data-invalid={formValidation.getFieldError('category') ? true : undefined}>
-                <Label htmlFor="inquiry-report-reason">Reason</Label>
+                <Label htmlFor="inquiry-report-reason">{t('inbox.moderation.report.reason')}</Label>
                 <select
                   ref={reasonRef}
                   id="inquiry-report-reason"
-                  aria-label="Reason"
+                  aria-label={t('inbox.moderation.report.reason')}
                   {...formValidation.getFieldProps('category')}
                   className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
                   name="category"
@@ -165,10 +195,10 @@ export function InquiryReportDialog({
                   }}
                   required
                 >
-                  <option value="">Select a reason</option>
+                  <option value="">{t('inbox.moderation.report.reasonPlaceholder')}</option>
                   {categories.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
+                    <option key={option} value={option}>
+                      {t(`inbox.moderation.category.${option}`)}
                     </option>
                   ))}
                 </select>
@@ -181,11 +211,16 @@ export function InquiryReportDialog({
                 data-invalid={formValidation.getFieldError('description') ? true : undefined}
               >
                 <Label htmlFor="inquiry-report-description">
-                  Additional details {category === 'other' ? '(required)' : '(optional)'}
+                  {t(
+                    category === 'other'
+                      ? 'inbox.moderation.report.detailsRequired'
+                      : 'inbox.moderation.report.detailsOptional',
+                  )}
                 </Label>
                 <Textarea
                   id="inquiry-report-description"
-                  aria-label="Additional details"
+                  ref={descriptionRef}
+                  aria-label={t('inbox.moderation.report.details')}
                   {...formValidation.getFieldProps('description')}
                   maxLength={1000}
                   name="description"
@@ -201,8 +236,7 @@ export function InquiryReportDialog({
                 </FieldError>
               </Field>
               <p className="rounded-lg border border-warning/35 bg-warning/10 px-3 py-3 text-sm leading-6 text-foreground">
-                This report is not an emergency channel. Contact local emergency services if someone is in immediate
-                danger.
+                {t('inbox.moderation.report.emergency')}
               </p>
               {error ? (
                 <p className="text-sm text-destructive" role="alert">
@@ -212,10 +246,10 @@ export function InquiryReportDialog({
             </div>
             <DialogFooter className="mt-6">
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
+                {t('inbox.moderation.action.cancel')}
               </Button>
               <Button type="submit" disabled={status === 'submitting' || !target}>
-                {status === 'submitting' ? 'Submitting…' : 'Submit report'}
+                {t(status === 'submitting' ? 'inbox.moderation.report.submitting' : 'inbox.moderation.report.submit')}
               </Button>
             </DialogFooter>
           </form>
@@ -226,12 +260,14 @@ export function InquiryReportDialog({
 }
 
 export function InquiryAppealDialog({
+  locale,
   caseId,
   onFallbackFocus,
   onOpenChange,
   onSubmit,
   open,
 }: {
+  locale: UiCopyLocale
   caseId?: string
   onFallbackFocus?: () => void
   onOpenChange: (open: boolean) => void
@@ -245,7 +281,15 @@ export function InquiryAppealDialog({
   const returnFocusRef = React.useRef<HTMLElement>(null)
   const submittedHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const submittedOnCloseRef = React.useRef(false)
-  const formValidation = usePublicFormValidation()
+  const t = getInquiryTranslator(locale)
+  const formValidation = usePublicFormValidation({
+    messages: {
+      appeal: {
+        valueMissing: t('inbox.moderation.appeal.required'),
+        tooLong: t('inbox.moderation.error.detailsTooLong'),
+      },
+    },
+  })
 
   React.useEffect(() => {
     if (status === 'submitted') submittedHeadingRef.current?.focus()
@@ -266,11 +310,16 @@ export function InquiryAppealDialog({
     event.preventDefault()
     if (!formValidation.validateForm(event.currentTarget)) return
     if (!caseId) return
+    if (!text.trim()) {
+      formValidation.setCustomFieldError('appeal', t('inbox.moderation.appeal.required'))
+      appealRef.current?.focus()
+      return
+    }
     setStatus('submitting')
     const result = await onSubmit({ text })
     if (result.ok) setStatus('submitted')
     else {
-      setError(result.error ?? 'The appeal could not be submitted. Try again.')
+      setError(result.error ?? t('inbox.moderation.appeal.failed'))
       setStatus('editing')
     }
   }
@@ -278,7 +327,10 @@ export function InquiryAppealDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="rounded-xl [--destructive:#b91c1c] [--muted-foreground:#666666]"
+        aria-modal={true}
+        closeLabel={t('inbox.moderation.action.close')}
+        lang={locale}
+        className="max-h-[90svh] overflow-y-auto rounded-xl [--destructive:#b91c1c] [--muted-foreground:#666666]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -294,30 +346,30 @@ export function InquiryAppealDialog({
       >
         {status === 'submitted' ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="min-h-10 pr-10 text-left">
               <DialogTitle ref={submittedHeadingRef} tabIndex={-1}>
-                Appeal submitted
+                {t('inbox.moderation.appeal.confirmation')}
               </DialogTitle>
-              <DialogDescription>findmydoc will review this one appeal.</DialogDescription>
+              <DialogDescription>{t('inbox.moderation.appeal.confirmationHelp')}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button type="button" onClick={() => handleOpenChange(false)}>
-                Done
+                {t('inbox.moderation.action.done')}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <form onSubmit={submit} onInvalid={formValidation.handleInvalid} noValidate>
-            <DialogHeader>
-              <DialogTitle>Appeal this restriction</DialogTitle>
-              <DialogDescription>Explain briefly why the decision should be reviewed.</DialogDescription>
+            <DialogHeader className="min-h-10 pr-10 text-left">
+              <DialogTitle>{t('inbox.moderation.appeal.title')}</DialogTitle>
+              <DialogDescription>{t('inbox.moderation.appeal.intro')}</DialogDescription>
             </DialogHeader>
             <Field className="mt-6 space-y-2" data-invalid={formValidation.getFieldError('appeal') ? true : undefined}>
-              <Label htmlFor="inquiry-appeal-text">Appeal</Label>
+              <Label htmlFor="inquiry-appeal-text">{t('inbox.moderation.appeal.label')}</Label>
               <Textarea
                 ref={appealRef}
                 id="inquiry-appeal-text"
-                aria-label="Appeal"
+                aria-label={t('inbox.moderation.appeal.label')}
                 {...formValidation.getFieldProps('appeal')}
                 maxLength={1000}
                 name="appeal"
@@ -339,10 +391,10 @@ export function InquiryAppealDialog({
             </Field>
             <DialogFooter className="mt-6">
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
+                {t('inbox.moderation.action.cancel')}
               </Button>
               <Button type="submit" disabled={status === 'submitting' || !caseId}>
-                {status === 'submitting' ? 'Submitting…' : 'Submit appeal'}
+                {t(status === 'submitting' ? 'inbox.moderation.appeal.submitting' : 'inbox.moderation.appeal.submit')}
               </Button>
             </DialogFooter>
           </form>

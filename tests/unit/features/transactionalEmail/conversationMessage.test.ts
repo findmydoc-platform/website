@@ -125,7 +125,7 @@ describe('conversation notification command preparation', () => {
     })
     if (decision.status !== 'eligible') throw new Error('Expected an eligible conversation notice')
     const prepared = await decision.prepare()
-    expect(prepared.html).toContain(`href="${origin}/patient/inquiries/${inquiryId}"`)
+    expect(prepared.html).toContain(`href="${origin}/en/patient/inquiries/${inquiryId}"`)
     expect(prepared.html).not.toContain('untrusted.example.test')
   })
 
@@ -145,17 +145,44 @@ describe('conversation notification command preparation', () => {
     if (decision.status !== 'eligible') throw new Error('Expected an eligible conversation notice')
     const prepared = await decision.prepare()
     expect(prepared.recipientAddress).toBe('patient@example.test')
-    expect(prepared.subject).toBe('You have a new message on findmydoc')
-    expect(prepared.text).toContain('A clinic sent you a new message. Sign in to findmydoc to view it.')
-    expect(prepared.text).toContain('View message')
-    expect(prepared.html).toContain(`href="https://example.test/patient/inquiries/${inquiryId}"`)
+    expect(prepared.subject.trim()).toBeTruthy()
+    expect(prepared.html).toMatch(/<h1\b[^>]*>[^<]+<\/h1>/)
+    expect(prepared.html.match(/<a\b/g)).toHaveLength(1)
+    expect(prepared.html).toContain(`href="https://example.test/en/patient/inquiries/${inquiryId}"`)
     expect(prepared.text).not.toContain('Private')
     expect(prepared.html).not.toContain('Private')
     expect(prepared.text).not.toContain('historical@example.test')
     expect(prepared.subject).not.toContain(inquiryId)
-    const actionUrl = `https://example.test/patient/inquiries/${inquiryId}`
+    const actionUrl = `https://example.test/en/patient/inquiries/${inquiryId}`
     expect(prepared.html.replaceAll(actionUrl, '')).not.toContain(inquiryId)
     expect(prepared.text.replaceAll(actionUrl, '')).not.toContain(inquiryId)
+  })
+
+  it.each([
+    ['de', '/patient/inquiries/'],
+    ['en', '/en/patient/inquiries/'],
+  ])('prepares the notice in the stored %s inquiry locale after acceptance', async (journeyLocale, path) => {
+    vi.stubEnv('NODE_ENV', 'test')
+    vi.stubEnv('CI', 'false')
+    const { commands, operations, catalog, records, req } = fixture()
+    records.patientClinicInquiries.journeyLocale = journeyLocale
+    req.headers = new Headers({ 'x-findmydoc-ui-copy-locale': journeyLocale === 'de' ? 'en' : 'de' })
+    await commands.accept(command)
+    const operation = operations[0]!
+    const decision = await dispatchCommandPreparation({
+      catalog,
+      command,
+      storedRecipientAddress: operation.recipientAddress,
+      storedRecipientDigest: operation.recipientDigest,
+      digestRecipient: (recipient) => recipient.binding,
+    })
+    if (decision.status !== 'eligible') throw new Error('Expected an eligible conversation notice')
+    const { html, text } = await decision.prepare()
+    expect(html).toContain(`lang="${journeyLocale}"`)
+    expect(html).toContain(`href="https://example.test${path}${inquiryId}"`)
+    expect(text).toContain(`https://example.test${path}${inquiryId}`)
+    expect(html).not.toContain('Private treatment context')
+    expect(text).not.toContain('Private treatment context')
   })
 
   it.each([null, 'patients:61', 'platformStaff:9', 'clinicStaff:10'])(

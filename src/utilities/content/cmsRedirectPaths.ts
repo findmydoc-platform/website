@@ -1,4 +1,6 @@
+import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
 import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
+import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
 import { buildPagePath, buildPostPath } from '@/utilities/cachePolicy'
 import { isReservedPageSlug, type ContentLocale } from '@/utilities/contentLocalization'
 import { isPublicStaticAssetPath } from '@/utilities/routing/publicStaticAssets'
@@ -15,7 +17,8 @@ export type CmsRedirectSource = {
 // These routes take precedence over the CMS Page catch-all.
 const DEDICATED_PAGE_PATHS = new Set([
   '/',
-  '/about',
+  ...Object.values(ABOUT_PATHS),
+  ...Object.values(CLINIC_PARTNER_PATHS),
   '/auth/callback',
   '/auth/confirm',
   '/auth/en/confirm',
@@ -30,17 +33,15 @@ const DEDICATED_PAGE_PATHS = new Set([
   '/logout',
   '/next/exit-preview',
   '/next/preview',
-  '/partners/clinics',
   '/patient/favorites',
-  '/patient/inquiries',
   '/posts',
-  '/register/clinic',
+  ...Object.values(CLINIC_APPLICATION_PATHS),
   '/register/patient',
   ...PUBLIC_DISCOVERY_SURFACE_PATHS,
 ])
 
 const RESERVED_PAGE_NAMESPACE = /^\/(?:admin|api|_next)(?:\/|$)/
-const DEDICATED_DYNAMIC_PAGE = /^\/(?:clinics\/[^/]+|patient\/inquiries\/[^/]+|posts\/[^/]+|posts\/page\/[^/]+)$/
+const DEDICATED_DYNAMIC_PAGE = /^\/(?:posts\/[^/]+|posts\/page\/[^/]+)$/
 
 export function buildCmsRedirectPath(
   collection: CmsRedirectCollection,

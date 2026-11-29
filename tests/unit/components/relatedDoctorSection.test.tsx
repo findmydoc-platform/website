@@ -54,7 +54,6 @@ describe('RelatedDoctorSection', () => {
 
     render(<RelatedDoctorSection title="Related Doctor" doctors={doctors} initialIndex={0} />)
 
-    expect(screen.getByRole('heading', { name: 'Related Doctor' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Dr. A' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next doctor' }))

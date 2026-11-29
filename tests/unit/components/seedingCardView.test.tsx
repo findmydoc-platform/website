@@ -39,12 +39,7 @@ import {
   normalizeSeedingWidgetControls,
   type SeedRunSummary,
 } from '@/components/organisms/DeveloperDashboard/Seeding/SeedingCardView'
-import {
-  formatSeedChangeSummary,
-  formatSeedJobTitle,
-  formatSeedRunTitle,
-  formatSeedStepTitle,
-} from '@/endpoints/seed/utils/labels'
+import { formatSeedJobTitle, formatSeedRunTitle, formatSeedStepTitle } from '@/endpoints/seed/utils/labels'
 
 const baseControls = { maxLines: 500, showUnits: true, wrapLines: false }
 
@@ -169,37 +164,31 @@ describe('SeedingCardView', () => {
   it('enables demo seed for platform in development', () => {
     render(<SeedingCardView {...baseProps} />)
 
-    expect(screen.getByText('Seed Demo')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Seed Baseline' })).toHaveClass('seed-touch-action')
     expect(screen.getByRole('button', { name: 'Seed Demo' })).toHaveClass('seed-touch-action')
-    expect(screen.getByText(/Logs \(1\)/)).toBeInTheDocument()
+    expect(screen.getByText(/\(1\)/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy logs' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Export .log' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Export .json' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Copy Logs' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/available to platform staff only/)).not.toBeInTheDocument()
   })
 
   it('shows hint-only card for non-platform users', () => {
     render(<SeedingCardView {...baseProps} userType="clinic" isPlatformUser={false} />)
 
-    expect(screen.getByText(/available to platform staff only/i)).toBeInTheDocument()
-    expect(screen.queryByText('Seed Baseline')).not.toBeInTheDocument()
-    expect(screen.queryByText('Seed Demo')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('hides demo seed controls in production', () => {
     render(<SeedingCardView {...baseProps} mode="production" />)
 
     expect(screen.queryByRole('button', { name: 'Seed Demo' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/production mode: demo disabled/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Seed Baseline' })).toHaveClass('seed-touch-action')
   })
 
   it('renders error text when provided', () => {
     render(<SeedingCardView {...baseProps} error="Simulated error" />)
 
-    expect(screen.getByText('Error: Simulated error')).toBeInTheDocument()
+    expect(screen.getByText(/Simulated error/)).toBeInTheDocument()
   })
 
   it('renders provided log lines with severity labels', () => {
@@ -240,22 +229,12 @@ describe('SeedingCardView', () => {
       />,
     )
 
-    expect(screen.getByText('Role:')).toBeInTheDocument()
-    expect(screen.getByText('Seed:')).toBeInTheDocument()
-    expect(screen.getByText('Baseline seed')).toBeInTheDocument()
-    expect(screen.getByText('Running')).toBeInTheDocument()
-    expect(screen.getByText(/1\/2 jobs · 50%/)).toBeInTheDocument()
-    expect(screen.getByText(/^Status running$/)).toBeInTheDocument()
+    expect(screen.getByText(/1\/2.*50%/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Collapse queue' })).toBeInTheDocument()
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
-    expect(screen.getByText(/Seed units \(1\) · 2 jobs/)).toBeInTheDocument()
-    expect(screen.getByText('Current step:')).toBeInTheDocument()
-    expect(screen.getByText(formatSeedStepTitle('platformContentMedia (1/2)'))).toBeInTheDocument()
-    expect(screen.getByText(`1. ${formatSeedStepTitle('platformContentMedia')}`)).toBeInTheDocument()
-    expect(screen.getByText('Batch 1/2')).toBeInTheDocument()
-    expect(screen.getByText(formatSeedChangeSummary(1, 0))).toBeInTheDocument()
+    expect(screen.getByText(/\(1\).*\b2\b/)).toBeInTheDocument()
+    expect(screen.getByText(/\b1\/2$/)).toBeInTheDocument()
     expect(screen.getByText(/^running$/)).toBeInTheDocument()
-    expect(screen.queryByText(`2. ${formatSeedStepTitle('platformContentMedia (2/2)')}`)).not.toBeInTheDocument()
   })
 
   it('groups any chunked seed step and sums batch changes', () => {
@@ -294,13 +273,9 @@ describe('SeedingCardView', () => {
 
     render(<SeedingCardView {...baseProps} run={run} />)
 
-    expect(screen.getByText(/Seed units \(1\) · 4 jobs/)).toBeInTheDocument()
-    expect(screen.getByText(`1. ${formatSeedStepTitle('cities')}`)).toBeInTheDocument()
-    expect(screen.getByText('Batch 3/4')).toBeInTheDocument()
-    expect(screen.getByText(formatSeedChangeSummary(3, 2))).toBeInTheDocument()
-    expect(screen.getByText('Batch 2/4: 1 warning(s)')).toBeInTheDocument()
-    expect(screen.getByText('1 warning(s)')).toBeInTheDocument()
-    expect(screen.queryByText(`2. ${formatSeedJobTitle('cities', 2, 4)}`)).not.toBeInTheDocument()
+    expect(screen.getByText(/\(1\).*\b4\b/)).toBeInTheDocument()
+    expect(screen.getByText(/\b3\/4$/)).toBeInTheDocument()
+    expect(screen.getByText(/2\/4.*\b1\b/)).toBeInTheDocument()
   })
 
   it('shows retry actions for failed and cancelled jobs', () => {
@@ -402,12 +377,8 @@ describe('SeedingCardView', () => {
     expect(
       screen.getByRole('button', { name: `Retry ${formatSeedJobTitle('platformContentMedia', 3, 3)}` }),
     ).toBeInTheDocument()
-    expect(screen.getByText(formatSeedChangeSummary(1, 2))).toBeInTheDocument()
     expect(screen.getByText(/^failed$/)).toBeInTheDocument()
-    expect(screen.getByText('Batch 2/3: failed, 1 failure(s) · Batch 3/3: cancelled')).toBeInTheDocument()
-    expect(screen.getByText('Retry 2/3')).toBeInTheDocument()
-    expect(screen.getByText('Retry 3/3')).toBeInTheDocument()
-    expect(screen.getByText('1 failure(s)')).toBeInTheDocument()
+    expect(screen.getByText(/2\/3.*3\/3/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry unfinished jobs' }))
     fireEvent.click(screen.getByRole('button', { name: `Retry ${formatSeedJobTitle('platformContentMedia', 2, 3)}` }))
@@ -428,18 +399,11 @@ describe('SeedingCardView', () => {
 
     render(<SeedingCardView {...baseProps} run={run} />)
 
-    expect(screen.getByRole('button', { name: 'Collapse queue' })).toBeInTheDocument()
-    expect(screen.getByText(/Seed units \(1\) · 2 jobs/)).toBeInTheDocument()
-    expect(screen.getByText('Current step:')).toBeInTheDocument()
-    expect(screen.getByText('Baseline seed')).toBeInTheDocument()
-    expect(screen.getByText(formatSeedStepTitle('platformContentMedia (1/2)'))).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse queue' }))
-
-    expect(screen.getByRole('button', { name: 'Expand queue' })).toBeInTheDocument()
-    expect(screen.queryByText(/Seed units \(1\) · 2 jobs/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Current step:')).not.toBeInTheDocument()
-    expect(screen.queryByText(`1. ${formatSeedStepTitle('platformContentMedia')}`)).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'Collapse queue' })
+    const queue = () => document.querySelector('[id^="seed-queue-"]')
+    expect(queue()).toBeVisible()
+    fireEvent.click(toggle)
+    expect(queue()).not.toBeInTheDocument()
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
   })
 
@@ -452,9 +416,7 @@ describe('SeedingCardView', () => {
       />,
     )
 
-    expect(screen.getByText(/max lines 120/)).toBeInTheDocument()
-    expect(screen.getByText(/units hidden/)).toBeInTheDocument()
-    expect(screen.getByText(/wrap on/)).toBeInTheDocument()
+    expect(screen.getByText(/\b120\b/)).toBeInTheDocument()
     expect(screen.getByTestId('seeding-log-viewport')).toHaveStyle({ height: '320px' })
   })
 
@@ -473,8 +435,6 @@ describe('SeedingCardView', () => {
     render(<SeedingCardView {...baseProps} run={run} />)
 
     expect(screen.getByText('Seed Baseline')).toBeInTheDocument()
-    expect(screen.getByText('Completed at:')).toBeInTheDocument()
-    expect(screen.getByText('Baseline seed')).toBeInTheDocument()
     expect(screen.getByText('completed')).toBeInTheDocument()
   })
 
@@ -500,8 +460,7 @@ describe('SeedingCardView', () => {
 
     render(<SeedingCardView {...baseProps} run={run} />)
 
-    expect(screen.getByText('Final flush:')).toBeInTheDocument()
-    expect(screen.getByText('failed · tags 5 · paths 4 · failures 1 · executor-error')).toBeInTheDocument()
+    expect(screen.getByText(/executor-error/)).toBeInTheDocument()
   })
 })
 

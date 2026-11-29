@@ -6,7 +6,12 @@ import { Transform } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from '@playwright/test'
 import { loadLocalAndTestEnv } from '../../../scripts/test-env.mjs'
-import { setupTestDatabase, teardownTestDatabase } from '../../../scripts/test-database-harness.mjs'
+import {
+  deriveDatabaseConfig,
+  isLocalTestS3Endpoint,
+  setupTestDatabase,
+  teardownTestDatabase,
+} from '../../../scripts/test-database-harness.mjs'
 
 type SyntheticUser = {
   id: string
@@ -23,18 +28,22 @@ export function registerInquiryPreparationRuntime({
   origin,
   artifacts,
   clinicCount = 1,
+  templateKind = 'baseline',
+  setupTimeoutMs = 180_000,
 }: {
   origin: string
   artifacts: string
   clinicCount?: number
+  templateKind?: 'empty' | 'baseline'
+  setupTimeoutMs?: number
 }) {
   const users = new Map<string, SyntheticUser>()
+  const sessions = new Map<string, SyntheticUser>()
   const confirmationLinks = new Map<string, string>()
   const providerRequests: string[] = []
   let auth: Server
   let next: ChildProcess
   const clinics: Array<{ id: number; slug: string; name: string; doctorId: number | string }> = []
-  let userToken = ''
   let identityPause: { entered: () => void; released: Promise<void> } | undefined
   const tokenHash = 'b'.repeat(56)
   const sanitizedLog = () =>
@@ -48,7 +57,7 @@ export function registerInquiryPreparationRuntime({
     return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, app_metadata: user.app_metadata, user_metadata: user.user_metadata })}.synthetic`
   }
 
-  async function fixtureCommand(command: string, id?: number): Promise<unknown> {
+  async function fixtureCommand(command: string, id?: number | string): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const child = spawn(
         'pnpm',
@@ -75,7 +84,7 @@ export function registerInquiryPreparationRuntime({
   }
 
   test.beforeAll(async () => {
-    test.setTimeout(180_000)
+    test.setTimeout(setupTimeoutMs)
     mkdirSync(artifacts, { recursive: true })
     writeFileSync(`${artifacts}/fixture-runtime.log`, '')
     loadLocalAndTestEnv()
@@ -97,7 +106,14 @@ export function registerInquiryPreparationRuntime({
         keys: [{ version: 'browser-v1', secret: 'synthetic-preparation-browser-verification-key' }], // pragma: allowlist secret
       }), // pragma: allowlist secret
     })
-    await setupTestDatabase({ templateKind: 'baseline' })
+    if (process.env.FINDMYDOC_PLAYWRIGHT_PREPARED_DB === '1') {
+      const database = deriveDatabaseConfig(process.env.DATABASE_URI)
+      if (!database.isLocalTarget || !isLocalTestS3Endpoint())
+        throw new Error('A prepared browser database must use local test services.')
+      await fixtureCommand(templateKind === 'baseline' ? 'baseline' : 'verify-db')
+    } else {
+      await setupTestDatabase({ templateKind })
+    }
     for (let index = 0; index < clinicCount; index++)
       clinics.push((await fixtureCommand('create', index + 1)) as (typeof clinics)[number])
     auth = createServer((request, response) => {
@@ -116,7 +132,8 @@ export function registerInquiryPreparationRuntime({
             response.end(JSON.stringify({ msg: 'Invalid login credentials' }))
             return
           }
-          userToken = tokenFor(user)
+          const userToken = tokenFor(user)
+          sessions.set(userToken, user)
           result = {
             access_token: userToken,
             refresh_token: 'synthetic-browser-refresh',
@@ -161,7 +178,8 @@ export function registerInquiryPreparationRuntime({
         } else if (request.method === 'POST' && url.pathname === '/auth/v1/verify') {
           const user = [...users.values()].find((item) => !item.email_confirmed_at)!
           user.email_confirmed_at = new Date().toISOString()
-          userToken = tokenFor(user)
+          const userToken = tokenFor(user)
+          sessions.set(userToken, user)
           result = {
             access_token: userToken,
             refresh_token: 'synthetic-browser-refresh',
@@ -177,11 +195,11 @@ export function registerInquiryPreparationRuntime({
             pause.entered()
             await pause.released
           }
-          result = [...users.values()].find(
-            (item) =>
-              request.headers.authorization === `Bearer ${tokenFor(item)}` ||
-              request.headers.authorization === `Bearer ${userToken}`,
-          )
+          result = sessions.get(request.headers.authorization?.replace(/^Bearer /, '') ?? '')
+        } else if (request.method === 'POST' && url.pathname === '/auth/v1/logout') {
+          sessions.delete(request.headers.authorization?.replace(/^Bearer /, '') ?? '')
+          response.writeHead(204).end()
+          return
         }
         response.writeHead(result ? 200 : 401, { 'Content-Type': 'application/json' })
         response.end(JSON.stringify(result ?? { message: 'Invalid synthetic identity' }))
@@ -242,11 +260,28 @@ export function registerInquiryPreparationRuntime({
     },
     resetIdentities() {
       users.clear()
-      userToken = ''
+      sessions.clear()
+    },
+    async platformHeaders() {
+      const id = randomUUID()
+      const { email } = (await fixtureCommand('platform', id)) as { email: string }
+      const user: SyntheticUser = {
+        id,
+        email,
+        app_metadata: { user_type: 'platform' },
+        user_metadata: { first_name: 'CMS', last_name: 'Editor' },
+        aud: 'authenticated',
+        created_at: new Date().toISOString(),
+        email_confirmed_at: new Date().toISOString(),
+      }
+      const token = tokenFor(user)
+      users.set(id, user)
+      sessions.set(token, user)
+      return { Authorization: `Bearer ${token}` }
     },
     existingUser(email: string, verified = true) {
       users.clear()
-      userToken = ''
+      sessions.clear()
       const user: SyntheticUser = {
         id: randomUUID(),
         email,

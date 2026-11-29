@@ -1,13 +1,21 @@
+import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
+import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
+import { cache } from 'react'
+import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
+
 import { loadPageRoute } from './loadPageRoute'
 import { resolvePost } from './resolvePost'
 import { FRONTEND_PATH_HEADER, FRONTEND_PREVIEW_LOCALE_HEADER, UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
+import { PATIENT_INQUIRIES_PATHS } from '@/i18n/patientInquiriesPath'
+import { SAVED_CLINICS_PATHS } from '@/i18n/savedClinicsPath'
 import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
 // Dedicated Next routes take precedence over the CMS Page catch-all.
 const DEDICATED_PATHS = new Set([
   '/',
-  '/about',
+  ...Object.values(ABOUT_PATHS),
+  ...Object.values(CLINIC_PARTNER_PATHS),
   '/auth/confirm',
   '/auth/en/confirm',
   '/auth/invite/complete',
@@ -22,18 +30,19 @@ const DEDICATED_PATHS = new Set([
   '/listing-comparison',
   '/login/patient',
   '/logout',
-  '/partners/clinics',
-  '/patient/favorites',
-  '/patient/inquiries',
+  ...Object.values(SAVED_CLINICS_PATHS),
+  ...Object.values(PATIENT_INQUIRIES_PATHS),
   '/posts',
-  '/register/clinic',
+  '/en/posts',
+  ...Object.values(CLINIC_APPLICATION_PATHS),
   '/register/patient',
   ...PUBLIC_DISCOVERY_SURFACE_PATHS,
 ])
 
-const DEDICATED_PATH_FAMILIES = /^\/(?:admin(?:\/|$)|(?:clinics|patient\/inquiries|posts\/page)\/[^/]+$)/
+const DEDICATED_PATH_FAMILIES =
+  /^\/(?:admin(?:\/|$)|(?:(?:en\/)?clinics|(?:en\/)?patient\/inquiries|(?:en\/)?posts\/page)\/[^/]+$)/
 
-export async function resolveCmsDocumentLocale(requestHeaders: Headers): Promise<ContentLocale | undefined> {
+const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): Promise<ContentLocale | undefined> => {
   if (requestHeaders.has(UI_COPY_LOCALE_HEADER)) return undefined
   const pathname = requestHeaders.get(FRONTEND_PATH_HEADER)?.replace(/\/$/, '') || '/'
   if (DEDICATED_PATHS.has(pathname) || DEDICATED_PATH_FAMILIES.test(pathname)) return undefined
@@ -59,4 +68,19 @@ export async function resolveCmsDocumentLocale(requestHeaders: Headers): Promise
 
   const { route } = await loadPageRoute(segments, previewLocale)
   return route?.locale
+})
+
+// The proxy's explicit locale wins for dedicated routes. CMS routes may expose
+// an original-language canonical without a language prefix.
+export async function resolveFrontendLocale(requestHeaders: Headers) {
+  const explicitLocale = requestHeaders.get(UI_COPY_LOCALE_HEADER)
+  const cmsLocale = await resolveCmsDocumentLocale(requestHeaders)
+  return {
+    cmsLocale,
+    locale:
+      cmsLocale ??
+      (explicitLocale === 'de' || explicitLocale === 'en'
+        ? explicitLocale
+        : publicPageLocaleFromPath(requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/')),
+  }
 }

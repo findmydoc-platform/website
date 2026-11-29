@@ -1,3 +1,4 @@
+import { getPublishedEditorialLanding } from './editorialLandingAvailability'
 import type React from 'react'
 import type { Metadata } from 'next'
 import { CheckCircle, Eye, Target, TrendingUp } from 'lucide-react'
@@ -6,6 +7,8 @@ import type { FAQItem } from '@/components/organisms/FAQ'
 import type { LandingTestimonial } from '@/components/organisms/Landing/LandingTestimonials.types'
 import { resolveHrefFromCMSLink } from '@/blocks/_shared/utils'
 import type { LandingPage, PlatformContentMedia } from '@/payload-types'
+import { publicNavigationPaths } from '@/i18n/publicNavigationPath'
+import type { ContentLocale } from '@/utilities/contentLocalization'
 import { getCachedGlobal } from '@/utilities/getGlobals'
 import { resolveMediaImage, type MediaImageUsage, type ResolvedMediaImage } from '@/utilities/media/resolveMediaImage'
 import { landingSocialHosts, normalizeSafeLandingHref } from './safeLandingHref'
@@ -33,7 +36,7 @@ type SectionIntro = {
 }
 
 type LandingButtonCta = {
-  buttonText: string
+  buttonText?: string
   buttonLink?: string
 }
 
@@ -132,7 +135,7 @@ export type ClinicPartnerLandingContent = {
   categoriesIntro: SectionIntro
   cta: {
     title: string
-    buttonText: string
+    buttonText?: string
     buttonLink?: string
   }
   team: LandingTeamMember[]
@@ -208,15 +211,16 @@ const normalizeFeatures = (
   fieldPath: string,
 ): LandingFeature[] =>
   requireLandingArray(items, fieldPath).map((item) => ({
-    title: item.title,
+    title: item.title ?? '',
     subtitle: optionalText(item.subtitle),
-    description: item.description,
+    description: item.description ?? '',
     icon: landingFeatureIcons[item.icon] ?? landingFeatureIcons.checkCircle,
   }))
 
 const normalizeTestimonials = (
   testimonials: LandingPage['home']['testimonials'] | null | undefined,
   fieldPath: string,
+  decorativeImages = false,
 ): LandingTestimonial[] => {
   return requireLandingArray(testimonials, fieldPath).map((testimonial, index) => {
     const image = resolveRequiredLandingImage(
@@ -227,35 +231,50 @@ const normalizeTestimonials = (
     )
 
     return {
-      quote: testimonial.quote,
+      quote: testimonial.quote ?? '',
       author: testimonial.author,
-      role: testimonial.role,
-      image,
+      role: testimonial.role ?? '',
+      image: decorativeImages
+        ? withLandingImageAlt(
+            image,
+            'imageAlt' in testimonial && typeof testimonial.imageAlt === 'string' ? testimonial.imageAlt : undefined,
+          )
+        : image,
     }
   })
 }
 
 const normalizeFaq = (faq: LandingPage['home']['faq'], fieldPath: string): LandingFaqContent => ({
-  title: faq.title,
-  description: faq.description,
+  title: faq.title ?? '',
+  description: faq.description ?? '',
   items: requireLandingArray(faq.items, `${fieldPath}.items`).map((item, index) => ({
     id: optionalText(item.id) ?? `faq-${index + 1}`,
-    question: item.question,
-    answer: item.answer,
+    question: item.question ?? '',
+    answer: item.answer ?? '',
   })),
 })
 
-const normalizeProcess = (process: LandingPage['home']['process'], fieldPath: string): LandingProcessContent => ({
-  title: process.title,
-  subtitle: process.subtitle,
+type Process = LandingPage['home']['process'] | LandingPage['clinicPartners']['process']
+
+const normalizeProcess = (process: Process, fieldPath: string, localizedImages = false): LandingProcessContent => ({
+  title: process.title ?? '',
+  subtitle: process.subtitle ?? '',
   steps: requireLandingArray(process.steps, `${fieldPath}.steps`).map((step) => ({
     step: step.step,
-    title: step.title,
-    description: step.description,
+    title: step.title ?? '',
+    description: step.description ?? '',
   })),
-  stepImages: requireLandingArray(process.steps, `${fieldPath}.steps`).map((step, index) =>
-    resolveRequiredLandingImage(step.image, `${fieldPath}.steps.${index}.image`, step.title),
-  ),
+  stepImages: requireLandingArray(process.steps, `${fieldPath}.steps`).map((step, index) => {
+    const image = resolveRequiredLandingImage(step.image, `${fieldPath}.steps.${index}.image`, step.title ?? '')
+    return localizedImages
+      ? withLandingImageAlt(image, 'imageAlt' in step && typeof step.imageAlt === 'string' ? step.imageAlt : undefined)
+      : image
+  }),
+})
+
+const withLandingImageAlt = (image: ResolvedMediaImage, alt: string | null | undefined) => ({
+  ...image,
+  alt: alt?.trim() ?? '',
 })
 
 const normalizeTeam = (
@@ -267,8 +286,8 @@ const normalizeTeam = (
 
     return {
       name: member.name,
-      role: member.role,
-      image,
+      role: member.role ?? '',
+      image: withLandingImageAlt(image, member.imageAlt),
       ...(image.objectPosition ? { imageObjectPosition: image.objectPosition } : {}),
       isPhoto: member.isPhoto ?? true,
       photoDisplay: member.photoDisplay ?? 'grayscale',
@@ -315,10 +334,12 @@ const normalizeAboutTeam = (
 
   return requireLandingArray(team, 'about.team').map((member, index) => ({
     name: member.name,
-    role: member.role,
-    whatWeDo: member.whatWeDo,
-    image: resolveRequiredLandingImage(member.image, `about.team.${index}.image`, member.name, 'teamPortrait'),
-    profileLinks: [{ href: '/contact', label: 'Contact' }],
+    role: member.role ?? '',
+    whatWeDo: member.whatWeDo ?? '',
+    image: withLandingImageAlt(
+      resolveRequiredLandingImage(member.image, `about.team.${index}.image`, member.name, 'teamPortrait'),
+      member.imageAlt ?? member.name,
+    ),
     socials: socialSourceByName.get(member.name.trim().toLowerCase()),
   }))
 }
@@ -329,8 +350,8 @@ const normalizeAboutTeamForLanding = (team: AboutGlobal['team'], fieldPath = 'ab
 
     return {
       name: member.name,
-      role: member.role,
-      image,
+      role: member.role ?? '',
+      image: withLandingImageAlt(image, member.imageAlt),
       ...(image.objectPosition ? { imageObjectPosition: image.objectPosition } : {}),
       isPhoto: true,
       photoDisplay: 'original',
@@ -344,30 +365,45 @@ const normalizeAboutTextSection = (
   const requiredSection = requireLandingSection(section, fieldPath)
 
   return {
-    title: requiredSection.title,
-    items: requireLandingArray(requiredSection.items, `${fieldPath}.items`).map((item) => ({ text: item.text })),
+    title: requiredSection.title ?? '',
+    items: requireLandingArray(requiredSection.items, `${fieldPath}.items`).flatMap((item) =>
+      item.text?.trim() ? [{ text: item.text }] : [],
+    ),
   }
 }
 
 const normalizeLandingCtaButtonLink = (
   linkValue: LandingPage['clinicPartners']['cta']['link'],
   fieldPath: string,
+  locale: ContentLocale,
 ): string | undefined => {
   const isReference = linkValue.type === 'reference'
-  const href = resolveHrefFromCMSLink(linkValue, isReference ? { locale: 'de', fallbackLocale: false } : undefined)
+  const href = resolveHrefFromCMSLink(linkValue, isReference ? { locale, fallbackLocale: false } : undefined)
   const safeHref = normalizeSafeLandingHref(href, { allowInternalPath: true })
 
   // Unpublished and trashed targets can appear as unresolved references in public reads.
-  if (!safeHref && isReference && linkValue.reference) return undefined
+  if (!safeHref && ((isReference && linkValue.reference) || (linkValue.type === 'custom' && linkValue.url == null)))
+    return undefined
 
   if (!safeHref) {
     throw new Error(`Landing CTA link ${fieldPath} is missing or unsafe`)
   }
 
-  return safeHref
+  if (isReference) return safeHref
+
+  const suffixStart = safeHref.search(/[?#]/)
+  const path = suffixStart < 0 ? safeHref : safeHref.slice(0, suffixStart)
+  const suffix = suffixStart < 0 ? '' : safeHref.slice(suffixStart)
+  const fixed = Object.entries(publicNavigationPaths).find(([de, paths]) => path === de || path === paths.en)
+  if (!fixed) return safeHref
+
+  const [de, { en }] = fixed
+  return (locale === 'en' ? (en ?? de) : de) + suffix
 }
 
-const normalizeLandingCtaButtonText = (value: string | null | undefined, fieldPath: string): string => {
+const normalizeLandingCtaButtonText = (value: string | null | undefined, fieldPath: string): string | undefined => {
+  if (value == null) return undefined
+
   const text = optionalText(value)?.trim()
 
   if (!text) {
@@ -381,6 +417,7 @@ export const normalizeHomeLandingContent = (landingPages: LandingPage) => {
   const home = requireLandingSection(landingPages.home, 'home')
   const seo = requireLandingSection(home.seo, 'home.seo')
   const hero = requireLandingSection(home.hero, 'home.hero')
+  const image = resolveRequiredLandingImage(hero.image, 'home.hero.image', '', 'hero')
   const features = requireLandingSection(home.features, 'home.features')
   const process = requireLandingSection(home.process, 'home.process')
   const faq = requireLandingSection(home.faq, 'home.faq')
@@ -395,44 +432,49 @@ export const normalizeHomeLandingContent = (landingPages: LandingPage) => {
       description: seo.description,
     },
     hero: {
-      title: hero.title,
-      description: hero.description,
-      image: resolveRequiredLandingImage(hero.image, 'home.hero.image', hero.title),
+      title: hero.title ?? '',
+      description: hero.description ?? '',
+      image: { ...image, alt: hero.imageAlt?.trim() ?? '' },
     },
-    testimonials: normalizeTestimonials(home.testimonials, 'home.testimonials'),
-    testimonialsIntro,
-    categoriesIntro,
+    testimonials: normalizeTestimonials(home.testimonials, 'home.testimonials', true).filter(({ quote, role }) =>
+      Boolean(quote && role),
+    ),
+    testimonialsIntro: { title: testimonialsIntro.title ?? '', description: testimonialsIntro.description ?? '' },
+    categoriesIntro: { title: categoriesIntro.title ?? '', description: categoriesIntro.description ?? '' },
     features: {
-      title: features.title,
-      description: features.description,
+      title: features.title ?? '',
+      description: features.description ?? '',
       backgroundImage: resolveRequiredLandingImage(
         features.backgroundImage,
         'home.features.backgroundImage',
-        features.title,
+        features.title ?? '',
       ).src,
       items: normalizeFeatures(features.items, 'home.features.items'),
     },
     process: normalizeProcess(process, 'home.process'),
     faq: normalizeFaq(faq, 'home.faq'),
-    blogTeaser,
-    contact,
+    blogTeaser: { title: blogTeaser.title ?? '', description: blogTeaser.description ?? '' },
+    contact: { title: contact.title ?? '', description: contact.description ?? '' },
   } satisfies HomeLandingContent
 }
 
-export const normalizeAboutLandingContent = (landingPages: LandingPage) => {
+export const normalizeAboutLandingContent = (landingPages: Partial<Pick<LandingPage, 'about' | 'clinicPartners'>>) => {
   const about = requireLandingSection(landingPages.about, 'about')
   const seo = requireLandingSection(about.seo, 'about.seo')
   const hero = requireLandingSection(about.hero, 'about.hero')
 
   return {
     metadata: {
-      title: seo.title,
-      description: seo.description,
+      title: optionalText(seo.title) ?? hero.title,
+      description: optionalText(seo.description) ?? hero.description,
     },
     hero: {
-      title: hero.title,
-      description: hero.description,
-      image: resolveRequiredLandingImage(hero.image, 'about.hero.image', hero.title, 'hero'),
+      title: hero.title ?? '',
+      description: hero.description ?? '',
+      image: withLandingImageAlt(
+        resolveRequiredLandingImage(hero.image, 'about.hero.image', '', 'hero'),
+        hero.imageAlt,
+      ),
     },
     why: normalizeAboutTextSection(about.why, 'about.why'),
     team: normalizeAboutTeam(about.team, landingPages.clinicPartners?.team),
@@ -440,7 +482,15 @@ export const normalizeAboutLandingContent = (landingPages: LandingPage) => {
   } satisfies AboutLandingContent
 }
 
-export const normalizeClinicPartnerLandingContent = (landingPages: LandingPage) => {
+const normalizeSectionIntro = (intro: { title?: string | null; description?: string | null }): SectionIntro => ({
+  title: intro.title ?? '',
+  description: intro.description ?? '',
+})
+
+export const normalizeClinicPartnerLandingContent = (
+  landingPages: Partial<Pick<LandingPage, 'about' | 'clinicPartners'>>,
+  locale: ContentLocale = 'de',
+) => {
   const clinicPartners = requireLandingSection(landingPages.clinicPartners, 'clinicPartners')
   const seo = requireLandingSection(clinicPartners.seo, 'clinicPartners.seo')
   const hero = requireLandingSection(clinicPartners.hero, 'clinicPartners.hero')
@@ -459,57 +509,61 @@ export const normalizeClinicPartnerLandingContent = (landingPages: LandingPage) 
 
   return {
     metadata: {
-      title: seo.title,
-      description: seo.description,
+      title: optionalText(seo.title) ?? hero.title,
+      description: optionalText(seo.description) ?? hero.description,
     },
     hero: {
-      title: hero.title,
-      description: hero.description,
-      image: resolveRequiredLandingImage(hero.image, 'clinicPartners.hero.image', hero.title),
+      ...normalizeSectionIntro(hero),
+      image: withLandingImageAlt(
+        resolveRequiredLandingImage(hero.image, 'clinicPartners.hero.image', ''),
+        hero.imageAlt,
+      ),
     },
     features: {
-      title: features.title,
-      description: features.description,
+      ...normalizeSectionIntro(features),
       items: normalizeFeatures(features.items, 'clinicPartners.features.items'),
     },
-    process: normalizeProcess(process, 'clinicPartners.process'),
-    categoriesIntro,
+    process: normalizeProcess(process, 'clinicPartners.process', true),
+    categoriesIntro: normalizeSectionIntro(categoriesIntro),
     cta: {
-      title: cta.title,
+      title: cta.title ?? '',
       buttonText: normalizeLandingCtaButtonText(cta.buttonText, 'clinicPartners.cta.buttonText'),
-      buttonLink: normalizeLandingCtaButtonLink(cta.link, 'clinicPartners.cta.link'),
+      buttonLink: normalizeLandingCtaButtonLink(cta.link, 'clinicPartners.cta.link', locale),
     },
     team: aboutTeam
       ? normalizeAboutTeamForLanding(aboutTeam)
       : normalizeTeam(clinicPartners.team, 'clinicPartners.team'),
-    teamIntro,
+    teamIntro: normalizeSectionIntro(teamIntro),
     teamCta: {
       buttonText: normalizeLandingCtaButtonText(teamCta.buttonText, 'clinicPartners.teamCta.buttonText'),
-      buttonLink: normalizeLandingCtaButtonLink(teamCta.link, 'clinicPartners.teamCta.link'),
+      buttonLink: normalizeLandingCtaButtonLink(teamCta.link, 'clinicPartners.teamCta.link', locale),
     },
-    testimonials: normalizeTestimonials(clinicPartners.testimonials, 'clinicPartners.testimonials'),
-    testimonialsIntro,
+    testimonials: normalizeTestimonials(clinicPartners.testimonials, 'clinicPartners.testimonials', true),
+    testimonialsIntro: normalizeSectionIntro(testimonialsIntro),
     faq: normalizeFaq(faq, 'clinicPartners.faq'),
-    blogTeaser,
-    registrationIntro,
-    contact,
+    blogTeaser: normalizeSectionIntro(blogTeaser),
+    registrationIntro: normalizeSectionIntro(registrationIntro),
+    contact: normalizeSectionIntro(contact),
   } satisfies ClinicPartnerLandingContent
 }
 
-export const getHomeLandingContent = async (): Promise<HomeLandingContent> => {
-  const landingPages = (await getCachedGlobal('landingPages', 2)()) as LandingPage | null | undefined
+export const getHomeLandingContent = async (locale: ContentLocale = 'de'): Promise<HomeLandingContent> => {
+  const landingPages = (await getCachedGlobal('landingPages', 2, locale)()) as LandingPage | null | undefined
 
   return normalizeHomeLandingContent(requireLandingPagesGlobal(landingPages))
 }
 
-export const getAboutLandingContent = async (): Promise<AboutLandingContent> => {
-  const landingPages = (await getCachedGlobal('landingPages', 2)()) as LandingPage | null | undefined
+async function readEditorialLandingContent(locale: ContentLocale) {
+  const [about, clinicPartners] = await Promise.all([
+    getPublishedEditorialLanding('about', locale, 2),
+    getPublishedEditorialLanding('clinicPartners', locale, 2),
+  ])
 
-  return normalizeAboutLandingContent(requireLandingPagesGlobal(landingPages))
+  return { about: about ?? undefined, clinicPartners: clinicPartners ?? undefined }
 }
 
-export const getClinicPartnerLandingContent = async (): Promise<ClinicPartnerLandingContent> => {
-  const landingPages = (await getCachedGlobal('landingPages', 2)()) as LandingPage | null | undefined
+export const getAboutLandingContent = async (locale: ContentLocale): Promise<AboutLandingContent> =>
+  normalizeAboutLandingContent(await readEditorialLandingContent(locale))
 
-  return normalizeClinicPartnerLandingContent(requireLandingPagesGlobal(landingPages))
-}
+export const getClinicPartnerLandingContent = async (locale: ContentLocale): Promise<ClinicPartnerLandingContent> =>
+  normalizeClinicPartnerLandingContent(await readEditorialLandingContent(locale), locale)

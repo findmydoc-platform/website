@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { loadSeedGlobals } from './load-json'
 import { prepareCookieConsentSeedData } from './cookie-consent'
-import { prepareLandingPagesSeedData } from './landing-pages'
+import { prepareLandingPagesSeedData, seedEditorialLandings } from './landing-pages'
 
 type ConfiguredGlobalSlug = Payload['config']['globals'][number]['slug']
 
@@ -56,9 +56,11 @@ export async function importGlobals(payload: Payload): Promise<{
         slug,
         data,
         ...(slug === 'cookieConsent' ? { locale: 'en', fallbackLocale: false } : {}),
+        ...(slug === 'landingPages' ? { locale: 'all', fallbackLocale: false } : {}),
         overrideAccess: true,
         context: { disableRevalidate: true },
       })
+      if (slug === 'landingPages') await seedEditorialLandings(payload, data)
       updated += 1
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

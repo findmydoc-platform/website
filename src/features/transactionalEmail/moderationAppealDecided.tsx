@@ -1,18 +1,18 @@
 import type { PayloadRequest } from 'payload'
 import {
-  APPEAL_DECIDED_SUBJECT,
+  APPEAL_DECIDED_SUBJECTS,
   AppealDecidedEmail,
   type ReportCategory,
   type AppealAppellantDecisionStatus,
 } from '@findmydoc-platform/email-templates'
 import { render, toPlainText } from '@react-email/render'
 import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
-import { getClinicDashboardOrigin } from '@/auth/utilities/clinicDashboardOrigin'
 import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { hasInquiryPackageHardDeleteBarrier } from '@/features/inquiryAggregate/tombstones'
 import type { CatalogEntry, CatalogRevalidation } from './catalog'
 import type { TransactionalEmailCommand } from './commands'
 import { TransactionalEmailError } from './errors'
+import { moderationEmailTarget } from './moderationEmailTarget'
 
 type Command = Extract<TransactionalEmailCommand, { type: 'moderation.appeal-decided' }>
 type Source = Record<string, unknown> & { id: number | string }
@@ -46,20 +46,6 @@ async function find(req: PayloadRequest, collection: string, recordId: unknown):
     where: { id: { equals: record } },
   } as never)
   return (result.docs[0] as Source | undefined) ?? null
-}
-
-function patientInquiryUrl(inquiryId: string) {
-  const origin = new URL(process.env.NEXT_PUBLIC_SERVER_URL ?? '')
-  if (
-    !['https:', 'http:'].includes(origin.protocol) ||
-    origin.username ||
-    origin.password ||
-    origin.pathname !== '/' ||
-    origin.search ||
-    origin.hash
-  )
-    throw new TransactionalEmailError('source-missing')
-  return new URL(`/patient/inquiries/${encodeURIComponent(inquiryId)}`, origin).toString()
 }
 
 /** Final appeal events address only their stored participants, never their platform decision actor. */
@@ -244,6 +230,7 @@ export function createModerationAppealDecidedCatalogEntry(req: PayloadRequest): 
           ? appeal.effectiveUntil
           : undefined,
       inquiryId: String(inquiry.id),
+      journeyLocale: inquiry.journeyLocale,
     }
   }
   return {
@@ -264,10 +251,7 @@ export function createModerationAppealDecidedCatalogEntry(req: PayloadRequest): 
         status: 'eligible',
         recipient: { address: source.address, binding: source.binding },
         async prepare() {
-          const actionUrl =
-            source.kind === 'patient'
-              ? patientInquiryUrl(source.inquiryId)
-              : new URL(`/?inquiry=${encodeURIComponent(source.inquiryId)}`, getClinicDashboardOrigin()).toString()
+          const { actionUrl, locale } = moderationEmailTarget(source.kind, source.inquiryId, source.journeyLocale)
           const html = await render(
             source.audience === 'appellant' ? (
               <AppealDecidedEmail
@@ -275,6 +259,7 @@ export function createModerationAppealDecidedCatalogEntry(req: PayloadRequest): 
                 status={source.appellantStatus}
                 decisionCategory={source.category}
                 actionUrl={actionUrl}
+                locale={locale}
                 effectiveUntil={source.appellantStatus === 'restriction-remains' ? source.effectiveUntil : undefined}
               />
             ) : (
@@ -283,10 +268,16 @@ export function createModerationAppealDecidedCatalogEntry(req: PayloadRequest): 
                 status={source.reporterStatus}
                 decisionCategory={source.category}
                 actionUrl={actionUrl}
+                locale={locale}
               />
             ),
           )
-          return { recipientAddress: source.address, subject: APPEAL_DECIDED_SUBJECT, html, text: toPlainText(html) }
+          return {
+            recipientAddress: source.address,
+            subject: APPEAL_DECIDED_SUBJECTS[locale],
+            html,
+            text: toPlainText(html),
+          }
         },
       }
     },

@@ -12,12 +12,3 @@ export const inquiryPreferredContactWindowOptions = [
   { label: 'Evening', value: 'evening' },
   { label: 'No preference', value: 'no_preference' },
 ] as const
-
-const requestOptionLabels = new Map<string, string>(
-  [...inquiryTreatmentTimelineOptions, ...inquiryPreferredContactWindowOptions].map(({ label, value }) => [
-    value,
-    label,
-  ]),
-)
-
-export const formatInquiryRequestOption = (value: string): string => requestOptionLabels.get(value) ?? value

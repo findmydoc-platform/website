@@ -1,3 +1,5 @@
+import { clinicProfilePath } from '@/i18n/clinicProfilePath'
+import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
 export const CACHE_CLASSES = [
   'critical-public',
   'shared-public',
@@ -131,7 +133,14 @@ export const CACHE_TAGGABLE_COLLECTIONS = [
 
 export type CacheTaggableCollection = (typeof CACHE_TAGGABLE_COLLECTIONS)[number]
 
-export const CACHE_POLICY_GLOBALS = ['header', 'footer', 'landingPages', 'cookieConsent'] as const
+export const CACHE_POLICY_GLOBALS = [
+  'header',
+  'footer',
+  'landingPages',
+  'aboutLanding',
+  'partnerLanding',
+  'cookieConsent',
+] as const
 
 export type CachePolicyGlobal = (typeof CACHE_POLICY_GLOBALS)[number]
 
@@ -367,7 +376,7 @@ export const CACHE_POLICY_CATALOG = [
     tagFamilies: ['global', 'surface', 'surface:sitemap'],
     pathRelationship: 'known-paths',
     pathFamilies: ['fixed-public-path'],
-    globals: ['landingPages'],
+    globals: ['aboutLanding', 'partnerLanding'],
     surfaces: ['about'],
     sitemapSurfaces: ['pages'],
   },
@@ -381,7 +390,7 @@ export const CACHE_POLICY_CATALOG = [
     pathRelationship: 'known-paths',
     pathFamilies: ['fixed-public-path'],
     collections: ['posts', 'medical-specialties', 'treatments'],
-    globals: ['landingPages'],
+    globals: ['aboutLanding', 'partnerLanding'],
     surfaces: ['partners-clinics'],
     sitemapSurfaces: ['pages'],
   },
@@ -481,7 +490,35 @@ export const CACHE_POLICY_CATALOG = [
     pathFamilies: ['fixed-public-path'],
     globals: ['landingPages'],
     collections: ['pages', 'posts'],
-    surfaces: ['home', 'about', 'partners-clinics'],
+    surfaces: ['home'],
+  },
+  {
+    id: 'global:aboutLanding',
+    kind: 'global',
+    cacheClass: 'aggregated-public',
+    boundary: 'public',
+    owner: 'global-hook',
+    tagFamilies: ['global', 'collection', 'surface', 'surface:sitemap'],
+    pathRelationship: 'known-paths',
+    pathFamilies: ['fixed-public-path'],
+    globals: ['aboutLanding'],
+    collections: ['pages', 'posts'],
+    surfaces: ['about', 'partners-clinics'],
+    sitemapSurfaces: ['pages'],
+  },
+  {
+    id: 'global:partnerLanding',
+    kind: 'global',
+    cacheClass: 'aggregated-public',
+    boundary: 'public',
+    owner: 'global-hook',
+    tagFamilies: ['global', 'collection', 'surface', 'surface:sitemap'],
+    pathRelationship: 'known-paths',
+    pathFamilies: ['fixed-public-path'],
+    globals: ['partnerLanding'],
+    collections: ['pages', 'posts'],
+    surfaces: ['about', 'partners-clinics'],
+    sitemapSurfaces: ['pages'],
   },
   {
     id: 'global:cookieConsent',
@@ -518,7 +555,7 @@ export const CACHE_POLICY_CATALOG = [
     pathRelationship: 'tag-first',
     pathFamilies: ['fixed-public-path'],
     collections: ['treatments', 'medical-specialties', 'cities', 'countries', 'tags'],
-    surfaces: ['listing-comparison', 'home', 'partners-clinics'],
+    surfaces: ['listing-comparison', 'home', 'partners-clinics', 'clinic-detail'],
   },
   {
     id: 'collection:categories',
@@ -837,15 +874,17 @@ export const buildPagePath = (slug: string, locale: 'de' | 'en' = 'de'): string 
 export const buildPostPath = (slug: string, locale: 'de' | 'en' = 'de'): string =>
   `${locale === 'en' ? '/en' : ''}/posts/${assertPayloadSlug(slug, 'post slug', { allowNested: false })}`
 
-export const buildClinicPath = (slug: string): string =>
-  `/clinics/${assertPayloadSlug(slug, 'clinic slug', { allowNested: false })}`
+export const buildClinicPath = (slug: string, locale: 'de' | 'en' = 'de'): string =>
+  clinicProfilePath(assertPayloadSlug(slug, 'clinic slug', { allowNested: false }), locale)
 
-export const buildPostsIndexPath = (): string => '/posts'
+export const buildPostsIndexPath = (locale: keyof typeof BLOG_ARCHIVE_PATHS = 'de'): string =>
+  BLOG_ARCHIVE_PATHS[locale]
 
-export const buildPostsPaginationPath = (page: number): string => {
+export const buildPostsPaginationPath = (page: number, locale: keyof typeof BLOG_ARCHIVE_PATHS = 'de'): string => {
   const normalizedPage = assertPositivePageNumber(page)
 
-  return normalizedPage === 1 ? buildPostsIndexPath() : `/posts/page/${normalizedPage}`
+  const archivePath = buildPostsIndexPath(locale)
+  return normalizedPage === 1 ? archivePath : `${archivePath}/page/${normalizedPage}`
 }
 
 export const buildFixedPublicPath = (surfaceId: string): string => {

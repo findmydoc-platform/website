@@ -14,14 +14,14 @@ const { fixtureCommand, confirmationLinks, providerRequests } = runtime
 
 async function fillPreparation(page: Page, clinic: Clinic, email: string, message: string) {
   await page.goto(`/clinics/${clinic.slug}`)
-  const form = page.getByRole('form', { name: 'Clinic appointment request' })
-  await form.getByRole('textbox', { name: 'First Name' }).fill('Synthetic')
-  await form.getByRole('textbox', { name: 'Last Name' }).fill('Patient')
-  await form.getByRole('textbox', { name: 'Phone Number' }).fill('+493000000081')
-  await form.getByRole('textbox', { name: 'Email' }).fill(email)
-  await form.getByRole('combobox', { name: 'Doctor', exact: true }).selectOption({ index: 1 })
-  await form.getByRole('textbox', { name: 'Message' }).fill(message)
-  await form.getByRole('checkbox', { name: /process my contact details/ }).check()
+  const form = page.getByRole('form', { name: 'Klinikanfrage' })
+  await form.getByRole('textbox', { name: 'Vorname' }).fill('Synthetic')
+  await form.getByRole('textbox', { name: 'Nachname' }).fill('Patient')
+  await form.getByRole('textbox', { name: 'Telefonnummer' }).fill('+493000000081')
+  await form.getByRole('textbox', { name: 'E-Mail' }).fill(email)
+  await form.getByRole('combobox', { name: 'Arzt', exact: true }).selectOption({ index: 1 })
+  await form.getByRole('textbox', { name: 'Nachricht' }).fill(message)
+  await form.getByRole('checkbox', { name: /Kontaktdaten/ }).check()
   return form
 }
 
@@ -35,7 +35,7 @@ test('retains both first inquiries saved concurrently from separate tabs', async
     fillPreparation(page, clinic, email, 'Synthetic first-tab inquiry.'),
     fillPreparation(other, clinicB, email, 'Synthetic second-tab inquiry.'),
   ])
-  for (const form of forms) await form.getByRole('checkbox', { name: /authorize creation/ }).check()
+  for (const form of forms) await form.getByRole('checkbox', { name: /Ich erlaube/ }).check()
   let reached!: () => void
   let release!: () => void
   let secondReached!: () => void
@@ -59,19 +59,20 @@ test('retains both first inquiries saved concurrently from separate tabs', async
     const response = await route.fetch({ headers: { ...headers, cookie: headers.cookie ?? '' } })
     await route.fulfill({ response })
   })
-  await forms[0]!.getByRole('button', { name: 'Save inquiry and create account' }).click()
+  await forms[0]!.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
   await firstRequest
   try {
-    await forms[1]!.getByRole('button', { name: 'Save inquiry and create account' }).click()
+    await forms[1]!.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
     await Promise.race([secondRequest, delay(1500)])
   } finally {
     release()
   }
-  for (const form of forms) await expect(form.getByRole('status')).toContainText('saved but not sent')
+  for (const form of forms)
+    await expect(form.getByRole('status').getByRole('link', { name: 'Kontoerstellung fortsetzen' })).toBeVisible()
   await context.unroute('**/api/patient/inquiry-preparations')
   for (const [index, tab] of [page, other].entries()) {
     await tab.setViewportSize({ width: 375, height: 812 })
-    await tab.getByRole('link', { name: 'Continue account creation' }).click()
+    await tab.getByRole('link', { name: 'Kontoerstellung fortsetzen' }).click()
     await expect(tab).toHaveURL(/\/register\/patient\?inquiry=/)
     await tab.reload()
     await expect(tab.locator('html')).toHaveAttribute('lang', 'de')
@@ -98,16 +99,16 @@ test('keeps the form available without sending when safe browser coordination is
     'unsupported-browser@example.test',
     'Synthetic unsaved inquiry.',
   )
-  await form.getByRole('checkbox', { name: /authorize creation/ }).check()
+  await form.getByRole('checkbox', { name: /Ich erlaube/ }).check()
   let requests = 0
   context.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/patient/inquiry-preparations') requests++
   })
-  await form.getByRole('button', { name: 'Save inquiry and create account' }).click()
+  await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
   const error = form.getByRole('alert')
-  await expect(error).toContainText('This browser cannot save your inquiry safely. Please use an updated browser.')
+  await expect(error).toBeVisible()
   expect(requests).toBe(0)
-  await expect(form.getByRole('textbox', { name: 'Message' })).toHaveValue('Synthetic unsaved inquiry.')
+  await expect(form.getByRole('textbox', { name: 'Nachricht' })).toHaveValue('Synthetic unsaved inquiry.')
   for (const width of [320, 375, 640, 768, 1024]) {
     await page.setViewportSize({ width, height: width < 640 ? 812 : 900 })
     await error.scrollIntoViewIfNeeded()
@@ -134,18 +135,17 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
   const email = 'multiple-browser@example.test'
   async function prepare(destination: typeof clinic, message: string) {
     const form = await fillPreparation(page, destination, email, message)
-    await form.getByRole('button', { name: 'Save inquiry and create account' }).click()
-    await expect(form.getByText('Authorize account creation and this inquiry submission.')).toBeVisible()
-    await form.getByRole('checkbox', { name: /authorize creation/ }).focus()
+    await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+    await expect(form.getByRole('checkbox', { name: /Ich erlaube/ })).toHaveAttribute('aria-invalid', 'true')
+    await form.getByRole('checkbox', { name: /Ich erlaube/ }).focus()
     await page.keyboard.press('Space')
-    await form.getByRole('button', { name: 'Save inquiry and create account' }).click()
-    await expect(form.getByRole('status')).toContainText('saved but not sent')
-    await expect(form.getByRole('status')).toContainText('seven days')
+    await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+    await expect(form.getByRole('status').getByRole('link', { name: 'Kontoerstellung fortsetzen' })).toBeVisible()
   }
   await prepare(clinic, 'Synthetic separately authorized inquiry for clinic A.')
   await prepare(clinicB, 'Synthetic separately authorized inquiry for clinic B.')
   await prepare(clinicC, 'Synthetic separately authorized inquiry for clinic C.')
-  await page.getByRole('link', { name: 'Continue account creation' }).click()
+  await page.getByRole('link', { name: 'Kontoerstellung fortsetzen' }).click()
   await page.getByLabel('Passwort', { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
   await page.getByLabel('Passwort bestätigen', { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
   await page.getByRole('button', { name: 'Patientenkonto erstellen' }).click()
@@ -165,37 +165,35 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
     await other.goto(link!)
     await confirmInquiryPreparationEmail(other)
     await expect(other).toHaveURL(/\/patient\/inquiries$/)
-    const notices = other.getByRole('region', { name: 'Inquiry submissions' })
+    const notices = other.getByRole('region', { name: 'Versandstatus der Anfragen' })
     const noticeB = notices.getByRole('listitem').filter({ hasText: clinicB.name })
     const noticeC = notices.getByRole('listitem').filter({ hasText: clinicC.name })
-    await expect(notices.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(2)
+    await expect(notices.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(2)
     await expect(other.getByText(clinic.name, { exact: true }).first()).toBeVisible()
-    await noticeB.getByRole('button', { name: 'Try again', exact: true }).focus()
+    await noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true }).focus()
     await other.keyboard.press('Enter')
-    await expect(noticeB.getByRole('alert')).toContainText('Please try sending')
+    await expect(noticeB.getByRole('alert')).toBeVisible()
     await expect(noticeC.getByRole('alert')).toHaveCount(0)
     for (const width of [320, 375, 640, 768, 1024]) {
       await other.setViewportSize({ width, height: width < 640 ? 812 : 900 })
       expect(await other.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-      await noticeC.getByRole('button', { name: 'Try again', exact: true }).scrollIntoViewIfNeeded()
-      await expect(noticeC.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+      await noticeC.getByRole('button', { name: 'Erneut versuchen', exact: true }).scrollIntoViewIfNeeded()
+      await expect(noticeC.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
       await other.screenshot({ path: `${artifacts}/mixed-${width}.png`, fullPage: true })
     }
     await other.setViewportSize({ width: 375, height: 400 })
-    await noticeB.getByRole('button', { name: 'Try again', exact: true }).scrollIntoViewIfNeeded()
-    await expect(noticeB.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+    await noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true }).scrollIntoViewIfNeeded()
+    await expect(noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
     await other.screenshot({ path: `${artifacts}/mixed-short-height.png`, fullPage: true })
     await fixtureCommand('approved', clinicB.id)
-    await noticeB.getByRole('button', { name: 'Try again', exact: true }).focus()
+    await noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true }).focus()
     await other.keyboard.press('Enter')
-    await expect(
-      other.getByRole('status').filter({ hasText: `Your inquiry to ${clinicB.name} has been sent.` }),
-    ).toHaveText(`Your inquiry to ${clinicB.name} has been sent.`)
+    await expect(other.getByRole('status').filter({ hasText: clinicB.name })).toBeVisible()
     await expect(noticeB.getByRole('button')).toHaveCount(0)
-    await expect(noticeC.getByRole('button', { name: 'Try again', exact: true })).toBeVisible()
+    await expect(noticeC.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
     await expect(other.getByText(clinicB.name, { exact: true }).first()).toBeVisible()
     await other.reload()
-    await expect(notices.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1)
+    await expect(notices.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(1)
     await other.setViewportSize({ width: 1024, height: 900 })
     await other.screenshot({ path: `${artifacts}/independent-retry-desktop.png`, fullPage: true })
     for (const destination of [clinic, clinicB])

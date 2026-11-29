@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
+import { getInquiryHandoffTranslator } from '@/features/inquiryPreparations/copy'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PreparationReceipt } from './contracts'
 
 const ATTEMPT_STORAGE_PREFIX = 'patient-inquiries:submission-attempt:'
@@ -69,7 +71,7 @@ async function readPreparations(
           cache: 'no-store',
           signal,
         })
-        if (!response.ok) throw new Error('We could not check your saved inquiries. Try again in a moment.')
+        if (!response.ok) throw new Error('Could not read inquiry preparations.')
         const page = (await response.json()) as { preparations: PreparationReceipt[]; nextCursor: number | null }
         items.push(...page.preparations)
         cursor = page.nextCursor
@@ -117,10 +119,13 @@ async function submit(reference: string, retry: boolean, attemptKey: string): Pr
 export function useInquiryPreparationHandoff({
   initialItems,
   initialError,
+  locale,
 }: {
   initialItems?: PreparationReceipt[]
   initialError?: string
+  locale: UiCopyLocale
 }) {
+  const t = getInquiryHandoffTranslator(locale)
   const [items, setItems] = useState(initialItems ?? [])
   const itemsRef = useRef(items)
   itemsRef.current = items
@@ -137,36 +142,38 @@ export function useInquiryPreparationHandoff({
   const [unknown, setUnknown] = useState<string[]>(initialUnresolved)
   const [error, setError] = useState<string>()
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const applyResult = useCallback((reference: string, result: PreparationReceipt | null) => {
-    setUnknown((current) =>
-      result && result.status !== 'outcome-unknown'
-        ? current.filter((item) => item !== reference)
-        : [...current.filter((item) => item !== reference), reference],
-    )
-    if (!result) return
-    setError(undefined)
-    if (result.status !== 'outcome-unknown') {
-      delete pendingAttempts.current[reference]
-      forgetAttempt(reference)
-    }
-    setItems((current) =>
-      current.map((entry) =>
-        entry.reference === reference
-          ? {
-              ...entry,
-              ...result,
-              clinicName: result.clinicName || entry.clinicName,
-            }
-          : entry,
-      ),
-    )
-    if (result.status === 'submitted') {
-      const clinic =
-        result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName || 'the clinic'
-      setAnnouncement(`Your inquiry to ${clinic} has been sent.`)
-      window.dispatchEvent(new Event('patient-inquiries-updated'))
-    }
-  }, [])
+  const applyResult = useCallback(
+    (reference: string, result: PreparationReceipt | null) => {
+      setUnknown((current) =>
+        result && result.status !== 'outcome-unknown'
+          ? current.filter((item) => item !== reference)
+          : [...current.filter((item) => item !== reference), reference],
+      )
+      if (!result) return
+      setError(undefined)
+      if (result.status !== 'outcome-unknown') {
+        delete pendingAttempts.current[reference]
+        forgetAttempt(reference)
+      }
+      setItems((current) =>
+        current.map((entry) =>
+          entry.reference === reference
+            ? {
+                ...entry,
+                ...result,
+                clinicName: result.clinicName || entry.clinicName,
+              }
+            : entry,
+        ),
+      )
+      if (result.status === 'submitted') {
+        const clinic = result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName
+        setAnnouncement(clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic'))
+        window.dispatchEvent(new Event('patient-inquiries-updated'))
+      }
+    },
+    [t],
+  )
   const send = useCallback(
     async (reference: string, retry: boolean, expiresAt: string) => {
       setErrors((current) => ({ ...current, [reference]: '' }))
@@ -177,7 +184,7 @@ export function useInquiryPreparationHandoff({
         rememberAttempt(reference, attemptKey, expiresAt)
       } catch {
         applyResult(reference, null)
-        setError('Your browser could not retain the submission status. Allow session storage before trying again.')
+        setError(t('handoff.storageError'))
         setLoading((current) => current.filter((item) => item !== reference))
         return
       }
@@ -200,11 +207,11 @@ export function useInquiryPreparationHandoff({
       if (retry && result?.status === 'try-again')
         setErrors((current) => ({
           ...current,
-          [reference]: 'Please try sending this inquiry again before it expires.',
+          [reference]: t('handoff.retryError'),
         }))
       setLoading((current) => current.filter((item) => item !== reference))
     },
-    [applyResult],
+    [applyResult, t],
   )
   useEffect(() => {
     if (!initialItems) return
@@ -215,7 +222,7 @@ export function useInquiryPreparationHandoff({
       pendingAttempts.current = readPendingAttempts()
       storageReady.current = true
     } catch {
-      setError('Your browser could not retain the submission status. Allow session storage before trying again.')
+      setError(t('handoff.storageError'))
       setLoading([])
       return
     }
@@ -268,7 +275,7 @@ export function useInquiryPreparationHandoff({
       })
       .catch(() => {
         if (!disposed) {
-          setError(initialError || 'We could not check your saved inquiries. Try again in a moment.')
+          setError(initialError || t('handoff.readError'))
           setLoading([])
         }
       })
@@ -276,7 +283,7 @@ export function useInquiryPreparationHandoff({
       disposed = true
       reads.abort()
     }
-  }, [initialItems, initialError, send, applyResult])
+  }, [initialItems, initialError, send, applyResult, t])
 
   async function checkStatus(reference: string) {
     setLoading((current) => [...current, reference])
@@ -313,6 +320,7 @@ export function useInquiryPreparationHandoff({
     }
   }, [items, unknown, applyResult])
   return {
+    locale,
     items,
     loading,
     unknown,

@@ -175,7 +175,7 @@ import { ClinicProfileDrafts } from './collections/ClinicProfileDrafts'
 import { Footer } from './globals/Footer/config'
 import { CookieConsent } from './globals/CookieConsent/config'
 import { Header } from './globals/Header/config'
-import { LandingPages } from './globals/LandingPages/config'
+import { AboutLanding, LandingPages, PartnerLanding } from './globals/LandingPages/config'
 import { ensureManagedLegalContent } from './collections/Pages/legalPages'
 
 // Import Plugins & Utilities
@@ -690,7 +690,7 @@ export default buildConfig({
   ],
   cors: [getServerSideURL()].filter(Boolean),
   email: shouldUseSilentEmailAdapter ? silentEmailAdapter : undefined,
-  globals: [Header, Footer, CookieConsent, LandingPages],
+  globals: [Header, Footer, CookieConsent, LandingPages, AboutLanding, PartnerLanding],
   experimental: { localizeStatus: true },
   localization: {
     locales: [

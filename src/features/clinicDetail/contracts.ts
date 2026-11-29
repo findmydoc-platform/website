@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { CookieConsentConfig, CookieConsentState } from '@/features/cookieConsent'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import type { FreshnessSignals } from '@/utilities/freshness'
@@ -19,7 +22,7 @@ export type ClinicDetailDoctorSocialLink = {
 export type ClinicDetailDoctor = {
   id: string
   name: string
-  specialty: string
+  specialty?: string
   ratingValue?: number
   reviewCount?: number
   qualifications?: string[]
@@ -81,7 +84,7 @@ export type ClinicDetailReview = ClinicDetailReviewBase &
     | {
         kind: 'text'
         comment: string
-        notice?: string
+        notice?: { kind: 'context'; text: string } | { kind: 'redaction' }
         doctor?: ClinicDetailReviewReference
         treatment?: ClinicDetailReviewReference
         response?: {
@@ -92,7 +95,6 @@ export type ClinicDetailReview = ClinicDetailReviewBase &
       }
     | {
         kind: 'placeholder'
-        notice: string
       }
   )
 
@@ -164,6 +166,7 @@ export type ClinicContactRequestPayload = {
   doctorId?: string
   treatmentId?: string
   idempotencyKey: string
+  journeyLocale?: UiCopyLocale
   treatmentTimeline?: string
   preferredContactWindow?: string
   message: string
@@ -196,25 +199,38 @@ export type ClinicDetailAnalyticsPort = {
   onProfileViewed: (event: ClinicDetailProfileViewedEvent) => boolean
 }
 
+export type ClinicContactRequestFailure =
+  | 'sessionExpired'
+  | 'doctorUnavailable'
+  | 'treatmentUnavailable'
+  | 'unsupportedBrowser'
+  | 'unconfirmedSave'
+  | 'unconfirmedSend'
+  | 'failed'
+
 export class ClinicContactRequestError extends Error {
-  constructor(
-    message: string,
-    readonly requiresReauthentication: boolean,
-  ) {
-    super(message)
+  constructor(readonly reason: ClinicContactRequestFailure) {
+    super(reason)
     this.name = 'ClinicContactRequestError'
+  }
+
+  get requiresReauthentication() {
+    return this.reason === 'sessionExpired'
   }
 }
 
 export type ClinicDetailConceptProps = {
   data: ClinicDetailData
+  locale?: UiCopyLocale
   className?: string
   favorite?: {
     isPatient: boolean
     favoriteId?: number | null
     loginHref: string
+    locale?: UiCopyLocale
   }
   inquiryCreation?: PatientInquiryCreationContext
+  reviewSubmission?: ReactNode
   analytics: ClinicDetailAnalyticsPort
   onSubmitContactRequest: ClinicContactRequestSubmitter
   cookieConsentConfig?: CookieConsentConfig | null

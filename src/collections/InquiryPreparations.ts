@@ -38,5 +38,6 @@ export const InquiryPreparations: CollectionConfig = {
     { name: 'preferredContactWindow', type: 'text' },
     { name: 'treatmentTimeline', type: 'text' },
     { name: 'consentText', type: 'text' },
+    { name: 'journeyLocale', type: 'select', options: ['de', 'en'] },
   ],
 }

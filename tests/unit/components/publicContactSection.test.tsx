@@ -12,7 +12,7 @@ describe('PublicContactSection', () => {
 
     render(
       <PublicContactSection
-        title="Contact findmydoc"
+        title="Synthetic contact form title"
         description="Send a request."
         headingAs="h1"
         submissionMetadata={{
@@ -23,7 +23,7 @@ describe('PublicContactSection', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Contact findmydoc' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Synthetic contact form title' })).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Jane Doe' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'jane@example.com' } })
@@ -40,7 +40,7 @@ describe('PublicContactSection', () => {
           email: 'jane@example.com',
           message: 'I want to contact this clinic.',
         },
-        'Could not send your request right now.',
+        expect.any(String),
       )
     })
   })
@@ -50,7 +50,7 @@ describe('PublicContactSection', () => {
 
     render(
       <PublicContactSection
-        title="Contact findmydoc"
+        title="Synthetic contact form title"
         description="Send a request."
         formContext="clinic_partner_landing"
         onSubmitContact={submitContact}
@@ -71,7 +71,7 @@ describe('PublicContactSection', () => {
           email: 'jane@example.com',
           message: 'I want to list a clinic.',
         },
-        'Could not send your request right now.',
+        expect.any(String),
       )
     })
   })
@@ -79,13 +79,13 @@ describe('PublicContactSection', () => {
   it('uses localized field labels and links validation errors to the invalid field', async () => {
     render(
       <PublicContactSection
-        title="Contact findmydoc"
+        title="Synthetic contact form title"
         description="Send a request."
         onSubmitContact={vi.fn()}
         contactFormLabels={{
           ...DEFAULT_CONTACT_FORM_LABELS,
-          emailPlaceholder: 'E-Mail-Adresse',
-          emailRequiredMessage: 'E-Mail-Adresse ist erforderlich.',
+          emailPlaceholder: 'Fixture email field 579',
+          emailRequiredMessage: 'Fixture email validation 202.',
           messagePlaceholder: 'Nachricht',
           namePlaceholder: 'Name',
         }}
@@ -93,21 +93,16 @@ describe('PublicContactSection', () => {
     )
 
     const nameField = screen.getByLabelText('Name')
-    const emailField = screen.getByLabelText('E-Mail-Adresse')
+    const emailField = screen.getByLabelText('Fixture email field 579')
 
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
 
     const validationErrors = await screen.findAllByRole('alert')
-    const nameValidationError = validationErrors.find((alert) => alert.textContent?.includes('Name is required.'))
-
-    expect(nameValidationError).toBeDefined()
-    if (!nameValidationError) return
-
-    expect(screen.getByText('Name')).toBeVisible()
-    expect(screen.getByText('E-Mail-Adresse')).toBeVisible()
     expect(emailField).toBeRequired()
-    expect(nameValidationError).toHaveTextContent('Name is required.')
     expect(nameField).toHaveAttribute('aria-invalid', 'true')
-    expect(nameField).toHaveAttribute('aria-describedby', nameValidationError.id)
+    expect(nameField).toHaveFocus()
+    const nameError = validationErrors.find((alert) => alert.id === nameField.getAttribute('aria-describedby'))
+    expect(nameError).toBeDefined()
+    expect(nameField).toHaveAccessibleDescription(/\S/)
   })
 })

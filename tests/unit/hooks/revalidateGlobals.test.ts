@@ -8,8 +8,10 @@ import type { GlobalAfterChangeHook, PayloadRequest } from 'payload'
 import { revalidateCookieConsent } from '@/globals/CookieConsent/hooks/revalidateCookieConsent'
 import { revalidateFooter } from '@/globals/Footer/hooks/revalidateFooter'
 import { revalidateHeader } from '@/globals/Header/hooks/revalidateHeader'
-import { revalidateLandingPages } from '@/globals/LandingPages/hooks/revalidateLandingPages'
+import { createLandingRevalidationHook } from '@/globals/LandingPages/hooks/revalidateLandingPages'
 import { createMockReq } from '../helpers/testHelpers'
+
+const revalidateLandingPages = createLandingRevalidationHook('landingPages')
 
 const GLOBAL_HOOK_FILES = [
   'src/globals/Header/hooks/revalidateHeader.ts',
@@ -70,14 +72,19 @@ describe('global revalidation hooks', () => {
 
     expect(revalidateLandingPages(buildArgs(req))).toEqual({ id: 'global-doc' })
 
+    expect(getTagCalls()).toEqual(['global:landingPages', 'surface:home', 'surface:sitemap:pages'])
+    expect(getPathCalls()).toEqual(['/', '/en'])
+  })
+
+  it.each(['aboutLanding', 'partnerLanding'] as const)('invalidates the public routes and sitemap for %s', (slug) => {
+    createLandingRevalidationHook(slug)(buildArgs(buildReq()))
     expect(getTagCalls()).toEqual([
-      'global:landingPages',
-      'surface:home',
+      `global:${slug}`,
       'surface:about',
       'surface:partners-clinics',
       'surface:sitemap:pages',
     ])
-    expect(getPathCalls()).toEqual(['/', '/about', '/partners/clinics'])
+    expect(getPathCalls()).toEqual(['/about', '/en/about', '/partners/clinics', '/en/partners/clinics'])
   })
 
   it('skips planning and execution when disabled through context', async () => {

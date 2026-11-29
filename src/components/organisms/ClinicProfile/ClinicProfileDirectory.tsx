@@ -31,13 +31,11 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
   const { type, items, selectedId, onSelect, onOpen, inPanel } = props
   const categories = [
     ...new Set(
-      items
-        .map((item) => ('specialty' in item ? visibleSpecialty(item.specialty) : item.category || ''))
-        .filter(Boolean),
+      items.map((item) => ('image' in item ? visibleSpecialty(item.specialty) : item.category || '')).filter(Boolean),
     ),
   ].sort((a, b) => a.localeCompare(b))
   const filtered = items.filter((item) => {
-    const field = 'specialty' in item ? visibleSpecialty(item.specialty) : item.category || ''
+    const field = 'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
     const languages = 'languages' in item ? item.languages?.join(' ') || '' : ''
     return (
       (category === 'all' || category === field) &&
@@ -167,7 +165,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
           {shown.length ? (
             <div className="@container mt-4">
               {shown.map((item, index) =>
-                'specialty' in item ? (
+                'image' in item ? (
                   <ClinicProfileDoctorCard
                     key={item.id}
                     item={item}

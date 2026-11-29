@@ -1,6 +1,12 @@
 import { isNotNull, isRecord, resolveHrefFromCMSLink } from '@/blocks/_shared/utils'
+import type { ContentLocale } from '@/utilities/contentLocalization'
 import type { UiLinkProps } from '@/components/molecules/Link'
-import { isManagedLegalPageSlug, LEGACY_LEGAL_REDIRECTS, REQUIRED_LEGAL_FOOTER_LINKS } from '@/utilities/legalPages'
+import {
+  getManagedLegalPageSlugFromPath,
+  isManagedLegalPageSlug,
+  LEGACY_LEGAL_REDIRECTS,
+  REQUIRED_LEGAL_FOOTER_LINKS,
+} from '@/utilities/legalPages'
 
 type SupportedLinkType = 'custom' | 'reference' | 'group'
 
@@ -41,6 +47,7 @@ export function normalizeNavItems(
 export type HeaderSubItem = {
   href: string
   label: string | null
+  hrefLang?: string
   newTab: boolean
 }
 
@@ -48,21 +55,20 @@ export type HeaderSubItem = {
 export type HeaderNavItem = {
   href?: string
   label: string | null
+  hrefLang?: string
   newTab: boolean
   subItems?: HeaderSubItem[]
 }
 
-export type FooterNavGroupTitle = 'About' | 'Services' | 'Information'
-
 export type FooterNavGroup = {
-  title: FooterNavGroupTitle
+  title: string
   items: UiLinkProps[]
 }
 
 function normalizeLinkRecord(
   link: unknown,
-  options: { allowGroupWithoutHref?: boolean } = {},
-): { href?: string; label: string | null; newTab: boolean } | null {
+  options: { allowGroupWithoutHref?: boolean; locale?: ContentLocale } = {},
+): HeaderNavItem | null {
   if (!isRecord(link)) return null
 
   const linkType = resolveLinkType(link.type)
@@ -72,25 +78,73 @@ function normalizeLinkRecord(
       url: typeof link.url === 'string' ? link.url : null,
       reference: link.reference,
     },
-    { locale: 'en' },
+    linkType === 'reference' ? { locale: options.locale ?? 'en' } : undefined,
   )
   const legalSlug = href?.startsWith('/en/') ? href.slice('/en/'.length) : undefined
-  const publicHref = isManagedLegalPageSlug(legalSlug) && linkType === 'reference' ? `/${legalSlug}` : href
+  const publicHref =
+    !options.locale && isManagedLegalPageSlug(legalSlug) && linkType === 'reference' ? `/${legalSlug}` : href
   if (!publicHref && !(options.allowGroupWithoutHref && linkType === 'group')) return null
+
+  const reference = isRecord(link.reference) ? link.reference.value : null
+  const localizedTitle =
+    options.locale && options.locale !== 'en' && linkType === 'reference' && isRecord(reference)
+      ? reference.title
+      : undefined
 
   return {
     ...(publicHref ? { href: publicHref } : {}),
-    label: typeof link.label === 'string' ? link.label : null,
+    ...(linkType === 'reference' && options.locale ? { hrefLang: options.locale } : {}),
+    label: typeof localizedTitle === 'string' ? localizedTitle : typeof link.label === 'string' ? link.label : null,
     newTab: linkType === 'group' ? false : typeof link.newTab === 'boolean' ? link.newTab : false,
   }
 }
 
-function normalizeFooterGroupItems(links: Array<{ link?: unknown }> | null | undefined): UiLinkProps[] {
+type NavLinkRow = { id?: string | null; link?: unknown }
+type HeaderRow = NavLinkRow & { subItems?: NavLinkRow[] | null }
+type HeaderData = { navItems?: HeaderRow[] | null }
+type FooterData = {
+  aboutLinks?: NavLinkRow[] | null
+  serviceLinks?: NavLinkRow[] | null
+  informationLinks?: NavLinkRow[] | null
+}
+
+function normalizeNavLink(
+  item: NavLinkRow,
+  alternatives: NavLinkRow[] | null | undefined,
+  options: { locale?: ContentLocale; allowGroupWithoutHref?: boolean },
+) {
+  const preferred = normalizeLinkRecord(item.link, options)
+  if (preferred || !item.id || !options.locale || !isRecord(item.link) || !isRecord(item.link.reference))
+    return preferred
+
+  const reference = item.link.reference
+  if (item.link.type !== 'reference' || reference.relationTo !== 'pages') return preferred
+  const alternate = alternatives?.find((candidate) => candidate.id === item.id)?.link
+  if (!isRecord(alternate) || alternate.type !== 'reference' || !isRecord(alternate.reference)) return null
+
+  const pageId = (value: unknown) => (isRecord(value) ? value.id : value)
+  const preferredId = pageId(reference.value)
+  if (
+    preferredId == null ||
+    alternate.reference.relationTo !== 'pages' ||
+    pageId(alternate.reference.value) !== preferredId
+  )
+    return null
+
+  return normalizeLinkRecord(alternate, { ...options, locale: options.locale === 'de' ? 'en' : 'de' })
+}
+
+function normalizeFooterGroupItems(
+  links: NavLinkRow[] | null | undefined,
+  locale?: ContentLocale,
+  alternatives?: NavLinkRow[] | null,
+): UiLinkProps[] {
   return (links ?? [])
-    .map((item) => normalizeLinkRecord(item?.link))
-    .filter((item): item is { href: string; label: string | null; newTab: boolean } => Boolean(item?.href))
+    .map((item) => normalizeNavLink(item, alternatives, { locale }))
+    .filter((item): item is HeaderSubItem => Boolean(item?.href))
     .map((item) => ({
       href: item.href,
+      hrefLang: item.hrefLang,
       label: item.label,
       newTab: item.newTab,
       appearance: 'inline',
@@ -102,7 +156,8 @@ function appendRequiredLegalFooterLinks(items: UiLinkProps[]): UiLinkProps[] {
     if (href === '/') return href
     const withoutTrailingSlash = href.replace(/\/+$/, '')
     const normalizedHref = withoutTrailingSlash.length > 0 ? withoutTrailingSlash : '/'
-    return legalRedirectMap.get(normalizedHref) ?? normalizedHref
+    const legalSlug = getManagedLegalPageSlugFromPath(normalizedHref)
+    return legalSlug ? `/${legalSlug}` : (legalRedirectMap.get(normalizedHref) ?? normalizedHref)
   }
 
   const legalRedirectMap = new Map<string, string>(LEGACY_LEGAL_REDIRECTS.map(({ from, to }) => [from, to]))
@@ -140,41 +195,44 @@ function hrefWithoutTrailingSlash(href: string): string {
 }
 
 export function normalizeFooterNavGroups(
-  data:
-    | {
-        aboutLinks?: Array<{ link?: unknown }> | null
-        serviceLinks?: Array<{ link?: unknown }> | null
-        informationLinks?: Array<{ link?: unknown }> | null
-      }
-    | null
-    | undefined,
+  data: FooterData | null | undefined,
+  locale?: ContentLocale,
+  alternative?: FooterData | null,
 ): FooterNavGroup[] {
-  const informationItems = appendRequiredLegalFooterLinks(normalizeFooterGroupItems(data?.informationLinks))
+  const informationItems = appendRequiredLegalFooterLinks(
+    normalizeFooterGroupItems(data?.informationLinks, locale, alternative?.informationLinks),
+  )
 
   return [
-    { title: 'About', items: normalizeFooterGroupItems(data?.aboutLinks) },
-    { title: 'Services', items: normalizeFooterGroupItems(data?.serviceLinks) },
+    { title: 'About', items: normalizeFooterGroupItems(data?.aboutLinks, locale, alternative?.aboutLinks) },
+    { title: 'Services', items: normalizeFooterGroupItems(data?.serviceLinks, locale, alternative?.serviceLinks) },
     { title: 'Information', items: informationItems },
   ]
 }
 
 /**
  * Normalises header CMS data into a flat-friendly shape that supports optional subItems.
- * Resolves references against the English documents loaded for site navigation.
+ * Resolves references against the populated documents in the requested locale.
  */
 export function normalizeHeaderNavItems(
-  data: { navItems?: Array<{ link?: unknown; subItems?: Array<{ link?: unknown }> | null }> | null } | null | undefined,
+  data: HeaderData | null | undefined,
+  locale?: ContentLocale,
+  alternative?: HeaderData | null,
 ): HeaderNavItem[] {
   return (data?.navItems ?? [])
     .map((item) => {
-      const resolved = normalizeLinkRecord(item?.link, { allowGroupWithoutHref: true })
+      const resolved = normalizeNavLink(item, alternative?.navItems, { allowGroupWithoutHref: true, locale })
       if (!resolved) return null
+      const alternativeSubItems = alternative?.navItems?.find(
+        (candidate) => item.id && candidate.id === item.id,
+      )?.subItems
 
       const subItems = (item.subItems ?? [])
-        .map((sub) => normalizeLinkRecord(sub?.link))
+        .map((sub) => normalizeNavLink(sub, alternativeSubItems, { locale }))
         .filter((sub): sub is HeaderSubItem => Boolean(sub?.href))
         .map((sub) => ({
           href: sub.href,
+          hrefLang: sub.hrefLang,
           label: sub.label,
           newTab: sub.newTab,
         }))

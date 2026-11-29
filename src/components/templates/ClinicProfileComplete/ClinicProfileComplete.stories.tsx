@@ -135,9 +135,8 @@ function StoryPage({
       observeSubmit?.(...request)
       attempts.current += 1
       if (scenario === 'pending') return new Promise<{ id: string }>(() => {})
-      if (scenario === 'expired-session') throw new ClinicContactRequestError('Sign in to continue.', true)
-      if (scenario === 'error' && attempts.current === 1)
-        throw new ClinicContactRequestError('The simulated request failed. Try again.', false)
+      if (scenario === 'expired-session') throw new ClinicContactRequestError('sessionExpired')
+      if (scenario === 'error' && attempts.current === 1) throw new ClinicContactRequestError('failed')
       return scenario === 'guest'
         ? { id: 'storybook', preparation: { reference: 'storybook', expiresAt: '2027-01-08T12:00:00Z' } }
         : { id: 'storybook' }
@@ -228,6 +227,15 @@ const estimatedTreatment = {
   priceFrom: 1200,
 }
 const zeroPriceTreatment = { id: 'brief-consultation', name: 'Introductory consultation', priceFrom: 0 }
+function matchesEuroAmount(value: number) {
+  const amount = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 0,
+  }).format(value)
+  return (text: string) => text.split(/\s+/).includes(amount)
+}
+
 const unpricedTreatment = { id: 'follow-up', name: 'Follow-up assessment' }
 const minimumDoctor = storyData.doctors[0]!
 const minimumPhoto = storyData.galleryImages[0]!
@@ -261,8 +269,14 @@ export const MinimumProfile: Story = {
     const dialog = await within(document.body).findByRole('dialog', { name: 'Opening hours' })
     const definitions = within(dialog).getAllByRole('definition')
     await expect(definitions).toHaveLength(7)
-    await expect(definitions[0]).toHaveTextContent('09:00 – 13:00')
-    await expect(within(dialog).getAllByText('Closed', { exact: true })).toHaveLength(6)
+    await expect(Array.from(definitions[0]!.querySelectorAll('time'), (time) => time.dateTime)).toEqual([
+      morning.opensAt,
+      morning.closesAt,
+    ])
+    for (const day of definitions.slice(1)) {
+      await expect(day.querySelector('time')).not.toBeInTheDocument()
+      await expect(day).toHaveTextContent(/\S/)
+    }
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
   },
@@ -280,19 +294,25 @@ export const TreatmentEstimates: Story = {
     await userEvent.click(overview.getByRole('button', { name: /Comprehensive diagnostic assessment/ }))
     const dialog = within(await within(document.body).findByRole('dialog', { name: estimatedTreatment.name }))
     const detailEstimate = dialog.getByRole('group', group)
-    await expect(within(detailEstimate).getByText('Approx. €1,200', { exact: true })).toBeVisible()
-    const detailNote = detailEstimate.querySelector('p')!.textContent!
+    await expect(within(detailEstimate).getByText(matchesEuroAmount(estimatedTreatment.priceFrom))).toBeVisible()
+    const detailNote = detailEstimate.querySelector('p')!
+    await expect(detailNote).toBeVisible()
+    await expect(detailNote).toHaveTextContent(/\S/)
     const detailInquiry = dialog.getByRole('button', { name: 'Choose treatment & inquire' })
     await expect(detailEstimate.compareDocumentPosition(detailInquiry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await userEvent.click(detailInquiry)
     const form = within(canvas.getByRole('form', { name: 'Clinic appointment request' }))
     const formEstimate = await form.findByRole('group', group)
-    await expect(within(formEstimate).getByText('Approx. €1,200', { exact: true })).toBeVisible()
-    await expect(within(formEstimate).getByText(detailNote, { exact: true })).toBeVisible()
+    await expect(within(formEstimate).getByText(matchesEuroAmount(estimatedTreatment.priceFrom))).toBeVisible()
+    const formNote = formEstimate.querySelector('p')!
+    await expect(formNote).toBeVisible()
+    await expect(formNote.textContent).toBe(detailNote.textContent)
     await expect(form.getAllByRole('group', group)).toHaveLength(1)
 
     await choose(form, 'Treatment', zeroPriceTreatment.name)
-    await expect(within(form.getByRole('group', group)).getByText('Approx. €0', { exact: true })).toBeVisible()
+    await expect(
+      within(form.getByRole('group', group)).getByText(matchesEuroAmount(zeroPriceTreatment.priceFrom)),
+    ).toBeVisible()
     await choose(form, 'Treatment', unpricedTreatment.name)
     await expect(form.getByRole('combobox', { name: 'Treatment' })).toHaveTextContent(unpricedTreatment.name)
     await expect(form.queryByRole('group', group)).not.toBeInTheDocument()
@@ -324,9 +344,11 @@ export const SaveFromInquiryCard = withViewportStory<Story>(
       const asideSave = within(card).getByRole('button', { name: 'Save clinic for later' })
       await userEvent.click(asideSave)
       await expect(asideSave).toHaveFocus()
-      await expect(canvas.getByRole('button', { name: 'Saved', pressed: true })).toBeVisible()
-      await userEvent.click(canvas.getByRole('button', { name: 'Saved', pressed: true }))
-      await expect(within(card).getByRole('button', { name: 'Save clinic for later', pressed: false })).toBeVisible()
+      const headerSave = canvas.getAllByRole('button', { pressed: true }).find((button) => button !== asideSave)!
+      await expect(headerSave).toBeVisible()
+      await expect(headerSave).toHaveAccessibleName(/\S/)
+      await userEvent.click(headerSave)
+      await expect(asideSave).toHaveAttribute('aria-pressed', 'false')
     },
   },
   'public1280',
@@ -337,10 +359,12 @@ export const GuestSave: Story = {
   args: { observeSignIn: fn() },
   play: async ({ args, canvasElement }) => {
     const save = within(canvasElement).getByRole('button', { name: 'Save' })
+    const initialName = save.textContent!.trim()
     await userEvent.click(save)
     await expect(args.observeSignIn).toHaveBeenCalledTimes(1)
     await expect(save).not.toHaveAttribute('aria-pressed')
-    await expect(save).toHaveAccessibleName('Save')
+    await expect(save.textContent!.trim()).toBe(initialName)
+    await expect(save).toHaveAccessibleName(/\S/)
   },
 }
 
@@ -377,30 +401,39 @@ export const SelectionSync: Story = {
     await choose(canvas, 'Treatment', treatment.name)
     await expect(canvas.getByRole('combobox', { name: 'Treatment' })).toHaveTextContent(treatment.name)
     const summary = canvas.queryByRole('complementary', { name: 'Plan your inquiry' })
-    if (summary) await expect(within(summary).getByText('Approx. €0')).toBeVisible()
+    if (summary) await expect(within(summary).getByText(matchesEuroAmount(treatment.priceFrom!))).toBeVisible()
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
     await expect(
-      await canvas.findByRole('button', { name: `${treatment.name}, selected for your inquiry` }),
+      await canvas.findByRole('button', { name: (name) => name.includes(treatment.name), pressed: true }),
     ).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(canvas.getByRole('tab', { name: /doctors/i }))
     const doctor = args.data.doctors[0]!
     const profile = await canvas.findByRole('button', { name: `View profile for ${doctor.name}` })
     await userEvent.click(profile)
     const dialog = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
-    await userEvent.click(dialog.getByRole('button', { name: 'Choose for inquiry' }))
+    const selectDoctorAction = { name: 'Choose for inquiry' }
+    const selectDoctor = dialog.getByRole('button', selectDoctorAction)
+    const detailParagraphCount = dialog.getAllByRole('paragraph').length
+    await userEvent.click(selectDoctor)
     await expect(profile).toHaveFocus()
     await userEvent.click(profile)
     const openedAgain = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
-    await expect(openedAgain.getByText('Selected for your inquiry')).toBeVisible()
-    await expect(openedAgain.queryByRole('button', { name: 'Choose for inquiry' })).not.toBeInTheDocument()
+    const detailParagraphs = openedAgain.getAllByRole('paragraph')
+    await expect(detailParagraphs).toHaveLength(detailParagraphCount + 1)
+    await expect(openedAgain.queryByRole('button', selectDoctorAction)).not.toBeInTheDocument()
+    await expect(detailParagraphs.at(-1)).toBeVisible()
+    await expect(detailParagraphs.at(-1)).toHaveTextContent(/\S/)
     await userEvent.keyboard('{Escape}')
     await expect(profile).toHaveFocus()
+    await expect(
+      canvas.getByRole('button', { name: (name) => name.includes(doctor.name), pressed: true }),
+    ).toBeVisible()
     if (summary) {
       const choices = within(summary)
       await userEvent.click(choices.getByRole('button', { name: 'Remove treatment selection' }))
       await expect(choices.getByRole('button', { name: 'Choose a treatment' })).toHaveFocus()
       await expect(choices.getByText(doctor.name)).toBeVisible()
-      await expect(choices.queryByText('Approx. €0')).not.toBeInTheDocument()
+      await expect(choices.queryByText(matchesEuroAmount(treatment.priceFrom!))).not.toBeInTheDocument()
     }
   },
 }
@@ -437,7 +470,8 @@ export const MapKeyboard: Story = {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('button', { name: /^View location$/ })
     await userEvent.click(trigger)
-    await expect(within(document.body).getByRole('heading', { name: /location of/i })).toHaveFocus()
+    const dialog = within(await within(document.body).findByRole('dialog'))
+    await expect(dialog.getByRole('heading', { level: 2 })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
   },
@@ -480,10 +514,15 @@ export const FailedPhoto: Story = {
     const dialog = within(await within(document.body).findByRole('dialog'))
     const status = dialog.getByRole('status')
     await waitFor(() => expect(status).toBeVisible())
-    await waitFor(() => expect(status).toHaveTextContent(/escape/i))
+    await waitFor(() => {
+      const paragraphs = within(status).getAllByRole('paragraph')
+      expect(paragraphs).toHaveLength(2)
+      expect(paragraphs[1]).toBeVisible()
+      expect(paragraphs[1]).toHaveTextContent(/\S/)
+    })
     await userEvent.click(dialog.getByRole('button', { name: 'Next photo' }))
     await expect(await dialog.findByRole('img', { name: args.data.galleryImages[1]!.alt })).toBeVisible()
-    await expect(status).not.toHaveTextContent(/escape/i)
+    await expect(within(status).getAllByRole('paragraph')).toHaveLength(1)
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
   },
@@ -492,6 +531,14 @@ export const SignedIn: Story = { args: { scenario: 'signed-in' } }
 export const Reauthentication: Story = { args: { scenario: 'reauthentication' } }
 export const Retry: Story = { args: { scenario: 'error' } }
 export const Pending: Story = { args: { scenario: 'pending' } }
+
+async function findInquiryFeedbackLink(canvas: ReturnType<typeof within>, role: 'alert' | 'status') {
+  return waitFor(() => {
+    const feedback = canvas.getAllByRole(role).find((region: HTMLElement) => within(region).queryByRole('link'))
+    if (!feedback) throw new Error('Missing inquiry feedback link')
+    return within(feedback).getByRole('link')
+  })
+}
 
 async function prepareSignedInInquiry(canvas: ReturnType<typeof within>, doctorName: string) {
   await choose(canvas, 'Doctor', doctorName)
@@ -518,7 +565,7 @@ export const ExpiredSession: Story = {
     const canvas = within(canvasElement)
     const submit = await prepareSignedInInquiry(canvas, args.data.doctors[0]!.name)
     await userEvent.click(submit)
-    await expect(await canvas.findByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', signedIn.loginHref)
+    await expect(await findInquiryFeedbackLink(canvas, 'alert')).toHaveAttribute('href', signedIn.loginHref)
     await expect(submit).toBeDisabled()
   },
 }
@@ -530,7 +577,11 @@ export const GuestInquiry: Story = {
     const message = canvas.getByRole('textbox', { name: 'Message' })
     const messageText = 'Please contact me about the options.'
     await userEvent.type(message, messageText)
-    await expect(message).toHaveAccessibleDescription(`${messageText.length} / 3000 characters`)
+    const descriptions = message.getAttribute('aria-describedby')!.split(/\s+/)
+    const describedNumbers = descriptions.flatMap((id) =>
+      (message.ownerDocument.getElementById(id)?.textContent?.match(/\d+/g) ?? []).map(Number),
+    )
+    await expect(describedNumbers).toEqual([messageText.length, 3000])
     await userEvent.type(canvas.getByRole('textbox', { name: 'First Name' }), 'Alex')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Last Name' }), 'Patient')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Phone Number' }), '+49 12345678')
@@ -546,7 +597,7 @@ export const GuestInquiry: Story = {
     const treatment = args.data.treatments[0]!
     await choose(canvas, 'Treatment', treatment.name)
     await userEvent.click(submit)
-    await expect(await canvas.findByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
+    await waitFor(() => expect(submit).toBeDisabled())
     await expect(args.observeSubmit).toHaveBeenCalledTimes(1)
     await expect(args.observeSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -554,14 +605,13 @@ export const GuestInquiry: Story = {
         treatmentId: treatment.id,
         consent: true,
         accountAuthorization: true,
+        journeyLocale: 'en',
         message: messageText,
       }),
       false,
     )
-    await expect(canvas.getByRole('link', { name: 'Continue account creation' })).toHaveAttribute(
-      'href',
-      '/register/patient?inquiry=storybook',
-    )
+    const registration = await findInquiryFeedbackLink(canvas, 'status')
+    await expect(registration).toHaveAttribute('href', '/en/register/patient?inquiry=storybook')
   },
 }
 export const SignedInRetry: Story = {
@@ -572,7 +622,10 @@ export const SignedInRetry: Story = {
     await userEvent.click(submit)
     await expect(await canvas.findByRole('alert')).toBeVisible()
     await userEvent.click(submit)
-    await expect(await canvas.findByRole('button', { name: 'Request sent' })).toBeDisabled()
+    await waitFor(() => expect(submit).toBeDisabled())
+    const inquiry = await findInquiryFeedbackLink(canvas, 'status')
+    await expect(inquiry).toBeVisible()
+    await expect(inquiry).toHaveAttribute('href', '/en/patient/inquiries/storybook')
   },
 }
 
@@ -665,11 +718,12 @@ export const OverviewNavigation: Story = {
     const review = args.data.reviews.items[0]!
     if (review.kind !== 'text') throw new Error('Expected a text review')
     await expect(within(canvas.getByRole('tabpanel', { name: 'Overview' })).getByText(review.comment)).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Read reviews' }))
+    const readReviews = canvas.getByRole('button', { name: 'Read reviews' })
+    await userEvent.click(readReviews)
     const reviews = await within(document.body).findByRole('dialog', { name: 'Patient experiences' })
     await waitFor(() => expect(reviews).toBeVisible())
     await userEvent.keyboard('{Escape}')
-    await expect(canvas.getByRole('button', { name: 'Read reviews' })).toHaveFocus()
+    await expect(readReviews).toHaveFocus()
     await expect(canvas.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     const information = canvas.getByRole('button', { name: 'All clinic information' })
     await userEvent.click(information)

@@ -233,12 +233,16 @@ export interface Config {
     footer: Footer;
     cookieConsent: CookieConsent;
     landingPages: LandingPage;
+    aboutLanding: AboutLanding;
+    partnerLanding: PartnerLanding;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     cookieConsent: CookieConsentSelect<false> | CookieConsentSelect<true>;
     landingPages: LandingPagesSelect<false> | LandingPagesSelect<true>;
+    aboutLanding: AboutLandingSelect<false> | AboutLandingSelect<true>;
+    partnerLanding: PartnerLandingSelect<false> | PartnerLandingSelect<true>;
   };
   locale: 'en' | 'de';
   widgets: {
@@ -757,6 +761,24 @@ export interface Clinic {
     [k: string]: unknown;
   } | null;
   /**
+   * Patient-facing overview in the selected language
+   */
+  localizedDescription?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
    * Tags for this clinic
    */
   tags?: (number | Tag)[] | null;
@@ -1051,6 +1073,10 @@ export interface Treatment {
    */
   name: string;
   /**
+   * Patient-facing label in the selected language
+   */
+  displayName?: string | null;
+  /**
    * Tags for this treatment
    */
   tags?: (number | Tag)[] | null;
@@ -1117,6 +1143,10 @@ export interface MedicalSpecialty {
    * Specialty name
    */
   name: string;
+  /**
+   * Patient-facing label in the selected language
+   */
+  displayName?: string | null;
   /**
    * Short explanation of this specialty
    */
@@ -1638,6 +1668,10 @@ export interface Doctor {
    */
   biography?: string | null;
   /**
+   * Public biography in the selected language
+   */
+  localizedBiography?: string | null;
+  /**
    * Save the doctor first, then select an image owned by this doctor and clinic.
    */
   profileImage?: (number | null) | DoctorMedia;
@@ -1726,6 +1760,10 @@ export interface DoctorMedia {
     };
     [k: string]: unknown;
   } | null;
+  /**
+   * Image description for screen readers in the selected language
+   */
+  localizedAlt?: string | null;
   /**
    * Doctor that owns this media
    */
@@ -1871,6 +1909,28 @@ export interface ClinicMedia {
    * Optional caption for the media
    */
   caption?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Image description for screen readers in the selected language
+   */
+  localizedAlt?: string | null;
+  /**
+   * Optional image caption in the selected language
+   */
+  localizedCaption?: {
     root: {
       type: string;
       children: {
@@ -2200,6 +2260,10 @@ export interface City {
    * City name
    */
   name: string;
+  /**
+   * Patient-facing label in the selected language
+   */
+  displayName?: string | null;
   /**
    * IATA airport code
    */
@@ -2902,6 +2966,7 @@ export interface PatientClinicInquiry {
   creationActorKey?: string | null;
   creationIdempotencyKey?: string | null;
   creationRequestHash?: string | null;
+  journeyLocale?: ('de' | 'en') | null;
   retentionPolicyVersion?: string | null;
   retentionReviewBasisAt?: string | null;
   retentionReviewDueAt?: string | null;
@@ -3270,6 +3335,7 @@ export interface InquiryPreparation {
   preferredContactWindow?: string | null;
   treatmentTimeline?: string | null;
   consentText?: string | null;
+  journeyLocale?: ('de' | 'en') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -3303,6 +3369,7 @@ export interface AuthAction {
         value: number | PlatformStaff;
       } | null);
   principalBoundAt?: string | null;
+  locale?: ('de' | 'en') | null;
   supabaseSubject?: string | null;
   subjectBoundAt?: string | null;
   correlationDigest?: string | null;
@@ -4863,6 +4930,8 @@ export interface ClinicMediaSelect<T extends boolean = true> {
   stableId?: T;
   alt?: T;
   caption?: T;
+  localizedAlt?: T;
+  localizedCaption?: T;
   status?: T;
   clinic?: T;
   createdBy?: T;
@@ -5084,6 +5153,7 @@ export interface DoctorMediaSelect<T extends boolean = true> {
   stableId?: T;
   alt?: T;
   caption?: T;
+  localizedAlt?: T;
   doctor?: T;
   clinic?: T;
   createdBy?: T;
@@ -5560,6 +5630,7 @@ export interface PatientClinicInquiriesSelect<T extends boolean = true> {
   creationActorKey?: T;
   creationIdempotencyKey?: T;
   creationRequestHash?: T;
+  journeyLocale?: T;
   retentionPolicyVersion?: T;
   retentionReviewBasisAt?: T;
   retentionReviewDueAt?: T;
@@ -5858,6 +5929,7 @@ export interface InquiryPreparationsSelect<T extends boolean = true> {
   preferredContactWindow?: T;
   treatmentTimeline?: T;
   consentText?: T;
+  journeyLocale?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -5954,6 +6026,7 @@ export interface ClinicsSelect<T extends boolean = true> {
   name?: T;
   averageRating?: T;
   description?: T;
+  localizedDescription?: T;
   tags?: T;
   treatments?: T;
   thumbnail?: T;
@@ -6061,6 +6134,7 @@ export interface DoctorsSelect<T extends boolean = true> {
   gender?: T;
   fullName?: T;
   biography?: T;
+  localizedBiography?: T;
   profileImage?: T;
   clinic?: T;
   qualifications?: T;
@@ -6095,6 +6169,7 @@ export interface AccreditationSelect<T extends boolean = true> {
 export interface MedicalSpecialtiesSelect<T extends boolean = true> {
   stableId?: T;
   name?: T;
+  displayName?: T;
   description?: T;
   iconKey?: T;
   featureImage?: T;
@@ -6119,6 +6194,7 @@ export interface MedicalSpecialtiesSelect<T extends boolean = true> {
 export interface TreatmentsSelect<T extends boolean = true> {
   stableId?: T;
   name?: T;
+  displayName?: T;
   tags?: T;
   description?: T;
   medicalSpecialty?: T;
@@ -6292,6 +6368,7 @@ export interface CountriesSelect<T extends boolean = true> {
 export interface CitiesSelect<T extends boolean = true> {
   stableId?: T;
   name?: T;
+  displayName?: T;
   airportcode?: T;
   coordinates?: T;
   country?: T;
@@ -6328,6 +6405,7 @@ export interface AuthActionsSelect<T extends boolean = true> {
   supabaseTokenType?: T;
   principal?: T;
   principalBoundAt?: T;
+  locale?: T;
   supabaseSubject?: T;
   subjectBoundAt?: T;
   correlationDigest?: T;
@@ -6955,7 +7033,7 @@ export interface CookieConsent {
   rejectLabel: string;
   customizeLabel: string;
   /**
-   * German translation stored independently. The public consent prompt uses the English fields above.
+   * The public consent prompt uses these fields for German pages and the fields above for English pages.
    */
   germanPrompt?: {
     bannerTitle?: string | null;
@@ -6977,7 +7055,7 @@ export interface CookieConsent {
   essentialLabel: string;
   essentialDescription: string;
   /**
-   * Official optional cookie categories shown in the consent dialog. Categories are fixed; only labels, enabled state, and tool assignments can be edited.
+   * Optional cookie categories are fixed. Enabled state and tool assignments apply in both languages. Custom labels apply to the English dialog.
    */
   optionalCategorySettings: {
     functional: {
@@ -7017,72 +7095,76 @@ export interface CookieConsent {
 export interface LandingPage {
   id: number;
   home: {
-    seo: {
+    seo?: {
       /**
        * Browser and search title for this landing route.
        */
-      title: string;
+      title?: string | null;
       /**
        * Search description for this landing route.
        */
-      description: string;
+      description?: string | null;
     };
     hero: {
       /**
        * Main hero headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Hero supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * Hero image shown on this landing route.
        */
       image: number | PlatformContentMedia;
+      /**
+       * Describe the hero image for screen readers. Leave empty if decorative.
+       */
+      imageAlt?: string | null;
     };
     /**
      * Testimonials shown in the carousel.
      */
     testimonials: {
-      quote: string;
+      quote?: string | null;
       author: string;
-      role: string;
+      role?: string | null;
       /**
        * Portrait shown for this testimonial.
        */
       image: number | PlatformContentMedia;
       id?: string | null;
     }[];
-    testimonialsIntro: {
+    testimonialsIntro?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
-    categoriesIntro: {
+    categoriesIntro?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
     features: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * Feature-section background image.
        */
@@ -7091,9 +7173,9 @@ export interface LandingPage {
        * Feature items shown in the landing feature section.
        */
       items: {
-        title: string;
+        title?: string | null;
         subtitle?: string | null;
-        description: string;
+        description?: string | null;
         /**
          * Icon shown next to this feature.
          */
@@ -7102,15 +7184,15 @@ export interface LandingPage {
       }[];
     };
     process: {
-      title: string;
-      subtitle: string;
+      title?: string | null;
+      subtitle?: string | null;
       /**
        * Process timeline steps.
        */
       steps: {
         step: number;
-        title: string;
-        description: string;
+        title?: string | null;
+        description?: string | null;
         /**
          * Image shown for this process step.
          */
@@ -7122,82 +7204,86 @@ export interface LandingPage {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * FAQ questions and answers.
        */
       items: {
-        question: string;
-        answer: string;
+        question?: string | null;
+        answer?: string | null;
         id?: string | null;
       }[];
     };
-    blogTeaser: {
+    blogTeaser?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
-    contact: {
+    contact?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
   };
   clinicPartners: {
-    seo: {
+    seo?: {
       /**
        * Browser and search title for this landing route.
        */
-      title: string;
+      title?: string | null;
       /**
        * Search description for this landing route.
        */
-      description: string;
+      description?: string | null;
     };
     hero: {
       /**
        * Main hero headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Hero supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * Hero image shown on this landing route.
        */
       image: number | PlatformContentMedia;
+      /**
+       * Optional alternative text for this image on this page.
+       */
+      imageAlt?: string | null;
     };
     features: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * Feature items shown in the landing feature section.
        */
       items: {
-        title: string;
+        title?: string | null;
         subtitle?: string | null;
-        description: string;
+        description?: string | null;
         /**
          * Icon shown next to this feature.
          */
@@ -7206,35 +7292,39 @@ export interface LandingPage {
       }[];
     };
     process: {
-      title: string;
-      subtitle: string;
+      title?: string | null;
+      subtitle?: string | null;
       /**
        * Process timeline steps.
        */
       steps: {
         step: number;
-        title: string;
-        description: string;
+        title?: string | null;
+        description?: string | null;
         /**
          * Image shown for this process step.
          */
         image: number | PlatformContentMedia;
+        /**
+         * Optional alternative text for this image on this page.
+         */
+        imageAlt?: string | null;
         id?: string | null;
       }[];
     };
-    categoriesIntro: {
+    categoriesIntro?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
     cta: {
-      title: string;
-      buttonText: string;
+      title?: string | null;
+      buttonText?: string | null;
       link: {
         type?: ('reference' | 'custom') | null;
         newTab?: boolean | null;
@@ -7255,11 +7345,15 @@ export interface LandingPage {
      */
     team: {
       name: string;
-      role: string;
+      role?: string | null;
       /**
        * Portrait shown for this team member.
        */
       image: number | PlatformContentMedia;
+      /**
+       * Optional alternative text for this image on this page.
+       */
+      imageAlt?: string | null;
       isPhoto?: boolean | null;
       photoDisplay?: ('original' | 'grayscale') | null;
       socials?: {
@@ -7271,18 +7365,18 @@ export interface LandingPage {
       };
       id?: string | null;
     }[];
-    teamIntro: {
+    teamIntro?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
     teamCta: {
-      buttonText: string;
+      buttonText?: string | null;
       link: {
         type?: ('reference' | 'custom') | null;
         newTab?: boolean | null;
@@ -7302,106 +7396,114 @@ export interface LandingPage {
      * Testimonials shown in the carousel.
      */
     testimonials: {
-      quote: string;
+      quote?: string | null;
       author: string;
-      role: string;
+      role?: string | null;
       /**
        * Portrait shown for this testimonial.
        */
       image: number | PlatformContentMedia;
+      /**
+       * Optional alternative text for this image on this page.
+       */
+      imageAlt?: string | null;
       id?: string | null;
     }[];
-    testimonialsIntro: {
+    testimonialsIntro?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
     faq: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * FAQ questions and answers.
        */
       items: {
-        question: string;
-        answer: string;
+        question?: string | null;
+        answer?: string | null;
         id?: string | null;
       }[];
     };
-    blogTeaser: {
+    blogTeaser?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
-    registrationIntro: {
+    registrationIntro?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
-    contact: {
+    contact?: {
       /**
        * Section headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Section supporting text.
        */
-      description: string;
+      description?: string | null;
     };
   };
   about: {
-    seo: {
+    seo?: {
       /**
        * Browser and search title for this landing route.
        */
-      title: string;
+      title?: string | null;
       /**
        * Search description for this landing route.
        */
-      description: string;
+      description?: string | null;
     };
     hero: {
       /**
        * Main hero headline.
        */
-      title: string;
+      title?: string | null;
       /**
        * Hero supporting text.
        */
-      description: string;
+      description?: string | null;
       /**
        * Hero image shown on this landing route.
        */
       image: number | PlatformContentMedia;
+      /**
+       * Optional alternative text for this image on this page.
+       */
+      imageAlt?: string | null;
     };
     why: {
-      title: string;
+      title?: string | null;
       /**
        * Short statements shown in the why-we-exist section.
        */
       items: {
-        text: string;
+        text?: string | null;
         id?: string | null;
       }[];
     };
@@ -7410,28 +7512,351 @@ export interface LandingPage {
      */
     team: {
       name: string;
-      role: string;
+      role?: string | null;
       /**
        * Portrait shown for this team member.
        */
       image: number | PlatformContentMedia;
       /**
+       * Optional alternative text for this image on this page.
+       */
+      imageAlt?: string | null;
+      /**
        * One concise responsibility line for this team member.
        */
-      whatWeDo: string;
+      whatWeDo?: string | null;
       id?: string | null;
     }[];
     transparency: {
-      title: string;
+      title?: string | null;
       /**
        * Transparency points shown near the end of the about page.
        */
       items: {
-        text: string;
+        text?: string | null;
         id?: string | null;
       }[];
     };
   };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * Publish or withdraw this landing page in the selected language.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aboutLanding".
+ */
+export interface AboutLanding {
+  id: number;
+  seo?: {
+    /**
+     * Browser and search title for this landing route.
+     */
+    title?: string | null;
+    /**
+     * Search description for this landing route.
+     */
+    description?: string | null;
+  };
+  hero: {
+    /**
+     * Main hero headline.
+     */
+    title?: string | null;
+    /**
+     * Hero supporting text.
+     */
+    description?: string | null;
+    /**
+     * Hero image shown on this landing route.
+     */
+    image: number | PlatformContentMedia;
+    /**
+     * Optional alternative text for this image on this page.
+     */
+    imageAlt?: string | null;
+  };
+  why: {
+    title?: string | null;
+    /**
+     * Short statements shown in the why-we-exist section.
+     */
+    items: {
+      text?: string | null;
+      id?: string | null;
+    }[];
+  };
+  /**
+   * Team members shown with responsibility details on the about page.
+   */
+  team: {
+    name: string;
+    role?: string | null;
+    /**
+     * Portrait shown for this team member.
+     */
+    image: number | PlatformContentMedia;
+    /**
+     * Optional alternative text for this image on this page.
+     */
+    imageAlt?: string | null;
+    /**
+     * One concise responsibility line for this team member.
+     */
+    whatWeDo?: string | null;
+    id?: string | null;
+  }[];
+  transparency: {
+    title?: string | null;
+    /**
+     * Transparency points shown near the end of the about page.
+     */
+    items: {
+      text?: string | null;
+      id?: string | null;
+    }[];
+  };
+  _status?: ('draft' | 'published') | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * Publish or withdraw this landing page in the selected language.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "partnerLanding".
+ */
+export interface PartnerLanding {
+  id: number;
+  seo?: {
+    /**
+     * Browser and search title for this landing route.
+     */
+    title?: string | null;
+    /**
+     * Search description for this landing route.
+     */
+    description?: string | null;
+  };
+  hero: {
+    /**
+     * Main hero headline.
+     */
+    title?: string | null;
+    /**
+     * Hero supporting text.
+     */
+    description?: string | null;
+    /**
+     * Hero image shown on this landing route.
+     */
+    image: number | PlatformContentMedia;
+    /**
+     * Optional alternative text for this image on this page.
+     */
+    imageAlt?: string | null;
+  };
+  features: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+    /**
+     * Feature items shown in the landing feature section.
+     */
+    items: {
+      title?: string | null;
+      subtitle?: string | null;
+      description?: string | null;
+      /**
+       * Icon shown next to this feature.
+       */
+      icon: 'checkCircle' | 'target' | 'trendingUp' | 'eye';
+      id?: string | null;
+    }[];
+  };
+  process: {
+    title?: string | null;
+    subtitle?: string | null;
+    /**
+     * Process timeline steps.
+     */
+    steps: {
+      step: number;
+      title?: string | null;
+      description?: string | null;
+      /**
+       * Image shown for this process step.
+       */
+      image: number | PlatformContentMedia;
+      /**
+       * Optional alternative text for this image on this page.
+       */
+      imageAlt?: string | null;
+      id?: string | null;
+    }[];
+  };
+  categoriesIntro?: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+  };
+  cta: {
+    title?: string | null;
+    buttonText?: string | null;
+    link: {
+      type?: ('reference' | 'custom') | null;
+      newTab?: boolean | null;
+      reference?:
+        | ({
+            relationTo: 'pages';
+            value: number | Page;
+          } | null)
+        | ({
+            relationTo: 'posts';
+            value: number | Post;
+          } | null);
+      url?: string | null;
+    };
+  };
+  /**
+   * Team members shown on the clinic partner landing page.
+   */
+  team: {
+    name: string;
+    role?: string | null;
+    /**
+     * Portrait shown for this team member.
+     */
+    image: number | PlatformContentMedia;
+    /**
+     * Optional alternative text for this image on this page.
+     */
+    imageAlt?: string | null;
+    isPhoto?: boolean | null;
+    photoDisplay?: ('original' | 'grayscale') | null;
+    socials?: {
+      meta?: string | null;
+      x?: string | null;
+      instagram?: string | null;
+      linkedin?: string | null;
+      github?: string | null;
+    };
+    id?: string | null;
+  }[];
+  teamIntro?: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+  };
+  teamCta: {
+    buttonText?: string | null;
+    link: {
+      type?: ('reference' | 'custom') | null;
+      newTab?: boolean | null;
+      reference?:
+        | ({
+            relationTo: 'pages';
+            value: number | Page;
+          } | null)
+        | ({
+            relationTo: 'posts';
+            value: number | Post;
+          } | null);
+      url?: string | null;
+    };
+  };
+  /**
+   * Testimonials shown in the carousel.
+   */
+  testimonials: {
+    quote?: string | null;
+    author: string;
+    role?: string | null;
+    /**
+     * Portrait shown for this testimonial.
+     */
+    image: number | PlatformContentMedia;
+    /**
+     * Optional alternative text for this image on this page.
+     */
+    imageAlt?: string | null;
+    id?: string | null;
+  }[];
+  testimonialsIntro?: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+  };
+  faq: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+    /**
+     * FAQ questions and answers.
+     */
+    items: {
+      question?: string | null;
+      answer?: string | null;
+      id?: string | null;
+    }[];
+  };
+  blogTeaser?: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+  };
+  registrationIntro?: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+  };
+  contact?: {
+    /**
+     * Section headline.
+     */
+    title?: string | null;
+    /**
+     * Section supporting text.
+     */
+    description?: string | null;
+  };
+  _status?: ('draft' | 'published') | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -7602,6 +8027,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
               title?: T;
               description?: T;
               image?: T;
+              imageAlt?: T;
             };
         testimonials?:
           | T
@@ -7696,6 +8122,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
               title?: T;
               description?: T;
               image?: T;
+              imageAlt?: T;
             };
         features?:
           | T
@@ -7724,6 +8151,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
                     title?: T;
                     description?: T;
                     image?: T;
+                    imageAlt?: T;
                     id?: T;
                   };
             };
@@ -7753,6 +8181,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
               name?: T;
               role?: T;
               image?: T;
+              imageAlt?: T;
               isPhoto?: T;
               photoDisplay?: T;
               socials?:
@@ -7792,6 +8221,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
               author?: T;
               role?: T;
               image?: T;
+              imageAlt?: T;
               id?: T;
             };
         testimonialsIntro?:
@@ -7847,6 +8277,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
               title?: T;
               description?: T;
               image?: T;
+              imageAlt?: T;
             };
         why?:
           | T
@@ -7865,6 +8296,7 @@ export interface LandingPagesSelect<T extends boolean = true> {
               name?: T;
               role?: T;
               image?: T;
+              imageAlt?: T;
               whatWeDo?: T;
               id?: T;
             };
@@ -7880,6 +8312,223 @@ export interface LandingPagesSelect<T extends boolean = true> {
                   };
             };
       };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aboutLanding_select".
+ */
+export interface AboutLandingSelect<T extends boolean = true> {
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  hero?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        image?: T;
+        imageAlt?: T;
+      };
+  why?:
+    | T
+    | {
+        title?: T;
+        items?:
+          | T
+          | {
+              text?: T;
+              id?: T;
+            };
+      };
+  team?:
+    | T
+    | {
+        name?: T;
+        role?: T;
+        image?: T;
+        imageAlt?: T;
+        whatWeDo?: T;
+        id?: T;
+      };
+  transparency?:
+    | T
+    | {
+        title?: T;
+        items?:
+          | T
+          | {
+              text?: T;
+              id?: T;
+            };
+      };
+  _status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "partnerLanding_select".
+ */
+export interface PartnerLandingSelect<T extends boolean = true> {
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  hero?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        image?: T;
+        imageAlt?: T;
+      };
+  features?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        items?:
+          | T
+          | {
+              title?: T;
+              subtitle?: T;
+              description?: T;
+              icon?: T;
+              id?: T;
+            };
+      };
+  process?:
+    | T
+    | {
+        title?: T;
+        subtitle?: T;
+        steps?:
+          | T
+          | {
+              step?: T;
+              title?: T;
+              description?: T;
+              image?: T;
+              imageAlt?: T;
+              id?: T;
+            };
+      };
+  categoriesIntro?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  cta?:
+    | T
+    | {
+        title?: T;
+        buttonText?: T;
+        link?:
+          | T
+          | {
+              type?: T;
+              newTab?: T;
+              reference?: T;
+              url?: T;
+            };
+      };
+  team?:
+    | T
+    | {
+        name?: T;
+        role?: T;
+        image?: T;
+        imageAlt?: T;
+        isPhoto?: T;
+        photoDisplay?: T;
+        socials?:
+          | T
+          | {
+              meta?: T;
+              x?: T;
+              instagram?: T;
+              linkedin?: T;
+              github?: T;
+            };
+        id?: T;
+      };
+  teamIntro?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  teamCta?:
+    | T
+    | {
+        buttonText?: T;
+        link?:
+          | T
+          | {
+              type?: T;
+              newTab?: T;
+              reference?: T;
+              url?: T;
+            };
+      };
+  testimonials?:
+    | T
+    | {
+        quote?: T;
+        author?: T;
+        role?: T;
+        image?: T;
+        imageAlt?: T;
+        id?: T;
+      };
+  testimonialsIntro?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  faq?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        items?:
+          | T
+          | {
+              question?: T;
+              answer?: T;
+              id?: T;
+            };
+      };
+  blogTeaser?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  registrationIntro?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  contact?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  _status?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
@@ -8059,7 +8708,7 @@ export interface TaskSchedulePublish {
           relationTo: 'posts';
           value: number | Post;
         } | null);
-    global?: string | null;
+    global?: ('aboutLanding' | 'partnerLanding') | null;
     user?:
       | ({
           relationTo: 'patients';

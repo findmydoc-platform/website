@@ -64,10 +64,12 @@ describe('revalidatePlatformContentMediaConsumers', () => {
       req,
     } as never)
 
-    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('global_landingPages', { expire: 0 })
-    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('pages-sitemap', { expire: 0 })
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('global:landingPages', { expire: 0 })
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('surface:sitemap:pages', { expire: 0 })
     expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/')
-    expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/about')
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('global:aboutLanding', { expire: 0 })
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('global:partnerLanding', { expire: 0 })
+    expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/en/about')
     expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/partners/clinics')
     expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/contact')
     expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/posts/first-post')
@@ -94,7 +96,7 @@ describe('revalidatePlatformContentMediaConsumers', () => {
       req,
     } as never)
 
-    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('global_landingPages', { expire: 0 })
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('global:landingPages', { expire: 0 })
     expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/posts/first-post')
     expect(cacheMocks.revalidatePath).toHaveBeenCalledWith('/posts/page/3')
   })

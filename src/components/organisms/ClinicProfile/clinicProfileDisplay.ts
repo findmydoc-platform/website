@@ -1,4 +1,4 @@
-export const visibleSpecialty = (specialty: string) => (specialty === 'General Practice' ? '' : specialty)
+export const visibleSpecialty = (specialty?: string) => (specialty === 'General Practice' ? '' : (specialty ?? ''))
 
 export const verificationTone = {
   bronze: 'bg-verification-bronze text-verification-bronze-foreground',

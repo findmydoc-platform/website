@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom'
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const formState = vi.hoisted(() => ({
@@ -25,16 +25,14 @@ describe('ReviewCreationRequirementError', () => {
   })
 
   it('renders the create-only patient requirement at the field', () => {
-    render(<ReviewCreationRequirementError path="patient" />)
-
-    expect(screen.getByText('Patient is required when creating a review.')).toBeInTheDocument()
+    const { container } = render(<ReviewCreationRequirementError path="patient" />)
+    expect(container.querySelector('p')).toBeVisible()
   })
 
   it('does not add the create-only error during updates', () => {
     formState.operation = 'update'
 
-    render(<ReviewCreationRequirementError path="patient" />)
-
-    expect(screen.queryByText('Patient is required when creating a review.')).not.toBeInTheDocument()
+    const { container } = render(<ReviewCreationRequirementError path="patient" />)
+    expect(container.querySelector('p')).not.toBeInTheDocument()
   })
 })

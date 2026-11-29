@@ -1,5 +1,4 @@
-import { loadSeedFile, loadSeedGlobals } from '@/endpoints/seed/utils/load-json'
-import { prepareLandingPagesSeedData } from '@/endpoints/seed/utils/landing-pages'
+import { loadSeedFile } from '@/endpoints/seed/utils/load-json'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { posix } from 'node:path'
 import sharp from 'sharp'
@@ -410,8 +409,16 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     })
     const s3 = resolveS3StorageConfig()
     const objectUrl = (key: string) => new URL(`${s3.bucket}/${key}`, `${s3.clientConfig.endpoint}/`).toString()
-    const globals = await payload.findGlobal({ slug: 'landingPages', depth: 0, overrideAccess: true })
-    const heroId = typeof globals.home.hero.image === 'object' ? globals.home.hero.image.id : globals.home.hero.image
+    const locales = ['de', 'en'] as const
+    const sections = ['home', 'about', 'clinicPartners'] as const
+    const readLandingPages = (locale: (typeof locales)[number], depth = 0) =>
+      payload.findGlobal({ slug: 'landingPages', locale, fallbackLocale: false, depth, overrideAccess: true })
+    const [german, english] = await Promise.all([readLandingPages('de'), readLandingPages('en')])
+    const baseline = { de: german, en: english }
+    const baselineHero = german.home.hero.image
+    const heroId = typeof baselineHero === 'object' ? baselineHero.id : baselineHero
+    const syntheticTitle = (locale: (typeof locales)[number], section: (typeof sections)[number]) =>
+      `Synthetic ${locale} ${section} hero`
     const originalMedia = await payload.findByID({
       collection: 'platformContentMedia',
       id: heroId,
@@ -420,9 +427,6 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     const originalResponse = await fetch(objectUrl(originalMedia.storagePath))
     expect(originalResponse.status, originalMedia.storagePath).toBe(200)
     const originalBytes = Buffer.from(await originalResponse.arrayBuffer())
-    const seedMedia = (await loadSeedFile('baseline', 'platformContentMedia')).find(
-      (record) => record.stableId === originalMedia.stableId,
-    )!
     const outdatedImage = await sharp({
       create: { width: 1600, height: 1000, channels: 3, background: '#b51724' },
     })
@@ -451,15 +455,21 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     ]
     expect(obsoleteKeys.length).toBeGreaterThan(1)
     for (const key of obsoleteKeys) expect((await fetch(objectUrl(key))).status, key).toBe(200)
-    await payload.updateGlobal({
-      slug: 'landingPages',
-      overrideAccess: true,
-      data: {
-        home: { hero: { title: 'Changed home title', image: foreignMedia.id } },
-        about: { hero: { title: 'Changed about title', image: foreignMedia.id } },
-        clinicPartners: { hero: { title: 'Changed partners title', image: foreignMedia.id } },
-      },
-    })
+    for (const locale of locales) {
+      await payload.updateGlobal({
+        slug: 'landingPages',
+        locale,
+        overrideAccess: true,
+        data: {
+          home: {
+            hero: { title: syntheticTitle(locale, 'home'), image: foreignMedia.id },
+            features: { backgroundImage: foreignMedia.id },
+          },
+          about: { hero: { title: syntheticTitle(locale, 'about'), image: foreignMedia.id } },
+          clinicPartners: { hero: { title: syntheticTitle(locale, 'clinicPartners'), image: foreignMedia.id } },
+        },
+      })
+    }
 
     const missingSeed = (await loadSeedFile('baseline', 'platformContentMedia'))[0]!
     const missingMedia = (
@@ -475,13 +485,17 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     const performReset = resetModule.resetCollections
     const reset = vi.spyOn(resetModule, 'resetCollections').mockImplementation(async (...args) => {
       const result = await performReset(...args)
-      const duringReset = await payload.findGlobal({ slug: 'landingPages', depth: 1, overrideAccess: true })
-      for (const page of ['home', 'about', 'clinicPartners'] as const) {
-        expect(duringReset[page].hero.image).toMatchObject({ id: foreignMedia.id, filename: expect.any(String) })
+      for (const locale of locales) {
+        const duringReset = await readLandingPages(locale, 1)
+        expect(duringReset.home.features.backgroundImage).toMatchObject({
+          id: foreignMedia.id,
+          filename: expect.any(String),
+        })
+        for (const section of sections) {
+          expect(duringReset[section].hero.image).toMatchObject({ id: foreignMedia.id, filename: expect.any(String) })
+          expect(duringReset[section].hero.title).toBe(syntheticTitle(locale, section))
+        }
       }
-      expect(duringReset.home.hero.title).toBe('Changed home title')
-      expect(duringReset.about.hero.title).toBe('Changed about title')
-      expect(duringReset.clinicPartners.hero.title).toBe('Changed partners title')
       return result
     })
     try {
@@ -499,11 +513,11 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       })
     ).docs[0]!
     expect(recreatedMedia.id).not.toBe(missingMedia.id)
-    expect(recreatedMedia.alt).toBe(missingSeed.alt)
+    expect(recreatedMedia.alt).toBe(missingMedia.alt)
     expect((await fetch(objectUrl(recreatedMedia.storagePath))).status).toBe(200)
     const renewed = await payload.findByID({ collection: 'platformContentMedia', id: heroId, overrideAccess: true })
     expect(renewed.id).toBe(originalMedia.id)
-    expect(renewed.alt).toBe(seedMedia.alt)
+    expect(renewed.alt).toBe(originalMedia.alt)
     expect(renewed).toMatchObject({
       stableId: originalMedia.stableId,
       width: originalMedia.width,
@@ -516,13 +530,16 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     )
     expect(renewed.storagePath).not.toBe(changedMedia.storagePath)
     for (const key of obsoleteKeys) expect((await fetch(objectUrl(key))).status).toBe(404)
-    const entry = (await loadSeedGlobals()).find((value) => (value as { slug: string }).slug === 'landingPages') as {
-      data: Record<string, unknown>
+    for (const locale of locales) {
+      const refreshed = await readLandingPages(locale)
+      expect(refreshed.home.features.backgroundImage).toBe(baseline[locale].home.features.backgroundImage)
+      for (const section of sections) {
+        const previousHero = baseline[locale][section].hero
+        expect(previousHero.title).toEqual(expect.any(String))
+        expect(refreshed[section].hero.title).toBe(previousHero.title)
+        expect(refreshed[section].hero.image).toBe(previousHero.image)
+      }
     }
-    const expected = await prepareLandingPagesSeedData(payload, entry.data)
-    const refreshedGlobals = await payload.findGlobal({ slug: 'landingPages', depth: 0, overrideAccess: true })
-    expect(refreshedGlobals).toMatchObject(expected)
-    expect(refreshedGlobals.home.hero.image).toBe(heroId)
     for (const collection of ['countries', 'cities', 'treatments', 'medical-specialties'] as const) {
       expect((await payload.count({ collection, overrideAccess: true })).totalDocs).toBeGreaterThan(0)
     }

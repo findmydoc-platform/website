@@ -1,3 +1,5 @@
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { AlertCircle, ChevronRight, Inbox, LoaderCircle, LockKeyhole } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
@@ -9,7 +11,9 @@ import {
   type InquiryPreparationNoticesProps,
 } from '@/components/organisms/InquiryPreparationNotices/Component'
 import type { InquiryListItemDTO, PatientInquiryQueueDTO } from '@/features/inquiryCommunication/contracts'
+import { patientInquiryInterestLabel, patientInquiryPreview } from '@/features/patientInquiries/copy'
 import type { PatientInquiryFilter } from '@/features/patientInquiries/model'
+import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
 import { cn } from '@/utilities/ui'
 
 type PatientInquiryQueueProps = {
@@ -22,6 +26,7 @@ type PatientInquiryQueueProps = {
   onSelect: (inquiryId: string) => void
   loadMoreError?: string
   loadingMore: boolean
+  locale?: UiCopyLocale
   now?: Date
   refreshError?: string
   selectedInquiryId?: string
@@ -37,22 +42,25 @@ const getInitials = (name: string): string =>
     .map((part) => part[0]?.toUpperCase())
     .join('') || 'CL'
 
-const formatActivityTime = (value: string, now: Date): string => {
+const formatActivityTime = (value: string, now: Date, locale: UiCopyLocale): string => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   const day = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
   const today = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(now)
-  if (day === today) return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(date)
+  if (day === today)
+    return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+      date,
+    )
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
   const previous = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(
     yesterday,
   )
-  if (day === previous) return 'Yesterday'
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(date)
+  if (day === previous) return getInquiryTranslator(locale)('inbox.date.yesterday')
+  return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' }).format(date)
 }
 
-const StatusBadge = ({ lifecycle }: Pick<InquiryListItemDTO, 'lifecycle'>) => (
+const StatusBadge = ({ lifecycle, label }: Pick<InquiryListItemDTO, 'lifecycle'> & { label: string }) => (
   <span
     className={cn(
       'inline-flex w-fit items-center gap-2 rounded-md px-2.5 py-1 text-xs font-semibold',
@@ -60,86 +68,93 @@ const StatusBadge = ({ lifecycle }: Pick<InquiryListItemDTO, 'lifecycle'>) => (
     )}
   >
     <span className={cn('size-2 rounded-full', lifecycle === 'open' ? 'bg-success' : 'bg-muted-foreground')} />
-    {lifecycle === 'open' ? 'Open' : 'Closed'}
+    {label}
   </span>
 )
 
 const InquiryRow = ({
+  locale,
   item,
   now,
   onSelect,
   selected,
 }: {
+  locale: UiCopyLocale
   item: InquiryListItemDTO
   now: Date
   onSelect: (inquiryId: string) => void
   selected: boolean
-}) => (
-  <li>
-    <Link
-      href={`/patient/inquiries/${encodeURIComponent(item.id)}`}
-      aria-current={selected ? 'page' : undefined}
-      data-inquiry-id={item.id}
-      className={cn(
-        'grid w-full grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 px-4 py-4 text-left transition-colors hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden',
-        selected && 'bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]',
-      )}
-      onClick={(event) => {
-        if (
-          event.button === 0 &&
-          !event.defaultPrevented &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.shiftKey &&
-          !event.altKey
-        ) {
-          onSelect(item.id)
-        }
-      }}
-    >
-      <span
-        className="row-span-2 flex size-10 items-center justify-center rounded-full border border-border bg-card text-xs font-bold text-secondary"
-        aria-hidden="true"
+}) => {
+  const t = getInquiryTranslator(locale)
+  return (
+    <li>
+      <Link
+        href={patientInquiriesPath(locale, item.id)}
+        aria-current={selected ? 'page' : undefined}
+        data-inquiry-id={item.id}
+        className={cn(
+          'grid w-full grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 px-4 py-4 text-left transition-colors hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden',
+          selected && 'bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]',
+        )}
+        onClick={(event) => {
+          if (
+            event.button === 0 &&
+            !event.defaultPrevented &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
+            onSelect(item.id)
+          }
+        }}
       >
-        {getInitials(item.clinic.displayName)}
-      </span>
-      <span className="col-start-2 min-w-0 space-y-1.5">
-        <span className="block leading-5 font-semibold wrap-anywhere text-foreground">{item.clinic.displayName}</span>
-        <span className="block text-sm leading-5 wrap-anywhere text-muted-foreground">{item.interest.label}</span>
-        <span className="line-clamp-2 text-sm leading-6 text-foreground lg:hidden">{item.preview}</span>
-      </span>
-      <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:gap-2">
-        <StatusBadge lifecycle={item.lifecycle} />
-        {item.moderationBadge?.conversationRestricted ? (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-warning/15 px-2.5 py-1 text-xs font-semibold text-foreground">
-            <LockKeyhole className="size-3.5" aria-hidden="true" /> Restricted
+        <span
+          className="row-span-2 flex size-10 items-center justify-center rounded-full border border-border bg-card text-xs font-bold text-secondary"
+          aria-hidden="true"
+        >
+          {getInitials(item.clinic.displayName)}
+        </span>
+        <span className="col-start-2 min-w-0 space-y-1.5">
+          <span className="block leading-5 font-semibold wrap-anywhere text-foreground">{item.clinic.displayName}</span>
+          <span className="block text-sm leading-5 wrap-anywhere text-muted-foreground">
+            {patientInquiryInterestLabel(locale, item)}
           </span>
-        ) : null}
-        <time dateTime={item.lastActivityAt}>{formatActivityTime(item.lastActivityAt, now)}</time>
-        {item.unread.count > 0 ? (
-          <span
-            aria-label={`${item.unread.count} unread ${item.unread.count === 1 ? 'message' : 'messages'}`}
-            className="inline-flex min-w-7 items-center justify-center rounded-full bg-primary px-2 py-1 text-xs font-bold text-primary-foreground"
-          >
-            {item.unread.count}
+          <span className="line-clamp-2 text-sm leading-6 text-foreground lg:hidden">
+            {patientInquiryPreview(locale, item)}
           </span>
-        ) : null}
-        <ChevronRight className="ml-auto size-5" aria-hidden="true" />
-      </span>
-    </Link>
-  </li>
-)
+        </span>
+        <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:gap-2">
+          <StatusBadge lifecycle={item.lifecycle} label={t(`inbox.status.${item.lifecycle}`)} />
+          {item.moderationBadge?.conversationRestricted ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-warning/15 px-2.5 py-1 text-xs font-semibold text-foreground">
+              <LockKeyhole className="size-3.5" aria-hidden="true" /> {t('inbox.moderation.status.restricted')}
+            </span>
+          ) : null}
+          <time dateTime={item.lastActivityAt}>{formatActivityTime(item.lastActivityAt, now, locale)}</time>
+          {item.unread.count > 0 ? (
+            <span
+              aria-label={t('inbox.queue.unread', { count: item.unread.count })}
+              className="inline-flex min-w-7 items-center justify-center rounded-full bg-primary px-2 py-1 text-xs font-bold text-primary-foreground"
+            >
+              {item.unread.count}
+            </span>
+          ) : null}
+          <ChevronRight className="ml-auto size-5" aria-hidden="true" />
+        </span>
+      </Link>
+    </li>
+  )
+}
 
 const queueStatusCard =
   'mt-4 flex min-h-64 flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-5 text-center shadow-xs'
-const queueErrorTitle = 'We couldn’t load your inquiries'
-const emptyQueueTitle = 'No inquiries here'
 
-const QueueLoading = () => (
-  <div aria-label="Loading inquiries" className={queueStatusCard} role="status">
+const QueueLoading = ({ label }: { label: string }) => (
+  <div aria-label={label} className={queueStatusCard} role="status">
     <p className="inline-flex items-center gap-3 text-sm text-secondary">
       <LoaderCircle className="size-5 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-      Loading inquiries…
+      {label}
     </p>
   </div>
 )
@@ -150,6 +165,7 @@ export function PatientInquiryQueue({
   filter,
   loadMoreError,
   loadingMore,
+  locale = 'en',
   now = new Date(),
   onFilterChange,
   onLoadMore,
@@ -160,37 +176,44 @@ export function PatientInquiryQueue({
   status,
   preparations,
 }: PatientInquiryQueueProps) {
+  const t = getInquiryTranslator(locale)
+  const queueErrorTitle = t('inbox.queue.error')
+  const emptyQueueTitle = t('inbox.queue.emptyTitle')
   const selectedFilterRef = React.useRef<HTMLButtonElement>(null)
   const preparedItems = preparations?.items ?? []
   const preparedInquiryIds = new Set(preparedItems.flatMap((item) => (item.inquiryId ? [item.inquiryId] : [])))
   const unsubmittedCount = preparedItems.filter((item) => item.status !== 'submitted').length
   const submittedCount = preparedItems.length - unsubmittedCount
   const tabs: Array<{ count: number; label: string; value: PatientInquiryFilter }> = [
-    { count: Math.max(data?.counts.all ?? 0, submittedCount) + unsubmittedCount, label: 'All', value: 'all' },
-    { count: data?.counts.open ?? 0, label: 'Open', value: 'open' },
-    { count: data?.counts.closed ?? 0, label: 'Closed', value: 'closed' },
+    {
+      count: Math.max(data?.counts.all ?? 0, submittedCount) + unsubmittedCount,
+      label: t('inbox.status.all'),
+      value: 'all',
+    },
+    { count: data?.counts.open ?? 0, label: t('inbox.status.open'), value: 'open' },
+    { count: data?.counts.closed ?? 0, label: t('inbox.status.closed'), value: 'closed' },
   ]
 
   const items = (data?.items ?? []).filter((item) => filter !== 'all' || !preparedInquiryIds.has(item.id))
   const showEmptyState = status === 'ready' && items.length === 0 && !(filter === 'all' && preparedItems.length)
-  const emptyMessage = filter === 'all' ? 'Your clinic inquiries will appear here.' : `You have no ${filter} inquiries.`
-  const errorMessage = error ?? 'Check your connection and try again.'
+  const emptyMessage = t(`inbox.queue.empty.${filter}`)
+  const errorMessage = error ?? t('inbox.error.connection')
   const openItems = items.filter((item) => item.lifecycle === 'open')
   const closedItems = items.filter((item) => item.lifecycle === 'closed')
   const groups =
     filter === 'all'
       ? ([
-          ['Open', openItems],
-          ['Closed', closedItems],
+          ['open', openItems],
+          ['closed', closedItems],
         ] as const)
       : ([[undefined, items]] as const)
 
   return (
-    <section aria-label="Patient inquiry list" className="min-w-0">
+    <section aria-label={t('inbox.queue.list')} className="min-w-0">
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {status === 'error' ? `${queueErrorTitle}. ${errorMessage}` : showEmptyState ? emptyMessage : ''}
       </p>
-      <div className="grid grid-cols-3 border-b border-border" aria-label="Filter inquiries">
+      <div className="grid grid-cols-3 border-b border-border" aria-label={t('inbox.queue.filter')}>
         {tabs.map((tab) => (
           <button
             key={tab.value}
@@ -231,7 +254,13 @@ export function PatientInquiryQueue({
           renderSubmitted={(prepared) => {
             const item = data?.items.find((entry) => entry.id === prepared.inquiryId)
             return item ? (
-              <InquiryRow item={item} now={now} onSelect={onSelect} selected={item.id === selectedInquiryId} />
+              <InquiryRow
+                item={item}
+                locale={locale}
+                now={now}
+                onSelect={onSelect}
+                selected={item.id === selectedInquiryId}
+              />
             ) : null
           }}
         />
@@ -244,12 +273,14 @@ export function PatientInquiryQueue({
         >
           <span>{refreshError}</span>
           <Button size="sm" variant="outline" onClick={onRetry}>
-            Retry
+            {t('inbox.retry')}
           </Button>
         </div>
       ) : null}
 
-      {(status === 'loading' || status === 'idle') && !preparedItems.length ? <QueueLoading /> : null}
+      {(status === 'loading' || status === 'idle') && !preparedItems.length ? (
+        <QueueLoading label={t('inbox.queue.loading')} />
+      ) : null}
 
       {status === 'error' ? (
         <div className={queueStatusCard}>
@@ -265,7 +296,7 @@ export function PatientInquiryQueue({
               onRetry()
             }}
           >
-            Try again
+            {t('inbox.tryAgain')}
           </Button>
         </div>
       ) : null}
@@ -289,14 +320,15 @@ export function PatientInquiryQueue({
               <div key={label ?? 'filtered'}>
                 {label ? (
                   <Heading as="h2" align="left" size="h6" className="px-1 pt-6 pb-3 text-lg lg:hidden">
-                    {label}
+                    {t(`inbox.status.${label}`)}
                   </Heading>
                 ) : null}
-                <ul aria-label={label ? `${label} inquiries` : 'Inquiries'}>
+                <ul aria-label={t(`inbox.queue.group.${label ?? 'all'}`)}>
                   {group.map((entry) => (
                     <InquiryRow
                       key={entry.id}
                       item={entry}
+                      locale={locale}
                       now={now}
                       onSelect={onSelect}
                       selected={entry.id === selectedInquiryId}
@@ -320,7 +352,7 @@ export function PatientInquiryQueue({
                 disabled={loadingMore}
                 onClick={onLoadMore}
               >
-                {loadingMore ? 'Loading more…' : 'Load more inquiries'}
+                {loadingMore ? t('inbox.queue.loadingMore') : t('inbox.queue.loadMore')}
               </Button>
             </div>
           ) : null}

@@ -6,6 +6,7 @@ import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { isClinicPersonalIdentityReady } from '@/auth/utilities/clinicStaffAssignment'
 import { readInquiryClinicAccess } from '@/features/inquiryAggregate/clinicAccess'
 import { createHash, randomUUID } from 'node:crypto'
+import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import type { PayloadRequest, Where } from 'payload'
 
 import type {
@@ -48,7 +49,7 @@ import {
   patientInquiryQueueInputSchema,
   verifiedInquiryCreateInputSchema,
 } from './contracts'
-import { INQUIRY_SUBMISSION_CONSENT_TEXT } from './consent'
+import { inquiryConsentText } from './consent'
 import {
   createS3InquiryAttachmentStorage,
   type InquiryAttachmentMimeType,
@@ -96,6 +97,7 @@ export class InquiryCommunicationServiceError extends Error {
     readonly kind: InquiryCommunicationServiceErrorKind,
     message: string,
     readonly current?: InquiryDetailDTO,
+    readonly field?: 'doctor' | 'treatment',
   ) {
     super(message)
     this.name = 'InquiryCommunicationServiceError'
@@ -158,6 +160,12 @@ const patientId = (req: PayloadRequest): RelationId => {
 }
 
 const requestHash = (input: unknown): string => createHash('sha256').update(JSON.stringify(input)).digest('hex')
+
+const verifiedInquiryRequestHash = (input: VerifiedInquiryCreateInput) => {
+  // Locale is captured on the first commit. It does not change what counts as a replay.
+  const { journeyLocale: _locale, ...request } = input
+  return requestHash(request)
+}
 
 const messageRequestHash = (input: ExternalMessageInput): string =>
   requestHash({
@@ -288,6 +296,7 @@ const findOne = async (
   req: PayloadRequest,
   collection: string,
   where: Record<string, unknown>,
+  localization?: { locale: 'all'; fallbackLocale: false },
 ): Promise<StoredRecord | null> => {
   const result = await req.payload.find({
     collection: collection as never,
@@ -295,8 +304,10 @@ const findOne = async (
     limit: 1,
     overrideAccess: true,
     pagination: false,
-    req,
+    // The Payload Local API assigns locale and query depth on the supplied request.
+    req: localization ? { ...req, query: { ...req.query } } : req,
     where,
+    ...localization,
   } as never)
   return result.docs[0] ? asRecord(result.docs[0]) : null
 }
@@ -520,7 +531,12 @@ const validateInquiryTarget = async (
       ],
     })
     if (!doctor) {
-      throw new InquiryCommunicationServiceError('invalid-input', 'Doctor is not available for this clinic.')
+      throw new InquiryCommunicationServiceError(
+        'invalid-input',
+        'Doctor is not available for this clinic.',
+        undefined,
+        'doctor',
+      )
     }
   }
 
@@ -533,7 +549,12 @@ const validateInquiryTarget = async (
       ],
     })
     if (!treatment) {
-      throw new InquiryCommunicationServiceError('invalid-input', 'Treatment is not available for this clinic.')
+      throw new InquiryCommunicationServiceError(
+        'invalid-input',
+        'Treatment is not available for this clinic.',
+        undefined,
+        'treatment',
+      )
     }
   }
 }
@@ -547,7 +568,7 @@ const findCreationReplay = async (
     and: [{ patient: { equals: ownerId } }, { creationIdempotencyKey: { equals: input.idempotencyKey } }],
   })
   if (!inquiry) return null
-  if (text(inquiry.creationRequestHash) !== requestHash(input)) {
+  if (text(inquiry.creationRequestHash) !== verifiedInquiryRequestHash(input)) {
     throw new InquiryCommunicationServiceError('conflict', 'The idempotency key was already used for other input.')
   }
   return inquiry
@@ -562,19 +583,40 @@ const readPatient = async (req: PayloadRequest, id: RelationId): Promise<StoredR
   return patient
 }
 
-const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord): Promise<InquiryDetailDTO['interest']> => {
+const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord, audience: 'patient' | 'clinic') => {
   const treatmentId = relationId(inquiry.treatment)
   const doctorId = relationId(inquiry.doctor)
   const [treatment, doctor] = await Promise.all([
-    treatmentId === null ? null : findOne(req, 'treatments', { id: { equals: treatmentId } }),
+    treatmentId === null
+      ? null
+      : findOne(
+          req,
+          'treatments',
+          { id: { equals: treatmentId } },
+          audience === 'patient' ? { locale: 'all', fallbackLocale: false } : undefined,
+        ),
     doctorId === null ? null : findOne(req, 'doctors', { id: { equals: doctorId } }),
   ])
   const doctorName = doctor
     ? text(doctor.fullName) || [text(doctor.firstName), text(doctor.lastName)].filter(Boolean).join(' ')
     : ''
-  const label = text(treatment?.name) || (doctorName ? `Consultation with ${doctorName}` : 'General clinic inquiry')
+  const treatmentName = text(treatment?.name)
+  const label = treatmentName || (doctorName ? `Consultation with ${doctorName}` : 'General clinic inquiry')
+  let interestNotice: NonNullable<InquiryDetailDTO['patientPresentation']>['interest']
+  if (treatmentName) {
+    if (audience === 'patient' && treatment) {
+      const taxonomy = { name: treatmentName, displayName: treatment.displayName }
+      interestNotice = {
+        kind: 'treatment',
+        labels: { de: getTaxonomyDisplayName(taxonomy, 'de'), en: getTaxonomyDisplayName(taxonomy, 'en') },
+      }
+    }
+  } else {
+    interestNotice = doctorName ? { kind: 'consultation', doctorName } : { kind: 'general' }
+  }
 
   return {
+    interestNotice,
     ...(doctorId === null ? {} : { doctorId: String(doctorId) }),
     label,
     ...(text(inquiry.preferredContactWindow) ? { preferredContactWindow: text(inquiry.preferredContactWindow) } : {}),
@@ -887,7 +929,11 @@ const readTimeline = async (
 const latestActivity = (
   inquiry: StoredRecord,
   timeline: InquiryDetailDTO['timeline'],
-): { kind: InquiryDetailDTO['latestActivityKind']; preview: string } => {
+): {
+  kind: InquiryDetailDTO['latestActivityKind']
+  preview: string
+  notice?: NonNullable<InquiryDetailDTO['patientPresentation']>['previewNotice']
+} => {
   let latest: InquiryDetailDTO['timeline'][number] | undefined
   for (let index = timeline.length - 1; index >= 0; index -= 1) {
     const candidate = timeline[index]
@@ -898,17 +944,20 @@ const latestActivity = (
   }
   if (!latest) return { kind: 'inquiry', preview: text(inquiry.message).slice(0, 160) }
   if (latest.kind === 'external-message') {
-    if (latest.contentState === 'hard-deleted') return { kind: latest.kind, preview: 'Message deleted' }
-    if (latest.contentState === 'restricted') return { kind: latest.kind, preview: 'Message unavailable' }
+    if (latest.contentState === 'hard-deleted')
+      return { kind: latest.kind, preview: 'Message deleted', notice: 'message-deleted' }
+    if (latest.contentState === 'restricted')
+      return { kind: latest.kind, preview: 'Message unavailable', notice: 'message-restricted' }
     if (latest.attachmentState === 'hard-deleted' && !latest.text) {
-      return { kind: latest.kind, preview: 'Attachment deleted' }
+      return { kind: latest.kind, preview: 'Attachment deleted', notice: 'attachment-deleted' }
     }
     if (latest.attachmentState === 'restricted' && !latest.text) {
-      return { kind: latest.kind, preview: 'Attachment unavailable' }
+      return { kind: latest.kind, preview: 'Attachment unavailable', notice: 'attachment-restricted' }
     }
     return {
       kind: latest.kind,
       preview: (latest.text || latest.attachment?.fileName || 'Attachment').slice(0, 160),
+      ...(!latest.text && !latest.attachment?.fileName ? { notice: 'attachment' as const } : {}),
     }
   }
   if (latest.kind === 'internal-note') {
@@ -927,7 +976,7 @@ const latestActivity = (
     'moderation-restored': 'Communication restored',
     'legacy-closed-migrated': 'Legacy closed inquiry migrated',
   } as const
-  return { kind: latest.kind, preview: labels[latest.event] }
+  return { kind: latest.kind, preview: labels[latest.event], notice: latest.event }
 }
 
 const operationalInquiryHandlingStatuses = new Set(['submitted', 'in_review', 'contacted', 'spam'])
@@ -1014,9 +1063,9 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
   }
   await assertOperationalInquiry(req, inquiry)
   const moderationState = await readInquiryModerationState(req, inquiry.id, actor)
-  const [clinic, interest, timeline] = await Promise.all([
+  const [clinic, { interestNotice, ...interest }, timeline] = await Promise.all([
     buildClinicDescriptor(req, inquiry),
-    buildInterest(req, inquiry),
+    buildInterest(req, inquiry, 'patient'),
     readTimeline(req, inquiry, actor, moderationState),
   ])
   const displayName =
@@ -1080,6 +1129,7 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
       ...(text(inquiry.treatmentTimeline) ? { treatmentTimeline: text(inquiry.treatmentTimeline) } : {}),
     },
     patientName: displayName,
+    patientPresentation: { interest: interestNotice, previewNotice: latest.notice },
     preview: latest.preview,
     revision: numberValue(inquiry.revision),
     timeline,
@@ -1102,13 +1152,14 @@ const buildClinicDetail = async (
   const packageDeleted = retentionState === 'hard-deleted'
   const operational = isOperationalInquiry(inquiry) && !packageDeleted
   const moderationState = await readInquiryModerationState(req, inquiry.id, actor)
-  const [clinic, conversation, interest, timeline, position] = await Promise.all([
-    buildClinicDescriptor(req, inquiry),
-    ownerId === null && !identityDeleted ? Promise.resolve(null) : readConversation(req, inquiry.id),
-    buildInterest(req, inquiry),
-    readTimeline(req, inquiry, actor, moderationState),
-    operational ? readPosition(req, inquiry, actor) : Promise.resolve(null),
-  ])
+  const [clinic, conversation, { interestNotice: _interestNotice, ...interest }, timeline, position] =
+    await Promise.all([
+      buildClinicDescriptor(req, inquiry),
+      ownerId === null && !identityDeleted ? Promise.resolve(null) : readConversation(req, inquiry.id),
+      buildInterest(req, inquiry, 'clinic'),
+      readTimeline(req, inquiry, actor, moderationState),
+      operational ? readPosition(req, inquiry, actor) : Promise.resolve(null),
+    ])
   const createdAt = text(inquiry.createdAt)
   const lastActivityAt = text(inquiry.lastActivityAt) || createdAt
   const unread = clinicUnreadProjection(inquiry, position)
@@ -1206,6 +1257,7 @@ const toListItem = (detail: InquiryDetailDTO): InquiryListItemDTO => ({
     : {}),
   patientName: detail.patientName,
   preview: detail.preview,
+  ...(detail.patientPresentation ? { patientPresentation: detail.patientPresentation } : {}),
   revision: detail.revision,
   unread: detail.unread,
 })
@@ -3149,11 +3201,12 @@ const createPatientInquiryInCommand = async (
         consent: {
           accepted: true,
           acceptedAt: consent?.acceptedAt ?? now,
-          text: consent?.text ?? INQUIRY_SUBMISSION_CONSENT_TEXT,
+          text: consent?.text ?? inquiryConsentText(input.journeyLocale),
         },
         creationActorKey: ownerActorKey,
         creationIdempotencyKey: input.idempotencyKey,
-        creationRequestHash: requestHash(input),
+        creationRequestHash: verifiedInquiryRequestHash(input),
+        journeyLocale: input.journeyLocale,
         doctor: input.doctorId ? payloadId(input.doctorId) : null,
         email,
         externalSequence: 0,
@@ -3362,7 +3415,7 @@ export const submitGuestClinicInquiry = async (
           clinicNotificationSequence: 1,
           clinicUnreadEpoch: 0,
           clinicUnreadFloor: 0,
-          consent: { accepted: true, acceptedAt: now, text: INQUIRY_SUBMISSION_CONSENT_TEXT },
+          consent: { accepted: true, acceptedAt: now, text: inquiryConsentText() },
           creationActorKey: guestActorKey,
           creationRequestHash: hash,
           doctor: input.doctorId ?? null,
@@ -3549,7 +3602,8 @@ export async function preparePatientInquiry(
             message: input.message,
             preferredContactWindow: input.preferredContactWindow,
             treatmentTimeline: input.treatmentTimeline,
-            consentText: INQUIRY_SUBMISSION_CONSENT_TEXT,
+            journeyLocale: input.journeyLocale,
+            consentText: inquiryConsentText(input.journeyLocale),
           },
         } as never),
       )
@@ -3885,6 +3939,8 @@ export async function submitInquiryPreparation(
                 doctorId: relationId(record.doctor) ? String(relationId(record.doctor)) : undefined,
                 treatmentId: relationId(record.treatment) ? String(relationId(record.treatment)) : undefined,
                 idempotencyKey: text(record.submissionKey),
+                journeyLocale:
+                  record.journeyLocale === 'de' || record.journeyLocale === 'en' ? record.journeyLocale : undefined,
                 consent: true,
                 message: text(record.message),
                 phoneNumber: text(record.phoneNumber),
@@ -3913,6 +3969,7 @@ export async function submitInquiryPreparation(
                   preferredContactWindow: null,
                   treatmentTimeline: null,
                   consentText: null,
+                  journeyLocale: null,
                 },
               } as never),
             )

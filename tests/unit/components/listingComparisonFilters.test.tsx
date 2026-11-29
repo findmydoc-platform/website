@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getListingFilterMessages } from '@/features/listingComparison/copy'
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -67,6 +68,7 @@ describe('ListingComparisonFilters', () => {
   it('renders all treatment groups when no specialty is selected and the treatment section is open', () => {
     render(
       <ListingComparisonFilters
+        messages={getListingFilterMessages('en')}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -85,6 +87,7 @@ describe('ListingComparisonFilters', () => {
 
     render(
       <ListingComparisonFilters
+        messages={getListingFilterMessages('en')}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -107,6 +110,7 @@ describe('ListingComparisonFilters', () => {
 
     render(
       <ListingComparisonFilters
+        messages={getListingFilterMessages('en')}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={{
@@ -138,6 +142,7 @@ describe('ListingComparisonFilters', () => {
   it('shows treatment summary with concrete names when collapsed', async () => {
     render(
       <ListingComparisonFilters
+        messages={getListingFilterMessages('en')}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -158,6 +163,7 @@ describe('ListingComparisonFilters', () => {
 
     render(
       <ListingComparisonFilters
+        messages={getListingFilterMessages('en')}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -183,6 +189,7 @@ describe('ListingComparisonFilters', () => {
   it('keeps selected treatments visible even when search text does not match them', () => {
     render(
       <ListingComparisonFilters
+        messages={getListingFilterMessages('en')}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={{

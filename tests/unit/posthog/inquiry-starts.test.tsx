@@ -119,8 +119,8 @@ describe('inquiry starts through the rendered clinic form and installed SDK', ()
     fireEvent.input(message, { target: { value: 'private message' }, inputType: 'insertText' })
     fireEvent.input(message, { target: { value: '' }, inputType: 'deleteContentBackward' })
     for (const name of [
-      'How Soon Are You Considering Treatment?',
-      'When Should We Contact You?',
+      'How soon are you considering treatment?',
+      'When should we contact you?',
       'Doctor',
       'Treatment',
     ]) {

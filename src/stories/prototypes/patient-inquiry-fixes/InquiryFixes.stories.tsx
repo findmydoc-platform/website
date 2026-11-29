@@ -206,7 +206,7 @@ function InquiryPreview({ example = 'list' }: { example?: InquiryPreviewState })
       dispatch({
         type: 'composer-file-changed',
         file,
-        fileError: file ? (validatePatientInquiryFile(file) ?? undefined) : undefined,
+        fileError: file && !validatePatientInquiryFile(file) ? 'Invalid attachment' : undefined,
       }),
     retrySend: () => sendDraft(true),
     sendMessage: () => sendDraft(false),

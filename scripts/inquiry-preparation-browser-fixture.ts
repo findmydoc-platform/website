@@ -1,5 +1,12 @@
+import { randomUUID } from 'node:crypto'
+import { ensureBaseline } from '../tests/fixtures/ensureBaseline'
+import { buildRichText } from '../tests/fixtures/richText'
+import { asClinicScopedPayloadUser, createClinicTestUser } from '../tests/fixtures/testUsers'
+import { createInquiryModerationReport, decideInquiryModerationCase } from '../src/features/inquiryModeration/service'
+import { readClinicInquiryDetail } from '../src/features/inquiryCommunication/service'
 import { createLocalReq, getPayload } from 'payload'
 import config from '../src/payload.config'
+import { createClinicReviewBrowserFixture } from '../tests/fixtures/createClinicReviewBrowserFixture'
 import { createClinicFixture } from '../tests/fixtures/createClinicFixture'
 import { createTransactionalEmailWorker } from '../src/features/transactionalEmail/worker'
 
@@ -7,10 +14,14 @@ const payload = await getPayload({ config })
 try {
   const [command, id] = process.argv.slice(2)
   let result: unknown
-  if (command === 'create') {
+  if (command === 'baseline' || command === 'verify-db') {
+    if (command === 'baseline') await ensureBaseline(payload)
+    await payload.count({ collection: 'pages' })
+    result = { completed: true }
+  } else if (command === 'create') {
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
     const fixture = await createClinicFixture(payload, city.id, {
-      slugPrefix: `preparation-browser${id ? `-${id}` : ''}`,
+      slugPrefix: `preparation-browser${id ? `-${id}` : ''}-${randomUUID().slice(0, 8)}`,
     })
     await payload.update({
       collection: 'clinics',
@@ -24,6 +35,77 @@ try {
       name: fixture.clinic.name,
       doctorId: fixture.doctor.id,
     }
+  } else if (command === 'treatment' && id) {
+    const specialty = (await payload.find({ collection: 'medical-specialties', depth: 0, limit: 1 })).docs[0]
+    if (!specialty) throw new Error('Expected a synthetic fixture specialty.')
+    const labels = { de: 'Synthetische Behandlung B289', en: 'Synthetic treatment E734' }
+    const treatment = await payload.create({
+      collection: 'treatments',
+      locale: 'de',
+      data: {
+        name: `Synthetic fixture treatment ${randomUUID()}`,
+        displayName: labels.de,
+        description: buildRichText('Synthetic treatment description'),
+        medicalSpecialty: specialty.id,
+      },
+    })
+    await payload.update({ collection: 'treatments', id: treatment.id, locale: 'en', data: { displayName: labels.en } })
+    await payload.create({
+      collection: 'clinictreatments',
+      data: { treatment: treatment.id, clinic: Number(id), active: true, price: 120 },
+    })
+    result = { id: treatment.id, labels }
+  } else if (command === 'restrict' && id) {
+    const inquiry = await payload.findByID({ collection: 'patientClinicInquiries', id, depth: 0 })
+    if (typeof inquiry.clinic !== 'number' || typeof inquiry.patient !== 'number')
+      throw new Error('Expected synthetic inquiry participants.')
+    const clinicStaff = await createClinicTestUser(payload, { emailPrefix: `browser-restriction-${id}` })
+    const clinicReq = await createLocalReq(
+      { user: await asClinicScopedPayloadUser(payload, clinicStaff, inquiry.clinic) },
+      payload,
+    )
+    const moderator = await payload.create({
+      collection: 'platformStaff',
+      data: {
+        email: `browser-moderation-${id}@example.test`,
+        firstName: 'Fixture',
+        lastName: 'Moderator',
+        role: 'support',
+        capabilities: ['conversation-moderation'],
+        supabaseUserId: `browser-moderator-${id}`,
+      },
+      context: { trustedPlatformStaffOps: true, disableRevalidate: true },
+    })
+    const moderatorReq = await createLocalReq({ user: { ...moderator, collection: 'platformStaff' } }, payload)
+    const detail = await readClinicInquiryDetail(clinicReq, { inquiryId: id })
+    const binding = detail.inquiry.binding
+    if (!('conversationId' in binding)) throw new Error('Expected a synthetic conversation binding.')
+    const report = await createInquiryModerationReport(clinicReq, {
+      inquiryId: id,
+      targetId: binding.conversationId,
+      targetType: 'conversation',
+      category: 'privacy-concern',
+      idempotencyKey: `browser-restriction-${id}`,
+    })
+    await decideInquiryModerationCase(moderatorReq, {
+      caseId: report.reportId,
+      category: 'privacy-concern',
+      outcome: 'conversation-restricted',
+      affectedActor: { kind: 'patient', id: String(inquiry.patient) },
+      reason: 'Synthetic restriction for browser verification',
+    })
+    result = { caseId: report.reportId }
+  } else if (command === 'platform' && id) {
+    const email = `cms-publication-fixture-${id}@findmydoc.eu`
+    await payload.create({
+      collection: 'platformStaff',
+      data: { email, firstName: 'CMS', lastName: 'Editor', role: 'support', supabaseUserId: id },
+      overrideAccess: true,
+      context: { trustedPlatformStaffOps: true, disableRevalidate: true },
+    })
+    result = { email }
+  } else if (command === 'review-profile') {
+    result = await createClinicReviewBrowserFixture(payload)
   } else if (command === 'worker') {
     const worker = createTransactionalEmailWorker(await createLocalReq({}, payload), {
       suppression: async () => 'cleared',

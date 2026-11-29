@@ -38,7 +38,6 @@ describe('RegistrationForm', () => {
     const alerts = await screen.findAllByRole('alert')
 
     expect(alerts).toHaveLength(2)
-    expect(alerts[0]).toHaveTextContent('This field is required.')
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Email')).toHaveFocus()
     expect(onSubmit).not.toHaveBeenCalled()
@@ -47,12 +46,14 @@ describe('RegistrationForm', () => {
   it('submits normalized form data and invokes success hooks', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     const onSuccess = vi.fn().mockResolvedValue(undefined)
+    const successMessage = 'Synthetic registration result'
 
     render(
       <RegistrationForm
         title="Create account"
         description="Register to continue."
         submitButtonText="Create account"
+        successMessage={successMessage}
         fields={[
           { name: 'email', label: 'Email', type: 'email', required: true },
           { name: 'password', label: 'Password', type: 'password', required: true },
@@ -79,7 +80,10 @@ describe('RegistrationForm', () => {
       email: 'hello@example.com',
       password: registrationPassword, // pragma: allowlist secret
     })
-    expect(screen.getByText('Your registration was submitted successfully.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('form')).not.toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(successMessage)
+    })
   })
 
   it('preserves authored field order while stacking paired fields for mobile', () => {

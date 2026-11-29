@@ -13,9 +13,17 @@ import type {
   ClinicDetailReviewReference,
   ClinicDetailReviews,
 } from '@/features/clinicDetail/contracts'
+import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import motion from './ClinicProfileReviews.module.css'
 
 const PAGE_SIZE = 6
+const reviewCopy = getClinicReviewsCopy('en')
+
+function getReviewNoticeText(review: ClinicDetailReview): string | undefined {
+  if (review.kind === 'placeholder') return reviewCopy.moderationPlaceholder
+  if (review.notice?.kind === 'context') return review.notice.text
+  if (review.notice?.kind === 'redaction') return reviewCopy.moderationRedaction
+}
 const dateFormatter = new Intl.DateTimeFormat('en', {
   day: 'numeric',
   month: 'short',
@@ -106,6 +114,7 @@ export function ReviewEntry({
   preview?: boolean
   navigation?: ClinicReviewNavigation
 }) {
+  const notice = getReviewNoticeText(review)
   const name = review.authorName?.trim() || 'Patient'
   const responseBody = React.useRef<HTMLDivElement>(null)
   const responseMotion = React.useRef<Animation | undefined>(undefined)
@@ -141,7 +150,7 @@ export function ReviewEntry({
           >
             {review.comment}
           </p>
-          {review.notice ? <ReviewNotice notice={review.notice} /> : null}
+          {notice ? <ReviewNotice notice={notice} /> : null}
           {review.response && !preview ? (
             <details
               className={`${motion.response} rounded-xl bg-[#f6f9fd] text-xs leading-relaxed text-primary`}
@@ -172,7 +181,7 @@ export function ReviewEntry({
           ) : null}
         </>
       ) : null}
-      {review.kind === 'placeholder' ? <ReviewNotice notice={review.notice} unavailable /> : null}
+      {review.kind === 'placeholder' && notice ? <ReviewNotice notice={notice} unavailable /> : null}
     </article>
   )
 }
@@ -231,7 +240,11 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
     const term = query.trim().toLocaleLowerCase()
     return reviews.items
       .filter((review) => {
-        const publicText = [review.authorName, review.kind === 'text' ? review.comment : '', review.notice]
+        const publicText = [
+          review.authorName,
+          review.kind === 'text' ? review.comment : '',
+          getReviewNoticeText(review),
+        ]
           .filter(Boolean)
           .join(' ')
         return (

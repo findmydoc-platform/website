@@ -48,7 +48,7 @@ export const BrowseLoadedReviews: Story = {
       args.reviews.items.length,
       args.reviews.totalCount,
     ])
-    await expect(canvas.getByText('A distinctive test review about preparation.')).toBeVisible()
+    await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 8.')).not.toBeInTheDocument()
     await userEvent.click(canvas.getByText("Read the clinic's response"))
     await expect(canvas.getByText('A test response from the clinic.')).toBeVisible()
@@ -56,7 +56,7 @@ export const BrowseLoadedReviews: Story = {
     await expect(canvas.getByText('Test review 8.')).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled()
     await userEvent.type(canvas.getByRole('searchbox', { name: 'Search reviews' }), 'distinctive')
-    await expect(canvas.getByText('A distinctive test review about preparation.')).toBeVisible()
+    await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 8.')).not.toBeInTheDocument()
   },
 }
@@ -70,7 +70,7 @@ export const FilterAndReset: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }))
     await expect(search).toHaveFocus()
     await expect(search).toHaveValue('')
-    await expect(canvas.getByText('A distinctive test review about preparation.')).toBeVisible()
+    await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
   },
 }
 
@@ -78,13 +78,13 @@ export const RatingAndSort: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Filter reviews by rating' }), '4')
-    await expect(canvas.getByText('A distinctive test review about preparation.')).toBeVisible()
+    await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 2.')).not.toBeInTheDocument()
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Filter reviews by rating' }), 'all')
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Sort reviews' }), 'highest')
     await expect(canvas.queryByText('A distinctive test review about preparation.')).not.toBeInTheDocument()
     await userEvent.click(canvas.getByRole('button', { name: 'Next page' }))
-    await expect(canvas.getByText('A distinctive test review about preparation.')).toBeVisible()
+    await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
   },
 }
 
@@ -102,9 +102,17 @@ export const Moderated: Story = {
       !redacted.response
     )
       throw new Error('Invalid review fixture')
-    await expect(canvas.getByRole('note', { name: 'Review text unavailable' })).toHaveTextContent(placeholder.notice)
+    const placeholderReview = canvas.getByText(placeholder.authorName!).closest('article')!
+    const placeholderNotice = within(placeholderReview).getByRole('note')
     await expect(canvas.getByText(redacted.comment)).toBeVisible()
-    await expect(canvas.getByText(redacted.notice)).toBeVisible()
+    const redactedReview = canvas.getByText(redacted.comment).closest('article')!
+    const redaction = within(redactedReview).getByRole('note')
+    for (const notice of [placeholderNotice, redaction]) {
+      await expect(notice).toBeVisible()
+      await expect(notice).toHaveAccessibleName(/\S/)
+      await expect(notice).toHaveTextContent(/\S/)
+    }
+    await expect(placeholderNotice.getAttribute('aria-label')).not.toBe(redaction.getAttribute('aria-label'))
     await userEvent.click(canvas.getByText("Read the clinic's response"))
     await expect(canvas.getByText(redacted.response.body)).toBeVisible()
   },

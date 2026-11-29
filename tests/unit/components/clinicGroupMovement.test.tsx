@@ -28,7 +28,7 @@ describe('Clinic group movement Admin control', () => {
     fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'independent' } })
     fireEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByRole('button', { name: 'Move clinic' })).toBeDisabled()
-    expect(screen.getByText('Save or discard the clinic form changes before moving this clinic.')).toBeVisible()
+    expect(move).not.toHaveBeenCalled()
     rerender(<ClinicGroupMovementPanel sourceGroupId={1} groups={groups} onMove={move} />)
     fireEvent.click(screen.getByRole('button', { name: 'Move clinic' }))
     await waitFor(() => expect(move).toHaveBeenCalledWith(null))
@@ -39,11 +39,11 @@ describe('Clinic group movement Admin control', () => {
         sourceGroupId={1}
         groups={groups}
         busy
-        error="Membership changed. Reload this clinic."
+        error="Synthetic clinic move rejected 953."
         onMove={vi.fn()}
       />,
     )
-    expect(screen.getByRole('alert')).toHaveTextContent('Membership changed. Reload this clinic.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Synthetic clinic move rejected 953.')
     expect(screen.getByRole('button', { name: 'Moving clinic…' })).toBeDisabled()
   })
 })

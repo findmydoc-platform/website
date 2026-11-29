@@ -42,8 +42,8 @@ export const UnconfirmedDelivery: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const list = canvas.getByRole('region', { name: 'Patient inquiry list' })
-    await expect(within(list).getByRole('listitem')).toHaveTextContent('Delivery not confirmed')
-    await expect(canvas.queryByText('No inquiries here')).not.toBeInTheDocument()
+    await expect(within(list).getByRole('listitem')).toHaveTextContent('Synthetic clinic with a long destination name')
+    await expect(within(within(list).getByRole('listitem')).getByRole('status')).toBeInTheDocument()
     await userEvent.click(canvas.getByRole('button', { name: 'Check status' }))
     await expect(args.preparations!.onCheckStatus).toHaveBeenCalledWith('prepared')
   },
@@ -65,7 +65,7 @@ export const ConfirmedDelivery: Story = {
       ],
       loading: [],
       onRetry: fn(),
-      announcement: 'Your inquiry has been sent.',
+      announcement: 'Synthetic delivery completed 155.',
     },
   },
   play: async ({ canvasElement }) => {
@@ -73,9 +73,9 @@ export const ConfirmedDelivery: Story = {
     await expect(canvas.getAllByRole('listitem')).toHaveLength(1)
     await expect(canvas.getByRole('link')).toHaveAttribute(
       'href',
-      `/patient/inquiries/${patientInquiryQueue.items[0]!.id}`,
+      `/en/patient/inquiries/${patientInquiryQueue.items[0]!.id}`,
     )
-    await expect(canvas.getByRole('status')).toHaveTextContent('Your inquiry has been sent.')
+    await expect(canvas.getByRole('status')).toHaveTextContent('Synthetic delivery completed 155.')
   },
 }
 

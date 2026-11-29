@@ -66,8 +66,8 @@ describe('TrustQualitySection', () => {
   it('supports section-level locale for numeric stats', async () => {
     render(
       <TrustQualitySection
-        title="A clearer way to compare clinics"
-        subtitle="We make clinic profiles easier to compare by showing key treatment, location, and price fields in one place."
+        title="Comparison details for scenario 554"
+        subtitle="Synthetic comparison introduction for scenario 554."
         numberLocale="de-DE"
         stats={[
           { value: 1200, suffix: '+', label: 'verified clinics', Icon: Hospital },
@@ -75,16 +75,12 @@ describe('TrustQualitySection', () => {
           { value: 12, label: 'cities', Icon: MapPin },
           { value: 86, label: 'price entries', Icon: FileText },
         ]}
-        badges={['Verified clinic profiles', 'Price fields where available']}
+        badges={['Verified clinic profiles', 'Fixture badge 772']}
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'A clearer way to compare clinics' })).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'We make clinic profiles easier to compare by showing key treatment, location, and price fields in one place.',
-      ),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Comparison details for scenario 554' })).toBeInTheDocument()
+    expect(screen.getByText('Synthetic comparison introduction for scenario 554.')).toBeInTheDocument()
 
     await waitFor(() => {
       expect(screen.getAllByText('1.200+').length).toBeGreaterThan(0)
@@ -92,13 +88,13 @@ describe('TrustQualitySection', () => {
 
     expect(screen.getByRole('list', { name: 'Comparison details' })).toBeInTheDocument()
     expect(screen.getAllByText('86').length).toBeGreaterThan(0)
-    expect(screen.getByText('Price fields where available')).toBeInTheDocument()
+    expect(screen.getByText('Fixture badge 772')).toBeInTheDocument()
   })
 
   it('allows per-stat locale overrides', async () => {
     render(
       <TrustQualitySection
-        title="A clearer way to compare clinics"
+        title="Comparison details for scenario 554"
         numberLocale="de-DE"
         stats={[{ value: 1200, suffix: '+', label: 'verified clinics', Icon: Hospital, locale: 'en-US' }]}
       />,

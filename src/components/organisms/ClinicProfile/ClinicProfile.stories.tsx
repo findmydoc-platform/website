@@ -155,7 +155,7 @@ export const MapDenied: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: new RegExp(mapProfile.location.fullAddress) }))
-    const location = canvas.getByRole('region', { name: 'Clinic location' })
+    const location = canvas.getByRole('region', { name: 'Clinic Location' })
     await expect(location).toHaveFocus()
     await expect(within(location).getByText(mapProfile.location.fullAddress)).toBeVisible()
     await expect(within(location).queryByRole('button')).not.toBeInTheDocument()

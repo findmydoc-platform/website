@@ -59,7 +59,7 @@ export const BrowseLoadedReviews: Story = {
     ])
     await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 8.')).not.toBeInTheDocument()
-    await userEvent.click(canvas.getByText("Read the clinic's response"))
+    await userEvent.click(canvas.getByText('Read the clinic’s response'))
     await expect(canvas.getByText('A test response from the clinic.')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Next page' }))
     await expect(canvas.getByText('Test review 8.')).toBeVisible()
@@ -122,7 +122,7 @@ export const Moderated: Story = {
       await expect(notice).toHaveTextContent(/\S/)
     }
     await expect(placeholderNotice.getAttribute('aria-label')).not.toBe(redaction.getAttribute('aria-label'))
-    await userEvent.click(canvas.getByText("Read the clinic's response"))
+    await userEvent.click(canvas.getByText('Read the clinic’s response'))
     await expect(canvas.getByText(redacted.response.body)).toBeVisible()
   },
 }

@@ -132,7 +132,7 @@ export const FilteringAndSelection: Story = {
     await expect(within(row).getByRole('strong')).toBeVisible()
     await expect(within(row).getByRole('strong').textContent?.trim().split(/\s+/)).toContain(amount)
     await userEvent.click(canvas.getByRole('button', { name: /select treatment: Alpha consultation/i }))
-    const pages = within(treatments.getByRole('navigation', { name: 'Treatments pages' }))
+    const pages = within(treatments.getByRole('navigation', { name: 'Treatment pages' }))
     const secondPage = pages.getByRole('button', { name: 'Page 2' })
     await userEvent.click(secondPage)
     await expect(secondPage).toHaveAttribute('aria-current', 'page')

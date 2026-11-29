@@ -578,9 +578,10 @@ export const GuestInquiry: Story = {
     const messageText = 'Please contact me about the options.'
     await userEvent.type(message, messageText)
     const descriptions = message.getAttribute('aria-describedby')!.split(/\s+/)
-    const describedNumbers = descriptions.flatMap((id) =>
-      (message.ownerDocument.getElementById(id)?.textContent?.match(/\d+/g) ?? []).map(Number),
-    )
+    const describedNumbers = descriptions.flatMap((id) => {
+      const description = message.ownerDocument.getElementById(id)?.textContent ?? ''
+      return (description.match(/\d[\d,]*/g) ?? []).map((number) => Number(number.replaceAll(',', '')))
+    })
     await expect(describedNumbers).toEqual([messageText.length, 3000])
     await userEvent.type(canvas.getByRole('textbox', { name: 'First Name' }), 'Alex')
     await userEvent.type(canvas.getByRole('textbox', { name: 'Last Name' }), 'Patient')
@@ -717,8 +718,11 @@ export const OverviewNavigation: Story = {
     const canvas = within(canvasElement)
     const review = args.data.reviews.items[0]!
     if (review.kind !== 'text') throw new Error('Expected a text review')
-    await expect(within(canvas.getByRole('tabpanel', { name: 'Overview' })).getByText(review.comment)).toBeVisible()
-    const readReviews = canvas.getByRole('button', { name: 'Read reviews' })
+    const overview = within(canvas.getByRole('tabpanel', { name: 'Overview' }))
+    await expect(overview.getByText(review.comment)).toBeVisible()
+    const readReviews = overview.getByRole('button', {
+      name: new RegExp(`^${args.data.reviews.totalCount} patient reviews?$`),
+    })
     await userEvent.click(readReviews)
     const reviews = await within(document.body).findByRole('dialog', { name: 'Patient experiences' })
     await waitFor(() => expect(reviews).toBeVisible())
@@ -817,7 +821,7 @@ export const LocationFromDirectory: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: /doctors/i }))
     await canvas.findByRole('tabpanel', { name: /doctors/i })
     await userEvent.click(canvas.getByRole('button', { name: /view location/i }))
-    const heading = within(await canvas.findByRole('region', { name: 'Clinic location' })).getByRole('heading')
+    const heading = within(await canvas.findByRole('region', { name: 'Clinic Location' })).getByRole('heading')
     await waitFor(() => expect(heading).toHaveFocus())
     await waitFor(() => expect(heading.getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2))
     await expect(canvas.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
@@ -859,10 +863,9 @@ export const DirectoryPanelBack: Story = {
     await expect(search).toHaveValue(treatment.name)
     await expect(detail).toHaveFocus()
     await userEvent.click(detail)
-    await expect(panel.getByRole('link', { name: 'Compare clinics for this treatment' })).toHaveAttribute(
-      'href',
-      treatment.comparisonLink?.href,
-    )
+    await expect(
+      panel.getByRole('link', { name: `Compare clinics for this treatment: ${treatment.name}` }),
+    ).toHaveAttribute('href', treatment.comparisonLink?.href)
     await userEvent.click(panel.getByRole('button', { name: 'Choose treatment & inquire' }))
     const heading = canvas.getByRole('heading', { name: 'Contact the clinic' })
     await waitFor(() => expect(heading).toHaveFocus())

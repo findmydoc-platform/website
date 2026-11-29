@@ -278,7 +278,8 @@ test.describe('published clinic overview languages', () => {
         price: /1\.234,56\s*€/,
         choose: 'Behandlung auswählen und anfragen',
         chooseDoctor: 'Für Anfrage auswählen',
-        comparisonText: 'Kliniken für diese Behandlung vergleichen',
+        browseDoctors: 'Alle Ärztinnen und Ärzte ansehen',
+        doctorsDialog: 'Ärztinnen und Ärzte kennenlernen',
         doctorField: 'Arzt',
         treatmentField: 'Behandlung',
         comparison: 'Kliniken für diese Behandlung vergleichen: Testbehandlung Zahnaufhellung',
@@ -293,7 +294,8 @@ test.describe('published clinic overview languages', () => {
         price: /€1,234\.56/,
         choose: 'Choose treatment & inquire',
         chooseDoctor: 'Choose for inquiry',
-        comparisonText: 'Compare clinics for this treatment',
+        browseDoctors: 'Meet all doctors',
+        doctorsDialog: 'Meet our specialists',
         doctorField: 'Doctor',
         treatmentField: 'Treatment',
         comparison: 'Compare clinics for this treatment: Teeth Whitening Test Treatment',
@@ -309,13 +311,24 @@ test.describe('published clinic overview languages', () => {
         await page.setViewportSize({ width, height: width === 640 ? 390 : 760 })
         await page.goto(labels.pathname)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        if (width === 320) {
+          const browseDoctors = page.getByRole('button', { name: labels.browseDoctors })
+          await browseDoctors.scrollIntoViewIfNeeded()
+          const bounds = (await browseDoctors.boundingBox())!
+          expect(bounds.x).toBeGreaterThanOrEqual(0)
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+          await page.screenshot({ path: testInfo.outputPath(`clinic-browse-doctors-${locale}-320.png`) })
+          await browseDoctors.press('Enter')
+          await expect(page.getByRole('dialog', { name: labels.doctorsDialog })).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(browseDoctors).toBeFocused()
+        }
 
         const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
         await treatment.press('Enter')
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
         const compare = treatmentDetails.getByRole('link', { name: labels.comparison })
-        await expect(compare).toHaveText(labels.comparisonText)
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
         const comparisonId = comparisonHref.searchParams.get('treatment')

@@ -411,7 +411,8 @@ export const SelectionSync: Story = {
     const profile = await canvas.findByRole('button', { name: `View profile for ${doctor.name}` })
     await userEvent.click(profile)
     const dialog = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
-    const selectDoctor = dialog.getByRole('button', { name: 'Choose for inquiry' })
+    const selectDoctorAction = { name: 'Choose for inquiry' }
+    const selectDoctor = dialog.getByRole('button', selectDoctorAction)
     const detailParagraphCount = dialog.getAllByRole('paragraph').length
     await userEvent.click(selectDoctor)
     await expect(profile).toHaveFocus()
@@ -419,6 +420,7 @@ export const SelectionSync: Story = {
     const openedAgain = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
     const detailParagraphs = openedAgain.getAllByRole('paragraph')
     await expect(detailParagraphs).toHaveLength(detailParagraphCount + 1)
+    await expect(openedAgain.queryByRole('button', selectDoctorAction)).not.toBeInTheDocument()
     await expect(detailParagraphs.at(-1)).toBeVisible()
     await expect(detailParagraphs.at(-1)).toHaveTextContent(/\S/)
     await userEvent.keyboard('{Escape}')

@@ -99,14 +99,14 @@ export const WithSubmenus: Story = {
 }
 
 /** Desktop submenu should use neutral visuals: no first-level hover bg and white dropdown panel. */
-export const DesktopNeutralSubmenu: Story = {
+const desktopNeutralSubmenuBase: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    const firstLevelLink = canvas.getByRole('link', { name: 'Stories' })
+    const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
 
     // Move the pointer to a non-dropdown item before testing keyboard activation.
     await userEvent.hover(firstLevelLink)
@@ -135,14 +135,20 @@ export const DesktopNeutralSubmenu: Story = {
   },
 }
 
+export const DesktopNeutralSubmenu: Story = withViewportStory(
+  desktopNeutralSubmenuBase,
+  'public1280',
+  'Desktop Neutral Submenu',
+)
+
 /** Desktop submenu should remain open briefly to allow pointer travel into submenus. */
-export const DesktopHoverTolerance: Story = {
+const desktopHoverToleranceBase: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const firstLevelLink = canvas.getByRole('link', { name: 'Stories' })
+    const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     await userEvent.hover(firstLevelLink)
     const trigger = await canvas.findByRole('button', { name: 'Clinics', expanded: false })
     const dropdownContainer = trigger.closest('div')
@@ -164,6 +170,12 @@ export const DesktopHoverTolerance: Story = {
     expect(canvas.queryByRole('link', { name: 'All Clinics' })).not.toBeInTheDocument()
   },
 }
+
+export const DesktopHoverTolerance: Story = withViewportStory(
+  desktopHoverToleranceBase,
+  'public1280',
+  'Desktop Hover Tolerance',
+)
 
 const mobileCompactSubmenuBase: Story = {
   args: {

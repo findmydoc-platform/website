@@ -73,7 +73,7 @@ export const guestInquiryCreateInputSchema = z
     }
   })
 
-export const inquiryJourneyLocaleSchema = z.enum(['de', 'en'])
+const inquiryJourneyLocaleSchema = z.enum(['de', 'en'])
 
 export const verifiedInquiryCreateInputSchema = z
   .object({

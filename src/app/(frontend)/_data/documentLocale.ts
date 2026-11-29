@@ -42,7 +42,7 @@ const DEDICATED_PATHS = new Set([
 const DEDICATED_PATH_FAMILIES =
   /^\/(?:admin(?:\/|$)|(?:(?:en\/)?clinics|(?:en\/)?patient\/inquiries|(?:en\/)?posts\/page)\/[^/]+$)/
 
-export const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): Promise<ContentLocale | undefined> => {
+const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): Promise<ContentLocale | undefined> => {
   if (requestHeaders.has(UI_COPY_LOCALE_HEADER)) return undefined
   const pathname = requestHeaders.get(FRONTEND_PATH_HEADER)?.replace(/\/$/, '') || '/'
   if (DEDICATED_PATHS.has(pathname) || DEDICATED_PATH_FAMILIES.test(pathname)) return undefined

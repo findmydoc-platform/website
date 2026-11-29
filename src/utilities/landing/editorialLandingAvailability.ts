@@ -6,7 +6,7 @@ import config from '@payload-config'
 import { buildCollectionTag, buildGlobalTag } from '@/utilities/cachePolicy'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
-export const EDITORIAL_LANDING_GLOBALS = {
+const EDITORIAL_LANDING_GLOBALS = {
   about: 'aboutLanding',
   clinicPartners: 'partnerLanding',
 } as const

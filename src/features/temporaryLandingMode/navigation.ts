@@ -10,9 +10,6 @@ import { temporaryLandingLocaleFromPath, type TemporaryLandingLocale } from './i
 type HoldingLegalLink = { href: string; label: string }
 export type HoldingLegalLinks = Partial<Record<ManagedLegalPageSlug, HoldingLegalLink>>
 
-export const getHoldingLegalLinkLocale = (pathname: string): TemporaryLandingLocale =>
-  temporaryLandingLocaleFromPath(pathname) ?? (pathname.startsWith('/en/') ? 'en' : 'de')
-
 export function resolveHoldingLegalLinks(
   links: UiLinkProps[],
   locale: TemporaryLandingLocale,

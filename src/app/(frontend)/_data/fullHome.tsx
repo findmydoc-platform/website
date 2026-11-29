@@ -26,7 +26,7 @@ import { getLandingMedicalSpecialtyCategories } from '@/utilities/landing/medica
 import { normalizeArchiveCard } from '../posts/archiveCards'
 import { getPublishedNavigationPageSlugs } from './holdingLegalLinks'
 
-export const fullHomeAlternates = { de: '/', en: '/en', 'x-default': '/' }
+const fullHomeAlternates = { de: '/', en: '/en', 'x-default': '/' }
 
 const catalogs = { de: germanMessages, en: englishMessages }
 

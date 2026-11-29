@@ -3,8 +3,6 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getClinicProfileTranslator } from './overviewCopy'
 import { buildOpenStreetMapViewHref } from '@/utilities/openStreetMap'
 
-const NO_REVIEWS_TEXT = 'No reviews yet'
-
 export function formatTreatmentPrice(price: number | undefined, locale: UiCopyLocale): string {
   const t = getClinicProfileTranslator(locale)
   if (typeof price !== 'number') return t('treatments.priceOnRequest')
@@ -16,14 +14,6 @@ export function formatTreatmentPrice(price: number | undefined, locale: UiCopyLo
     maximumFractionDigits: 2,
   }).format(price)
   return t('treatments.priceFrom', { price: formatted })
-}
-
-export function formatRatingSummary(ratingValue?: number | null, reviewCount?: number): string {
-  if (typeof ratingValue === 'number' && typeof reviewCount === 'number' && reviewCount > 0) {
-    return `${ratingValue.toFixed(1)} (${reviewCount} reviews)`
-  }
-
-  return NO_REVIEWS_TEXT
 }
 
 export function sortTreatmentsByPrice(

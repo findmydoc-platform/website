@@ -270,6 +270,7 @@ test.describe('published clinic overview languages', () => {
     }
     const selections: Array<{ doctor: string; treatment: string }> = []
     const emptyStates = new Set<string>()
+    const appointment = page.locator('#clinic-contact-form')
 
     for (const locale of ['de', 'en'] as const) {
       const labels = languages[locale]
@@ -279,22 +280,21 @@ test.describe('published clinic overview languages', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         const treatmentList = page.getByRole('region', { name: labels.curated })
         await expect(treatmentList.getByRole('heading', { name: labels.treatment })).toBeVisible()
-        await expect(treatmentList.getByText(labels.price)).toBeVisible()
+        await expect(treatmentList.getByRole('paragraph').filter({ hasText: labels.price })).toBeVisible()
         const compare = treatmentList.getByRole('link', { name: labels.comparison })
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
 
         const choose = treatmentList.getByRole('button', { name: labels.choose })
-        await choose.focus()
-        await page.keyboard.press('Enter')
+        await choose.press('Enter')
+        await expect(appointment).toBeFocused()
         const treatment = await page.locator('select[name="treatment"]').inputValue()
         expect(treatment).toBeTruthy()
         expect(comparisonHref.searchParams.get('treatment')).toBe(treatment)
         await expect(page.locator('select[name="treatment"] option:checked')).toHaveText(labels.treatment)
 
         const selectDoctor = page.getByRole('button', { name: labels.doctorSelect })
-        await selectDoctor.focus()
-        await page.keyboard.press('Enter')
+        await selectDoctor.press('Enter')
         await expect(selectDoctor).toHaveAttribute('aria-pressed', 'true')
         await expect(page.getByText(labels.biography)).toBeVisible()
         await expect(page.getByText(labels.specialty, { exact: true }).first()).toBeVisible()
@@ -302,6 +302,7 @@ test.describe('published clinic overview languages', () => {
         await expect(page.getByRole('img', { name: labels.portrait }).first()).toBeVisible()
 
         await page.getByRole('link', { name: labels.doctorContact }).click()
+        await expect(appointment).toBeFocused()
         const doctor = await page.locator('select[name="doctor"]').inputValue()
         expect(doctor).toBeTruthy()
         await expect(page.locator('select[name="doctor"] option:checked')).toHaveText('Dr. Ada Example')

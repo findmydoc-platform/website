@@ -5,6 +5,12 @@ import { getStoryImageSrc, storyClinicImages, storyClinicMedia, storyPortraits }
 const clinicSlug = 'berlin-health-clinic'
 const clinicContactHref = `/contact?clinic=${clinicSlug}&source=clinic-detail`
 
+export const kordonClinicStoryCity = 'İzmir'
+export const kordonClinicStoryLocation = {
+  fullAddress: `Alsancak, ${kordonClinicStoryCity}, Türkiye`,
+  coordinates: { lat: 38.4379, lng: 27.1447 },
+}
+
 function buildTreatmentComparisonLink(id: string, treatmentName: string) {
   return {
     href: `/listing-comparison?treatment=${encodeURIComponent(id)}`,

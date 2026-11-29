@@ -1,0 +1,324 @@
+.panel[data-state='open'] {
+  animation: enter-panel 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.gallery[data-state='open'] {
+  animation: enter-gallery 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.overlay[data-state='open'] {
+  animation: enter-backdrop 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.panel[data-state='closed'],
+.gallery[data-state='closed'],
+.overlay[data-state='closed'] {
+  animation: none;
+}
+
+.overlay {
+  --clinic-dialog-scrim: rgb(8 8 39 / 40%);
+  background: var(--clinic-dialog-scrim);
+}
+
+.quietText,
+.smallMetadata {
+  color: color-mix(in srgb, var(--foreground) 75%, var(--site-canvas));
+}
+
+.smallMetadata {
+  font-size: 0.625rem;
+  line-height: 1.5;
+}
+
+.breadcrumb a:hover {
+  color: var(--primary);
+}
+
+.detailName {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.galleryTileImage {
+  transition: filter 200ms ease;
+}
+
+.treatmentCard {
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.treatmentArrow {
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primaryAction:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--primary-hover) 83%, var(--primary));
+  }
+
+  .galleryTile:hover .galleryTileImage {
+    filter: brightness(0.94);
+  }
+
+  .treatmentCard:hover {
+    border-color: color-mix(in srgb, var(--primary) 30%, var(--card));
+  }
+
+  .softHover:hover,
+  .panel > button:last-child:hover,
+  .gallery > button:last-child:hover {
+    background-color: color-mix(in srgb, var(--primary-hover) 7%, var(--card));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .treatmentCard:hover .treatmentArrow {
+    transform: translateX(3px);
+  }
+
+  .treatmentCard:active .treatmentArrow {
+    transform: translateX(2px);
+  }
+}
+
+.filterUpdated {
+  animation: confirm-filter 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.panel > button:last-child,
+.gallery > button:last-child {
+  top: 18px;
+  right: 14px;
+  cursor: pointer;
+  border-radius: 50%;
+  color: var(--foreground);
+  background: transparent;
+  opacity: 1;
+  transition: background-color 150ms;
+}
+
+.panel > button:last-child > svg,
+.gallery > button:last-child > svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.7;
+}
+
+@media (min-width: 640px) {
+  .panel > button:last-child,
+  .gallery > button:last-child {
+    top: 26px;
+    right: 24px;
+  }
+}
+
+.tabEntry {
+  animation: enter-tab 450ms ease-in-out both;
+}
+
+.photoEntry {
+  animation: enter-photo 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.thumbnail {
+  transition:
+    opacity 160ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    outline-color 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.inquiryRail {
+  transition:
+    opacity 160ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.inquiryRail[aria-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+
+.copied {
+  animation: confirm-copy 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.favoriteFill {
+  fill: var(--primary);
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+}
+
+.favoriteIcon[data-saved='true'] .favoriteFill {
+  transform: scaleY(1);
+}
+
+.favoriteGlint {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.favoriteSaved {
+  animation: confirm-favorite 500ms linear;
+}
+
+.favoriteSaved .favoriteFill {
+  animation: fill-favorite 500ms linear;
+}
+
+.favoriteSaved .favoriteGlint {
+  animation: glint-favorite 500ms linear;
+}
+
+.favoriteRemoved .favoriteFill {
+  animation: clear-favorite 180ms linear;
+}
+
+@keyframes enter-panel {
+  from {
+    transform: translateX(24px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes enter-gallery {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes enter-backdrop {
+  from {
+    background-color: transparent;
+  }
+  to {
+    background-color: var(--clinic-dialog-scrim);
+  }
+}
+
+@keyframes enter-tab {
+  from {
+    opacity: 0.52;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes enter-photo {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes confirm-copy {
+  0% {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    transform: scale(0.88);
+  }
+  70% {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
+    transform: scale(1.08);
+  }
+  100% {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes confirm-filter {
+  from {
+    color: var(--primary);
+  }
+  to {
+    color: inherit;
+  }
+}
+
+@keyframes confirm-favorite {
+  0%,
+  50% {
+    transform: scale(1);
+  }
+  75% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fill-favorite {
+  from {
+    transform: scaleY(0);
+  }
+  65%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes glint-favorite {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  72% {
+    opacity: 0.55;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes clear-favorite {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-state='open'],
+  .gallery[data-state='open'],
+  .overlay[data-state='open'],
+  .tabEntry,
+  .photoEntry,
+  .copied,
+  .favoriteSaved,
+  .favoriteSaved .favoriteFill,
+  .favoriteSaved .favoriteGlint,
+  .favoriteRemoved .favoriteFill,
+  .filterUpdated {
+    animation: none;
+  }
+
+  .thumbnail,
+  .inquiryRail,
+  .galleryTileImage,
+  .treatmentArrow,
+  .panel > button:last-child,
+  .gallery > button:last-child {
+    transition: none;
+  }
+
+  .inquiryRail[aria-hidden='true'] {
+    transform: none;
+  }
+}

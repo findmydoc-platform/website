@@ -3,7 +3,7 @@ import * as React from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ContactFormFields } from '@/components/organisms/ClinicDetail/types'
+import type { ContactFormFields } from '@/features/clinicDetail/inquiryForm'
 import { useClinicDetailInteractionState } from '@/components/templates/ClinicDetailConcepts/hooks/useClinicDetailInteractionState'
 import {
   ClinicContactRequestError,
@@ -45,18 +45,20 @@ const submitClinicContactRequest = vi.fn<ClinicContactRequestSubmitter>()
 function renderInteractionState(
   inquiryCreation: Parameters<typeof useClinicDetailInteractionState>[0]['inquiryCreation'] = { kind: 'guest' },
 ) {
-  return renderHook(() =>
-    useClinicDetailInteractionState({
-      clinicId: 1,
-      clinicSlug: 'berlin-health',
-      doctors,
-      heroDoctors: doctors,
-      sortedTreatments: treatments,
-      initialContactFormFields,
-      inquiryCreation,
-      furtherTreatmentPageSize: 4,
-      onSubmitContactRequest: submitClinicContactRequest,
-    }),
+  return renderHook(
+    ({ pageSize }: { pageSize: number }) =>
+      useClinicDetailInteractionState({
+        clinicId: 1,
+        clinicSlug: 'berlin-health',
+        doctors,
+        heroDoctors: doctors,
+        sortedTreatments: treatments,
+        initialContactFormFields,
+        inquiryCreation,
+        furtherTreatmentPageSize: pageSize,
+        onSubmitContactRequest: submitClinicContactRequest,
+      }),
+    { initialProps: { pageSize: 4 } },
   )
 }
 
@@ -68,6 +70,23 @@ describe('useClinicDetailInteractionState', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     submitClinicContactRequest.mockResolvedValue({ id: '42' })
+  })
+
+  it('keeps the inquiry draft when the treatment page size changes', () => {
+    const { result, rerender } = renderInteractionState()
+    const draft = 'A draft typed before resizing the treatment list.'
+
+    act(() => {
+      result.current.handleDoctorSelectionChange(doctors[0]!.id)
+      result.current.handleContactFieldChange('note', draft)
+      result.current.showMoreFurtherTreatments()
+    })
+
+    rerender({ pageSize: 6 })
+
+    expect(result.current.visibleFurtherTreatmentCount).toBe(6)
+    expect(result.current.selectedDoctorId).toBe(doctors[0]!.id)
+    expect(result.current.contactFormFields.note).toBe(draft)
   })
 
   it('keeps a successful contact request in sent state and ignores a repeated submit', async () => {

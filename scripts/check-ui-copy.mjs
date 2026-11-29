@@ -88,8 +88,21 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
   const catalog = (path = '') => ({ kind: 'catalog', path })
   const translator = (messages, namespace) => ({ kind: 'translator', messages, namespace })
   const cache = new WeakMap()
+  const unresolved = Symbol('unresolved')
+  const missing = Symbol('missing')
 
-  function property(value, key) {
+  function objectMember(entry) {
+    if (ts.isPropertyAssignment(entry)) return resolveValue(entry.initializer) ?? unresolved
+    if (ts.isShorthandPropertyAssignment(entry)) {
+      const { checker } = fileFor(entry.getSourceFile().fileName)
+      return declarationValue(checker.getShorthandAssignmentValueSymbol(entry)?.valueDeclaration) ?? unresolved
+    }
+    if (ts.isSpreadAssignment(entry)) return resolveValue(entry.expression) ?? unresolved
+    return unresolved
+  }
+
+  function property(value, key, spreadPath) {
+    if (value === unresolved) return unresolved
     if (value?.kind === 'catalog' && key !== undefined && !known.has(value.path)) {
       return catalog(value.path ? `${value.path}.${key}` : key)
     }
@@ -98,11 +111,17 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     if (value?.kind === 'array' && /^\d+$/u.test(key ?? '')) return resolveValue(value.elements[Number(key)])
     if (value?.kind !== 'object') return
     if (key !== undefined) {
-      const entry = value.properties.find((item) => staticName(item.name) === key)
-      if (entry && ts.isPropertyAssignment(entry)) return resolveValue(entry.initializer)
-      if (entry && ts.isShorthandPropertyAssignment(entry)) {
-        const { checker } = fileFor(entry.getSourceFile().fileName)
-        return declarationValue(checker.getShorthandAssignmentValueSymbol(entry)?.valueDeclaration)
+      // A later property or spread can replace an earlier value.
+      for (const entry of [...value.properties].reverse()) {
+        if (ts.isSpreadAssignment(entry)) {
+          if (spreadPath?.has(value)) return unresolved
+          const member = property(objectMember(entry), key, new Set(spreadPath).add(value))
+          if (member?.kind === 'catalog' && !known.has(member.path) && !namespaces.has(member.path)) continue
+          if (member !== undefined) return member
+        } else if (staticName(entry.name) === key) return objectMember(entry)
+        else if (entry.name && ts.isComputedPropertyName(entry.name) && staticName(entry.name) === undefined) {
+          return unresolved
+        }
       }
       return
     }
@@ -129,14 +148,18 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
   }
 
   function atPath(value, path) {
-    return path.split('.').filter(Boolean).reduce(property, value)
+    return path === '' ? value : path.split('.').reduce((current, part) => property(current, part), value)
   }
 
-  function usesSharedMessages(value) {
-    return (
-      value?.kind === 'catalog' ||
-      (value?.kind === 'object' &&
-        value.properties.some((item) => usesSharedMessages(property(value, staticName(item.name)))))
+  function usesSharedMessages(value, seen = new Set()) {
+    if (value?.kind === 'catalog') return true
+    if (value?.kind !== 'object' || seen.has(value)) return false
+    seen.add(value)
+    return value.properties.some((entry) =>
+      usesSharedMessages(
+        ts.isSpreadAssignment(entry) ? objectMember(entry) : property(value, staticName(entry.name)),
+        seen,
+      ),
     )
   }
 
@@ -151,15 +174,53 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     return declarationValue(importedSymbol(node.getSourceFile().fileName, moduleName, exported)?.valueDeclaration)
   }
 
-  function typeNamespace(node) {
-    if (!node) return
-    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+  function unaliasType(node) {
+    const seen = new Set()
+    while (node && ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+      if (seen.has(node)) return
+      seen.add(node)
       const declaration = declarationOf(node.typeName)
-      if (declaration && ts.isTypeAliasDeclaration(declaration)) return typeNamespace(declaration.type)
+      if (!declaration || !ts.isTypeAliasDeclaration(declaration)) break
+      node = declaration.type
     }
-    if (ts.isFunctionTypeNode(node)) return typeNamespace(node.parameters[0]?.type)
-    if (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.KeyOfKeyword) return typeNamespace(node.type)
-    if (ts.isTypeQueryNode(node)) return resolveValue(node.exprName)
+    return node
+  }
+
+  function typedTranslator(type) {
+    const node = unaliasType(type)
+    if (!node) return
+    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && node.typeName.text === 'ReturnType') {
+      const source = node.typeArguments?.[0]
+      if (source && ts.isTypeQueryNode(source)) {
+        const fn = resolveValue(source.exprName)
+        const value = fn?.kind === 'function' ? resolveValue(fn.expression) : undefined
+        if (value?.kind === 'translator') return value
+      }
+    }
+    if (ts.isFunctionTypeNode(node)) {
+      const key = unaliasType(node.parameters[0]?.type)
+      if (
+        key &&
+        ts.isTypeOperatorNode(key) &&
+        key.operator === ts.SyntaxKind.KeyOfKeyword &&
+        ts.isTypeQueryNode(key.type)
+      ) {
+        const messages = resolveValue(key.type.exprName)
+        if (messages?.kind === 'catalog') return translator(messages, '')
+      }
+    }
+  }
+
+  function bindingType(declaration, key) {
+    const objectType = unaliasType(declaration.type)
+    if (objectType && ts.isTypeLiteralNode(objectType)) {
+      return objectType.members.find((member) => ts.isPropertySignature(member) && staticName(member.name) === key)
+        ?.type
+    }
+  }
+
+  function isConstDeclaration(declaration) {
+    return declaration && ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const) !== 0
   }
 
   function declarationValue(declaration) {
@@ -171,20 +232,18 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
       const name = ts.isImportSpecifier(declaration) ? (declaration.propertyName ?? declaration.name).text : 'default'
       return importValue(declaration, moduleName, name)
     }
-    if (ts.isVariableDeclaration(declaration) && declaration.parent.flags & ts.NodeFlags.Const) {
+    if (isConstDeclaration(declaration)) {
       return resolveValue(declaration.initializer)
     }
-    if (ts.isParameter(declaration)) {
-      const messages = typeNamespace(declaration.type)
-      if (messages?.kind === 'catalog') return translator(messages, '')
-    }
+    if (ts.isParameter(declaration)) return typedTranslator(declaration.type)
     if (ts.isFunctionDeclaration(declaration)) return { kind: 'function', expression: returnedExpression(declaration) }
     if (ts.isBindingElement(declaration)) {
       const pattern = declaration.parent
       const key = ts.isArrayBindingPattern(pattern)
         ? String(pattern.elements.indexOf(declaration))
         : staticName(declaration.propertyName ?? declaration.name)
-      return property(declarationValue(pattern.parent), key)
+      const value = property(declarationValue(pattern.parent), key)
+      return value ?? typedTranslator(bindingType(pattern.parent, key))
     }
   }
 
@@ -196,12 +255,7 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
       const value = resolveValue(argument)
       const namespace = value?.kind === 'object' ? property(value, 'namespace') : value
       const messages = target.name === 'createTranslator' ? property(value, 'messages') : catalog()
-      if (
-        !argument ||
-        (value?.kind === 'object' && !value.properties.some((entry) => staticName(entry.name) === 'namespace'))
-      ) {
-        return translator(messages, '')
-      }
+      if (!argument || (value?.kind === 'object' && namespace === undefined)) return translator(messages, '')
       return translator(messages, typeof namespace === 'string' ? namespace : undefined)
     }
     if (
@@ -224,6 +278,10 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
 
   function evaluate(node) {
     if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) return node.text
+    if (ts.isTemplateExpression(node)) {
+      const keys = keysAt(node)
+      return keys.length === 1 ? keys[0] : undefined
+    }
     if (ts.isIdentifier(node)) return declarationValue(declarationOf(node))
     if (ts.isQualifiedName(node)) return property(resolveValue(node.left), node.right.text)
     if (ts.isPropertyAccessExpression(node)) return property(resolveValue(node.expression), node.name.text)
@@ -271,17 +329,34 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     }
   }
 
-  function keysAt(node) {
+  function keysAt(node, seen = new Set()) {
     if (!node) return []
-    if (ts.isConditionalExpression(node)) return [...new Set([...keysAt(node.whenTrue), ...keysAt(node.whenFalse)])]
+    if (seen.has(node)) return [undefined]
+    seen.add(node)
+    if (ts.isIdentifier(node)) {
+      const declaration = declarationOf(node)
+      if (isConstDeclaration(declaration) && declaration.initializer) {
+        const keys = keysAt(declaration.initializer, seen)
+        // A use can be narrowed by surrounding control flow. Only follow a single constant value.
+        return keys.length === 1 ? keys : [undefined]
+      }
+    }
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+      return keysAt(node.expression, seen)
+    }
+    if (ts.isConditionalExpression(node)) {
+      return [...new Set([...keysAt(node.whenTrue, new Set(seen)), ...keysAt(node.whenFalse, new Set(seen))])]
+    }
     if (ts.isTemplateExpression(node)) {
       return node.templateSpans.reduce(
-        (prefixes, span) =>
-          prefixes.flatMap((prefix) =>
-            keysAt(span.expression).map((part) =>
+        (prefixes, span) => {
+          const pieces = keysAt(span.expression, new Set(seen))
+          return prefixes.flatMap((prefix) =>
+            pieces.map((part) =>
               prefix === undefined || part === undefined ? undefined : prefix + part + span.literal.text,
             ),
-          ),
+          )
+        },
         [node.head.text],
       )
     }
@@ -300,21 +375,59 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     } else if (result || leaf) unknown.add(`${location} ${result}`)
   }
 
+  function namespaceFor(value) {
+    if (value.namespace === undefined) return unresolved
+    return atPath(value.messages, value.namespace)
+  }
+
+  function isUnknownNamespace(namespace) {
+    if (namespace?.kind === 'catalog') return namespace.path !== '' && !namespaces.has(namespace.path)
+    return namespace !== unresolved && namespace?.kind !== 'object'
+  }
+
+  function sharedTranslation(namespace, key) {
+    let selected = namespace
+    const parts = key.split('.')
+    for (const [index, part] of parts.entries()) {
+      if (selected?.kind === 'catalog') {
+        const remainder = parts.slice(index).join('.')
+        return catalog(selected.path ? `${selected.path}.${remainder}` : remainder)
+      }
+      if (selected === unresolved) return unresolved
+      if (!usesSharedMessages(selected)) return
+      selected = property(selected, part)
+      if (selected === undefined) return missing
+    }
+    return selected
+  }
+
+  function checkTranslation(node, target, namespace) {
+    if (namespace === unresolved) {
+      record(node, undefined)
+      return
+    }
+    if (!usesSharedMessages(namespace) || isUnknownNamespace(namespace)) return
+
+    for (const key of keysAt(node.arguments[0])) {
+      const selected = key === undefined ? unresolved : sharedTranslation(namespace, key)
+      if (selected?.kind === 'catalog') record(node, selected.path, { leaf: true })
+      else if (selected === unresolved) record(node, undefined)
+      else if (selected === missing) record(node, [target.namespace, key].filter(Boolean).join('.'), { missing: true })
+    }
+  }
+
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const target = resolveValue(node.expression)
-      if (target?.kind === 'translator' && usesSharedMessages(target.messages) && target.namespace !== undefined) {
-        for (const key of keysAt(node.arguments[0])) {
-          if (key === undefined) {
-            record(node, undefined)
-            continue
-          }
-          const path = [target.namespace, key].filter(Boolean).join('.')
-          const selected = atPath(target.messages, path)
-          if (selected?.kind === 'catalog') record(node, selected.path, { leaf: true })
-          else record(node, path, { missing: true })
+      if (target?.kind === 'factory') {
+        const value = resolveValue(node)
+        if (value.namespace && usesSharedMessages(value.messages)) {
+          const namespace = namespaceFor(value)
+          if (isUnknownNamespace(namespace)) record(node, namespace?.path ?? value.namespace, { missing: true })
         }
-      } else if (target?.kind === 'translator' && usesSharedMessages(target.messages)) record(node, undefined)
+      } else if (target?.kind === 'translator' && usesSharedMessages(target.messages)) {
+        checkTranslation(node, target, namespaceFor(target))
+      }
     }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isBindingElement(node)) {
       const value = ts.isBindingElement(node) ? declarationValue(node) : resolveValue(node)

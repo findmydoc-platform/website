@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { HeaderNav } from './index'
 import { withMockRouter } from '@/stories/utils/routerDecorator'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
@@ -151,19 +151,19 @@ const desktopHoverToleranceBase: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
-    await user.hover(trigger)
+    await fireEvent.mouseOver(trigger)
     const submenuItem = await canvas.findByRole('link', { name: 'All Clinics' })
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    await user.hover(firstLevelLink)
-    expect(submenuItem).toBeVisible()
-    await user.hover(submenuItem)
+    // React derives entry and exit from the actual source and destination of mouseout.
+    await fireEvent.mouseOut(trigger, { relatedTarget: firstLevelLink })
+    await expect(submenuItem).toBeVisible()
+    await fireEvent.mouseOut(firstLevelLink, { relatedTarget: submenuItem })
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    await user.hover(firstLevelLink)
+    await fireEvent.mouseOut(submenuItem, { relatedTarget: firstLevelLink })
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
     expect(submenuItem).not.toBeInTheDocument()
   },

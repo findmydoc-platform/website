@@ -276,7 +276,7 @@ export function ClinicProfile({
                     {copy.share.copied}
                   </>
                 ) : (
-                  'Copy link'
+                  '{copy.share.copy}'
                 )}
               </Button>
               {shareStatus === 'failed' ? (

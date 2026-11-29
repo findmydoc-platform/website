@@ -228,7 +228,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                           aria-label={copy.treatments.detailsFor(item.name)}
                           onClick={(event) => onOpen(item.id, event.currentTarget)}
                         >
-                          Treatment details{' '}
+                          {copy.treatments.details}{' '}
                           <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
                         </Button>
                         <Button

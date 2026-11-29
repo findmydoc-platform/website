@@ -161,7 +161,14 @@ const desktopHoverToleranceBase: Story = {
     await fireEvent.mouseOut(trigger, { relatedTarget: firstLevelLink })
     await expect(submenuItem).toBeVisible()
     await fireEvent.mouseOut(firstLevelLink, { relatedTarget: submenuItem })
+
+    // Let the first leave's grace period pass before a second leave can clear its timer.
+    const view = canvasElement.ownerDocument.defaultView!
+    await new Promise<void>((resolve) => {
+      view.setTimeout(() => view.requestAnimationFrame(() => resolve()), 250)
+    })
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(submenuItem).toBeVisible()
 
     await fireEvent.mouseOut(submenuItem, { relatedTarget: firstLevelLink })
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))

@@ -681,7 +681,7 @@ export function ClinicProfileExperience({
               type="button"
               variant="secondary"
               size="lg"
-              className="mt-6 gap-3 motion-reduce:transition-none"
+              className="mt-6 h-auto min-h-12 max-w-full gap-3 whitespace-normal motion-reduce:transition-none"
               onClick={browseActions.showDoctors}
             >
               {copy.doctors.viewAll}{' '}

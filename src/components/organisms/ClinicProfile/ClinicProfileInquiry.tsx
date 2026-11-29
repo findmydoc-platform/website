@@ -48,6 +48,7 @@ export type ClinicProfileInquiryProps = {
   isSubmitted: boolean
   feedbackRef: React.RefObject<HTMLDivElement | null>
   onFieldChange: <K extends keyof InquiryInputFields>(field: K, value: InquiryInputFields[K]) => void
+  onInquiryEdit?: () => void
   onConsentChange: (accepted: boolean) => void
   onDoctorChange: (doctorId: string) => void
   onTreatmentChange: (treatmentId: string) => void
@@ -61,6 +62,28 @@ const textAreaClassName =
   'min-h-[130px] w-full rounded-[20px] border border-primary/40 bg-transparent px-4 py-3 text-[13px] leading-relaxed text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
 const selectClassName = `${inputClassName} cursor-pointer border-border`
 const MESSAGE_MAX_LENGTH = 3000
+
+function isAutofilled(element: Element): boolean {
+  for (const selector of [':autofill', ':-webkit-autofill']) {
+    try {
+      if (element.matches(selector)) return true
+    } catch {
+      // An engine can support only one of the standard and prefixed selectors.
+    }
+  }
+  return false
+}
+
+function isUserEdit(target: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, event: Event): boolean {
+  if (isAutofilled(target)) return false
+  if (target instanceof HTMLSelectElement) return true
+  // Autofill can present as a replacement without the text supplied by a writing suggestion.
+  return (
+    event instanceof InputEvent &&
+    Boolean(event.inputType) &&
+    (event.inputType !== 'insertReplacementText' || (target === document.activeElement && event.data !== null))
+  )
+}
 
 export function ClinicProfileInquiry({
   clinicName,
@@ -85,6 +108,7 @@ export function ClinicProfileInquiry({
   isSubmitted,
   feedbackRef,
   onFieldChange,
+  onInquiryEdit,
   onConsentChange,
   onDoctorChange,
   onTreatmentChange,
@@ -165,10 +189,22 @@ export function ClinicProfileInquiry({
       event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
     ) => {
       formValidation.handleFieldChange(event)
-      onFieldChange(field, event.target.value)
+      const { target, nativeEvent } = event
+      onFieldChange(field, target.value)
+      if (fields[field] !== target.value && isUserEdit(target, nativeEvent)) onInquiryEdit?.()
     },
-    [formValidation, onFieldChange],
+    [fields, formValidation, onFieldChange, onInquiryEdit],
   )
+
+  const handleDoctorChange = (doctorId: string) => {
+    onDoctorChange(doctorId)
+    if (selectedDoctorId !== doctorId) onInquiryEdit?.()
+  }
+
+  const handleTreatmentChange = (treatmentId: string) => {
+    onTreatmentChange(treatmentId)
+    if (selectedTreatmentId !== treatmentId) onInquiryEdit?.()
+  }
 
   const handleConsentChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -245,7 +281,7 @@ export function ClinicProfileInquiry({
                     trailing: item.priceFrom == null ? undefined : copy.treatmentsPrice(item.priceFrom),
                   }))}
                   value={selectedTreatmentId}
-                  onChange={onTreatmentChange}
+                  onChange={handleTreatmentChange}
                   invalid={treatmentHasError}
                   describedBy={treatmentDescribedBy}
                 />
@@ -258,7 +294,7 @@ export function ClinicProfileInquiry({
                     variant="link"
                     className="min-h-11 self-start p-0"
                     onClick={() => {
-                      onTreatmentChange('')
+                      handleTreatmentChange('')
                       treatmentSelectRef.current?.focus()
                     }}
                   >
@@ -284,7 +320,7 @@ export function ClinicProfileInquiry({
                     detail: [visibleSpecialty(item.specialty), ...(item.languages || [])].filter(Boolean).join(' · '),
                   }))}
                   value={selectedDoctorId}
-                  onChange={onDoctorChange}
+                  onChange={handleDoctorChange}
                   invalid={doctorHasError}
                   describedBy={doctorDescribedBy}
                 />
@@ -294,7 +330,7 @@ export function ClinicProfileInquiry({
                     variant="link"
                     className="min-h-11 self-start p-0"
                     onClick={() => {
-                      onDoctorChange('')
+                      handleDoctorChange('')
                       doctorSelectRef.current?.focus()
                     }}
                   >

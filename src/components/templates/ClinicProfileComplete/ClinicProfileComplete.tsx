@@ -224,7 +224,7 @@ export function ClinicProfileComplete({
                     onClick={showReviews}
                     className="h-auto min-h-11 p-0 text-xs font-normal text-primary-hover underline"
                   >
-                    {copy.trust.reviewCount(data.reviews.totalCount)}
+                    {copy.reviews.patientCount(data.reviews.totalCount)}
                   </Button>
                 </div>
               </div>

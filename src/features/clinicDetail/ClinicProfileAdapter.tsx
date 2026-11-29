@@ -91,22 +91,14 @@ export function ClinicProfileAdapter({
           selectionError: state.contactFormSelectionError,
           isSubmitting: state.isSubmittingContact,
           isSubmitted: state.hasSubmittedContact,
-          onFieldChange: (field, value) => {
-            if (state.contactFormFields[field] !== value) onInquiryEdit?.()
-            state.handleContactFieldChange(field, value)
-          },
+          onFieldChange: state.handleContactFieldChange,
+          onInquiryEdit,
           onConsentChange: (accepted) => {
             state.handleContactFieldChange('consentAccepted', accepted)
             if (stableCreation.kind === 'guest') state.handleContactFieldChange('accountAuthorization', accepted)
           },
-          onDoctorChange: (id) => {
-            if (state.selectedDoctorId !== id) onInquiryEdit?.()
-            state.handleDoctorSelectionChange(id)
-          },
-          onTreatmentChange: (id) => {
-            if (state.selectedTreatmentId !== id) onInquiryEdit?.()
-            state.handleTreatmentSelectionChange(id)
-          },
+          onDoctorChange: state.handleDoctorSelectionChange,
+          onTreatmentChange: state.handleTreatmentSelectionChange,
           onSubmit: state.handleContactSubmit,
         }}
       />

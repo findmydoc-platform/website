@@ -276,7 +276,7 @@ export function ClinicProfile({
                     {copy.share.copied}
                   </>
                 ) : (
-                  '{copy.share.copy}'
+                  copy.share.copy
                 )}
               </Button>
               {shareStatus === 'failed' ? (
@@ -359,7 +359,7 @@ export function ClinicProfile({
             <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
           ) : (
             <p className="mt-4 text-secondary/75">
-              {data.location.coordinates ? copy.location.noAddress : copy.location.noLocation}
+              {copy.location.addressNotProvided}
             </p>
           )}
           {data.location.coordinates ? (

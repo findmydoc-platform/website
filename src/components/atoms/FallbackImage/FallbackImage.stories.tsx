@@ -64,9 +64,11 @@ const brokenLandscapeBase: Story = {
 const brokenAvatarBase: Story = {
   name: 'Broken avatar image',
   args: {
-    src: '/images/does-not-exist-avatar.jpg',
+    // A malformed local image exercises the browser error without waiting for the dev server.
+    src: 'data:image/png;base64,AA==',
     fallbackSrc: '/images/placeholders/author-neutral-placeholder.webp',
     alt: 'Broken author avatar',
+    loading: 'eager',
   },
   render: (args) => (
     <div className="flex items-center gap-4 rounded-3xl border border-border bg-background p-6">
@@ -83,12 +85,15 @@ const brokenAvatarBase: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const image = canvas.getByAltText('Broken author avatar')
+    const image = canvas.getByAltText<HTMLImageElement>('Broken author avatar')
 
-    await waitFor(() => {
-      const src = image.getAttribute('src') ?? ''
-      expect(src).toContain('author-neutral-placeholder')
-    })
+    await waitFor(
+      () => {
+        expect(image.getAttribute('src')).toContain('author-neutral-placeholder')
+        expect(image.naturalWidth).toBeGreaterThan(0)
+      },
+      { timeout: 5000 },
+    )
   },
 }
 

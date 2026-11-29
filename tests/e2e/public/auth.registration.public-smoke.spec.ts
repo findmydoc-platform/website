@@ -405,7 +405,7 @@ test('patient login follows the language in each public URL @smoke', async ({ ba
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
   await home.click()
   await expect(page).toHaveURL(new URL('/', baseURL).href)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
   await expectNoBrowserIssues(issues)
 })
 

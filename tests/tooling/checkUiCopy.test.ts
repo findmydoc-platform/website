@@ -61,6 +61,56 @@ describe('UI copy reference check', () => {
     }
   })
 
+  it('checks a translator accessed through a namespace re-export', () => {
+    const files = {
+      'src/copy.ts': `export * as copy from './implementation'`,
+      'src/implementation.ts': `
+        import { getTranslations } from 'next-intl/server'
+        export const getCopy = () => getTranslations('page')
+      `,
+      'src/product.ts': `
+        import { copy } from '@/copy'
+        const t = await copy.getCopy()
+        t('heading')
+        t('haeding')
+      `,
+    }
+    for (const targets of [Object.keys(files), ['src/product.ts']]) {
+      const result = scan(files, targets)
+      expect(result.unknown).toEqual(['src/product.ts:5:9 page.haeding'])
+      expect(result.unused).toEqual(['page.label', 'page.redundant'])
+    }
+  })
+
+  it.each([true, false])('resolves export-star diamonds only with the same binding (%s)', (sameBinding) => {
+    const files = {
+      'src/copy.ts': `export * from './left'; export * from './right'`,
+      'src/left.ts': `export { first as getCopy } from './implementation'`,
+      'src/right.ts': `
+        import { ${sameBinding ? 'first' : 'second'} as getCopy } from './implementation'
+        export { getCopy }
+      `,
+      'src/implementation.ts': `
+        import { getTranslations } from 'next-intl/server'
+        export const first = () => getTranslations('page')
+        export const second = () => getTranslations('page')
+      `,
+      'src/product.ts': `
+        import { getCopy } from '@/copy'
+        const t = await getCopy()
+        t('heading')
+        t('haeding')
+      `,
+    }
+    for (const targets of [Object.keys(files), ['src/product.ts']]) {
+      const result = scan(files, targets)
+      expect(result.unknown).toEqual(sameBinding ? ['src/product.ts:5:9 page.haeding'] : [])
+      expect(result.unused).toEqual(
+        sameBinding ? ['page.label', 'page.redundant'] : ['page.heading', 'page.label', 'page.redundant'],
+      )
+    }
+  })
+
   it('resolves awaited tuple bindings and finite key choices, and reports a computed key separately', () => {
     const result = scan({
       'src/page.ts': `

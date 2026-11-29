@@ -89,7 +89,7 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
     return file
   }
 
-  function localModuleValue(path, moduleName, exported, seen) {
+  function modulePath(path, moduleName) {
     const { resolvedModule } = ts.resolveModuleName(
       moduleName,
       path,
@@ -97,8 +97,10 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
       resolutionHost,
       resolutionCache,
     )
-    if (!resolvedModule) return
-    const target = resolve(resolvedModule.resolvedFileName)
+    return resolvedModule && resolve(resolvedModule.resolvedFileName)
+  }
+
+  function localExportBinding(target, exported, seen) {
     const exportKey = target + '\0' + exported
     if (seen.has(exportKey)) return
     const next = new Set(seen).add(exportKey)
@@ -109,30 +111,53 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
     if (declaration && ts.isExportSpecifier(declaration)) {
       const statement = declaration.parent.parent
       if (statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) {
-        return importValue(
-          declaration,
+        return exportBinding(
+          statement,
           statement.moduleSpecifier.text,
           (declaration.propertyName ?? declaration.name).text,
           next,
         )
       }
       const local = checker.getExportSpecifierLocalTargetSymbol(declaration)
-      return declarationValue(local?.valueDeclaration ?? local?.declarations?.[0], next)
+      return declaredBinding(local?.valueDeclaration ?? local?.declarations?.[0], next)
     }
-    if (declaration && ts.isExportAssignment(declaration)) return resolveValue(declaration.expression)
-    if (declaration) return declarationValue(declaration, next)
+    if (declaration) return declaredBinding(declaration, next)
     if (exported === 'default') return
 
     // Per-file type checking leaves export-star edges to the snapshot-based resolver.
-    const matches = source.statements
-      .filter((statement) => ts.isExportDeclaration(statement) && !statement.exportClause)
-      .map((statement) =>
-        statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
-          ? importValue(statement, statement.moduleSpecifier.text, exported, next)
-          : undefined,
-      )
-      .filter((value) => value !== undefined)
-    if (matches.length === 1) return matches[0]
+    let match
+    for (const statement of source.statements) {
+      if (!ts.isExportDeclaration(statement) || statement.exportClause || !statement.moduleSpecifier) continue
+      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue
+      const candidate = exportBinding(statement, statement.moduleSpecifier.text, exported, next)
+      if (!candidate) continue
+      if (candidate === ambiguousExport || (match && match.origin !== candidate.origin)) return ambiguousExport
+      match = candidate
+    }
+    return match
+  }
+
+  function namespaceBinding(node, moduleName) {
+    const target = modulePath(node.getSourceFile().fileName, moduleName) ?? moduleName
+    return { origin: target + '\0*', value: { kind: 'import', node, moduleName } }
+  }
+
+  function declaredBinding(declaration, seen) {
+    if (!declaration) return
+    if (ts.isNamespaceExport(declaration)) {
+      const { moduleSpecifier } = declaration.parent
+      if (moduleSpecifier && ts.isStringLiteral(moduleSpecifier)) {
+        return namespaceBinding(declaration, moduleSpecifier.text)
+      }
+    }
+    const imported = importDeclaration(declaration)
+    if (imported && ts.isStringLiteral(imported.moduleSpecifier)) {
+      const moduleName = imported.moduleSpecifier.text
+      if (ts.isNamespaceImport(declaration)) return namespaceBinding(declaration, moduleName)
+      const name = ts.isImportSpecifier(declaration) ? (declaration.propertyName ?? declaration.name).text : 'default'
+      return exportBinding(declaration, moduleName, name, seen)
+    }
+    return { origin: declaration }
   }
 
   function declarationOf(node) {
@@ -146,6 +171,7 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
   const cache = new WeakMap()
   const unresolved = Symbol('unresolved')
   const missing = Symbol('missing')
+  const ambiguousExport = Symbol('ambiguousExport')
 
   function objectMember(entry) {
     if (ts.isPropertyAssignment(entry)) return resolveValue(entry.initializer) ?? unresolved
@@ -219,15 +245,26 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
     )
   }
 
-  function importValue(node, moduleName, exported, seen = new Set()) {
-    if (catalogImport.test(moduleName) && exported === 'default') return catalog()
-    if (moduleName === 'next-intl' && ['createTranslator', 'useTranslations'].includes(exported)) {
-      return { kind: 'factory', name: exported }
+  function exportBinding(node, moduleName, exported, seen = new Set()) {
+    const origin = moduleName + '\0' + exported
+    if (catalogImport.test(moduleName) && exported === 'default') return { origin, value: catalog() }
+    if (
+      (moduleName === 'next-intl' && ['createTranslator', 'useTranslations'].includes(exported)) ||
+      (moduleName === 'next-intl/server' && exported === 'getTranslations')
+    ) {
+      return { origin, value: { kind: 'factory', name: exported } }
     }
-    if (moduleName === 'next-intl/server' && exported === 'getTranslations') {
-      return { kind: 'factory', name: exported }
-    }
-    return localModuleValue(node.getSourceFile().fileName, moduleName, exported, seen)
+    const target = modulePath(node.getSourceFile().fileName, moduleName)
+    if (target) return localExportBinding(target, exported, seen)
+  }
+
+  function bindingValue(binding) {
+    if (!binding || binding === ambiguousExport) return
+    return binding.value ?? localValue(binding.origin)
+  }
+
+  function importValue(node, moduleName, exported) {
+    return bindingValue(exportBinding(node, moduleName, exported))
   }
 
   function unaliasType(node) {
@@ -279,15 +316,12 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
     return declaration && ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const) !== 0
   }
 
-  function declarationValue(declaration, seen) {
-    if (!declaration) return
-    const imported = importDeclaration(declaration)
-    if (imported && ts.isStringLiteral(imported.moduleSpecifier)) {
-      const moduleName = imported.moduleSpecifier.text
-      if (ts.isNamespaceImport(declaration)) return { kind: 'import', node: declaration, moduleName }
-      const name = ts.isImportSpecifier(declaration) ? (declaration.propertyName ?? declaration.name).text : 'default'
-      return importValue(declaration, moduleName, name, seen)
-    }
+  function declarationValue(declaration) {
+    return bindingValue(declaredBinding(declaration))
+  }
+
+  function localValue(declaration) {
+    if (ts.isExportAssignment(declaration)) return resolveValue(declaration.expression)
     if (isConstDeclaration(declaration)) {
       return resolveValue(declaration.initializer)
     }

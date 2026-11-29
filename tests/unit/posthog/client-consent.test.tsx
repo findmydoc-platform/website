@@ -476,10 +476,10 @@ describe('browser consent with the installed PostHog SDK', () => {
     expect(sdk.get_session_id()).toBe(session)
     expect(events.filter((name) => name === 'clinic_profile_viewed')).toHaveLength(1)
     const form = within(screen.getByRole('form', { name: 'Clinic appointment request' }))
-    const doctorPicker = form.getByRole('combobox', { name: 'Doctor', exact: true })
+    const doctorPicker = form.getByRole('combobox', { name: 'Doctor' })
     fireEvent.click(doctorPicker)
     const options = screen.getByRole('dialog', { name: 'Search doctor options' })
-    fireEvent.click(within(options).getByRole('option', { name: doctor.name, exact: true }))
+    fireEvent.click(within(options).getByRole('option', { name: doctor.name }))
     expect(doctorPicker).toHaveTextContent(doctor.name)
     fireEvent.change(form.getByRole('textbox', { name: 'Phone Number' }), { target: { value: '+49 30 123456' } })
     fireEvent.change(form.getByRole('textbox', { name: 'Message' }), {

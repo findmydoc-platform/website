@@ -47,9 +47,10 @@ test('German patient sign-in keeps shared navigation in German @smoke', async ({
   await expect(cookieSettings).toBeFocused()
   await expectLanguage(heading, 'de')
   const privacy = footer.getByRole('link', { name: /^Datenschutzerklärung/ })
-  const privacyPath = await privacy.getAttribute('href')
-  await privacy.click()
-  await expect(page).toHaveURL(/\/privacy-policy$/)
+  await expect(privacy).toHaveAttribute('href', /^\/(?:en\/)?privacy-policy$/)
+  const privacyPath = (await privacy.getAttribute('href'))!
+  const privacyUrl = new URL(privacyPath, page.url())
+  await Promise.all([page.waitForURL(privacyUrl.href, { waitUntil: 'commit' }), privacy.click()])
   const privacySettings = page.getByRole('button', {
     name: privacyPath?.startsWith('/en/') ? 'Cookie settings' : 'Cookie-Einstellungen',
   })

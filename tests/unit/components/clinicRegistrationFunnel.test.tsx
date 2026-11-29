@@ -45,4 +45,27 @@ describe('ClinicRegistrationFunnel focus management', () => {
     const nextHeading = await screen.findByRole('heading', { name: 'Choose specialties' })
     await waitFor(() => expect(document.activeElement).toBe(nextHeading))
   })
+  it('focuses the rejected contact field when a server error leaves the step unchanged', async () => {
+    render(
+      <ClinicRegistrationFunnel
+        copy={copy}
+        initialStep={3}
+        initialValues={{
+          contactEmail: 'test@example.com',
+          contactFirstName: 'Alex',
+          contactLastName: 'Example',
+          contactRole: 'Clinic Management',
+        }}
+        locale="en"
+        onSubmit={async () => 'emailInvalid'}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    const email = screen.getByRole('textbox', { name: 'Email address' })
+    await waitFor(() => expect(email).toHaveFocus())
+    expect(email).toHaveAttribute('aria-invalid', 'true')
+    expect(email).toHaveValue('test@example.com')
+  })
 })

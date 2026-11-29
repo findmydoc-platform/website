@@ -28,12 +28,6 @@ import { getStepTransitionClassName, StepContentFrame } from './components/StepC
 import { StepContextPanel } from './components/StepContextPanel'
 import { SplitStepShell } from './components/SplitStepShell'
 
-function focusFieldByName(fieldName: string) {
-  const escapedName = globalThis.CSS?.escape?.(fieldName) ?? fieldName.replaceAll('"', '\\"')
-  const control = document.querySelector<HTMLElement>(`[name="${escapedName}"], [data-field-name="${escapedName}"]`)
-  control?.focus()
-}
-
 export function ClinicRegistrationFunnel({
   className,
   copy,
@@ -72,6 +66,7 @@ export function ClinicRegistrationFunnel({
   })
   const stepHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const previousStepRef = React.useRef(step)
+  const pendingErrorFieldRef = React.useRef<string | null>(null)
 
   const selectedCategoryLabels = treatmentCategories
     .filter((category) => selectedTreatmentCategories.includes(category.id))
@@ -102,10 +97,8 @@ export function ClinicRegistrationFunnel({
     publicFormValidation.setCustomFieldErrors({ [fieldName]: message })
     setSubmitError(null)
     setStepTransitionDirection(targetStep < step ? 'backward' : targetStep > step ? 'forward' : 'none')
+    pendingErrorFieldRef.current = fieldName
     setStep(targetStep)
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => focusFieldByName(fieldName))
-    })
   }
 
   const goToNextStep = () => {
@@ -142,9 +135,7 @@ export function ClinicRegistrationFunnel({
 
   const submitRegistration = async () => {
     if (selectedTreatmentCategories.length === 0) {
-      publicFormValidation.setCustomFieldError('treatmentCategories', copy.specialties.required)
-      setStepTransitionDirection('backward')
-      setStep(2)
+      moveToStepWithFieldError({ step: 2, fieldName: 'treatmentCategories', message: copy.specialties.required })
       return
     }
 
@@ -177,13 +168,24 @@ export function ClinicRegistrationFunnel({
   }, [])
 
   React.useEffect(() => {
-    if (previousStepRef.current === step) {
-      return
-    }
-
+    const stepChanged = previousStepRef.current !== step
     previousStepRef.current = step
-    stepHeadingRef.current?.focus()
-  }, [step])
+
+    const heading = stepHeadingRef.current
+    const fieldName = pendingErrorFieldRef.current
+    if (fieldName) {
+      if (isSubmitting) return
+      pendingErrorFieldRef.current = null
+      const escapedName = globalThis.CSS?.escape?.(fieldName) ?? fieldName.replaceAll('"', '\\"')
+      const field = heading
+        ?.closest('form')
+        ?.querySelector<HTMLElement>(`[name="${escapedName}"], [data-field-name="${escapedName}"]`)
+      const focusTarget = field ?? heading
+      focusTarget?.focus()
+    } else if (stepChanged) {
+      heading?.focus()
+    }
+  }, [isSubmitting, step])
 
   if (treatmentCategories.length === 0) {
     return (

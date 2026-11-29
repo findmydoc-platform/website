@@ -69,14 +69,6 @@ const manyNavItems: HeaderNavItem[] = [
   { href: '/faq', label: 'FAQ', newTab: false },
 ]
 
-const resetDesktopDropdown = async (trigger: HTMLElement) => {
-  await userEvent.unhover(trigger)
-  trigger.focus()
-  await userEvent.keyboard('{Escape}')
-  trigger.blur()
-  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
-}
-
 /** Default flat navigation items without submenus. */
 export const Default: Story = {
   args: {
@@ -114,12 +106,11 @@ export const DesktopNeutralSubmenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    const trigger = canvas.getByRole('button', { name: 'Clinics' })
     const firstLevelLink = canvas.getByRole('link', { name: 'Stories' })
 
-    // Storybook can preserve browser pointer or focus state between stories.
-    await resetDesktopDropdown(trigger)
-
+    // Move the pointer to a non-dropdown item before testing keyboard activation.
+    await userEvent.hover(firstLevelLink)
+    const trigger = await canvas.findByRole('button', { name: 'Clinics', expanded: false })
     trigger.focus()
     await expect(trigger).toHaveFocus()
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -151,12 +142,13 @@ export const DesktopHoverTolerance: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const trigger = canvas.getByRole('button', { name: 'Clinics' })
+    const firstLevelLink = canvas.getByRole('link', { name: 'Stories' })
+    await userEvent.hover(firstLevelLink)
+    const trigger = await canvas.findByRole('button', { name: 'Clinics', expanded: false })
     const dropdownContainer = trigger.closest('div')
 
     if (!dropdownContainer) throw new Error('Missing dropdown container')
 
-    await resetDesktopDropdown(trigger)
     await userEvent.hover(trigger)
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
     await waitFor(() => expect(canvas.getByRole('link', { name: 'All Clinics' })).toBeInTheDocument())
@@ -167,8 +159,9 @@ export const DesktopHoverTolerance: Story = {
     expect(canvas.getByRole('link', { name: 'All Clinics' })).toBeInTheDocument()
 
     // Move the actual user-event pointer away so a previous hover cannot reopen the dropdown.
-    await userEvent.unhover(dropdownContainer)
-    await waitFor(() => expect(canvas.queryByRole('link', { name: 'All Clinics' })).not.toBeInTheDocument())
+    await userEvent.hover(firstLevelLink)
+    await canvas.findByRole('button', { name: 'Clinics', expanded: false })
+    expect(canvas.queryByRole('link', { name: 'All Clinics' })).not.toBeInTheDocument()
   },
 }
 

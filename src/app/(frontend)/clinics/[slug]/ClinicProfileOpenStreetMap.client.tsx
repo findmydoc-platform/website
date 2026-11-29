@@ -38,6 +38,7 @@ export function ClinicProfileOpenStreetMap({ coordinates, ...placement }: Clinic
           />
         ) : null
       }
+      showCenterMarker={Boolean(placement.onExpand)}
       status={src && failedSrc !== src ? 'ready' : 'error'}
       attribution={
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">

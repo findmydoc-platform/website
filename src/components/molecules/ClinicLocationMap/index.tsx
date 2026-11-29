@@ -31,6 +31,7 @@ export type ClinicLocationMapStatus = 'loading' | 'ready' | 'error'
 type ClinicLocationMapProps = Omit<ClinicLocationMapPlacementProps, 'coordinates'> & {
   copy: ClinicLocationMapCopy
   viewport: React.ReactNode
+  showCenterMarker?: boolean
   attribution?: React.ReactNode
   status: ClinicLocationMapStatus
   zoom: number
@@ -46,6 +47,7 @@ export function ClinicLocationMap({
   onExpand,
   expandRef,
   viewport,
+  showCenterMarker = true,
   attribution,
   status,
   zoom,
@@ -54,6 +56,7 @@ export function ClinicLocationMap({
   onZoom,
   onRetry,
 }: ClinicLocationMapProps) {
+  const viewportInteractive = !onExpand && status === 'ready'
   const region = React.useRef<HTMLDivElement>(null)
   const expandPointer = React.useRef<{ x: number; y: number } | null>(null)
 
@@ -64,13 +67,18 @@ export function ClinicLocationMap({
       aria-label={copy.region}
       tabIndex={-1}
       className={cn(
-        'relative isolate touch-pan-y overflow-hidden rounded-3xl bg-muted outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary',
+        'relative isolate overflow-hidden rounded-3xl bg-muted outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary',
+        onExpand && 'touch-pan-y',
         className,
       )}
     >
       <div
-        aria-hidden="true"
-        className={cn('pointer-events-none absolute inset-0 z-0', status !== 'ready' && 'invisible')}
+        aria-hidden={!viewportInteractive || undefined}
+        className={cn(
+          'absolute inset-0 z-0',
+          !viewportInteractive && 'pointer-events-none',
+          status !== 'ready' && 'invisible',
+        )}
       >
         {viewport}
       </div>
@@ -98,13 +106,13 @@ export function ClinicLocationMap({
             </>
           )}
         </div>
-      ) : (
+      ) : showCenterMarker ? (
         <MapPin
           aria-hidden="true"
           strokeWidth={1.5}
           className="pointer-events-none absolute top-1/2 left-1/2 size-[42px] -translate-x-1/2 -translate-y-full fill-primary text-white drop-shadow-md"
         />
-      )}
+      ) : null}
       {onExpand ? (
         <button
           ref={expandRef}

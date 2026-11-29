@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Header } from '@/components/templates/Header/Component'
 import { PreviewDataNotice } from '@/components/templates/PreviewDataNotice/Component'
-import { headerData, headerDataWithSubmenus } from './fixtures'
-import { withMockRouter } from '../utils/routerDecorator'
+import { headerData, headerDataWithSubmenus } from '@/stories/templates/fixtures'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
 import { normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const navItems = normalizeHeaderNavItems(headerData)
 const navItemsWithSubs = normalizeHeaderNavItems(headerDataWithSubmenus)

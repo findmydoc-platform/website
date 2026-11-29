@@ -9,7 +9,7 @@ import { ListingComparisonFilters } from '@/app/(frontend)/listing-comparison/Li
 import { sortListingComparison, SORT_OPTIONS, type SortOption } from '@/utilities/listingComparison/sort'
 import { SortControl } from '@/components/molecules/SortControl'
 import { DISCLAIMER_COPY } from '@/utilities/legal/disclaimers'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import {
   applyListingComparisonLocalFilters,
   type ListingComparisonFilterState,

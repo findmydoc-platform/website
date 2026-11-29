@@ -26,8 +26,8 @@ import {
   restrictedPatientInquiryDetail,
 } from '@/stories/fixtures/patientInquiries'
 import { normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'
-import { headerDataWithSubmenus } from '../templates/fixtures'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { headerDataWithSubmenus } from '@/stories/templates/fixtures'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const navItems = normalizeHeaderNavItems(headerDataWithSubmenus)
 

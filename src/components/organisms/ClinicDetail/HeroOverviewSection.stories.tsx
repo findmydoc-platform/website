@@ -160,11 +160,21 @@ export const GalleryInteraction: Story = {
     const carousel = within(dialog).getByRole('region')
     const slides = within(carousel)
     await expect(slides.getByRole('img', { name: firstGalleryImage.alt })).toBeVisible()
+    const position = dialog.querySelector('[aria-live="polite"]')
+    await expect(position).toBeVisible()
+    await expect(position?.textContent?.match(/\d+/g)?.map(Number)).toEqual([
+      1,
+      clinicDetailFixture.galleryImages.length,
+    ])
     carousel.focus()
     await expect(carousel).toHaveFocus()
     await userEvent.keyboard('{ArrowRight}')
     await expect(await slides.findByRole('img', { name: secondGalleryImage.alt })).toBeVisible()
     await expect(slides.queryByRole('img', { name: firstGalleryImage.alt })).not.toBeInTheDocument()
+    await expect(position?.textContent?.match(/\d+/g)?.map(Number)).toEqual([
+      2,
+      clinicDetailFixture.galleryImages.length,
+    ])
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(openButton).toHaveFocus())
@@ -195,6 +205,9 @@ export const SingleGalleryImage: Story = {
     const slides = within(within(dialog).getByRole('region'))
     await expect(slides.getByRole('img', { name: firstGalleryImage.alt })).toBeVisible()
     await expect(slides.queryByRole('button')).not.toBeInTheDocument()
+    const position = dialog.querySelector('[aria-live="polite"]')
+    await expect(position).toBeVisible()
+    await expect(position?.textContent?.match(/\d+/g)?.map(Number)).toEqual([1, 1])
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(openButton).toHaveFocus())

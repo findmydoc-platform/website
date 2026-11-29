@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { RegistrationForm } from '@/components/organisms/Auth/RegistrationForm'
-import { withViewportStory } from '../../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const sharedFields = [
   { name: 'clinicName', label: 'Clinic Name', type: 'text', required: true },

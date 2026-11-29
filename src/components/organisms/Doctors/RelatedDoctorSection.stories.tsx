@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import { RelatedDoctorSection, type RelatedDoctorItem } from '@/components/organisms/Doctors'
-import { getStoryImageSrc, storyClinicImages } from '../fixtures/assets'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { getStoryImageSrc, storyClinicImages } from '@/stories/fixtures/assets'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const doctors: RelatedDoctorItem[] = [
   {

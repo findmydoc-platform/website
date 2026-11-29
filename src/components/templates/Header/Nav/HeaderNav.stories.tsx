@@ -98,7 +98,7 @@ export const WithSubmenus: Story = {
   },
 }
 
-/** Desktop submenu should use neutral visuals: no first-level hover bg and white dropdown panel. */
+/** Desktop submenu can be opened, traversed and dismissed with the keyboard. */
 const desktopNeutralSubmenuBase: Story = {
   args: {
     navItems: navItemsWithSubs,
@@ -108,16 +108,14 @@ const desktopNeutralSubmenuBase: Story = {
     const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
 
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
-
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
-    // Complete a pointer leave before testing keyboard activation.
-    await user.hover(trigger)
-    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
-    await user.hover(firstLevelLink)
+
+    trigger.focus({ preventScroll: true })
+    await expect(trigger).toHaveFocus()
+    // Normalize the initial state with the keyboard so pointer timers cannot affect activation.
+    await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
 
-    trigger.focus()
-    await expect(trigger).toHaveFocus()
     await user.keyboard('{Enter}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 
@@ -134,7 +132,8 @@ const desktopNeutralSubmenuBase: Story = {
     await user.tab()
     await expect(submenuItem).toHaveFocus()
     await user.keyboard('{Escape}')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+    await expect(submenuItem).not.toBeInTheDocument()
     await expect(trigger).toHaveFocus()
   },
 }

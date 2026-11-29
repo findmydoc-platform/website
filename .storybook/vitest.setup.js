@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import React from 'react'
 import { vi } from 'vitest'
+import { userEvent as browserUserEvent } from 'vitest/browser'
 import * as a11yAddonAnnotations from '@storybook/addon-a11y/preview'
 import { setProjectAnnotations } from '@storybook/react'
 import { imageConfigDefault } from 'next/dist/shared/lib/image-config'
@@ -84,4 +85,15 @@ vi.mock('@payloadcms/ui', async (importOriginal) => {
   return Object.assign({}, actual, { AuthProvider: AuthProvider, useAuth: useAuth })
 })
 
-setProjectAnnotations([a11yAddonAnnotations, projectAnnotations])
+const nativeBrowserInput = {
+  loaders: [
+    () => ({
+      nativeBrowserInput: {
+        hover: (target) => browserUserEvent.hover(target),
+        keyboard: (input) => browserUserEvent.keyboard(input),
+      },
+    }),
+  ],
+}
+
+setProjectAnnotations([a11yAddonAnnotations, projectAnnotations, nativeBrowserInput])

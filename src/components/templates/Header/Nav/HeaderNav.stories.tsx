@@ -103,20 +103,37 @@ const desktopNeutralSubmenuBase: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, loaded }) => {
     const canvas = within(canvasElement)
-    const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
+    const nativeBrowserInput = loaded.nativeBrowserInput as
+      { hover: (target: HTMLElement) => Promise<void>; keyboard: (input: string) => Promise<void> } | undefined
+    const user = nativeBrowserInput ?? userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
 
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
 
+    // Park the real pointer outside the dropdown before attempting native keyboard activation.
+    await nativeBrowserInput?.hover(firstLevelLink)
     trigger.focus({ preventScroll: true })
     await expect(trigger).toHaveFocus()
     // Normalize the initial state with the keyboard so pointer timers cannot affect activation.
     await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
 
+    let activation: MouseEvent | undefined
+    if (nativeBrowserInput) {
+      trigger.addEventListener(
+        'click',
+        (event) => {
+          activation = event
+        },
+        { once: true },
+      )
+    }
     await user.keyboard('{Enter}')
+    if (nativeBrowserInput) {
+      await expect(activation).toMatchObject({ isTrusted: true, detail: 0 })
+    }
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 
     const submenu = await waitFor(() => canvas.getByRole('list'))
@@ -129,7 +146,7 @@ const desktopNeutralSubmenuBase: Story = {
     // First-level sibling link should remain present and visible.
     expect(firstLevelLink).toBeVisible()
 
-    await user.tab()
+    await user.keyboard('{Tab}')
     await expect(submenuItem).toHaveFocus()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))

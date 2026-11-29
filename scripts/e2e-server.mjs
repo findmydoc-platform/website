@@ -96,7 +96,7 @@ try {
       stdio: 'inherit',
     })
   }
-  if (process.env.E2E_FULL_HOME_SCENARIO) {
+  if (process.env.E2E_FULL_HOME_SCENARIO === 'german-only') {
     execFileSync('pnpm', ['exec', 'tsx', 'scripts/public-e2e-home-fixture.ts'], {
       env: appEnv,
       stdio: 'inherit',

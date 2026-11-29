@@ -65,7 +65,7 @@ const isFinalFlushComplete = (finalFlush: SeedRunFinalFlushRecord | undefined): 
 const GLOBAL_FLUSH_SCOPE: Record<CachePolicyGlobal, ScopeEntry> = {
   header: { surfaces: ['public-chrome'] },
   footer: { surfaces: ['public-chrome'] },
-  landingPages: { surfaces: ['home'], sitemaps: ['pages'] },
+  landingPages: { collections: ['pages'], surfaces: ['home'], sitemaps: ['pages'] },
   aboutLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
   partnerLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
   // Cookie consent seeding can provision the managed privacy and imprint Pages.

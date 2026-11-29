@@ -109,6 +109,17 @@ describe('frontend CMS page route metadata', () => {
     expect(metadata.robots).not.toMatchObject({ index: false })
   })
 
+  it.each([
+    ['home', '/'],
+    ['en/home', '/en'],
+  ])('redirects the published home alias %s to its canonical path', async (alias, canonical) => {
+    const { default: Page } = await import('@/app/(frontend)/(pages)/[...slug]/page')
+    findPages(true, { de: { ...germanPage, slug: 'home' }, en: { ...englishPage, slug: 'home' } })
+    await expect(Page(routeArgs(alias))).rejects.toMatchObject({
+      digest: ['NEXT_REDIRECT', 'replace', canonical, '308', ''].join(';'),
+    })
+  })
+
   it.each(['imprint', 'privacy-policy'])(
     'serves each published Holding %s language and keeps it out of search',
     async (slug) => {

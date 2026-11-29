@@ -1,29 +1,14 @@
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
-import { buildRichText } from '../tests/fixtures/richText'
 import { deriveDatabaseConfig } from './test-database-harness.mjs'
 
-const localizedPage = (title: string) => ({
-  title,
-  slug: 'home',
-  generateSlug: false,
-  layout: [
-    {
-      blockType: 'content' as const,
-      columns: [{ size: 'full' as const, richText: buildRichText(title) }],
-    },
-  ],
-  meta: { title },
-})
-
-async function stageHomePage() {
-  const scenario = process.env.E2E_FULL_HOME_SCENARIO
+async function withdrawEnglishHome() {
   if (
-    (scenario !== 'bilingual' && scenario !== 'german-only') ||
+    process.env.E2E_FULL_HOME_SCENARIO !== 'german-only' ||
     process.env.DEPLOYMENT_ENVIRONMENT !== 'test' ||
     !process.env.DATABASE_URI
   ) {
-    throw new Error('Full home fixtures require a supported scenario and an isolated local test database.')
+    throw new Error('The Full home withdrawal fixture requires an isolated local test database.')
   }
   deriveDatabaseConfig(process.env.DATABASE_URI)
   const payload = await getPayload({ config })
@@ -31,31 +16,21 @@ async function stageHomePage() {
   try {
     const { docs } = await payload.find({
       collection: 'pages',
-      locale: 'de',
+      locale: 'en',
       fallbackLocale: false,
       depth: 0,
       limit: 1,
-      where: { slug: { equals: 'home' } },
+      where: { slug: { equals: 'home' }, _status: { equals: 'published' } },
     })
-    const page =
-      docs[0] ??
-      (await payload.create({
-        collection: 'pages',
-        locale: 'de',
-        fallbackLocale: false,
-        publishAllLocales: false,
-        data: { ...localizedPage('German homepage CMS fixture'), _status: 'published' },
-        context: { disableRevalidate: true },
-      }))
-    const draft = scenario === 'german-only'
+    const page = docs[0]
+    if (!page) throw new Error('Expected the baseline to publish the English Full home')
+
     await payload.update({
       collection: 'pages',
       id: page.id,
       locale: 'en',
       fallbackLocale: false,
-      draft,
-      ...(draft ? {} : { publishSpecificLocale: 'en' }),
-      data: { ...localizedPage('English homepage CMS fixture'), _status: draft ? 'draft' : 'published' },
+      data: { _status: 'draft' },
       context: { disableRevalidate: true },
     })
   } finally {
@@ -63,7 +38,7 @@ async function stageHomePage() {
   }
 }
 
-void stageHomePage().then(
+void withdrawEnglishHome().then(
   () => process.exit(0),
   (error: unknown) => {
     console.error(error)

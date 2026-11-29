@@ -674,6 +674,7 @@ const buildSeedFinalFlushPlan = (event: SeedFinalFlushRevalidationEvent): Revali
       if (surface === 'posts-list') {
         return [buildPostsIndexPath(), buildPostsIndexPath('en')]
       }
+      if (surface === 'home') return [buildFixedPublicPath(surface), buildPagePath('home', 'en')]
       if (surface === 'about') return Object.values(ABOUT_PATHS)
       if (surface === 'partners-clinics') return Object.values(CLINIC_PARTNER_PATHS)
 

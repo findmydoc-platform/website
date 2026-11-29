@@ -514,7 +514,7 @@ describe('seed endpoints success paths', () => {
       expect(body.finalFlush).toMatchObject({
         status: 'executed',
         tagCount: 5,
-        pathCount: 8,
+        pathCount: 9,
       })
       expect(revalidateTag).toHaveBeenCalledWith('collection:posts', { expire: 0 })
       expect(revalidateTag).toHaveBeenCalledWith('surface:posts-list', { expire: 0 })
@@ -522,6 +522,7 @@ describe('seed endpoints success paths', () => {
       expect(revalidatePath).toHaveBeenCalledWith('/posts')
       expect(revalidatePath).toHaveBeenCalledWith('/en/posts')
       expect(revalidatePath).toHaveBeenCalledWith('/en/partners/clinics')
+      expect(revalidatePath).toHaveBeenCalledWith('/en')
       expect(revalidatePath).toHaveBeenCalledWith('/posts-sitemap.xml')
       expect(revalidatePath).toHaveBeenCalledWith('/posts/old-demo-post')
       expect(revalidatePath).toHaveBeenCalledWith('/posts/new-editorial-post')

@@ -192,6 +192,7 @@ describe('cache revalidation planner', () => {
       '/posts',
       '/en/posts',
       '/',
+      '/en',
       '/listing-comparison',
       '/posts-sitemap.xml',
       '/pages-sitemap.xml',
@@ -206,7 +207,7 @@ describe('cache revalidation planner', () => {
       subjectKind: 'seed-final-flush',
       subjectId: 'seed-run-1',
       tagCount: 8,
-      pathCount: 9,
+      pathCount: 10,
     })
   })
 

@@ -50,7 +50,7 @@ test('the baseline English home is reachable from the German home @smoke', async
 
   const languageSwitch = page.getByRole('banner').getByRole('button', { name: variants[0].languageSwitcher })
   await languageSwitch.press('Enter')
-  const english = page.getByRole('banner').getByRole('link').and(page.locator('a[hreflang="en"][href="/en"]'))
+  const english = page.getByRole('link').and(page.locator('a[hreflang="en"][href="/en"]'))
   await expect(english).toBeVisible()
   const destination = new URL(englishHome, page.url()).href
   await Promise.all([page.waitForURL(destination, { waitUntil: 'commit' }), english.press('Enter')])

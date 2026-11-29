@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, mocked, userEvent, within } from 'storybook/test'
+import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test'
 
 import { ClinicDetail } from '@/components/templates/ClinicDetailConcepts'
 import type { ClinicContactRequestSubmitter } from '@/features/clinicDetail/contracts'
@@ -434,13 +434,18 @@ export const InquiryStarts: Story = {
   render: (args) => <ClinicDetail {...args} />,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const form = within(canvas.getByRole('form', { name: 'Clinic appointment request' }))
+    const contactForm = canvas.getByRole('form', { name: 'Clinic appointment request' })
+    const form = within(contactForm)
+    const appointmentSection = contactForm.closest('section')
     await userEvent.click(canvas.getAllByRole('button', { name: 'Choose Treatment' })[0]!)
+    await waitFor(() => expect(appointmentSection).toHaveFocus())
     await userEvent.click(canvas.getAllByRole('button', { name: 'Select Dr. Amelia Carter' })[0]!)
     await userEvent.click(form.getByRole('checkbox', { name: /process my contact details/i }))
-    form.getByRole('textbox', { name: 'Email' }).focus()
+    const email = form.getByRole('textbox', { name: 'Email' })
+    email.focus()
+    await expect(email).toHaveFocus()
     await expect(args.analytics.onInquiryStarted).not.toHaveBeenCalled()
-    await userEvent.keyboard('x')
+    await userEvent.type(email, 'x')
     await expect(args.analytics.onInquiryStarted).toHaveBeenCalledWith({ clinicId: String(args.data.clinicId) })
     await expect(args.analytics.onInquiryStarted).toHaveBeenCalledTimes(1)
     await userEvent.selectOptions(form.getByRole('combobox', { name: 'Doctor' }), 'doctor-2')
@@ -469,13 +474,15 @@ export const InquiryStartsAuthenticatedMissingPhone: Story = {
   render: (args) => <ClinicDetail {...args} />,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const form = within(canvas.getByRole('form', { name: 'Clinic appointment request' }))
+    const contactForm = canvas.getByRole('form', { name: 'Clinic appointment request' })
+    const form = within(contactForm)
+    const appointmentSection = contactForm.closest('section')
     await expect(args.analytics.onInquiryStarted).not.toHaveBeenCalled()
     await userEvent.click(canvas.getAllByRole('button', { name: 'Choose Treatment' })[0]!)
+    await waitFor(() => expect(appointmentSection).toHaveFocus())
     await userEvent.click(form.getByRole('checkbox', { name: /process my contact details/i }))
     await expect(args.analytics.onInquiryStarted).not.toHaveBeenCalled()
-    form.getByRole('textbox', { name: 'Phone Number' }).focus()
-    await userEvent.keyboard('1')
+    await userEvent.type(form.getByRole('textbox', { name: 'Phone Number' }), '1')
     await expect(args.analytics.onInquiryStarted).toHaveBeenCalledWith({ clinicId: String(args.data.clinicId) })
     await userEvent.selectOptions(form.getByRole('combobox', { name: 'Doctor' }), 'doctor-2')
     await expect(args.analytics.onInquiryStarted).toHaveBeenCalledTimes(2)

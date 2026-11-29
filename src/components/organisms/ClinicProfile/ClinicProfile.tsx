@@ -358,9 +358,7 @@ export function ClinicProfile({
           {data.location.fullAddress ? (
             <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
           ) : (
-            <p className="mt-4 text-secondary/75">
-              {copy.location.addressNotProvided}
-            </p>
+            <p className="mt-4 text-secondary/75">{copy.location.addressNotProvided}</p>
           )}
           {data.location.coordinates ? (
             LocationMap ? (

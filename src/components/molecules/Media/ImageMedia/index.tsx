@@ -12,6 +12,7 @@ export const ImageMedia: React.FC<MediaProps> = (props) => {
     alt: altFromProps,
     fill,
     imgClassName,
+    preload,
     priority,
     quality: qualityFromProps,
     size: sizeFromProps,
@@ -25,7 +26,7 @@ export const ImageMedia: React.FC<MediaProps> = (props) => {
   const src = srcFromProps || ''
   const alt = altFromProps || ''
 
-  const loading = loadingFromProps || (!priority ? 'lazy' : undefined)
+  const loading = loadingFromProps || (!priority && !preload ? 'lazy' : undefined)
   const sizes = sizeFromProps || (fill ? '100vw' : undefined)
 
   return (
@@ -36,6 +37,7 @@ export const ImageMedia: React.FC<MediaProps> = (props) => {
       height={!fill ? height : undefined}
       placeholder="blur"
       blurDataURL={IMAGE_PLACEHOLDER_BLUR}
+      preload={preload}
       priority={priority}
       quality={qualityFromProps ?? DEFAULT_IMAGE_QUALITY}
       loading={loading}

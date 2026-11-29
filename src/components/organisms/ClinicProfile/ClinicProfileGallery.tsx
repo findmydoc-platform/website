@@ -11,6 +11,33 @@ import { DEFAULT_IMAGE_QUALITY } from '@/imageConfig'
 import { useClinicProfileCopy } from './clinicProfileCopy'
 import motion from './ClinicProfileMotion.module.css'
 
+type PhotoSlot = 'lead' | 'side' | 'half-side'
+
+// These widths mirror the max width and responsive padding of ClinicProfile.
+const profileWidths = [
+  { minWidth: '96rem', width: 'min(100vw, 1620px) - 16rem' },
+  { minWidth: '80rem', width: '100vw - 10rem' },
+  { minWidth: '64rem', width: '100vw - 6rem' },
+  { minWidth: '48rem', width: '100vw - 4rem' },
+  { minWidth: '40rem', width: '100vw - 4rem', compactGrid: true },
+  { minWidth: '600px', width: '100vw - 3rem', compactGrid: true },
+]
+
+function photoSizes(slot: PhotoSlot, photoCount: number) {
+  const widths = profileWidths.map(({ minWidth, width, compactGrid }) => {
+    const condition = `(min-width: ${minWidth})`
+    if (photoCount === 1) return `${condition} calc(${width})`
+
+    const leadFraction = compactGrid && photoCount > 2 ? 1.8 : 1.65
+    const side = `(${width} - 0.5rem) / ${leadFraction + 1}`
+    if (slot === 'lead') return `${condition} calc(${side} * ${leadFraction})`
+    if (slot === 'half-side') return `${condition} calc((${side} - 0.5rem) / 2)`
+    return `${condition} calc(${side})`
+  })
+  // Below 600px only the lead photo is visible.
+  return [...widths, slot === 'lead' ? 'calc(100vw - 3rem)' : '1px'].join(', ')
+}
+
 function PhotoFallback() {
   const { gallery } = useClinicProfileCopy()
   return (
@@ -26,7 +53,17 @@ function PhotoFallback() {
   )
 }
 
-function Photo({ image, thumbnail = false }: { image: ClinicDetailGalleryImage; thumbnail?: boolean }) {
+function Photo({
+  image,
+  sizes,
+  preload,
+  thumbnail = false,
+}: {
+  image: ClinicDetailGalleryImage
+  sizes: string
+  preload?: boolean
+  thumbnail?: boolean
+}) {
   const [failed, setFailed] = React.useState(false)
   if (failed) return <PhotoFallback />
   return (
@@ -35,9 +72,10 @@ function Photo({ image, thumbnail = false }: { image: ClinicDetailGalleryImage; 
       src={image.src}
       alt={thumbnail ? '' : image.alt}
       fill
+      preload={preload}
       onError={() => setFailed(true)}
       imgClassName={thumbnail ? 'object-cover' : `${motion.galleryTileImage} object-cover`}
-      size={thumbnail ? '72px' : '(min-width: 1280px) 800px, 100vw'}
+      size={sizes}
     />
   )
 }
@@ -88,7 +126,7 @@ export function ClinicProfileGallery({
               aria-label={copy.gallery.open}
               onClick={(event) => open(event, 0)}
             >
-              <Photo key={visible[0]!.src} image={visible[0]!} />
+              <Photo key={visible[0]!.src} image={visible[0]!} sizes={photoSizes('lead', visible.length)} preload />
             </button>
             <div className="absolute inset-x-0 bottom-0 z-10">{evidence}</div>
           </div>
@@ -96,17 +134,21 @@ export function ClinicProfileGallery({
             <div
               className={`hidden min-w-0 gap-2 min-[600px]:grid ${visible.length === 2 ? 'grid-cols-1 grid-rows-1' : visible.length === 3 ? 'grid-cols-1 grid-rows-2' : 'grid-cols-2 grid-rows-2'}`}
             >
-              {visible.slice(1).map((image, i) => (
-                <button
-                  key={image.id}
-                  type="button"
-                  className={`${motion.galleryTile} relative min-h-0 cursor-pointer overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${visible.length === 4 && i === 2 ? 'col-span-2' : ''}`}
-                  aria-label={copy.gallery.openImage(image.alt)}
-                  onClick={(event) => open(event, i + 1)}
-                >
-                  <Photo key={image.src} image={image} />
-                </button>
-              ))}
+              {visible.slice(1).map((image, i) => {
+                const spansSide = visible.length === 4 && i === 2
+                const slot = visible.length < 4 || spansSide ? 'side' : 'half-side'
+                return (
+                  <button
+                    key={image.id}
+                    type="button"
+                    className={`${motion.galleryTile} relative min-h-0 cursor-pointer overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${spansSide ? 'col-span-2' : ''}`}
+                    aria-label={copy.gallery.openImage(image.alt)}
+                    onClick={(event) => open(event, i + 1)}
+                  >
+                    <Photo key={image.src} image={image} sizes={photoSizes(slot, visible.length)} />
+                  </button>
+                )
+              })}
             </div>
           ) : null}
         </div>
@@ -320,7 +362,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
               aria-pressed={shown.index === photoIndex}
               onClick={() => choose(photoIndex)}
             >
-              <Photo key={image.src} image={image} thumbnail />
+              <Photo key={image.src} image={image} sizes="(min-width: 600px) 72px, 48px" thumbnail />
             </button>
           ))}
         </div>

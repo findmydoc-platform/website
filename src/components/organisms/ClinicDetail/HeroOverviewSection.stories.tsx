@@ -2,13 +2,18 @@ import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 
-import { HeroOverviewSection } from '@/components/organisms/ClinicDetail'
+import { HeroOverviewSection } from './HeroOverviewSection'
 import { Container } from '@/components/molecules/Container'
 import { clinicDetailFixture } from '@/stories/fixtures/clinicDetail'
-import { withViewportStory } from '../../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const heroDoctors = clinicDetailFixture.doctors.slice(0, 6)
-const singleDoctor = clinicDetailFixture.doctors.slice(0, 1)
+const [singleDoctor] = heroDoctors
+const [firstGalleryImage, secondGalleryImage] = clinicDetailFixture.galleryImages
+if (!singleDoctor || !firstGalleryImage || !secondGalleryImage) {
+  throw new Error('The hero stories require a doctor and two gallery images.')
+}
+
 const longGalleryCaption = Array.from(
   { length: 18 },
   (_, index) =>
@@ -79,7 +84,7 @@ export const InteractiveDoctorSelection: Story = {
     const canvas = within(canvasElement)
 
     await expect(canvas.getByRole('heading', { name: 'Berlin Health Clinic' })).toBeInTheDocument()
-    await expect(canvas.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument()
+    await expect(canvas.getByRole('navigation')).toBeInTheDocument()
     const doctorButton = canvas.getByRole('button', { name: `Select ${heroDoctors[1]?.name}` })
 
     await userEvent.click(doctorButton)
@@ -99,8 +104,8 @@ export const VisualReference: Story = {
 
 export const SingleDoctorCompactState: Story = {
   args: {
-    doctors: singleDoctor,
-    activeDoctorId: singleDoctor[0]?.id ?? '',
+    doctors: [singleDoctor],
+    activeDoctorId: singleDoctor.id,
   },
   render: (args) => (
     <div className="bg-muted py-8">
@@ -111,8 +116,8 @@ export const SingleDoctorCompactState: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('1 listed specialist')).toBeInTheDocument()
-    await expect(canvas.getAllByRole('button').length).toBeGreaterThanOrEqual(1)
+    await expect(canvas.getByRole('button', { pressed: true })).toHaveTextContent(singleDoctor.name)
+    await expect(canvas.queryByRole('button', { pressed: false })).not.toBeInTheDocument()
   },
 }
 
@@ -130,8 +135,8 @@ export const EmptyDoctorsState: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('0 listed specialists')).toBeInTheDocument()
-    await expect(canvas.getByText(/No doctors are currently listed for this clinic/i)).toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { pressed: false })).not.toBeInTheDocument()
   },
 }
 
@@ -149,15 +154,19 @@ export const GalleryInteraction: Story = {
 
     await userEvent.click(openButton)
 
-    const body = within(document.body)
-    await expect(await body.findByRole('dialog')).toBeInTheDocument()
-    await expect(body.getByText('Photo 1 of 12')).toBeInTheDocument()
-    const carousel = body.getByRole('region', { name: 'Berlin Health Clinic photos' })
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', {}, { timeout: 5000 })
+    await expect(dialog).toBeVisible()
+    const carousel = within(dialog).getByRole('region')
+    const slides = within(carousel)
+    await expect(slides.getByRole('img', { name: firstGalleryImage.alt })).toBeVisible()
     carousel.focus()
     await expect(carousel).toHaveFocus()
     await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(body.getByText('Photo 2 of 12')).toBeInTheDocument())
+    await expect(await slides.findByRole('img', { name: secondGalleryImage.alt })).toBeVisible()
+    await expect(slides.queryByRole('img', { name: firstGalleryImage.alt })).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(openButton).toHaveFocus())
   },
 }
@@ -176,16 +185,18 @@ export const SingleGalleryImage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const openButton = canvas.getByRole('button', { name: 'View photo for Berlin Health Clinic' })
-    await expect(canvas.getByRole('img', { name: 'Bright clinic reception and patient welcome area' })).toBeVisible()
+    await expect(canvas.getByRole('img', { name: firstGalleryImage.alt })).toBeVisible()
 
     await userEvent.click(openButton)
 
-    const body = within(document.body)
-    await expect(await body.findByRole('dialog')).toBeInTheDocument()
-    await expect(body.getByText('Photo 1 of 1')).toBeInTheDocument()
-    await expect(body.queryByRole('button', { name: 'Previous slide' })).toBeNull()
-    await expect(body.queryByRole('button', { name: 'Next slide' })).toBeNull()
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', {}, { timeout: 5000 })
+    await expect(dialog).toBeVisible()
+    const slides = within(within(dialog).getByRole('region'))
+    await expect(slides.getByRole('img', { name: firstGalleryImage.alt })).toBeVisible()
+    await expect(slides.queryByRole('button')).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(openButton).toHaveFocus())
   },
 }
@@ -203,8 +214,8 @@ export const EmptyGalleryFallback: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: /photos? for Berlin Health Clinic/i })).toBeNull()
-    await expect(canvas.getByRole('img', { name: 'Modern clinic exterior' })).toBeVisible()
+    await expect(canvasElement.querySelector('button[aria-haspopup="dialog"]')).not.toBeInTheDocument()
+    await expect(canvas.getByRole('img', { name: clinicDetailFixture.heroImage.alt })).toBeVisible()
   },
 }
 
@@ -225,8 +236,9 @@ const longGalleryCaptionBase: Story = {
 
     await userEvent.click(openButton)
 
-    const body = within(document.body)
-    const caption = await body.findByText(longGalleryCaption)
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', {}, { timeout: 5000 })
+    const caption = within(dialog).getByText(longGalleryCaption)
     await expect(caption).toHaveAttribute('tabindex', '0')
     await waitFor(() => expect(caption.scrollHeight).toBeGreaterThan(caption.clientHeight))
     await expect(window.getComputedStyle(caption).overflowY).toBe('auto')

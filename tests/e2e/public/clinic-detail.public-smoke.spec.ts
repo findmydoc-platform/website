@@ -382,7 +382,7 @@ test.describe('published clinic overview languages', () => {
       await page.setViewportSize({ width: 1280, height: 900 })
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name ?? '')
       await expect(page.getByText(copy.description, { exact: true })).toBeVisible()
-      await expect(page.getByText(new RegExp(copy.city))).toBeVisible()
+      await expect(page.getByRole('button', { name: new RegExp(copy.city) })).toBeVisible()
       await expect(page.getByRole('img', { name: copy.alt })).toBeVisible()
       for (const width of [320, 375, 640, 768, 1024, 1280]) {
         await page.setViewportSize({ width, height: width === 640 ? 390 : 760 })

@@ -392,7 +392,7 @@ test.describe('published clinic overview languages', () => {
         await page.keyboard.press('Enter')
         const gallery = page.getByRole('dialog')
         await expect(gallery).toBeVisible()
-        await expect(gallery.getByText(copy.caption, { exact: true })).toBeVisible()
+        await expect(gallery.getByRole('paragraph').filter({ hasText: copy.caption })).toBeVisible()
         if (width === 640) {
           await page.screenshot({
             path: testInfo.outputPath(`clinic-gallery-${locale}-short.png`),

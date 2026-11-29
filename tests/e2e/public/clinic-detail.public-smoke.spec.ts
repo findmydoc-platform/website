@@ -340,7 +340,9 @@ test.describe('published clinic overview languages', () => {
 
         await treatmentDetails.getByRole('button', { name: labels.choose }).press('Enter')
         await expect(appointment.getByRole('heading')).toBeFocused()
-        await expect(appointment.getByRole('combobox', { name: labels.treatmentField })).toContainText(labels.treatment)
+        await expect(appointment.getByRole('combobox', { name: labels.treatmentField, exact: true })).toContainText(
+          labels.treatment,
+        )
 
         const doctorName = 'Dr. Ada Example'
         const doctor = page.getByRole('button', { name: doctorName, exact: true }).first()
@@ -356,8 +358,12 @@ test.describe('published clinic overview languages', () => {
 
         await doctorDetails.getByRole('button', { name: labels.chooseDoctor }).press('Enter')
         await expect(doctor).toBeFocused()
-        await expect(appointment.getByRole('combobox', { name: labels.doctorField })).toContainText(doctorName)
-        await expect(appointment.getByRole('combobox', { name: labels.treatmentField })).toContainText(labels.treatment)
+        await expect(appointment.getByRole('combobox', { name: labels.doctorField, exact: true })).toContainText(
+          doctorName,
+        )
+        await expect(appointment.getByRole('combobox', { name: labels.treatmentField, exact: true })).toContainText(
+          labels.treatment,
+        )
       }
     }
 

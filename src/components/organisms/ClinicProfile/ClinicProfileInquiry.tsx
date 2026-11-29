@@ -57,10 +57,10 @@ export type ClinicProfileInquiryProps = {
 }
 
 const inputClassName =
-  'h-12 w-full rounded-full border border-primary/40 bg-transparent px-4 text-[13px] text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 read-only:cursor-not-allowed read-only:border-border read-only:bg-muted read-only:text-secondary/75 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
+  'h-12 w-full rounded-full border border-input bg-transparent px-4 text-[13px] text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 read-only:cursor-not-allowed read-only:border-border read-only:bg-muted read-only:text-secondary/75 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
 const textAreaClassName =
-  'min-h-[130px] w-full rounded-[20px] border border-primary/40 bg-transparent px-4 py-3 text-[13px] leading-relaxed text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
-const selectClassName = `${inputClassName} cursor-pointer border-border`
+  'min-h-[130px] w-full rounded-[20px] border border-input bg-transparent px-4 py-3 text-[13px] leading-relaxed text-secondary outline-hidden motion-safe:transition-colors placeholder:text-foreground/65 focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive/70 aria-invalid:focus:ring-destructive/15'
+const selectClassName = `${inputClassName} cursor-pointer`
 const MESSAGE_MAX_LENGTH = 3000
 
 function isAutofilled(element: Element): boolean {

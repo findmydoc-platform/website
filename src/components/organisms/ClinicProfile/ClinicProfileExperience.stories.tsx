@@ -84,6 +84,20 @@ export const Discovery: Story = {
   },
 }
 
+export const OverviewTreatments: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const overview = canvas.getByRole('tabpanel', { name: 'Overview' })
+    const treatmentName = 'Vaccination Package'
+    const treatment = within(overview).getByRole('button', { name: treatmentName })
+    await expect(treatment).toBeVisible()
+    await userEvent.click(treatment)
+    await expect(await within(document.body).findByRole('dialog', { name: treatmentName })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(treatment).toHaveFocus()
+  },
+}
+
 export const Sparse: Story = {
   args: {
     data: { ...clinicDetailFixture, treatments: [], doctors: [], galleryImages: [], description: '', location: {} },

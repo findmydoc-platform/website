@@ -112,17 +112,25 @@ export function ClinicProfileExperience({
   const returnFocus = React.useRef<HTMLElement | null>(null)
   const openTrigger = React.useRef<HTMLElement | null>(null)
   const title = React.useRef<HTMLHeadingElement>(null)
+  const titleArea = React.useRef<HTMLDivElement>(null)
   const locationHeading = React.useRef<HTMLHeadingElement>(null)
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
-  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
+  const overviewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 10)
+  const previewTreatments = overviewTreatments.slice(0, 4)
+  const additionalTreatments = overviewTreatments.slice(4)
 
   React.useLayoutEffect(() => {
     if (!current) return
-    const destination = returnFocus.current || title.current
+    if (titleArea.current) titleArea.current.scrollTop = 0
+    const opener = returnFocus.current
     returnFocus.current = null
-    destination?.focus({ preventScroll: true })
+    if (opener) {
+      opener.focus({ preventScroll: true })
+    } else {
+      title.current?.focus()
+    }
   }, [current])
 
   const open = (destination: PanelDestination, opener: HTMLElement) => {
@@ -646,6 +654,24 @@ export function ClinicProfileExperience({
                 />
               ))}
             </div>
+            {additionalTreatments.length ? (
+              <ul className="mt-4 grid gap-x-5 sm:grid-cols-2">
+                {additionalTreatments.map((item) => (
+                  <li key={item.id} className="min-w-0">
+                    <Button
+                      type="button"
+                      variant="link"
+                      aria-haspopup="dialog"
+                      className="h-auto min-h-11 max-w-full justify-start gap-2 px-0 text-left text-sm [overflow-wrap:anywhere] whitespace-normal"
+                      onClick={(event) => openDetail('treatment', item.id, event.currentTarget)}
+                    >
+                      {item.name}
+                      <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <Button
               shape="pill"
               type="button"
@@ -819,7 +845,7 @@ export function ClinicProfileExperience({
           overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
-            title.current?.focus({ preventScroll: true })
+            title.current?.focus()
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -831,7 +857,7 @@ export function ClinicProfileExperience({
             }
           }}
         >
-          <header className="flex shrink-0 items-center gap-2 border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9">
+          <header className="flex max-h-[45%] shrink-0 items-center gap-2 border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9">
             {stack.length > 1 ? (
               <Button
                 shape="pill"
@@ -849,7 +875,7 @@ export function ClinicProfileExperience({
                 <ArrowLeft aria-hidden="true" strokeWidth={1.7} className="size-[22px]" />
               </Button>
             ) : null}
-            <div className="min-w-0">
+            <div ref={titleArea} className="min-w-0 self-stretch overflow-y-auto overscroll-contain">
               <p
                 className={`${motion.quietText} mb-[7px] text-[8px] leading-[1.5] font-bold tracking-[1px] [overflow-wrap:anywhere] uppercase min-[600px]:tracking-[2px]`}
               >

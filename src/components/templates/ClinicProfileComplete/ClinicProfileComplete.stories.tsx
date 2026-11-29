@@ -750,7 +750,10 @@ export const CrosslinksNavigation: Story = {
     const previousSelection = args.data.treatments[2]!
 
     await choose(canvas, 'Treatment', previousSelection.name)
-    const treatmentFromReview = overview.getByRole('button', { name: firstTreatment.name })
+    const review = args.data.reviews.items[0]!
+    if (review.kind !== 'text') throw new Error('Expected a text review')
+    const reviewArticle = within(overview.getByText(review.comment).closest('article')!)
+    const treatmentFromReview = reviewArticle.getByRole('button', { name: firstTreatment.name })
     treatmentFromReview.focus()
     await userEvent.keyboard('{Enter}')
 

@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { HeaderNav } from '@/components/templates/Header/Nav'
-import { withMockRouter } from '../utils/routerDecorator'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { HeaderNav } from './index'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import type { HeaderNavItem } from '@/utilities/normalizeNavItems'
 
 const meta = {
@@ -91,8 +91,8 @@ const emptyBase: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    expect(canvas.queryByRole('button', { name: /open menu/i })).not.toBeInTheDocument()
-    expect(canvas.queryByLabelText('Mobile navigation')).not.toBeInTheDocument()
+    expect(canvas.queryByRole('button')).not.toBeInTheDocument()
+    expect(canvasElement.querySelector('nav[id="header-mobile-navigation"]')).not.toBeInTheDocument()
   },
 }
 
@@ -120,8 +120,10 @@ export const DesktopNeutralSubmenu: Story = {
     // Storybook can preserve browser pointer or focus state between stories.
     await resetDesktopDropdown(trigger)
 
-    // Focusing the trigger should open the submenu.
     trigger.focus()
+    await expect(trigger).toHaveFocus()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 
     const submenu = await waitFor(() => canvas.getByRole('list'))
@@ -133,6 +135,12 @@ export const DesktopNeutralSubmenu: Story = {
 
     // First-level sibling link should remain present and visible.
     expect(firstLevelLink).toBeVisible()
+
+    await userEvent.tab()
+    await expect(submenuItem).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toHaveFocus()
   },
 }
 
@@ -176,7 +184,7 @@ const mobileCompactSubmenuBase: Story = {
     await userEvent.click(menuButton)
     await expect(menuButton).toHaveAttribute('aria-expanded', 'true')
 
-    const mobileNav = canvas.getByLabelText('Mobile navigation')
+    const mobileNav = canvas.getByRole('navigation')
     const mobileCanvas = within(mobileNav)
     const clinicsTrigger = mobileCanvas.getByRole('button', { name: 'Clinics' })
 
@@ -193,7 +201,7 @@ const mobileCompactSubmenuBase: Story = {
     await waitFor(() => expect(mobileCanvas.queryByRole('link', { name: 'All Clinics' })).not.toBeInTheDocument())
 
     await userEvent.click(canvas.getByRole('button', { name: /close menu/i }))
-    await waitFor(() => expect(canvas.queryByLabelText('Mobile navigation')).not.toBeInTheDocument())
+    await waitFor(() => expect(mobileNav).not.toBeInTheDocument())
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
   },
 }

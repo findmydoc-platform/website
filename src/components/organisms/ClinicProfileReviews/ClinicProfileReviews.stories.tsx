@@ -40,8 +40,14 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const BrowseLoadedReviews: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
+    const availability = canvas.getByRole('note', { name: 'Review availability' })
+    await expect(availability).toBeVisible()
+    await expect(availability.textContent?.match(/\d+/g)?.map(Number)).toEqual([
+      args.reviews.items.length,
+      args.reviews.totalCount,
+    ])
     await expect(canvas.getByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 8.')).not.toBeInTheDocument()
     await userEvent.click(canvas.getByText("Read the clinic's response"))

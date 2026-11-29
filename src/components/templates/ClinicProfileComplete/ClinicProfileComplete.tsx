@@ -5,83 +5,80 @@ import { ArrowRight, Check, X } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { RatingStars } from '@/components/molecules/RatingSummary'
 import { Button } from '@/components/atoms/button'
-import type { ContactFormFields } from '@/components/organisms/ClinicDetail'
-import { ClinicProfileInquiry } from './ClinicProfileInquiry'
+import {
+  ClinicProfileInquiry,
+  type ClinicProfileInquiryProps,
+} from '@/components/organisms/ClinicProfile/ClinicProfileInquiry'
 import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/ClinicProfileReviews/ClinicProfileReviews'
-import { useClinicDetailInteractionState } from '@/components/templates/ClinicDetailConcepts/hooks/useClinicDetailInteractionState'
-import type { ClinicContactRequestSubmitter, ClinicDetailData } from '@/features/clinicDetail/contracts'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
-import { ClinicProfileExperience } from './ClinicProfileExperience'
-import type { ClinicProfileProps } from './ClinicProfile'
-import { ClinicProfileFavoriteButton } from './ClinicProfileFavoriteButton'
-import motion from './ClinicProfileMotion.module.css'
-import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
-import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
+import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
+import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
+import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
+import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
+import { ClinicProfileFavoriteButton } from '@/components/organisms/ClinicProfile/ClinicProfileFavoriteButton'
+import motion from '@/components/organisms/ClinicProfile/ClinicProfileMotion.module.css'
+import { formatTreatmentPrice, visibleSpecialty } from '@/components/organisms/ClinicProfile/clinicProfileDisplay'
+import {
+  cancelClinicMotionOnReduce,
+  clinicMotionPreference,
+} from '@/components/organisms/ClinicProfile/clinicProfileMotion'
 
 export type ClinicProfileCompleteProps = {
   data: ClinicDetailData
-  inquiryCreation: PatientInquiryCreationContext
-  onSubmitContactRequest: ClinicContactRequestSubmitter
+  inquiry: Omit<
+    ClinicProfileInquiryProps,
+    | 'clinicName'
+    | 'sectionId'
+    | 'sectionRef'
+    | 'headingRef'
+    | 'doctors'
+    | 'treatments'
+    | 'feedbackRef'
+    | 'onShowPrivacy'
+  >
   favorite: ClinicProfileProps['favorite']
   share: ClinicProfileProps['share']
   map: ClinicProfileProps['map']
+  locationCity?: ClinicProfileProps['locationCity']
+  privacyPolicyHref?: string
   inquiryNotice?: React.ReactNode
 }
 
 export function ClinicProfileComplete({
   data,
-  inquiryCreation,
-  onSubmitContactRequest,
+  inquiry,
   favorite,
   share,
   map,
+  locationCity,
+  privacyPolicyHref,
   inquiryNotice,
 }: ClinicProfileCompleteProps) {
-  const kind = inquiryCreation.kind
-  const account = inquiryCreation.kind === 'authenticated' ? inquiryCreation.account : undefined
-  const loginHref = inquiryCreation.kind === 'guest' ? undefined : inquiryCreation.loginHref
-  const stableCreation = React.useMemo<PatientInquiryCreationContext>(() => {
-    if (kind === 'guest') return { kind }
-    if (kind === 'reauthentication-required') return { kind, loginHref: loginHref! }
-    return {
-      kind,
-      loginHref: loginHref!,
-      account: {
-        firstName: account?.firstName || '',
-        lastName: account?.lastName || '',
-        email: account?.email || '',
-        phoneNumber: account?.phoneNumber || '',
-      },
-    }
-  }, [kind, loginHref, account?.firstName, account?.lastName, account?.email, account?.phoneNumber])
-  const initialFields = React.useMemo<ContactFormFields>(
-    () => ({
-      firstName: stableCreation.kind === 'authenticated' ? stableCreation.account.firstName : '',
-      lastName: stableCreation.kind === 'authenticated' ? stableCreation.account.lastName : '',
-      email: stableCreation.kind === 'authenticated' ? stableCreation.account.email : '',
-      phoneNumber: stableCreation.kind === 'authenticated' ? stableCreation.account.phoneNumber : '',
-      treatmentTimeline: '',
-      preferredContactWindow: '',
-      note: '',
-      consentAccepted: false,
-      accountAuthorization: false,
-    }),
-    [stableCreation],
-  )
-  const state = useClinicDetailInteractionState({
-    clinicId: data.clinicId,
-    clinicSlug: data.clinicSlug,
-    doctors: data.doctors,
-    heroDoctors: data.doctors,
-    sortedTreatments: data.treatments,
-    initialContactFormFields: initialFields,
-    inquiryCreation: stableCreation,
-    furtherTreatmentPageSize: 6,
-    onSubmitContactRequest,
-  })
   const [showMobileAction, setShowMobileAction] = React.useState(true)
   const experience = React.useRef<HTMLDivElement>(null)
+  const inquirySection = React.useRef<HTMLElement>(null)
+  const inquiryFeedback = React.useRef<HTMLDivElement>(null)
   const inquiryHeading = React.useRef<HTMLHeadingElement>(null)
+  const inquiryRail = React.useRef<HTMLElement>(null)
+  const focusFrame = React.useRef(0)
+  React.useEffect(() => () => cancelAnimationFrame(focusFrame.current), [])
+
+  const keepFocusAboveInquiryRail = (event: React.FocusEvent<HTMLDivElement>) => {
+    const target = event.target
+    if (!event.currentTarget.contains(target)) return
+    cancelAnimationFrame(focusFrame.current)
+    // The browser can scroll the focused control after dispatching its focus event.
+    focusFrame.current = requestAnimationFrame(() => {
+      const rail = inquiryRail.current
+      if (!rail || rail.inert || rail.contains(target) || target !== document.activeElement) return
+
+      const { top, height } = rail.getBoundingClientRect()
+      const focused = target.getBoundingClientRect()
+      if (height && focused.bottom > top && focused.top < top + height) {
+        window.scrollBy({ top: focused.bottom - top + 8, behavior: 'instant' })
+      }
+    })
+  }
+
   const jumpToInquiry = () => {
     const target = inquiryHeading.current
     if (!target) return
@@ -91,7 +88,7 @@ export function ClinicProfileComplete({
   const available = data.doctors.length > 0 || data.treatments.length > 0
 
   React.useEffect(() => {
-    const target = state.contactFormRef.current
+    const target = inquirySection.current
     if (!available || !target) return
     let frame = 0
     const measure = () => {
@@ -118,14 +115,13 @@ export function ClinicProfileComplete({
       window.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('resize', schedule)
     }
-  }, [available, state.contactFormRef])
-  const selectedDoctor = data.doctors.find((doctor) => doctor.id === state.selectedDoctorId)
-  const selectedTreatment = data.treatments.find((treatment) => treatment.id === state.selectedTreatmentId)
+  }, [available])
+  const selectedDoctor = data.doctors.find((doctor) => doctor.id === inquiry.selectedDoctorId)
+  const selectedTreatment = data.treatments.find((treatment) => treatment.id === inquiry.selectedTreatmentId)
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
     selectedTreatment?.priceFrom != null ? formatTreatmentPrice(selectedTreatment.priceFrom) : undefined
-  const mobileActionVisible = showMobileAction && !state.hasSubmittedContact
-  const reviewPanel = <ClinicProfileReviews ratingValue={data.trust.ratingValue} reviews={data.reviews} />
+  const mobileActionVisible = showMobileAction && !inquiry.isSubmitted
   const lastSelection = React.useRef({ treatment: selectedTreatment?.id, doctor: selectedDoctor?.id })
 
   React.useEffect(() => {
@@ -169,30 +165,30 @@ export function ClinicProfileComplete({
   }, [selectedTreatment?.id, selectedDoctor?.id])
 
   return (
-    <div ref={experience} className="contents">
+    <div ref={experience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
       <ClinicProfileExperience
         data={data}
         favorite={favorite}
         share={share}
         map={map}
-        selectedDoctorId={state.selectedDoctorId || null}
-        selectedTreatmentId={state.selectedTreatmentId || null}
-        onDoctorChange={(id) => state.handleDoctorSelectionChange(id || '')}
-        onTreatmentChange={(id) => state.handleTreatmentSelectionChange(id || '')}
+        locationCity={locationCity}
+        privacyPolicyHref={privacyPolicyHref}
+        selectedDoctorId={inquiry.selectedDoctorId || null}
+        selectedTreatmentId={inquiry.selectedTreatmentId || null}
+        onDoctorChange={(id) => inquiry.onDoctorChange(id || '')}
+        onTreatmentChange={(id) => inquiry.onTreatmentChange(id || '')}
         onInquiry={jumpToInquiry}
-        reviews={reviewPanel}
-        overviewReviews={({ showReviews }) =>
+        reviews={({ openDetail }) => (
+          <ClinicProfileReviews
+            ratingValue={data.trust.ratingValue}
+            reviews={data.reviews}
+            navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
+          />
+        )}
+        overviewReviews={({ showReviews, openDetail }) =>
           data.reviews.items.length ? (
             <section className="border-t border-border pt-8">
-              <p className="text-[10px] font-semibold tracking-widest text-primary uppercase">In their own words</p>
-              <Heading
-                as="h2"
-                size="h4"
-                align="left"
-                className="mt-2 text-[27px] leading-[1.2] text-secondary lg:text-[32px]"
-              >
-                Patient experiences
-              </Heading>
+              <ClinicProfileSectionHeading label="In their own words">Patient experiences</ClinicProfileSectionHeading>
               <div className="mt-5 flex items-center gap-5">
                 {data.trust.ratingValue != null ? (
                   <strong className="shrink-0 text-[42px] leading-none tracking-tight whitespace-nowrap text-secondary sm:text-[44px]">
@@ -214,14 +210,20 @@ export function ClinicProfileComplete({
               </div>
               <div className="mt-4 grid gap-y-5 sm:grid-cols-2 sm:gap-x-6 sm:[&>*+*]:border-l sm:[&>*+*]:border-border">
                 {data.reviews.items.slice(0, 2).map((review) => (
-                  <ReviewEntry key={review.id} review={review} preview />
+                  <ReviewEntry
+                    key={review.id}
+                    review={review}
+                    preview
+                    navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
+                  />
                 ))}
               </div>
               <Button
+                shape="pill"
                 type="button"
                 variant="secondary"
                 size="lg"
-                className="mt-2 gap-3 rounded-full motion-reduce:transition-none"
+                className="mt-2 gap-3 motion-reduce:transition-none"
                 onClick={showReviews}
               >
                 Read reviews <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
@@ -279,9 +281,9 @@ export function ClinicProfileComplete({
                           <InquiryChoice
                             type="treatment"
                             selected={selectedTreatment?.name}
-                            detail={selectedPrice ? `From ${selectedPrice}` : undefined}
+                            detail={selectedPrice}
                             onBrowse={showTreatments}
-                            onRemove={() => state.handleTreatmentSelectionChange('')}
+                            onRemove={() => inquiry.onTreatmentChange('')}
                           />
                         ) : null}
                         {data.doctors.length ? (
@@ -290,15 +292,16 @@ export function ClinicProfileComplete({
                             selected={selectedDoctor?.name}
                             detail={selectedDoctor && visibleSpecialty(selectedDoctor.specialty)}
                             onBrowse={showDoctors}
-                            onRemove={() => state.handleDoctorSelectionChange('')}
+                            onRemove={() => inquiry.onDoctorChange('')}
                           />
                         ) : null}
                       </div>
                     </div>
                     <div className="mt-3 shrink-0 border-t border-border pt-4 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">
                       <Button
+                        shape="pill"
                         type="button"
-                        className={`${motion.primaryAction} min-h-11 w-full gap-3 rounded-full text-[13px] font-bold motion-reduce:transition-none`}
+                        className={`${motion.primaryAction} min-h-11 w-full gap-3 text-[13px] font-bold motion-reduce:transition-none`}
                         onClick={jumpToInquiry}
                       >
                         Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px]" />
@@ -318,37 +321,32 @@ export function ClinicProfileComplete({
         }
         afterLocation={
           available ? (
-            <div className="mt-11 border-t pt-10 pb-12 sm:mt-14 sm:pt-12">
-              {inquiryNotice}
-              <ClinicProfileInquiry
-                sectionId="clinic-inquiry"
-                sectionRef={state.contactFormRef}
-                headingRef={inquiryHeading}
-                fields={state.contactFormFields}
-                inquiryCreation={stableCreation}
-                isPhoneLocked={state.isPhoneLocked}
-                requiresReauthentication={state.requiresReauthentication}
-                submittedInquiryHref={state.submittedInquiryHref}
-                preparationRegistrationHref={state.preparationRegistrationHref}
-                selectedDoctorId={state.selectedDoctorId}
-                selectedTreatmentId={state.selectedTreatmentId}
-                doctors={data.doctors}
-                treatments={data.treatments}
-                message={state.contactFormMessage}
-                messageTone={state.contactFormMessageTone}
-                selectionError={state.contactFormSelectionError}
-                isSubmitting={state.isSubmittingContact}
-                isSubmitted={state.hasSubmittedContact}
-                feedbackRef={state.contactFormFeedbackRef}
-                onFieldChange={state.handleContactFieldChange}
-                onDoctorChange={state.handleDoctorSelectionChange}
-                onTreatmentChange={state.handleTreatmentSelectionChange}
-                onSubmit={state.handleContactSubmit}
-              />
-            </div>
+            ({ showPrivacy }) => (
+              <div className="mt-11 border-t pt-10 pb-12 sm:mt-14 sm:pt-12">
+                {inquiryNotice}
+                <ClinicProfileInquiry
+                  {...inquiry}
+                  clinicName={data.clinicName}
+                  sectionId="clinic-inquiry"
+                  sectionRef={inquirySection}
+                  headingRef={inquiryHeading}
+                  doctors={data.doctors}
+                  treatments={data.treatments}
+                  feedbackRef={inquiryFeedback}
+                  onShowPrivacy={showPrivacy}
+                />
+              </div>
+            )
           ) : (
             <section className="mt-16 border-t pt-12">
-              <h2 className="text-2xl font-semibold">Online inquiries</h2>
+              <Heading
+                as="h2"
+                size="h4"
+                align="left"
+                className="text-2xl font-semibold tracking-normal text-secondary lg:text-2xl"
+              >
+                Online inquiries
+              </Heading>
               <p className="mt-3 text-secondary/75">
                 Online inquiries through findmydoc are currently unavailable for this clinic.
               </p>
@@ -358,6 +356,7 @@ export function ClinicProfileComplete({
       />
       {available ? (
         <section
+          ref={inquiryRail}
           aria-label="Inquiry summary"
           inert={!mobileActionVisible}
           aria-hidden={!mobileActionVisible}
@@ -381,7 +380,7 @@ export function ClinicProfileComplete({
               </div>
             ) : null}
             {selectedPrice ? (
-              <p className="pl-[1.125rem] text-xs font-normal text-secondary/75">From {selectedPrice}</p>
+              <p className="pl-[1.125rem] text-xs font-normal text-secondary/75">{selectedPrice}</p>
             ) : null}
             {selectionName ? null : (
               <div className="space-y-0.5">
@@ -393,8 +392,9 @@ export function ClinicProfileComplete({
             )}
           </div>
           <Button
+            shape="pill"
             type="button"
-            className={`${motion.primaryAction} min-h-11 min-w-[126px] shrink-0 gap-2 rounded-full px-3 text-[11px] font-bold motion-reduce:transition-none min-[375px]:min-w-[137px] min-[600px]:min-h-[46px] min-[600px]:min-w-[167px] min-[600px]:text-xs`}
+            className={`${motion.primaryAction} min-h-11 min-w-[126px] shrink-0 gap-2 px-3 text-[11px] font-bold motion-reduce:transition-none min-[375px]:min-w-[137px] min-[600px]:min-h-[46px] min-[600px]:min-w-[167px] min-[600px]:text-xs`}
             onClick={jumpToInquiry}
           >
             Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-3.5 min-[600px]:size-4" />
@@ -432,11 +432,12 @@ function InquiryChoice({
             {detail ? <p className="mt-1 text-xs leading-relaxed text-foreground/80">{detail}</p> : null}
           </div>
           <Button
+            shape="pill"
             type="button"
             variant="ghost"
             size="icon"
             aria-label={`Remove ${type} selection`}
-            className="size-11 rounded-full"
+            className="size-11"
             onClick={() => {
               onRemove()
               browse.current?.focus({ preventScroll: true })

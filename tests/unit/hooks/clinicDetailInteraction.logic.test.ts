@@ -4,7 +4,7 @@ import {
   computeNextVisibleFurtherTreatmentCount,
   resolveDoctorSelectionToggle,
   sanitizeSelectedId,
-} from '@/components/templates/ClinicDetailConcepts/hooks/clinicDetailInteraction.logic'
+} from '@/features/clinicDetail/clinicDetailInteraction.logic'
 
 describe('clinicDetailInteraction.logic', () => {
   it('sanitizes selected id against available ids', () => {

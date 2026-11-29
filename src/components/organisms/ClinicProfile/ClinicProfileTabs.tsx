@@ -160,6 +160,8 @@ export function ClinicProfileTabs({
   onActivate: (tab: ClinicTab) => void
 }) {
   const strip = React.useRef<HTMLDivElement>(null)
+  const earlierControl = React.useRef<HTMLButtonElement>(null)
+  const laterControl = React.useRef<HTMLButtonElement>(null)
   const buttons = React.useRef<Partial<Record<ClinicTab, HTMLButtonElement | null>>>({})
   const activeTab = React.useRef(active)
   const indicator = React.useRef<HTMLSpanElement>(null)
@@ -173,6 +175,17 @@ export function ClinicProfileTabs({
     const needed = list.scrollWidth > list.clientWidth + 1
     const before = list.scrollLeft > 1
     const after = list.scrollLeft < list.scrollWidth - list.clientWidth - 1
+    const focused = list.ownerDocument.activeElement
+    const reachedEdge =
+      focused === earlierControl.current && !before
+        ? clinicTabs[0]
+        : focused === laterControl.current && !after
+          ? clinicTabs.at(-1)
+          : undefined
+    if (reachedEdge) {
+      setRoving(reachedEdge.id)
+      buttons.current[reachedEdge.id]?.focus({ preventScroll: true })
+    }
     setOverflow((current) =>
       current.needed === needed && current.before === before && current.after === after
         ? current
@@ -257,6 +270,7 @@ export function ClinicProfileTabs({
       <div className="sticky top-0 z-30 -mx-6 flex border-b border-border bg-site-canvas md:mx-0">
         {overflow.needed ? (
           <button
+            ref={earlierControl}
             type="button"
             aria-label="Show earlier tabs"
             disabled={!overflow.before}
@@ -325,6 +339,7 @@ export function ClinicProfileTabs({
         </div>
         {overflow.needed ? (
           <button
+            ref={laterControl}
             type="button"
             aria-label="Show later tabs"
             disabled={!overflow.after}

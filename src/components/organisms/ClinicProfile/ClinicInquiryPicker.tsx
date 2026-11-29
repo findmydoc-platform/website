@@ -105,6 +105,20 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
   const searchLabel = `Search ${label.toLowerCase()} options`
   React.useImperativeHandle(ref, () => trigger.current!, [])
 
+  React.useEffect(() => {
+    if (!open) return
+    const viewport = window.visualViewport
+    const resize = () => {
+      if (trigger.current) makeRoomForOptions(trigger.current)
+    }
+    window.addEventListener('resize', resize)
+    viewport?.addEventListener('resize', resize)
+    return () => {
+      window.removeEventListener('resize', resize)
+      viewport?.removeEventListener('resize', resize)
+    }
+  }, [open])
+
   const updateQuery = (next: string) => {
     setQuery(next)
     setActive('')

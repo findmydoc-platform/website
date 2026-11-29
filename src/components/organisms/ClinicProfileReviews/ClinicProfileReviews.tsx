@@ -8,7 +8,11 @@ import { Input } from '@/components/atoms/input'
 import { RatingStars } from '@/components/molecules/RatingSummary'
 import { ClinicProfilePagination } from '@/components/organisms/ClinicProfile/ClinicProfilePagination'
 import clinicStyles from '@/components/organisms/ClinicProfile/ClinicProfileMotion.module.css'
-import type { ClinicDetailReview, ClinicDetailReviews } from '@/features/clinicDetail/contracts'
+import type {
+  ClinicDetailReview,
+  ClinicDetailReviewReference,
+  ClinicDetailReviews,
+} from '@/features/clinicDetail/contracts'
 import motion from './ClinicProfileReviews.module.css'
 
 const PAGE_SIZE = 6
@@ -33,7 +37,75 @@ function animateReviewFeedback(element: HTMLElement | null, frames: Keyframe[], 
   return animation
 }
 
-export function ReviewEntry({ review, preview = false }: { review: ClinicDetailReview; preview?: boolean }) {
+type ReviewDetailKind = 'doctor' | 'treatment'
+type ReviewDetailTarget = { id: string; name: string }
+export type ClinicReviewNavigation = {
+  doctors: readonly ReviewDetailTarget[]
+  treatments: readonly ReviewDetailTarget[]
+  openDetail: (type: ReviewDetailKind, id: string, opener: HTMLElement) => void
+}
+
+function ReviewContext({
+  review,
+  navigation,
+}: {
+  review: Extract<ClinicDetailReview, { kind: 'text' }>
+  navigation?: ClinicReviewNavigation
+}) {
+  const entries: {
+    type: ReviewDetailKind
+    reference?: ClinicDetailReviewReference
+    targets?: readonly ReviewDetailTarget[]
+  }[] = [
+    { type: 'treatment', reference: review.treatment, targets: navigation?.treatments },
+    { type: 'doctor', reference: review.doctor, targets: navigation?.doctors },
+  ]
+  const items = entries.flatMap(({ type, reference, targets }) => {
+    if (!reference) return []
+    const target = targets?.find((item) => item.id === reference.id)
+    const name = target?.name || reference.publicName?.trim()
+    return name ? [{ type, name, target }] : []
+  })
+
+  if (!items.length) return null
+
+  return (
+    <ul
+      role="list"
+      aria-label="Review context"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-relaxed"
+    >
+      {items.map(({ type, name, target }) => (
+        <li key={type} className="max-w-full min-w-0 [overflow-wrap:anywhere]">
+          {target && navigation ? (
+            <Button
+              type="button"
+              variant="link"
+              size="clear"
+              aria-haspopup="dialog"
+              className="h-auto min-h-11 max-w-full items-center px-0 text-left text-xs [overflow-wrap:anywhere] whitespace-normal text-primary-hover underline"
+              onClick={(event) => navigation.openDetail(type, target.id, event.currentTarget)}
+            >
+              {name}
+            </Button>
+          ) : (
+            <span className={clinicStyles.quietText}>{name}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function ReviewEntry({
+  review,
+  preview = false,
+  navigation,
+}: {
+  review: ClinicDetailReview
+  preview?: boolean
+  navigation?: ClinicReviewNavigation
+}) {
   const name = review.authorName?.trim() || 'Patient'
   const responseBody = React.useRef<HTMLDivElement>(null)
   const responseMotion = React.useRef<Animation | undefined>(undefined)
@@ -63,6 +135,7 @@ export function ReviewEntry({ review, preview = false }: { review: ClinicDetailR
       </div>
       {review.kind === 'text' ? (
         <>
+          <ReviewContext review={review} navigation={navigation} />
           <p
             className={`leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line text-foreground/75 ${preview ? 'text-[13px]' : 'text-sm'}`}
           >
@@ -116,9 +189,13 @@ function ReviewNotice({ notice, unavailable = false }: { notice: string; unavail
   )
 }
 
-export type ClinicProfileReviewsProps = { ratingValue: number | null; reviews: ClinicDetailReviews }
+export type ClinicProfileReviewsProps = {
+  ratingValue: number | null
+  reviews: ClinicDetailReviews
+  navigation?: ClinicReviewNavigation
+}
 
-export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileReviewsProps) {
+export function ClinicProfileReviews({ ratingValue, reviews, navigation }: ClinicProfileReviewsProps) {
   const [query, setQuery] = React.useState('')
   const [rating, setRating] = React.useState('all')
   const [sort, setSort] = React.useState('newest')
@@ -216,7 +293,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
           ) : (
             <div className="mt-8">
               {partial ? (
-                <p className="mb-2 text-sm text-foreground/75">
+                <p role="note" aria-label="Review availability" className="mb-2 text-sm text-foreground/75">
                   Browsing {reviews.items.length} loaded {reviews.items.length === 1 ? 'review' : 'reviews'} of{' '}
                   {reviews.totalCount} published reviews. Additional reviews are not available here.
                 </p>
@@ -313,7 +390,7 @@ export function ClinicProfileReviews({ ratingValue, reviews }: ClinicProfileRevi
                   : 'No loaded reviews match these filters.'}
               </p>
               {visible.length ? (
-                visible.map((review) => <ReviewEntry key={review.id} review={review} />)
+                visible.map((review) => <ReviewEntry key={review.id} review={review} navigation={navigation} />)
               ) : (
                 <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={reset}>
                   Clear filters

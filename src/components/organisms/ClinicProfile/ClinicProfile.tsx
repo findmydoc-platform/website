@@ -1,12 +1,13 @@
 'use client'
 
 import * as React from 'react'
-import { Check, ChevronRight, Expand, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
+import { Check, ChevronRight, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/atoms/popover'
 import { Breadcrumb } from '@/components/molecules/Breadcrumb'
+import type { ClinicLocationMapPlacementProps } from '@/components/molecules/ClinicLocationMap'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileGallery } from './ClinicProfileGallery'
 import { ClinicProfileFavoriteButton, type ClinicProfileFavorite } from './ClinicProfileFavoriteButton'
@@ -16,14 +17,17 @@ import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProf
 
 const evidenceItemClass =
   'relative flex min-h-11 min-w-0 items-center gap-1.5 px-2 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset max-[374px]:gap-1 max-[374px]:px-1.5 md:gap-2 md:px-2.5 min-[1200px]:gap-3 min-[1200px]:px-4'
-const evidenceActionClass = `${evidenceItemClass} cursor-pointer transition-colors duration-150 hover:bg-white/[.043] motion-reduce:transition-none`
+const evidenceActionClass = `${evidenceItemClass} cursor-pointer rounded-none text-xs leading-tight font-normal whitespace-normal text-white ring-offset-0 transition-colors duration-150 hover:bg-white/[.043] hover:text-white motion-reduce:transition-none`
 const evidenceChevronClass = 'hidden size-[15px] shrink-0 min-[1200px]:block'
 
 export type ClinicProfileProps = {
   data: ClinicDetailData
   favorite: ClinicProfileFavorite
   share: { url: string; onCopy: () => Promise<void> }
-  map: { allowed: boolean; embedHref?: string }
+  map:
+    | { allowed: false; Component?: React.ComponentType<ClinicLocationMapPlacementProps> }
+    | { allowed: true; Component: React.ComponentType<ClinicLocationMapPlacementProps> }
+  locationCity?: string
   onReviewsClick?: (event: React.MouseEvent<HTMLElement>) => void
   onLanguagesClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
   onVerificationClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -44,6 +48,7 @@ export function ClinicProfile({
   favorite,
   share,
   map,
+  locationCity,
   navigation,
   onReviewsClick,
   onLanguagesClick,
@@ -58,6 +63,7 @@ export function ClinicProfile({
   inquiryAside,
   afterLocation,
 }: ClinicProfileProps) {
+  const LocationMap = map.allowed ? map.Component : null
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
   const copyRequest = React.useRef(0)
   const copyFeedbackRequest = React.useRef<number | null>(null)
@@ -88,7 +94,7 @@ export function ClinicProfile({
       }),
     [],
   )
-  const ReviewEvidence = onReviewsClick ? 'button' : 'span'
+  const ReviewEvidence = onReviewsClick ? Button : 'span'
   const evidenceCount =
     Number(data.trust.ratingValue !== null && data.trust.reviewCount > 0) +
     Number(data.trust.verification !== 'unverified') +
@@ -103,7 +109,7 @@ export function ClinicProfile({
     >
       {data.trust.ratingValue !== null && data.trust.reviewCount > 0 ? (
         <ReviewEvidence
-          type={onReviewsClick ? 'button' : undefined}
+          {...(onReviewsClick ? ({ type: 'button', variant: 'ghost', size: 'clear' } as const) : {})}
           className={onReviewsClick ? evidenceActionClass : evidenceItemClass}
           onClick={onReviewsClick}
         >
@@ -122,7 +128,13 @@ export function ClinicProfile({
         </ReviewEvidence>
       ) : null}
       {data.trust.verification !== 'unverified' ? (
-        <button type="button" className={evidenceActionClass} onClick={onVerificationClick || openDetails}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="clear"
+          className={evidenceActionClass}
+          onClick={onVerificationClick || openDetails}
+        >
           <span
             className={`grid h-5 w-[18px] shrink-0 place-items-center rounded-[5px] md:h-[26px] md:w-6 md:rounded-md ${verificationTone[data.trust.verification]}`}
           >
@@ -133,13 +145,15 @@ export function ClinicProfile({
             <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Verification</small>
           </span>
           <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
-        </button>
+        </Button>
       ) : null}
       {data.trust.languages.length ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="clear"
           className={evidenceActionClass}
-          aria-label={`Clinic languages: ${data.trust.languages.join(', ')}`}
+          aria-description={data.trust.languages.length > 2 ? data.trust.languages.join(', ') : undefined}
           onClick={onLanguagesClick || openDetails}
         >
           <svg
@@ -163,13 +177,13 @@ export function ClinicProfile({
             <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Clinic languages</small>
           </span>
           <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
-        </button>
+        </Button>
       ) : null}
     </div>
   ) : null
   const hasLocation = Boolean(data.location.fullAddress || data.location.coordinates)
   return (
-    <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
+    <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary [--destructive:#b91c1c] sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
       <Breadcrumb
         items={data.breadcrumbs}
         className={`${motion.quietText} ${motion.breadcrumb} mb-5 text-xs lg:mb-4`}
@@ -221,7 +235,7 @@ export function ClinicProfile({
                 Share
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72">
+            <PopoverContent aria-label="Share clinic" align="end" className="w-72">
               <Button
                 type="button"
                 variant="secondary"
@@ -263,7 +277,7 @@ export function ClinicProfile({
                   />
                 </label>
               ) : null}
-              <p role="status" className="mt-2 text-sm">
+              <p role="status" className={shareStatus === 'failed' ? 'mt-2 text-sm' : 'sr-only'}>
                 {shareStatus === 'copied'
                   ? 'Clinic link copied.'
                   : shareStatus === 'failed'
@@ -324,9 +338,9 @@ export function ClinicProfile({
             align="left"
             ref={locationHeadingRef}
             tabIndex={-1}
-            className="mt-2 scroll-mt-20 text-[27px] outline-none lg:text-[32px]"
+            className="mt-2 scroll-mt-20 text-[27px] text-secondary outline-none lg:text-[32px]"
           >
-            Location
+            {locationCity?.trim() ? `Find us in ${locationCity.trim()}` : 'Location'}
           </Heading>
           {data.location.fullAddress ? (
             <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
@@ -337,39 +351,27 @@ export function ClinicProfile({
                 : 'Location information has not been added to this profile.'}
             </p>
           )}
-          {hasLocation && data.location.coordinates ? (
-            <div className="relative mt-6 h-[330px] overflow-hidden rounded-[18px] bg-secondary/5 min-[600px]:h-[340px] min-[600px]:rounded-3xl">
-              {map.allowed && map.embedHref ? (
-                <iframe
-                  title={`Map of ${data.clinicName}`}
-                  src={map.embedHref}
-                  loading="lazy"
-                  className="h-full w-full border-0"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center p-6 text-center text-secondary/75">
-                  {map.allowed ? 'Map preview unavailable.' : 'Map is hidden until optional cookies are accepted.'}
-                </div>
-              )}
-              {map.allowed && map.embedHref ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="absolute right-3 bottom-14 gap-3 rounded-full motion-reduce:transition-none min-[600px]:right-5 min-[600px]:bottom-8"
-                  ref={mapTrigger}
-                  onClick={onMapClick || (() => setMapOpen(true))}
-                >
-                  View location <Expand aria-hidden="true" strokeWidth={1.7} className="size-[18px] shrink-0" />
-                </Button>
-              ) : null}
-            </div>
+          {data.location.coordinates ? (
+            LocationMap ? (
+              <LocationMap
+                coordinates={data.location.coordinates}
+                clinicName={data.clinicName}
+                className="mt-6 h-[330px] rounded-[18px] min-[600px]:h-[340px] min-[600px]:rounded-3xl"
+                expandRef={mapTrigger}
+                onExpand={onMapClick || (() => setMapOpen(true))}
+              />
+            ) : (
+              <div className="mt-6 grid h-[330px] place-items-center rounded-[18px] bg-secondary/5 p-6 text-center text-secondary/75 min-[600px]:h-[340px] min-[600px]:rounded-3xl">
+                Map is hidden until optional cookies are accepted.
+              </div>
+            )
           ) : null}
         </section>
       ) : null}
       {afterLocation}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent
+          aria-modal="true"
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -394,6 +396,7 @@ export function ClinicProfile({
       </Dialog>
       <Dialog open={mapOpen} onOpenChange={setMapOpen}>
         <DialogContent
+          aria-modal="true"
           className="flex h-[min(85dvh,800px)] max-w-5xl flex-col"
           onOpenAutoFocus={(event) => {
             event.preventDefault()
@@ -408,11 +411,11 @@ export function ClinicProfile({
             Location of {data.clinicName}
           </DialogTitle>
           <DialogDescription>{data.location.fullAddress || 'Clinic location'}</DialogDescription>
-          {map.allowed && map.embedHref ? (
-            <iframe
-              title={`Interactive map of ${data.clinicName}`}
-              src={map.embedHref}
-              className="min-h-0 w-full flex-1 border-0"
+          {LocationMap && data.location.coordinates ? (
+            <LocationMap
+              coordinates={data.location.coordinates}
+              clinicName={data.clinicName}
+              className="min-h-0 flex-1"
             />
           ) : null}
         </DialogContent>

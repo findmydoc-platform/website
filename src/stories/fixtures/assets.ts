@@ -9,6 +9,7 @@ import clinicHospitalExterior from '../assets/clinic-hospital-exterior.jpg'
 import clinicHospitalCorridor from '../assets/clinic-hospital-corridor.jpg'
 import clinicLaboratoryBench from '../assets/clinic-laboratory-bench.jpg'
 import clinicLobbyReception from '../assets/clinic-lobby-reception.jpg'
+import clinicLocationIzmir from '../assets/clinic-location-izmir.webp'
 import clinicProfileGalleryReception from '../assets/clinic-profile-gallery-reception.jpg'
 import clinicRehabilitationGym from '../assets/clinic-rehabilitation-gym.jpg'
 import clinicSurgicalPrepRoom from '../assets/clinic-surgical-prep-room.jpg'
@@ -29,8 +30,23 @@ import teamPortraitYoussefAdlah from '../assets/team-portrait-youssef-adlah.jpg'
 import testimonialPortraitAlexMorgan from '../assets/testimonial-portrait-alex-morgan.jpg'
 import testimonialPortraitNinaFeld from '../assets/testimonial-portrait-nina-feld.jpg'
 import testimonialPortraitRobertHayes from '../assets/testimonial-portrait-robert-hayes.jpg'
+import ankaraDentalRoom from '@/endpoints/seed/assets/demo/generated/clinics/ankara-harmony-dental-clinic.webp'
+import antalyaExamRoom from '@/endpoints/seed/assets/demo/generated/clinics/antalya-medvista-clinic.webp'
+import bosphorusTreatmentRoom from '@/endpoints/seed/assets/demo/generated/clinics/bosphorus-aesthetic-hospital.webp'
+import bursaDentalRoom from '@/endpoints/seed/assets/demo/generated/clinics/bursa-nova-oral-and-implant-clinic.webp'
+import egeClinicCorridor from '@/endpoints/seed/assets/demo/generated/clinics/ege-surgical-center.webp'
+import bursaWaitingRoom from '@/endpoints/seed/assets/demo/generated/clinics/green-bursa-reconstructive-center.webp'
+import istanbulConsultationRoom from '@/endpoints/seed/assets/demo/generated/clinics/istanbul-smile-center.webp'
+import rivieraTreatmentRoom from '@/endpoints/seed/assets/demo/generated/clinics/riviera-body-contour-clinic.webp'
+import doctorPortraitOne from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-dental-female-1.webp'
+import doctorPortraitTwo from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-dental-male-1.webp'
+import doctorPortraitThree from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-body-contouring-female-1.webp'
 
 export const getStoryImageSrc = (image: string | { src: string }) => (typeof image === 'string' ? image : image.src)
+
+export const storyClinicProfileDoctorPortraits = [doctorPortraitOne, doctorPortraitTwo, doctorPortraitThree].map(
+  getStoryImageSrc,
+)
 
 export const storyClinicImages = {
   blog: {
@@ -129,7 +145,45 @@ export const storyClinicMedia = {
   waitingArea: { src: getStoryImageSrc(storyClinicImages.listing.waitingArea), alt: 'Patient waiting area' },
 } as const
 
+export const storyClinicProfileGallery = [
+  { id: 'reception', ...storyClinicMedia.profileGalleryHero },
+  { id: 'waiting-room', src: getStoryImageSrc(bursaWaitingRoom), alt: 'Clinic waiting room beside the reception desk' },
+  { id: 'consultation', ...storyClinicMedia.consultation },
+  { id: 'examination', src: getStoryImageSrc(antalyaExamRoom), alt: 'Examination room with diagnostic equipment' },
+  { id: 'treatment', ...storyClinicMedia.treatmentRoom },
+  { id: 'exterior', ...storyClinicMedia.exterior },
+  { id: 'corridor', src: getStoryImageSrc(egeClinicCorridor), alt: 'Clinic corridor with open examination rooms' },
+  {
+    id: 'dental',
+    src: getStoryImageSrc(ankaraDentalRoom),
+    alt: 'Dental treatment room with a cream examination chair',
+  },
+  {
+    id: 'private-treatment',
+    src: getStoryImageSrc(bosphorusTreatmentRoom),
+    alt: 'Private treatment room with a reclining chair',
+  },
+  {
+    id: 'dental-imaging',
+    src: getStoryImageSrc(bursaDentalRoom),
+    alt: 'Dental room with a blue chair and imaging equipment',
+  },
+  {
+    id: 'consultation-suite',
+    src: getStoryImageSrc(istanbulConsultationRoom),
+    alt: 'Consultation suite viewed from its seating area',
+  },
+  {
+    id: 'procedure-room',
+    src: getStoryImageSrc(rivieraTreatmentRoom),
+    alt: 'Clinic procedure room with two treatment chairs',
+  },
+]
+
 export const storyAssetStoragePaths = {
   interior: 'src/stories/assets/content-clinic-interior.jpg',
   postHeroExamRoom: 'src/stories/assets/post-hero-exam-room.jpg',
 } as const
+
+// Cropped from https://commons.wikimedia.org/wiki/File:Izmir_OSM_01.png (CC BY-SA 2.0).
+export const storyClinicLocationMap = getStoryImageSrc(clinicLocationIzmir)

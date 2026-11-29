@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { ArrowRight } from 'lucide-react'
 
 import { Heading } from '@/components/atoms/Heading'
 import { Alert } from '@/components/atoms/alert'
@@ -11,10 +12,10 @@ import { Label } from '@/components/atoms/label'
 import { Textarea } from '@/components/atoms/textarea'
 import { UiLink } from '@/components/molecules/Link'
 import { ClinicInquiryPicker } from './ClinicInquiryPicker'
+import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
 import motion from './ClinicProfileMotion.module.css'
 import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
-import { INQUIRY_SUBMISSION_CONSENT_TEXT } from '@/features/inquiryCommunication/consent'
 import {
   inquiryPreferredContactWindowOptions,
   inquiryTreatmentTimelineOptions,
@@ -23,13 +24,17 @@ import type { PatientInquiryCreationContext } from '@/features/patientInquiries/
 
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 
-import type { ContactFormFields, ContactFormSelectionError } from '@/components/organisms/ClinicDetail/types'
+import type { ContactFormFields, ContactFormSelectionError } from '@/features/clinicDetail/inquiryForm'
 
-type ClinicProfileInquiryProps = {
+type InquiryInputFields = Omit<ContactFormFields, 'consentAccepted' | 'accountAuthorization'>
+
+export type ClinicProfileInquiryProps = {
+  clinicName: string
   sectionId: string
   sectionRef: React.RefObject<HTMLElement | null>
   headingRef?: React.Ref<HTMLHeadingElement>
-  fields: ContactFormFields
+  fields: InquiryInputFields
+  consentAccepted: boolean
   inquiryCreation: PatientInquiryCreationContext
   isPhoneLocked: boolean
   requiresReauthentication: boolean
@@ -45,14 +50,12 @@ type ClinicProfileInquiryProps = {
   isSubmitting: boolean
   isSubmitted: boolean
   feedbackRef: React.RefObject<HTMLDivElement | null>
-  onFieldChange: <K extends keyof ContactFormFields>(
-    field: K,
-    value: ContactFormFields[K],
-    isUserEdit?: boolean,
-  ) => void
+  onFieldChange: <K extends keyof InquiryInputFields>(field: K, value: InquiryInputFields[K]) => void
+  onConsentChange: (accepted: boolean) => void
   onDoctorChange: (doctorId: string) => void
   onTreatmentChange: (treatmentId: string) => void
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void
+  onShowPrivacy: React.MouseEventHandler<HTMLButtonElement>
 }
 
 const inputClassName =
@@ -62,22 +65,13 @@ const textAreaClassName =
 const selectClassName = `${inputClassName} cursor-pointer border-border`
 const MESSAGE_MAX_LENGTH = 3000
 
-const isAutofilled = (element: Element): boolean => {
-  for (const selector of [':autofill', ':-webkit-autofill']) {
-    try {
-      if (element.matches(selector)) return true
-    } catch {
-      // An engine can support only one of the standard and prefixed selectors.
-    }
-  }
-  return false
-}
-
 export function ClinicProfileInquiry({
+  clinicName,
   sectionId,
   sectionRef,
   headingRef,
   fields,
+  consentAccepted,
   inquiryCreation,
   isPhoneLocked,
   requiresReauthentication,
@@ -94,26 +88,35 @@ export function ClinicProfileInquiry({
   isSubmitted,
   feedbackRef,
   onFieldChange,
+  onConsentChange,
   onDoctorChange,
   onTreatmentChange,
   onSubmit,
+  onShowPrivacy,
 }: ClinicProfileInquiryProps) {
   const headingId = `${sectionId}-heading`
   const feedbackId = `${sectionId}-feedback`
   const messageCountId = `${sectionId}-message-count`
+  const submitHintId = `${sectionId}-submit-hint`
+  const estimatedPriceId = `${sectionId}-estimated-price`
+  const selectedPrice = treatments.find((treatment) => treatment.id === selectedTreatmentId)?.priceFrom
   const selectionInstructionId = `${sectionId}-selection-instruction`
   const doctorHasError = selectionError === 'selection' || selectionError === 'doctor'
   const treatmentHasError = selectionError === 'selection' || selectionError === 'treatment'
   const doctorDescribedBy = doctorHasError ? `${selectionInstructionId} ${feedbackId}` : selectionInstructionId
-  const treatmentDescribedBy = treatmentHasError ? `${selectionInstructionId} ${feedbackId}` : selectionInstructionId
+  const treatmentDescribedBy = [
+    selectionInstructionId,
+    ...(treatmentHasError ? [feedbackId] : []),
+    ...(selectedPrice != null ? [estimatedPriceId] : []),
+  ].join(' ')
   const identityLocked = inquiryCreation.kind === 'authenticated'
+  const isGuest = inquiryCreation.kind === 'guest'
   const formBlocked = requiresReauthentication || inquiryCreation.kind === 'reauthentication-required'
   const doctorSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const treatmentSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const formValidation = usePublicFormValidation({
     messages: {
-      accountAuthorization: { valueMissing: 'Authorize account creation and this inquiry submission.' },
-      consent: { valueMissing: 'Confirm that we may process your contact details.' },
+      consent: { valueMissing: 'Confirm your agreement before continuing with the inquiry.' },
       email: {
         typeMismatch: 'Enter a valid email address.',
         valueMissing: 'Enter your email address.',
@@ -159,21 +162,11 @@ export function ClinicProfileInquiry({
 
   const handleFieldChange = React.useCallback(
     (
-      field: keyof ContactFormFields,
+      field: keyof InquiryInputFields,
       event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
     ) => {
       formValidation.handleFieldChange(event)
-      const nativeEvent = event.nativeEvent
-      const isUserEdit =
-        event.target instanceof HTMLSelectElement ||
-        (nativeEvent instanceof InputEvent &&
-          Boolean(nativeEvent.inputType) &&
-          !isAutofilled(event.target) &&
-          (nativeEvent.inputType !== 'insertReplacementText' ||
-            // Accepted spelling/writing suggestions replace text in the active field.
-            // Native autofill can use the same inputType, with no replacement data.
-            (event.target === document.activeElement && nativeEvent.data !== null)))
-      onFieldChange(field, event.target.value, isUserEdit)
+      onFieldChange(field, event.target.value)
     },
     [formValidation, onFieldChange],
   )
@@ -181,9 +174,9 @@ export function ClinicProfileInquiry({
   const handleConsentChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       formValidation.handleFieldChange(event)
-      onFieldChange('consentAccepted', event.target.checked)
+      onConsentChange(event.target.checked)
     },
-    [formValidation, onFieldChange],
+    [formValidation, onConsentChange],
   )
 
   return (
@@ -247,13 +240,16 @@ export function ClinicProfileInquiry({
                     name: item.name,
                     keywords: item.category ? [item.category] : [],
                     detail: item.category,
-                    trailing: item.priceFrom == null ? undefined : `From ${formatTreatmentPrice(item.priceFrom)}`,
+                    trailing: item.priceFrom == null ? undefined : formatTreatmentPrice(item.priceFrom),
                   }))}
                   value={selectedTreatmentId}
                   onChange={onTreatmentChange}
                   invalid={treatmentHasError}
                   describedBy={treatmentDescribedBy}
                 />
+                {selectedPrice != null ? (
+                  <ClinicTreatmentPriceEstimate id={estimatedPriceId} value={selectedPrice} />
+                ) : null}
                 {selectedTreatmentId ? (
                   <Button
                     type="button"
@@ -299,7 +295,7 @@ export function ClinicProfileInquiry({
                       doctorSelectRef.current?.focus()
                     }}
                   >
-                    No doctor preference
+                    Clear doctor
                   </Button>
                 ) : null}
               </Field>
@@ -536,49 +532,47 @@ export function ClinicProfileInquiry({
           </div>
 
           <Field data-invalid={formValidation.getFieldError('consent') ? true : undefined}>
-            <label className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-background px-4 py-3 text-sm leading-6 text-secondary">
+            <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-background px-4 py-3 text-[13px] leading-relaxed text-secondary">
               <input
+                id={`${sectionId}-consent`}
                 type="checkbox"
                 name="consent"
-                className="mt-1 size-4 rounded border-primary/45 text-primary focus:ring-2 focus:ring-primary/20"
-                checked={fields.consentAccepted}
+                className="mt-1 size-4 shrink-0 cursor-pointer rounded border-primary/45 text-primary focus:ring-2 focus:ring-primary/20"
+                checked={consentAccepted}
                 onChange={handleConsentChange}
                 required
                 {...formValidation.getFieldProps('consent')}
               />
-              <span>{INQUIRY_SUBMISSION_CONSENT_TEXT}</span>
-            </label>
+              <div>
+                <Label
+                  htmlFor={`${sectionId}-consent`}
+                  className="inline cursor-pointer text-[13px] leading-relaxed font-normal"
+                >
+                  I agree that findmydoc may process my contact details and the information I share, including any
+                  health information, and share them with {clinicName} to handle this inquiry and related communication.
+                  {isGuest ? (
+                    <span className="mt-2 block">
+                      I also authorize findmydoc to create my patient account and send the inquiry after I set my
+                      password and confirm my email. Until then, the inquiry is saved privately for up to seven days.
+                    </span>
+                  ) : null}
+                </Label>{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="clear"
+                  aria-haspopup="dialog"
+                  className="min-h-11 items-center text-[13px] text-primary-hover underline"
+                  onClick={onShowPrivacy}
+                >
+                  Privacy information
+                </Button>
+              </div>
+            </div>
             <FieldError id={formValidation.getFieldErrorId('consent')}>
               {formValidation.getFieldError('consent')}
             </FieldError>
           </Field>
-
-          {inquiryCreation.kind === 'guest' ? (
-            <Field data-invalid={formValidation.getFieldError('accountAuthorization') ? true : undefined}>
-              <label className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-background px-4 py-3 text-sm leading-6 text-secondary">
-                <input
-                  type="checkbox"
-                  name="accountAuthorization"
-                  className="mt-1 size-4 shrink-0"
-                  checked={fields.accountAuthorization ?? false}
-                  onChange={(event) => {
-                    formValidation.handleFieldChange(event)
-                    onFieldChange('accountAuthorization', event.target.checked)
-                  }}
-                  required
-                  {...formValidation.getFieldProps('accountAuthorization')}
-                />
-                <span>
-                  I authorize creation of my patient account and submission of this inquiry after I set my password and
-                  confirm my email. The inquiry is saved privately for seven days and is not sent before account
-                  completion.
-                </span>
-              </label>
-              <FieldError id={formValidation.getFieldErrorId('accountAuthorization')}>
-                {formValidation.getFieldError('accountAuthorization')}
-              </FieldError>
-            </Field>
-          ) : null}
 
           <Alert
             id={feedbackId}
@@ -607,23 +601,37 @@ export function ClinicProfileInquiry({
             ) : null}
           </Alert>
 
-          <Button
-            type="submit"
-            className={`${motion.primaryAction} min-h-11 w-full rounded-full px-8 font-bold motion-reduce:transition-none sm:w-auto`}
-            disabled={formBlocked || isSubmitting || isSubmitted}
-          >
-            {isSubmitting
-              ? inquiryCreation.kind === 'guest'
-                ? 'Saving request...'
-                : 'Sending Request...'
-              : isSubmitted
-                ? preparationRegistrationHref
-                  ? 'Inquiry saved, not sent'
-                  : 'Request sent'
-                : inquiryCreation.kind === 'guest'
-                  ? 'Save inquiry and create account'
-                  : 'Submit Contact Request'}
-          </Button>
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
+            <Button
+              shape="pill"
+              type="submit"
+              aria-describedby={submitHintId}
+              className={`${motion.primaryAction} min-h-11 w-full gap-3 px-8 font-bold motion-reduce:transition-none sm:w-auto`}
+              disabled={formBlocked || isSubmitting || isSubmitted}
+            >
+              {isSubmitting
+                ? isGuest
+                  ? 'Saving inquiry…'
+                  : 'Sending inquiry…'
+                : isSubmitted
+                  ? preparationRegistrationHref
+                    ? 'Inquiry saved, not sent'
+                    : 'Request sent'
+                  : isGuest
+                    ? 'Continue with inquiry'
+                    : 'Send inquiry'}
+              {!isSubmitting && !isSubmitted ? (
+                <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
+              ) : null}
+            </Button>
+            <p
+              id={submitHintId}
+              className={`${motion.quietText} max-w-[250px] text-center text-xs leading-relaxed sm:text-left`}
+            >
+              {isGuest ? 'We send your inquiry after you confirm your account. ' : null}
+              This is an inquiry, not a booking.
+            </p>
+          </div>
         </form>
       </div>
     </section>

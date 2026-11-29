@@ -1,7 +1,8 @@
+import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { clinicDetailFixture } from '@/stories/fixtures/clinicDetail'
+import { clinicDetailFixture, kordonClinicStoryLocation } from '@/stories/fixtures/clinicDetail'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
 
@@ -66,8 +67,9 @@ export const SaveAndShare: Story = {
     await userEvent.click(save)
     await expect(save).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(canvas.getByRole('button', { name: 'Share' }))
-    const popup = within(document.body)
+    const popup = within(await within(document.body).findByRole('dialog', { name: 'Share clinic' }))
     await userEvent.click(popup.getByRole('button', { name: 'Copy link' }))
+    await expect(popup.getByRole('button', { name: 'Copied' })).toBeVisible()
     await expect(popup.getAllByRole('status').some((status) => status.textContent?.length)).toBe(true)
   },
 }
@@ -91,7 +93,7 @@ export const ShareFailure: Story = {
   },
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Share' }))
-    const popup = within(document.body)
+    const popup = within(await within(document.body).findByRole('dialog', { name: 'Share clinic' }))
     await userEvent.click(popup.getByRole('button', { name: 'Copy link' }))
     await expect(popup.getByRole('textbox')).toHaveValue('https://example.test/clinic')
   },
@@ -115,22 +117,37 @@ export const FailedPhoto: Story = {
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole('img', { name: 'Photo unavailable' })).toBeVisible()
   },
-  args: { data: { ...data, galleryImages: [{ id: 'failed', src: '/missing-clinic-photo.jpg', alt: 'Clinic photo' }] } },
+  args: {
+    data: { ...data, galleryImages: [{ id: 'failed', src: 'data:image/png,unavailable', alt: 'Clinic photo' }] },
+  },
 }
+const mapProfile = { ...data, clinicName: 'Kordon Care Clinic', location: kordonClinicStoryLocation }
+
 export const MapAllowed: Story = {
-  args: { map: { allowed: true, embedHref: 'about:blank' } },
+  args: { data: mapProfile, map: { allowed: true, Component: ClinicLocationMapFixture } },
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole('button', { name: 'View location' })
     await userEvent.click(trigger)
     const dialog = await within(document.body).findByRole('dialog')
-    await expect(within(dialog).getByTitle(`Interactive map of ${data.clinicName}`)).toBeVisible()
+    await expect(
+      within(dialog).getByRole('region', { name: `Interactive map of ${mapProfile.clinicName}` }),
+    ).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
   },
 }
 export const MapDenied: Story = {
+  args: { data: mapProfile, map: { allowed: false, Component: ClinicLocationMapFixture } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByTitle(`Map of ${data.clinicName}`)).not.toBeInTheDocument()
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: new RegExp(mapProfile.location.fullAddress) }))
+    const location = canvas.getByRole('region', { name: 'Clinic location' })
+    await expect(location).toHaveFocus()
+    await expect(within(location).getByText(mapProfile.location.fullAddress)).toBeVisible()
+    await expect(within(location).queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument()
+    await expect(
+      within(location).queryByRole('region', { name: new RegExp(`map of ${mapProfile.clinicName}`, 'i') }),
+    ).not.toBeInTheDocument()
   },
 }
 export const TwoPhotos: Story = { args: { data: { ...data, galleryImages: data.galleryImages.slice(0, 2) } } }

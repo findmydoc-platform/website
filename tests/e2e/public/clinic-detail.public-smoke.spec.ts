@@ -37,7 +37,7 @@ function readInquiry(prefix: string, email: string): InquiryLookup {
   return JSON.parse(lastLine) as InquiryLookup
 }
 
-test.describe('clinic detail map dialog', () => {
+test.describe('public clinic interactions', () => {
   test.describe.configure({ mode: 'serial' })
 
   const slugPrefix = `e2e-clinic-map-${Date.now()}`
@@ -118,6 +118,39 @@ test.describe('clinic detail map dialog', () => {
     await expect(page.getByRole('region', { name: /^Map of/ })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Directions' })).not.toBeVisible()
     await expectNoBrowserIssues(issues)
+  })
+
+  test('keeps the mobile inquiry and cookie settings controls separately reachable @smoke', async ({
+    page,
+    context,
+  }) => {
+    await setCookieConsent(context)
+
+    for (const width of [320, 375, 640]) {
+      await page.setViewportSize({ width, height: width === 640 ? 390 : 640 })
+      await page.goto(`/en/clinics/${clinicSlug}`)
+
+      const rail = page.getByRole('region', { name: 'Inquiry summary' })
+      const inquiry = rail.getByRole('button', { name: 'Make an inquiry' })
+      const cookieSettings = page.getByRole('button', { name: 'Cookie settings', exact: true })
+      await cookieSettings.focus()
+      await expect
+        .poll(async () => {
+          const [inquiryBounds, cookieBounds] = await Promise.all([inquiry.boundingBox(), cookieSettings.boundingBox()])
+          return Boolean(inquiryBounds && cookieBounds && inquiryBounds.x + inquiryBounds.width <= cookieBounds.x)
+        })
+        .toBe(true)
+
+      await cookieSettings.click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(cookieSettings).toBeFocused()
+
+      await inquiry.click()
+      await expect(rail).toHaveCount(0)
+      await expect(page.locator('#clinic-inquiry').getByRole('heading')).toBeFocused()
+      await expect(cookieSettings).toBeVisible()
+    }
   })
 
   test('saves authorized clinic inquiries without delivering them before account completion @smoke', async ({

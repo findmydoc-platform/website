@@ -377,6 +377,7 @@ export function ClinicProfileComplete({
       {available ? (
         <section
           ref={inquiryRail}
+          data-clinic-inquiry-rail
           aria-label="Inquiry summary"
           inert={!mobileActionVisible}
           aria-hidden={!mobileActionVisible}

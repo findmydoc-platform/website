@@ -133,6 +133,17 @@
     transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* Leave space for the floating cookie control when both share the bottom edge. */
+:global(body:has([data-floating-cookie-settings])) .inquiryRail {
+  padding-inline-end: 4rem;
+}
+
+@media (min-width: 40rem) {
+  :global(body:has([data-floating-cookie-settings])) .inquiryRail {
+    padding-inline-end: 5rem;
+  }
+}
+
 .inquiryRail[aria-hidden='true'] {
   opacity: 0;
   pointer-events: none;

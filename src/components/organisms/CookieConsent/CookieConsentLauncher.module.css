@@ -1,0 +1,11 @@
+@media (40rem <= width < 64rem) {
+  :global(body:has([data-clinic-inquiry-rail]:not([inert]))) .floatingButton {
+    max-width: 3rem;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  :global(body:has([data-clinic-inquiry-rail]:not([inert]))) .floatingButton > span {
+    display: none;
+  }
+}

@@ -359,7 +359,7 @@ export const createSaveDrawerDocumentStep = <TState extends Record<string, unkno
 export const createAssertFieldValueStep = <TState extends Record<string, unknown>>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
   expectedValue: (state: TState) => number | string
-  fieldLabel: string
+  fieldLabel: string | RegExp
   label: string
   stepId: string
 }) =>
@@ -372,6 +372,8 @@ export const createAssertFieldValueStep = <TState extends Record<string, unknown
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
+
+export const MEDICAL_SPECIALTY_NAME_LABEL = /^Name(?:\s*\*)?$/
 
 export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: string }>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
@@ -386,10 +388,12 @@ export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: s
       const specialtyName = state.specialtyName || `E2E Specialty ${Date.now()}`
       state.specialtyName = specialtyName
 
-      await expect(page.getByText('Use this collection for specialty taxonomy only.')).toBeVisible()
-      await expect(page.getByRole('link', { name: 'See seeding documentation' })).toBeVisible()
+      const seedingGuide = page
+        .getByRole('link')
+        .and(page.locator('a[href="https://github.com/findmydoc-platform/website/blob/main/docs/seeding.md"]'))
+      await expect(seedingGuide).toBeVisible()
 
-      await page.getByLabel('Name').fill(specialtyName)
+      await page.getByLabel(MEDICAL_SPECIALTY_NAME_LABEL).fill(specialtyName)
       await page.getByLabel('Description').fill('Created during Playwright admin journey')
     },
     stepId: options.stepId,

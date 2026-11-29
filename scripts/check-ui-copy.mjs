@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-legacy'
 
 const catalogImport = /^@findmydoc-platform\/ui-copy\/(de|en)\.json$/u
 const sourceFile = /\.[cm]?[jt]sx?$/u
+const testOrStory = /\.(?:stories|story|test|spec)\.[cm]?[jt]sx?$/u
+const fixtureDirectory = /\/(?:__fixtures__|__mocks__|__tests__)\//u
 const translatorMethods = new Set(['has', 'markup', 'raw', 'rich'])
 const require = createRequire(import.meta.url)
 
@@ -30,10 +32,36 @@ function returnedExpression(fn) {
   return returns.length === 1 ? returns[0].expression : undefined
 }
 
-export function checkCopyReferences({ paths, readSource, catalogs, targets = paths }) {
+function loadCompilerOptions(readConfig) {
+  const configPath = resolve('tsconfig.json')
+  const text = readConfig(configPath)
+  if (text === undefined) return {}
+  const { config, error } = ts.parseConfigFileTextToJson(configPath, text)
+  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'))
+
+  const parsed = ts.parseJsonConfigFileContent(
+    config,
+    { ...ts.sys, readFile: readConfig, readDirectory: () => [] },
+    dirname(configPath),
+    undefined,
+    configPath,
+  )
+  // The scan supplies its own files, so the compiler config does not need to discover inputs.
+  const diagnostic = parsed.errors.find(({ code }) => code !== 18003)
+  if (diagnostic) throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
+  return parsed.options
+}
+
+export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.readFile, catalogs, targets = paths }) {
   const options = { noLib: true, noResolve: true }
   const files = new Map()
   const sources = new Set(paths)
+  const resolutionOptions = loadCompilerOptions(readConfig)
+  const resolutionHost = {
+    fileExists: (path) => sources.has(resolve(path)),
+    getCurrentDirectory: () => process.cwd(),
+  }
+  const resolutionCache = ts.createModuleResolutionCache(process.cwd(), (path) => path, resolutionOptions)
   const leaves = Object.values(catalogs).map((catalog) => new Set(flattenMessages(catalog)))
   const known = new Set(leaves.flatMap((keys) => [...keys]))
   const contains = (key) => leaves.every((keys) => keys.has(key))
@@ -45,7 +73,8 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
         .map((_, i, parts) => parts.slice(0, i + 1).join('.')),
     ),
   )
-  const used = new Set()
+  const productionUsed = new Set()
+  const nonProductionUsed = new Set()
   const unknown = new Set()
   const dynamic = new Set()
 
@@ -60,23 +89,50 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     return file
   }
 
-  function importedSymbol(path, moduleName, exported) {
-    const base = moduleName.startsWith('@/')
-      ? resolve('src', moduleName.slice(2))
-      : moduleName.startsWith('.')
-        ? resolve(dirname(path), moduleName)
-        : undefined
-    if (!base) return
-    const stem = base.replace(/\.[cm]jsx?$/u, '')
-    const candidates = [
-      base,
-      ...['.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx'].map((suffix) => stem + suffix),
-    ]
-    const target = candidates.find((candidate) => sources.has(candidate))
-    if (!target) return
+  function localModuleValue(path, moduleName, exported, seen) {
+    const { resolvedModule } = ts.resolveModuleName(
+      moduleName,
+      path,
+      resolutionOptions,
+      resolutionHost,
+      resolutionCache,
+    )
+    if (!resolvedModule) return
+    const target = resolve(resolvedModule.resolvedFileName)
+    const exportKey = target + '\0' + exported
+    if (seen.has(exportKey)) return
+    const next = new Set(seen).add(exportKey)
     const { source, checker } = fileFor(target)
     const moduleSymbol = checker.getSymbolAtLocation(source)
-    return moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((symbol) => symbol.name === exported)
+    const symbol = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((item) => item.name === exported)
+    const declaration = symbol?.valueDeclaration ?? symbol?.declarations?.[0]
+    if (declaration && ts.isExportSpecifier(declaration)) {
+      const statement = declaration.parent.parent
+      if (statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) {
+        return importValue(
+          declaration,
+          statement.moduleSpecifier.text,
+          (declaration.propertyName ?? declaration.name).text,
+          next,
+        )
+      }
+      const local = checker.getExportSpecifierLocalTargetSymbol(declaration)
+      return declarationValue(local?.valueDeclaration ?? local?.declarations?.[0], next)
+    }
+    if (declaration && ts.isExportAssignment(declaration)) return resolveValue(declaration.expression)
+    if (declaration) return declarationValue(declaration, next)
+    if (exported === 'default') return
+
+    // Per-file type checking leaves export-star edges to the snapshot-based resolver.
+    const matches = source.statements
+      .filter((statement) => ts.isExportDeclaration(statement) && !statement.exportClause)
+      .map((statement) =>
+        statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+          ? importValue(statement, statement.moduleSpecifier.text, exported, next)
+          : undefined,
+      )
+      .filter((value) => value !== undefined)
+    if (matches.length === 1) return matches[0]
   }
 
   function declarationOf(node) {
@@ -163,7 +219,7 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     )
   }
 
-  function importValue(node, moduleName, exported) {
+  function importValue(node, moduleName, exported, seen = new Set()) {
     if (catalogImport.test(moduleName) && exported === 'default') return catalog()
     if (moduleName === 'next-intl' && ['createTranslator', 'useTranslations'].includes(exported)) {
       return { kind: 'factory', name: exported }
@@ -171,7 +227,7 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     if (moduleName === 'next-intl/server' && exported === 'getTranslations') {
       return { kind: 'factory', name: exported }
     }
-    return declarationValue(importedSymbol(node.getSourceFile().fileName, moduleName, exported)?.valueDeclaration)
+    return localModuleValue(node.getSourceFile().fileName, moduleName, exported, seen)
   }
 
   function unaliasType(node) {
@@ -223,14 +279,14 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
     return declaration && ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const) !== 0
   }
 
-  function declarationValue(declaration) {
+  function declarationValue(declaration, seen) {
     if (!declaration) return
     const imported = importDeclaration(declaration)
     if (imported && ts.isStringLiteral(imported.moduleSpecifier)) {
       const moduleName = imported.moduleSpecifier.text
       if (ts.isNamespaceImport(declaration)) return { kind: 'import', node: declaration, moduleName }
       const name = ts.isImportSpecifier(declaration) ? (declaration.propertyName ?? declaration.name).text : 'default'
-      return importValue(declaration, moduleName, name)
+      return importValue(declaration, moduleName, name, seen)
     }
     if (isConstDeclaration(declaration)) {
       return resolveValue(declaration.initializer)
@@ -366,7 +422,14 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
   function record(node, result, { expand = false, leaf = false, missing = false } = {}) {
     const file = node.getSourceFile()
     const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file))
-    const location = `${relative(process.cwd(), file.fileName)}:${line + 1}:${character + 1}`
+    const path = relative(process.cwd(), file.fileName).split(sep).join('/')
+    const location = `${path}:${line + 1}:${character + 1}`
+    const production =
+      path.startsWith('src/') &&
+      !path.startsWith('src/stories/') &&
+      !fixtureDirectory.test(path) &&
+      !testOrStory.test(path)
+    const used = production ? productionUsed : nonProductionUsed
     if (result === undefined) dynamic.add(`${location} ${node.getText(file).split('\n')[0]}`)
     else if (missing) unknown.add(`${location} ${result}`)
     else if (contains(result)) used.add(result)
@@ -456,14 +519,15 @@ export function checkCopyReferences({ paths, readSource, catalogs, targets = pat
   return {
     unknown: [...unknown].sort(),
     dynamic: [...dynamic].sort(),
-    unused: [...known].filter((key) => !used.has(key)).sort(),
+    unused: [...known].filter((key) => !productionUsed.has(key) && !nonProductionUsed.has(key)).sort(),
+    nonProductionOnly: [...nonProductionUsed].filter((key) => !productionUsed.has(key)).sort(),
   }
 }
 
 function gitPaths(args) {
   return execFileSync('git', args, { encoding: 'utf8' })
     .split('\0')
-    .filter((path) => sourceFile.test(path))
+    .filter(Boolean)
     .map((path) => resolve(path))
 }
 
@@ -474,29 +538,33 @@ function printList(title, entries, log = console.log) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const staged = process.argv.includes('--staged')
-  const paths = [
-    ...new Set(
-      gitPaths(
-        staged ? ['ls-files', '--cached', '-z'] : ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-      ),
-    ),
-  ].filter((path) => staged || existsSync(path))
-  const targets = staged ? gitPaths(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z']) : paths
+  const snapshot = new Set(
+    gitPaths(
+      staged ? ['ls-files', '--cached', '-z'] : ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    ).filter((path) => staged || existsSync(path)),
+  )
+  const paths = [...snapshot].filter((path) => sourceFile.test(path))
+  const targets = staged
+    ? gitPaths(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z']).filter((path) => sourceFile.test(path))
+    : paths
   if (targets.length) {
+    const readSnapshot = (path) =>
+      staged
+        ? execFileSync('git', ['show', `:${relative(process.cwd(), path)}`], { encoding: 'utf8' })
+        : readFileSync(path, 'utf8')
     const result = checkCopyReferences({
       paths,
       targets,
-      readSource: (path) =>
-        staged
-          ? execFileSync('git', ['show', `:${relative(process.cwd(), path)}`], { encoding: 'utf8' })
-          : readFileSync(path, 'utf8'),
+      readConfig: (path) => (snapshot.has(path) ? readSnapshot(path) : undefined),
+      readSource: readSnapshot,
       catalogs: {
         de: require('@findmydoc-platform/ui-copy/de.json'),
         en: require('@findmydoc-platform/ui-copy/en.json'),
       },
     })
     if (!staged) {
-      printList('Copy keys without a resolved website reference', result.unused)
+      printList('Copy keys without a resolved reference', result.unused)
+      printList('Copy keys with only non-production references', result.nonProductionOnly)
       printList('Unresolved dynamic copy references', result.dynamic)
     }
     if (result.unknown.length) printList('Unknown copy keys', result.unknown, console.error)

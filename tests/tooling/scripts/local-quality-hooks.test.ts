@@ -201,21 +201,40 @@ describe('UI copy commit hook', () => {
     const result = runHook('pre-commit')
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('src/foreign.ts:3:1 unknownTestCopyKey')
-    expect(result.stdout).not.toContain('Copy keys without a resolved website reference')
+    expect(result.stdout).not.toContain('Copy keys without a resolved reference')
+    expect(result.stdout).not.toContain('Copy keys with only non-production references')
     expect(calls()).toEqual([])
   })
 
-  it('uses the indexed version of a translator imported by staged source', () => {
+  it('uses indexed compiler aliases and barrel exports when checking staged source', () => {
+    const compilerConfig = (target: string) =>
+      JSON.stringify({
+        compilerOptions: { module: 'esnext', moduleResolution: 'bundler', paths: { 'src/*': [target] } },
+      })
+    commit('tsconfig.json', compilerConfig('./src/*'))
+    write('tsconfig.json', compilerConfig('./missing/*'))
     const translatorImport = "import { getTranslations } from 'next-intl/server'\n"
     const createTranslator = (namespace: string) =>
       translatorImport + `export const getCopy = () => getTranslations('${namespace}')\n`
-    commit('src/copy.ts', createTranslator('website.clinicProfile'))
-    write('src/copy.ts', createTranslator('stagedHookTestUnknownNamespace'))
-    write('src/foreign.ts', "import { getCopy } from './copy'\nconst t = await getCopy()\nt('navigation.breadcrumb')\n")
-    git('add', '--', 'src/foreign.ts')
-    const result = runHook('pre-commit')
-    expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout).not.toContain('Copy keys without a resolved website reference')
+    commit('src/copy/index.ts', "export { getCopy } from './messages.js'\n")
+    commit('src/copy/messages.ts', createTranslator('website.clinicProfile'))
+    write('src/copy/messages.ts', createTranslator('stagedHookTestUnknownNamespace'))
+
+    const stageConsumer = (key: string) => {
+      write('src/foreign.ts', `import { getCopy } from 'src/copy'\nconst t = await getCopy()\nt('${key}')\n`)
+      git('add', '--', 'src/foreign.ts')
+    }
+    stageConsumer('navigation.breadcrumb')
+    const valid = runHook('pre-commit')
+    expect(valid.status, valid.stderr).toBe(0)
+    expect(valid.stdout).not.toContain('Copy keys without a resolved reference')
+    expect(valid.stdout).not.toContain('Copy keys with only non-production references')
+    expect(calls()).toHaveLength(2)
+
+    stageConsumer('navigation.breadcrumbTypo')
+    const invalid = runHook('pre-commit')
+    expect(invalid.status).toBe(1)
+    expect(invalid.stderr).toContain('src/foreign.ts:3:1 website.clinicProfile.navigation.breadcrumbTypo')
     expect(calls()).toHaveLength(2)
   })
 })

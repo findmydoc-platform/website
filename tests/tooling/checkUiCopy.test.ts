@@ -37,6 +37,30 @@ describe('UI copy reference check', () => {
     expect(result.unused).toEqual(['page.label', 'page.redundant'])
   })
 
+  it('checks shared keys through configured aliases and chained barrel exports in full and staged scans', () => {
+    const files = {
+      'src/copy/index.ts': `export * from './barrel.js'`,
+      'src/copy/barrel.ts': `export { translator as getCopy } from './implementation'`,
+      'src/copy/implementation.ts': `
+        import { getTranslations } from 'next-intl/server'
+        const translator = () => getTranslations('page')
+        export { translator }
+      `,
+      'src/product.ts': `
+        import { getCopy } from 'src/copy'
+        const t = await getCopy()
+        t('heading')
+        t('haeding')
+      `,
+    }
+    for (const targets of [Object.keys(files), ['src/product.ts']]) {
+      const result = scan(files, targets)
+      expect(result.unknown).toEqual(['src/product.ts:5:9 page.haeding'])
+      expect(result.dynamic).toEqual([])
+      expect(result.unused).toEqual(['page.label', 'page.redundant'])
+    }
+  })
+
   it('resolves awaited tuple bindings and finite key choices, and reports a computed key separately', () => {
     const result = scan({
       'src/page.ts': `
@@ -70,6 +94,31 @@ describe('UI copy reference check', () => {
       { page: { label: 'Label', redundant: 'Redundant' } },
     )
     expect(result.unknown).toEqual(['src/staged.ts:3:19 page.heading'])
+  })
+
+  it('reports test and story references separately from production while checking all targets for typos', () => {
+    const result = scan({
+      'src/example.ts': `
+        import en from '@findmydoc-platform/ui-copy/en.json'
+        export const title = en.page.heading
+      `,
+      'src/example.stories.tsx': `
+        import en from '@findmydoc-platform/ui-copy/en.json'
+        export const label = en.page.label
+        export const typo = en.page.storyTypo
+      `,
+      'tests/tooling/example.test.ts': `
+        import en from '@findmydoc-platform/ui-copy/en.json'
+        export const heading = en.page.heading
+      `,
+      'src/stories/example.ts': `
+        import en from '@findmydoc-platform/ui-copy/en.json'
+        export const label = en.page.label
+      `,
+    })
+    expect(result.unknown).toEqual(['src/example.stories.tsx:4:29 page.storyTypo'])
+    expect(result.nonProductionOnly).toEqual(['page.label'])
+    expect(result.unused).toEqual(['page.redundant'])
   })
 
   it('resolves template keys stored in const aliases and leaves mutable keys dynamic', () => {

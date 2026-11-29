@@ -1,7 +1,0 @@
-export * from './ClinicAppointmentSection'
-export * from './ClinicGallery'
-export * from './ClinicLocationSection'
-export * from './ClinicReviewsSection'
-export * from './FurtherTreatmentsSection'
-export * from './HeroOverviewSection'
-export * from './types'

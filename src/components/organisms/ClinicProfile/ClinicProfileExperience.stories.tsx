@@ -1,3 +1,5 @@
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
@@ -29,6 +31,11 @@ const meta = {
   render: (args) => <ControlledExperience {...args} />,
   decorators: [
     (Story) => (
+      <ClinicProfileCopyContext.Provider value={getClinicProfileCopy('en')}>
+        <Story />
+      </ClinicProfileCopyContext.Provider>
+    ),
+    (Story) => (
       <div
         onClickCapture={(event) => {
           if ((event.target as HTMLElement).closest('a')) event.preventDefault()
@@ -39,7 +46,7 @@ const meta = {
     ),
   ],
   parameters: { layout: 'fullscreen' },
-  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:experimental', 'used-in:route:/clinics/[slug]'],
+  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:stable', 'used-in:route:/clinics/[slug]'],
 } satisfies Meta<typeof ClinicProfileExperience>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -74,6 +81,20 @@ export const Discovery: Story = {
     await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(detail).toHaveFocus()
+  },
+}
+
+export const OverviewTreatments: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const overview = canvas.getByRole('tabpanel', { name: 'Overview' })
+    const treatmentName = 'Vaccination Package'
+    const treatment = within(overview).getByRole('button', { name: treatmentName })
+    await expect(treatment).toBeVisible()
+    await userEvent.click(treatment)
+    await expect(await within(document.body).findByRole('dialog', { name: treatmentName })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(treatment).toHaveFocus()
   },
 }
 
@@ -125,7 +146,7 @@ export const FilteringAndSelection: Story = {
     await expect(within(row).getByRole('strong')).toBeVisible()
     await expect(within(row).getByRole('strong').textContent?.trim().split(/\s+/)).toContain(amount)
     await userEvent.click(canvas.getByRole('button', { name: /select treatment: Alpha consultation/i }))
-    const pages = within(treatments.getByRole('navigation', { name: 'Treatments pages' }))
+    const pages = within(treatments.getByRole('navigation', { name: 'Treatment pages' }))
     const secondPage = pages.getByRole('button', { name: 'Page 2' })
     await userEvent.click(secondPage)
     await expect(secondPage).toHaveAttribute('aria-current', 'page')

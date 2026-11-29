@@ -2,6 +2,8 @@
 
 import * as React from 'react'
 import { Button } from '@/components/atoms/button'
+import { UiLink } from '@/components/molecules/Link'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import motion from './ClinicProfileMotion.module.css'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
@@ -13,6 +15,9 @@ export type ClinicProfileFavorite = {
   saved: boolean
   pending?: boolean
   error?: string
+  loginHref?: string
+  requiresLoginLabel?: string
+  status?: string
   onToggle: () => void
   onSignIn: () => void
 }
@@ -24,6 +29,8 @@ export function ClinicProfileFavoriteButton({
   favorite: ClinicProfileFavorite
   placement?: 'hero' | 'inquiry'
 }) {
+  const copy = useClinicProfileCopy()
+  const loginLink = React.useRef<HTMLAnchorElement>(null)
   const intent = React.useRef<boolean | null>(null)
   const [feedback, setFeedback] = React.useState<'saved' | 'removed' | null>(null)
   const id = React.useId()
@@ -44,33 +51,15 @@ export function ClinicProfileFavoriteButton({
     [],
   )
 
-  const isInquiryAction = placement === 'inquiry'
-  const label = favorite.saved
-    ? isInquiryAction
-      ? 'Clinic saved'
-      : 'Saved'
-    : isInquiryAction
-      ? 'Save clinic for later'
-      : 'Save'
+  React.useEffect(() => {
+    if (placement === 'hero' && favorite.requiresLoginLabel) loginLink.current?.focus()
+  }, [favorite.requiresLoginLabel, placement])
 
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      className={
-        isInquiryAction
-          ? `${motion.quietText} min-h-12 w-full gap-2 text-[11px] font-normal hover:bg-transparent`
-          : 'min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]'
-      }
-      aria-pressed={favorite.isPatient ? favorite.saved : undefined}
-      disabled={favorite.pending}
-      onClick={() => {
-        if (favorite.isPatient) {
-          intent.current = clinicMotionPreference().matches ? null : !favorite.saved
-          favorite.onToggle()
-        } else favorite.onSignIn()
-      }}
-    >
+  const isInquiryAction = placement === 'inquiry'
+  const actionCopy = isInquiryAction ? copy.favorite : copy.favoriteControls
+  const label = favorite.requiresLoginLabel ?? (favorite.saved ? actionCopy.saved : actionCopy.save)
+  const content = (
+    <>
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
@@ -102,7 +91,37 @@ export function ClinicProfileFavoriteButton({
           strokeLinejoin="round"
         />
       </svg>
-      {favorite.pending ? 'Saving…' : label}
+      {favorite.pending ? (favorite.saved ? copy.favoriteControls.removing : copy.favoriteControls.saving) : label}
+    </>
+  )
+
+  const className = isInquiryAction
+    ? `${motion.quietText} min-h-12 w-full gap-2 text-[11px] font-normal hover:bg-transparent`
+    : 'min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]'
+
+  if (favorite.loginHref) {
+    return (
+      <UiLink href={favorite.loginHref} appearance="ghost" className={className} ref={loginLink}>
+        {content}
+      </UiLink>
+    )
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className={className}
+      aria-pressed={favorite.isPatient ? favorite.saved : undefined}
+      disabled={favorite.pending}
+      onClick={() => {
+        if (favorite.isPatient) {
+          intent.current = clinicMotionPreference().matches ? null : !favorite.saved
+          favorite.onToggle()
+        } else favorite.onSignIn()
+      }}
+    >
+      {content}
     </Button>
   )
 }

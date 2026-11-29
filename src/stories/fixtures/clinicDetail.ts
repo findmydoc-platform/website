@@ -253,30 +253,6 @@ export const clinicDetailFixture: ClinicDetailData = {
   contactHref: clinicContactHref,
 }
 
-export const clinicDetailLongResponseFixture: ClinicDetailData = {
-  ...clinicDetailFixture,
-  reviews: {
-    ...clinicDetailFixture.reviews,
-    items: clinicDetailFixture.reviews.items.map((review, index) =>
-      index === 0
-        ? {
-            ...review,
-            response: {
-              body: [
-                'Thank you for taking the time to describe your experience in detail.',
-                'We reviewed your feedback with the care and scheduling teams and have documented the communication points you raised.',
-                'The clinic has also clarified the preparation checklist and follow-up process so that future patients receive the same information before their appointment.',
-                'If you need another copy of the written plan, our team can provide it through the usual patient communication channel.',
-              ].join(' '),
-              clinicName: 'Berlin Health Clinic Center for Pediatric and Adolescent Interdisciplinary Specialist Care',
-              approvedAt: '2026-07-28T10:00:00.000Z',
-            },
-          }
-        : review,
-    ),
-  },
-}
-
 export const clinicDetailModeratedReviewsFixture: ClinicDetailData = {
   ...clinicDetailFixture,
   trust: {
@@ -324,46 +300,5 @@ export const clinicDetailModeratedReviewsFixture: ClinicDetailData = {
         },
       },
     ],
-  },
-}
-
-export const clinicDetailNoReviewsFixture: ClinicDetailData = {
-  ...clinicDetailFixture,
-  trust: {
-    ...clinicDetailFixture.trust,
-    ratingValue: null,
-    reviewCount: 0,
-  },
-  reviews: {
-    totalCount: 0,
-    items: [],
-    hasMore: false,
-  },
-  doctors: clinicDetailFixture.doctors.map((doctor, index) =>
-    index === 0
-      ? {
-          ...doctor,
-          ratingValue: undefined,
-          reviewCount: undefined,
-        }
-      : doctor,
-  ),
-}
-
-export const clinicDetailReviewsPendingTextFixture: ClinicDetailData = {
-  ...clinicDetailFixture,
-  reviews: {
-    totalCount: 2,
-    items: [],
-    hasMore: true,
-  },
-}
-
-export const clinicDetailReviewsPartiallyLoadedFixture: ClinicDetailData = {
-  ...clinicDetailFixture,
-  reviews: {
-    totalCount: 248,
-    items: clinicDetailFixture.reviews.items.slice(0, 2),
-    hasMore: true,
   },
 }

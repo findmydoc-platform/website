@@ -1,14 +1,29 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
-import { ClinicDetail } from '@/components/templates/ClinicDetailConcepts'
+import { UiLink } from '@/components/molecules/Link'
+import { DisclaimerNotice } from '@/components/molecules/DisclaimerNotice'
+import { ClinicProfileAdapter } from '@/features/clinicDetail/ClinicProfileAdapter'
+import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import type { CookieConsentConfig, CookieConsentState } from '@/features/cookieConsent'
+import { useCookieConsentToolAllowed } from '@/features/cookieConsent/useCookieConsentToolAllowed'
+import { getSavedClinicsTranslator } from '@/features/favorites/copy'
+import { buildPatientLoginHref } from '@/features/favorites/redirects'
+import { useFavoriteClinic } from '@/features/favorites/useFavoriteClinic'
+import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
+import { clinicProfilePath } from '@/i18n/clinicProfilePath'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
+import { buildOpenStreetMapDirectionsHref, buildOpenStreetMapViewHref } from '@/utilities/openStreetMap'
+import { getServerSideURL } from '@/utilities/getURL'
+
+import { ClinicProfileOpenStreetMap } from './ClinicProfileOpenStreetMap.client'
 import {
   ClinicContactRequestError,
   type ClinicDetailAnalyticsPort,
   type ClinicContactRequestSubmitter,
-  type ClinicDetailConceptProps,
+  type ClinicDetailData,
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
@@ -74,33 +89,133 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
   return { id: String(id) }
 }
 
-export function ClinicDetailClientAdapter({
-  reviewSubmissionAccess,
-  ...props
-}: Omit<ClinicDetailConceptProps, 'analytics' | 'onSubmitContactRequest' | 'reviewSubmission'> & {
-  reviewSubmissionAccess?: { isPatient: boolean; loginHref: string }
-}) {
-  const isReady = usePostHogAnalyticsReady()
-  const analytics = useMemo(() => ({ ...clinicDetailAnalytics, isReady }), [isReady])
+const guestInquiry: PatientInquiryCreationContext = { kind: 'guest' }
 
-  const { clinicId, doctors, treatments } = props.data
-  const reviewSubmission = reviewSubmissionAccess ? (
-    <ClinicReviewSubmissionForm
-      key={clinicId}
-      copy={getClinicReviewsCopy(props.locale ?? 'en').form}
-      doctors={doctors}
-      treatments={treatments}
-      loginHref={reviewSubmissionAccess.loginHref}
-      onSubmit={reviewSubmissionAccess.isPatient ? (fields) => submitClinicReview(clinicId, fields) : undefined}
-    />
-  ) : undefined
+type ClinicDetailClientAdapterProps = {
+  data: ClinicDetailData
+  locale?: UiCopyLocale
+  favorite?: {
+    isPatient: boolean
+    favoriteId: number | null
+    loginHref: string
+  }
+  inquiryCreation?: PatientInquiryCreationContext
+  reviewSubmissionAccess?: { isPatient: boolean; loginHref: string }
+  cookieConsentConfig?: CookieConsentConfig | null
+  cookieConsentInitialConsent?: CookieConsentState | null
+}
+
+export function ClinicDetailClientAdapter({
+  data,
+  locale = 'en',
+  favorite,
+  inquiryCreation = guestInquiry,
+  reviewSubmissionAccess,
+  cookieConsentConfig,
+  cookieConsentInitialConsent,
+}: ClinicDetailClientAdapterProps) {
+  const { clinicId, clinicName, clinicSlug, doctors, treatments, trust } = data
+  const pagePath = clinicProfilePath(clinicSlug, locale)
+  const shareUrl = new URL(pagePath, getServerSideURL()).href
+  const loginHref = favorite?.loginHref ?? buildPatientLoginHref(pagePath, locale)
+  const profileCopy = getClinicProfileTranslator(locale)
+  const favoriteCopy = getSavedClinicsTranslator(locale)
+  const isAnalyticsReady = usePostHogAnalyticsReady()
+  const trackedProfile = useRef<string | null>(null)
+  const hasDoctors = doctors.length > 0
+  const hasTreatments = treatments.length > 0
+  const verification = trust.verification
+
+  useEffect(() => {
+    const key = `${clinicId}:${clinicSlug}`
+    if (!isAnalyticsReady || trackedProfile.current === key) return
+
+    const accepted = clinicDetailAnalytics.onProfileViewed({
+      clinicId: String(clinicId),
+      clinicSlug,
+      hasDoctors,
+      hasTreatments,
+      pagePath,
+      verificationTier: verification,
+    })
+    if (accepted) trackedProfile.current = key
+  }, [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, verification])
+
+  const isMapAllowed = useCookieConsentToolAllowed('openstreetmap', cookieConsentConfig, cookieConsentInitialConsent)
+  const viewMapHref = isMapAllowed ? buildOpenStreetMapViewHref(data.location) : undefined
+  const directionsHref = isMapAllowed ? buildOpenStreetMapDirectionsHref(data.location) : undefined
+  const isPatient = favorite?.isPatient ?? false
+  const favoriteState = useFavoriteClinic({ clinicId, initialFavoriteId: favorite?.favoriteId ?? null, isPatient })
+  const { isFavorite, isPending, feedbackState, requiresLogin, handleToggle } = favoriteState
+  const favoriteStatus = feedbackState === 'saved' || feedbackState === 'removed' ? feedbackState : null
 
   return (
-    <ClinicDetail
-      {...props}
-      analytics={analytics}
+    <ClinicProfileAdapter
+      key={clinicId}
+      data={data}
+      locale={locale}
+      inquiryCreation={inquiryCreation}
       onSubmitContactRequest={submitClinicContactRequest}
-      reviewSubmission={reviewSubmission}
+      onInquiryEdit={() => {
+        if (!isAnalyticsReady) return
+        try {
+          clinicDetailAnalytics.onInquiryStarted({ clinicId: String(clinicId) })
+        } catch {
+          // Analytics must never prevent a field edit or an operational submission.
+        }
+      }}
+      favorite={{
+        isPatient: isPatient && !requiresLogin,
+        saved: isFavorite,
+        pending: isPending,
+        loginHref: !isPatient || requiresLogin ? loginHref : undefined,
+        requiresLoginLabel: requiresLogin ? favoriteCopy('signInAgain') : undefined,
+        error: feedbackState === 'error' ? favoriteCopy('updateError') : undefined,
+        status: favoriteStatus
+          ? favoriteCopy(favoriteStatus === 'saved' ? 'clinicSaved' : 'clinicRemoved', { clinic: clinicName })
+          : undefined,
+        onToggle: handleToggle,
+        onSignIn: () => window.location.assign(loginHref),
+      }}
+      share={{
+        url: shareUrl,
+        onCopy: async () => navigator.clipboard.writeText(shareUrl),
+      }}
+      map={isMapAllowed ? { allowed: true, Component: ClinicProfileOpenStreetMap } : { allowed: false }}
+      locationActions={
+        isMapAllowed && (viewMapHref || directionsHref) ? (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {directionsHref ? (
+              <UiLink href={directionsHref} label={profileCopy('location.directions')} newTab appearance="inline" />
+            ) : null}
+            {viewMapHref ? (
+              <UiLink href={viewMapHref} label={profileCopy('location.openStreetMap')} newTab appearance="inline" />
+            ) : null}
+          </div>
+        ) : undefined
+      }
+      privacyPolicyHref={cookieConsentConfig?.privacyPolicyHref ?? undefined}
+      profileNotice={
+        <DisclaimerNotice
+          lang={locale}
+          routeLabel={profileCopy('overview.disclaimerLabel')}
+          copy={profileCopy('overview.disclaimer')}
+          variant="inline-note"
+          size="compact"
+          standalone
+        />
+      }
+      reviewSubmission={
+        reviewSubmissionAccess ? (
+          <ClinicReviewSubmissionForm
+            copy={getClinicReviewsCopy(locale).form}
+            doctors={doctors}
+            treatments={treatments}
+            loginHref={reviewSubmissionAccess.loginHref}
+            onSubmit={reviewSubmissionAccess.isPatient ? (fields) => submitClinicReview(clinicId, fields) : undefined}
+          />
+        ) : undefined
+      }
     />
   )
 }

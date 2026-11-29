@@ -413,6 +413,90 @@ function createMockPayload(data: MockData, findCalls: FindCall[] = []): Payload 
 }
 
 describe('getClinicDetailServerData (contract)', () => {
+  it('publishes a complete opening week using local times and explicit closed days', async () => {
+    const weekday = { isClosed: false, opensAt: ' 09:30 ', closesAt: '17:45' }
+    const closed = { isClosed: true, opensAt: null, closesAt: null }
+    const clinic = {
+      ...mockData.clinics[0],
+      openingHours: {
+        monday: weekday,
+        tuesday: weekday,
+        wednesday: weekday,
+        thursday: weekday,
+        friday: weekday,
+        saturday: closed,
+        sunday: closed,
+      },
+    }
+    const load = (openingHours: unknown) =>
+      getClinicDetailServerData(
+        createMockPayload({ ...mockData, clinics: [{ ...clinic, openingHours }] }),
+        'berlin-health-clinic',
+        { draft: false, locale: 'de' },
+      )
+
+    const result = await load(clinic.openingHours)
+    expect(result?.openingHours).toEqual({
+      monday: { isClosed: false, opensAt: '09:30', closesAt: '17:45' },
+      tuesday: { isClosed: false, opensAt: '09:30', closesAt: '17:45' },
+      wednesday: { isClosed: false, opensAt: '09:30', closesAt: '17:45' },
+      thursday: { isClosed: false, opensAt: '09:30', closesAt: '17:45' },
+      friday: { isClosed: false, opensAt: '09:30', closesAt: '17:45' },
+      saturday: { isClosed: true },
+      sunday: { isClosed: true },
+    })
+    expect((await load({ monday: weekday }))?.openingHours).toBeUndefined()
+    expect((await load({}))?.openingHours).toBeUndefined()
+  })
+
+  it('publishes review references only for active clinic options and keeps a zero treatment estimate', async () => {
+    const source = mockData.reviews[0]
+    const result = await getClinicDetailServerData(
+      createMockPayload({
+        ...mockData,
+        clinictreatments: [{ ...mockData.clinictreatments[0], price: 0 }, ...mockData.clinictreatments.slice(1)],
+        reviews: [
+          { ...source, doctor: 601, treatment: 301 },
+          {
+            ...source,
+            id: 1002,
+            doctor: { id: 603, fullName: 'Inactive historical doctor' },
+            treatment: { id: 303, name: 'Inactive historical treatment' },
+          },
+          { ...source, id: 1003, doctor: 602, treatment: 302, publicMeasure: 'placeholder' },
+          {
+            ...source,
+            id: 1004,
+            doctor: 602,
+            treatment: 302,
+            publicMeasure: 'redaction',
+            publicComment: 'Public text after moderation.',
+          },
+        ],
+      }),
+      'berlin-health-clinic',
+      { draft: false, locale: 'en' },
+    )
+
+    expect(result?.treatments.find((treatment) => treatment.id === '301')?.priceFrom).toBe(0)
+    const reviews = result?.reviews.items
+    expect(reviews?.find((review) => review.id === '1001')).toMatchObject({
+      kind: 'text',
+      doctor: { id: '601' },
+      treatment: { id: '301' },
+    })
+    const historical = reviews?.find((review) => review.id === '1002')
+    const placeholder = reviews?.find((review) => review.id === '1003')
+    expect(historical?.kind).toBe('text')
+    expect(placeholder?.kind).toBe('placeholder')
+    const redacted = reviews?.find((review) => review.id === '1004')
+    expect(redacted).toMatchObject({ kind: 'text', comment: 'Public text after moderation.' })
+    for (const review of [historical, placeholder, redacted]) {
+      expect(review).not.toHaveProperty('doctor')
+      expect(review).not.toHaveProperty('treatment')
+    }
+  })
+
   it('defines canonical public Data Cache tags for clinic detail reads', () => {
     expect(buildClinicDetailIdentityCacheTags('berlin-health-clinic')).toEqual([
       'slug:clinics:berlin-health-clinic',

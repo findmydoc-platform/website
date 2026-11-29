@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -180,6 +180,62 @@ describe('dependency commit hook', () => {
     git('add', '--', 'package.json')
     expect(runHook('pre-commit').stderr).toContain('package.json is staged without pnpm-lock.yaml')
     expect(calls()).toEqual([])
+  })
+})
+
+describe('UI copy commit hook', () => {
+  beforeEach(() => {
+    copyFileSync(
+      path.join(repositoryRoot, 'scripts/check-ui-copy.mjs'),
+      path.join(directory, 'scripts/check-ui-copy.mjs'),
+    )
+    symlinkSync(path.join(repositoryRoot, 'node_modules'), path.join(directory, 'node_modules'), 'dir')
+  })
+
+  it('blocks an unknown copy key in staged source before formatting or linting', () => {
+    write(
+      'src/foreign.ts',
+      "import { getTranslations } from 'next-intl/server'\nconst t = await getTranslations()\nt('unknownTestCopyKey')\n",
+    )
+    git('add', '--', 'src/foreign.ts')
+    const result = runHook('pre-commit')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('src/foreign.ts:3:1 unknownTestCopyKey')
+    expect(result.stdout).not.toContain('Copy keys without a resolved reference')
+    expect(result.stdout).not.toContain('Copy keys with only non-production references')
+    expect(calls()).toEqual([])
+  })
+
+  it('uses indexed compiler aliases and barrel exports when checking staged source', () => {
+    const compilerConfig = (target: string) =>
+      JSON.stringify({
+        compilerOptions: { module: 'esnext', moduleResolution: 'bundler', paths: { 'src/*': [target] } },
+      })
+    commit('tsconfig.json', compilerConfig('./src/*'))
+    write('tsconfig.json', compilerConfig('./missing/*'))
+    const translatorImport = "import { getTranslations } from 'next-intl/server'\n"
+    const createTranslator = (namespace: string) =>
+      translatorImport + `export const getCopy = () => getTranslations('${namespace}')\n`
+    commit('src/copy/index.ts', "export { getCopy } from './messages.js'\n")
+    commit('src/copy/messages.ts', createTranslator('website.clinicProfile'))
+    write('src/copy/messages.ts', createTranslator('stagedHookTestUnknownNamespace'))
+
+    const stageConsumer = (key: string) => {
+      write('src/foreign.ts', `import { getCopy } from 'src/copy'\nconst t = await getCopy()\nt('${key}')\n`)
+      git('add', '--', 'src/foreign.ts')
+    }
+    stageConsumer('navigation.breadcrumb')
+    const valid = runHook('pre-commit')
+    expect(valid.status, valid.stderr).toBe(0)
+    expect(valid.stdout).not.toContain('Copy keys without a resolved reference')
+    expect(valid.stdout).not.toContain('Copy keys with only non-production references')
+    expect(calls()).toHaveLength(2)
+
+    stageConsumer('navigation.breadcrumbTypo')
+    const invalid = runHook('pre-commit')
+    expect(invalid.status).toBe(1)
+    expect(invalid.stderr).toContain('src/foreign.ts:3:1 website.clinicProfile.navigation.breadcrumbTypo')
+    expect(calls()).toHaveLength(2)
   })
 })
 

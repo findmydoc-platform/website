@@ -1,5 +1,6 @@
 'use client'
 
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import * as React from 'react'
 import { ArrowRight, Check, ChevronsUpDown, Search, SlidersHorizontal, Stethoscope, X } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
@@ -8,7 +9,7 @@ import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clini
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { ClinicProfilePagination } from './ClinicProfilePagination'
 import motion from './ClinicProfileMotion.module.css'
-import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
+import { visibleSpecialty } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 const treatmentCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor | undefined) =>
@@ -21,6 +22,7 @@ type ClinicProfileDirectoryProps = {
   onOpen: (id: string, element: HTMLElement) => void
 } & ({ type: 'treatments'; items: ClinicDetailTreatment[] } | { type: 'doctors'; items: ClinicDetailDoctor[] })
 export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
+  const copy = useClinicProfileCopy()
   const [query, setQuery] = React.useState('')
   const [category, setCategory] = React.useState('all')
   const [page, setPage] = React.useState(1)
@@ -33,19 +35,21 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
     ...new Set(
       items.map((item) => ('image' in item ? visibleSpecialty(item.specialty) : item.category || '')).filter(Boolean),
     ),
-  ].sort((a, b) => a.localeCompare(b))
+  ].sort((a, b) => a.localeCompare(b, copy.locale))
   const filtered = items.filter((item) => {
     const field = 'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
     const languages = 'languages' in item ? item.languages?.join(' ') || '' : ''
     return (
       (category === 'all' || category === field) &&
-      `${item.name} ${field} ${languages}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+      `${item.name} ${field} ${languages}`
+        .toLocaleLowerCase(copy.locale)
+        .includes(query.trim().toLocaleLowerCase(copy.locale))
     )
   })
   const pages = Math.ceil(filtered.length / 6)
   const currentPage = Math.min(page, Math.max(1, pages))
   const shown = inPanel ? filtered : filtered.slice((currentPage - 1) * 6, currentPage * 6)
-  const label = type === 'doctors' ? 'Doctors' : 'Treatments'
+  const label = type === 'doctors' ? copy.doctors.tab : copy.treatments.heading
   const confirmFilter = () => {
     if (!clinicMotionPreference().matches) setFilterCue((cue) => cue + 1)
   }
@@ -71,9 +75,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
       ) : null}
       {!items.length ? (
         <p className="mt-6 text-secondary/75">
-          {type === 'doctors'
-            ? 'Doctor profiles have not been added to this profile yet.'
-            : 'Treatment information has not been added to this profile.'}
+          {type === 'doctors' ? copy.directory.noDoctors : copy.directory.noTreatments}
         </p>
       ) : (
         <>
@@ -85,13 +87,13 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                   className="pointer-events-none absolute top-3.5 left-4 size-5 text-secondary/75"
                 />
                 <span className="sr-only">
-                  {type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
+                  {type === 'doctors' ? copy.directory.searchDoctors : copy.listing.searchTreatments}
                 </span>
                 <input
                   ref={searchRef}
                   type="search"
                   value={query}
-                  placeholder={type === 'doctors' ? 'Search name, specialty or language' : 'Search treatments'}
+                  placeholder={type === 'doctors' ? copy.directory.searchDoctors : copy.listing.searchTreatments}
                   className="h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-12 pl-12 text-sm font-normal text-secondary outline-primary placeholder:text-foreground/65 [&::-webkit-search-cancel-button]:hidden"
                   onChange={(event) => {
                     setQuery(event.target.value)
@@ -107,7 +109,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                   variant="ghost"
                   size="icon"
                   className="absolute top-0.5 right-1 size-11 text-foreground hover:bg-transparent hover:text-foreground"
-                  aria-label="Clear search"
+                  aria-label={copy.directory.clearSearch}
                   onClick={() => {
                     setQuery('')
                     setPage(1)
@@ -120,7 +122,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
               ) : null}
             </div>
             <label className="relative w-full max-w-60 shrink-0 sm:w-48">
-              <span className="sr-only">Filter by specialty</span>
+              <span className="sr-only">{copy.directory.filterSpecialty}</span>
               <SlidersHorizontal
                 aria-hidden="true"
                 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-foreground/75"
@@ -134,7 +136,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                   confirmFilter()
                 }}
               >
-                <option value="all">All specialties</option>
+                <option value="all">{copy.listing.allSpecialties}</option>
                 {categories.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -157,7 +159,11 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
               {filtered.length
                 ? inPanel
                   ? filtered.length
-                  : `${(currentPage - 1) * 6 + 1}–${Math.min(currentPage * 6, filtered.length)} of ${filtered.length}`
+                  : copy.directory.range(
+                      (currentPage - 1) * 6 + 1,
+                      Math.min(currentPage * 6, filtered.length),
+                      filtered.length,
+                    )
                 : '0'}{' '}
               {label.toLowerCase()}
             </span>
@@ -210,7 +216,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                         </div>
                         {item.priceFrom != null ? (
                           <strong className="text-sm text-secondary @min-[480px]:pt-2 @min-[480px]:text-[15px]">
-                            {formatTreatmentPrice(item.priceFrom)}
+                            {copy.treatmentsPrice(item.priceFrom)}
                           </strong>
                         ) : null}
                       </div>
@@ -219,10 +225,10 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                           type="button"
                           variant="link"
                           className="h-auto min-h-11 items-center gap-2 p-0 text-[13px] font-bold"
-                          aria-label={`Treatment details for ${item.name}`}
+                          aria-label={copy.treatments.detailsFor(item.name)}
                           onClick={(event) => onOpen(item.id, event.currentTarget)}
                         >
-                          Treatment details{' '}
+                          {copy.treatments.details}{' '}
                           <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
                         </Button>
                         <Button
@@ -231,8 +237,8 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                           className="h-auto min-h-11 px-0 py-0 text-[13px] font-normal hover:bg-transparent motion-reduce:transition-none"
                           aria-label={
                             selectedId === item.id
-                              ? `${item.name}, selected for your inquiry`
-                              : `Select treatment: ${item.name}`
+                              ? copy.inquiry.selectedFor(item.name)
+                              : copy.treatments.selectFor(item.name)
                           }
                           aria-pressed={selectedId === item.id}
                           onClick={() => onSelect(item.id)}
@@ -240,10 +246,10 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                           {selectedId === item.id ? (
                             <>
                               <Check aria-hidden="true" />
-                              Selected
+                              {copy.directory.selected}
                             </>
                           ) : (
-                            'Select treatment'
+                            copy.directory.selectTreatment
                           )}
                         </Button>
                       </div>
@@ -254,9 +260,9 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
             </div>
           ) : (
             <div className="py-10 text-center">
-              <p>No {label.toLowerCase()} match your search and filters.</p>
+              <p>{type === 'doctors' ? copy.directory.noMatchingDoctors : copy.directory.noMatchingTreatments}</p>
               <Button type="button" variant="outline" className="mt-4 min-h-11" onClick={reset}>
-                Reset filters
+                {copy.directory.resetFilters}
               </Button>
             </div>
           )}
@@ -264,7 +270,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
             <ClinicProfilePagination
               page={currentPage}
               pageCount={pages}
-              label={`${label} pages`}
+              label={type === 'doctors' ? copy.directory.doctorPages : copy.directory.treatmentPages}
               onChange={(nextPage) => {
                 setPage(nextPage)
                 requestAnimationFrame(() => resultsRef.current?.focus())

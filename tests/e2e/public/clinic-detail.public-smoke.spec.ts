@@ -37,7 +37,7 @@ function readInquiry(prefix: string, email: string): InquiryLookup {
   return JSON.parse(lastLine) as InquiryLookup
 }
 
-test.describe('clinic detail map dialog', () => {
+test.describe('public clinic interactions', () => {
   test.describe.configure({ mode: 'serial' })
 
   const slugPrefix = `e2e-clinic-map-${Date.now()}`
@@ -85,22 +85,24 @@ test.describe('clinic detail map dialog', () => {
 
     const previewMap = page.getByTitle(/Map preview of/)
     await expect(previewMap).toBeVisible()
-    await expect(previewMap).toHaveAttribute('tabindex', '0')
+    await expect(previewMap).toHaveAttribute('src', /^https:\/\/www\.openstreetmap\.org\//)
+    await expect(previewMap).toHaveCSS('pointer-events', 'none')
 
-    const expandMapButton = page.getByRole('button', { name: 'Expand map' })
+    const expandMapButton = page.getByRole('region', { name: /^Map of/ }).getByRole('button', { name: 'View location' })
     await expandMapButton.click()
 
-    const dialog = page.getByRole('dialog', { name: 'Expanded Map View' })
+    const dialog = page.getByRole('dialog', { name: /^Location of/ })
     const interactiveMap = dialog.getByTitle(/Interactive map of/)
 
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('link', { name: 'View map in OpenStreetMap' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Directions' })).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'Directions' })).toBeVisible()
     await expect(interactiveMap).toBeVisible()
     await expect(interactiveMap).toHaveAttribute('tabindex', '-1')
+    await expect(interactiveMap).toHaveCSS('pointer-events', 'auto')
     await page.keyboard.press('Escape')
 
-    await expect(page.getByRole('dialog', { name: 'Expanded Map View' })).not.toBeVisible()
+    await expect(page.getByRole('dialog', { name: /^Location of/ })).not.toBeVisible()
     await expect(expandMapButton).toBeFocused()
     await expectNoBrowserIssues(issues)
   })
@@ -114,10 +116,43 @@ test.describe('clinic detail map dialog', () => {
     await page.goto(`/en/clinics/${clinicSlug}`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle')
 
-    await expect(page.getByTestId('clinic-location-placeholder-map')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Expand map' })).not.toBeVisible()
+    await expect(page.locator('iframe[src*="openstreetmap.org"]')).toHaveCount(0)
+    await expect(page.getByRole('region', { name: /^Map of/ })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Directions' })).not.toBeVisible()
     await expectNoBrowserIssues(issues)
+  })
+
+  test('keeps the mobile inquiry and cookie settings controls separately reachable @smoke', async ({
+    page,
+    context,
+  }) => {
+    await setCookieConsent(context)
+
+    for (const width of [320, 375, 640]) {
+      await page.setViewportSize({ width, height: width === 640 ? 390 : 640 })
+      await page.goto(`/en/clinics/${clinicSlug}`)
+
+      const rail = page.getByRole('region', { name: 'Inquiry summary' })
+      const inquiry = rail.getByRole('button', { name: 'Make an inquiry' })
+      const cookieSettings = page.getByRole('button', { name: 'Cookie settings', exact: true })
+      await cookieSettings.focus()
+      await expect
+        .poll(async () => {
+          const [inquiryBounds, cookieBounds] = await Promise.all([inquiry.boundingBox(), cookieSettings.boundingBox()])
+          return Boolean(inquiryBounds && cookieBounds && inquiryBounds.x + inquiryBounds.width <= cookieBounds.x)
+        })
+        .toBe(true)
+
+      await cookieSettings.click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(cookieSettings).toBeFocused()
+
+      await inquiry.click()
+      await expect(rail).toHaveCount(0)
+      await expect(page.locator('#clinic-inquiry').getByRole('heading')).toBeFocused()
+      await expect(cookieSettings).toBeVisible()
+    }
   })
 
   test('saves authorized clinic inquiries without delivering them before account completion @smoke', async ({
@@ -138,8 +173,9 @@ test.describe('clinic detail map dialog', () => {
     await page.goto(`/en/clinics/${clinicSlug}`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle')
 
-    const [selectedDoctorId] = await page.locator('select[name="doctor"]').selectOption({ index: 1 })
-    expect(selectedDoctorId).toBeTruthy()
+    await page.getByRole('combobox', { name: 'Doctor', exact: true }).click()
+    await page.getByRole('listbox').getByRole('option').first().click()
+    await expect(page.getByRole('combobox', { name: 'Doctor', exact: true })).toHaveAttribute('aria-expanded', 'false')
     await page.getByLabel('First Name').fill(slugPrefix)
     await page.getByLabel('Last Name').fill('Patient')
     await page.getByLabel('Phone Number').fill('+49 30 123456')
@@ -149,8 +185,7 @@ test.describe('clinic detail map dialog', () => {
     await page.getByLabel('Message').fill('Please contact me about this clinic.')
     await page.getByLabel(/I agree that findmydoc may process/i).check()
 
-    await page.getByRole('checkbox', { name: /authorize creation/i }).check()
-    await page.getByRole('button', { name: 'Save inquiry and create account' }).click()
+    await page.getByRole('button', { name: 'Continue with inquiry' }).click()
 
     await expect(page.getByRole('status').getByRole('link', { name: 'Continue account creation' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
@@ -165,9 +200,8 @@ test.describe('clinic detail map dialog', () => {
     expect(readInquiry(slugPrefix, email).totalClinicCount).toBe(0)
 
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(secondEmail)
-    await expect(page.getByRole('button', { name: 'Save inquiry and create account' })).toBeEnabled()
-    await page.getByRole('checkbox', { name: /authorize creation/i }).check()
-    await page.getByRole('button', { name: 'Save inquiry and create account' }).click()
+    await expect(page.getByRole('button', { name: 'Continue with inquiry' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Continue with inquiry' }).click()
 
     await expect(page.getByRole('status').getByRole('link', { name: 'Continue account creation' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
@@ -244,13 +278,14 @@ test.describe('published clinic overview languages', () => {
         biography: 'Profiltest Ärztin für Zahnmedizin.',
         portrait: 'Profiltest Ärztin im Flur',
         price: /1\.234,56\s*€/,
-        curated: 'Ausgewählte Behandlungen',
-        choose: 'Behandlung auswählen',
-        comparison: 'Kliniken für Testbehandlung Zahnaufhellung vergleichen',
+        choose: 'Behandlung auswählen und anfragen',
+        chooseDoctor: 'Für Anfrage auswählen',
+        browseDoctors: 'Alle Ärztinnen und Ärzte ansehen',
+        doctorsDialog: 'Ärztinnen und Ärzte kennenlernen',
+        doctorField: 'Arzt',
+        treatmentField: 'Behandlung',
+        comparison: 'Kliniken für diese Behandlung vergleichen: Testbehandlung Zahnaufhellung',
         comparisonPath: '/listing-comparison',
-        doctorSelect: 'Dr. Ada Example auswählen',
-        doctorContact: 'Arztkontakt anfragen',
-        additional: 'Weitere Behandlungen',
       },
       en: {
         pathname: `/en/clinics/${slug}`,
@@ -259,79 +294,89 @@ test.describe('published clinic overview languages', () => {
         biography: 'Dental specialist for the profile test.',
         portrait: 'Profile test doctor in the hallway',
         price: /€1,234\.56/,
-        curated: 'Selected Treatments',
-        choose: 'Choose Treatment',
-        comparison: 'Compare clinics for Teeth Whitening Test Treatment',
+        choose: 'Choose treatment & inquire',
+        chooseDoctor: 'Choose for inquiry',
+        browseDoctors: 'Meet all doctors',
+        doctorsDialog: 'Meet our specialists',
+        doctorField: 'Doctor',
+        treatmentField: 'Treatment',
+        comparison: 'Compare clinics for this treatment: Teeth Whitening Test Treatment',
         comparisonPath: '/en/listing-comparison',
-        doctorSelect: 'Select Dr. Ada Example',
-        doctorContact: 'Contact Doctor',
-        additional: 'Further Treatments',
       },
     }
-    const selections: Array<{ doctor: string; treatment: string }> = []
-    const emptyStates = new Set<string>()
-    const appointment = page.locator('#clinic-contact-form')
+    const comparisonIds = new Set<string>()
+    const appointment = page.locator('#clinic-inquiry')
 
     for (const locale of ['de', 'en'] as const) {
       const labels = languages[locale]
-      await page.goto(labels.pathname)
       for (const width of [320, 375, 640, 768, 1024, 1280]) {
         await page.setViewportSize({ width, height: width === 640 ? 390 : 760 })
+        await page.goto(labels.pathname)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-        const treatmentList = page.getByRole('region', { name: labels.curated })
-        await expect(treatmentList.getByRole('heading', { name: labels.treatment })).toBeVisible()
-        await expect(treatmentList.getByRole('paragraph').filter({ hasText: labels.price })).toBeVisible()
-        const compare = treatmentList.getByRole('link', { name: labels.comparison })
+        if (width === 320) {
+          const browseDoctors = page.getByRole('button', { name: labels.browseDoctors })
+          await browseDoctors.scrollIntoViewIfNeeded()
+          const bounds = (await browseDoctors.boundingBox())!
+          expect(bounds.x).toBeGreaterThanOrEqual(0)
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+          await browseDoctors.press('Enter')
+          await expect(page.getByRole('dialog', { name: labels.doctorsDialog })).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(browseDoctors).toBeFocused()
+          // Playwright's default caret hiding mutates form attributes during React hydration.
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-browse-doctors-${locale}-320.png`),
+            caret: 'initial',
+          })
+        }
+
+        const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
+        await treatment.press('Enter')
+        const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
+        await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
+        const compare = treatmentDetails.getByRole('link', { name: labels.comparison })
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
-
-        const choose = treatmentList.getByRole('button', { name: labels.choose })
-        await choose.press('Enter')
-        await expect(appointment).toBeFocused()
-        const treatment = await page.locator('select[name="treatment"]').inputValue()
-        expect(treatment).toBeTruthy()
-        expect(comparisonHref.searchParams.get('treatment')).toBe(treatment)
-        await expect(page.locator('select[name="treatment"] option:checked')).toHaveText(labels.treatment)
-
-        const selectDoctor = page.getByRole('button', { name: labels.doctorSelect })
-        await selectDoctor.press('Enter')
-        await expect(selectDoctor).toHaveAttribute('aria-pressed', 'true')
-        await expect(page.getByText(labels.biography)).toBeVisible()
-        await expect(page.getByText(labels.specialty, { exact: true }).first()).toBeVisible()
-        await expect(page.getByText('E2E Medical Board Certificate')).toBeVisible()
-        await expect(page.getByRole('img', { name: labels.portrait }).first()).toBeVisible()
-
-        await page.getByRole('link', { name: labels.doctorContact }).click()
-        await expect(appointment).toBeFocused()
-        const doctor = await page.locator('select[name="doctor"]').inputValue()
-        expect(doctor).toBeTruthy()
-        await expect(page.locator('select[name="doctor"] option:checked')).toHaveText('Dr. Ada Example')
-        const additional = page.getByRole('region', { name: labels.additional })
-        await additional.scrollIntoViewIfNeeded()
-        await expect(additional.getByRole('article')).toHaveCount(0)
-        const emptyStateId = await additional.getAttribute('aria-describedby')
-        expect(emptyStateId).toBeTruthy()
-        const emptyState = additional.locator(`[id="${emptyStateId}"]`)
-        await expect(emptyState).toBeVisible()
-        emptyStates.add(await emptyState.innerText())
-
+        const comparisonId = comparisonHref.searchParams.get('treatment')
+        expect(comparisonId).toBeTruthy()
+        comparisonIds.add(comparisonId!)
         if (width === 640 || width === 1280) {
-          const suffix = `${locale}-${width}`
-          await treatmentList.screenshot({ path: testInfo.outputPath(`clinic-treatments-${suffix}.png`) })
-          await page
-            .getByRole('link', { name: labels.doctorContact })
-            .locator('xpath=ancestor::article')
-            .screenshot({ path: testInfo.outputPath(`clinic-doctor-${suffix}.png`) })
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-treatment-${locale}-${width}.png`),
+            caret: 'initial',
+          })
         }
-        // Deselect this preview so the next run exercises the same selection cycle.
-        await selectDoctor.click()
-        await expect(selectDoctor).toHaveAttribute('aria-pressed', 'false')
-        selections.push({ doctor, treatment })
+
+        await treatmentDetails.getByRole('button', { name: labels.choose }).press('Enter')
+        await expect(appointment.getByRole('heading')).toBeFocused()
+        await expect(appointment.getByRole('combobox', { name: labels.treatmentField, exact: true })).toContainText(
+          labels.treatment,
+        )
+
+        const doctorName = 'Dr. Ada Example'
+        const doctor = page.getByRole('button', { name: doctorName, exact: true }).first()
+        await doctor.press('Enter')
+        const doctorDetails = page.getByRole('dialog', { name: doctorName })
+        await expect(doctorDetails.getByText(labels.biography)).toBeVisible()
+        await expect(doctorDetails.getByText(labels.specialty, { exact: true })).toBeVisible()
+        await expect(doctorDetails.getByText('E2E Medical Board Certificate')).toBeVisible()
+        await expect(doctorDetails.getByRole('img', { name: labels.portrait })).toBeVisible()
+        if (width === 640 || width === 1280) {
+          await page.screenshot({ path: testInfo.outputPath(`clinic-doctor-${locale}-${width}.png`), caret: 'initial' })
+        }
+
+        await doctorDetails.getByRole('button', { name: labels.chooseDoctor }).press('Enter')
+        await expect(doctor).toBeFocused()
+        await expect(appointment.getByRole('combobox', { name: labels.doctorField, exact: true })).toContainText(
+          doctorName,
+        )
+        await expect(appointment.getByRole('combobox', { name: labels.treatmentField, exact: true })).toContainText(
+          labels.treatment,
+        )
       }
     }
 
-    expect(new Set(selections.map(({ doctor, treatment }) => `${doctor}:${treatment}`)).size).toBe(1)
-    expect(emptyStates.size).toBe(2)
+    expect(comparisonIds.size).toBe(1)
     await expectNoBrowserIssues(issues)
   })
 
@@ -350,7 +395,7 @@ test.describe('published clinic overview languages', () => {
         city: 'Profilteststadt',
         alt: 'Eingang zur Profiltestklinik',
         caption: 'Profiltest Bildtitel',
-        gallery: /^Foto ansehen/,
+        gallery: /^Fotogalerie öffnen/,
         language: 'Sprache',
       },
       en: {
@@ -359,7 +404,7 @@ test.describe('published clinic overview languages', () => {
         city: 'Profile Test City',
         alt: 'Entrance to the profile test clinic',
         caption: 'Profile test caption',
-        gallery: /^View photo/,
+        gallery: /^Open clinic photo gallery/,
         language: 'Language',
       },
     }
@@ -370,7 +415,7 @@ test.describe('published clinic overview languages', () => {
       await page.setViewportSize({ width: 1280, height: 900 })
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name ?? '')
       await expect(page.getByText(copy.description, { exact: true })).toBeVisible()
-      await expect(page.getByText(new RegExp(copy.city))).toBeVisible()
+      await expect(page.getByRole('button', { name: new RegExp(copy.city) })).toBeVisible()
       await expect(page.getByRole('img', { name: copy.alt })).toBeVisible()
       for (const width of [320, 375, 640, 768, 1024, 1280]) {
         await page.setViewportSize({ width, height: width === 640 ? 390 : 760 })
@@ -380,11 +425,12 @@ test.describe('published clinic overview languages', () => {
         await page.keyboard.press('Enter')
         const gallery = page.getByRole('dialog')
         await expect(gallery).toBeVisible()
-        await expect(gallery.getByText(copy.caption, { exact: true })).toBeVisible()
+        await expect(gallery.getByRole('paragraph').filter({ hasText: copy.caption })).toBeVisible()
         if (width === 640) {
           await page.screenshot({
             path: testInfo.outputPath(`clinic-gallery-${locale}-short.png`),
             animations: 'disabled',
+            caret: 'initial',
           })
         }
         await page.keyboard.press('Escape')
@@ -392,7 +438,11 @@ test.describe('published clinic overview languages', () => {
         await expect(openGallery).toBeFocused()
       }
       await page.evaluate(() => window.scrollTo(0, 0))
-      await page.screenshot({ path: testInfo.outputPath(`clinic-overview-${locale}.png`), animations: 'disabled' })
+      await page.screenshot({
+        path: testInfo.outputPath(`clinic-overview-${locale}.png`),
+        animations: 'disabled',
+        caret: 'initial',
+      })
       const alternate = locale === 'de' ? 'en' : 'de'
       await page
         .getByRole('banner')

@@ -1,3 +1,4 @@
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import { Fragment } from 'react'
 import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
@@ -13,6 +14,7 @@ const pageControlClass =
   'h-11 min-w-11 gap-1.5 rounded-full px-3 font-normal text-secondary hover:bg-primary/10 motion-reduce:transition-none'
 
 export function ClinicProfilePagination({ page, pageCount, label, onChange }: Props) {
+  const copy = useClinicProfileCopy()
   if (pageCount <= 1) return null
 
   const pages = [...new Set([1, page - 1, page, page + 1, pageCount])]
@@ -28,17 +30,17 @@ export function ClinicProfilePagination({ page, pageCount, label, onChange }: Pr
         type="button"
         variant="ghost"
         size="clear"
-        aria-label="Previous page"
+        aria-label={copy.directory.previousPage}
         className={`${pageControlClass} col-start-1 row-start-2 justify-self-start`}
         disabled={page === 1}
         onClick={() => onChange(page - 1)}
       >
         <ChevronLeft aria-hidden="true" className="size-[18px]" strokeWidth={1.7} />
-        <span className="hidden md:inline">Previous</span>
+        <span className="hidden md:inline">{copy.listing.previousPage}</span>
       </Button>
       <div className="col-span-2 row-start-1 flex flex-wrap items-center justify-center min-[600px]:gap-2">
         {pages.map((number, index) => (
-          <Fragment key={number}>
+          <Fragment key={copy.number(number)}>
             {index > 0 && number - (pages[index - 1] ?? number) > 1 ? (
               <Ellipsis aria-hidden="true" className="size-3.5 shrink-0 md:size-[18px]" strokeWidth={1.7} />
             ) : null}
@@ -46,14 +48,14 @@ export function ClinicProfilePagination({ page, pageCount, label, onChange }: Pr
               type="button"
               variant={number === page ? 'secondary' : 'ghost'}
               size="clear"
-              aria-label={`Page ${number}`}
+              aria-label={copy.directory.page(number)}
               aria-current={number === page ? 'page' : undefined}
               className={`${pageControlClass} ${number === page ? 'border-primary text-primary' : ''}`}
               onClick={() => {
                 if (number !== page) onChange(number)
               }}
             >
-              {number}
+              {copy.number(number)}
             </Button>
           </Fragment>
         ))}
@@ -62,12 +64,12 @@ export function ClinicProfilePagination({ page, pageCount, label, onChange }: Pr
         type="button"
         variant="ghost"
         size="clear"
-        aria-label="Next page"
+        aria-label={copy.directory.nextPage}
         className={`${pageControlClass} col-start-2 row-start-2 justify-self-end`}
         disabled={page === pageCount}
         onClick={() => onChange(page + 1)}
       >
-        <span className="hidden md:inline">Next</span>
+        <span className="hidden md:inline">{copy.listing.nextPage}</span>
         <ChevronRight aria-hidden="true" className="size-[18px]" strokeWidth={1.7} />
       </Button>
     </nav>

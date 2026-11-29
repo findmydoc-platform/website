@@ -11,6 +11,7 @@ export interface Props {
   onError?: () => void
   onLoad?: () => void
   loading?: 'lazy' | 'eager' // for NextImage only
+  preload?: boolean // for NextImage only
   priority?: boolean // for NextImage only
   quality?: number // for NextImage only
   ref?: Ref<HTMLImageElement | HTMLVideoElement | null>

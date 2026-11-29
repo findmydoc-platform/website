@@ -13,24 +13,17 @@ import type {
   ClinicDetailReviewReference,
   ClinicDetailReviews,
 } from '@/features/clinicDetail/contracts'
-import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
+import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import type { ClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import motion from './ClinicProfileReviews.module.css'
 
 const PAGE_SIZE = 6
-const reviewCopy = getClinicReviewsCopy('en')
 
-function getReviewNoticeText(review: ClinicDetailReview): string | undefined {
+function getReviewNoticeText(review: ClinicDetailReview, reviewCopy: ClinicReviewsCopy): string | undefined {
   if (review.kind === 'placeholder') return reviewCopy.moderationPlaceholder
   if (review.notice?.kind === 'context') return review.notice.text
   if (review.notice?.kind === 'redaction') return reviewCopy.moderationRedaction
 }
-const dateFormatter = new Intl.DateTimeFormat('en', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
 function animateReviewFeedback(element: HTMLElement | null, frames: Keyframe[], duration: number, id: string) {
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (!element || preference.matches) return
@@ -60,6 +53,7 @@ function ReviewContext({
   review: Extract<ClinicDetailReview, { kind: 'text' }>
   navigation?: ClinicReviewNavigation
 }) {
+  const copy = useClinicProfileCopy()
   const entries: {
     type: ReviewDetailKind
     reference?: ClinicDetailReviewReference
@@ -80,7 +74,7 @@ function ReviewContext({
   return (
     <ul
       role="list"
-      aria-label="Review context"
+      aria-label={copy.reviews.contextLabel}
       className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-relaxed"
     >
       {items.map(({ type, name, target }) => (
@@ -114,8 +108,10 @@ export function ReviewEntry({
   preview?: boolean
   navigation?: ClinicReviewNavigation
 }) {
-  const notice = getReviewNoticeText(review)
-  const name = review.authorName?.trim() || 'Patient'
+  const copy = useClinicProfileCopy()
+  const reviewCopy = copy.review
+  const notice = getReviewNoticeText(review, reviewCopy)
+  const name = review.authorName?.trim() || reviewCopy.patient
   const responseBody = React.useRef<HTMLDivElement>(null)
   const responseMotion = React.useRef<Animation | undefined>(undefined)
   React.useEffect(() => () => responseMotion.current?.cancel(), [])
@@ -132,15 +128,19 @@ export function ReviewEntry({
           aria-hidden="true"
           className={`flex shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-secondary ${preview ? 'size-9 text-xs' : 'size-10 text-sm'}`}
         >
-          {name.charAt(0).toLocaleUpperCase()}
+          {name.charAt(0).toLocaleUpperCase(copy.locale)}
         </span>
         <div className="min-w-0 flex-1 text-xs leading-normal">
           <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
           <time dateTime={review.reviewDate} className={`${clinicStyles.smallMetadata} mt-0.5 block`}>
-            {dateFormatter.format(new Date(review.reviewDate))}
+            {reviewCopy.formatDate(review.reviewDate)}
           </time>
         </div>
-        <RatingStars value={review.ratingValue} emptyStarClassName="fill-none text-primary" />
+        <RatingStars
+          value={review.ratingValue}
+          label={reviewCopy.ratingLabel(review.ratingValue)}
+          emptyStarClassName="fill-none text-primary"
+        />
       </div>
       {review.kind === 'text' ? (
         <>
@@ -167,13 +167,13 @@ export function ReviewEntry({
               }}
             >
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                Read the clinic's response{' '}
+                {copy.reviews.readResponse}{' '}
                 <ChevronDown aria-hidden="true" className={`${motion.responseChevron} size-4 shrink-0`} />
               </summary>
               <div ref={responseBody} className="space-y-2 px-4 pb-4 text-secondary">
                 <p className="font-semibold [overflow-wrap:anywhere]">{review.response.clinicName}</p>
                 <time className={clinicStyles.smallMetadata} dateTime={review.response.approvedAt}>
-                  {dateFormatter.format(new Date(review.response.approvedAt))}
+                  {reviewCopy.formatDate(review.response.approvedAt)}
                 </time>
                 <p className="leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
               </div>
@@ -187,10 +187,11 @@ export function ReviewEntry({
 }
 
 function ReviewNotice({ notice, unavailable = false }: { notice: string; unavailable?: boolean }) {
+  const { review } = useClinicProfileCopy()
   return (
     <div
       role="note"
-      aria-label={unavailable ? 'Review text unavailable' : 'Review moderation notice'}
+      aria-label={unavailable ? review.unavailableLabel : review.moderationLabel}
       className="rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm leading-6 [overflow-wrap:anywhere] text-secondary/75"
     >
       {notice}
@@ -205,6 +206,8 @@ export type ClinicProfileReviewsProps = {
 }
 
 export function ClinicProfileReviews({ ratingValue, reviews, navigation }: ClinicProfileReviewsProps) {
+  const copy = useClinicProfileCopy()
+  const reviewCopy = copy.review
   const [query, setQuery] = React.useState('')
   const [rating, setRating] = React.useState('all')
   const [sort, setSort] = React.useState('newest')
@@ -237,18 +240,19 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
     return () => mobile.removeEventListener('change', keepFocusedFilterVisible)
   }, [])
   const results = React.useMemo(() => {
-    const term = query.trim().toLocaleLowerCase()
+    const term = query.trim().toLocaleLowerCase(copy.locale)
     return reviews.items
       .filter((review) => {
         const publicText = [
           review.authorName,
           review.kind === 'text' ? review.comment : '',
-          getReviewNoticeText(review),
+          getReviewNoticeText(review, reviewCopy),
         ]
           .filter(Boolean)
           .join(' ')
         return (
-          (rating === 'all' || review.ratingValue === Number(rating)) && publicText.toLocaleLowerCase().includes(term)
+          (rating === 'all' || review.ratingValue === Number(rating)) &&
+          publicText.toLocaleLowerCase(copy.locale).includes(term)
         )
       })
       .sort((a, b) =>
@@ -258,7 +262,7 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
             ? a.ratingValue - b.ratingValue
             : b.reviewDate.localeCompare(a.reviewDate),
       )
-  }, [query, rating, reviews.items, sort])
+  }, [copy.locale, query, rating, reviewCopy, reviews.items, sort])
   const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
   const start = (currentPage - 1) * PAGE_SIZE
@@ -280,35 +284,36 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
   return (
     <section aria-labelledby={`${filterId}-heading`}>
       <Heading id={`${filterId}-heading`} as="h2" size="h4" align="left" className="text-secondary">
-        Reviews
+        {copy.reviews.tab}
       </Heading>
       {reviews.totalCount === 0 ? (
-        <p className="mt-6 text-sm leading-6 text-secondary/75">No reviews have been published yet.</p>
+        <p className="mt-6 text-sm leading-6 text-secondary/75">{copy.reviews.nonePublished}</p>
       ) : (
         <>
           <div className="mt-6 flex flex-wrap items-center gap-5">
             {ratingValue !== null ? (
               <strong className="text-[46px] leading-none tracking-tight">
-                {ratingValue.toFixed(1)} <span className="text-sm font-normal text-secondary/75">/ 5</span>
+                {reviewCopy.formatRating(ratingValue)}{' '}
+                <span className="text-sm font-normal text-secondary/75">/ 5</span>
               </strong>
             ) : null}
             <div className="space-y-2">
-              {ratingValue !== null ? <RatingStars value={ratingValue} /> : null}
-              <p className="text-xs text-secondary/75">
-                {reviews.totalCount} patient {reviews.totalCount === 1 ? 'review' : 'reviews'}
-              </p>
+              {ratingValue !== null ? (
+                <RatingStars value={ratingValue} label={reviewCopy.ratingLabel(ratingValue)} />
+              ) : null}
+              <p className="text-xs text-secondary/75">{copy.reviews.patientCount(reviews.totalCount)}</p>
             </div>
           </div>
+          {reviews.items.some((review) => review.kind === 'text') ? (
+            <p className="mt-3 text-xs text-secondary/75">{reviewCopy.originalWording}</p>
+          ) : null}
           {!reviews.items.length ? (
-            <p className="mt-8 text-sm leading-6 text-secondary/75">
-              Published reviews are not available to display on this page.
-            </p>
+            <p className="mt-8 text-sm leading-6 text-secondary/75">{copy.reviews.unavailable}</p>
           ) : (
             <div className="mt-8">
               {partial ? (
-                <p role="note" aria-label="Review availability" className="mb-2 text-sm text-foreground/75">
-                  Browsing {reviews.items.length} loaded {reviews.items.length === 1 ? 'review' : 'reviews'} of{' '}
-                  {reviews.totalCount} published reviews. Additional reviews are not available here.
+                <p role="note" aria-label={copy.reviews.availability} className="mb-2 text-sm text-foreground/75">
+                  {copy.reviews.loaded(reviews.items.length, reviews.totalCount)}
                 </p>
               ) : null}
               <div className="relative">
@@ -319,8 +324,8 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                 <Input
                   ref={searchRef}
                   type="search"
-                  aria-label="Search reviews"
-                  placeholder="Search reviews"
+                  aria-label={copy.reviews.search}
+                  placeholder={copy.reviews.search}
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value)
@@ -339,16 +344,17 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                   aria-controls={`${filterId}-rating`}
                   onClick={() => setFiltersOpen((open) => !open)}
                 >
-                  <SlidersHorizontal aria-hidden="true" className="size-4" /> Filters{rating !== 'all' ? ' (1)' : ''}
+                  <SlidersHorizontal aria-hidden="true" className="size-4" /> {copy.listing.filters}
+                  {rating !== 'all' ? ` (${copy.number(1)})` : ''}
                 </Button>
                 <label
                   id={`${filterId}-rating`}
                   className={`${filtersOpen ? 'block' : 'hidden'} relative col-span-2 text-left text-xs font-normal text-secondary/75 sm:col-span-1 sm:block`}
                 >
-                  Rating
+                  {copy.trust.rating}
                   <select
                     ref={ratingRef}
-                    aria-label="Filter reviews by rating"
+                    aria-label={copy.reviews.filterRating}
                     className="mt-2 block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring"
                     value={rating}
                     onChange={(event) => {
@@ -357,10 +363,10 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                       confirmFilter()
                     }}
                   >
-                    <option value="all">All ratings</option>
+                    <option value="all">{copy.reviews.allRatings}</option>
                     {[5, 4, 3, 2, 1].map((value) => (
                       <option key={value} value={value}>
-                        {value} stars
+                        {copy.reviews.stars(value)}
                       </option>
                     ))}
                   </select>
@@ -370,9 +376,9 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                   />
                 </label>
                 <label className="relative col-start-2 row-start-1 text-left text-xs font-normal text-secondary/75 sm:col-auto sm:row-auto">
-                  <span className="sr-only sm:not-sr-only">Sort by</span>
+                  <span className="sr-only sm:not-sr-only">{copy.reviews.sortBy}</span>
                   <select
-                    aria-label="Sort reviews"
+                    aria-label={copy.reviews.sort}
                     className="block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring sm:mt-2"
                     value={sort}
                     onChange={(event) => {
@@ -381,9 +387,9 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                       confirmFilter()
                     }}
                   >
-                    <option value="newest">Most recent</option>
-                    <option value="highest">Highest rated</option>
-                    <option value="lowest">Lowest rated</option>
+                    <option value="newest">{copy.reviews.recent}</option>
+                    <option value="highest">{copy.listing.highestRated}</option>
+                    <option value="lowest">{copy.reviews.lowestRated}</option>
                   </select>
                   <ChevronsUpDown
                     aria-hidden="true"
@@ -399,20 +405,20 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                 className="mt-4 mb-4 text-[11px] leading-relaxed text-foreground/75 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {results.length
-                  ? `${start + 1}–${start + visible.length} of ${results.length} loaded reviews`
-                  : 'No loaded reviews match these filters.'}
+                  ? copy.reviews.loadedRange(start + 1, start + visible.length, results.length)
+                  : copy.reviews.noMatching}
               </p>
               {visible.length ? (
                 visible.map((review) => <ReviewEntry key={review.id} review={review} navigation={navigation} />)
               ) : (
                 <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={reset}>
-                  Clear filters
+                  {copy.reviews.clearFilters}
                 </Button>
               )}
               <ClinicProfilePagination
                 page={currentPage}
                 pageCount={pageCount}
-                label="Review pages"
+                label={copy.reviews.pages}
                 onChange={changePage}
               />
             </div>

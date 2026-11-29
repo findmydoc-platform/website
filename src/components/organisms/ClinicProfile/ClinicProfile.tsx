@@ -1,5 +1,6 @@
 'use client'
 
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import * as React from 'react'
 import { Check, ChevronRight, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
@@ -28,6 +29,7 @@ export type ClinicProfileProps = {
     | { allowed: false; Component?: React.ComponentType<ClinicLocationMapPlacementProps> }
     | { allowed: true; Component: React.ComponentType<ClinicLocationMapPlacementProps> }
   locationCity?: string
+  locationActions?: React.ReactNode
   onReviewsClick?: (event: React.MouseEvent<HTMLElement>) => void
   onLanguagesClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
   onVerificationClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -37,6 +39,7 @@ export type ClinicProfileProps = {
   showLocation?: boolean
   locationInert?: boolean
   navigation?: React.ReactNode
+  profileNotice?: React.ReactNode
   showDescription?: boolean
   children?: React.ReactNode
   inquiryAside?: React.ReactNode
@@ -49,7 +52,9 @@ export function ClinicProfile({
   share,
   map,
   locationCity,
+  locationActions,
   navigation,
+  profileNotice,
   onReviewsClick,
   onLanguagesClick,
   onVerificationClick,
@@ -63,6 +68,7 @@ export function ClinicProfile({
   inquiryAside,
   afterLocation,
 }: ClinicProfileProps) {
+  const copy = useClinicProfileCopy()
   const LocationMap = map.allowed ? map.Component : null
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
   const copyRequest = React.useRef(0)
@@ -116,10 +122,10 @@ export function ClinicProfile({
           <Star aria-hidden="true" className="size-4 shrink-0 fill-current text-yellow-400 md:size-[22px]" />
           <span className="min-w-0 flex-1">
             <strong className="text-[13px] md:text-[15px] lg:text-[17px]">
-              {data.trust.ratingValue.toFixed(1)} <span className="text-[11px] font-normal">/ 5</span>
+              {copy.review.formatRating(data.trust.ratingValue)} <span className="text-[11px] font-normal">/ 5</span>
             </strong>
             <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">
-              {data.trust.reviewCount} reviews
+              {copy.trust.reviewCount(data.trust.reviewCount)}
             </small>
           </span>
           {onReviewsClick ? (
@@ -141,8 +147,12 @@ export function ClinicProfile({
             <ShieldCheck aria-hidden="true" className="size-3.5 md:size-[18px]" />
           </span>
           <span className="min-w-0 flex-1">
-            <strong className="text-[13px] capitalize md:text-[15px] lg:text-[17px]">{data.trust.verification}</strong>
-            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Verification</small>
+            <strong className="text-[13px] capitalize md:text-[15px] lg:text-[17px]">
+              {copy.trust[data.trust.verification]}
+            </strong>
+            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">
+              {copy.trust.verification}
+            </small>
           </span>
           <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
         </Button>
@@ -172,9 +182,11 @@ export function ClinicProfile({
           <span className="min-w-0 flex-1">
             <strong className="font-semibold [overflow-wrap:anywhere] md:text-[13px] lg:text-sm">
               {data.trust.languages.slice(0, 2).join(', ')}
-              {data.trust.languages.length > 2 ? ` +${data.trust.languages.length - 2}` : ''}
+              {data.trust.languages.length > 2 ? ` +${copy.number(data.trust.languages.length - 2)}` : ''}
             </strong>
-            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Clinic languages</small>
+            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">
+              {copy.trust.clinicLanguages}
+            </small>
           </span>
           <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
         </Button>
@@ -186,6 +198,7 @@ export function ClinicProfile({
     <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary [--destructive:#b91c1c] sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
       <Breadcrumb
         items={data.breadcrumbs}
+        label={copy.navigation.breadcrumb}
         className={`${motion.quietText} ${motion.breadcrumb} mb-5 text-xs lg:mb-4`}
       />
       <div className="mb-7 flex flex-col items-start gap-1 min-[600px]:mb-[11px] md:mb-[7px] md:flex-row md:items-end md:justify-between md:gap-4 lg:mb-4">
@@ -213,7 +226,7 @@ export function ClinicProfile({
             >
               <MapPin aria-hidden="true" className="size-4 shrink-0" />
               {data.location.fullAddress}
-              <span className="underline">View location</span>
+              <span className="underline">{copy.location.viewLocation}</span>
             </Button>
           ) : null}
         </div>
@@ -232,10 +245,10 @@ export function ClinicProfile({
                 className="min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]"
               >
                 <Share2 aria-hidden="true" className="size-4" />
-                Share
+                <span>{copy.share.action}</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent aria-label="Share clinic" align="end" className="w-72">
+            <PopoverContent aria-label={copy.share.title} align="end" className="w-72">
               <Button
                 type="button"
                 variant="secondary"
@@ -260,15 +273,15 @@ export function ClinicProfile({
                 {shareStatus === 'copied' ? (
                   <>
                     <Check aria-hidden="true" key={copyFeedback} className={copyFeedback ? motion.copied : undefined} />{' '}
-                    Copied
+                    {copy.share.copied}
                   </>
                 ) : (
-                  'Copy link'
+                  copy.share.copy
                 )}
               </Button>
               {shareStatus === 'failed' ? (
                 <label className="mt-3 block text-sm">
-                  Copy the clinic link manually
+                  {copy.share.manual}
                   <input
                     className="mt-2 w-full rounded border p-2"
                     readOnly
@@ -278,11 +291,7 @@ export function ClinicProfile({
                 </label>
               ) : null}
               <p role="status" className={shareStatus === 'failed' ? 'mt-2 text-sm' : 'sr-only'}>
-                {shareStatus === 'copied'
-                  ? 'Clinic link copied.'
-                  : shareStatus === 'failed'
-                    ? 'Automatic copying failed.'
-                    : ''}
+                {shareStatus === 'copied' ? copy.share.success : shareStatus === 'failed' ? copy.share.failure : ''}
               </p>
             </PopoverContent>
           </Popover>
@@ -291,8 +300,10 @@ export function ClinicProfile({
       </div>
       <p role="status" className="text-sm text-destructive">
         {favorite.error}
+        <span className="sr-only">{favorite.status}</span>
       </p>
       <ClinicProfileGallery clinicName={data.clinicName} images={data.galleryImages} evidence={evidence} />
+      {profileNotice}
       {navigation}
       <div
         className={`mt-7 grid gap-10 sm:mt-8 ${inquiryAside ? 'lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_310px] xl:gap-14' : ''}`}
@@ -301,11 +312,11 @@ export function ClinicProfile({
           {showDescription && data.description ? (
             <section>
               <Heading as="h2" size="h4" align="left" className="text-secondary">
-                About {data.clinicName}
+                {copy.overview.aboutFor(data.clinicName)}
               </Heading>
               <p className="mt-4 leading-7 text-secondary/75">{data.description}</p>
               <Button type="button" variant="link" className="mt-4 min-h-11 p-0" onClick={openDetails}>
-                Get to know the clinic →
+                {copy.overview.explore + ' →'}
               </Button>
             </section>
           ) : null}
@@ -313,7 +324,7 @@ export function ClinicProfile({
         </div>
         {inquiryAside ? (
           <aside
-            aria-label="Plan your inquiry"
+            aria-label={copy.inquiry.plan}
             className="hidden lg:-mt-[29px] lg:block [@media(max-height:760px)]:lg:mt-0"
           >
             <div className="sticky top-[90px] pt-10 [@media(max-height:760px)]:top-20 [@media(max-height:760px)]:pt-0">
@@ -329,9 +340,11 @@ export function ClinicProfile({
           inert={locationInert}
           aria-hidden={locationInert || undefined}
           className="mt-11 border-t pt-10 outline-none sm:mt-14 sm:pt-12"
-          aria-label="Clinic location"
+          aria-label={copy.location.heading}
         >
-          <p className="text-xs font-semibold tracking-widest text-primary uppercase">Plan your visit</p>
+          <p className="text-xs font-semibold tracking-widest text-primary uppercase">
+            {copy.overview.locationSummary}
+          </p>
           <Heading
             as="h2"
             size="h4"
@@ -340,16 +353,12 @@ export function ClinicProfile({
             tabIndex={-1}
             className="mt-2 scroll-mt-20 text-[27px] text-secondary outline-none lg:text-[32px]"
           >
-            {locationCity?.trim() ? `Find us in ${locationCity.trim()}` : 'Location'}
+            {locationCity?.trim() ? copy.location.inCity(locationCity.trim()) : copy.location.panelTitle}
           </Heading>
           {data.location.fullAddress ? (
             <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
           ) : (
-            <p className="mt-4 text-secondary/75">
-              {data.location.coordinates
-                ? 'Address information has not been added to this profile.'
-                : 'Location information has not been added to this profile.'}
-            </p>
+            <p className="mt-4 text-secondary/75">{copy.location.addressNotProvided}</p>
           )}
           {data.location.coordinates ? (
             LocationMap ? (
@@ -362,15 +371,17 @@ export function ClinicProfile({
               />
             ) : (
               <div className="mt-6 grid h-[330px] place-items-center rounded-[18px] bg-secondary/5 p-6 text-center text-secondary/75 min-[600px]:h-[340px] min-[600px]:rounded-3xl">
-                Map is hidden until optional cookies are accepted.
+                {copy.location.consentPlaceholder}
               </div>
             )
           ) : null}
+          {locationActions ? <div className="mt-3">{locationActions}</div> : null}
         </section>
       ) : null}
       {afterLocation}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent
+          closeLabel={copy.location.closeDialog}
           aria-modal="true"
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
@@ -378,24 +389,35 @@ export function ClinicProfile({
             detailsTrigger.current?.focus()
           }}
         >
-          <DialogTitle>About {data.clinicName}</DialogTitle>
-          <DialogDescription>Information supplied on this clinic profile.</DialogDescription>
+          <DialogTitle>{copy.overview.aboutFor(data.clinicName)}</DialogTitle>
+          <DialogDescription>{copy.overview.profileInformation}</DialogDescription>
           {data.description ? <p>{data.description}</p> : null}
           <div className="space-y-3 text-sm">
-            <p>Verification is a findmydoc profile status. Accreditations are listed separately.</p>
+            <p>{copy.overview.verificationSummary}</p>
             <p>
-              Verification:{' '}
+              {copy.trust.verification}:{' '}
               <span className="capitalize">
-                {data.trust.verification === 'unverified' ? 'Not verified' : data.trust.verification}
+                {data.trust.verification === 'unverified'
+                  ? copy.trust.notVerified
+                  : copy.trust[data.trust.verification]}
               </span>
             </p>
-            {data.trust.accreditations.length ? <p>Accreditations: {data.trust.accreditations.join(', ')}</p> : null}
-            {data.trust.languages.length ? <p>Languages: {data.trust.languages.join(', ')}</p> : null}
+            {data.trust.accreditations.length ? (
+              <p>
+                {copy.trust.accreditations}: {data.trust.accreditations.join(', ')}
+              </p>
+            ) : null}
+            {data.trust.languages.length ? (
+              <p>
+                {copy.overview.shortLanguages}: {data.trust.languages.join(', ')}
+              </p>
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>
       <Dialog open={mapOpen} onOpenChange={setMapOpen}>
         <DialogContent
+          closeLabel={copy.location.closeDialog}
           aria-modal="true"
           className="flex h-[min(85dvh,800px)] max-w-5xl flex-col"
           onOpenAutoFocus={(event) => {
@@ -408,9 +430,9 @@ export function ClinicProfile({
           }}
         >
           <DialogTitle ref={mapHeading} tabIndex={-1}>
-            Location of {data.clinicName}
+            {copy.location.titleFor(data.clinicName)}
           </DialogTitle>
-          <DialogDescription>{data.location.fullAddress || 'Clinic location'}</DialogDescription>
+          <DialogDescription>{data.location.fullAddress || copy.location.heading}</DialogDescription>
           {LocationMap && data.location.coordinates ? (
             <LocationMap
               coordinates={data.location.coordinates}

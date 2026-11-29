@@ -1,37 +1,11 @@
 // @vitest-environment jsdom
-import React from 'react'
 import { locks } from 'node:worker_threads'
-import { render } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import type {
-  ClinicContactRequestPayload,
-  ClinicContactRequestSubmitter,
-  ClinicDetailData,
-} from '@/features/clinicDetail/contracts'
+import type { ClinicContactRequestPayload } from '@/features/clinicDetail/contracts'
 import { ClinicContactRequestError } from '@/features/clinicDetail/contracts'
 
-const mocks = vi.hoisted(() => ({
-  clinicDetailComponent: vi.fn((_props: unknown) => null),
-  postHogBrowserEvents: {
-    clinicProfileViewed: vi.fn(),
-    clinicInquiryStarted: vi.fn(() => true),
-  },
-}))
-
-vi.mock('@/components/templates/ClinicDetailConcepts', () => ({
-  ClinicDetail: mocks.clinicDetailComponent,
-}))
-
-vi.mock('@/posthog/client-api', () => ({
-  usePostHogAnalyticsReady: () => true,
-  postHogBrowserEvents: mocks.postHogBrowserEvents,
-}))
-
-import {
-  ClinicDetailClientAdapter,
-  submitClinicContactRequest,
-} from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
+import { submitClinicContactRequest } from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
 
 const originalFetch = global.fetch
 
@@ -52,36 +26,6 @@ afterEach(() => {
 })
 
 describe('ClinicDetailClientAdapter', () => {
-  it('maps domain analytics callbacks to PostHog at the route boundary', () => {
-    render(<ClinicDetailClientAdapter data={{} as ClinicDetailData} />)
-
-    const componentProps = mocks.clinicDetailComponent.mock.calls.at(0)?.[0] as
-      | {
-          analytics?: {
-            onProfileViewed: (event: Record<string, unknown>) => void
-          }
-        }
-      | undefined
-
-    componentProps?.analytics?.onProfileViewed({
-      clinicId: '42',
-      clinicSlug: 'test-clinic',
-      hasDoctors: true,
-      hasTreatments: false,
-      pagePath: '/clinics/test-clinic',
-      verificationTier: 'silver',
-    })
-    expect(mocks.postHogBrowserEvents.clinicProfileViewed).toHaveBeenCalledWith({
-      clinic_id: '42',
-      clinic_slug: 'test-clinic',
-      has_doctors: true,
-      has_treatments: false,
-      page_path: '/clinics/test-clinic',
-      source_route: 'clinic_detail',
-      verification_tier: 'silver',
-    })
-  })
-
   it.each([
     [
       false,
@@ -99,16 +43,7 @@ describe('ClinicDetailClientAdapter', () => {
     )
     global.fetch = fetchMock
 
-    render(<ClinicDetailClientAdapter data={{} as ClinicDetailData} />)
-
-    const componentProps = mocks.clinicDetailComponent.mock.calls.at(0)?.[0] as
-      { onSubmitContactRequest?: ClinicContactRequestSubmitter } | undefined
-    const submitContactRequest = componentProps?.onSubmitContactRequest
-
-    expect(submitContactRequest).toBeTypeOf('function')
-    if (!submitContactRequest) return
-
-    await expect(submitContactRequest(requestPayload, authenticated)).resolves.toEqual({
+    await expect(submitClinicContactRequest(requestPayload, authenticated)).resolves.toEqual({
       id: authenticated ? '43' : '42',
       ...(!authenticated ? { preparation: { reference: '42', expiresAt: '2026-11-14T12:00:00.000Z' } } : {}),
     })

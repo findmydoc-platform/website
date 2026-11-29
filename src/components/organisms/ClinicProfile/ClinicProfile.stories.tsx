@@ -1,3 +1,5 @@
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -23,6 +25,11 @@ const meta = {
   render: (args) => <ControlledProfile {...args} />,
   decorators: [
     (Story) => (
+      <ClinicProfileCopyContext.Provider value={getClinicProfileCopy('en')}>
+        <Story />
+      </ClinicProfileCopyContext.Provider>
+    ),
+    (Story) => (
       <div
         onClickCapture={(event) => {
           if ((event.target as HTMLElement).closest('a')) event.preventDefault()
@@ -33,7 +40,7 @@ const meta = {
     ),
   ],
   parameters: { layout: 'fullscreen' },
-  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:experimental', 'used-in:route:/clinics/[slug]'],
+  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:stable', 'used-in:route:/clinics/[slug]'],
 } satisfies Meta<typeof ClinicProfile>
 export default meta
 
@@ -148,7 +155,7 @@ export const MapDenied: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: new RegExp(mapProfile.location.fullAddress) }))
-    const location = canvas.getByRole('region', { name: 'Clinic location' })
+    const location = canvas.getByRole('region', { name: 'Clinic Location' })
     await expect(location).toHaveFocus()
     await expect(within(location).getByText(mapProfile.location.fullAddress)).toBeVisible()
     await expect(within(location).queryByRole('button')).not.toBeInTheDocument()

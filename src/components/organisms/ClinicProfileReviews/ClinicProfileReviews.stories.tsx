@@ -1,3 +1,5 @@
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ClinicProfile } from '@/components/organisms/ClinicProfile/ClinicProfile'
@@ -20,6 +22,13 @@ const meta = {
   title: 'Domain/Clinic/Organisms/ClinicProfileReviews',
   component: ClinicProfileReviews,
   args: { ratingValue: 4.8, reviews: { totalCount: 12, items: reviewItems, hasMore: true } },
+  decorators: [
+    (Story) => (
+      <ClinicProfileCopyContext.Provider value={getClinicProfileCopy('en')}>
+        <Story />
+      </ClinicProfileCopyContext.Provider>
+    ),
+  ],
   render: (args) => (
     <ClinicProfile
       data={{
@@ -34,7 +43,7 @@ const meta = {
     </ClinicProfile>
   ),
   parameters: { layout: 'fullscreen' },
-  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:experimental', 'used-in:route:/clinics/[slug]'],
+  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:stable', 'used-in:route:/clinics/[slug]'],
 } satisfies Meta<typeof ClinicProfileReviews>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -50,7 +59,7 @@ export const BrowseLoadedReviews: Story = {
     ])
     await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 8.')).not.toBeInTheDocument()
-    await userEvent.click(canvas.getByText("Read the clinic's response"))
+    await userEvent.click(canvas.getByText('Read the clinic’s response'))
     await expect(canvas.getByText('A test response from the clinic.')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Next page' }))
     await expect(canvas.getByText('Test review 8.')).toBeVisible()
@@ -113,7 +122,7 @@ export const Moderated: Story = {
       await expect(notice).toHaveTextContent(/\S/)
     }
     await expect(placeholderNotice.getAttribute('aria-label')).not.toBe(redaction.getAttribute('aria-label'))
-    await userEvent.click(canvas.getByText("Read the clinic's response"))
+    await userEvent.click(canvas.getByText('Read the clinic’s response'))
     await expect(canvas.getByText(redacted.response.body)).toBeVisible()
   },
 }

@@ -6,6 +6,9 @@ import type { Ref } from 'react'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 import { Button } from '@/components/atoms/button'
+import { cn } from '@/utilities/ui'
+
+import styles from './CookieConsentLauncher.module.css'
 
 type CookieConsentLauncherProps = {
   buttonRef?: Ref<HTMLButtonElement>
@@ -26,6 +29,7 @@ export function CookieConsentLauncher({
 }: CookieConsentLauncherProps) {
   return (
     <div
+      data-floating-cookie-settings={inFlow ? undefined : ''}
       className={
         inFlow
           ? undefined
@@ -39,7 +43,10 @@ export function CookieConsentLauncher({
         size="clear"
         aria-label={label}
         lang={locale}
-        className="group inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-border/80 bg-background/95 px-0 text-sm font-medium shadow-lg backdrop-blur-md transition-[width,box-shadow,background-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] sm:h-12 sm:w-12 sm:justify-start sm:px-3 sm:hover:w-[12rem] sm:focus-visible:w-[12rem]"
+        className={cn(
+          'group inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-border/80 bg-background/95 px-0 text-sm font-medium shadow-lg backdrop-blur-md transition-[width,box-shadow,background-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] sm:h-12 sm:w-12 sm:justify-start sm:px-3 sm:hover:w-[12rem] sm:focus-visible:w-[12rem]',
+          !inFlow && styles.floatingButton,
+        )}
         disabled={!ready}
         onClick={onOpenSettings}
       >

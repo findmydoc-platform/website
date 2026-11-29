@@ -1,8 +1,4 @@
-import type { ReactNode } from 'react'
-
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { CookieConsentConfig, CookieConsentState } from '@/features/cookieConsent'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import type { FreshnessSignals } from '@/utilities/freshness'
 
 export type ClinicVerificationTier = 'unverified' | 'bronze' | 'silver' | 'gold'
@@ -46,16 +42,6 @@ export type ClinicDetailTreatment = {
     href: string
     label: string
   }
-}
-
-export type ClinicBeforeAfterEntry = {
-  id: string
-  title: string
-  before: { src: string; alt: string }
-  after: { src: string; alt: string }
-  description?: string
-  category?: string
-  durationLabel?: string
 }
 
 export type ClinicDetailTrust = {
@@ -217,22 +203,4 @@ export class ClinicContactRequestError extends Error {
   get requiresReauthentication() {
     return this.reason === 'sessionExpired'
   }
-}
-
-export type ClinicDetailConceptProps = {
-  data: ClinicDetailData
-  locale?: UiCopyLocale
-  className?: string
-  favorite?: {
-    isPatient: boolean
-    favoriteId?: number | null
-    loginHref: string
-    locale?: UiCopyLocale
-  }
-  inquiryCreation?: PatientInquiryCreationContext
-  reviewSubmission?: ReactNode
-  analytics: ClinicDetailAnalyticsPort
-  onSubmitContactRequest: ClinicContactRequestSubmitter
-  cookieConsentConfig?: CookieConsentConfig | null
-  cookieConsentInitialConsent?: CookieConsentState | null
 }

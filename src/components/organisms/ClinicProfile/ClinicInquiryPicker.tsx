@@ -5,10 +5,12 @@ import { Check, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/atoms/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/atoms/popover'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 
 type Option = { id: string; name: string; keywords?: string[]; detail?: string; trailing?: string }
 type Props = {
   id: string
+  kind: 'doctor' | 'treatment'
   label: string
   options: Option[]
   value: string
@@ -93,16 +95,18 @@ function PickerResults({
 }
 
 export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(function ClinicInquiryPicker(
-  { id, label, options, value, describedBy, invalid, onChange },
+  { id, kind, label, options, value, describedBy, invalid, onChange },
   ref,
 ) {
+  const copy = useClinicProfileCopy()
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [active, setActive] = React.useState('')
   const trigger = React.useRef<HTMLButtonElement>(null)
   const search = React.useRef<HTMLInputElement>(null)
   const selected = options.find((option) => option.id === value)
-  const searchLabel = `Search ${label.toLowerCase()} options`
+  const searchLabel = kind === 'doctor' ? copy.inquiry.searchDoctorOptions : copy.inquiry.searchTreatmentOptions
+  const searchPlaceholder = kind === 'doctor' ? copy.directory.searchDoctorOptions : copy.listing.searchTreatments
   React.useImperativeHandle(ref, () => trigger.current!, [])
 
   React.useEffect(() => {
@@ -151,14 +155,10 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
         >
           <span className="flex min-w-0 items-center gap-1.5">
             {selected ? (
-              <Check
-                aria-hidden="true"
-                data-clinic-choice={label.toLowerCase()}
-                className="size-3 shrink-0 text-primary"
-              />
+              <Check aria-hidden="true" data-clinic-choice={kind} className="size-3 shrink-0 text-primary" />
             ) : null}
             <span className={`min-w-0 [overflow-wrap:anywhere] ${selected ? 'font-semibold' : ''}`}>
-              {selected?.name || `Select a ${label.toLowerCase()}`}
+              {selected?.name || (kind === 'doctor' ? copy.form.doctorPlaceholder : copy.form.treatmentPlaceholder)}
             </span>
           </span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
@@ -166,6 +166,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
       </PopoverTrigger>
       <PopoverContent
         aria-label={searchLabel}
+
         align="start"
         collisionPadding={PICKER_PADDING}
         sideOffset={PICKER_OFFSET}
@@ -180,7 +181,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
             <CommandInput
               ref={search}
               aria-label={searchLabel}
-              placeholder={`Search ${label.toLowerCase()}s`}
+              placeholder={searchPlaceholder}
               value={query}
               onValueChange={updateQuery}
             />
@@ -190,7 +191,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 variant="ghost"
                 size="icon"
                 className="absolute top-1 right-1 size-9 hover:bg-transparent hover:text-primary-hover motion-reduce:transition-none"
-                aria-label="Clear search"
+                aria-label={copy.directory.clearSearch}
                 onClick={() => {
                   updateQuery('')
                   search.current?.focus({ preventScroll: true })
@@ -201,12 +202,13 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
             ) : null}
           </div>
           <PickerResults search={search}>
-            <CommandEmpty>No matching options.</CommandEmpty>
+            <CommandEmpty>{copy.inquiry.noOptions}</CommandEmpty>
             <CommandGroup className="p-1.5">
               {options.map((option) => (
                 <CommandItem
                   key={option.id}
                   value={option.id}
+                  lang={copy.locale}
                   aria-label={option.name}
                   aria-description={[option.detail, option.trailing].filter(Boolean).join(', ') || undefined}
                   keywords={[option.name, ...(option.keywords || [])]}

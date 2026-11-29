@@ -46,11 +46,11 @@ importers:
         specifier: 3.1172.0
         version: 3.1172.0
       '@findmydoc-platform/email-templates':
-        specifier: 0.3.0
-        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        specifier: 0.4.0
+        version: 0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/ui-copy':
-        specifier: 1.2.0
-        version: 1.2.0
+        specifier: 1.3.0
+        version: 1.3.0
       '@payloadcms/db-postgres':
         specifier: 3.92.1
         version: 3.92.1(@opentelemetry/api@1.9.1)(payload@3.92.1(patch_hash=d619cc7564394fe89688c3152c13ddc08799351b056167a6237675201daea2b6)(graphql@16.15.0)(typescript@7.0.2))
@@ -1079,15 +1079,15 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@findmydoc-platform/email-templates@0.3.0':
-    resolution: {integrity: sha512-MAuNed0nZcatWVLsPOpcIBrN0lk/6CAJ66SVSPnA0OwnMPjrSWb5E5sgheY81l5XH4TNIMRcx2tJRAcKREJSSg==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/email-templates/0.3.0/97b9b6e0da21c16faf449d3a383f356abe752192}
+  '@findmydoc-platform/email-templates@0.4.0':
+    resolution: {integrity: sha512-l4NeUNOy1K/hDH01v+F+/+S10MiUaU3Xe/FOs/lAt7chlfTtKJlHx3m/1cf7nx3HTLgea94OnO+bJ1JgkwT1uA==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/email-templates/0.4.0/8fa886f86f6b244f6d00a0bbccb1db3218a747c0}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
       react-email: ^6.0.0
 
-  '@findmydoc-platform/ui-copy@1.2.0':
-    resolution: {integrity: sha512-A1zdJn2k5WB/8FN549EjSnnNKiXZOmDdaazpHbM8oz/ZBmSFcBSS2F3NlaP+muSZBQI1XhWmJe40gL3Lvoq+9A==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/ui-copy/1.2.0/3725bb0d113a601936a20d0b8e5b7809c9263a68}
+  '@findmydoc-platform/ui-copy@1.3.0':
+    resolution: {integrity: sha512-b6XnLEgS0otu+NUVj4ZbiRjoW+lnJySZIH5bzEOj3KZZ/A0MunkqBUcpJ1s53TJ7CTIkbc9p0FLOjHt+IxTcNQ==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/ui-copy/1.3.0/1e250a14319cada47325054b9d07307b8a76521d}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -9614,13 +9614,13 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@findmydoc-platform/email-templates@0.3.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@findmydoc-platform/email-templates@0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-email: 6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@findmydoc-platform/ui-copy@1.2.0': {}
+  '@findmydoc-platform/ui-copy@1.3.0': {}
 
   '@floating-ui/core@1.8.0':
     dependencies:

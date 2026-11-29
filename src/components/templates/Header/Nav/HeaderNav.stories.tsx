@@ -105,16 +105,20 @@ const desktopNeutralSubmenuBase: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
 
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
 
-    // Move the pointer to a non-dropdown item before testing keyboard activation.
-    await userEvent.hover(firstLevelLink)
-    const trigger = await canvas.findByRole('button', { name: 'Clinics', expanded: false })
+    const trigger = await canvas.findByRole('button', { name: 'Clinics' })
+    // Complete a pointer leave before testing keyboard activation.
+    await user.hover(trigger)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
+    await user.hover(firstLevelLink)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+
     trigger.focus()
     await expect(trigger).toHaveFocus()
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.keyboard('{Enter}')
+    await user.keyboard('{Enter}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 
     const submenu = await waitFor(() => canvas.getByRole('list'))
@@ -127,9 +131,9 @@ const desktopNeutralSubmenuBase: Story = {
     // First-level sibling link should remain present and visible.
     expect(firstLevelLink).toBeVisible()
 
-    await userEvent.tab()
+    await user.tab()
     await expect(submenuItem).toHaveFocus()
-    await userEvent.keyboard('{Escape}')
+    await user.keyboard('{Escape}')
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toHaveFocus()
   },
@@ -148,26 +152,21 @@ const desktopHoverToleranceBase: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
-    await userEvent.hover(firstLevelLink)
-    const trigger = await canvas.findByRole('button', { name: 'Clinics', expanded: false })
-    const dropdownContainer = trigger.closest('div')
+    const trigger = await canvas.findByRole('button', { name: 'Clinics' })
+    await user.hover(trigger)
+    const submenuItem = await canvas.findByRole('link', { name: 'All Clinics' })
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    if (!dropdownContainer) throw new Error('Missing dropdown container')
+    await user.hover(firstLevelLink)
+    expect(submenuItem).toBeVisible()
+    await user.hover(submenuItem)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    await userEvent.hover(trigger)
-    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'All Clinics' })).toBeInTheDocument())
-
-    dropdownContainer.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))
-
-    // Menu should not close synchronously on mouseout; it should still be visible immediately after.
-    expect(canvas.getByRole('link', { name: 'All Clinics' })).toBeInTheDocument()
-
-    // Move the actual user-event pointer away so a previous hover cannot reopen the dropdown.
-    await userEvent.hover(firstLevelLink)
-    await canvas.findByRole('button', { name: 'Clinics', expanded: false })
-    expect(canvas.queryByRole('link', { name: 'All Clinics' })).not.toBeInTheDocument()
+    await user.hover(firstLevelLink)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+    expect(submenuItem).not.toBeInTheDocument()
   },
 }
 

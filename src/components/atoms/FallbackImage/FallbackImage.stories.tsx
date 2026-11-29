@@ -24,6 +24,9 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+// Decode locally so the browser's error does not depend on a server response.
+const invalidImage = 'data:image/png;base64,AA=='
+
 const workingLandscapeBase: Story = {
   name: 'Working landscape',
   args: {
@@ -41,9 +44,10 @@ const workingLandscapeBase: Story = {
 const brokenLandscapeBase: Story = {
   name: 'Broken primary image',
   args: {
-    src: '/images/does-not-exist-landscape.jpg',
+    src: invalidImage,
     fallbackSrc: '/images/blog-placeholder-1600-900.svg',
     alt: 'Broken clinic feature image',
+    loading: 'eager',
   },
   render: (args) => (
     <div className="relative aspect-[16/9] w-full max-w-3xl overflow-hidden rounded-3xl border border-border bg-muted">
@@ -52,20 +56,22 @@ const brokenLandscapeBase: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const image = canvas.getByAltText('Broken clinic feature image')
+    const image = canvas.getByAltText<HTMLImageElement>('Broken clinic feature image')
 
-    await waitFor(() => {
-      const src = image.getAttribute('src') ?? ''
-      expect(src).toContain('blog-placeholder-1600-900')
-    })
+    await waitFor(
+      () => {
+        expect(image.getAttribute('src')).toContain('blog-placeholder-1600-900')
+        expect(image.naturalWidth).toBeGreaterThan(0)
+      },
+      { timeout: 5000 },
+    )
   },
 }
 
 const brokenAvatarBase: Story = {
   name: 'Broken avatar image',
   args: {
-    // A malformed local image exercises the browser error without waiting for the dev server.
-    src: 'data:image/png;base64,AA==',
+    src: invalidImage,
     fallbackSrc: '/images/placeholders/author-neutral-placeholder.webp',
     alt: 'Broken author avatar',
     loading: 'eager',

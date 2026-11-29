@@ -13,9 +13,23 @@ export type ClinicLocationMapPlacementProps = {
   expandRef?: React.Ref<HTMLButtonElement>
 }
 
+export type ClinicLocationMapCopy = {
+  region: string
+  scope: string
+  viewLocation: string
+  loading: string
+  loadFailed: string
+  retry: string
+  zoom: string
+  zoomIn: string
+  zoomOut: string
+  zoomStatus: string
+}
+
 export type ClinicLocationMapStatus = 'loading' | 'ready' | 'error'
 
 type ClinicLocationMapProps = Omit<ClinicLocationMapPlacementProps, 'coordinates'> & {
+  copy: ClinicLocationMapCopy
   viewport: React.ReactNode
   attribution?: React.ReactNode
   status: ClinicLocationMapStatus
@@ -27,7 +41,7 @@ type ClinicLocationMapProps = Omit<ClinicLocationMapPlacementProps, 'coordinates
 }
 
 export function ClinicLocationMap({
-  clinicName,
+  copy,
   className,
   onExpand,
   expandRef,
@@ -42,14 +56,12 @@ export function ClinicLocationMap({
 }: ClinicLocationMapProps) {
   const region = React.useRef<HTMLDivElement>(null)
   const expandPointer = React.useRef<{ x: number; y: number } | null>(null)
-  const scope =
-    zoom >= 14 ? 'Neighbourhood' : zoom >= 11 ? 'City & surroundings' : zoom >= 8 ? 'Region' : 'Country & surroundings'
 
   return (
     <div
       ref={region}
       role="region"
-      aria-label={`${onExpand ? 'Map' : 'Interactive map'} of ${clinicName}`}
+      aria-label={copy.region}
       tabIndex={-1}
       className={cn(
         'relative isolate touch-pan-y overflow-hidden rounded-3xl bg-muted outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary',
@@ -68,10 +80,10 @@ export function ClinicLocationMap({
           className="pointer-events-none absolute inset-0 z-40 grid place-content-center text-center text-sm text-foreground"
         >
           {status === 'loading' ? (
-            'Loading map…'
+            copy.loading
           ) : (
             <>
-              Map could not be loaded.
+              {copy.loadFailed}
               <Button
                 type="button"
                 variant="link"
@@ -81,7 +93,7 @@ export function ClinicLocationMap({
                   onRetry()
                 }}
               >
-                Try again
+                {copy.retry}
               </Button>
             </>
           )}
@@ -115,17 +127,17 @@ export function ClinicLocationMap({
               'pointer-events-none absolute right-3 bottom-[30px] gap-3 group-hover:border-primary group-hover:bg-[color-mix(in_srgb,var(--primary)_6%,var(--card))] motion-reduce:transition-none min-[600px]:right-5 min-[600px]:bottom-8',
             )}
           >
-            View location <Expand aria-hidden="true" strokeWidth={1.7} className="size-[18px] shrink-0" />
+            {copy.viewLocation} <Expand aria-hidden="true" strokeWidth={1.7} className="size-[18px] shrink-0" />
           </span>
         </button>
       ) : (
         <span className="pointer-events-none absolute top-3 left-3 z-20 rounded-lg bg-card px-2.5 py-1.5 text-xs font-medium text-secondary shadow-sm sm:top-4 sm:left-4">
-          {scope}
+          {copy.scope}
         </span>
       )}
       <div
         role="group"
-        aria-label="Map zoom"
+        aria-label={copy.zoom}
         className="absolute top-3 right-3 z-30 flex flex-col divide-y divide-border rounded-xl border border-border bg-card text-secondary shadow-sm sm:top-4 sm:right-4"
       >
         <Button
@@ -133,7 +145,7 @@ export function ClinicLocationMap({
           variant="ghost"
           size="icon"
           className="size-11 rounded-b-none hover:bg-primary/5 hover:text-primary aria-disabled:pointer-events-none aria-disabled:opacity-50"
-          aria-label="Zoom in"
+          aria-label={copy.zoomIn}
           aria-disabled={zoom === maxZoom}
           onClick={() => {
             if (zoom < maxZoom) onZoom(1)
@@ -146,7 +158,7 @@ export function ClinicLocationMap({
           variant="ghost"
           size="icon"
           className="size-11 rounded-t-none hover:bg-primary/5 hover:text-primary aria-disabled:pointer-events-none aria-disabled:opacity-50"
-          aria-label="Zoom out"
+          aria-label={copy.zoomOut}
           aria-disabled={zoom === minZoom}
           onClick={() => {
             if (zoom > minZoom) onZoom(-1)
@@ -156,7 +168,7 @@ export function ClinicLocationMap({
         </Button>
       </div>
       <span className="sr-only" role="status">
-        {scope}. Zoom level {zoom} of {maxZoom}. Clinic location stays centered.
+        {copy.zoomStatus}
       </span>
       {attribution ? (
         <span className="absolute right-0 bottom-0 z-30 bg-card/95 px-2 py-0.5 text-[10px] leading-normal text-foreground">

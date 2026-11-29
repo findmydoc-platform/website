@@ -6,6 +6,7 @@ import { cn } from '@/utilities/ui'
 // This folder is atomic UI. Keep it Payload-free.
 export type UiLinkProps = {
   href: string
+  ariaLabel?: string
   hrefLang?: string
   appearance?: 'inline' | ButtonProps['variant']
   children?: React.ReactNode
@@ -14,6 +15,7 @@ export type UiLinkProps = {
   label?: string | null
   newTab?: boolean
   prefetch?: boolean
+  ref?: React.Ref<HTMLAnchorElement>
   size?: ButtonProps['size'] | null
   shape?: ButtonProps['shape']
   variant?: 'default' | 'content' | 'footer'
@@ -22,6 +24,7 @@ export type UiLinkProps = {
 export const UiLink: React.FC<UiLinkProps> = (props) => {
   const {
     href,
+    ariaLabel,
     hrefLang,
     appearance = 'inline',
     children,
@@ -30,6 +33,7 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
     label,
     newTab,
     prefetch,
+    ref,
     size: sizeFromProps,
     shape,
     variant = 'default',
@@ -48,8 +52,10 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
       <Link
         className={cn(className, inlineClasses)}
         href={href}
+        aria-label={ariaLabel}
         hrefLang={hrefLang}
         prefetch={prefetch}
+        ref={ref}
         {...newTabProps}
       >
         {label && label}
@@ -63,8 +69,10 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
       <Link
         className={cn(className, variantClasses)}
         href={href}
+        aria-label={ariaLabel}
         hrefLang={hrefLang}
         prefetch={prefetch}
+        ref={ref}
         {...newTabProps}
       >
         {label && label}

@@ -1,7 +1,6 @@
 'use client'
 
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
-import { useClinicProfileLocale } from './clinicProfileLocale'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import * as React from 'react'
 import {
   ArrowLeft,
@@ -32,7 +31,7 @@ import { ClinicProfileDirectory } from './ClinicProfileDirectory'
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
 import motion from './ClinicProfileMotion.module.css'
-import { formatTreatmentPrice, verificationTone, visibleSpecialty } from './clinicProfileDisplay'
+import { verificationTone, visibleSpecialty } from './clinicProfileDisplay'
 import { ClinicProfileSectionHeading } from './ClinicProfileSectionHeading'
 import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
 
@@ -104,8 +103,7 @@ export function ClinicProfileExperience({
   afterLocation,
   ...profile
 }: ClinicProfileExperienceProps) {
-  const locale = useClinicProfileLocale()
-  const t = getClinicProfileTranslator(locale)
+  const copy = useClinicProfileCopy()
   const LocationMap = profile.map.allowed ? profile.map.Component : null
   const id = React.useId()
   const { active, displayed, fade, anchor, activate } = useClinicProfileTabs(id)
@@ -118,7 +116,7 @@ export function ClinicProfileExperience({
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
-  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, locale)).slice(0, 4)
+  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
 
   React.useLayoutEffect(() => {
     if (!current) return
@@ -169,29 +167,29 @@ export function ClinicProfileExperience({
   const titleFor = (destination: PanelDestination) => {
     switch (destination.type) {
       case 'treatments':
-        return 'Find your treatment'
+        return copy.treatments.find
       case 'doctors':
-        return 'Meet our specialists'
+        return copy.doctors.find
       case 'reviews':
-        return 'Patient experiences'
+        return copy.reviews.experiences
       case 'about':
-        return 'About the clinic'
+        return copy.overview.about
       case 'languages':
-        return 'Clinic languages'
+        return copy.trust.clinicLanguages
       case 'openingHours':
-        return 'Opening hours'
+        return copy.location.openingHours
       case 'verification':
-        return 'findmydoc verification'
+        return copy.overview.findmydocVerification
       case 'accreditations':
-        return 'Accreditations'
+        return copy.trust.accreditations
       case 'location':
-        return 'Location'
+        return copy.location.panelTitle
       case 'privacy':
-        return 'Privacy information'
+        return copy.privacy.title
       case 'treatment':
-        return data.treatments.find((item) => item.id === destination.id)?.name || 'Treatment'
+        return data.treatments.find((item) => item.id === destination.id)?.name || copy.form.treatment
       case 'doctor':
-        return data.doctors.find((item) => item.id === destination.id)?.name || 'Doctor profile'
+        return data.doctors.find((item) => item.id === destination.id)?.name || copy.doctors.profile
     }
   }
 
@@ -232,48 +230,37 @@ export function ClinicProfileExperience({
       case 'privacy':
         return (
           <div
-            lang="en"
             className={`${motion.quietText} space-y-5 text-sm leading-[1.8] [&_section]:space-y-2 [&_section]:border-t [&_section]:border-border [&_section]:pt-5`}
           >
-            <p>How your information is used for this inquiry.</p>
+            <p>{copy.privacy.intro}</p>
             <section>
               <Heading as="h3" size="h6" align="left" className="text-secondary">
-                Your inquiry
+                {copy.inquiry.heading}
               </Heading>
-              <p>
-                findmydoc uses the information you provide to handle your inquiry and related communication. With the
-                required consent, we share the inquiry with {data.clinicName}. The clinic processes it independently.
-              </p>
+              <p>{copy.privacy.inquiry(data.clinicName)}</p>
             </section>
             <section>
               <Heading as="h3" size="h6" align="left" className="text-secondary">
-                Messages and attachments
+                {copy.privacy.messages}
               </Heading>
-              <p>
-                Your inquiry can contain contact details, health information, messages and files you share. How long we
-                keep these records depends on the type of data, the stage of the inquiry and applicable retention
-                requirements.
-              </p>
+              <p>{copy.privacy.messagesDescription}</p>
             </section>
             <section>
               <Heading as="h3" size="h6" align="left" className="text-secondary">
-                Your choice
+                {copy.privacy.choice}
               </Heading>
-              <p>
-                You give consent through the checkbox in the inquiry form. You can withdraw consent at any time for
-                future processing.
-              </p>
+              <p>{copy.privacy.choiceDescription}</p>
             </section>
-            <Button
-              asChild
-              variant="link"
+            <UiLink
+              href={privacyPolicyHref}
+              appearance="link"
+              label={copy.privacy.policy}
+              newTab
               className="h-auto min-h-11 justify-start gap-2.5 p-0 text-left font-bold whitespace-normal"
             >
-              <a href={privacyPolicyHref} target="_blank" rel="noopener noreferrer">
-                Open Privacy Policy <span className="sr-only">(opens in a new tab)</span>
-                <ExternalLink aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
-              </a>
-            </Button>
+              <span className="sr-only">{copy.privacy.policyNewTab}</span>
+              <ExternalLink aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+            </UiLink>
           </div>
         )
       case 'about':
@@ -294,8 +281,8 @@ export function ClinicProfileExperience({
             {data.description ? <p className="leading-7 text-secondary/75">{data.description}</p> : null}
             {data.doctors.length ? (
               <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-3 text-[13px]">
-                <dt className="text-foreground/80">Listed specialists</dt>
-                <dd className="text-secondary">{data.doctors.length}</dd>
+                <dt className="text-foreground/80">{copy.overview.listedSpecialists}</dt>
+                <dd className="text-secondary">{copy.number(data.doctors.length)}</dd>
               </dl>
             ) : null}
             <div className="grid justify-items-start gap-4 border-t border-border pt-6">
@@ -306,7 +293,7 @@ export function ClinicProfileExperience({
                   className="min-h-11 p-0"
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
                 >
-                  Clinic languages <ArrowRight aria-hidden="true" />
+                  {copy.trust.clinicLanguages} <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
@@ -316,7 +303,7 @@ export function ClinicProfileExperience({
                   className="min-h-11 p-0"
                   onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
                 >
-                  Verification and accreditations <ArrowRight aria-hidden="true" />
+                  {copy.overview.verificationAndAccreditations} <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
               {data.openingHours ? (
@@ -326,7 +313,7 @@ export function ClinicProfileExperience({
                   className="min-h-11 p-0"
                   onClick={(event) => open({ type: 'openingHours' }, event.currentTarget)}
                 >
-                  Opening hours <ArrowRight aria-hidden="true" />
+                  {copy.location.openingHours} <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
             </div>
@@ -337,20 +324,27 @@ export function ClinicProfileExperience({
         if (!hours) return null
         return (
           <div className="space-y-4">
-            <p className={`${motion.quietText} text-sm leading-relaxed`}>Times are shown in the clinic’s local time.</p>
+            <p className={`${motion.quietText} text-sm leading-relaxed`}>{copy.location.hoursHint}</p>
             <dl className="divide-y divide-border text-sm">
               {clinicDetailWeekdays.map((weekday) => {
                 const day = hours[weekday]
                 return (
                   <div key={weekday} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-                    <dt className="font-medium text-secondary capitalize">{weekday}</dt>
+                    <dt className="font-medium text-secondary">{copy.weekdays[weekday]}</dt>
                     {day.isClosed ? (
-                      <dd className={motion.quietText}>Closed</dd>
+                      <dd className={motion.quietText}>{copy.location.closed}</dd>
                     ) : (
                       <dd className="text-secondary tabular-nums">
-                        <time dateTime={day.opensAt}>{day.opensAt}</time>
-                        {' – '}
-                        <time dateTime={day.closesAt}>{day.closesAt}</time>
+                        {copy.location.hoursRange(
+                          day.opensAt,
+                          day.closesAt,
+                          (text) => (
+                            <time dateTime={day.opensAt}>{text}</time>
+                          ),
+                          (text) => (
+                            <time dateTime={day.closesAt}>{text}</time>
+                          ),
+                        )}
                       </dd>
                     )}
                   </div>
@@ -364,24 +358,22 @@ export function ClinicProfileExperience({
         return (
           <div className="space-y-6">
             <p className={`${motion.quietText} text-sm leading-[1.8] min-[600px]:text-base`}>
-              Languages listed by the clinic.
+              {copy.overview.languagesHelp}
             </p>
             <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:gap-x-6 min-[600px]:text-[13px]">
-              <dt className={motion.quietText}>Supported clinic languages</dt>
+              <dt className={motion.quietText}>{copy.overview.supportedClinicLanguages}</dt>
               <dd className="font-medium text-secondary">{data.trust.languages.join(', ')}</dd>
             </dl>
             {data.doctors.some((item) => item.languages?.length) ? (
               <div className="space-y-4 border-t border-border pt-6">
-                <p className={`${motion.quietText} text-sm leading-[1.8]`}>
-                  Individual doctors' language skills are listed on their profiles.
-                </p>
+                <p className={`${motion.quietText} text-sm leading-[1.8]`}>{copy.overview.doctorLanguagesHelp}</p>
                 <Button
                   variant="link"
                   type="button"
                   className="h-auto min-h-11 items-center justify-start gap-2.5 p-0 text-left font-bold whitespace-normal motion-reduce:transition-none"
                   onClick={browseActions.showDoctors}
                 >
-                  Find a specialist by language{' '}
+                  {copy.overview.findDoctorByLanguage}{' '}
                   <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
                 </Button>
               </div>
@@ -401,18 +393,17 @@ export function ClinicProfileExperience({
                 </span>
                 <span className="min-w-0">
                   <strong className="block text-[28px] leading-[1.8] font-bold text-secondary capitalize">
-                    {status}
+                    {copy.trust[status]}
                   </strong>
-                  <span className={`${motion.quietText} block text-xs leading-[1.8]`}>findmydoc verification</span>
+                  <span className={`${motion.quietText} block text-xs leading-[1.8]`}>
+                    {copy.overview.findmydocVerification}
+                  </span>
                 </span>
               </div>
             ) : (
-              <p className="text-lg font-bold text-secondary">Not verified</p>
+              <p className="text-lg font-bold text-secondary">{copy.trust.notVerified}</p>
             )}
-            <p className={`${motion.quietText} text-sm leading-[1.8]`}>
-              Verification describes profile checks. It is separate from patient reviews and external accreditation, and
-              does not guarantee a medical outcome.
-            </p>
+            <p className={`${motion.quietText} text-sm leading-[1.8]`}>{copy.overview.verificationHelp}</p>
             {data.trust.accreditations.length ? (
               <div className="border-t border-border pt-6">
                 <Button
@@ -421,7 +412,8 @@ export function ClinicProfileExperience({
                   className="h-auto min-h-11 items-center justify-start gap-2.5 p-0 text-left font-bold whitespace-normal motion-reduce:transition-none"
                   onClick={(event) => open({ type: 'accreditations' }, event.currentTarget)}
                 >
-                  Explore accreditations <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+                  {copy.overview.exploreAccreditations}{' '}
+                  <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
                 </Button>
               </div>
             ) : null}
@@ -459,7 +451,7 @@ export function ClinicProfileExperience({
               />
             ) : (
               <p className={`${motion.quietText} text-sm leading-[1.8]`}>
-                {profile.map.allowed ? t('location.unavailable') : t('location.consent')}
+                {profile.map.allowed ? copy.location.previewUnavailable : copy.location.consentPlaceholder}
               </p>
             )}
             {profile.locationActions}
@@ -480,7 +472,6 @@ export function ClinicProfileExperience({
                 ) : null}
                 {item.priceFrom != null ? (
                   <ClinicTreatmentPriceEstimate
-                    locale={locale}
                     value={item.priceFrom}
                     amountClassName="text-3xl font-bold tracking-tight sm:text-4xl"
                   />
@@ -488,7 +479,7 @@ export function ClinicProfileExperience({
               </div>
             ) : null}
             <RelatedClinicDetails
-              title="Your specialist team"
+              title={copy.doctors.team}
               items={doctors.map((doctor) => ({
                 id: doctor.id,
                 name: doctor.name,
@@ -506,17 +497,17 @@ export function ClinicProfileExperience({
                 className={`${motion.primaryAction} min-h-11 w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
                 onClick={() => selectTreatmentAndInquire(item.id)}
               >
-                {locale === 'de' ? t('treatments.choose') : 'Choose treatment & inquire'}{' '}
+                {copy.inquiry.chooseTreatmentAndInquire}{' '}
                 <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
               </Button>
               {item.comparisonLink ? (
                 <UiLink
                   href={item.comparisonLink.href}
-                  aria-label={item.comparisonLink.label}
+                  label={copy.treatments.comparisonAction}
+                  ariaLabel={copy.treatments.comparisonActionFor(item.name)}
                   appearance="link"
                   className="min-h-11 justify-start gap-2 px-0 text-left text-xs font-semibold whitespace-normal text-primary hover:text-primary-hover"
                 >
-                  {locale === 'de' ? item.comparisonLink.label : 'Compare clinics for this treatment'}{' '}
                   <ExternalLink aria-hidden="true" className="size-4" />
                 </UiLink>
               ) : null}
@@ -552,9 +543,7 @@ export function ClinicProfileExperience({
                     {item.qualifications.join(', ')}
                   </p>
                 ) : null}
-                {item.yearsExperience != null ? (
-                  <p>{t('doctors.experience', { years: item.yearsExperience })}</p>
-                ) : null}
+                {item.yearsExperience != null ? <p>{copy.doctors.experience(item.yearsExperience)}</p> : null}
                 {item.languages?.length ? (
                   <p className="flex items-start gap-1.5">
                     <Globe2 className="size-3.5 shrink-0" aria-hidden="true" />
@@ -567,11 +556,11 @@ export function ClinicProfileExperience({
               <p className="text-sm leading-[1.8] text-foreground/75 sm:text-base">{item.description}</p>
             ) : null}
             <RelatedClinicDetails
-              title="Treatments offered"
+              title={copy.treatments.offered}
               items={treatments.map((treatment) => ({
                 id: treatment.id,
                 name: treatment.name,
-                detail: treatment.priceFrom != null ? formatTreatmentPrice(treatment.priceFrom, locale) : undefined,
+                detail: treatment.priceFrom != null ? copy.treatmentsPrice(treatment.priceFrom) : undefined,
               }))}
               onOpen={(id, opener) => openDetail('treatment', id, opener)}
             />
@@ -579,7 +568,7 @@ export function ClinicProfileExperience({
               {selectedDoctorId === item.id ? (
                 <p className="flex min-h-11 items-center gap-2 text-[13px] text-foreground/75">
                   <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-                  Selected for your inquiry
+                  {copy.inquiry.selected}
                 </p>
               ) : (
                 <Button
@@ -591,7 +580,7 @@ export function ClinicProfileExperience({
                     setStack([])
                   }}
                 >
-                  Choose for inquiry{' '}
+                  {copy.inquiry.chooseFor}{' '}
                   <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
                 </Button>
               )}
@@ -623,13 +612,13 @@ export function ClinicProfileExperience({
         {data.description ? (
           <section>
             <Heading as="h2" size="h4" align="left" className="text-[26px] leading-[1.2] text-secondary lg:text-[32px]">
-              About {data.clinicName}
+              {copy.overview.aboutFor(data.clinicName)}
             </Heading>
             <p className="mt-4 text-sm leading-[1.8] text-foreground/75 sm:text-[15px]">{data.description}</p>
             {data.doctors.length ? (
               <p className={`${motion.quietText} mt-[18px] flex items-center gap-1.5 text-[10px] sm:text-[11px]`}>
                 <UsersRound aria-hidden="true" strokeWidth={1.7} className="size-[15px] shrink-0" />
-                {data.doctors.length} {data.doctors.length === 1 ? 'specialist' : 'specialists'}
+                {copy.overview.specialistCount(data.doctors.length)}
               </p>
             ) : null}
             <Button
@@ -638,13 +627,15 @@ export function ClinicProfileExperience({
               className="mt-2 min-h-11 items-center gap-2.5 p-0 font-bold motion-reduce:transition-none"
               onClick={(event) => open({ type: 'about' }, event.currentTarget)}
             >
-              Get to know the clinic <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+              {copy.overview.explore} <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
             </Button>
           </section>
         ) : null}
         {previewTreatments.length ? (
           <section className="border-t border-border pt-8">
-            <ClinicProfileSectionHeading label="Find your next step">Treatments</ClinicProfileSectionHeading>
+            <ClinicProfileSectionHeading label={copy.treatments.teaser}>
+              {copy.treatments.heading}
+            </ClinicProfileSectionHeading>
             <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4">
               {previewTreatments.map((item) => (
                 <TreatmentPreview
@@ -663,14 +654,17 @@ export function ClinicProfileExperience({
               className="mt-6 gap-3 motion-reduce:transition-none"
               onClick={browseActions.showTreatments}
             >
-              View all treatments <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
+              {copy.treatments.viewAll}{' '}
+              <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
             </Button>
           </section>
         ) : null}
         {typeof overviewReviews === 'function' ? overviewReviews(browseActions) : overviewReviews}
         {data.doctors.length ? (
           <section className="border-t border-border pt-8">
-            <ClinicProfileSectionHeading label="The people behind your care">Our doctors</ClinicProfileSectionHeading>
+            <ClinicProfileSectionHeading label={copy.doctors.teaser}>
+              {copy.doctors.heading}
+            </ClinicProfileSectionHeading>
             <div className="@container mt-5 grid gap-6 sm:gap-7">
               {data.doctors.slice(0, 3).map((item) => (
                 <ClinicProfileDoctorCard
@@ -690,7 +684,8 @@ export function ClinicProfileExperience({
               className="mt-6 gap-3 motion-reduce:transition-none"
               onClick={browseActions.showDoctors}
             >
-              Meet all doctors <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
+              {copy.doctors.viewAll}{' '}
+              <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
             </Button>
           </section>
         ) : null}
@@ -699,14 +694,14 @@ export function ClinicProfileExperience({
         data.trust.accreditations.length ||
         data.openingHours ? (
           <section className="border-t border-border pt-8">
-            <ClinicProfileSectionHeading label="The practical details">
-              More about the clinic
+            <ClinicProfileSectionHeading label={copy.overview.practicalDetails}>
+              {copy.overview.moreAbout}
             </ClinicProfileSectionHeading>
             <div className="mt-3 grid gap-x-7 min-[600px]:grid-cols-2">
               {data.trust.languages.length ? (
                 <PracticalDetail
                   icon={Globe2}
-                  label="Languages"
+                  label={copy.overview.shortLanguages}
                   subtitle={data.trust.languages.join(', ')}
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
                 />
@@ -714,16 +709,22 @@ export function ClinicProfileExperience({
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
                 <PracticalDetail
                   icon={ShieldCheck}
-                  label="Verification"
-                  subtitle={<span className="capitalize">{data.trust.verification}</span>}
+                  label={copy.trust.verification}
+                  subtitle={
+                    <span className="capitalize">
+                      {data.trust.verification === 'unverified'
+                        ? copy.trust.notVerified
+                        : copy.trust[data.trust.verification]}
+                    </span>
+                  }
                   onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
                 />
               ) : null}
               {data.openingHours ? (
                 <PracticalDetail
                   icon={Clock}
-                  label="Opening hours"
-                  subtitle="Clinic local time"
+                  label={copy.location.openingHours}
+                  subtitle={copy.location.localTime}
                   onClick={(event) => open({ type: 'openingHours' }, event.currentTarget)}
                 />
               ) : null}
@@ -734,7 +735,8 @@ export function ClinicProfileExperience({
               className="mt-4 min-h-11 items-center gap-2.5 p-0 font-bold motion-reduce:transition-none"
               onClick={(event) => open({ type: 'about' }, event.currentTarget)}
             >
-              All clinic information <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+              {copy.overview.allInformation}{' '}
+              <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
             </Button>
           </section>
         ) : null}
@@ -805,7 +807,7 @@ export function ClinicProfileExperience({
         }}
       >
         <DialogContent
-          closeLabel={t('location.closeDialog')}
+          closeLabel={copy.location.closeDialog}
           aria-modal="true"
           className={cn(
             motion.panel,
@@ -836,8 +838,8 @@ export function ClinicProfileExperience({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Back"
-                lang="en"
+                aria-label={copy.overview.back}
+
                 className={`${motion.softHover} -ml-4 size-11 shrink-0 text-foreground hover:text-foreground motion-reduce:transition-none`}
                 onClick={() => {
                   returnFocus.current = current?.opener || null
@@ -856,12 +858,14 @@ export function ClinicProfileExperience({
               <DialogTitle
                 ref={title}
                 tabIndex={-1}
-                aria-label={current?.destination.type === 'location' ? `Location of ${data.clinicName}` : undefined}
+                aria-label={
+                  current?.destination.type === 'location' ? copy.location.titleFor(data.clinicName) : undefined
+                }
                 className="text-left text-[22px] leading-[1.2] font-bold tracking-[-0.03em] [overflow-wrap:anywhere] text-secondary outline-none min-[600px]:text-[26px]"
               >
                 {current ? titleFor(current.destination) : null}
               </DialogTitle>
-              <DialogDescription className="sr-only">Information supplied on this clinic profile.</DialogDescription>
+              <DialogDescription className="sr-only">{copy.overview.profileInformation}</DialogDescription>
             </div>
           </header>
           {stack.map((frame) => (
@@ -975,7 +979,7 @@ function TreatmentPreview({
   onOpen: (element: HTMLElement) => void
 }) {
   const Icon = specialtyIcons.get(item.category ?? '') ?? Stethoscope
-  const locale = useClinicProfileLocale()
+  const copy = useClinicProfileCopy()
   return (
     <article>
       <Button
@@ -991,11 +995,11 @@ function TreatmentPreview({
         <span className="max-w-full text-base leading-tight font-bold [overflow-wrap:anywhere] text-secondary sm:text-lg">
           {item.name}
         </span>
-        {selected ? <span className="text-xs text-primary">Selected for your inquiry</span> : null}
+        {selected ? <span className="text-xs text-primary">{copy.inquiry.selected}</span> : null}
         <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-x-1 gap-y-2 pt-4 sm:gap-x-2">
           {item.priceFrom != null ? (
             <strong className="max-w-full min-w-0 text-sm leading-tight font-bold [overflow-wrap:break-word] text-secondary sm:text-lg">
-              {formatTreatmentPrice(item.priceFrom, locale)}
+              {copy.treatmentsPrice(item.priceFrom)}
             </strong>
           ) : (
             <span />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useClinicProfileLocale } from './clinicProfileLocale'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import * as React from 'react'
 import { ArrowRight } from 'lucide-react'
 
@@ -15,13 +15,8 @@ import { UiLink } from '@/components/molecules/Link'
 import { ClinicInquiryPicker } from './ClinicInquiryPicker'
 import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
 import motion from './ClinicProfileMotion.module.css'
-import { formatTreatmentPrice, visibleSpecialty } from './clinicProfileDisplay'
-import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
+import { visibleSpecialty } from './clinicProfileDisplay'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
-import {
-  inquiryPreferredContactWindowOptions,
-  inquiryTreatmentTimelineOptions,
-} from '@/features/inquiryRequest/options'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
@@ -96,8 +91,7 @@ export function ClinicProfileInquiry({
   onSubmit,
   onShowPrivacy,
 }: ClinicProfileInquiryProps) {
-  const locale = useClinicProfileLocale()
-  const t = getInquiryFormTranslator(locale)
+  const copy = useClinicProfileCopy()
   const headingId = `${sectionId}-heading`
   const feedbackId = `${sectionId}-feedback`
   const messageCountId = `${sectionId}-message-count`
@@ -121,15 +115,15 @@ export function ClinicProfileInquiry({
   const treatmentSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const formValidation = usePublicFormValidation({
     messages: {
-      consent: { valueMissing: t('validation.consent') },
+      consent: { valueMissing: copy.inquiry.confirmAgreement },
       email: {
-        typeMismatch: t('validation.emailInvalid'),
-        valueMissing: t('validation.email'),
+        typeMismatch: copy.form.validation.emailInvalid,
+        valueMissing: copy.form.validation.email,
       },
-      firstName: { valueMissing: t('validation.firstName') },
-      lastName: { valueMissing: t('validation.lastName') },
-      message: { valueMissing: t('validation.message') },
-      phoneNumber: { valueMissing: t('validation.phoneNumber') },
+      firstName: { valueMissing: copy.form.validation.firstName },
+      lastName: { valueMissing: copy.form.validation.lastName },
+      message: { valueMissing: copy.form.validation.message },
+      phoneNumber: { valueMissing: copy.form.validation.phoneNumber },
     },
   })
 
@@ -188,8 +182,8 @@ export function ClinicProfileInquiry({
     <section id={sectionId} ref={sectionRef} className="text-left" tabIndex={-1} aria-labelledby={headingId}>
       <div className="max-w-[800px] space-y-5">
         <div className="space-y-1">
-          <p className="text-[10px] font-semibold tracking-[0.18em] text-primary uppercase" lang="en">
-            Start a conversation
+          <p className="text-[10px] font-semibold tracking-[0.18em] text-primary uppercase">
+            {copy.inquiry.conversation}
           </p>
           <Heading
             id={headingId}
@@ -200,29 +194,29 @@ export function ClinicProfileInquiry({
             tabIndex={-1}
             className="scroll-mt-20 text-[32px] leading-tight text-secondary outline-none sm:text-[38px] md:text-[38px] lg:text-[38px]"
           >
-            {t.rich('form.heading', { accent: (text) => <span className="text-primary">{text}</span> })}
+            {copy.form.heading((text) => (
+              <span className="text-primary">{text}</span>
+            ))}
           </Heading>
         </div>
 
-        <p lang="en" className="max-w-[540px] text-[13px] leading-relaxed text-foreground/80 sm:text-sm">
-          Tell us what you have in mind. The clinic can help you understand your options and plan the next step.
-        </p>
+        <p className="max-w-[540px] text-[13px] leading-relaxed text-foreground/80 sm:text-sm">{copy.inquiry.intro}</p>
 
         <form
           className="space-y-5 pt-3 text-left sm:pt-2 [&_label]:text-left"
           onSubmit={handleSubmit}
           onInvalid={formValidation.handleInvalid}
           aria-busy={isSubmitting}
-          aria-label={t('form.name')}
+          aria-label={copy.form.name}
           noValidate
         >
           {formBlocked ? (
             <Alert ref={feedbackRef} variant="error" role="alert" className="text-left" tabIndex={-1}>
-              <p>{t('feedback.sessionExpired')}</p>
+              <p>{copy.form.sessionExpired}</p>
               {inquiryCreation.kind !== 'guest' ? (
                 <UiLink
                   href={inquiryCreation.loginHref}
-                  label={t('form.signInAgain')}
+                  label={copy.form.signInAgain}
                   appearance="inline"
                   className="mt-2 inline-flex"
                 />
@@ -230,27 +224,25 @@ export function ClinicProfileInquiry({
             </Alert>
           ) : null}
 
-          <p lang="en" className="text-xs leading-relaxed text-foreground/75">
-            Fields marked * are required.
-          </p>
+          <p className="text-xs leading-relaxed text-foreground/75">{copy.inquiry.required}</p>
 
           <div className="grid gap-5 sm:grid-cols-2">
             {treatments.length ? (
               <Field>
                 <Label htmlFor={`${sectionId}-treatment`} className="text-[13px] font-medium text-secondary">
-                  {t('form.treatment')}
+                  {copy.form.treatment}
                 </Label>
                 <ClinicInquiryPicker
                   ref={treatmentSelectRef}
                   kind="treatment"
                   id={`${sectionId}-treatment`}
-                  label={t('form.treatment')}
+                  label={copy.form.treatment}
                   options={treatments.map((item) => ({
                     id: item.id,
                     name: item.name,
                     keywords: item.category ? [item.category] : [],
                     detail: item.category,
-                    trailing: item.priceFrom == null ? undefined : formatTreatmentPrice(item.priceFrom, locale),
+                    trailing: item.priceFrom == null ? undefined : copy.treatmentsPrice(item.priceFrom),
                   }))}
                   value={selectedTreatmentId}
                   onChange={onTreatmentChange}
@@ -258,7 +250,7 @@ export function ClinicProfileInquiry({
                   describedBy={treatmentDescribedBy}
                 />
                 {selectedPrice != null ? (
-                  <ClinicTreatmentPriceEstimate locale={locale} id={estimatedPriceId} value={selectedPrice} />
+                  <ClinicTreatmentPriceEstimate id={estimatedPriceId} value={selectedPrice} />
                 ) : null}
                 {selectedTreatmentId ? (
                   <Button
@@ -270,7 +262,7 @@ export function ClinicProfileInquiry({
                       treatmentSelectRef.current?.focus()
                     }}
                   >
-                    <span lang="en">Clear treatment</span>
+                    <span>{copy.inquiry.clearTreatment}</span>
                   </Button>
                 ) : null}
               </Field>
@@ -278,13 +270,13 @@ export function ClinicProfileInquiry({
             {doctors.length ? (
               <Field>
                 <Label htmlFor={`${sectionId}-doctor`} className="text-[13px] font-medium text-secondary">
-                  {t('form.doctor')}
+                  {copy.form.doctor}
                 </Label>
                 <ClinicInquiryPicker
                   ref={doctorSelectRef}
                   kind="doctor"
                   id={`${sectionId}-doctor`}
-                  label={t('form.doctor')}
+                  label={copy.form.doctor}
                   options={doctors.map((item) => ({
                     id: item.id,
                     name: item.name,
@@ -306,25 +298,25 @@ export function ClinicProfileInquiry({
                       doctorSelectRef.current?.focus()
                     }}
                   >
-                    <span lang="en">Clear doctor</span>
+                    <span>{copy.inquiry.clearDoctor}</span>
                   </Button>
                 ) : null}
               </Field>
             ) : null}
             <p id={selectionInstructionId} className="text-xs leading-relaxed text-foreground/80 sm:col-span-2">
-              {t('form.selectionInstruction')}
+              {copy.inquiry.selectionInstruction}
             </p>
           </div>
 
           <Field className="pt-2 sm:pt-3" data-invalid={formValidation.getFieldError('message') ? true : undefined}>
             <Label htmlFor={`${sectionId}-message`} className="text-[13px] font-medium text-secondary">
-              {t('form.message')} <RequiredMarker />
+              {copy.form.message} <RequiredMarker />
             </Label>
             <Textarea
               id={`${sectionId}-message`}
               name="message"
               className={textAreaClassName}
-              placeholder={t('form.messagePlaceholder')}
+              placeholder={copy.inquiry.messagePlaceholder}
               value={fields.note}
               onChange={(event) => handleFieldChange('note', event)}
               maxLength={MESSAGE_MAX_LENGTH}
@@ -332,7 +324,7 @@ export function ClinicProfileInquiry({
               {...formValidation.getFieldProps('message', messageCountId)}
             />
             <p id={messageCountId} className={`${motion.smallMetadata} text-right`}>
-              {fields.note.length} / {MESSAGE_MAX_LENGTH} characters
+              {copy.inquiry.characters(fields.note.length, MESSAGE_MAX_LENGTH)}
             </p>
             <FieldError id={formValidation.getFieldErrorId('message')}>
               {formValidation.getFieldError('message')}
@@ -341,21 +333,21 @@ export function ClinicProfileInquiry({
 
           {identityLocked ? (
             <p className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm leading-6 text-secondary">
-              {t('form.identityLocked')}
+              {copy.form.identityLocked}
             </p>
           ) : null}
 
           {identityLocked ? (
             <div
-              aria-label={t('form.accountDetails')}
+              aria-label={copy.form.accountDetails}
               className="grid gap-4 rounded-2xl border border-border bg-muted/35 p-4 md:grid-cols-2"
               role="group"
             >
               {[
-                [t('form.firstName'), fields.firstName],
-                [t('form.lastName'), fields.lastName],
-                [t('form.email'), fields.email],
-                ...(isPhoneLocked ? [[t('form.phoneNumber'), fields.phoneNumber]] : []),
+                [copy.inquiry.firstNameSummary, fields.firstName],
+                [copy.inquiry.lastNameSummary, fields.lastName],
+                [copy.form.email, fields.email],
+                ...(isPhoneLocked ? [[copy.inquiry.phoneSummary, fields.phoneNumber]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <p className="text-xs font-semibold tracking-wide text-secondary/75 uppercase">{label}</p>
@@ -368,7 +360,7 @@ export function ClinicProfileInquiry({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('firstName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-firstName`} className="text-[13px] font-medium text-secondary">
-                    {t('form.firstName')} <RequiredMarker />
+                    {copy.form.firstName} <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-firstName`}
@@ -389,7 +381,7 @@ export function ClinicProfileInquiry({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('lastName') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-lastName`} className="text-[13px] font-medium text-secondary">
-                    {t('form.lastName')} <RequiredMarker />
+                    {copy.form.lastName} <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-lastName`}
@@ -412,7 +404,7 @@ export function ClinicProfileInquiry({
               <div className="grid gap-5 md:grid-cols-2">
                 <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-phoneNumber`} className="text-[13px] font-medium text-secondary">
-                    {t('form.phoneNumber')} <RequiredMarker />
+                    {copy.form.phoneNumber} <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-phoneNumber`}
@@ -434,7 +426,7 @@ export function ClinicProfileInquiry({
                 </Field>
                 <Field data-invalid={formValidation.getFieldError('email') ? true : undefined}>
                   <Label htmlFor={`${sectionId}-email`} className="text-[13px] font-medium text-secondary">
-                    {t('form.email')} <RequiredMarker />
+                    {copy.form.email} <RequiredMarker />
                   </Label>
                   <Input
                     id={`${sectionId}-email`}
@@ -461,7 +453,7 @@ export function ClinicProfileInquiry({
           {identityLocked && !isPhoneLocked ? (
             <Field data-invalid={formValidation.getFieldError('phoneNumber') ? true : undefined}>
               <Label htmlFor={`${sectionId}-phoneNumber`} className="text-[13px] font-medium text-secondary">
-                {t('form.phoneNumber')} <RequiredMarker />
+                {copy.form.phoneNumber} <RequiredMarker />
               </Label>
               <Input
                 id={`${sectionId}-phoneNumber`}
@@ -478,7 +470,7 @@ export function ClinicProfileInquiry({
                 {...formValidation.getFieldProps('phoneNumber', `${sectionId}-phoneNumber-help`)}
               />
               <p id={`${sectionId}-phoneNumber-help`} className="text-sm leading-6 text-secondary/75">
-                {t('form.phoneHelp')}
+                {copy.inquiry.addPhone}
               </p>
               <FieldError id={formValidation.getFieldErrorId('phoneNumber')}>
                 {formValidation.getFieldError('phoneNumber')}
@@ -492,10 +484,10 @@ export function ClinicProfileInquiry({
                 htmlFor={`${sectionId}-treatmentTimeline`}
                 className="text-[13px] leading-tight font-medium text-secondary"
               >
-                How Soon Are You Considering Treatment?
+                {copy.inquiry.timeline}
               </Label>
               <p id={`${sectionId}-treatmentTimeline-optional`} className="text-xs text-foreground/75">
-                Optional
+                {copy.inquiry.optional}
               </p>
               <select
                 id={`${sectionId}-treatmentTimeline`}
@@ -505,10 +497,10 @@ export function ClinicProfileInquiry({
                 value={fields.treatmentTimeline}
                 onChange={(event) => handleFieldChange('treatmentTimeline', event)}
               >
-                <option value="">{t('form.timelinePlaceholder')}</option>
-                {inquiryTreatmentTimelineOptions.map((option) => (
+                <option value="">{copy.form.timelinePlaceholder}</option>
+                {copy.form.timelineOptions.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {t(`options.${option.value}`)}
+                    {option.label}
                   </option>
                 ))}
               </select>
@@ -519,10 +511,10 @@ export function ClinicProfileInquiry({
                 htmlFor={`${sectionId}-preferredContactWindow`}
                 className="text-[13px] leading-tight font-medium text-secondary"
               >
-                When Should We Contact You?
+                {copy.inquiry.contactWindow}
               </Label>
               <p id={`${sectionId}-preferredContactWindow-optional`} className="text-xs text-foreground/75">
-                Optional
+                {copy.inquiry.optional}
               </p>
               <select
                 id={`${sectionId}-preferredContactWindow`}
@@ -532,10 +524,10 @@ export function ClinicProfileInquiry({
                 value={fields.preferredContactWindow}
                 onChange={(event) => handleFieldChange('preferredContactWindow', event)}
               >
-                <option value="">{t('form.contactWindowPlaceholder')}</option>
-                {inquiryPreferredContactWindowOptions.map((option) => (
+                <option value="">{copy.form.contactWindowPlaceholder}</option>
+                {copy.form.contactWindowOptions.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {t(`options.${option.value}`)}
+                    {option.label}
                   </option>
                 ))}
               </select>
@@ -559,12 +551,11 @@ export function ClinicProfileInquiry({
                   htmlFor={`${sectionId}-consent`}
                   className="inline cursor-pointer text-[13px] leading-relaxed font-normal"
                 >
-                  {t('form.consent')}
-                  {isGuest ? <span className="mt-2 block">{t('form.accountAuthorization')}</span> : null}
+                  {copy.form.consent}
+                  {isGuest ? <span className="mt-2 block">{copy.inquiry.accountAuthorization}</span> : null}
                 </Label>
-                <p id={consentExplanationId} lang="en" className="mt-2 text-foreground/80">
-                  To handle this inquiry and related communication, findmydoc processes the information you provide,
-                  including contact details and any health information, and shares it with {clinicName}.
+                <p id={consentExplanationId} className="mt-2 text-foreground/80">
+                  {copy.inquiry.consentExplanation(clinicName)}
                 </p>
                 <Button
                   type="button"
@@ -574,7 +565,7 @@ export function ClinicProfileInquiry({
                   className="min-h-11 items-center text-[13px] text-primary-hover underline"
                   onClick={onShowPrivacy}
                 >
-                  <span lang="en">Privacy information</span>
+                  <span>{copy.privacy.title}</span>
                 </Button>
               </div>
             </div>
@@ -595,7 +586,7 @@ export function ClinicProfileInquiry({
             {message && !formBlocked && preparationRegistrationHref ? (
               <UiLink
                 href={preparationRegistrationHref}
-                label={t('form.continueRegistration')}
+                label={copy.form.continueRegistration}
                 appearance="inline"
                 className="mt-2 inline-flex font-medium text-secondary underline underline-offset-4"
               />
@@ -603,7 +594,7 @@ export function ClinicProfileInquiry({
             {message && !formBlocked && submittedInquiryHref ? (
               <UiLink
                 href={submittedInquiryHref}
-                label={t('form.viewSubmitted')}
+                label={copy.form.viewSubmitted}
                 appearance="inline"
                 className="mt-2 inline-flex"
               />
@@ -620,27 +611,15 @@ export function ClinicProfileInquiry({
             >
               {isSubmitting
                 ? isGuest
-                  ? locale === 'de'
-                    ? t('form.saving')
-                    : 'Saving inquiry…'
-                  : locale === 'de'
-                    ? t('form.sending')
-                    : 'Sending inquiry…'
+                  ? copy.inquiry.saving
+                  : copy.inquiry.sending
                 : isSubmitted
                   ? preparationRegistrationHref
-                    ? locale === 'de'
-                      ? t('form.saved')
-                      : 'Inquiry saved, not sent'
-                    : locale === 'de'
-                      ? t('form.sent')
-                      : 'Request sent'
+                    ? copy.form.saved
+                    : copy.form.sent
                   : isGuest
-                    ? locale === 'de'
-                      ? t('form.save')
-                      : 'Continue with inquiry'
-                    : locale === 'de'
-                      ? t('form.send')
-                      : 'Send inquiry'}
+                    ? copy.inquiry.continue
+                    : copy.inquiry.send}
               {!isSubmitting && !isSubmitted ? (
                 <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
               ) : null}
@@ -649,8 +628,8 @@ export function ClinicProfileInquiry({
               id={submitHintId}
               className={`${motion.quietText} max-w-[250px] text-center text-xs leading-relaxed sm:text-left`}
             >
-              {isGuest ? 'We send your inquiry after you confirm your account. ' : null}
-              <span lang="en">This is an inquiry, not a booking.</span>
+              {isGuest ? <>{copy.inquiry.afterConfirmation} </> : null}
+              <span>{copy.inquiry.bookingNotice}</span>
             </p>
           </div>
         </form>

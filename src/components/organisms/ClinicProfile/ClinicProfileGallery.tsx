@@ -8,20 +8,20 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailGalleryImage } from '@/features/clinicDetail/contracts'
 import { DEFAULT_IMAGE_QUALITY } from '@/imageConfig'
-import { useClinicProfileLocale } from './clinicProfileLocale'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import motion from './ClinicProfileMotion.module.css'
 
 function PhotoFallback() {
+  const { gallery } = useClinicProfileCopy()
   return (
     <span
       role="img"
-      lang="en"
-      aria-label="Photo unavailable"
+
+      aria-label={gallery.unavailable}
       className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-sm text-secondary/75"
     >
       <ImageOff aria-hidden="true" />
-      Photo unavailable
+      {gallery.unavailable}
     </span>
   )
 }
@@ -51,8 +51,7 @@ export function ClinicProfileGallery({
   images: ClinicDetailGalleryImage[]
   evidence: React.ReactNode
 }) {
-  const locale = useClinicProfileLocale()
-  const t = getClinicProfileTranslator(locale)
+  const copy = useClinicProfileCopy()
   const [index, setIndex] = React.useState<number | null>(null)
   const trigger = React.useRef<HTMLButtonElement | null>(null)
   const title = React.useRef<HTMLHeadingElement>(null)
@@ -64,7 +63,7 @@ export function ClinicProfileGallery({
   }
   if (!images.length)
     return evidence ? (
-      <section aria-label="Clinic information" className="overflow-hidden rounded-[18px] sm:rounded-3xl">
+      <section aria-label={copy.tabs.information} className="overflow-hidden rounded-[18px] sm:rounded-3xl">
         {evidence}
       </section>
     ) : null
@@ -72,7 +71,7 @@ export function ClinicProfileGallery({
   return (
     <>
       <section
-        aria-label={t('gallery.title', { clinic: clinicName })}
+        aria-label={copy.gallery.region}
         className="relative overflow-hidden rounded-[18px] min-[600px]:rounded-3xl"
       >
         <div
@@ -86,11 +85,7 @@ export function ClinicProfileGallery({
             <button
               type="button"
               className={`${motion.galleryTile} absolute inset-0 w-full cursor-pointer focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset`}
-              aria-label={
-                locale === 'de'
-                  ? t('gallery.actionFor', { action: t('gallery.action', { count: 1 }), clinic: clinicName })
-                  : 'Open clinic photo gallery'
-              }
+              aria-label={copy.gallery.open}
               onClick={(event) => open(event, 0)}
             >
               <Photo key={visible[0]!.src} image={visible[0]!} />
@@ -106,7 +101,7 @@ export function ClinicProfileGallery({
                   key={image.id}
                   type="button"
                   className={`${motion.galleryTile} relative min-h-0 cursor-pointer overflow-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${visible.length === 4 && i === 2 ? 'col-span-2' : ''}`}
-                  aria-label={`View ${image.alt}`}
+                  aria-label={copy.gallery.openImage(image.alt)}
                   onClick={(event) => open(event, i + 1)}
                 >
                   <Photo key={image.src} image={image} />
@@ -122,7 +117,7 @@ export function ClinicProfileGallery({
           onClick={(event) => open(event, 0)}
         >
           <Grid2X2 aria-hidden="true" className="size-4" />
-          {single ? 'View photo' : 'View all photos'}
+          {single ? copy.gallery.action(1) : copy.gallery.viewAll}
         </Button>
       </section>
       <Dialog
@@ -132,7 +127,7 @@ export function ClinicProfileGallery({
         }}
       >
         <DialogContent
-          closeLabel={t('gallery.close')}
+          closeLabel={copy.gallery.close}
           aria-modal="true"
           className={`${motion.gallery} inset-0 m-auto flex h-dvh max-h-dvh w-full max-w-[1100px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 min-[600px]:h-[90dvh] min-[600px]:w-[96vw] min-[600px]:rounded-[22px] sm:rounded-[22px]`}
           overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
@@ -154,9 +149,9 @@ export function ClinicProfileGallery({
               tabIndex={-1}
               className="text-left text-[22px] leading-tight text-secondary outline-none sm:text-[26px]"
             >
-              {locale === 'de' ? t('gallery.title', { clinic: clinicName }) : 'A closer look at the clinic'}
+              {copy.gallery.dialogTitle}
             </DialogTitle>
-            <DialogDescription className="sr-only">{t('gallery.description')}</DialogDescription>
+            <DialogDescription className="sr-only">{copy.gallery.instructions}</DialogDescription>
           </header>
           {index !== null ? <GalleryViewer initial={index} images={images} /> : null}
         </DialogContent>
@@ -168,8 +163,7 @@ export function ClinicProfileGallery({
 type PhotoLayer = { index: number; key: number }
 
 function GalleryViewer({ initial, images }: { initial: number; images: ClinicDetailGalleryImage[] }) {
-  const locale = useClinicProfileLocale()
-  const t = getClinicProfileTranslator(locale)
+  const copy = useClinicProfileCopy()
   const sequence = React.useRef(0)
   const requested = React.useRef(initial)
   const pendingKey = React.useRef(0)
@@ -280,27 +274,22 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             variant="ghost"
             className={`${motion.softHover} size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
             onClick={() => move(-1)}
-            aria-label={t('gallery.previous')}
+            aria-label={copy.gallery.previous}
           >
             <ChevronLeft aria-hidden="true" />
           </Button>
         ) : null}
         <div role="status" className="mx-auto min-w-0 text-center text-[11px] leading-relaxed text-foreground/80">
-          <span className="sr-only">
-            Photo {shown.index + 1} of {images.length}.{' '}
-          </span>
+          <span className="sr-only">{copy.gallery.position(shown.index + 1, images.length)}. </span>
           <p>
             <span aria-hidden="true">
-              {shown.index + 1} / {images.length}
+              {copy.number(shown.index + 1)} / {copy.number(images.length)}
             </span>
             {!failed && (current?.caption || current?.alt) ? <> · {current.caption || current.alt}</> : null}
           </p>
           {failed ? (
             <p className="mt-1 text-secondary">
-              This photo could not be loaded.{' '}
-              {images.length > 1
-                ? 'Choose another photo or press Escape to close.'
-                : 'Close the gallery or press Escape.'}
+              {copy.gallery.loadFailure} {images.length > 1 ? copy.gallery.tryAnother : copy.gallery.closeInstruction}
             </p>
           ) : null}
         </div>
@@ -311,7 +300,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             variant="ghost"
             className={`${motion.softHover} size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
             onClick={() => move(1)}
-            aria-label={t('gallery.next')}
+            aria-label={copy.gallery.next}
           >
             <ChevronRight aria-hidden="true" />
           </Button>
@@ -327,7 +316,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
               key={image.id}
               type="button"
               className={`${motion.thumbnail} relative h-11 w-12 shrink-0 cursor-pointer overflow-hidden rounded-lg opacity-65 outline-2 outline-offset-2 outline-transparent hover:opacity-100 focus-visible:outline-primary aria-pressed:opacity-100 aria-pressed:outline-primary min-[600px]:h-[52px] min-[600px]:w-[72px]`}
-              aria-label={`View photo ${photoIndex + 1}: ${image.alt}`}
+              aria-label={copy.gallery.thumbnail(photoIndex + 1, image.alt)}
               aria-pressed={shown.index === photoIndex}
               onClick={() => choose(photoIndex)}
             >

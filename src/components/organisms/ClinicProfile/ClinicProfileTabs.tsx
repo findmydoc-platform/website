@@ -5,13 +5,9 @@ import { flushSync } from 'react-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 import motion from './ClinicProfileMotion.module.css'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 
-export const clinicTabs = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'treatments', label: 'Treatments' },
-  { id: 'reviews', label: 'Reviews' },
-  { id: 'doctors', label: 'Doctors' },
-] as const
+export const clinicTabs = [{ id: 'overview' }, { id: 'treatments' }, { id: 'reviews' }, { id: 'doctors' }] as const
 
 export type ClinicTab = (typeof clinicTabs)[number]['id']
 type TabEntry = { onComplete?: () => void; skipAnchor?: boolean }
@@ -159,6 +155,13 @@ export function ClinicProfileTabs({
   counts: Record<Exclude<ClinicTab, 'overview'>, number>
   onActivate: (tab: ClinicTab) => void
 }) {
+  const copy = useClinicProfileCopy()
+  const labels: Record<ClinicTab, string> = {
+    overview: copy.tabs.overview,
+    treatments: copy.treatments.heading,
+    reviews: copy.reviews.tab,
+    doctors: copy.doctors.tab,
+  }
   const strip = React.useRef<HTMLDivElement>(null)
   const earlierControl = React.useRef<HTMLButtonElement>(null)
   const laterControl = React.useRef<HTMLButtonElement>(null)
@@ -272,7 +275,7 @@ export function ClinicProfileTabs({
           <button
             ref={earlierControl}
             type="button"
-            aria-label="Show earlier tabs"
+            aria-label={copy.tabs.earlier}
             disabled={!overflow.before}
             className="absolute inset-y-0 left-0 z-10 flex w-11 cursor-pointer items-center justify-center bg-site-canvas text-secondary shadow-[8px_0_12px_var(--site-canvas)] outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary disabled:invisible"
             onClick={() => moveStrip('earlier')}
@@ -283,7 +286,7 @@ export function ClinicProfileTabs({
         <div
           ref={strip}
           role="tablist"
-          aria-label="Clinic information"
+          aria-label={copy.tabs.information}
           className="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-6 overflow-x-auto px-12 md:gap-[30px] md:px-0 [&::-webkit-scrollbar]:hidden"
           onScroll={measure}
           onBlur={(event) => {
@@ -326,7 +329,7 @@ export function ClinicProfileTabs({
                   reveal(next.id)
                 }}
               >
-                {tab.label}
+                {labels[tab.id]}
                 {count ? <span className="rounded-sm bg-secondary/5 px-[5px] text-[10px]">{count}</span> : null}
               </button>
             )
@@ -341,7 +344,7 @@ export function ClinicProfileTabs({
           <button
             ref={laterControl}
             type="button"
-            aria-label="Show later tabs"
+            aria-label={copy.tabs.later}
             disabled={!overflow.after}
             className="absolute inset-y-0 right-0 z-10 flex w-11 cursor-pointer items-center justify-center bg-site-canvas text-secondary shadow-[-8px_0_12px_var(--site-canvas)] outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-primary disabled:invisible"
             onClick={() => moveStrip('later')}

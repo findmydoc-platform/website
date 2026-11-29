@@ -5,7 +5,8 @@ import {
   ClinicProfileComplete,
   type ClinicProfileCompleteProps,
 } from '@/components/templates/ClinicProfileComplete/ClinicProfileComplete'
-import { ClinicProfileLocale } from '@/components/organisms/ClinicProfile/clinicProfileLocale'
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from './profileCopy'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { ClinicContactRequestSubmitter } from './contracts'
@@ -69,7 +70,7 @@ export function ClinicProfileAdapter({
     onSubmitContactRequest,
   })
   return (
-    <ClinicProfileLocale.Provider value={locale}>
+    <ClinicProfileCopyContext.Provider value={getClinicProfileCopy(locale)}>
       <ClinicProfileComplete
         {...profile}
         data={data}
@@ -109,6 +110,6 @@ export function ClinicProfileAdapter({
           onSubmit: state.handleContactSubmit,
         }}
       />
-    </ClinicProfileLocale.Provider>
+    </ClinicProfileCopyContext.Provider>
   )
 }

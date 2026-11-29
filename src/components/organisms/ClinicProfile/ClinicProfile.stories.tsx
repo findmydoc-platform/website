@@ -1,3 +1,5 @@
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -22,6 +24,11 @@ const meta = {
   },
   render: (args) => <ControlledProfile {...args} />,
   decorators: [
+    (Story) => (
+      <ClinicProfileCopyContext.Provider value={getClinicProfileCopy('en')}>
+        <Story />
+      </ClinicProfileCopyContext.Provider>
+    ),
     (Story) => (
       <div
         onClickCapture={(event) => {

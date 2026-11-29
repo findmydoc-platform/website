@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { ClinicLocationMap, type ClinicLocationMapPlacementProps } from '@/components/molecules/ClinicLocationMap'
+import { getClinicLocationMapCopy } from '@/features/clinicDetail/profileCopy'
 import { storyClinicLocationMap } from './assets'
 
 export function ClinicLocationMapFixture({
@@ -23,6 +24,7 @@ export function ClinicLocationMapFixture({
   return (
     <ClinicLocationMap
       {...placement}
+      copy={getClinicLocationMapCopy('en', placement.clinicName, Boolean(placement.onExpand), currentZoom, maxZoom)}
       attribution={
         <>
           <a href="https://www.openstreetmap.org/copyright" className="underline">

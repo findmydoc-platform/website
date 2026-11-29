@@ -11,15 +11,13 @@ import {
 } from '@/components/organisms/ClinicProfile/ClinicProfileInquiry'
 import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/ClinicProfileReviews/ClinicProfileReviews'
 import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
-import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
 import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
-import { useClinicProfileLocale } from '@/components/organisms/ClinicProfile/clinicProfileLocale'
+import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import { ClinicProfileFavoriteButton } from '@/components/organisms/ClinicProfile/ClinicProfileFavoriteButton'
 import motion from '@/components/organisms/ClinicProfile/ClinicProfileMotion.module.css'
-import { formatTreatmentPrice, visibleSpecialty } from '@/components/organisms/ClinicProfile/clinicProfileDisplay'
+import { visibleSpecialty } from '@/components/organisms/ClinicProfile/clinicProfileDisplay'
 import {
   cancelClinicMotionOnReduce,
   clinicMotionPreference,
@@ -62,9 +60,7 @@ export function ClinicProfileComplete({
   profileNotice,
   reviewSubmission,
 }: ClinicProfileCompleteProps) {
-  const locale = useClinicProfileLocale()
-  const t = getClinicProfileTranslator(locale)
-  const { formatRating } = getClinicReviewsCopy(locale)
+  const copy = useClinicProfileCopy()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
   const experience = React.useRef<HTMLDivElement>(null)
   const inquirySection = React.useRef<HTMLElement>(null)
@@ -132,7 +128,7 @@ export function ClinicProfileComplete({
   const selectedTreatment = data.treatments.find((treatment) => treatment.id === inquiry.selectedTreatmentId)
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
-    selectedTreatment?.priceFrom != null ? formatTreatmentPrice(selectedTreatment.priceFrom, locale) : undefined
+    selectedTreatment?.priceFrom != null ? copy.treatmentsPrice(selectedTreatment.priceFrom) : undefined
   const mobileActionVisible = showMobileAction && !inquiry.isSubmitted
   const lastSelection = React.useRef({ treatment: selectedTreatment?.id, doctor: selectedDoctor?.id })
 
@@ -205,23 +201,30 @@ export function ClinicProfileComplete({
         overviewReviews={({ showReviews, openDetail }) =>
           data.reviews.items.length ? (
             <section className="border-t border-border pt-8">
-              <ClinicProfileSectionHeading label="In their own words">Patient experiences</ClinicProfileSectionHeading>
+              <ClinicProfileSectionHeading label={copy.reviews.teaser}>
+                {copy.reviews.experiences}
+              </ClinicProfileSectionHeading>
               <div className="mt-5 flex items-center gap-5">
                 {data.trust.ratingValue != null ? (
                   <strong className="shrink-0 text-[42px] leading-none tracking-tight whitespace-nowrap text-secondary sm:text-[44px]">
-                    {formatRating(data.trust.ratingValue)}{' '}
+                    {copy.review.formatRating(data.trust.ratingValue)}{' '}
                     <span className="text-sm font-normal text-secondary/75">/ 5</span>
                   </strong>
                 ) : null}
                 <div className="flex flex-col items-start gap-1">
-                  {data.trust.ratingValue != null ? <RatingStars value={data.trust.ratingValue} /> : null}
+                  {data.trust.ratingValue != null ? (
+                    <RatingStars
+                      value={data.trust.ratingValue}
+                      label={copy.review.ratingLabel(data.trust.ratingValue)}
+                    />
+                  ) : null}
                   <Button
                     type="button"
                     variant="link"
                     onClick={showReviews}
                     className="h-auto min-h-11 p-0 text-xs font-normal text-primary-hover underline"
                   >
-                    {t('trust.reviewCount', { count: data.reviews.totalCount })}
+                    {copy.trust.reviewCount(data.reviews.totalCount)}
                   </Button>
                 </div>
               </div>
@@ -243,7 +246,7 @@ export function ClinicProfileComplete({
                 className="mt-2 gap-3 motion-reduce:transition-none"
                 onClick={showReviews}
               >
-                Read reviews <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
+                {copy.reviews.read} <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
               </Button>
             </section>
           ) : null
@@ -261,12 +264,12 @@ export function ClinicProfileComplete({
                           align="left"
                           className="text-lg leading-tight font-medium text-foreground/80 lg:text-lg"
                         >
-                          Your inquiry
+                          {copy.inquiry.heading}
                         </Heading>
                       ) : (
                         <>
                           <p className="text-[10px] font-semibold tracking-widest text-foreground/80 uppercase">
-                            Your next step
+                            {copy.inquiry.nextStep}
                           </p>
                           <Heading
                             as="h2"
@@ -274,12 +277,10 @@ export function ClinicProfileComplete({
                             align="left"
                             className="mt-3 leading-tight text-secondary lg:text-[28px]"
                           >
-                            Let's talk about
-                            <br />
-                            your care.
+                            {copy.inquiry.cardTitle}
                           </Heading>
-                          <p lang="en" className="mt-3 text-[13px] leading-[1.8] text-foreground/80">
-                            Ask the clinic about your options, costs or planning your visit.
+                          <p className="mt-3 text-[13px] leading-[1.8] text-foreground/80">
+                            {copy.inquiry.cardDescription}
                           </p>
                         </>
                       )}
@@ -287,10 +288,10 @@ export function ClinicProfileComplete({
                         {!selectionName ? (
                           <>
                             <p className="text-[10px] font-bold tracking-widest text-foreground/80 uppercase">
-                              Your selection
+                              {copy.inquiry.selection}
                             </p>
                             {data.treatments.length ? (
-                              <p className="mt-1 text-xs text-foreground/80">No treatment selected yet</p>
+                              <p className="mt-1 text-xs text-foreground/80">{copy.inquiry.noTreatment}</p>
                             ) : null}
                           </>
                         ) : null}
@@ -321,13 +322,11 @@ export function ClinicProfileComplete({
                         className={`${motion.primaryAction} min-h-11 w-full gap-3 text-[13px] font-bold motion-reduce:transition-none`}
                         onClick={jumpToInquiry}
                       >
-                        Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px]" />
+                        {copy.inquiry.action}{' '}
+                        <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px]" />
                       </Button>
-                      <p
-                        lang="en"
-                        className="mt-3 text-center text-[11px] text-foreground/80 [@media(max-height:760px)]:mt-2"
-                      >
-                        No commitment. Not a booking.
+                      <p className="mt-3 text-center text-[11px] text-foreground/80 [@media(max-height:760px)]:mt-2">
+                        {copy.inquiry.commitment}
                       </p>
                     </div>
                   </div>
@@ -358,18 +357,16 @@ export function ClinicProfileComplete({
               </div>
             )
           ) : (
-            <section lang="en" className="mt-16 border-t pt-12">
+            <section className="mt-16 border-t pt-12">
               <Heading
                 as="h2"
                 size="h4"
                 align="left"
                 className="text-2xl font-semibold tracking-normal text-secondary lg:text-2xl"
               >
-                Online inquiries
+                {copy.inquiry.online}
               </Heading>
-              <p className="mt-3 text-secondary/75">
-                Online inquiries through findmydoc are currently unavailable for this clinic.
-              </p>
+              <p className="mt-3 text-secondary/75">{copy.inquiry.unavailable}</p>
             </section>
           )
         }
@@ -378,7 +375,7 @@ export function ClinicProfileComplete({
         <section
           ref={inquiryRail}
           data-clinic-inquiry-rail
-          aria-label="Inquiry summary"
+          aria-label={copy.inquiry.summary}
           inert={!mobileActionVisible}
           aria-hidden={!mobileActionVisible}
           className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex min-h-[69px] items-center justify-between gap-3 border-t bg-background px-6 pt-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] shadow-lg min-[600px]:gap-[18px] min-[600px]:px-8 lg:hidden`}
@@ -405,9 +402,9 @@ export function ClinicProfileComplete({
             ) : null}
             {selectionName ? null : (
               <div className="space-y-0.5">
-                <span className="block text-secondary">Your next step</span>
-                <span lang="en" className="block text-[11px] leading-snug font-normal text-foreground/80">
-                  Questions about your care?
+                <span className="block text-secondary">{copy.inquiry.nextStep}</span>
+                <span className="block text-[11px] leading-snug font-normal text-foreground/80">
+                  {copy.inquiry.questions}
                 </span>
               </div>
             )}
@@ -418,7 +415,8 @@ export function ClinicProfileComplete({
             className={`${motion.primaryAction} min-h-11 min-w-[126px] shrink-0 gap-2 px-3 text-[11px] font-bold motion-reduce:transition-none min-[375px]:min-w-[137px] min-[600px]:min-h-[46px] min-[600px]:min-w-[167px] min-[600px]:text-xs`}
             onClick={jumpToInquiry}
           >
-            Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-3.5 min-[600px]:size-4" />
+            {copy.inquiry.action}{' '}
+            <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-3.5 min-[600px]:size-4" />
           </Button>
         </section>
       ) : null}
@@ -439,6 +437,7 @@ function InquiryChoice({
   onBrowse: (event: React.MouseEvent<HTMLElement>) => void
   onRemove: () => void
 }) {
+  const copy = useClinicProfileCopy()
   const browse = React.useRef<HTMLButtonElement>(null)
 
   return (
@@ -457,7 +456,7 @@ function InquiryChoice({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={`Remove ${type} selection`}
+            aria-label={type === 'treatment' ? copy.inquiry.removeTreatment : copy.inquiry.removeDoctor}
             className="size-11"
             onClick={() => {
               onRemove()
@@ -475,7 +474,13 @@ function InquiryChoice({
         className="min-h-11 justify-start gap-2 p-0 text-left text-xs font-bold whitespace-normal text-primary-hover"
         onClick={onBrowse}
       >
-        {selected ? `Change ${type}` : `Choose a ${type}`}
+        {type === 'treatment'
+          ? selected
+            ? copy.inquiry.changeTreatment
+            : copy.inquiry.chooseTreatment
+          : selected
+            ? copy.inquiry.changeDoctor
+            : copy.inquiry.chooseDoctor}
         <ArrowRight aria-hidden="true" className="size-4" />
       </Button>
     </div>

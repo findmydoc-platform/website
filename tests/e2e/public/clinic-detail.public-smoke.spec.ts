@@ -276,10 +276,12 @@ test.describe('published clinic overview languages', () => {
         biography: 'Profiltest Ärztin für Zahnmedizin.',
         portrait: 'Profiltest Ärztin im Flur',
         price: /1\.234,56\s*€/,
-        choose: 'Behandlung auswählen',
+        choose: 'Behandlung auswählen und anfragen',
+        chooseDoctor: 'Für Anfrage auswählen',
+        comparisonText: 'Kliniken für diese Behandlung vergleichen',
         doctorField: 'Arzt',
         treatmentField: 'Behandlung',
-        comparison: 'Kliniken für Testbehandlung Zahnaufhellung vergleichen',
+        comparison: 'Kliniken für diese Behandlung vergleichen: Testbehandlung Zahnaufhellung',
         comparisonPath: '/listing-comparison',
       },
       en: {
@@ -290,9 +292,11 @@ test.describe('published clinic overview languages', () => {
         portrait: 'Profile test doctor in the hallway',
         price: /€1,234\.56/,
         choose: 'Choose treatment & inquire',
+        chooseDoctor: 'Choose for inquiry',
+        comparisonText: 'Compare clinics for this treatment',
         doctorField: 'Doctor',
         treatmentField: 'Treatment',
-        comparison: 'Compare clinics for Teeth Whitening Test Treatment',
+        comparison: 'Compare clinics for this treatment: Teeth Whitening Test Treatment',
         comparisonPath: '/en/listing-comparison',
       },
     }
@@ -311,6 +315,7 @@ test.describe('published clinic overview languages', () => {
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
         const compare = treatmentDetails.getByRole('link', { name: labels.comparison })
+        await expect(compare).toHaveText(labels.comparisonText)
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
         const comparisonId = comparisonHref.searchParams.get('treatment')
@@ -336,7 +341,7 @@ test.describe('published clinic overview languages', () => {
           await page.screenshot({ path: testInfo.outputPath(`clinic-doctor-${locale}-${width}.png`) })
         }
 
-        await doctorDetails.getByRole('button', { name: 'Choose for inquiry' }).press('Enter')
+        await doctorDetails.getByRole('button', { name: labels.chooseDoctor }).press('Enter')
         await expect(doctor).toBeFocused()
         await expect(appointment.getByRole('combobox', { name: labels.doctorField })).toContainText(doctorName)
         await expect(appointment.getByRole('combobox', { name: labels.treatmentField })).toContainText(labels.treatment)
@@ -362,7 +367,7 @@ test.describe('published clinic overview languages', () => {
         city: 'Profilteststadt',
         alt: 'Eingang zur Profiltestklinik',
         caption: 'Profiltest Bildtitel',
-        gallery: /^Foto ansehen/,
+        gallery: /^Fotogalerie öffnen/,
         language: 'Sprache',
       },
       en: {

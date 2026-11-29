@@ -59,6 +59,26 @@ describe('ClinicDetailClientAdapter flow', () => {
     expect(screen.queryByRole('form', { name: 'Clinic appointment request' })).not.toBeInTheDocument()
   })
 
+  it('names the English comparison link for the treatment it compares', async () => {
+    const treatment = clinicDetailFixture.treatments[0]!
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments: [treatment] }} locale="en" />)
+
+    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(treatment.name) })[0]!)
+    const dialog = await screen.findByRole('dialog', { name: treatment.name })
+    expect(
+      within(dialog).getByRole('link', { name: 'Compare clinics for this treatment: Routine Checkup' }),
+    ).toHaveAttribute('href', treatment.comparisonLink?.href)
+  })
+
+  it('localizes profile navigation and inquiry guidance together in German', () => {
+    render(<ClinicDetailClientAdapter data={clinicDetailFixture} locale="de" />)
+
+    expect(screen.getByRole('tab', { name: 'Übersicht' })).toBeVisible()
+    const inquiry = within(screen.getByRole('form', { name: 'Klinikanfrage' }))
+    expect(inquiry.getByRole('button', { name: 'Datenschutzhinweise' })).toBeVisible()
+    expect(inquiry.getByRole('checkbox')).toHaveAccessibleDescription(/findmydoc verarbeitet/)
+  })
+
   it('mounts and removes the external map as functional consent changes', () => {
     const config = DEFAULT_COOKIE_CONSENT_CONFIG
     const { container } = render(
@@ -131,6 +151,24 @@ describe('ClinicDetailClientAdapter flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clinic saved', pressed: true }))
     expect(await screen.findByRole('button', { name: 'Save', pressed: false })).toBeEnabled()
     expect(fetchMock).toHaveBeenCalledWith('/api/favoriteclinics/77', expect.objectContaining({ method: 'DELETE' }))
+  })
+
+  it('focuses the first patient sign-in link after a favorite session expires', async () => {
+    global.fetch = vi.fn(async () => new Response(null, { status: 401 }))
+    const loginHref = '/en/login/patient?next=%2Fen%2Fclinics%2Fberlin-health-clinic'
+    render(
+      <ClinicDetailClientAdapter
+        data={clinicDetailFixture}
+        favorite={{ isPatient: true, favoriteId: null, loginHref }}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const [headerLink, inquiryLink] = await screen.findAllByRole('link', { name: 'Sign in again' })
+    expect(headerLink).toHaveFocus()
+    expect(headerLink).toHaveAttribute('href', loginHref)
+    expect(inquiryLink).toHaveAttribute('href', loginHref)
+    expect(headerLink).not.toHaveAttribute('aria-pressed')
   })
 
   it('shows an expired-session response from the route adapter in the real contact form', async () => {

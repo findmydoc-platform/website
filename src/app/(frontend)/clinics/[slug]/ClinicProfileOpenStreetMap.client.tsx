@@ -3,8 +3,8 @@
 import { useState } from 'react'
 
 import { ClinicLocationMap, type ClinicLocationMapPlacementProps } from '@/components/molecules/ClinicLocationMap'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
-import { useClinicProfileLocale } from '@/components/organisms/ClinicProfile/clinicProfileLocale'
+import { getClinicLocationMapCopy } from '@/features/clinicDetail/profileCopy'
+import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import { buildOpenStreetMapEmbedHref } from '@/utilities/openStreetMap'
 
 const INITIAL_ZOOM = 15
@@ -12,7 +12,7 @@ const MIN_ZOOM = 6
 const MAX_ZOOM = 17
 
 export function ClinicProfileOpenStreetMap({ coordinates, ...placement }: ClinicLocationMapPlacementProps) {
-  const t = getClinicProfileTranslator(useClinicProfileLocale())
+  const { locale, location } = useClinicProfileCopy()
   const [zoom, setZoom] = useState(INITIAL_ZOOM)
   const [failedSrc, setFailedSrc] = useState<string>()
   const [attempt, setAttempt] = useState(0)
@@ -21,14 +21,15 @@ export function ClinicProfileOpenStreetMap({ coordinates, ...placement }: Clinic
   return (
     <ClinicLocationMap
       {...placement}
+      copy={getClinicLocationMapCopy(locale, placement.clinicName, Boolean(placement.onExpand), zoom, MAX_ZOOM)}
       viewport={
         src ? (
           <iframe
             key={attempt}
             src={src}
-            title={t(placement.onExpand ? 'location.preview' : 'location.interactive', {
-              clinic: placement.clinicName,
-            })}
+            title={
+              placement.onExpand ? location.preview(placement.clinicName) : location.interactive(placement.clinicName)
+            }
             onError={() => setFailedSrc(src)}
             tabIndex={-1}
             loading="lazy"
@@ -40,7 +41,7 @@ export function ClinicProfileOpenStreetMap({ coordinates, ...placement }: Clinic
       status={src && failedSrc !== src ? 'ready' : 'error'}
       attribution={
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
-          {t('location.attribution')}
+          {location.attribution}
         </a>
       }
       zoom={zoom}

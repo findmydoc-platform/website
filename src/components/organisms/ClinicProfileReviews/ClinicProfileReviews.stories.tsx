@@ -1,3 +1,5 @@
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ClinicProfile } from '@/components/organisms/ClinicProfile/ClinicProfile'
@@ -20,6 +22,13 @@ const meta = {
   title: 'Domain/Clinic/Organisms/ClinicProfileReviews',
   component: ClinicProfileReviews,
   args: { ratingValue: 4.8, reviews: { totalCount: 12, items: reviewItems, hasMore: true } },
+  decorators: [
+    (Story) => (
+      <ClinicProfileCopyContext.Provider value={getClinicProfileCopy('en')}>
+        <Story />
+      </ClinicProfileCopyContext.Provider>
+    ),
+  ],
   render: (args) => (
     <ClinicProfile
       data={{

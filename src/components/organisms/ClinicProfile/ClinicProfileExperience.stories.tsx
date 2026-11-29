@@ -1,3 +1,5 @@
+import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
+import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
@@ -28,6 +30,11 @@ const meta = {
   },
   render: (args) => <ControlledExperience {...args} />,
   decorators: [
+    (Story) => (
+      <ClinicProfileCopyContext.Provider value={getClinicProfileCopy('en')}>
+        <Story />
+      </ClinicProfileCopyContext.Provider>
+    ),
     (Story) => (
       <div
         onClickCapture={(event) => {

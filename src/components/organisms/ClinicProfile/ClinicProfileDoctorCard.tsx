@@ -7,6 +7,7 @@ import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailDoctor } from '@/features/clinicDetail/contracts'
 import { cn } from '@/utilities/ui'
 import motion from './ClinicProfileMotion.module.css'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import { visibleSpecialty } from './clinicProfileDisplay'
 
 export function ClinicProfileDoctorCard({
@@ -22,6 +23,7 @@ export function ClinicProfileDoctorCard({
   onOpen: (element: HTMLElement) => void
   onSelect: () => void
 }) {
+  const copy = useClinicProfileCopy()
   return (
     <article
       className={cn(
@@ -33,7 +35,7 @@ export function ClinicProfileDoctorCard({
     >
       <button
         type="button"
-        aria-label={`Open portrait of ${item.name}`}
+        aria-label={copy.doctors.openPortrait(item.name)}
         onClick={(event) => onOpen(event.currentTarget)}
         className={`group relative shrink-0 cursor-pointer overflow-hidden focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'col-start-1 row-start-1 mt-0.5 aspect-[4/5] w-full rounded-xl' : 'z-20 col-start-1 row-span-2 row-start-1 aspect-[4/5] w-full min-w-0 self-start rounded-2xl sm:z-auto sm:aspect-square sm:max-h-[44cqw] sm:self-stretch'}`}
       >
@@ -96,7 +98,10 @@ export function ClinicProfileDoctorCard({
           >
             {item.qualifications?.length || item.yearsExperience != null ? (
               <p>
-                {[item.qualifications?.join(', '), item.yearsExperience != null ? `${item.yearsExperience} years` : '']
+                {[
+                  item.qualifications?.join(', '),
+                  item.yearsExperience != null ? copy.doctors.years(item.yearsExperience) : '',
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
@@ -115,10 +120,11 @@ export function ClinicProfileDoctorCard({
             type="button"
             variant="link"
             className={`h-auto min-h-11 items-center p-0 font-bold ${compact ? 'gap-2 text-[13px]' : 'gap-2.5'}`}
-            aria-label={`View profile for ${item.name}`}
+            aria-label={copy.doctors.viewProfileFor(item.name)}
             onClick={(event) => onOpen(event.currentTarget)}
           >
-            View profile <ArrowRight className="size-[18px] shrink-0" strokeWidth={1.7} aria-hidden="true" />
+            {copy.doctors.viewProfile}{' '}
+            <ArrowRight className="size-[18px] shrink-0" strokeWidth={1.7} aria-hidden="true" />
           </Button>
           <Button
             type="button"
@@ -128,17 +134,17 @@ export function ClinicProfileDoctorCard({
               'h-auto gap-1.5 py-0 text-[13px] font-normal hover:bg-transparent',
               selected ? 'text-foreground/75 hover:text-foreground/75' : 'text-secondary hover:underline',
             )}
-            aria-label={selected ? `${item.name}, selected for your inquiry` : `Choose for inquiry: ${item.name}`}
+            aria-label={selected ? copy.inquiry.selectedFor(item.name) : copy.inquiry.chooseForName(item.name)}
             aria-pressed={selected}
             onClick={onSelect}
           >
             {selected ? (
               <>
                 <Check className={compact ? undefined : 'size-4 shrink-0'} aria-hidden="true" />
-                Selected for your inquiry
+                {copy.inquiry.selected}
               </>
             ) : (
-              'Choose for inquiry'
+              copy.inquiry.chooseFor
             )}
           </Button>
         </div>

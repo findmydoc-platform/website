@@ -1,3 +1,4 @@
+import { getClinicLocationMapCopy } from '@/features/clinicDetail/profileCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
@@ -11,6 +12,7 @@ const meta = {
   ),
   args: {
     clinicName: 'Kordon Care Clinic',
+    copy: getClinicLocationMapCopy('en', 'Kordon Care Clinic', false, 13, 16),
     viewport: undefined,
     status: 'ready',
     zoom: 13,

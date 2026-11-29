@@ -2,8 +2,8 @@
 
 import * as React from 'react'
 import { Button } from '@/components/atoms/button'
-import { getSavedClinicsTranslator } from '@/features/favorites/copy'
-import { useClinicProfileLocale } from './clinicProfileLocale'
+import { UiLink } from '@/components/molecules/Link'
+import { useClinicProfileCopy } from './clinicProfileCopy'
 import motion from './ClinicProfileMotion.module.css'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
@@ -29,8 +29,7 @@ export function ClinicProfileFavoriteButton({
   favorite: ClinicProfileFavorite
   placement?: 'hero' | 'inquiry'
 }) {
-  const locale = useClinicProfileLocale()
-  const t = getSavedClinicsTranslator(locale)
+  const copy = useClinicProfileCopy()
   const loginLink = React.useRef<HTMLAnchorElement>(null)
   const intent = React.useRef<boolean | null>(null)
   const [feedback, setFeedback] = React.useState<'saved' | 'removed' | null>(null)
@@ -57,15 +56,8 @@ export function ClinicProfileFavoriteButton({
   }, [favorite.requiresLoginLabel, placement])
 
   const isInquiryAction = placement === 'inquiry'
-  const englishLabel = favorite.saved
-    ? isInquiryAction
-      ? 'Clinic saved'
-      : 'Saved'
-    : isInquiryAction
-      ? 'Save clinic for later'
-      : 'Save'
-
-  const label = favorite.requiresLoginLabel ?? (locale === 'de' ? t(favorite.saved ? 'saved' : 'save') : englishLabel)
+  const actionCopy = isInquiryAction ? copy.favorite : copy.favoriteControls
+  const label = favorite.requiresLoginLabel ?? (favorite.saved ? actionCopy.saved : actionCopy.save)
   const content = (
     <>
       <svg
@@ -99,37 +91,37 @@ export function ClinicProfileFavoriteButton({
           strokeLinejoin="round"
         />
       </svg>
-      {favorite.pending ? t(favorite.saved ? 'removing' : 'saving') : label}
+      {favorite.pending ? (favorite.saved ? copy.favoriteControls.removing : copy.favoriteControls.saving) : label}
     </>
   )
 
+  const className = isInquiryAction
+    ? `${motion.quietText} min-h-12 w-full gap-2 text-[11px] font-normal hover:bg-transparent`
+    : 'min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]'
+
+  if (favorite.loginHref) {
+    return (
+      <UiLink href={favorite.loginHref} appearance="ghost" className={className} ref={loginLink}>
+        {content}
+      </UiLink>
+    )
+  }
+
   return (
     <Button
-      type={favorite.loginHref ? undefined : 'button'}
+      type="button"
       variant="ghost"
-      className={
-        isInquiryAction
-          ? `${motion.quietText} min-h-12 w-full gap-2 text-[11px] font-normal hover:bg-transparent`
-          : 'min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]'
-      }
+      className={className}
       aria-pressed={favorite.isPatient ? favorite.saved : undefined}
       disabled={favorite.pending}
-      asChild={Boolean(favorite.loginHref)}
       onClick={() => {
-        if (favorite.loginHref) return
         if (favorite.isPatient) {
           intent.current = clinicMotionPreference().matches ? null : !favorite.saved
           favorite.onToggle()
         } else favorite.onSignIn()
       }}
     >
-      {favorite.loginHref ? (
-        <a href={favorite.loginHref} ref={loginLink}>
-          {content}
-        </a>
-      ) : (
-        content
-      )}
+      {content}
     </Button>
   )
 }

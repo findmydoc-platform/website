@@ -153,7 +153,9 @@ const TeamSpotlight: React.FC<{
               />
             </div>
             <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 min-w-0 motion-safe:duration-200 motion-reduce:animate-none">
-              <p className="text-xs font-semibold tracking-[0.16em] text-primary uppercase">{details.label}</p>
+              <p className="text-xs font-semibold tracking-[0.16em] wrap-anywhere text-primary uppercase">
+                {details.label}
+              </p>
               <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <Heading as="h3" align="left" size="h5" className="text-secondary">
                   {member.name}
@@ -243,7 +245,7 @@ const TeamMemberTab: React.FC<{
           />
           <span
             className={cn(
-              'block text-xs font-semibold tracking-[0.16em] uppercase transition-colors duration-200 ease-out',
+              'block min-w-0 text-xs font-semibold tracking-[0.16em] wrap-anywhere uppercase transition-colors duration-200 ease-out',
               isActive ? 'text-primary' : 'text-primary/58 group-hover:text-primary group-focus-visible:text-primary',
             )}
           >

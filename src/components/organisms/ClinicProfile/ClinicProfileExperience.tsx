@@ -1,5 +1,7 @@
 'use client'
 
+import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { useClinicProfileLocale } from './clinicProfileLocale'
 import * as React from 'react'
 import {
   ArrowLeft,
@@ -57,6 +59,7 @@ export type ClinicProfileExperienceProps = Omit<
   onTreatmentChange: (id: string | null) => void
   onInquiry?: () => void
   privacyPolicyHref?: string
+  profileNotice?: React.ReactNode
   reviews?: ProfileSlot
 }
 
@@ -94,12 +97,15 @@ export function ClinicProfileExperience({
   onTreatmentChange,
   onInquiry,
   privacyPolicyHref = '/privacy-policy',
+  profileNotice,
   reviews,
   overviewReviews,
   inquiryAside,
   afterLocation,
   ...profile
 }: ClinicProfileExperienceProps) {
+  const locale = useClinicProfileLocale()
+  const t = getClinicProfileTranslator(locale)
   const LocationMap = profile.map.allowed ? profile.map.Component : null
   const id = React.useId()
   const { active, displayed, fade, anchor, activate } = useClinicProfileTabs(id)
@@ -112,7 +118,7 @@ export function ClinicProfileExperience({
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
-  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 4)
+  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, locale)).slice(0, 4)
 
   React.useLayoutEffect(() => {
     if (!current) return
@@ -226,6 +232,7 @@ export function ClinicProfileExperience({
       case 'privacy':
         return (
           <div
+            lang="en"
             className={`${motion.quietText} space-y-5 text-sm leading-[1.8] [&_section]:space-y-2 [&_section]:border-t [&_section]:border-border [&_section]:pt-5`}
           >
             <p>How your information is used for this inquiry.</p>
@@ -452,11 +459,10 @@ export function ClinicProfileExperience({
               />
             ) : (
               <p className={`${motion.quietText} text-sm leading-[1.8]`}>
-                {profile.map.allowed
-                  ? 'Map preview unavailable.'
-                  : 'Map is hidden until optional cookies are accepted.'}
+                {profile.map.allowed ? t('location.unavailable') : t('location.consent')}
               </p>
             )}
+            {profile.locationActions}
           </div>
         )
       case 'treatment': {
@@ -474,6 +480,7 @@ export function ClinicProfileExperience({
                 ) : null}
                 {item.priceFrom != null ? (
                   <ClinicTreatmentPriceEstimate
+                    locale={locale}
                     value={item.priceFrom}
                     amountClassName="text-3xl font-bold tracking-tight sm:text-4xl"
                   />
@@ -499,16 +506,18 @@ export function ClinicProfileExperience({
                 className={`${motion.primaryAction} min-h-11 w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
                 onClick={() => selectTreatmentAndInquire(item.id)}
               >
-                Choose treatment &amp; inquire{' '}
+                {locale === 'de' ? t('treatments.choose') : 'Choose treatment & inquire'}{' '}
                 <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
               </Button>
               {item.comparisonLink ? (
                 <UiLink
                   href={item.comparisonLink.href}
+                  aria-label={item.comparisonLink.label}
                   appearance="link"
                   className="min-h-11 justify-start gap-2 px-0 text-left text-xs font-semibold whitespace-normal text-primary hover:text-primary-hover"
                 >
-                  Compare clinics for this treatment <ExternalLink aria-hidden="true" className="size-4" />
+                  {locale === 'de' ? item.comparisonLink.label : 'Compare clinics for this treatment'}{' '}
+                  <ExternalLink aria-hidden="true" className="size-4" />
                 </UiLink>
               ) : null}
             </div>
@@ -526,7 +535,7 @@ export function ClinicProfileExperience({
                 <Media
                   htmlElement={null}
                   src={item.image.src}
-                  alt=""
+                  alt={item.image.alt}
                   fill
                   imgClassName="object-cover object-top"
                   size="(min-width: 640px) 120px, 90px"
@@ -543,7 +552,9 @@ export function ClinicProfileExperience({
                     {item.qualifications.join(', ')}
                   </p>
                 ) : null}
-                {item.yearsExperience != null ? <p>{item.yearsExperience} years of experience</p> : null}
+                {item.yearsExperience != null ? (
+                  <p>{t('doctors.experience', { years: item.yearsExperience })}</p>
+                ) : null}
                 {item.languages?.length ? (
                   <p className="flex items-start gap-1.5">
                     <Globe2 className="size-3.5 shrink-0" aria-hidden="true" />
@@ -560,7 +571,7 @@ export function ClinicProfileExperience({
               items={treatments.map((treatment) => ({
                 id: treatment.id,
                 name: treatment.name,
-                detail: treatment.priceFrom != null ? formatTreatmentPrice(treatment.priceFrom) : undefined,
+                detail: treatment.priceFrom != null ? formatTreatmentPrice(treatment.priceFrom, locale) : undefined,
               }))}
               onOpen={(id, opener) => openDetail('treatment', id, opener)}
             />
@@ -734,6 +745,7 @@ export function ClinicProfileExperience({
   return (
     <>
       <ClinicProfile
+        profileNotice={profileNotice}
         {...profile}
         data={data}
         showDescription={false}
@@ -793,6 +805,7 @@ export function ClinicProfileExperience({
         }}
       >
         <DialogContent
+          closeLabel={t('location.closeDialog')}
           aria-modal="true"
           className={cn(
             motion.panel,
@@ -824,6 +837,7 @@ export function ClinicProfileExperience({
                 variant="ghost"
                 size="icon"
                 aria-label="Back"
+                lang="en"
                 className={`${motion.softHover} -ml-4 size-11 shrink-0 text-foreground hover:text-foreground motion-reduce:transition-none`}
                 onClick={() => {
                   returnFocus.current = current?.opener || null
@@ -961,6 +975,7 @@ function TreatmentPreview({
   onOpen: (element: HTMLElement) => void
 }) {
   const Icon = specialtyIcons.get(item.category ?? '') ?? Stethoscope
+  const locale = useClinicProfileLocale()
   return (
     <article>
       <Button
@@ -980,7 +995,7 @@ function TreatmentPreview({
         <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-x-1 gap-y-2 pt-4 sm:gap-x-2">
           {item.priceFrom != null ? (
             <strong className="max-w-full min-w-0 text-sm leading-tight font-bold [overflow-wrap:break-word] text-secondary sm:text-lg">
-              {formatTreatmentPrice(item.priceFrom)}
+              {formatTreatmentPrice(item.priceFrom, locale)}
             </strong>
           ) : (
             <span />

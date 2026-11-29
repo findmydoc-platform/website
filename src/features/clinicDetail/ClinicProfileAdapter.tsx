@@ -5,18 +5,24 @@ import {
   ClinicProfileComplete,
   type ClinicProfileCompleteProps,
 } from '@/components/templates/ClinicProfileComplete/ClinicProfileComplete'
+import { ClinicProfileLocale } from '@/components/organisms/ClinicProfile/clinicProfileLocale'
 import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { ClinicContactRequestSubmitter } from './contracts'
 import type { ContactFormFields } from './inquiryForm'
 import { useClinicInquiry } from './useClinicInquiry'
 
 type ClinicProfileAdapterProps = Omit<ClinicProfileCompleteProps, 'inquiry'> & {
+  locale?: UiCopyLocale
+  onInquiryEdit?: () => void
   inquiryCreation: PatientInquiryCreationContext
   onSubmitContactRequest: ClinicContactRequestSubmitter
 }
 
 export function ClinicProfileAdapter({
   data,
+  locale = 'en',
+  onInquiryEdit,
   inquiryCreation,
   onSubmitContactRequest,
   ...profile
@@ -53,6 +59,7 @@ export function ClinicProfileAdapter({
     [stableCreation],
   )
   const state = useClinicInquiry({
+    locale,
     clinicId: data.clinicId,
     clinicSlug: data.clinicSlug,
     doctors: data.doctors,
@@ -62,35 +69,46 @@ export function ClinicProfileAdapter({
     onSubmitContactRequest,
   })
   return (
-    <ClinicProfileComplete
-      {...profile}
-      data={data}
-      inquiry={{
-        fields: state.contactFormFields,
-        consentAccepted:
-          state.contactFormFields.consentAccepted &&
-          (stableCreation.kind !== 'guest' || state.contactFormFields.accountAuthorization === true),
-        inquiryCreation: stableCreation,
-        isPhoneLocked: state.isPhoneLocked,
-        requiresReauthentication: state.requiresReauthentication,
-        submittedInquiryHref: state.submittedInquiryHref,
-        preparationRegistrationHref: state.preparationRegistrationHref,
-        selectedDoctorId: state.selectedDoctorId,
-        selectedTreatmentId: state.selectedTreatmentId,
-        message: state.contactFormMessage,
-        messageTone: state.contactFormMessageTone,
-        selectionError: state.contactFormSelectionError,
-        isSubmitting: state.isSubmittingContact,
-        isSubmitted: state.hasSubmittedContact,
-        onFieldChange: state.handleContactFieldChange,
-        onConsentChange: (accepted) => {
-          state.handleContactFieldChange('consentAccepted', accepted)
-          if (stableCreation.kind === 'guest') state.handleContactFieldChange('accountAuthorization', accepted)
-        },
-        onDoctorChange: state.handleDoctorSelectionChange,
-        onTreatmentChange: state.handleTreatmentSelectionChange,
-        onSubmit: state.handleContactSubmit,
-      }}
-    />
+    <ClinicProfileLocale.Provider value={locale}>
+      <ClinicProfileComplete
+        {...profile}
+        data={data}
+        inquiry={{
+          fields: state.contactFormFields,
+          consentAccepted:
+            state.contactFormFields.consentAccepted &&
+            (stableCreation.kind !== 'guest' || state.contactFormFields.accountAuthorization === true),
+          inquiryCreation: stableCreation,
+          isPhoneLocked: state.isPhoneLocked,
+          requiresReauthentication: state.requiresReauthentication,
+          submittedInquiryHref: state.submittedInquiryHref,
+          preparationRegistrationHref: state.preparationRegistrationHref,
+          selectedDoctorId: state.selectedDoctorId,
+          selectedTreatmentId: state.selectedTreatmentId,
+          message: state.contactFormMessage,
+          messageTone: state.contactFormMessageTone,
+          selectionError: state.contactFormSelectionError,
+          isSubmitting: state.isSubmittingContact,
+          isSubmitted: state.hasSubmittedContact,
+          onFieldChange: (field, value) => {
+            if (state.contactFormFields[field] !== value) onInquiryEdit?.()
+            state.handleContactFieldChange(field, value)
+          },
+          onConsentChange: (accepted) => {
+            state.handleContactFieldChange('consentAccepted', accepted)
+            if (stableCreation.kind === 'guest') state.handleContactFieldChange('accountAuthorization', accepted)
+          },
+          onDoctorChange: (id) => {
+            if (state.selectedDoctorId !== id) onInquiryEdit?.()
+            state.handleDoctorSelectionChange(id)
+          },
+          onTreatmentChange: (id) => {
+            if (state.selectedTreatmentId !== id) onInquiryEdit?.()
+            state.handleTreatmentSelectionChange(id)
+          },
+          onSubmit: state.handleContactSubmit,
+        }}
+      />
+    </ClinicProfileLocale.Provider>
   )
 }

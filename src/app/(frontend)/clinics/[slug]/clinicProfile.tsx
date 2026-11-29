@@ -92,13 +92,13 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
       ) : null}
       <JsonLdScript data={draft ? null : buildClinicDetailPageJsonLd(data, locale)} />
       <ClinicDetailClientAdapter
+        key={clinicDetailData.clinicId}
         data={data}
         locale={locale}
         favorite={{
           isPatient: favoriteAuthContext.isPatient,
           favoriteId: favoriteStateByClinicId[String(clinicDetailData.clinicId)] ?? null,
           loginHref,
-          locale,
         }}
         inquiryCreation={inquiryCreation}
         reviewSubmissionAccess={draft ? undefined : { isPatient: favoriteAuthContext.isPatient, loginHref }}

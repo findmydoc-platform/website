@@ -13,24 +13,17 @@ import type {
   ClinicDetailReviewReference,
   ClinicDetailReviews,
 } from '@/features/clinicDetail/contracts'
-import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
+import { useClinicProfileLocale } from '@/components/organisms/ClinicProfile/clinicProfileLocale'
+import { getClinicReviewsCopy, type ClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import motion from './ClinicProfileReviews.module.css'
 
 const PAGE_SIZE = 6
-const reviewCopy = getClinicReviewsCopy('en')
 
-function getReviewNoticeText(review: ClinicDetailReview): string | undefined {
+function getReviewNoticeText(review: ClinicDetailReview, reviewCopy: ClinicReviewsCopy): string | undefined {
   if (review.kind === 'placeholder') return reviewCopy.moderationPlaceholder
   if (review.notice?.kind === 'context') return review.notice.text
   if (review.notice?.kind === 'redaction') return reviewCopy.moderationRedaction
 }
-const dateFormatter = new Intl.DateTimeFormat('en', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
 function animateReviewFeedback(element: HTMLElement | null, frames: Keyframe[], duration: number, id: string) {
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (!element || preference.matches) return
@@ -114,8 +107,10 @@ export function ReviewEntry({
   preview?: boolean
   navigation?: ClinicReviewNavigation
 }) {
-  const notice = getReviewNoticeText(review)
-  const name = review.authorName?.trim() || 'Patient'
+  const locale = useClinicProfileLocale()
+  const reviewCopy = getClinicReviewsCopy(locale)
+  const notice = getReviewNoticeText(review, reviewCopy)
+  const name = review.authorName?.trim() || reviewCopy.patient
   const responseBody = React.useRef<HTMLDivElement>(null)
   const responseMotion = React.useRef<Animation | undefined>(undefined)
   React.useEffect(() => () => responseMotion.current?.cancel(), [])
@@ -137,7 +132,7 @@ export function ReviewEntry({
         <div className="min-w-0 flex-1 text-xs leading-normal">
           <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
           <time dateTime={review.reviewDate} className={`${clinicStyles.smallMetadata} mt-0.5 block`}>
-            {dateFormatter.format(new Date(review.reviewDate))}
+            {reviewCopy.formatDate(review.reviewDate)}
           </time>
         </div>
         <RatingStars value={review.ratingValue} emptyStarClassName="fill-none text-primary" />
@@ -173,7 +168,7 @@ export function ReviewEntry({
               <div ref={responseBody} className="space-y-2 px-4 pb-4 text-secondary">
                 <p className="font-semibold [overflow-wrap:anywhere]">{review.response.clinicName}</p>
                 <time className={clinicStyles.smallMetadata} dateTime={review.response.approvedAt}>
-                  {dateFormatter.format(new Date(review.response.approvedAt))}
+                  {reviewCopy.formatDate(review.response.approvedAt)}
                 </time>
                 <p className="leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
               </div>
@@ -205,6 +200,8 @@ export type ClinicProfileReviewsProps = {
 }
 
 export function ClinicProfileReviews({ ratingValue, reviews, navigation }: ClinicProfileReviewsProps) {
+  const locale = useClinicProfileLocale()
+  const reviewCopy = getClinicReviewsCopy(locale)
   const [query, setQuery] = React.useState('')
   const [rating, setRating] = React.useState('all')
   const [sort, setSort] = React.useState('newest')
@@ -237,18 +234,19 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
     return () => mobile.removeEventListener('change', keepFocusedFilterVisible)
   }, [])
   const results = React.useMemo(() => {
-    const term = query.trim().toLocaleLowerCase()
+    const term = query.trim().toLocaleLowerCase(locale)
     return reviews.items
       .filter((review) => {
         const publicText = [
           review.authorName,
           review.kind === 'text' ? review.comment : '',
-          getReviewNoticeText(review),
+          getReviewNoticeText(review, reviewCopy),
         ]
           .filter(Boolean)
           .join(' ')
         return (
-          (rating === 'all' || review.ratingValue === Number(rating)) && publicText.toLocaleLowerCase().includes(term)
+          (rating === 'all' || review.ratingValue === Number(rating)) &&
+          publicText.toLocaleLowerCase(locale).includes(term)
         )
       })
       .sort((a, b) =>
@@ -258,7 +256,7 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
             ? a.ratingValue - b.ratingValue
             : b.reviewDate.localeCompare(a.reviewDate),
       )
-  }, [query, rating, reviews.items, sort])
+  }, [locale, query, rating, reviewCopy, reviews.items, sort])
   const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
   const start = (currentPage - 1) * PAGE_SIZE
@@ -280,16 +278,19 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
   return (
     <section aria-labelledby={`${filterId}-heading`}>
       <Heading id={`${filterId}-heading`} as="h2" size="h4" align="left" className="text-secondary">
-        Reviews
+        {locale === 'de' ? reviewCopy.heading : 'Reviews'}
       </Heading>
       {reviews.totalCount === 0 ? (
-        <p className="mt-6 text-sm leading-6 text-secondary/75">No reviews have been published yet.</p>
+        <p className="mt-6 text-sm leading-6 text-secondary/75">
+          {locale === 'de' ? reviewCopy.empty : 'No reviews have been published yet.'}
+        </p>
       ) : (
         <>
           <div className="mt-6 flex flex-wrap items-center gap-5">
             {ratingValue !== null ? (
               <strong className="text-[46px] leading-none tracking-tight">
-                {ratingValue.toFixed(1)} <span className="text-sm font-normal text-secondary/75">/ 5</span>
+                {reviewCopy.formatRating(ratingValue)}{' '}
+                <span className="text-sm font-normal text-secondary/75">/ 5</span>
               </strong>
             ) : null}
             <div className="space-y-2">
@@ -301,14 +302,17 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
           </div>
           {!reviews.items.length ? (
             <p className="mt-8 text-sm leading-6 text-secondary/75">
-              Published reviews are not available to display on this page.
+              {locale === 'de'
+                ? reviewCopy.preparingDescription
+                : 'Published reviews are not available to display on this page.'}
             </p>
           ) : (
             <div className="mt-8">
               {partial ? (
                 <p role="note" aria-label="Review availability" className="mb-2 text-sm text-foreground/75">
-                  Browsing {reviews.items.length} loaded {reviews.items.length === 1 ? 'review' : 'reviews'} of{' '}
-                  {reviews.totalCount} published reviews. Additional reviews are not available here.
+                  {locale === 'de'
+                    ? reviewCopy.progress(reviews.items.length, reviews.totalCount, true)
+                    : `Browsing ${reviews.items.length} loaded ${reviews.items.length === 1 ? 'review' : 'reviews'} of ${reviews.totalCount} published reviews. Additional reviews are not available here.`}
                 </p>
               ) : null}
               <div className="relative">

@@ -34,7 +34,7 @@ const meta = {
     </ClinicProfile>
   ),
   parameters: { layout: 'fullscreen' },
-  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:experimental', 'used-in:route:/clinics/[slug]'],
+  tags: ['autodocs', 'domain:clinic', 'layer:organism', 'status:stable', 'used-in:route:/clinics/[slug]'],
 } satisfies Meta<typeof ClinicProfileReviews>
 export default meta
 type Story = StoryObj<typeof meta>

@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ContactFormFields } from '@/features/clinicDetail/inquiryForm'
-import { useClinicDetailInteractionState } from '@/components/templates/ClinicDetailConcepts/hooks/useClinicDetailInteractionState'
+import { useClinicInquiry } from '@/features/clinicDetail/useClinicInquiry'
 import {
   ClinicContactRequestError,
   type ClinicContactRequestSubmitter,
@@ -42,23 +42,17 @@ const treatments: ClinicDetailTreatment[] = [
 
 const submitClinicContactRequest = vi.fn<ClinicContactRequestSubmitter>()
 
-function renderInteractionState(
-  inquiryCreation: Parameters<typeof useClinicDetailInteractionState>[0]['inquiryCreation'] = { kind: 'guest' },
-) {
-  return renderHook(
-    ({ pageSize }: { pageSize: number }) =>
-      useClinicDetailInteractionState({
-        clinicId: 1,
-        clinicSlug: 'berlin-health',
-        doctors,
-        heroDoctors: doctors,
-        sortedTreatments: treatments,
-        initialContactFormFields,
-        inquiryCreation,
-        furtherTreatmentPageSize: pageSize,
-        onSubmitContactRequest: submitClinicContactRequest,
-      }),
-    { initialProps: { pageSize: 4 } },
+function renderInquiry(inquiryCreation: Parameters<typeof useClinicInquiry>[0]['inquiryCreation'] = { kind: 'guest' }) {
+  return renderHook(() =>
+    useClinicInquiry({
+      clinicId: 1,
+      clinicSlug: 'berlin-health',
+      doctors,
+      treatments,
+      initialContactFormFields,
+      inquiryCreation,
+      onSubmitContactRequest: submitClinicContactRequest,
+    }),
   )
 }
 
@@ -66,31 +60,14 @@ function submitEvent() {
   return { preventDefault: vi.fn() } as unknown as React.FormEvent<HTMLFormElement>
 }
 
-describe('useClinicDetailInteractionState', () => {
+describe('useClinicInquiry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     submitClinicContactRequest.mockResolvedValue({ id: '42' })
   })
 
-  it('keeps the inquiry draft when the treatment page size changes', () => {
-    const { result, rerender } = renderInteractionState()
-    const draft = 'A draft typed before resizing the treatment list.'
-
-    act(() => {
-      result.current.handleDoctorSelectionChange(doctors[0]!.id)
-      result.current.handleContactFieldChange('note', draft)
-      result.current.showMoreFurtherTreatments()
-    })
-
-    rerender({ pageSize: 6 })
-
-    expect(result.current.visibleFurtherTreatmentCount).toBe(6)
-    expect(result.current.selectedDoctorId).toBe(doctors[0]!.id)
-    expect(result.current.contactFormFields.note).toBe(draft)
-  })
-
   it('keeps a successful contact request in sent state and ignores a repeated submit', async () => {
-    const { result } = renderInteractionState()
+    const { result } = renderInquiry()
 
     act(() => {
       result.current.handleDoctorSelectionChange('601')
@@ -113,7 +90,7 @@ describe('useClinicDetailInteractionState', () => {
   })
 
   it('ignores two immediate submit events before React rerenders the submitting state', async () => {
-    const { result } = renderInteractionState()
+    const { result } = renderInquiry()
 
     act(() => {
       result.current.handleDoctorSelectionChange('601')
@@ -130,7 +107,7 @@ describe('useClinicDetailInteractionState', () => {
   })
 
   it('allows a new submit after the requester changes a field', async () => {
-    const { result } = renderInteractionState()
+    const { result } = renderInquiry()
 
     act(() => {
       result.current.handleDoctorSelectionChange('601')
@@ -160,7 +137,7 @@ describe('useClinicDetailInteractionState', () => {
     submitClinicContactRequest
       .mockRejectedValueOnce(new Error('Temporary failure.'))
       .mockResolvedValueOnce({ id: '42' })
-    const { result } = renderInteractionState()
+    const { result } = renderInquiry()
 
     act(() => {
       result.current.handleDoctorSelectionChange('601')
@@ -178,7 +155,7 @@ describe('useClinicDetailInteractionState', () => {
   })
 
   it('uses the authenticated patient endpoint without sending browser identity fields', async () => {
-    const { result } = renderInteractionState({
+    const { result } = renderInquiry({
       kind: 'authenticated',
       loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
       account: {
@@ -210,7 +187,7 @@ describe('useClinicDetailInteractionState', () => {
 
   it('stops after a 401 and exposes reauthentication state', async () => {
     submitClinicContactRequest.mockRejectedValueOnce(new ClinicContactRequestError('sessionExpired'))
-    const { result } = renderInteractionState({
+    const { result } = renderInquiry({
       kind: 'authenticated',
       loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
       account: {

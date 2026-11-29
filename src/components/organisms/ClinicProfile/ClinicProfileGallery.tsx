@@ -8,12 +8,15 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Media } from '@/components/molecules/Media'
 import type { ClinicDetailGalleryImage } from '@/features/clinicDetail/contracts'
 import { DEFAULT_IMAGE_QUALITY } from '@/imageConfig'
+import { useClinicProfileLocale } from './clinicProfileLocale'
+import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import motion from './ClinicProfileMotion.module.css'
 
 function PhotoFallback() {
   return (
     <span
       role="img"
+      lang="en"
       aria-label="Photo unavailable"
       className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-sm text-secondary/75"
     >
@@ -48,6 +51,8 @@ export function ClinicProfileGallery({
   images: ClinicDetailGalleryImage[]
   evidence: React.ReactNode
 }) {
+  const locale = useClinicProfileLocale()
+  const t = getClinicProfileTranslator(locale)
   const [index, setIndex] = React.useState<number | null>(null)
   const trigger = React.useRef<HTMLButtonElement | null>(null)
   const title = React.useRef<HTMLHeadingElement>(null)
@@ -67,7 +72,7 @@ export function ClinicProfileGallery({
   return (
     <>
       <section
-        aria-label="Clinic photo gallery"
+        aria-label={t('gallery.title', { clinic: clinicName })}
         className="relative overflow-hidden rounded-[18px] min-[600px]:rounded-3xl"
       >
         <div
@@ -81,7 +86,11 @@ export function ClinicProfileGallery({
             <button
               type="button"
               className={`${motion.galleryTile} absolute inset-0 w-full cursor-pointer focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset`}
-              aria-label="Open clinic photo gallery"
+              aria-label={
+                locale === 'de'
+                  ? t('gallery.actionFor', { action: t('gallery.action', { count: 1 }), clinic: clinicName })
+                  : 'Open clinic photo gallery'
+              }
               onClick={(event) => open(event, 0)}
             >
               <Photo key={visible[0]!.src} image={visible[0]!} />
@@ -123,6 +132,7 @@ export function ClinicProfileGallery({
         }}
       >
         <DialogContent
+          closeLabel={t('gallery.close')}
           aria-modal="true"
           className={`${motion.gallery} inset-0 m-auto flex h-dvh max-h-dvh w-full max-w-[1100px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 min-[600px]:h-[90dvh] min-[600px]:w-[96vw] min-[600px]:rounded-[22px] sm:rounded-[22px]`}
           overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
@@ -144,11 +154,9 @@ export function ClinicProfileGallery({
               tabIndex={-1}
               className="text-left text-[22px] leading-tight text-secondary outline-none sm:text-[26px]"
             >
-              A closer look at the clinic
+              {locale === 'de' ? t('gallery.title', { clinic: clinicName }) : 'A closer look at the clinic'}
             </DialogTitle>
-            <DialogDescription className="sr-only">
-              Browse the clinic photos using the arrow buttons or arrow keys.
-            </DialogDescription>
+            <DialogDescription className="sr-only">{t('gallery.description')}</DialogDescription>
           </header>
           {index !== null ? <GalleryViewer initial={index} images={images} /> : null}
         </DialogContent>
@@ -160,6 +168,8 @@ export function ClinicProfileGallery({
 type PhotoLayer = { index: number; key: number }
 
 function GalleryViewer({ initial, images }: { initial: number; images: ClinicDetailGalleryImage[] }) {
+  const locale = useClinicProfileLocale()
+  const t = getClinicProfileTranslator(locale)
   const sequence = React.useRef(0)
   const requested = React.useRef(initial)
   const pendingKey = React.useRef(0)
@@ -270,7 +280,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             variant="ghost"
             className={`${motion.softHover} size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
             onClick={() => move(-1)}
-            aria-label="Previous photo"
+            aria-label={t('gallery.previous')}
           >
             <ChevronLeft aria-hidden="true" />
           </Button>
@@ -301,7 +311,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
             variant="ghost"
             className={`${motion.softHover} size-11 shrink-0 rounded-full text-foreground hover:text-foreground motion-reduce:transition-none`}
             onClick={() => move(1)}
-            aria-label="Next photo"
+            aria-label={t('gallery.next')}
           >
             <ChevronRight aria-hidden="true" />
           </Button>

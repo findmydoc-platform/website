@@ -1,5 +1,6 @@
 'use client'
 
+import { useClinicProfileLocale } from './clinicProfileLocale'
 import * as React from 'react'
 import { ArrowRight, Check, ChevronsUpDown, Search, SlidersHorizontal, Stethoscope, X } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
@@ -21,6 +22,7 @@ type ClinicProfileDirectoryProps = {
   onOpen: (id: string, element: HTMLElement) => void
 } & ({ type: 'treatments'; items: ClinicDetailTreatment[] } | { type: 'doctors'; items: ClinicDetailDoctor[] })
 export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
+  const locale = useClinicProfileLocale()
   const [query, setQuery] = React.useState('')
   const [category, setCategory] = React.useState('all')
   const [page, setPage] = React.useState(1)
@@ -33,13 +35,13 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
     ...new Set(
       items.map((item) => ('image' in item ? visibleSpecialty(item.specialty) : item.category || '')).filter(Boolean),
     ),
-  ].sort((a, b) => a.localeCompare(b))
+  ].sort((a, b) => a.localeCompare(b, locale))
   const filtered = items.filter((item) => {
     const field = 'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
     const languages = 'languages' in item ? item.languages?.join(' ') || '' : ''
     return (
       (category === 'all' || category === field) &&
-      `${item.name} ${field} ${languages}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+      `${item.name} ${field} ${languages}`.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale))
     )
   })
   const pages = Math.ceil(filtered.length / 6)
@@ -210,7 +212,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                         </div>
                         {item.priceFrom != null ? (
                           <strong className="text-sm text-secondary @min-[480px]:pt-2 @min-[480px]:text-[15px]">
-                            {formatTreatmentPrice(item.priceFrom)}
+                            {formatTreatmentPrice(item.priceFrom, locale)}
                           </strong>
                         ) : null}
                       </div>

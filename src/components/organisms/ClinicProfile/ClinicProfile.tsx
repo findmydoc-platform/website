@@ -1,5 +1,7 @@
 'use client'
 
+import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { useClinicProfileLocale } from './clinicProfileLocale'
 import * as React from 'react'
 import { Check, ChevronRight, MapPin, Share2, ShieldCheck, Star } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
@@ -28,6 +30,7 @@ export type ClinicProfileProps = {
     | { allowed: false; Component?: React.ComponentType<ClinicLocationMapPlacementProps> }
     | { allowed: true; Component: React.ComponentType<ClinicLocationMapPlacementProps> }
   locationCity?: string
+  locationActions?: React.ReactNode
   onReviewsClick?: (event: React.MouseEvent<HTMLElement>) => void
   onLanguagesClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
   onVerificationClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -37,6 +40,7 @@ export type ClinicProfileProps = {
   showLocation?: boolean
   locationInert?: boolean
   navigation?: React.ReactNode
+  profileNotice?: React.ReactNode
   showDescription?: boolean
   children?: React.ReactNode
   inquiryAside?: React.ReactNode
@@ -49,7 +53,9 @@ export function ClinicProfile({
   share,
   map,
   locationCity,
+  locationActions,
   navigation,
+  profileNotice,
   onReviewsClick,
   onLanguagesClick,
   onVerificationClick,
@@ -63,6 +69,8 @@ export function ClinicProfile({
   inquiryAside,
   afterLocation,
 }: ClinicProfileProps) {
+  const locale = useClinicProfileLocale()
+  const t = getClinicProfileTranslator(locale)
   const LocationMap = map.allowed ? map.Component : null
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
   const copyRequest = React.useRef(0)
@@ -174,7 +182,9 @@ export function ClinicProfile({
               {data.trust.languages.slice(0, 2).join(', ')}
               {data.trust.languages.length > 2 ? ` +${data.trust.languages.length - 2}` : ''}
             </strong>
-            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">Clinic languages</small>
+            <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">
+              {locale === 'de' ? t('trust.languages') : 'Clinic languages'}
+            </small>
           </span>
           <ChevronRight aria-hidden="true" strokeWidth={1.7} className={evidenceChevronClass} />
         </Button>
@@ -186,6 +196,7 @@ export function ClinicProfile({
     <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary [--destructive:#b91c1c] sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
       <Breadcrumb
         items={data.breadcrumbs}
+        label={t('navigation.breadcrumb')}
         className={`${motion.quietText} ${motion.breadcrumb} mb-5 text-xs lg:mb-4`}
       />
       <div className="mb-7 flex flex-col items-start gap-1 min-[600px]:mb-[11px] md:mb-[7px] md:flex-row md:items-end md:justify-between md:gap-4 lg:mb-4">
@@ -213,7 +224,7 @@ export function ClinicProfile({
             >
               <MapPin aria-hidden="true" className="size-4 shrink-0" />
               {data.location.fullAddress}
-              <span className="underline">View location</span>
+              <span className="underline">{locale === 'de' ? t('location.view') : 'View location'}</span>
             </Button>
           ) : null}
         </div>
@@ -232,7 +243,7 @@ export function ClinicProfile({
                 className="min-h-11 gap-2 px-1 text-xs font-normal text-foreground underline underline-offset-3 hover:bg-transparent hover:text-foreground md:text-[13px]"
               >
                 <Share2 aria-hidden="true" className="size-4" />
-                Share
+                <span lang="en">Share</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent aria-label="Share clinic" align="end" className="w-72">
@@ -291,8 +302,10 @@ export function ClinicProfile({
       </div>
       <p role="status" className="text-sm text-destructive">
         {favorite.error}
+        <span className="sr-only">{favorite.status}</span>
       </p>
       <ClinicProfileGallery clinicName={data.clinicName} images={data.galleryImages} evidence={evidence} />
+      {profileNotice}
       {navigation}
       <div
         className={`mt-7 grid gap-10 sm:mt-8 ${inquiryAside ? 'lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_310px] xl:gap-14' : ''}`}
@@ -329,7 +342,7 @@ export function ClinicProfile({
           inert={locationInert}
           aria-hidden={locationInert || undefined}
           className="mt-11 border-t pt-10 outline-none sm:mt-14 sm:pt-12"
-          aria-label="Clinic location"
+          aria-label={t('location.heading')}
         >
           <p className="text-xs font-semibold tracking-widest text-primary uppercase">Plan your visit</p>
           <Heading
@@ -340,7 +353,11 @@ export function ClinicProfile({
             tabIndex={-1}
             className="mt-2 scroll-mt-20 text-[27px] text-secondary outline-none lg:text-[32px]"
           >
-            {locationCity?.trim() ? `Find us in ${locationCity.trim()}` : 'Location'}
+            {locationCity?.trim()
+              ? `Find us in ${locationCity.trim()}`
+              : locale === 'de'
+                ? t('location.heading')
+                : 'Location'}
           </Heading>
           {data.location.fullAddress ? (
             <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
@@ -362,15 +379,17 @@ export function ClinicProfile({
               />
             ) : (
               <div className="mt-6 grid h-[330px] place-items-center rounded-[18px] bg-secondary/5 p-6 text-center text-secondary/75 min-[600px]:h-[340px] min-[600px]:rounded-3xl">
-                Map is hidden until optional cookies are accepted.
+                {locale === 'de' ? t('location.consent') : 'Map is hidden until optional cookies are accepted.'}
               </div>
             )
           ) : null}
+          {locationActions ? <div className="mt-3">{locationActions}</div> : null}
         </section>
       ) : null}
       {afterLocation}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent
+          closeLabel={t('location.closeDialog')}
           aria-modal="true"
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
@@ -396,6 +415,7 @@ export function ClinicProfile({
       </Dialog>
       <Dialog open={mapOpen} onOpenChange={setMapOpen}>
         <DialogContent
+          closeLabel={t('location.closeDialog')}
           aria-modal="true"
           className="flex h-[min(85dvh,800px)] max-w-5xl flex-col"
           onOpenAutoFocus={(event) => {

@@ -14,6 +14,7 @@ import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfil
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
 import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
+import { useClinicProfileLocale } from '@/components/organisms/ClinicProfile/clinicProfileLocale'
 import { ClinicProfileFavoriteButton } from '@/components/organisms/ClinicProfile/ClinicProfileFavoriteButton'
 import motion from '@/components/organisms/ClinicProfile/ClinicProfileMotion.module.css'
 import { formatTreatmentPrice, visibleSpecialty } from '@/components/organisms/ClinicProfile/clinicProfileDisplay'
@@ -38,9 +39,12 @@ export type ClinicProfileCompleteProps = {
   favorite: ClinicProfileProps['favorite']
   share: ClinicProfileProps['share']
   map: ClinicProfileProps['map']
+  locationActions?: ClinicProfileProps['locationActions']
   locationCity?: ClinicProfileProps['locationCity']
   privacyPolicyHref?: string
   inquiryNotice?: React.ReactNode
+  profileNotice?: React.ReactNode
+  reviewSubmission?: React.ReactNode
 }
 
 export function ClinicProfileComplete({
@@ -50,9 +54,13 @@ export function ClinicProfileComplete({
   share,
   map,
   locationCity,
+  locationActions,
   privacyPolicyHref,
   inquiryNotice,
+  profileNotice,
+  reviewSubmission,
 }: ClinicProfileCompleteProps) {
+  const locale = useClinicProfileLocale()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
   const experience = React.useRef<HTMLDivElement>(null)
   const inquirySection = React.useRef<HTMLElement>(null)
@@ -120,7 +128,7 @@ export function ClinicProfileComplete({
   const selectedTreatment = data.treatments.find((treatment) => treatment.id === inquiry.selectedTreatmentId)
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
-    selectedTreatment?.priceFrom != null ? formatTreatmentPrice(selectedTreatment.priceFrom) : undefined
+    selectedTreatment?.priceFrom != null ? formatTreatmentPrice(selectedTreatment.priceFrom, locale) : undefined
   const mobileActionVisible = showMobileAction && !inquiry.isSubmitted
   const lastSelection = React.useRef({ treatment: selectedTreatment?.id, doctor: selectedDoctor?.id })
 
@@ -172,18 +180,23 @@ export function ClinicProfileComplete({
         share={share}
         map={map}
         locationCity={locationCity}
+        locationActions={locationActions}
         privacyPolicyHref={privacyPolicyHref}
+        profileNotice={profileNotice}
         selectedDoctorId={inquiry.selectedDoctorId || null}
         selectedTreatmentId={inquiry.selectedTreatmentId || null}
         onDoctorChange={(id) => inquiry.onDoctorChange(id || '')}
         onTreatmentChange={(id) => inquiry.onTreatmentChange(id || '')}
         onInquiry={jumpToInquiry}
         reviews={({ openDetail }) => (
-          <ClinicProfileReviews
-            ratingValue={data.trust.ratingValue}
-            reviews={data.reviews}
-            navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
-          />
+          <div className="space-y-8">
+            <ClinicProfileReviews
+              ratingValue={data.trust.ratingValue}
+              reviews={data.reviews}
+              navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
+            />
+            {reviewSubmission}
+          </div>
         )}
         overviewReviews={({ showReviews, openDetail }) =>
           data.reviews.items.length ? (

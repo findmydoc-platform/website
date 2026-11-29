@@ -12,7 +12,6 @@ import type { PatientInquiryCreationContext } from '@/features/patientInquiries/
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import { sanitizeSelectedId } from './clinicDetailInteraction.logic'
 
 export type UseClinicInquiryArgs = {
   locale?: UiCopyLocale
@@ -81,20 +80,12 @@ export function useClinicInquiry({
   }, [clinicSlug, initialContactFormFields, inquiryCreation])
 
   React.useEffect(() => {
-    const availableDoctorIds = doctors.map((doctor) => doctor.id)
-    const nextSelectedDoctorId = sanitizeSelectedId(selectedDoctorId, availableDoctorIds)
-
-    if (nextSelectedDoctorId !== selectedDoctorId) {
-      setSelectedDoctorId(nextSelectedDoctorId)
-    }
+    if (selectedDoctorId && !doctors.some((doctor) => doctor.id === selectedDoctorId)) setSelectedDoctorId('')
   }, [doctors, selectedDoctorId])
 
   React.useEffect(() => {
-    const availableTreatmentIds = treatments.map((treatment) => treatment.id)
-    const nextSelectedTreatmentId = sanitizeSelectedId(selectedTreatmentId, availableTreatmentIds)
-
-    if (nextSelectedTreatmentId !== selectedTreatmentId) {
-      setSelectedTreatmentId(nextSelectedTreatmentId)
+    if (selectedTreatmentId && !treatments.some((treatment) => treatment.id === selectedTreatmentId)) {
+      setSelectedTreatmentId('')
     }
   }, [selectedTreatmentId, treatments])
 

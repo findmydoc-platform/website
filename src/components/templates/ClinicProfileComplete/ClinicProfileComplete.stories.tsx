@@ -202,7 +202,7 @@ const meta = {
     ports: { control: 'select', options: ['default', 'copy-fails', 'save-fails', 'map-allowed'] },
   },
   parameters: { layout: 'fullscreen' },
-  tags: ['autodocs', 'domain:clinic', 'layer:template', 'status:experimental', 'used-in:route:/clinics/[slug]'],
+  tags: ['autodocs', 'domain:clinic', 'layer:template', 'status:stable', 'used-in:route:/clinics/[slug]'],
 } satisfies Meta<typeof StoryPage>
 export default meta
 type Story = StoryObj<typeof meta>

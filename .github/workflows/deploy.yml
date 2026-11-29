@@ -201,6 +201,10 @@ jobs:
             pnpm stories:governance:check
           fi
 
+      - name: Check UI copy keys
+        id: copy
+        run: pnpm copy:check
+
       - name: Lint
         id: lint
         run: pnpm lint
@@ -214,6 +218,7 @@ jobs:
         run: |
           {
             echo "## Static Checks Summary"
+            echo "- **UI copy**: ${{ steps.copy.outcome }}"
             echo "- **Lint**: ${{ steps.lint.outcome }}"
             echo "- **Type check**: ${{ steps.typecheck.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"

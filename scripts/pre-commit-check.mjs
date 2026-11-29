@@ -86,6 +86,11 @@ if (stagedFiles.includes('package.json') && !stagedFiles.includes('pnpm-lock.yam
   process.exit(1)
 }
 
+if (stagedFiles.some((filePath) => /\.[cm]?[jt]sx?$/u.test(filePath))) {
+  console.log('[pre-commit] checking copy keys in staged JS/TS files.')
+  run('node', ['scripts/check-ui-copy.mjs', '--staged'])
+}
+
 if (stagedFiles.some((filePath) => ['package.json', 'pnpm-lock.yaml'].includes(filePath))) {
   // Dedupe reads the manifest and rewrites the lockfile, including when only the lockfile is staged.
   const dirtyDependencyFiles = ['package.json', 'pnpm-lock.yaml'].filter((filePath) => unstagedFiles.has(filePath))

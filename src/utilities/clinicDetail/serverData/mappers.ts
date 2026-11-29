@@ -10,11 +10,14 @@ import type {
   ReviewResponse,
   Treatment,
 } from '@/payload-types'
+import { clinicDetailWeekdays } from '@/features/clinicDetail/contracts'
 import type {
   ClinicDetailData,
   ClinicDetailDoctor,
   ClinicDetailLocation,
+  ClinicDetailOpeningHours,
   ClinicDetailReview,
+  ClinicDetailReviewReference,
   ClinicDetailReviews,
   ClinicDetailTreatment,
   ClinicDetailTrust,
@@ -34,6 +37,7 @@ import {
   LISTING_COMPARISON_PRICE_MIN_DEFAULT,
   buildListingComparisonHref,
 } from '@/utilities/listingComparison/queryState'
+import { normalizeOpeningHours, validateOpeningHours } from '@/collections/clinics/openingHours'
 import { getRelationshipName } from '@/utilities/relationships'
 import {
   getReviewPublicMeasure,
@@ -237,6 +241,22 @@ function buildLocation(clinic: Clinic, cityNameById: Map<number, string>, locale
   }
 }
 
+function mapOpeningHours(value: Clinic['openingHours']): ClinicDetailOpeningHours | undefined {
+  const normalized = normalizeOpeningHours(value) as Clinic['openingHours']
+  if (!normalized || validateOpeningHours(normalized) !== true) return undefined
+
+  const schedule = {} as ClinicDetailOpeningHours
+  for (const weekday of clinicDetailWeekdays) {
+    const day = normalized[weekday]
+    if (day?.isClosed === true) {
+      schedule[weekday] = { isClosed: true }
+    } else if (day?.opensAt && day.closesAt) {
+      schedule[weekday] = { isClosed: false, opensAt: day.opensAt, closesAt: day.closesAt }
+    }
+  }
+  return schedule
+}
+
 function mapTreatments(treatments: Clinictreatment[], locale: UiCopyLocale): ClinicDetailTreatment[] {
   const t = getClinicProfileTranslator(locale)
   return treatments.map((entry) => {
@@ -379,16 +399,28 @@ function mapTrust({
   }
 }
 
+function publicReviewReference(
+  value: unknown,
+  publicIds: ReadonlySet<number>,
+): ClinicDetailReviewReference | undefined {
+  const id = extractRelationId(value)
+  return id !== null && publicIds.has(id) ? { id: String(id) } : undefined
+}
+
 function mapReviews({
   clinicReviewCount,
   approvedClinicReviews,
   reviewResponses,
   clinicName,
+  publicDoctorIds,
+  publicTreatmentIds,
 }: {
   clinicReviewCount: number
   approvedClinicReviews: Review[]
   reviewResponses: ReviewResponse[]
   clinicName: string
+  publicDoctorIds: ReadonlySet<number>
+  publicTreatmentIds: ReadonlySet<number>
 }): ClinicDetailReviews {
   const responseByReviewId = new Map<number, ReviewResponse>()
   for (const response of reviewResponses) {
@@ -425,6 +457,14 @@ function mapReviews({
                   ? { notice: { kind: 'context', text: publicText.notice } }
                   : {}),
             }
+
+      if (item.kind === 'text' && !isRedacted) {
+        // Current public listings are the only verified source for these related names.
+        const doctor = publicReviewReference(review.doctor, publicDoctorIds)
+        const treatment = publicReviewReference(review.treatment, publicTreatmentIds)
+        if (doctor) item.doctor = doctor
+        if (treatment) item.treatment = treatment
+      }
 
       if (typeof review.publicAuthorName === 'string') {
         const authorName = normalizeWhitespace(review.publicAuthorName)
@@ -541,6 +581,7 @@ export function mapClinicToClinicDetailData({
   const t = getClinicProfileTranslator(locale)
   const description = clinic.localizedDescription ?? (locale === 'en' ? clinic.description : undefined)
   const cityNameById = mapCitiesToNameMap(cities)
+  const openingHours = mapOpeningHours(clinic.openingHours)
 
   return {
     clinicId: clinic.id,
@@ -565,6 +606,10 @@ export function mapClinicToClinicDetailData({
       approvedClinicReviews,
       reviewResponses,
       clinicName: clinic.name,
+      publicDoctorIds: new Set(doctors.map((doctor) => doctor.id)),
+      publicTreatmentIds: new Set(
+        clinicTreatments.map((entry) => extractRelationId(entry.treatment)).filter((id) => id !== null),
+      ),
     }),
     treatments: mapTreatments(clinicTreatments, locale),
     doctors: mapDoctors({
@@ -576,6 +621,7 @@ export function mapClinicToClinicDetailData({
       contactHref,
     }),
     location: buildLocation(clinic, cityNameById, locale),
+    ...(openingHours ? { openingHours } : {}),
     freshness: mapClinicFreshness({
       clinic,
       clinicTreatments,

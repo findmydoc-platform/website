@@ -291,6 +291,8 @@ export async function findApprovedClinicReviewsByClinicId(
       withdrawalState: true,
       publicAuthorName: true,
       clinic: true,
+      doctor: true,
+      treatment: true,
     },
   })
 

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { HeaderNav } from './index'
 import { withMockRouter } from '@/stories/utils/routerDecorator'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
@@ -98,27 +98,42 @@ export const WithSubmenus: Story = {
   },
 }
 
-/** Desktop submenu should use neutral visuals: no first-level hover bg and white dropdown panel. */
+/** Desktop submenu can be opened, traversed and dismissed with the keyboard. */
 const desktopNeutralSubmenuBase: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, loaded }) => {
     const canvas = within(canvasElement)
-    const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
+    const nativeBrowserInput = loaded.nativeBrowserInput as
+      { hover: (target: HTMLElement) => Promise<void>; keyboard: (input: string) => Promise<void> } | undefined
+    const user = nativeBrowserInput ?? userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
 
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
-
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
-    // Complete a pointer leave before testing keyboard activation.
-    await user.hover(trigger)
-    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
-    await user.hover(firstLevelLink)
+
+    // Park the real pointer outside the dropdown before attempting native keyboard activation.
+    await nativeBrowserInput?.hover(firstLevelLink)
+    trigger.focus({ preventScroll: true })
+    await expect(trigger).toHaveFocus()
+    // Normalize the initial state with the keyboard so pointer timers cannot affect activation.
+    await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
 
-    trigger.focus()
-    await expect(trigger).toHaveFocus()
+    let activation: MouseEvent | undefined
+    if (nativeBrowserInput) {
+      trigger.addEventListener(
+        'click',
+        (event) => {
+          activation = event
+        },
+        { once: true },
+      )
+    }
     await user.keyboard('{Enter}')
+    if (nativeBrowserInput) {
+      await expect(activation).toMatchObject({ isTrusted: true, detail: 0 })
+    }
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 
     const submenu = await waitFor(() => canvas.getByRole('list'))
@@ -131,10 +146,11 @@ const desktopNeutralSubmenuBase: Story = {
     // First-level sibling link should remain present and visible.
     expect(firstLevelLink).toBeVisible()
 
-    await user.tab()
+    await user.keyboard('{Tab}')
     await expect(submenuItem).toHaveFocus()
     await user.keyboard('{Escape}')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+    await expect(submenuItem).not.toBeInTheDocument()
     await expect(trigger).toHaveFocus()
   },
 }
@@ -152,19 +168,26 @@ const desktopHoverToleranceBase: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const user = userEvent.setup({ document: canvasElement.ownerDocument, delay: null })
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
-    await user.hover(trigger)
+    await fireEvent.mouseOver(trigger)
     const submenuItem = await canvas.findByRole('link', { name: 'All Clinics' })
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    await user.hover(firstLevelLink)
-    expect(submenuItem).toBeVisible()
-    await user.hover(submenuItem)
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    // React derives entry and exit from the actual source and destination of mouseout.
+    await fireEvent.mouseOut(trigger, { relatedTarget: firstLevelLink })
+    await expect(submenuItem).toBeVisible()
+    await fireEvent.mouseOut(firstLevelLink, { relatedTarget: submenuItem })
 
-    await user.hover(firstLevelLink)
+    // Let the first leave's grace period pass before a second leave can clear its timer.
+    const view = canvasElement.ownerDocument.defaultView!
+    await new Promise<void>((resolve) => {
+      view.setTimeout(() => view.requestAnimationFrame(() => resolve()), 250)
+    })
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(submenuItem).toBeVisible()
+
+    await fireEvent.mouseOut(submenuItem, { relatedTarget: firstLevelLink })
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
     expect(submenuItem).not.toBeInTheDocument()
   },

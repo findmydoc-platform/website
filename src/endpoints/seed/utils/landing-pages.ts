@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import { commitTransaction, createLocalReq, initTransaction, killTransaction, type Payload } from 'payload'
 
 import { createStableIdResolvers } from './resolvers'
 
@@ -162,9 +162,92 @@ export async function prepareLandingPagesSeedData(
   return draft
 }
 
+const homeLocales = ['de', 'en'] as const
+const homeSlug = 'home'
+
+async function hasSavedHomePage(payload: Payload): Promise<boolean> {
+  for (const locale of homeLocales) {
+    const current = await payload.find({
+      collection: 'pages',
+      locale,
+      fallbackLocale: false,
+      where: { slug: { equals: homeSlug } },
+      select: { slug: true },
+      limit: 1,
+      pagination: false,
+      depth: 0,
+      trash: true,
+      overrideAccess: true,
+    })
+    if (current.docs.length > 0) return true
+
+    // A draft or previous rendition reserves the entry even after it was renamed or withdrawn.
+    const history = await payload.findVersions({
+      collection: 'pages',
+      locale,
+      fallbackLocale: false,
+      where: { 'version.slug': { equals: homeSlug } },
+      select: { parent: true },
+      limit: 1,
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (history.docs.length > 0) return true
+  }
+  return false
+}
+
+async function seedFullHomePage(payload: Payload, data: SeedObject) {
+  if (await hasSavedHomePage(payload)) return
+
+  const home = requireRecord(data.home, 'home')
+  const seo = requireRecord(home.seo, 'home.seo')
+  const titles = requireRecord(seo.title, 'home.seo.title')
+  const details = (locale: (typeof homeLocales)[number]) => {
+    const title = titles[locale]
+    if (typeof title !== 'string' || title.trim().length === 0) {
+      throw new Error('Landing pages seed field home.seo.title.' + locale + ' must be non-empty text')
+    }
+    return {
+      title,
+      slug: homeSlug,
+      generateSlug: false,
+      // The Full home body and metadata are read from the landing global.
+      layout: [{ blockType: 'content' as const, columns: [] }],
+    }
+  }
+
+  const de = details('de')
+  const en = details('en')
+  const req = await createLocalReq({ context: { disableRevalidate: true } }, payload)
+  if (!(await initTransaction(req))) throw new Error('Could not start Full home seed transaction')
+  const options = { collection: 'pages' as const, fallbackLocale: false as const, overrideAccess: true, req }
+
+  try {
+    const page = await payload.create({ ...options, locale: 'de', draft: true, data: de })
+    await payload.update({ ...options, id: page.id, locale: 'en', draft: true, data: en })
+    await payload.update({
+      ...options,
+      id: page.id,
+      locale: 'en',
+      publishAllLocales: true,
+      data: { _status: 'published' },
+    })
+    await commitTransaction(req)
+  } catch (error) {
+    await killTransaction(req)
+    // The locale-aware unique slug index can reject a competing publication.
+    // A later seed can observe the saved entry; this run must report its failure.
+    throw error
+  }
+}
+
 // Only provision the native documents on an empty CMS. Never republish a
 // withdrawn locale or overwrite a landing page edited after migration.
 export async function seedEditorialLandings(payload: Payload, data: SeedObject) {
+  await seedFullHomePage(payload, data)
+
   for (const [slug, key] of [
     ['aboutLanding', 'about'],
     ['partnerLanding', 'clinicPartners'],

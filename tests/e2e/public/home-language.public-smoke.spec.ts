@@ -36,6 +36,44 @@ const variants = [
   },
 ] as const
 
+test('the baseline English home is reachable from the German home @smoke', async ({ context, page, request }) => {
+  test.skip(
+    scenario === 'german-only' ||
+      process.env.PUBLIC_SITE_FALLBACK_MODE === 'holding' ||
+      process.env.E2E_RUNTIME_POLICY === 'temporary-landing',
+    'Requires the bilingual Full baseline',
+  )
+  await setCookieConsent(context)
+  const response = await page.goto(germanHome)
+  expect(response?.status()).toBe(200)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+
+  const languageSwitch = page.getByRole('banner').getByRole('button', { name: variants[0].languageSwitcher })
+  await languageSwitch.press('Enter')
+  const english = page.getByRole('link').and(page.locator('a[hreflang="en"][href="/en"]'))
+  await expect(english).toBeVisible()
+  const destination = new URL(englishHome, page.url()).href
+  await Promise.all([page.waitForURL(destination, { waitUntil: 'commit' }), english.press('Enter')])
+
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', destination)
+  for (const [alias, canonical] of [
+    ['/home', germanHome],
+    ['/en/home', englishHome],
+  ] as const) {
+    const redirect = await request.get(alias, { maxRedirects: 0 })
+    expect(redirect.status()).toBe(308)
+    const location = redirect.headers().location
+    expect(location).toBeDefined()
+    expect(new URL(location!, destination).pathname).toBe(canonical)
+  }
+
+  const content = page.locator('main > article[lang="en"]')
+  await expect(content.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(content.getByRole('combobox', { name: variants[1].specialty, exact: true })).toBeVisible()
+  await expect(content.getByRole('button', { name: variants[1].submit, exact: true })).toBeVisible()
+})
+
 test('an unpublished English home stays out of search and links back to German @full-home', async ({
   context,
   page,

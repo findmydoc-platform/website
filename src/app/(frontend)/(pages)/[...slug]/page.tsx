@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 
 import {
   CmsTranslationUnavailable,
@@ -70,13 +70,25 @@ export default async function Page(args: Args) {
     return germanPath ? <CmsTranslationUnavailable germanPath={germanPath} /> : <PayloadRedirects url={url} />
   }
 
+  if (
+    !draft &&
+    !isTemporaryLandingModeRequest(requestHeaders) &&
+    route.page.slug === 'home' &&
+    url !== route.canonicalPath
+  ) {
+    permanentRedirect(route.canonicalPath)
+  }
+
   if (url === '/en' && route.locale === 'en' && !draft) {
+    const additionalBlocks = route.page.layout?.filter(
+      (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
+    )
     return renderFullHome('en', {
       page: route.page,
       extraContent: (
         <>
           <PayloadRedirects disableNotFound url={url} />
-          <RenderBlocks blocks={route.page.layout} contentLocale={{ locale: 'en', fallbackLocale: false }} />
+          <RenderBlocks blocks={additionalBlocks ?? []} contentLocale={{ locale: 'en', fallbackLocale: false }} />
         </>
       ),
     })

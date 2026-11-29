@@ -373,7 +373,7 @@ export const createAssertFieldValueStep = <TState extends Record<string, unknown
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
 
-export const MEDICAL_SPECIALTY_NAME_LABEL = /^Name(?:\s*\*)?$/
+export const CANONICAL_NAME_FIELD_LABEL = /^Name(?:\s*\*)?$/
 
 export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: string }>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
@@ -393,7 +393,7 @@ export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: s
         .and(page.locator('a[href="https://github.com/findmydoc-platform/website/blob/main/docs/seeding.md"]'))
       await expect(seedingGuide).toBeVisible()
 
-      await page.getByLabel(MEDICAL_SPECIALTY_NAME_LABEL).fill(specialtyName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(specialtyName)
       await page.getByLabel('Description').fill('Created during Playwright admin journey')
     },
     stepId: options.stepId,
@@ -603,7 +603,7 @@ export const createFillTreatmentStep = <
       state.treatmentName = treatmentName
       const description = `${treatmentName} created during Playwright admin journey`
 
-      await page.getByLabel('Name').fill(treatmentName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(treatmentName)
       const descriptionEditor = await fillAdminRichTextField(page, 'Description', description, {
         fieldPath: 'description',
       })

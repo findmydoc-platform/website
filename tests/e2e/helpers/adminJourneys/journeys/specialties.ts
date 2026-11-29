@@ -6,7 +6,7 @@ import {
   createEnsureMedicalSpecialtyFixtureStep,
   createFillDoctorSpecialtyRelationStep,
   createFillMedicalSpecialtyStep,
-  MEDICAL_SPECIALTY_NAME_LABEL,
+  CANONICAL_NAME_FIELD_LABEL,
 } from '../steps'
 
 type RecordId = number | string
@@ -43,7 +43,7 @@ export const medicalSpecialtyCreateJourney: AdminJourneyDefinition<MedicalSpecia
     afterSave: [
       createAssertFieldValueStep({
         expectedValue: (state) => state.specialtyName,
-        fieldLabel: MEDICAL_SPECIALTY_NAME_LABEL,
+        fieldLabel: CANONICAL_NAME_FIELD_LABEL,
         label: 'Verify the medical specialty stays visible after save',
         stepId: 'assert-medical-specialty-name',
       }),

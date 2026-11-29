@@ -6,6 +6,7 @@ import {
   defineJourneySteps,
 } from '../fragments'
 import {
+  CANONICAL_NAME_FIELD_LABEL,
   createAssertFieldValueStep,
   createCaptureClinicTreatmentIdStep,
   createCaptureDoctorTreatmentIdStep,
@@ -92,7 +93,7 @@ export const treatmentCreateJourney: AdminJourneyDefinition<TreatmentJourneyStat
       afterSave: [
         createAssertFieldValueStep({
           expectedValue: (state) => state.treatmentName,
-          fieldLabel: 'Name',
+          fieldLabel: CANONICAL_NAME_FIELD_LABEL,
           label: 'Verify the treatment stays visible after save',
           stepId: 'assert-treatment-name',
         }),

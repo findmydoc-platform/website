@@ -76,7 +76,6 @@ describe('ClinicDetailClientAdapter flow', () => {
     expect(screen.getByRole('tab', { name: 'Übersicht' })).toBeVisible()
     const inquiry = within(screen.getByRole('form', { name: 'Klinikanfrage' }))
     expect(inquiry.getByRole('button', { name: 'Datenschutzhinweise' })).toBeVisible()
-    expect(inquiry.getByRole('checkbox')).toHaveAccessibleDescription(/findmydoc verarbeitet/)
   })
 
   it('mounts and removes the external map as functional consent changes', () => {

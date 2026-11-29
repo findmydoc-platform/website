@@ -3,7 +3,7 @@
 import '@testing-library/jest-dom'
 import React from 'react'
 import { locks } from 'node:worker_threads'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
@@ -32,6 +32,18 @@ beforeEach(() => {
   for (const cookie of document.cookie.split(';')) {
     document.cookie = `${cookie.split('=')[0]}=; Max-Age=0; Path=/`
   }
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  vi.stubGlobal('scrollBy', vi.fn())
+  vi.stubGlobal('scrollTo', vi.fn())
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } })
   HTMLElement.prototype.scrollIntoView = vi.fn()
   vi.stubGlobal(
     'requestAnimationFrame',
@@ -54,6 +66,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   Reflect.deleteProperty(document, 'cookie')
+  Reflect.deleteProperty(document, 'fonts')
   Reflect.deleteProperty(navigator, 'locks')
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -192,22 +205,27 @@ describe('browser consent with the installed PostHog SDK', () => {
     const events: string[] = []
     sdk.on('eventCaptured', (event) => events.push(event.event))
     const init = vi.spyOn(sdk, 'init')
+    const treatment = clinicDetailFixture.treatments[0]!
     const view = render(
       <React.StrictMode>
-        <ClinicDetailClientAdapter data={clinicDetailFixture} />
+        <ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments: [treatment] }} />
         <CookieConsentClientAdapter config={DEFAULT_COOKIE_CONSENT_CONFIG} initialConsent={null} />
       </React.StrictMode>,
     )
-    expect(screen.queryByRole('button', { name: 'Choose Treatment' })).not.toBeInTheDocument()
+    const chooseTreatment = () => {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(treatment.name) }))
+      const details = screen.getByRole('dialog', { name: treatment.name })
+      fireEvent.click(within(details).getByRole('button', { name: 'Choose treatment & inquire' }))
+    }
     expect(events).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Accept all' }))
     expect(events.filter((name) => name === 'clinic_profile_viewed')).toHaveLength(1)
-    fireEvent.click(screen.getAllByRole('button', { name: 'Choose Treatment' })[0]!)
+    chooseTreatment()
     expect(events.filter((name) => name === 'clinic_cta_clicked')).toHaveLength(0)
     act(() => {
       api.setPostHogAnalyticsConsent(false)
     })
-    fireEvent.click(screen.getAllByRole('button', { name: 'Choose Treatment' })[0]!)
+    chooseTreatment()
     act(() => {
       api.setPostHogAnalyticsConsent(true)
     })
@@ -440,32 +458,40 @@ describe('browser consent with the installed PostHog SDK', () => {
       loginHref: '/login/patient',
       account: { firstName: 'Synthetic', lastName: 'Patient', email: 'synthetic@example.test', phoneNumber: '' },
     }
+    const doctor = clinicDetailFixture.doctors[0]!
     const composition = () => (
       <>
         <CookieConsentClientAdapter
           config={{ ...DEFAULT_COOKIE_CONSENT_CONFIG, categories: [...DEFAULT_COOKIE_CONSENT_CONFIG.categories] }}
           initialConsent={null}
         />
-        <ClinicDetailClientAdapter data={clinicDetailFixture} inquiryCreation={inquiryCreation} />
+        <ClinicDetailClientAdapter
+          data={{ ...clinicDetailFixture, doctors: [doctor] }}
+          inquiryCreation={inquiryCreation}
+        />
       </>
     )
     view.rerender(composition())
     view.rerender(composition())
     expect(sdk.get_session_id()).toBe(session)
     expect(events.filter((name) => name === 'clinic_profile_viewed')).toHaveLength(1)
-    fireEvent.click(screen.getAllByRole('button', { name: 'Select Dr. Amelia Carter' })[0]!)
-    expect(screen.getByRole('combobox', { name: 'Doctor' })).toHaveProperty('value', 'doctor-1')
-    fireEvent.change(screen.getByRole('textbox', { name: 'Phone Number' }), { target: { value: '+49 30 123456' } })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
+    const form = within(screen.getByRole('form', { name: 'Clinic appointment request' }))
+    const doctorPicker = form.getByRole('combobox', { name: 'Doctor', exact: true })
+    fireEvent.click(doctorPicker)
+    const options = screen.getByRole('dialog', { name: 'Search doctor options' })
+    fireEvent.click(within(options).getByRole('option', { name: doctor.name, exact: true }))
+    expect(doctorPicker).toHaveTextContent(doctor.name)
+    fireEvent.change(form.getByRole('textbox', { name: 'Phone Number' }), { target: { value: '+49 30 123456' } })
+    fireEvent.change(form.getByRole('textbox', { name: 'Message' }), {
       target: { value: 'Synthetic inquiry for testing.' },
     })
-    fireEvent.click(screen.getByRole('checkbox', { name: /I agree/ }))
+    fireEvent.click(form.getByRole('checkbox'))
     const requests: { endpoint: string; payload: Record<string, unknown> }[] = []
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       requests.push({ endpoint: String(input), payload: JSON.parse(String(init?.body)) })
       return new Response(JSON.stringify({ inquiry: { id: 'synthetic-inquiry' } }), { status: 200 })
     })
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Submit Contact Request' })))
+    await act(async () => fireEvent.click(form.getByRole('button', { name: 'Send inquiry' })))
     expect(requests).toHaveLength(1)
     expect(requests[0]?.endpoint).toBe('/api/patient/inquiries')
     expect(requests[0]?.payload).toMatchObject({

@@ -86,6 +86,7 @@ test.describe('public clinic interactions', () => {
     const previewMap = page.getByTitle(/Map preview of/)
     await expect(previewMap).toBeVisible()
     await expect(previewMap).toHaveAttribute('src', /^https:\/\/www\.openstreetmap\.org\//)
+    await expect(previewMap).toHaveCSS('pointer-events', 'none')
 
     const expandMapButton = page.getByRole('region', { name: /^Map of/ }).getByRole('button', { name: 'View location' })
     await expandMapButton.click()
@@ -98,6 +99,7 @@ test.describe('public clinic interactions', () => {
     await expect(dialog.getByRole('link', { name: 'Directions' })).toBeVisible()
     await expect(interactiveMap).toBeVisible()
     await expect(interactiveMap).toHaveAttribute('tabindex', '-1')
+    await expect(interactiveMap).toHaveCSS('pointer-events', 'auto')
     await page.keyboard.press('Escape')
 
     await expect(page.getByRole('dialog', { name: /^Location of/ })).not.toBeVisible()
@@ -317,11 +319,15 @@ test.describe('published clinic overview languages', () => {
           const bounds = (await browseDoctors.boundingBox())!
           expect(bounds.x).toBeGreaterThanOrEqual(0)
           expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
-          await page.screenshot({ path: testInfo.outputPath(`clinic-browse-doctors-${locale}-320.png`) })
           await browseDoctors.press('Enter')
           await expect(page.getByRole('dialog', { name: labels.doctorsDialog })).toBeVisible()
           await page.keyboard.press('Escape')
           await expect(browseDoctors).toBeFocused()
+          // Playwright's default caret hiding mutates form attributes during React hydration.
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-browse-doctors-${locale}-320.png`),
+            caret: 'initial',
+          })
         }
 
         const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
@@ -335,7 +341,10 @@ test.describe('published clinic overview languages', () => {
         expect(comparisonId).toBeTruthy()
         comparisonIds.add(comparisonId!)
         if (width === 640 || width === 1280) {
-          await page.screenshot({ path: testInfo.outputPath(`clinic-treatment-${locale}-${width}.png`) })
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-treatment-${locale}-${width}.png`),
+            caret: 'initial',
+          })
         }
 
         await treatmentDetails.getByRole('button', { name: labels.choose }).press('Enter')
@@ -353,7 +362,7 @@ test.describe('published clinic overview languages', () => {
         await expect(doctorDetails.getByText('E2E Medical Board Certificate')).toBeVisible()
         await expect(doctorDetails.getByRole('img', { name: labels.portrait })).toBeVisible()
         if (width === 640 || width === 1280) {
-          await page.screenshot({ path: testInfo.outputPath(`clinic-doctor-${locale}-${width}.png`) })
+          await page.screenshot({ path: testInfo.outputPath(`clinic-doctor-${locale}-${width}.png`), caret: 'initial' })
         }
 
         await doctorDetails.getByRole('button', { name: labels.chooseDoctor }).press('Enter')
@@ -421,6 +430,7 @@ test.describe('published clinic overview languages', () => {
           await page.screenshot({
             path: testInfo.outputPath(`clinic-gallery-${locale}-short.png`),
             animations: 'disabled',
+            caret: 'initial',
           })
         }
         await page.keyboard.press('Escape')
@@ -428,7 +438,11 @@ test.describe('published clinic overview languages', () => {
         await expect(openGallery).toBeFocused()
       }
       await page.evaluate(() => window.scrollTo(0, 0))
-      await page.screenshot({ path: testInfo.outputPath(`clinic-overview-${locale}.png`), animations: 'disabled' })
+      await page.screenshot({
+        path: testInfo.outputPath(`clinic-overview-${locale}.png`),
+        animations: 'disabled',
+        caret: 'initial',
+      })
       const alternate = locale === 'de' ? 'en' : 'de'
       await page
         .getByRole('banner')

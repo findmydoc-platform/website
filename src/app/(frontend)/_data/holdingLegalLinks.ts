@@ -6,7 +6,7 @@ import { cache } from 'react'
 import { getTemporaryLandingPageContent } from '@/features/temporaryLandingMode/content'
 import type { TemporaryLandingLocale } from '@/features/temporaryLandingMode/i18n'
 import { resolveHoldingLegalLinks } from '@/features/temporaryLandingMode/navigation'
-import { buildCollectionTag, buildSlugTag } from '@/utilities/cachePolicy'
+import { buildCollectionTag } from '@/utilities/cachePolicy'
 import { findPublishedPageSlugs } from '@/utilities/content/serverData/pages'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { MANAGED_LEGAL_PAGE_SLUGS } from '@/utilities/legalPages'
@@ -20,7 +20,8 @@ export const getPublishedNavigationPageSlugs = cache(
       return findPublishedPageSlugs(payload, navigationSlugs, locale)
     },
     ['public-navigation-page-slugs'],
-    { tags: [buildCollectionTag('pages'), ...navigationSlugs.map((slug) => buildSlugTag('pages', slug))] },
+    // The Pages publication planner invalidates this aggregate for every public rendition change.
+    { tags: [buildCollectionTag('pages')] },
   ),
 )
 

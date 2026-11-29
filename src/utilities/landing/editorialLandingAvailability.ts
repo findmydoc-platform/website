@@ -33,17 +33,16 @@ export async function findPublishedEditorialLanding<Page extends EditorialLandin
 }
 
 export const getPublishedEditorialLanding = cache(
-  async <Page extends EditorialLanding>(page: Page, locale: ContentLocale, depth = 0) =>
-    unstable_cache(
+  async <Page extends EditorialLanding>(page: Page, locale: ContentLocale, depth = 0) => {
+    const globalTag = buildGlobalTag(EDITORIAL_LANDING_GLOBALS[page])
+    return unstable_cache(
       async () => findPublishedEditorialLanding(await getPayload({ config }), page, locale, depth),
       ['published-editorial-landing', page, locale, String(depth)],
       {
-        tags: [
-          buildGlobalTag(EDITORIAL_LANDING_GLOBALS[page]),
-          ...(depth > 0 ? [buildCollectionTag('pages'), buildCollectionTag('posts')] : []),
-        ],
+        tags: depth > 0 ? [globalTag, buildCollectionTag('pages'), buildCollectionTag('posts')] : [globalTag],
       },
-    )(),
+    )()
+  },
 )
 
 export async function getEditorialLandingLanguages(page: EditorialLanding) {

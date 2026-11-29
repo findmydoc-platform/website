@@ -461,7 +461,10 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
         locale,
         overrideAccess: true,
         data: {
-          home: { hero: { title: syntheticTitle(locale, 'home'), image: foreignMedia.id } },
+          home: {
+            hero: { title: syntheticTitle(locale, 'home'), image: foreignMedia.id },
+            features: { backgroundImage: foreignMedia.id },
+          },
           about: { hero: { title: syntheticTitle(locale, 'about'), image: foreignMedia.id } },
           clinicPartners: { hero: { title: syntheticTitle(locale, 'clinicPartners'), image: foreignMedia.id } },
         },
@@ -484,6 +487,10 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       const result = await performReset(...args)
       for (const locale of locales) {
         const duringReset = await readLandingPages(locale, 1)
+        expect(duringReset.home.features.backgroundImage).toMatchObject({
+          id: foreignMedia.id,
+          filename: expect.any(String),
+        })
         for (const section of sections) {
           expect(duringReset[section].hero.image).toMatchObject({ id: foreignMedia.id, filename: expect.any(String) })
           expect(duringReset[section].hero.title).toBe(syntheticTitle(locale, section))
@@ -525,6 +532,7 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     for (const key of obsoleteKeys) expect((await fetch(objectUrl(key))).status).toBe(404)
     for (const locale of locales) {
       const refreshed = await readLandingPages(locale)
+      expect(refreshed.home.features.backgroundImage).toBe(baseline[locale].home.features.backgroundImage)
       for (const section of sections) {
         const previousHero = baseline[locale][section].hero
         expect(previousHero.title).toEqual(expect.any(String))

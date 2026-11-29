@@ -101,6 +101,7 @@ export function ClinicProfileInquiry({
   const headingId = `${sectionId}-heading`
   const feedbackId = `${sectionId}-feedback`
   const messageCountId = `${sectionId}-message-count`
+  const consentExplanationId = `${sectionId}-consent-explanation`
   const submitHintId = `${sectionId}-submit-hint`
   const estimatedPriceId = `${sectionId}-estimated-price`
   const selectedPrice = treatments.find((treatment) => treatment.id === selectedTreatmentId)?.priceFrom
@@ -551,21 +552,20 @@ export function ClinicProfileInquiry({
                 checked={consentAccepted}
                 onChange={handleConsentChange}
                 required
-                {...formValidation.getFieldProps('consent')}
+                {...formValidation.getFieldProps('consent', consentExplanationId)}
               />
               <div>
                 <Label
                   htmlFor={`${sectionId}-consent`}
                   className="inline cursor-pointer text-[13px] leading-relaxed font-normal"
                 >
-                  {locale === 'de' ? <span className="mb-2 block">{t('form.consent')}</span> : null}
-                  <span lang="en">
-                    I agree that findmydoc may process my contact details and the information I share, including any
-                    health information, and share them with {clinicName} to handle this inquiry and related
-                    communication.
-                  </span>
+                  {t('form.consent')}
                   {isGuest ? <span className="mt-2 block">{t('form.accountAuthorization')}</span> : null}
-                </Label>{' '}
+                </Label>
+                <p id={consentExplanationId} lang="en" className="mt-2 text-foreground/80">
+                  To handle this inquiry and related communication, findmydoc processes the information you provide,
+                  including contact details and any health information, and shares it with {clinicName}.
+                </p>
                 <Button
                   type="button"
                   variant="link"

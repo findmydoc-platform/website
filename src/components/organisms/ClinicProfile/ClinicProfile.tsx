@@ -1,5 +1,6 @@
 'use client'
 
+import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { useClinicProfileLocale } from './clinicProfileLocale'
 import * as React from 'react'
@@ -71,6 +72,7 @@ export function ClinicProfile({
 }: ClinicProfileProps) {
   const locale = useClinicProfileLocale()
   const t = getClinicProfileTranslator(locale)
+  const { formatRating } = getClinicReviewsCopy(locale)
   const LocationMap = map.allowed ? map.Component : null
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
   const copyRequest = React.useRef(0)
@@ -124,10 +126,10 @@ export function ClinicProfile({
           <Star aria-hidden="true" className="size-4 shrink-0 fill-current text-yellow-400 md:size-[22px]" />
           <span className="min-w-0 flex-1">
             <strong className="text-[13px] md:text-[15px] lg:text-[17px]">
-              {data.trust.ratingValue.toFixed(1)} <span className="text-[11px] font-normal">/ 5</span>
+              {formatRating(data.trust.ratingValue)} <span className="text-[11px] font-normal">/ 5</span>
             </strong>
             <small className="mt-0.5 block text-[9px] leading-tight md:mt-1 md:text-[11px]">
-              {data.trust.reviewCount} reviews
+              {t('trust.reviewCount', { count: data.trust.reviewCount })}
             </small>
           </span>
           {onReviewsClick ? (

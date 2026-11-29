@@ -97,6 +97,20 @@ describe('ClinicDetailClientAdapter flow', () => {
     expect(screen.getAllByText('1 Example Street').length).toBeGreaterThan(0)
   })
 
+  it.each(['de', 'en'] as const)(
+    'associates the clinic-specific privacy explanation with the required consent in %s',
+    (locale) => {
+      const clinicName = 'Example Clinic for Consent'
+      render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, clinicName }} locale={locale} />)
+
+      const consent = within(screen.getByRole('form')).getByRole('checkbox')
+      expect(consent).toBeRequired()
+      expect(consent).not.toBeChecked()
+      expect(consent).not.toHaveAccessibleName(new RegExp(clinicName))
+      expect(consent).toHaveAccessibleDescription(new RegExp(clinicName))
+    },
+  )
+
   it('keeps the two favorite controls in sync and uses the returned record when removing it', async () => {
     const fetchMock = vi
       .fn()

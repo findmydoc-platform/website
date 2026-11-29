@@ -11,6 +11,8 @@ import {
 } from '@/components/organisms/ClinicProfile/ClinicProfileInquiry'
 import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/ClinicProfileReviews/ClinicProfileReviews'
 import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
+import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
 import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
@@ -61,6 +63,8 @@ export function ClinicProfileComplete({
   reviewSubmission,
 }: ClinicProfileCompleteProps) {
   const locale = useClinicProfileLocale()
+  const t = getClinicProfileTranslator(locale)
+  const { formatRating } = getClinicReviewsCopy(locale)
   const [showMobileAction, setShowMobileAction] = React.useState(true)
   const experience = React.useRef<HTMLDivElement>(null)
   const inquirySection = React.useRef<HTMLElement>(null)
@@ -205,7 +209,7 @@ export function ClinicProfileComplete({
               <div className="mt-5 flex items-center gap-5">
                 {data.trust.ratingValue != null ? (
                   <strong className="shrink-0 text-[42px] leading-none tracking-tight whitespace-nowrap text-secondary sm:text-[44px]">
-                    {data.trust.ratingValue.toFixed(1)}{' '}
+                    {formatRating(data.trust.ratingValue)}{' '}
                     <span className="text-sm font-normal text-secondary/75">/ 5</span>
                   </strong>
                 ) : null}
@@ -217,7 +221,7 @@ export function ClinicProfileComplete({
                     onClick={showReviews}
                     className="h-auto min-h-11 p-0 text-xs font-normal text-primary-hover underline"
                   >
-                    {data.reviews.totalCount} patient reviews
+                    {t('trust.reviewCount', { count: data.reviews.totalCount })}
                   </Button>
                 </div>
               </div>

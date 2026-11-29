@@ -254,7 +254,8 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
 })
 
 test('the desktop filter jump places keyboard focus before the filter controls @smoke', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1280, height: 720 })
+  // A short desktop viewport can scroll past the filters even with a sparse baseline.
+  await page.setViewportSize({ width: 1280, height: 420 })
   await page.goto('/en/listing-comparison')
   const filters = page.locator('#listing-comparison-filters')
   await expect(filters).toBeVisible()
@@ -269,7 +270,7 @@ test('the desktop filter jump places keyboard focus before the filter controls @
   await expect(filters.getByRole('slider').first()).toBeFocused()
   await expect(jump).toHaveCount(0)
   await page.screenshot({
-    path: testInfo.outputPath('comparison-filter-focus-1280x720.png'),
+    path: testInfo.outputPath('comparison-filter-focus-1280x420.png'),
     animations: 'disabled',
     style: 'nextjs-portal { display: none; }',
   })

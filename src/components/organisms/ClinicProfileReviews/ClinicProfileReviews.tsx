@@ -162,7 +162,7 @@ export function ReviewEntry({
               }}
             >
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                Read the clinic's response{' '}
+                {locale === 'de' ? reviewCopy.clinicResponse : "Read the clinic's response"}{' '}
                 <ChevronDown aria-hidden="true" className={`${motion.responseChevron} size-4 shrink-0`} />
               </summary>
               <div ref={responseBody} className="space-y-2 px-4 pb-4 text-secondary">
@@ -300,6 +300,9 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
               </p>
             </div>
           </div>
+          {reviews.items.some((review) => review.kind === 'text') ? (
+            <p className="mt-3 text-xs text-secondary/75">{reviewCopy.originalWording}</p>
+          ) : null}
           {!reviews.items.length ? (
             <p className="mt-8 text-sm leading-6 text-secondary/75">
               {locale === 'de'

@@ -241,6 +241,7 @@ export function ClinicProfileInquiry({
                 </Label>
                 <ClinicInquiryPicker
                   ref={treatmentSelectRef}
+                  kind="treatment"
                   id={`${sectionId}-treatment`}
                   label={t('form.treatment')}
                   options={treatments.map((item) => ({
@@ -280,6 +281,7 @@ export function ClinicProfileInquiry({
                 </Label>
                 <ClinicInquiryPicker
                   ref={doctorSelectRef}
+                  kind="doctor"
                   id={`${sectionId}-doctor`}
                   label={t('form.doctor')}
                   options={doctors.map((item) => ({
@@ -475,7 +477,7 @@ export function ClinicProfileInquiry({
                 {...formValidation.getFieldProps('phoneNumber', `${sectionId}-phoneNumber-help`)}
               />
               <p id={`${sectionId}-phoneNumber-help`} className="text-sm leading-6 text-secondary/75">
-                Add your phone number once. It will be saved to your patient account before this request is created.
+                {t('form.phoneHelp')}
               </p>
               <FieldError id={formValidation.getFieldErrorId('phoneNumber')}>
                 {formValidation.getFieldError('phoneNumber')}
@@ -572,7 +574,7 @@ export function ClinicProfileInquiry({
                   className="min-h-11 items-center text-[13px] text-primary-hover underline"
                   onClick={onShowPrivacy}
                 >
-                  Privacy information
+                  <span lang="en">Privacy information</span>
                 </Button>
               </div>
             </div>
@@ -648,7 +650,7 @@ export function ClinicProfileInquiry({
               className={`${motion.quietText} max-w-[250px] text-center text-xs leading-relaxed sm:text-left`}
             >
               {isGuest ? 'We send your inquiry after you confirm your account. ' : null}
-              This is an inquiry, not a booking.
+              <span lang="en">This is an inquiry, not a booking.</span>
             </p>
           </div>
         </form>

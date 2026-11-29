@@ -246,7 +246,7 @@ export function ClinicProfile({
                 <span lang="en">Share</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent aria-label="Share clinic" align="end" className="w-72">
+            <PopoverContent lang="en" aria-label="Share clinic" align="end" className="w-72">
               <Button
                 type="button"
                 variant="secondary"
@@ -342,7 +342,7 @@ export function ClinicProfile({
           inert={locationInert}
           aria-hidden={locationInert || undefined}
           className="mt-11 border-t pt-10 outline-none sm:mt-14 sm:pt-12"
-          aria-label={t('location.heading')}
+          aria-label={locale === 'de' ? t('location.heading') : 'Clinic location'}
         >
           <p className="text-xs font-semibold tracking-widest text-primary uppercase">Plan your visit</p>
           <Heading

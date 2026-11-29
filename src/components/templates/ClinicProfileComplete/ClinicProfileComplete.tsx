@@ -274,7 +274,7 @@ export function ClinicProfileComplete({
                             <br />
                             your care.
                           </Heading>
-                          <p className="mt-3 text-[13px] leading-[1.8] text-foreground/80">
+                          <p lang="en" className="mt-3 text-[13px] leading-[1.8] text-foreground/80">
                             Ask the clinic about your options, costs or planning your visit.
                           </p>
                         </>
@@ -319,7 +319,10 @@ export function ClinicProfileComplete({
                       >
                         Make an inquiry <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px]" />
                       </Button>
-                      <p className="mt-3 text-center text-[11px] text-foreground/80 [@media(max-height:760px)]:mt-2">
+                      <p
+                        lang="en"
+                        className="mt-3 text-center text-[11px] text-foreground/80 [@media(max-height:760px)]:mt-2"
+                      >
                         No commitment. Not a booking.
                       </p>
                     </div>
@@ -351,7 +354,7 @@ export function ClinicProfileComplete({
               </div>
             )
           ) : (
-            <section className="mt-16 border-t pt-12">
+            <section lang="en" className="mt-16 border-t pt-12">
               <Heading
                 as="h2"
                 size="h4"
@@ -398,7 +401,7 @@ export function ClinicProfileComplete({
             {selectionName ? null : (
               <div className="space-y-0.5">
                 <span className="block text-secondary">Your next step</span>
-                <span className="block text-[11px] leading-snug font-normal text-foreground/80">
+                <span lang="en" className="block text-[11px] leading-snug font-normal text-foreground/80">
                   Questions about your care?
                 </span>
               </div>

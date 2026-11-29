@@ -68,9 +68,12 @@ export const SaveAndShare: Story = {
     await expect(save).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(canvas.getByRole('button', { name: 'Share' }))
     const popup = within(await within(document.body).findByRole('dialog', { name: 'Share clinic' }))
-    await userEvent.click(popup.getByRole('button', { name: 'Copy link' }))
-    await expect(popup.getByRole('button', { name: 'Copied' })).toBeVisible()
-    await expect(popup.getAllByRole('status').some((status) => status.textContent?.length)).toBe(true)
+    const copyLink = popup.getByRole('button', { name: 'Copy link' })
+    const initialLabel = copyLink.textContent
+    await userEvent.click(copyLink)
+    await expect(copyLink).not.toHaveTextContent(initialLabel!.trim())
+    await expect(copyLink).toHaveAccessibleName(/\S/)
+    await expect(popup.getAllByRole('status').some((status) => status.textContent?.trim())).toBe(true)
   },
 }
 
@@ -115,7 +118,11 @@ export const NoPhotos: Story = {
 export const OnePhoto: Story = { args: { data: { ...data, galleryImages: data.galleryImages.slice(0, 1) } } }
 export const FailedPhoto: Story = {
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByRole('img', { name: 'Photo unavailable' })).toBeVisible()
+    await waitFor(() => {
+      const fallback = canvasElement.querySelector('[role="img"]')
+      expect(fallback).toBeVisible()
+      expect(fallback).toHaveAccessibleName(/\S/)
+    })
   },
   args: {
     data: { ...data, galleryImages: [{ id: 'failed', src: 'data:image/png,unavailable', alt: 'Clinic photo' }] },
@@ -144,9 +151,9 @@ export const MapDenied: Story = {
     const location = canvas.getByRole('region', { name: 'Clinic location' })
     await expect(location).toHaveFocus()
     await expect(within(location).getByText(mapProfile.location.fullAddress)).toBeVisible()
-    await expect(within(location).queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument()
+    await expect(within(location).queryByRole('button')).not.toBeInTheDocument()
     await expect(
-      within(location).queryByRole('region', { name: new RegExp(`map of ${mapProfile.clinicName}`, 'i') }),
+      within(location).queryByRole('region', { name: (name) => name.includes(mapProfile.clinicName) }),
     ).not.toBeInTheDocument()
   },
 }

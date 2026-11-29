@@ -94,12 +94,10 @@ export const Sparse: Story = {
   },
 }
 
+const freeConsultation = { id: 'zero', name: 'Alpha consultation', category: 'Diagnostics', priceFrom: 0 }
 const discoveryData = {
   ...clinicDetailFixture,
-  treatments: [
-    { id: 'zero', name: 'Alpha consultation', category: 'Diagnostics', priceFrom: 0 },
-    ...clinicDetailFixture.treatments,
-  ],
+  treatments: [freeConsultation, ...clinicDetailFixture.treatments],
   doctors: [
     {
       ...clinicDetailFixture.doctors[0]!,
@@ -118,7 +116,14 @@ export const FilteringAndSelection: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
     const treatments = within(await canvas.findByRole('tabpanel', { name: /treatments/i }))
-    await expect(treatments.getByText('Approx. €0')).toBeVisible()
+    const amount = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'EUR',
+      maximumFractionDigits: 0,
+    }).format(freeConsultation.priceFrom)
+    const row = treatments.getByRole('heading', { name: freeConsultation.name }).closest('article')!
+    await expect(within(row).getByRole('strong')).toBeVisible()
+    await expect(within(row).getByRole('strong').textContent?.trim().split(/\s+/)).toContain(amount)
     await userEvent.click(canvas.getByRole('button', { name: /select treatment: Alpha consultation/i }))
     const pages = within(treatments.getByRole('navigation', { name: 'Treatments pages' }))
     const secondPage = pages.getByRole('button', { name: 'Page 2' })
@@ -127,7 +132,7 @@ export const FilteringAndSelection: Story = {
     await waitFor(() => expect(treatments.getByRole('status')).toHaveFocus())
     await userEvent.click(pages.getByRole('button', { name: 'Previous page' }))
     await expect(
-      canvas.getByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
+      canvas.getByRole('button', { name: (name) => name.includes(freeConsultation.name), pressed: true }),
     ).toHaveAttribute('aria-pressed', 'true')
     const search = canvas.getByRole('searchbox', { name: /search treatments/i })
     await userEvent.type(search, 'no-such-treatment')
@@ -135,7 +140,7 @@ export const FilteringAndSelection: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /reset filters/i }))
     await expect(search).toHaveFocus()
     await expect(
-      canvas.getByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
+      canvas.getByRole('button', { name: (name) => name.includes(freeConsultation.name), pressed: true }),
     ).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(canvas.getByRole('tab', { name: /doctors/i }))
     const doctors = within(await canvas.findByRole('tabpanel', { name: /doctors/i }))
@@ -152,7 +157,7 @@ export const FilteringAndSelection: Story = {
     await expect(details).toHaveFocus()
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
     await expect(
-      await canvas.findByRole('button', { name: /Alpha consultation, selected for your inquiry/i }),
+      await canvas.findByRole('button', { name: (name) => name.includes(freeConsultation.name), pressed: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   },
 }

@@ -532,7 +532,7 @@ export const Pending: Story = { args: { scenario: 'pending' } }
 
 async function findInquiryFeedbackLink(canvas: ReturnType<typeof within>, role: 'alert' | 'status') {
   return waitFor(() => {
-    const feedback = canvas.getAllByRole(role).find((region) => within(region).queryByRole('link'))
+    const feedback = canvas.getAllByRole(role).find((region: HTMLElement) => within(region).queryByRole('link'))
     if (!feedback) throw new Error('Missing inquiry feedback link')
     return within(feedback).getByRole('link')
   })

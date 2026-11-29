@@ -46,12 +46,14 @@ describe('RegistrationForm', () => {
   it('submits normalized form data and invokes success hooks', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     const onSuccess = vi.fn().mockResolvedValue(undefined)
+    const successMessage = 'Synthetic registration result'
 
     render(
       <RegistrationForm
         title="Create account"
         description="Register to continue."
         submitButtonText="Create account"
+        successMessage={successMessage}
         fields={[
           { name: 'email', label: 'Email', type: 'email', required: true },
           { name: 'password', label: 'Password', type: 'password', required: true },
@@ -78,7 +80,10 @@ describe('RegistrationForm', () => {
       email: 'hello@example.com',
       password: registrationPassword, // pragma: allowlist secret
     })
-    expect(await screen.findByRole('status')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('form')).not.toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(successMessage)
+    })
   })
 
   it('preserves authored field order while stacking paired fields for mobile', () => {

@@ -106,3 +106,4 @@ When adding a new ADR:
 - [041 — Shared UI Copy source, delivery, and fallback](./041-adr-shared-ui-copy-source-and-fallback.md)
 - [042 — Review changes to agent instructions](./042-adr-review-changes-to-agent-instructions.md)
 - [043 — Fixed language routes for the Holding landing pages](./043-adr-holding-language-routes.md)
+- [044 — Deliver public contact messages by email](./044-adr-public-contact-email-content.md)

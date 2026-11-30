@@ -38,7 +38,8 @@ their outcome is separate follow-up work rather than a prerequisite for this tec
 
 This ADR supersedes ADR 028 as the current transactional-email decision. Every ADR 028 decision remains in force
 except its requirement that written legal, privacy, compliance, retention, and key-management approval block
-Production activation.
+Production activation. [ADR 044](./044-adr-public-contact-email-content.md) defines a separate, narrow
+exception for the public contact email body.
 
 Production activation remains command-specific and fail-closed. It requires an isolated Production provider target,
 credential fingerprints, digest-key evidence, sender and DNS evidence, disabled tracking, a signed webhook binding,

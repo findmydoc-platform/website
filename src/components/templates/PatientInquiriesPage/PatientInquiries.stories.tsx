@@ -262,6 +262,15 @@ export const ClinicUnavailable: Story = {
       },
     },
   },
+  play: async ({ canvasElement }) => {
+    const conversation = within(canvasElement).getByRole('region', { name: 'Clinic unavailable' })
+    const trigger = within(conversation).getByRole('button', { name: 'Report conversation' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(within(document.body).getByRole('dialog')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(trigger).toHaveFocus()
+  },
 }
 
 export const HardDeletedContent: Story = {

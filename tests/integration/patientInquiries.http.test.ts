@@ -829,9 +829,38 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
       if (!activity) throw new Error('Expected the synthetic clinic reply.')
       await payload.update({
         collection: 'clinics',
+        data: { participationStatus: 'disabled' },
+        id: fixture.clinic.id,
+        overrideAccess: true,
+      })
+      const disabled = await requestPatientEndpoint(
+        `/api/patient/inquiries/detail?inquiryId=${inquiry.id}`,
+        patientToken,
+      )
+      expect(disabled.status).toBe(200)
+      await expect(disabled.json()).resolves.toMatchObject({
+        inquiry: {
+          clinic: { displayName: fixture.clinic.name, messagingAvailable: false },
+          actions: { canReply: false },
+        },
+      })
+      const beforeTrash = await requestPatientEndpoint('/api/patient/inquiries', patientToken)
+      expect(beforeTrash.status).toBe(200)
+      const { changeCursor } = (await beforeTrash.json()) as { changeCursor: string }
+      await payload.update({
+        collection: 'clinics',
         data: { deletedAt: new Date().toISOString() },
         id: fixture.clinic.id,
         overrideAccess: true,
+      })
+      const afterTrash = await requestPatientEndpoint('/api/patient/inquiries', patientToken)
+      expect(afterTrash.status).toBe(200)
+      const afterTrashQueue = (await afterTrash.json()) as { changeCursor: string }
+      expect(afterTrashQueue.changeCursor).not.toBe(changeCursor)
+      expect(afterTrashQueue).toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({ id: inquiry.id, clinic: expect.objectContaining({ id: null }) }),
+        ]),
       })
 
       const secondHealthy = await requestPatientEndpoint('/api/patient/inquiries', patientToken, {
@@ -866,11 +895,19 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
         const healthy = await requestPatientEndpoint(`/api/patient/inquiries/detail?inquiryId=${id}`, patientToken)
         expect(healthy.status).toBe(200)
       }
+      const closed = await requestPatientEndpoint('/api/patient/inquiries?lifecycle=closed', patientToken)
+      expect(closed.status).toBe(200)
+      await expect(closed.json()).resolves.toMatchObject({ counts: { all: 3 }, items: [] })
       const retained = await requestPatientEndpoint(
         `/api/patient/inquiries/detail?inquiryId=${inquiry.id}`,
         patientToken,
       )
       expect(retained.status).toBe(200)
+      const foreign = await requestPatientEndpoint(
+        `/api/patient/inquiries/detail?inquiryId=${inquiry.id}`,
+        foreignPatientToken,
+      )
+      expect(foreign.status).toBe(404)
       await expect(retained.json()).resolves.toMatchObject({
         inquiry: {
           actions: { canReply: false },
@@ -912,6 +949,20 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
         method: 'POST',
       })
       expect(caseRead.status).toBe(200)
+      const caseDecision = await requestPatientEndpoint(
+        '/api/platform/inquiry-moderation/cases/decision',
+        moderatorToken,
+        {
+          body: {
+            caseId: reportId,
+            category: 'privacy-concern',
+            outcome: 'no-action',
+            reason: 'Synthetic review of retained history.',
+          },
+          method: 'POST',
+        },
+      )
+      expect(caseDecision.status).toBe(200)
       const rejectedReply = await requestPatientEndpoint('/api/patient/inquiries/messages', patientToken, {
         body: {
           expectedRevision: replied.inquiry.revision,

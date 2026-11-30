@@ -466,6 +466,7 @@ export function PatientInquiryConversation({
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const messageInputRef = React.useRef<HTMLTextAreaElement>(null)
   const restoreMessageFocusRef = React.useRef(false)
+  const composerFocusedRef = React.useRef(false)
   const fileErrorId = React.useId()
   const sendErrorId = React.useId()
   const reportReturnFocusRef = React.useRef<HTMLElement>(null)
@@ -483,6 +484,7 @@ export function PatientInquiryConversation({
   const previousSendStatusRef = React.useRef(composer.sendStatus)
   const [announcement, setAnnouncement] = React.useState('')
   const [hasNewMessages, setHasNewMessages] = React.useState(false)
+  const replyAllowed = detail?.lifecycle === 'open' && detail.actions.canReply
 
   const firstUnreadId = React.useMemo(() => {
     if (!detail?.unread.count) return undefined
@@ -507,6 +509,12 @@ export function PatientInquiryConversation({
   React.useEffect(() => {
     if (status === 'error') errorHeadingRef.current?.focus()
   }, [status])
+
+  React.useEffect(() => {
+    if (replyAllowed || !composerFocusedRef.current) return
+    composerFocusedRef.current = false
+    if (document.activeElement === document.body) conversationHeadingRef.current?.focus()
+  }, [replyAllowed])
 
   React.useEffect(() => {
     const previous = previousSendStatusRef.current
@@ -586,8 +594,9 @@ export function PatientInquiryConversation({
   }
 
   const clinicName = patientInquiryClinicName(locale, detail)
+  const conversationLabel =
+    detail.clinic.id === null ? clinicName : t('inbox.conversation.withClinic', { name: clinicName })
   const closed = detail.lifecycle === 'closed'
-  const replyAllowed = !closed && detail.actions.canReply
   const busy = composer.sendStatus === 'sending' || composer.sendStatus === 'uploading'
   const hasSendError = composer.sendStatus === 'ambiguous' || composer.sendStatus === 'error'
   const canSend = !busy && !composer.fileError && Boolean(composer.text.trim() || composer.file)
@@ -636,7 +645,7 @@ export function PatientInquiryConversation({
   return (
     <section
       className="flex min-w-0 flex-col rounded-xl border border-border bg-card shadow-xs lg:min-h-[34rem]"
-      aria-label={t('inbox.conversation.withClinic', { name: clinicName })}
+      aria-label={conversationLabel}
     >
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
@@ -699,7 +708,7 @@ export function PatientInquiryConversation({
             openReport(
               {
                 inquiryId: detail.id,
-                preview: t('inbox.conversation.withClinic', { name: clinicName }),
+                preview: conversationLabel,
                 targetId: detail.binding.kind === 'patient' ? detail.binding.conversationId : detail.id,
                 targetType: 'conversation',
               },
@@ -869,7 +878,15 @@ export function PatientInquiryConversation({
             : t('inbox.conversation.readOnly')}
         </div>
       ) : (
-        <div className="shrink-0 rounded-b-xl border-t border-border bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div
+          className="shrink-0 rounded-b-xl border-t border-border bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6"
+          onFocusCapture={() => {
+            composerFocusedRef.current = true
+          }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) composerFocusedRef.current = false
+          }}
+        >
           {composer.file || composer.fileError ? (
             <div
               className={cn(

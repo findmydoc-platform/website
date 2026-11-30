@@ -207,9 +207,9 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
     await fixtureCommand('trash-clinic', clinic.id)
     try {
       await other.setViewportSize({ width: 375, height: 812 })
-      await other.goto('/patient/inquiries')
       const inquiryLink = (path: string) => other.locator(`a[data-inquiry-id][href="${path}"]`)
-      await inquiryLink(affectedPath).click()
+      await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await queueLinkFor('Klinik nicht verfügbar').and(inquiryLink(affectedPath)).click()
       await expect(other).toHaveURL(new URL(affectedPath, origin).href)
       await expect(other.locator('[data-messaging-unavailable]')).toHaveAttribute('role', 'status')
       await other.getByText('Ursprüngliche Anfrage', { exact: true }).click()
@@ -221,6 +221,24 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
           }),
       ).toBeVisible()
       await other.screenshot({ path: `${artifacts}/retained-inquiry-375.png`, fullPage: true })
+
+      const conversation = other.getByRole('region', { name: 'Klinik nicht verfügbar' })
+      const report = conversation.getByRole('button', { name: 'Konversation melden' })
+      for (const [width, height] of [
+        [320, 568],
+        [375, 420],
+        [640, 760],
+        [768, 840],
+        [1024, 800],
+      ] as const) {
+        await other.setViewportSize({ width, height })
+        await report.focus()
+        await other.keyboard.press('Enter')
+        await expect(other.getByRole('dialog')).toBeVisible()
+        await other.keyboard.press('Escape')
+        await expect(report).toBeFocused()
+        expect(await other.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      }
 
       await other.goto('/patient/inquiries')
       await inquiryLink(healthyPath).click()

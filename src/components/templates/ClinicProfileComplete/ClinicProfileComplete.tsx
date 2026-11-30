@@ -62,6 +62,7 @@ export function ClinicProfileComplete({
 }: ClinicProfileCompleteProps) {
   const copy = useClinicProfileCopy()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
+  const [selectionAnnouncement, setSelectionAnnouncement] = React.useState('')
   const experience = React.useRef<HTMLDivElement>(null)
   const inquirySection = React.useRef<HTMLElement>(null)
   const inquiryFeedback = React.useRef<HTMLDivElement>(null)
@@ -132,6 +133,20 @@ export function ClinicProfileComplete({
   const mobileActionVisible = showMobileAction && !inquiry.isSubmitted
   const lastSelection = React.useRef({ treatment: selectedTreatment?.id, doctor: selectedDoctor?.id })
 
+  const selectDoctor = (id: string) => {
+    if (id === inquiry.selectedDoctorId) return
+    const doctor = data.doctors.find((item) => item.id === id)
+    inquiry.onDoctorChange(id)
+    setSelectionAnnouncement(doctor ? copy.inquiry.selectedFor(doctor.name) : '')
+  }
+
+  const selectTreatment = (id: string) => {
+    if (id === inquiry.selectedTreatmentId) return
+    const treatment = data.treatments.find((item) => item.id === id)
+    inquiry.onTreatmentChange(id)
+    setSelectionAnnouncement(treatment ? copy.inquiry.selectedFor(treatment.name) : '')
+  }
+
   React.useEffect(() => {
     const selection = { treatment: selectedTreatment?.id, doctor: selectedDoctor?.id }
     const kind =
@@ -174,6 +189,9 @@ export function ClinicProfileComplete({
 
   return (
     <div ref={experience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
+      <p role="status" aria-atomic="true" className="sr-only">
+        {selectionAnnouncement}
+      </p>
       <ClinicProfileExperience
         data={data}
         favorite={favorite}
@@ -185,19 +203,17 @@ export function ClinicProfileComplete({
         profileNotice={profileNotice}
         selectedDoctorId={inquiry.selectedDoctorId || null}
         selectedTreatmentId={inquiry.selectedTreatmentId || null}
-        onDoctorChange={(id) => inquiry.onDoctorChange(id || '')}
-        onTreatmentChange={(id) => inquiry.onTreatmentChange(id || '')}
+        onDoctorChange={(id) => selectDoctor(id || '')}
+        onTreatmentChange={(id) => selectTreatment(id || '')}
         onInquiry={jumpToInquiry}
         reviews={({ openDetail }) => (
-          <div className="space-y-8">
-            <ClinicProfileReviews
-              ratingValue={data.trust.ratingValue}
-              reviews={data.reviews}
-              navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
-            />
-            {reviewSubmission}
-          </div>
+          <ClinicProfileReviews
+            ratingValue={data.trust.ratingValue}
+            reviews={data.reviews}
+            navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
+          />
         )}
+        reviewSubmission={reviewSubmission}
         overviewReviews={({ showReviews, openDetail }) =>
           data.reviews.items.length ? (
             <section className="border-t border-border pt-8">
@@ -301,7 +317,7 @@ export function ClinicProfileComplete({
                             selected={selectedTreatment?.name}
                             detail={selectedPrice}
                             onBrowse={showTreatments}
-                            onRemove={() => inquiry.onTreatmentChange('')}
+                            onRemove={() => selectTreatment('')}
                           />
                         ) : null}
                         {data.doctors.length ? (
@@ -310,7 +326,7 @@ export function ClinicProfileComplete({
                             selected={selectedDoctor?.name}
                             detail={selectedDoctor && visibleSpecialty(selectedDoctor.specialty)}
                             onBrowse={showDoctors}
-                            onRemove={() => inquiry.onDoctorChange('')}
+                            onRemove={() => selectDoctor('')}
                           />
                         ) : null}
                       </div>
@@ -345,6 +361,8 @@ export function ClinicProfileComplete({
                 {inquiryNotice}
                 <ClinicProfileInquiry
                   {...inquiry}
+                  onDoctorChange={selectDoctor}
+                  onTreatmentChange={selectTreatment}
                   clinicName={data.clinicName}
                   sectionId="clinic-inquiry"
                   sectionRef={inquirySection}

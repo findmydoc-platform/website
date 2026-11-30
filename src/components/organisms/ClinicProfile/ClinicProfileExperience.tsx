@@ -60,6 +60,7 @@ export type ClinicProfileExperienceProps = Omit<
   privacyPolicyHref?: string
   profileNotice?: React.ReactNode
   reviews?: ProfileSlot
+  reviewSubmission?: React.ReactNode
 }
 
 type PanelDestination =
@@ -98,6 +99,7 @@ export function ClinicProfileExperience({
   privacyPolicyHref = '/privacy-policy',
   profileNotice,
   reviews,
+  reviewSubmission,
   overviewReviews,
   inquiryAside,
   afterLocation,
@@ -112,29 +114,31 @@ export function ClinicProfileExperience({
   const returnFocus = React.useRef<HTMLElement | null>(null)
   const openTrigger = React.useRef<HTMLElement | null>(null)
   const title = React.useRef<HTMLHeadingElement>(null)
-  const titleArea = React.useRef<HTMLDivElement>(null)
+  const panelScroll = React.useRef<HTMLDivElement>(null)
+  const panelScrollPositions = React.useRef(new Map<number, number>())
   const locationHeading = React.useRef<HTMLHeadingElement>(null)
+  const pendingPanelSelection = React.useRef<(() => void) | null>(null)
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
-  const overviewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 10)
-  const previewTreatments = overviewTreatments.slice(0, 4)
-  const additionalTreatments = overviewTreatments.slice(4)
+  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
 
   React.useLayoutEffect(() => {
     if (!current) return
-    if (titleArea.current) titleArea.current.scrollTop = 0
+    if (panelScroll.current) panelScroll.current.scrollTop = panelScrollPositions.current.get(current.key) ?? 0
     const opener = returnFocus.current
     returnFocus.current = null
     if (opener) {
       opener.focus({ preventScroll: true })
+      opener.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
     } else {
-      title.current?.focus()
+      title.current?.focus({ preventScroll: true })
     }
   }, [current])
 
   const open = (destination: PanelDestination, opener: HTMLElement) => {
     if (!current) openTrigger.current = opener
+    else if (panelScroll.current) panelScrollPositions.current.set(current.key, panelScroll.current.scrollTop)
     setStack([...stack, { destination, opener, key: nextKey.current++ }])
   }
 
@@ -166,10 +170,14 @@ export function ClinicProfileExperience({
   }
   const reviewContent = typeof reviews === 'function' ? reviews(browseActions) : reviews
 
-  const selectTreatmentAndInquire = (treatmentId: string) => {
-    onTreatmentChange(treatmentId)
-    goToInquiry.current = Boolean(onInquiry)
+  const selectFromPanel = (select: () => void) => {
+    pendingPanelSelection.current = select
     setStack([])
+  }
+
+  const selectTreatmentAndInquire = (treatmentId: string) => {
+    goToInquiry.current = Boolean(onInquiry)
+    selectFromPanel(() => onTreatmentChange(treatmentId))
   }
 
   const titleFor = (destination: PanelDestination) => {
@@ -209,8 +217,8 @@ export function ClinicProfileExperience({
         selectedId={selectedDoctorId}
         inPanel={inPanel}
         onSelect={(itemId) => {
-          onDoctorChange(itemId)
-          if (inPanel) setStack([])
+          if (inPanel) selectFromPanel(() => onDoctorChange(itemId))
+          else onDoctorChange(itemId)
         }}
         onOpen={(itemId, element) => openDetail('doctor', itemId, element)}
       />
@@ -221,8 +229,8 @@ export function ClinicProfileExperience({
         selectedId={selectedTreatmentId}
         inPanel={inPanel}
         onSelect={(itemId) => {
-          onTreatmentChange(itemId)
-          if (inPanel) setStack([])
+          if (inPanel) selectFromPanel(() => onTreatmentChange(itemId))
+          else onTreatmentChange(itemId)
         }}
         onOpen={(itemId, element) => openDetail('treatment', itemId, element)}
       />
@@ -583,10 +591,7 @@ export function ClinicProfileExperience({
                   shape="pill"
                   type="button"
                   className={`${motion.primaryAction} min-h-11 w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
-                  onClick={() => {
-                    onDoctorChange(item.id)
-                    setStack([])
-                  }}
+                  onClick={() => selectFromPanel(() => onDoctorChange(item.id))}
                 >
                   {copy.inquiry.chooseFor}{' '}
                   <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
@@ -614,7 +619,14 @@ export function ClinicProfileExperience({
 
   const tabContent = (tab: ClinicTab) => {
     if (tab === 'treatments' || tab === 'doctors') return directory(tab)
-    if (tab === 'reviews') return reviewContent
+    if (tab === 'reviews') {
+      return (
+        <div className="space-y-8">
+          {reviewContent}
+          {reviewSubmission}
+        </div>
+      )
+    }
     return (
       <div className="space-y-10 sm:space-y-12">
         {data.description ? (
@@ -654,24 +666,6 @@ export function ClinicProfileExperience({
                 />
               ))}
             </div>
-            {additionalTreatments.length ? (
-              <ul className="mt-4 grid gap-x-5 sm:grid-cols-2">
-                {additionalTreatments.map((item) => (
-                  <li key={item.id} className="min-w-0">
-                    <Button
-                      type="button"
-                      variant="link"
-                      aria-haspopup="dialog"
-                      className="h-auto min-h-11 max-w-full justify-start gap-2 px-0 text-left text-sm [overflow-wrap:anywhere] whitespace-normal"
-                      onClick={(event) => openDetail('treatment', item.id, event.currentTarget)}
-                    >
-                      {item.name}
-                      <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
             <Button
               shape="pill"
               type="button"
@@ -837,7 +831,7 @@ export function ClinicProfileExperience({
           aria-modal="true"
           className={cn(
             motion.panel,
-            'fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none',
+            'fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 transition-none sm:rounded-none',
             current?.destination.type === 'location'
               ? 'max-w-full min-[900px]:max-w-[min(1200px,calc(100vw-64px))]'
               : 'max-w-full min-[600px]:max-w-[min(720px,95vw)]',
@@ -845,10 +839,15 @@ export function ClinicProfileExperience({
           overlayClassName={`${motion.overlay} backdrop-blur-[2px]`}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
-            title.current?.focus()
+            title.current?.focus({ preventScroll: true })
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
+            panelScrollPositions.current.clear()
+            // Commit the selection after the modal exposes the page's live region again.
+            const select = pendingPanelSelection.current
+            pendingPanelSelection.current = null
+            select?.()
             if (goToInquiry.current) {
               goToInquiry.current = false
               onInquiry?.()
@@ -857,57 +856,70 @@ export function ClinicProfileExperience({
             }
           }}
         >
-          <header className="flex max-h-[45%] shrink-0 items-center gap-2 border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9">
-            {stack.length > 1 ? (
-              <Button
-                shape="pill"
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={copy.overview.back}
-
-                className={`${motion.softHover} -ml-4 size-11 shrink-0 text-foreground hover:text-foreground motion-reduce:transition-none`}
-                onClick={() => {
-                  returnFocus.current = current?.opener || null
-                  setStack(stack.slice(0, -1))
-                }}
-              >
-                <ArrowLeft aria-hidden="true" strokeWidth={1.7} className="size-[22px]" />
-              </Button>
-            ) : null}
-            <div ref={titleArea} className="min-w-0 self-stretch overflow-y-auto overscroll-contain">
-              <p
-                className={`${motion.quietText} mb-[7px] text-[8px] leading-[1.5] font-bold tracking-[1px] [overflow-wrap:anywhere] uppercase min-[600px]:tracking-[2px]`}
-              >
-                {data.clinicName}
-              </p>
-              <DialogTitle
-                ref={title}
-                tabIndex={-1}
-                aria-label={
-                  current?.destination.type === 'location' ? copy.location.titleFor(data.clinicName) : undefined
-                }
-                className="text-left text-[22px] leading-[1.2] font-bold tracking-[-0.03em] [overflow-wrap:anywhere] text-secondary outline-none min-[600px]:text-[26px]"
-              >
-                {current ? titleFor(current.destination) : null}
-              </DialogTitle>
-              <DialogDescription className="sr-only">{copy.overview.profileInformation}</DialogDescription>
-            </div>
-          </header>
-          {stack.map((frame) => (
-            <div
-              key={frame.key}
-              hidden={frame !== current}
+          <div aria-hidden="true" className={motion.panelToolbar} />
+          {stack.length > 1 ? (
+            <Button
+              shape="pill"
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={copy.overview.back}
+              className={`${motion.panelBack} ${motion.softHover} absolute top-[18px] left-2 z-10 size-11 bg-background text-foreground hover:text-foreground motion-reduce:transition-none min-[600px]:top-[26px] min-[600px]:left-5`}
+              onClick={() => {
+                returnFocus.current = current?.opener || null
+                if (current) panelScrollPositions.current.delete(current.key)
+                setStack(stack.slice(0, -1))
+              }}
+            >
+              <ArrowLeft aria-hidden="true" strokeWidth={1.7} className="size-[22px]" />
+            </Button>
+          ) : null}
+          <div
+            ref={panelScroll}
+            className="flex min-h-0 flex-1 scroll-py-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain"
+          >
+            <header
               className={cn(
-                'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-6 min-[600px]:px-9 min-[600px]:pt-[30px]',
-                frame.destination.type === 'location'
-                  ? 'pb-[calc(1.875rem+env(safe-area-inset-bottom))] min-[900px]:pb-[30px]'
-                  : 'pb-[calc(2.25rem+env(safe-area-inset-bottom))] min-[600px]:pb-[50px]',
+                motion.panelHeading,
+                'flex shrink-0 items-center border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9',
+                stack.length > 1 && 'pl-[60px] min-[600px]:pl-[72px]',
               )}
             >
-              {renderPanel(frame.destination)}
-            </div>
-          ))}
+              <div className="min-w-0">
+                <p
+                  className={`${motion.quietText} mb-[7px] text-[8px] leading-[1.5] font-bold tracking-[1px] [overflow-wrap:anywhere] uppercase min-[600px]:tracking-[2px]`}
+                >
+                  {data.clinicName}
+                </p>
+                <DialogTitle
+                  ref={title}
+                  tabIndex={-1}
+                  aria-label={
+                    current?.destination.type === 'location' ? copy.location.titleFor(data.clinicName) : undefined
+                  }
+                  className="text-left text-[22px] leading-[1.2] font-bold tracking-[-0.03em] [overflow-wrap:anywhere] text-secondary outline-none min-[600px]:text-[26px]"
+                >
+                  {current ? titleFor(current.destination) : null}
+                </DialogTitle>
+                <DialogDescription className="sr-only">{copy.overview.profileInformation}</DialogDescription>
+              </div>
+            </header>
+            {stack.map((frame) => (
+              <div
+                key={frame.key}
+                hidden={frame !== current}
+                className={cn(
+                  motion.panelBody,
+                  'min-h-24 flex-1 scroll-py-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-auto px-6 pt-6 min-[600px]:px-9 min-[600px]:pt-[30px]',
+                  frame.destination.type === 'location'
+                    ? 'pb-[calc(1.875rem+env(safe-area-inset-bottom))] min-[900px]:pb-[30px]'
+                    : 'pb-[calc(2.25rem+env(safe-area-inset-bottom))] min-[600px]:pb-[50px]',
+                )}
+              >
+                {renderPanel(frame.destination)}
+              </div>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
     </>

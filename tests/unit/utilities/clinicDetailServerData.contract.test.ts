@@ -550,6 +550,15 @@ describe('getClinicDetailServerData (contract)', () => {
     expect(result?.trust.languages).toEqual(expect.arrayContaining(['Englisch', 'Deutsch', 'Türkisch']))
   })
 
+  it('leaves the clinic introduction empty when its German description is missing', async () => {
+    const result = await getClinicDetailServerData(createMockPayload(mockData), 'berlin-health-clinic', {
+      draft: false,
+      locale: 'de',
+    })
+
+    expect(result?.description).toBe('')
+  })
+
   it('projects translated offerings and doctor facts for the requested clinic language', async () => {
     const localizedData: MockData = {
       ...mockData,

@@ -11,6 +11,7 @@ import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwi
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getCookieConsentConfigs } from '@/app/(frontend)/_data/cookieConsent'
+import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { hasSupabaseAuthenticationAttempt } from '@/features/patientInquiries/creationContext'
@@ -84,7 +85,6 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
     ...clinicDetailData,
     breadcrumbs: clinicDetailData.breadcrumbs.map((item, index) => (index === 0 ? { ...item, ...home } : item)),
   }
-
   return (
     <>
       {!draft ? (
@@ -128,7 +128,7 @@ export async function generateClinicProfileMetadata(
   return {
     ...createSiteMetadata({
       title: clinic.clinicName,
-      description: clinic.description,
+      description: clinic.description || getClinicProfileTranslator(locale)('overview.noDescription'),
       path: paths[locale],
       freshness: clinic.freshness,
     }),

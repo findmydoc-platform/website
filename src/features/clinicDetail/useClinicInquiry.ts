@@ -228,18 +228,20 @@ export function useClinicInquiry({
 
   const handleDoctorSelectionChange = React.useCallback(
     (doctorId: string) => {
+      if (doctorId === selectedDoctorId) return
       setSelectedDoctorId(doctorId)
       resetContactFeedback()
     },
-    [resetContactFeedback],
+    [resetContactFeedback, selectedDoctorId],
   )
 
   const handleTreatmentSelectionChange = React.useCallback(
     (treatmentId: string) => {
+      if (treatmentId === selectedTreatmentId) return
       setSelectedTreatmentId(treatmentId)
       resetContactFeedback()
     },
-    [resetContactFeedback],
+    [resetContactFeedback, selectedTreatmentId],
   )
 
   return {

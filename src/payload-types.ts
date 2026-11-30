@@ -354,7 +354,8 @@ export interface TransactionalEmailOutbox {
     | 'moderation.report-decided'
     | 'moderation.appeal-received'
     | 'moderation.appeal-decided'
-    | 'clinic.registration-received';
+    | 'clinic.registration-received'
+    | 'contact.submission-received';
   operationReference: string;
   commandPayload?:
     | {

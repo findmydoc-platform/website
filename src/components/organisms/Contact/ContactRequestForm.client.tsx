@@ -96,7 +96,7 @@ export function ContactRequestForm({
     const contextPayload = formContext ? { form_context: formContext } : {}
     const payload = isCompactContact
       ? { ...metadataPayload, ...contextPayload, email: email.trim() }
-      : { ...metadataPayload, ...contextPayload, name: name.trim(), email: email.trim(), message: message.trim() }
+      : { ...metadataPayload, ...contextPayload, name: name.trim(), email: email.trim(), message }
 
     setIsSubmitting(true)
 

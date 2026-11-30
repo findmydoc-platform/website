@@ -1,4 +1,10 @@
 import { slugField } from '@/fields/slugField'
+import {
+  omitLegacyContactEmails,
+  preventPublicContactLegacyEmail,
+  queuePublicContactNotification,
+  validatePublicContactSubmission,
+} from '@/features/contactRequests/publicContactSubmissionHooks'
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { nestedDocsPlugin } from '@payloadcms/plugin-nested-docs'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
@@ -147,11 +153,13 @@ export const plugins: Plugin[] = [
     generateURL,
   }),
   formBuilderPlugin({
+    beforeEmail: omitLegacyContactEmails,
     fields: {
       payment: false,
     },
     formOverrides: {
       access: generatedCollectionAccess.forms,
+      hooks: { afterChange: [preventPublicContactLegacyEmail] },
       admin: {
         group: 'Settings',
       },
@@ -192,6 +200,7 @@ export const plugins: Plugin[] = [
     },
     formSubmissionOverrides: {
       access: generatedCollectionAccess['form-submissions'],
+      hooks: { beforeChange: [validatePublicContactSubmission], afterChange: [queuePublicContactNotification] },
       admin: {
         group: 'Platform Management',
       },

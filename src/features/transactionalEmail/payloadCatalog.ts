@@ -17,11 +17,13 @@ import { createModerationReportReceivedCatalogEntry } from './moderationReportRe
 import { createModerationReportDecidedCatalogEntry } from './moderationReportDecided'
 import { createModerationAppealReceivedCatalogEntry } from './moderationAppealReceived'
 import { createModerationAppealDecidedCatalogEntry } from './moderationAppealDecided'
+import { createPublicContactCatalogEntry } from './publicContact'
 
 export function bindPayloadCommandCatalog(req: PayloadRequest, options: { recoverySignal?: AbortSignal } = {}) {
   const environment = resolveTransactionalEmailEnvironment()
   return Object.freeze({
     ...createCommandCatalog({ findClinicApplication: (id) => findClinicApplication(req, id) }),
+    'contact.submission-received': createPublicContactCatalogEntry(req, environment),
     'conversation.external-message-received': createConversationMessageCatalogEntry(req, environment),
     'moderation.report-received': createModerationReportReceivedCatalogEntry(req),
     'moderation.report-decided': createModerationReportDecidedCatalogEntry(req),

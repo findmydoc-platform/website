@@ -135,6 +135,12 @@ const conformanceCases = {
     needsLink: false,
     projectProps: (command) => ({ commandType: command.type, registrationId: command.registrationId }),
   }),
+  'contact.submission-received': createConformanceCase({
+    command: { type: 'contact.submission-received', submissionId: 20 },
+    expectedProps: { commandType: 'contact.submission-received', submissionId: 20 },
+    needsLink: false,
+    projectProps: (command) => ({ commandType: command.type, submissionId: command.submissionId }),
+  }),
 } satisfies {
   [Type in CommandType]: {
     command: CommandOf<Type>

@@ -1,3 +1,11 @@
+import {
+  isSameOriginContactRequest,
+  PublicContactBodyTooLargeError,
+  PublicContactInvalidBodyError,
+  readPublicContactRequest,
+} from '@/features/contactRequests/publicContactHttp'
+import { publicContactSlug, readPublicContactSubmission } from '@/features/contactRequests/publicContactSubmission'
+import { submitPublicContact } from '@/features/contactRequests/submitPublicContact'
 import { getForm } from '@/utilities/getForm'
 import { getServerLogger } from '@/utilities/logging/serverLogger'
 import { createScopedLogger, getRequestLogContext, toLoggedError } from '@/utilities/logging/shared'
@@ -172,45 +180,73 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ...getRequestLogContext({ headers: request.headers, request }),
   })
 
+  const { slug } = await params
+  const isPublicContact = slug.trim() === publicContactSlug
+
   try {
     const requestContext = getInternalRequestContext(request)
     if (!requestContext) {
       return NextResponse.json({ error: 'Invalid request origin' }, { status: 400 })
     }
 
-    const { slug } = await params
-    const formData: unknown = await request.json()
+    if (isPublicContact) {
+      if (request.nextUrl.pathname !== `/api/form-bridge/${publicContactSlug}` || slug !== publicContactSlug) {
+        return NextResponse.json({ error: 'Form not found' }, { status: 404 })
+      }
+      if (!isSameOriginContactRequest(request.headers, request.nextUrl.origin))
+        return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 })
+      const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
+      if (mediaType !== 'application/json')
+        return NextResponse.json({ error: 'Unsupported media type' }, { status: 415 })
+    }
+
+    const formData: unknown = await (isPublicContact ? readPublicContactRequest(request) : request.json())
     const isObjectPayload = typeof formData === 'object' && formData !== null && !Array.isArray(formData)
 
     if (!isObjectPayload) {
       return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 })
     }
 
-    const form = await getForm(slug, requestContext)
-
-    if (!form) {
-      return NextResponse.json({ error: 'Form not found' }, { status: 404 })
+    const values = stripInternalFormBridgeFields(formData as FormBridgePayload)
+    let result: unknown
+    if (isPublicContact) {
+      const submission = readPublicContactSubmission(Object.entries(values).map(([field, value]) => ({ field, value })))
+      if (!submission) return NextResponse.json({ error: 'Invalid public contact submission' }, { status: 400 })
+      result = await submitPublicContact(submission.submissionData)
+      if (!result) return NextResponse.json({ error: 'Form not found' }, { status: 404 })
+    } else {
+      const form = await getForm(slug, requestContext)
+      if (!form) return NextResponse.json({ error: 'Form not found' }, { status: 404 })
+      result = await submitFormData({
+        formId: String(form.id),
+        requestContext,
+        values,
+      })
     }
 
-    const result = await submitFormData({
-      formId: String(form.id),
-      requestContext,
-      values: stripInternalFormBridgeFields(formData as FormBridgePayload),
-    })
-
+    // The submission and its email operation may already be committed when analytics fails.
     await captureFormBridgePostHogEvent({
       request,
       result,
       slug,
       values: formData as FormBridgePayload,
-    })
+    }).catch(() => logger.warn({ event: 'api.formBridge.analytics.failed' }, 'Form submission analytics failed'))
 
     return NextResponse.json({
       success: true,
       message: 'Form submitted successfully',
-      data: result,
+      data: isPublicContact ? { id: readSubmissionId(result) } : result,
     })
   } catch (error: unknown) {
+    if (isPublicContact) {
+      if (error instanceof PublicContactBodyTooLargeError)
+        return NextResponse.json({ error: 'Request body too large' }, { status: 413 })
+      if (error instanceof PublicContactInvalidBodyError)
+        return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 })
+      const status = error instanceof FormSubmissionError ? error.status : 500
+      logger.warn({ event: 'api.formBridge.publicContact.failed', status }, 'Public contact submission failed')
+      return NextResponse.json({ error: 'Public contact submission failed' }, { status })
+    }
     logger.error(
       {
         err: toLoggedError(error),

@@ -17,6 +17,8 @@ const postHogMocks = vi.hoisted(() => ({
   resolveAnalyticsConsent: vi.fn(),
 }))
 
+vi.mock('@/features/contactRequests/submitPublicContact', () => ({ submitPublicContact: vi.fn() }))
+
 vi.mock('@/utilities/getForm', () => ({
   getForm: vi.fn(),
 }))
@@ -53,9 +55,12 @@ vi.mock('@/posthog/api', () => ({
 }))
 
 import { POST } from '@/app/api/form-bridge/[slug]/route'
+import { submitPublicContact } from '@/features/contactRequests/submitPublicContact'
 import { getForm } from '@/utilities/getForm'
+import { getServerLogger } from '@/utilities/logging/serverLogger'
 import { FormSubmissionError, submitFormData } from '@/utilities/submitForm'
 
+const mockedSubmitPublicContact = vi.mocked(submitPublicContact)
 const mockedGetForm = vi.mocked(getForm)
 const mockedSubmitFormData = vi.mocked(submitFormData)
 
@@ -74,6 +79,9 @@ const makeRequest = (
     },
     body: JSON.stringify(body),
   })
+
+const makePublicContactRequest = (body: unknown, refererPath?: string, headers?: Record<string, string>) =>
+  makeRequest(body, refererPath, headers, 'http://localhost/api/form-bridge/public-contact')
 
 describe('POST /api/form-bridge/[slug]', () => {
   beforeEach(() => {
@@ -94,6 +102,68 @@ describe('POST /api/form-bridge/[slug]', () => {
     expect(json.error).toMatch(/\S/)
     expect(mockedGetForm).not.toHaveBeenCalled()
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['foreign browser origin', { Origin: 'https://outside.example.test' }, { message: 'Test message' }, 403],
+    ['unbounded request', {}, { message: 'ä'.repeat(17_000) }, 413],
+  ] as const)('rejects a public contact %s before looking up the form', async (_, headers, body, status) => {
+    const response = await POST(makePublicContactRequest(body, undefined, headers), {
+      params: Promise.resolve({ slug: 'public-contact' }),
+    })
+    expect(response.status).toBe(status)
+    expect(mockedGetForm).not.toHaveBeenCalled()
+    expect(mockedSubmitFormData).not.toHaveBeenCalled()
+    expect(mockedSubmitPublicContact).not.toHaveBeenCalled()
+  })
+
+  it.each([123, { text: 'test' }])('rejects non-text visitor input before the native form API', async (message) => {
+    const response = await POST(
+      makePublicContactRequest({ email: 'visitor@example.test', name: 'Test Visitor', message }),
+      {
+        params: Promise.resolve({ slug: 'public-contact' }),
+      },
+    )
+    expect(response.status).toBe(400)
+    expect(mockedGetForm).not.toHaveBeenCalled()
+    expect(mockedSubmitFormData).not.toHaveBeenCalled()
+    expect(mockedSubmitPublicContact).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [' public-contact ', '%20public-contact%20'],
+    ['public-contact', '%70ublic-contact'],
+  ])('rejects noncanonical public contact targets before persisting', async (slug, path) => {
+    const response = await POST(
+      makeRequest(
+        { email: 'visitor@example.test', name: 'Test Visitor', message: 'Synthetic message' },
+        undefined,
+        {},
+        `http://localhost/api/form-bridge/${path}`,
+      ),
+      { params: Promise.resolve({ slug }) },
+    )
+    expect(response.status).toBe(404)
+    expect(mockedGetForm).not.toHaveBeenCalled()
+    expect(mockedSubmitPublicContact).not.toHaveBeenCalled()
+  })
+
+  it('does not reflect storage error details from a public contact submission', async () => {
+    const privateMessage = 'A synthetic message that can appear in storage errors'
+    mockedSubmitPublicContact.mockRejectedValueOnce(new FormSubmissionError(privateMessage, 503))
+
+    const response = await POST(
+      makePublicContactRequest({ email: 'visitor@example.test', name: 'Test Visitor', message: privateMessage }),
+      {
+        params: Promise.resolve({ slug: 'public-contact' }),
+      },
+    )
+    expect(response.status).toBe(503)
+    expect(await response.text()).not.toContain(privateMessage)
+    const logger = await getServerLogger()
+    expect(logger.warn).toHaveBeenCalledOnce()
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(privateMessage)
+    expect(logger.error).not.toHaveBeenCalled()
   })
 
   it('returns 404 when the form does not exist', async () => {
@@ -192,14 +262,14 @@ describe('POST /api/form-bridge/[slug]', () => {
     await expect(response.json()).resolves.toEqual({ error: 'Invalid request origin' })
     expect(mockedGetForm).not.toHaveBeenCalled()
     expect(mockedSubmitFormData).not.toHaveBeenCalled()
+    expect(mockedSubmitPublicContact).not.toHaveBeenCalled()
   })
 
   it('strips and discards clinic session correlation because generic forms do not create inquiries', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-1' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 1 })
 
     const response = await POST(
-      makeRequest(
+      makePublicContactRequest(
         {
           clinic_id: '42',
           clinic_slug: 'berlin-health-clinic',
@@ -224,20 +294,21 @@ describe('POST /api/form-bridge/[slug]', () => {
 
     expect(response.status).toBe(200)
     expect(postHogMocks.resolveAnonymousPostHogActor).not.toHaveBeenCalled()
-    expect(mockedSubmitFormData).toHaveBeenCalledWith(
-      expect.objectContaining({
-        values: expect.not.objectContaining({ distinct_id: expect.anything(), session_id: expect.anything() }),
-      }),
+    expect(mockedSubmitPublicContact).toHaveBeenCalledWith(
+      expect.not.arrayContaining([expect.objectContaining({ field: 'session_id' })]),
     )
+    expect(mockedSubmitPublicContact).toHaveBeenCalledWith(
+      expect.not.arrayContaining([expect.objectContaining({ field: 'distinct_id' })]),
+    )
+    expect(mockedSubmitFormData).not.toHaveBeenCalled()
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
   })
 
   it('tracks a privacy-safe clinic onboarding event after a partner form submission succeeds', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-2' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 2 })
 
     const response = await POST(
-      makeRequest(
+      makePublicContactRequest(
         {
           contact_mode: 'full',
           email: 'clinic@example.com',
@@ -255,18 +326,13 @@ describe('POST /api/form-bridge/[slug]', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(mockedSubmitFormData).toHaveBeenCalledWith({
-      formId: 'form-123',
-      requestContext: {
-        origin: 'http://localhost',
-        headers: {},
-      },
-      values: {
-        email: 'clinic@example.com',
-        message: 'We want to list our clinic.',
-        name: 'Clinic Owner',
-      },
-    })
+    expect(mockedSubmitPublicContact).toHaveBeenCalledWith([
+      { field: 'email', value: 'clinic@example.com' },
+      { field: 'message', value: 'We want to list our clinic.' },
+      { field: 'name', value: 'Clinic Owner' },
+    ])
+    expect(mockedGetForm).not.toHaveBeenCalled()
+    expect(mockedSubmitFormData).not.toHaveBeenCalled()
     expect(postHogMocks.clinicOnboardingInterestCreated).toHaveBeenCalledWith({
       actor: postHogMocks.actor,
       analyticsConsent: postHogMocks.analyticsConsent,
@@ -276,17 +342,16 @@ describe('POST /api/form-bridge/[slug]', () => {
         has_message: true,
         page_path: '/partners/clinics',
         source_route: 'clinic_partners',
-        submission_id: 'submission-2',
+        submission_id: '2',
       },
     })
   })
 
   it('does not track form bridge events when client-provided tracking identifiers are unsafe', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-3' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 3 })
 
     const response = await POST(
-      makeRequest({
+      makePublicContactRequest({
         clinic_id: 'alice@example.com',
         clinic_slug: '+49 30 123',
         email: 'jane@example.com',
@@ -305,11 +370,10 @@ describe('POST /api/form-bridge/[slug]', () => {
   })
 
   it('does not track form bridge events from legacy source_route without form_context', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-4' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 4 })
 
     const response = await POST(
-      makeRequest({
+      makePublicContactRequest({
         clinic_id: '42',
         clinic_slug: 'berlin-health-clinic',
         email: 'clinic@example.com',
@@ -327,11 +391,10 @@ describe('POST /api/form-bridge/[slug]', () => {
   })
 
   it('does not track form bridge events when form_context is unknown', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-5' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 5 })
 
     const response = await POST(
-      makeRequest({
+      makePublicContactRequest({
         email: 'clinic@example.com',
         form_context: 'unknown_context',
         message: 'We want to list our clinic.',
@@ -367,11 +430,10 @@ describe('POST /api/form-bridge/[slug]', () => {
   })
 
   it('does not track partner form events without the expected same-origin referer path', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-7' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 7 })
 
     const response = await POST(
-      makeRequest(
+      makePublicContactRequest(
         {
           email: 'clinic@example.com',
           form_context: 'clinic_partner_landing',
@@ -391,11 +453,10 @@ describe('POST /api/form-bridge/[slug]', () => {
   })
 
   it('does not track clinic inquiry events without the matching clinic detail referer path', async () => {
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-8' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 8 })
 
     const response = await POST(
-      makeRequest(
+      makePublicContactRequest(
         {
           clinic_id: '42',
           clinic_slug: 'berlin-health-clinic',
@@ -418,11 +479,10 @@ describe('POST /api/form-bridge/[slug]', () => {
 
   it('does not track form bridge events when PostHog analytics consent is missing', async () => {
     postHogMocks.resolveAnalyticsConsent.mockResolvedValueOnce({ isAllowed: false })
-    mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
-    mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-9' })
+    mockedSubmitPublicContact.mockResolvedValueOnce({ id: 9 })
 
     const response = await POST(
-      makeRequest(
+      makePublicContactRequest(
         {
           clinic_id: '42',
           clinic_slug: 'berlin-health-clinic',

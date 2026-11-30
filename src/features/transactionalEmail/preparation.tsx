@@ -13,6 +13,8 @@ import {
   type ClinicRegistrationReceiptEmailProps,
   PATIENT_EMAIL_VERIFICATION_SUBJECTS,
   PatientEmailVerificationEmail,
+  PUBLIC_CONTACT_SUBMISSION_SUBJECT,
+  PublicContactSubmissionEmail,
 } from '@findmydoc-platform/email-templates'
 import { Body, Html, Link, Text } from '@react-email/components'
 import { render, toPlainText } from '@react-email/render'
@@ -55,6 +57,19 @@ export async function renderClinicRegistrationReceipt(
     subject: CLINIC_REGISTRATION_RECEIPT_SUBJECT,
     html,
     text: toPlainText(html),
+  }
+}
+
+export async function renderPublicContactSubmission(
+  recipientAddress: string,
+  message: string,
+): Promise<PreparedMessage> {
+  const html = await render(<PublicContactSubmissionEmail message={message} />)
+  return {
+    recipientAddress,
+    subject: PUBLIC_CONTACT_SUBMISSION_SUBJECT,
+    html,
+    text: `${PUBLIC_CONTACT_SUBMISSION_SUBJECT}\n\n${message}`,
   }
 }
 

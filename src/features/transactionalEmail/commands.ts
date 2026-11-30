@@ -11,6 +11,7 @@ export const commandTypes = [
   'moderation.appeal-received',
   'moderation.appeal-decided',
   'clinic.registration-received',
+  'contact.submission-received',
 ] as const
 
 const positiveIdentifier = z.number().int().positive()
@@ -44,6 +45,7 @@ const commandSchema = z.discriminatedUnion('type', [
     recipientSlot: z.enum(['appellant', 'reporter']),
   }),
   z.strictObject({ type: z.literal('clinic.registration-received'), registrationId: positiveIdentifier }),
+  z.strictObject({ type: z.literal('contact.submission-received'), submissionId: positiveIdentifier }),
 ])
 
 export type TransactionalEmailCommand = z.infer<typeof commandSchema>
@@ -64,6 +66,7 @@ export function commandOperationReference(command: TransactionalEmailCommand): s
     command.type === 'moderation.appeal-decided'
   )
     return `v1|moderation-event|${command.moderationEventId}|${command.recipientSlot}`
+  if (command.type === 'contact.submission-received') return `v1|contact-submission|${command.submissionId}`
   return String(command.registrationId)
 }
 

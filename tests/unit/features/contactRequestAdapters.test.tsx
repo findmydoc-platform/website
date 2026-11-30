@@ -43,6 +43,20 @@ describe('FormBridgePublicContactSectionAdapter', () => {
     })
   })
 
+  it('preserves leading spaces and paragraph boundaries in a visitor message', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+    global.fetch = fetchMock
+    render(<FormBridgePublicContactSectionAdapter title="Contact findmydoc" description="Send a request." />)
+    const message = '  Test introduction\n\nTest details  '
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test Visitor' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'visitor@example.test' } })
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: message } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toHaveProperty('message', message)
+  })
+
   it('uses the configured failure message for a bridge rejection and keeps the request', async () => {
     global.fetch = vi.fn(
       async () =>

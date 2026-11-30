@@ -70,6 +70,10 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
       })),
       name: inquiry('form.name'),
       signInAgain: inquiry('form.signInAgain'),
+      reauthenticationHint:
+        locale === 'de'
+          ? 'Melden Sie sich in einem neuen Tab mit demselben Patientenkonto an. Kehren Sie dann hierher zurück und senden Sie die Anfrage erneut.'
+          : 'Sign in with the same patient account in a new tab. Then return to this form and send your inquiry again.',
       treatment: inquiry('form.treatment'),
       treatmentPlaceholder: inquiry('form.treatmentPlaceholder'),
       doctor: inquiry('form.doctor'),
@@ -90,7 +94,6 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
       viewSubmitted: inquiry('form.viewSubmitted'),
       saved: inquiry('form.saved'),
       sent: inquiry('form.sent'),
-      sessionExpired: inquiry('feedback.sessionExpired'),
       validation: {
         emailInvalid: inquiry('validation.emailInvalid'),
         email: inquiry('validation.email'),

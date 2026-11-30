@@ -134,7 +134,6 @@ export function ClinicProfileInquiry({
   ].join(' ')
   const identityLocked = inquiryCreation.kind === 'authenticated'
   const isGuest = inquiryCreation.kind === 'guest'
-  const formBlocked = requiresReauthentication || inquiryCreation.kind === 'reauthentication-required'
   const doctorSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const treatmentSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const formValidation = usePublicFormValidation({
@@ -246,20 +245,6 @@ export function ClinicProfileInquiry({
           aria-label={copy.form.name}
           noValidate
         >
-          {formBlocked ? (
-            <Alert ref={feedbackRef} variant="error" role="alert" className="text-left" tabIndex={-1}>
-              <p>{copy.form.sessionExpired}</p>
-              {inquiryCreation.kind !== 'guest' ? (
-                <UiLink
-                  href={inquiryCreation.loginHref}
-                  label={copy.form.signInAgain}
-                  appearance="inline"
-                  className="mt-2 inline-flex"
-                />
-              ) : null}
-            </Alert>
-          ) : null}
-
           <p className="text-xs leading-relaxed text-foreground/75">{copy.inquiry.required}</p>
 
           <div className="grid gap-5 sm:grid-cols-2">
@@ -407,7 +392,6 @@ export function ClinicProfileInquiry({
                     value={fields.firstName}
                     onChange={(event) => handleFieldChange('firstName', event)}
                     maxLength={100}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('firstName')}
                   />
@@ -428,7 +412,6 @@ export function ClinicProfileInquiry({
                     value={fields.lastName}
                     onChange={(event) => handleFieldChange('lastName', event)}
                     maxLength={100}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('lastName')}
                   />
@@ -452,7 +435,6 @@ export function ClinicProfileInquiry({
                     value={fields.phoneNumber}
                     onChange={(event) => handleFieldChange('phoneNumber', event)}
                     maxLength={80}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('phoneNumber')}
                   />
@@ -474,7 +456,6 @@ export function ClinicProfileInquiry({
                     value={fields.email}
                     onChange={(event) => handleFieldChange('email', event)}
                     maxLength={254}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('email')}
                   />
@@ -501,7 +482,6 @@ export function ClinicProfileInquiry({
                 value={fields.phoneNumber}
                 onChange={(event) => handleFieldChange('phoneNumber', event)}
                 maxLength={80}
-                disabled={formBlocked}
                 required
                 {...formValidation.getFieldProps('phoneNumber', `${sectionId}-phoneNumber-help`)}
               />
@@ -612,14 +592,27 @@ export function ClinicProfileInquiry({
 
           <Alert
             id={feedbackId}
-            ref={formBlocked ? undefined : feedbackRef}
-            variant={messageTone === 'error' ? 'error' : 'success'}
-            role={messageTone === 'error' ? 'alert' : 'status'}
+            ref={feedbackRef}
+            variant={messageTone === 'error' || requiresReauthentication ? 'error' : 'success'}
+            role={messageTone === 'error' || requiresReauthentication ? 'alert' : 'status'}
             tabIndex={message ? -1 : undefined}
-            className={message && !formBlocked ? 'text-left break-words' : 'sr-only'}
+            className={message || requiresReauthentication ? 'text-left break-words' : 'sr-only'}
           >
-            {!formBlocked ? (message ?? '') : ''}
-            {message && !formBlocked && preparationRegistrationHref ? (
+            {requiresReauthentication && inquiryCreation.kind === 'authenticated' ? (
+              <>
+                <p>{copy.form.reauthenticationHint}</p>
+                <UiLink
+                  href={inquiryCreation.loginHref}
+                  label={copy.form.signInAgain}
+                  appearance="inline"
+                  className="mt-2 inline-flex"
+                  newTab
+                />
+              </>
+            ) : (
+              message
+            )}
+            {message && preparationRegistrationHref ? (
               <UiLink
                 href={preparationRegistrationHref}
                 label={copy.form.continueRegistration}
@@ -627,7 +620,7 @@ export function ClinicProfileInquiry({
                 className="mt-2 inline-flex font-medium text-secondary underline underline-offset-4"
               />
             ) : null}
-            {message && !formBlocked && submittedInquiryHref ? (
+            {message && submittedInquiryHref ? (
               <UiLink
                 href={submittedInquiryHref}
                 label={copy.form.viewSubmitted}
@@ -643,7 +636,7 @@ export function ClinicProfileInquiry({
               type="submit"
               aria-describedby={submitHintId}
               className={`${motion.primaryAction} min-h-11 w-full gap-3 px-8 font-bold motion-reduce:transition-none sm:w-auto`}
-              disabled={formBlocked || isSubmitting || isSubmitted}
+              disabled={isSubmitting || isSubmitted}
             >
               {isSubmitting
                 ? isGuest

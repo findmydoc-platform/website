@@ -71,6 +71,15 @@ describe('ClinicDetailClientAdapter', () => {
     } satisfies Partial<ClinicContactRequestError>)
   })
 
+  it('reports a failed private save without asking a guest to renew a patient session', async () => {
+    global.fetch = vi.fn(async () => new Response(null, { status: 401 }))
+
+    await expect(submitClinicContactRequest(requestPayload, false)).rejects.toMatchObject({
+      reason: 'failed',
+      requiresReauthentication: false,
+    })
+  })
+
   it('identifies an unavailable doctor through the API error field without forcing reauthentication', async () => {
     global.fetch = vi.fn(
       async () =>

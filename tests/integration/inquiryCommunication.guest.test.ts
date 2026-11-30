@@ -159,18 +159,17 @@ describe('anonymous clinic contact HTTP preparation', () => {
     await expect(resumed.json()).resolves.toMatchObject({ preparations: [{ reference: receipt.reference }] })
   })
 
-  it('rejects an expired session before creating a preparation', async () => {
-    const { body, cookie, receipt } = await prepare('expired-session')
-    const response = await prepareClinicInquiry(
-      makeGuestRequest(
-        { ...body, idempotencyKey: `${slugPrefix}-expired-session-rejected` },
-        `${cookie}; sb-synthetic-auth-token=expired-session`,
-      ),
-    )
+  it('saves an unsent preparation from a browser with an unresolved session cookie', async () => {
+    const body = authorizedBody('unresolved-session')
+    const response = await prepareClinicInquiry(makeGuestRequest(body, 'sb-synthetic-auth-token=expired-session'))
 
-    expect(response.status).toBe(401)
-    expect(await response.text()).toBe('')
+    expect(response.status).toBe(201)
+    const receipt = (await response.json()) as PreparationReceipt
+    expect(receipt.status).toBe('saved-not-sent')
+    const cookie = response.headers.get('set-cookie')!.split(';')[0]!
     const resumed = await readPreparations(cookie)
-    await expect(resumed.json()).resolves.toMatchObject({ preparations: [{ reference: receipt.reference }] })
+    await expect(resumed.json()).resolves.toMatchObject({
+      preparations: [{ reference: receipt.reference, status: 'saved-not-sent' }],
+    })
   })
 })

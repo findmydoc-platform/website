@@ -11,6 +11,18 @@ const artifacts = 'output/playwright/inquiry-preparation'
 const runtime = registerInquiryPreparationRuntime({ origin, artifacts, clinicCount: 1 })
 const { fixtureCommand, confirmationLinks, providerRequests } = runtime
 
+test('offers inquiry preparation on the clinic profile with a stale session cookie', async ({ page, context }) => {
+  const clinic = runtime.clinics[0]!
+  await setCookieConsent(context)
+  await context.addCookies([{ name: 'sb-synthetic-auth-token.0', value: 'stale', url: origin }])
+
+  await page.goto(`/clinics/${clinic.slug}`)
+
+  const form = page.getByRole('form', { name: 'Klinikanfrage' })
+  await expect(form.getByRole('textbox', { name: 'Vorname' })).toBeEditable()
+  await expect(form.getByRole('button', { name: 'Mit der Anfrage fortfahren' })).toBeEnabled()
+})
+
 test('prepares, registers, confirms on another device and deliberately retries through My inquiries', async ({
   page,
   browser,

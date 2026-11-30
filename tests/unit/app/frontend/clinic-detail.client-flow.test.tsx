@@ -186,6 +186,7 @@ describe('ClinicDetailClientAdapter flow', () => {
           kind: 'authenticated',
           loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health-clinic',
           account: {
+            id: '17',
             email: 'ada@example.com',
             firstName: 'Ada',
             lastName: 'Lovelace',
@@ -209,11 +210,11 @@ describe('ClinicDetailClientAdapter flow', () => {
     fireEvent.click(contactForm.getByRole('checkbox'))
     fireEvent.click(contactForm.getByRole('button', { name: 'Send inquiry' }))
 
-    expect(await contactForm.findByRole('link', { name: 'Sign in again' })).toHaveAttribute(
-      'href',
-      '/login/patient?next=%2Fclinics%2Fberlin-health-clinic',
-    )
-    expect(contactForm.getByRole('button', { name: 'Send inquiry' })).toBeDisabled()
+    const signIn = await contactForm.findByRole('link', { name: 'Sign in again' })
+    expect(signIn).toHaveAttribute('href', '/login/patient?next=%2Fclinics%2Fberlin-health-clinic')
+    expect(signIn).toHaveAttribute('target', '_blank')
+    expect(contactForm.getByRole('textbox', { name: 'Message' })).toHaveValue('Please contact me.')
+    expect(contactForm.getByRole('button', { name: 'Send inquiry' })).toBeEnabled()
     expect(global.fetch).toHaveBeenCalledWith('/api/patient/inquiries', expect.objectContaining({ method: 'POST' }))
   })
 })

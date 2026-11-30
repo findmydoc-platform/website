@@ -131,19 +131,24 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     callback.searchParams.set('token_hash', token.repeat(56))
     return openConfirmation(new NextRequest(`${origin}${callback.pathname}${callback.search}`))
   }
-  it('saves an authorized inquiry privately without delivering it to the clinic', async () => {
-    const response = await request('/api/patient/inquiry-preparations', {
-      clinicId: String(clinicId),
-      doctorId: String(doctorId),
-      idempotencyKey: 'synthetic-prepare-1',
-      firstName: 'Synthetic',
-      lastName: 'Patient',
-      email: 'synthetic-patient@example.test',
-      phoneNumber: '+493000000099',
-      message: 'Synthetic private inquiry.',
-      consent: true,
-      accountAuthorization: true,
-    })
+  it('saves an authorized inquiry privately without a resolved patient even with auth credentials present', async () => {
+    const response = await request(
+      '/api/patient/inquiry-preparations',
+      {
+        clinicId: String(clinicId),
+        doctorId: String(doctorId),
+        idempotencyKey: 'synthetic-prepare-1',
+        firstName: 'Synthetic',
+        lastName: 'Patient',
+        email: 'synthetic-patient@example.test',
+        phoneNumber: '+493000000099',
+        message: 'Synthetic private inquiry.',
+        consent: true,
+        accountAuthorization: true,
+      },
+      'sb-synthetic-auth-token.0=stale',
+      'synthetic-unresolved',
+    )
     expect(response.status).toBe(201)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     const saved = await response.json()

@@ -78,7 +78,13 @@ async function mountInquiry(phoneNumber?: string) {
       : {
           kind: 'authenticated' as const,
           loginHref: '/login/patient',
-          account: { firstName: 'Synthetic', lastName: 'Patient', email: 'synthetic@example.test', phoneNumber },
+          account: {
+            id: '17',
+            firstName: 'Synthetic',
+            lastName: 'Patient',
+            email: 'synthetic@example.test',
+            phoneNumber,
+          },
         }
   const view = render(
     <>

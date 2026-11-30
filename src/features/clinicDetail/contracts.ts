@@ -148,6 +148,7 @@ export type ClinicDetailData = {
 }
 
 export type ClinicContactRequestPayload = {
+  expectedPatientId?: string
   clinicId: string
   doctorId?: string
   treatmentId?: string

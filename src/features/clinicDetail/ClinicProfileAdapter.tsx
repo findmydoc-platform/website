@@ -29,22 +29,22 @@ export function ClinicProfileAdapter({
   ...profile
 }: ClinicProfileAdapterProps) {
   const kind = inquiryCreation.kind
-  const account = inquiryCreation.kind === 'authenticated' ? inquiryCreation.account : undefined
+  const {
+    id = '',
+    firstName = '',
+    lastName = '',
+    email = '',
+    phoneNumber = '',
+  } = inquiryCreation.kind === 'authenticated' ? inquiryCreation.account : {}
   const loginHref = inquiryCreation.kind === 'guest' ? undefined : inquiryCreation.loginHref
   const stableCreation = React.useMemo<PatientInquiryCreationContext>(() => {
     if (kind === 'guest') return { kind }
-    if (kind === 'reauthentication-required') return { kind, loginHref: loginHref! }
     return {
       kind,
       loginHref: loginHref!,
-      account: {
-        firstName: account?.firstName || '',
-        lastName: account?.lastName || '',
-        email: account?.email || '',
-        phoneNumber: account?.phoneNumber || '',
-      },
+      account: { id, firstName, lastName, email, phoneNumber },
     }
-  }, [kind, loginHref, account?.firstName, account?.lastName, account?.email, account?.phoneNumber])
+  }, [kind, loginHref, id, firstName, lastName, email, phoneNumber])
   const initialFields = React.useMemo<ContactFormFields>(
     () => ({
       firstName: stableCreation.kind === 'authenticated' ? stableCreation.account.firstName : '',

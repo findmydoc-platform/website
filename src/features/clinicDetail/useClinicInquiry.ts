@@ -53,9 +53,7 @@ export function useClinicInquiry({
   const [isPhoneLocked, setIsPhoneLocked] = React.useState(
     inquiryCreation.kind === 'authenticated' && Boolean(inquiryCreation.account.phoneNumber),
   )
-  const [requiresReauthentication, setRequiresReauthentication] = React.useState(
-    inquiryCreation.kind === 'reauthentication-required',
-  )
+  const [requiresReauthentication, setRequiresReauthentication] = React.useState(false)
   const [submittedInquiryHref, setSubmittedInquiryHref] = React.useState<string | null>(null)
   const [preparationRegistrationHref, setPreparationRegistrationHref] = React.useState<string | null>(null)
 
@@ -72,7 +70,7 @@ export function useClinicInquiry({
     setIsSubmittingContact(false)
     setHasSubmittedContact(false)
     setIsPhoneLocked(inquiryCreation.kind === 'authenticated' && Boolean(inquiryCreation.account.phoneNumber))
-    setRequiresReauthentication(inquiryCreation.kind === 'reauthentication-required')
+    setRequiresReauthentication(false)
     setSubmittedInquiryHref(null)
     setPreparationRegistrationHref(null)
     contactSubmitLockedRef.current = false
@@ -117,12 +115,6 @@ export function useClinicInquiry({
         return
       }
 
-      if (requiresReauthentication || inquiryCreation.kind === 'reauthentication-required') {
-        setContactFormMessageTone('error')
-        setContactFormMessage(t('feedback.sessionExpired'))
-        return
-      }
-
       if (!selectedDoctorId && !selectedTreatmentId) {
         setContactFormMessageTone('error')
         setContactFormSelectionError('selection')
@@ -131,6 +123,7 @@ export function useClinicInquiry({
       }
 
       setIsSubmittingContact(true)
+      setRequiresReauthentication(false)
       contactSubmitLockedRef.current = true
       setContactFormMessage(null)
       setContactFormMessageTone('success')
@@ -146,9 +139,10 @@ export function useClinicInquiry({
             doctorId: selectedDoctorId || undefined,
             treatmentId: selectedTreatmentId || undefined,
             ...(authenticated
-              ? inquiryCreation.account.phoneNumber
-                ? {}
-                : { phoneNumber: contactFormFields.phoneNumber }
+              ? {
+                  expectedPatientId: inquiryCreation.account.id,
+                  ...(!inquiryCreation.account.phoneNumber ? { phoneNumber: contactFormFields.phoneNumber } : {}),
+                }
               : {
                   email: contactFormFields.email,
                   firstName: contactFormFields.firstName,
@@ -191,8 +185,10 @@ export function useClinicInquiry({
         setHasSubmittedContact(false)
         contactSubmitLockedRef.current = false
         const reason = error instanceof ClinicContactRequestError ? error.reason : 'failed'
-        if (reason === 'sessionExpired') setRequiresReauthentication(true)
-        if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
+        if (reason === 'sessionExpired') {
+          setRequiresReauthentication(true)
+          setContactFormMessage(t('feedback.sessionExpired'))
+        } else if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
           setContactFormSelectionError(reason === 'doctorUnavailable' ? 'doctor' : 'treatment')
           setContactFormMessage(t(`validation.${reason}`))
         } else {
@@ -210,7 +206,6 @@ export function useClinicInquiry({
       isSubmittingContact,
       locale,
       onSubmitContactRequest,
-      requiresReauthentication,
       selectedDoctorId,
       selectedTreatmentId,
       t,

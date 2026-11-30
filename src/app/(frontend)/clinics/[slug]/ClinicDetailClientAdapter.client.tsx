@@ -60,7 +60,12 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
       error?: { code?: string; field?: unknown }
       field?: unknown
     } | null
-    if (response.status === 401 || failure?.error?.code === 'INQUIRY_UNAUTHORIZED')
+    if (
+      authenticated &&
+      (response.status === 401 ||
+        failure?.error?.code === 'INQUIRY_UNAUTHORIZED' ||
+        failure?.error?.code === 'INQUIRY_ACCESS_DENIED')
+    )
       throw new ClinicContactRequestError('sessionExpired')
     const field = failure?.error?.field ?? failure?.field
     if (field === 'doctor') throw new ClinicContactRequestError('doctorUnavailable')

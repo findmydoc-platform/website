@@ -22,7 +22,7 @@ import { ClinicProfileAdapter } from '@/features/clinicDetail/ClinicProfileAdapt
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 
-type Scenario = 'guest' | 'signed-in' | 'reauthentication' | 'expired-session' | 'error' | 'pending'
+type Scenario = 'guest' | 'signed-in' | 'expired-session' | 'error' | 'pending'
 type Ports = 'default' | 'copy-fails' | 'save-fails' | 'map-allowed'
 const fallbackPortrait = { src: '/images/placeholders/doctor-neutral-placeholder.webp', alt: '' }
 const clinicName = 'Kordon Care Clinic'
@@ -112,10 +112,15 @@ const storyData: ClinicDetailData = {
 const guest: PatientInquiryCreationContext = { kind: 'guest' }
 const signedIn: PatientInquiryCreationContext = {
   kind: 'authenticated',
-  account: { firstName: 'Alex', lastName: 'Patient', email: 'alex@example.test', phoneNumber: '+49 12345678' },
+  account: {
+    id: '17',
+    firstName: 'Alex',
+    lastName: 'Patient',
+    email: 'alex@example.test',
+    phoneNumber: '+49 12345678',
+  },
   loginHref: '#',
 }
-const reauthentication: PatientInquiryCreationContext = { kind: 'reauthentication-required', loginHref: '#' }
 function StoryPage({
   data,
   scenario,
@@ -134,13 +139,14 @@ function StoryPage({
   const [saved, setSaved] = React.useState(false)
   const [saveError, setSaveError] = React.useState('')
   const attempts = React.useRef(0)
-  const isPatient = scenario !== 'guest' && scenario !== 'reauthentication'
+  const isPatient = scenario !== 'guest'
   const submit = React.useCallback<ClinicContactRequestSubmitter>(
     async (...request) => {
       observeSubmit?.(...request)
       attempts.current += 1
       if (scenario === 'pending') return new Promise<{ id: string }>(() => {})
-      if (scenario === 'expired-session') throw new ClinicContactRequestError('sessionExpired')
+      if (scenario === 'expired-session' && attempts.current === 1)
+        throw new ClinicContactRequestError('sessionExpired')
       if (scenario === 'error' && attempts.current === 1) throw new ClinicContactRequestError('failed')
       return scenario === 'guest'
         ? { id: 'storybook', preparation: { reference: 'storybook', expiresAt: '2027-01-08T12:00:00Z' } }
@@ -163,7 +169,7 @@ function StoryPage({
       />
       <ClinicProfileAdapter
         data={data}
-        inquiryCreation={scenario === 'reauthentication' ? reauthentication : scenario === 'guest' ? guest : signedIn}
+        inquiryCreation={scenario === 'guest' ? guest : signedIn}
         onSubmitContactRequest={submit}
         favorite={{
           isPatient,
@@ -213,7 +219,7 @@ const meta = {
   argTypes: {
     scenario: {
       control: 'select',
-      options: ['guest', 'signed-in', 'reauthentication', 'expired-session', 'error', 'pending'],
+      options: ['guest', 'signed-in', 'expired-session', 'error', 'pending'],
     },
     ports: { control: 'select', options: ['default', 'copy-fails', 'save-fails', 'map-allowed'] },
   },
@@ -560,7 +566,6 @@ export const FailedPhoto: Story = {
   },
 }
 export const SignedIn: Story = { args: { scenario: 'signed-in' } }
-export const Reauthentication: Story = { args: { scenario: 'reauthentication' } }
 export const Retry: Story = { args: { scenario: 'error' } }
 export const Pending: Story = { args: { scenario: 'pending' } }
 
@@ -597,8 +602,14 @@ export const ExpiredSession: Story = {
     const canvas = within(canvasElement)
     const submit = await prepareSignedInInquiry(canvas, args.data.doctors[0]!.name)
     await userEvent.click(submit)
-    await expect(await findInquiryFeedbackLink(canvas, 'alert')).toHaveAttribute('href', signedIn.loginHref)
-    await expect(submit).toBeDisabled()
+    const login = await findInquiryFeedbackLink(canvas, 'alert')
+    await expect(login).toHaveAttribute('href', signedIn.loginHref)
+    await expect(login).toHaveAttribute('target', '_blank')
+    await userEvent.click(submit)
+    await expect(await findInquiryFeedbackLink(canvas, 'status')).toHaveAttribute(
+      'href',
+      '/en/patient/inquiries/storybook',
+    )
   },
 }
 

@@ -2,6 +2,7 @@ export type PatientInquiryCreationContext =
   | { kind: 'guest' }
   | {
       account: {
+        id: string
         email: string
         firstName: string
         lastName: string
@@ -10,13 +11,3 @@ export type PatientInquiryCreationContext =
       kind: 'authenticated'
       loginHref: string
     }
-  | { kind: 'reauthentication-required'; loginHref: string }
-
-export const hasSupabaseAuthenticationAttempt = ({
-  cookieNames,
-  headers,
-}: {
-  cookieNames: readonly string[]
-  headers: Headers
-}): boolean =>
-  headers.has('authorization') || cookieNames.some((name) => name.startsWith('sb-') && name.includes('-auth-token'))

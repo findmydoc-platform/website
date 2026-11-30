@@ -172,6 +172,7 @@ describe('useClinicInquiry', () => {
       kind: 'authenticated',
       loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
       account: {
+        id: '17',
         email: 'account.patient@example.com',
         firstName: 'Account',
         lastName: 'Patient',
@@ -190,6 +191,7 @@ describe('useClinicInquiry', () => {
     const requestPayload = submitClinicContactRequest.mock.calls[0]?.[0]
     expect(requestPayload).not.toHaveProperty('actorId')
     expect(requestPayload).not.toHaveProperty('patientId')
+    expect(requestPayload?.expectedPatientId).toBe('17')
     expect(requestPayload).not.toHaveProperty('email')
     expect(requestPayload).not.toHaveProperty('fullName')
     expect(requestPayload).not.toHaveProperty('phoneNumber')
@@ -198,12 +200,13 @@ describe('useClinicInquiry', () => {
     expect(result.current.isPhoneLocked).toBe(true)
   })
 
-  it('stops after a 401 and exposes reauthentication state', async () => {
+  it('retains the entered inquiry and retries the same authenticated submission after a 401', async () => {
     submitClinicContactRequest.mockRejectedValueOnce(new ClinicContactRequestError('sessionExpired'))
     const { result } = renderInquiry({
       kind: 'authenticated',
       loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
       account: {
+        id: '17',
         email: 'account.patient@example.com',
         firstName: 'Account',
         lastName: 'Patient',
@@ -212,6 +215,7 @@ describe('useClinicInquiry', () => {
     })
     act(() => {
       result.current.handleDoctorSelectionChange('601')
+      result.current.handleContactFieldChange('note', 'Please call me about this treatment.')
     })
 
     await act(async () => {
@@ -221,5 +225,16 @@ describe('useClinicInquiry', () => {
     expect(result.current.requiresReauthentication).toBe(true)
     expect(result.current.hasSubmittedContact).toBe(false)
     expect(result.current.contactFormMessageTone).toBe('error')
+    expect(result.current.contactFormFields.note).toBe('Please call me about this treatment.')
+    expect(result.current.selectedDoctorId).toBe('601')
+
+    await act(async () => {
+      await result.current.handleContactSubmit(submitEvent())
+    })
+
+    expect(submitClinicContactRequest).toHaveBeenCalledTimes(2)
+    expect(submitClinicContactRequest.mock.calls[1]).toEqual(submitClinicContactRequest.mock.calls[0])
+    expect(result.current.requiresReauthentication).toBe(false)
+    expect(result.current.hasSubmittedContact).toBe(true)
   })
 })

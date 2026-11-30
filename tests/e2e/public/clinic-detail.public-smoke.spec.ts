@@ -270,6 +270,7 @@ test.describe('published clinic overview languages', () => {
     await setCookieConsent(context)
     const issues = createBrowserIssueCollector(page)
     const slug = fixtureSlugs.get('complete')
+    const doctorName = 'Dr. Ada Example'
     const languages = {
       de: {
         pathname: `/clinics/${slug}`,
@@ -282,6 +283,7 @@ test.describe('published clinic overview languages', () => {
         chooseDoctor: 'Für Anfrage auswählen',
         browseDoctors: 'Alle Ärztinnen und Ärzte ansehen',
         doctorsDialog: 'Ärztinnen und Ärzte kennenlernen',
+        viewDoctor: `Profil von ${doctorName} ansehen`,
         doctorField: 'Arzt',
         treatmentField: 'Behandlung',
         comparison: 'Kliniken für diese Behandlung vergleichen: Testbehandlung Zahnaufhellung',
@@ -298,6 +300,7 @@ test.describe('published clinic overview languages', () => {
         chooseDoctor: 'Choose for inquiry',
         browseDoctors: 'Meet all doctors',
         doctorsDialog: 'Meet our specialists',
+        viewDoctor: `View profile for ${doctorName}`,
         doctorField: 'Doctor',
         treatmentField: 'Treatment',
         comparison: 'Compare clinics for this treatment: Teeth Whitening Test Treatment',
@@ -320,9 +323,27 @@ test.describe('published clinic overview languages', () => {
           expect(bounds.x).toBeGreaterThanOrEqual(0)
           expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
           await browseDoctors.press('Enter')
-          await expect(page.getByRole('dialog', { name: labels.doctorsDialog })).toBeVisible()
+          const dialog = page.getByRole('dialog', { name: labels.doctorsDialog })
+          await expect(dialog).toBeVisible()
+          await page.setViewportSize({ width, height: 260 })
+          const title = dialog.getByRole('heading', { name: labels.doctorsDialog })
+          await expect(title).toBeInViewport({ ratio: 1 })
+          expect(await title.evaluate((heading) => getComputedStyle(heading.parentElement!).overflowY)).not.toMatch(
+            /^(auto|scroll)$/,
+          )
+          if (locale === 'de') await page.setViewportSize({ width, height: 500 })
+          const viewDoctor = dialog.getByRole('button', { name: labels.viewDoctor })
+          await viewDoctor.scrollIntoViewIfNeeded()
+          await expect(dialog.getByRole('button', { name: /^(Schließen|Close)$/i })).toBeInViewport({ ratio: 1 })
+          await viewDoctor.click()
+          const doctorDetails = page.getByRole('dialog', { name: doctorName })
+          await page.setViewportSize({ width, height: locale === 'de' ? 260 : 500 })
+          await doctorDetails.getByRole('button', { name: /^(Zurück|Back)$/i }).click()
+          await expect(viewDoctor).toBeFocused()
+          await expect(viewDoctor).toBeInViewport({ ratio: 1 })
           await page.keyboard.press('Escape')
           await expect(browseDoctors).toBeFocused()
+          await page.setViewportSize({ width, height: 760 })
           // Playwright's default caret hiding mutates form attributes during React hydration.
           await page.screenshot({
             path: testInfo.outputPath(`clinic-browse-doctors-${locale}-320.png`),
@@ -353,7 +374,6 @@ test.describe('published clinic overview languages', () => {
           labels.treatment,
         )
 
-        const doctorName = 'Dr. Ada Example'
         const doctor = page.getByRole('button', { name: doctorName, exact: true }).first()
         await doctor.press('Enter')
         const doctorDetails = page.getByRole('dialog', { name: doctorName })

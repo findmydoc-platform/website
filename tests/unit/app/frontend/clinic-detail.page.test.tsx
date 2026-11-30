@@ -1,8 +1,9 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { DEFAULT_SITE_DESCRIPTION } from '@/utilities/socialPreview'
+
 const routeMocks = vi.hoisted(() => ({
-  buildClinicDetailPageJsonLd: vi.fn(() => [{ '@type': 'MedicalClinic' }]),
   clinicDetailComponent: vi.fn(() => null),
   cookies: vi.fn(),
   draftMode: vi.fn(),
@@ -62,8 +63,8 @@ vi.mock('@/app/(frontend)/_data/cookieConsent', () => ({
   getCookieConsentConfigs: routeMocks.getCookieConsentConfigs,
 }))
 
-vi.mock('@/utilities/structuredData', () => ({
-  buildClinicDetailPageJsonLd: routeMocks.buildClinicDetailPageJsonLd,
+vi.mock('@/utilities/structuredData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utilities/structuredData')>()),
   JsonLdScript: routeMocks.jsonLdScriptComponent,
 }))
 
@@ -149,18 +150,16 @@ describe('frontend clinic detail route', () => {
       params: Promise.resolve({ slug: 'berlin-health' }),
     })
 
-    expect(routeMocks.buildClinicDetailPageJsonLd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        breadcrumbs: [expect.objectContaining({ href: '/', hrefLang: 'de' }), ...clinicDetailData.breadcrumbs.slice(1)],
-      }),
-      'de',
-    )
     expect(routeMocks.getCachedPublicClinicDetailServerData).toHaveBeenCalledWith('berlin-health', 'de')
     expect(routeMocks.getClinicDetailServerData).not.toHaveBeenCalled()
     const jsonLdElement = findElementByType(result, routeMocks.jsonLdScriptComponent) as React.ReactElement<{
       data: unknown
     }> | null
-    expect(jsonLdElement?.props.data).toEqual([{ '@type': 'MedicalClinic' }])
+    expect(jsonLdElement?.props.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ '@type': 'MedicalClinic', description: clinicDetailData.description }),
+      ]),
+    )
 
     const clinicDetailElement = findElementByType(result, routeMocks.clinicDetailComponent) as React.ReactElement<{
       data: unknown
@@ -169,6 +168,24 @@ describe('frontend clinic detail route', () => {
       ...clinicDetailData,
       breadcrumbs: [{ ...clinicDetailData.breadcrumbs[0], hrefLang: 'de' }, ...clinicDetailData.breadcrumbs.slice(1)],
     })
+  })
+
+  it('keeps the metadata fallback for a clinic without describing it in the profile or JSON-LD', async () => {
+    routeMocks.getCachedPublicClinicDetailServerData.mockResolvedValue({ ...clinicDetailData, description: '' })
+    const page = await import('@/app/(frontend)/clinics/[slug]/page')
+    const args = { params: Promise.resolve({ slug: 'berlin-health' }) }
+    const metadata = await page.generateMetadata(args)
+    const result = await page.default(args)
+
+    expect(metadata.description).toMatch(/\S/)
+    expect(metadata.description).not.toBe(DEFAULT_SITE_DESCRIPTION)
+    const profile = findElementByType(result, routeMocks.clinicDetailComponent)
+    expect(profile?.props.data).toMatchObject({ description: '' })
+    const script = findElementByType(result, routeMocks.jsonLdScriptComponent)
+    const nodes = script?.props.data as Array<Record<string, unknown>> | undefined
+    const clinic = nodes?.find((node) => node['@type'] === 'MedicalClinic')
+    expect(clinic).toBeDefined()
+    expect(clinic).not.toHaveProperty('description')
   })
 
   it('gives opt-in English search traffic its own canonical and links back to the same German clinic', async () => {

@@ -19,6 +19,8 @@ import { PublicAccountMenu } from '@/components/templates/Header/PublicAccountMe
 import { headerData, footerData } from '@/stories/templates/fixtures'
 import { normalizeHeaderNavItems, normalizeFooterNavGroups } from '@/utilities/normalizeNavItems'
 import { ClinicProfileAdapter } from '@/features/clinicDetail/ClinicProfileAdapter'
+import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
+import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 
 type Scenario = 'guest' | 'signed-in' | 'reauthentication' | 'expired-session' | 'error' | 'pending'
 type Ports = 'default' | 'copy-fails' | 'save-fails' | 'map-allowed'
@@ -28,6 +30,7 @@ const clinicSlug = 'kordon-care-clinic'
 const contactHref = `/contact?clinic=${clinicSlug}&source=clinic-detail`
 const privacyPolicyUrl = 'https://findmydoc.eu/privacy-policy'
 const closed = { isClosed: true } as const
+const reviewFormCopy = getClinicReviewsCopy('en').form
 const morning = { isClosed: false, opensAt: '09:00', closesAt: '13:00' } as const
 const regularDay = { isClosed: false, opensAt: '09:00', closesAt: '17:00' } as const
 const minimumOpeningHours: ClinicDetailOpeningHours = {
@@ -119,12 +122,14 @@ function StoryPage({
   ports,
   observeSubmit,
   observeSignIn,
+  showReviewSubmission,
 }: {
   data: ClinicDetailData
   scenario: Scenario
   ports: Ports
   observeSubmit?: (...args: Parameters<ClinicContactRequestSubmitter>) => void
   observeSignIn?: () => void
+  showReviewSubmission?: boolean
 }) {
   const [saved, setSaved] = React.useState(false)
   const [saveError, setSaveError] = React.useState('')
@@ -184,6 +189,17 @@ function StoryPage({
         map={ports === 'map-allowed' ? { allowed: true, Component: ClinicLocationMapFixture } : { allowed: false }}
         locationCity={kordonClinicStoryCity}
         privacyPolicyHref={privacyPolicyUrl}
+        reviewSubmission={
+          showReviewSubmission ? (
+            <ClinicReviewSubmissionForm
+              copy={reviewFormCopy}
+              doctors={data.doctors}
+              treatments={data.treatments}
+              loginHref="#"
+              onSubmit={async () => 'pending'}
+            />
+          ) : undefined
+        }
       />
       <Footer footerGroups={normalizeFooterNavGroups(footerData)} />
     </div>
@@ -193,7 +209,7 @@ const meta = {
   title: 'Domain/Clinic/Templates/ClinicProfileComplete',
   id: 'domain-clinic-organisms-clinicprofilecomplete',
   component: StoryPage,
-  args: { data: storyData, scenario: 'guest', ports: 'default' },
+  args: { data: storyData, scenario: 'guest', ports: 'default', showReviewSubmission: false },
   argTypes: {
     scenario: {
       control: 'select',
@@ -400,6 +416,9 @@ export const SelectionSync: Story = {
     const treatment = args.data.treatments[0]!
     await choose(canvas, 'Treatment', treatment.name)
     await expect(canvas.getByRole('combobox', { name: 'Treatment' })).toHaveTextContent(treatment.name)
+    const announcement = await canvas.findByText(
+      (text, element) => element?.getAttribute('role') === 'status' && text.includes(treatment.name),
+    )
     const summary = canvas.queryByRole('complementary', { name: 'Plan your inquiry' })
     if (summary) await expect(within(summary).getByText(matchesEuroAmount(treatment.priceFrom!))).toBeVisible()
     await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
@@ -414,8 +433,21 @@ export const SelectionSync: Story = {
     const selectDoctorAction = { name: 'Choose for inquiry' }
     const selectDoctor = dialog.getByRole('button', selectDoctorAction)
     const detailParagraphCount = dialog.getAllByRole('paragraph').length
-    await userEvent.click(selectDoctor)
-    await expect(profile).toHaveFocus()
+    let exposedWhenAnnounced = false
+    const observer = new MutationObserver(() => {
+      if (!announcement.textContent?.includes(doctor.name)) return
+      exposedWhenAnnounced = !announcement.closest('[aria-hidden="true"], [inert]')
+      observer.disconnect()
+    })
+    observer.observe(announcement, { childList: true, characterData: true, subtree: true })
+    try {
+      await userEvent.click(selectDoctor)
+      await expect(profile).toHaveFocus()
+      await expect(announcement).toHaveTextContent(doctor.name)
+      await expect(exposedWhenAnnounced).toBe(true)
+    } finally {
+      observer.disconnect()
+    }
     await userEvent.click(profile)
     const openedAgain = within(await within(document.body).findByRole('dialog', { name: doctor.name }))
     const detailParagraphs = openedAgain.getAllByRole('paragraph')
@@ -616,10 +648,13 @@ export const GuestInquiry: Story = {
   },
 }
 export const SignedInRetry: Story = {
-  args: { scenario: 'error' },
+  args: { scenario: 'error', observeSubmit: fn() },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const submit = await prepareSignedInInquiry(canvas, args.data.doctors[0]!.name)
+    const doctor = args.data.doctors[0]!
+    const treatment = args.data.treatments[0]!
+    const submit = await prepareSignedInInquiry(canvas, doctor.name)
+    await choose(canvas, 'Treatment', treatment.name)
     await userEvent.click(submit)
     await expect(await canvas.findByRole('alert')).toBeVisible()
     await userEvent.click(submit)
@@ -627,6 +662,20 @@ export const SignedInRetry: Story = {
     const inquiry = await findInquiryFeedbackLink(canvas, 'status')
     await expect(inquiry).toBeVisible()
     await expect(inquiry).toHaveAttribute('href', '/en/patient/inquiries/storybook')
+
+    for (const [tabName, selectedName] of [
+      [/^Doctors/, doctor.name],
+      [/^Treatments/, treatment.name],
+    ] as const) {
+      await userEvent.click(canvas.getByRole('tab', { name: tabName }))
+      const directory = within(await canvas.findByRole('tabpanel', { name: tabName }))
+      await userEvent.click(
+        directory.getByRole('button', { name: (name) => name.includes(selectedName), pressed: true }),
+      )
+      await expect(inquiry).toBeVisible()
+      await expect(submit).toBeDisabled()
+    }
+    await expect(args.observeSubmit).toHaveBeenCalledTimes(2)
   },
 }
 
@@ -735,6 +784,27 @@ export const OverviewNavigation: Story = {
     await waitFor(() => expect(details).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(information).toHaveFocus()
+  },
+}
+
+export const ReviewSubmissionPlacement: Story = {
+  args: { showReviewSubmission: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const readReviews = canvas.getByRole('button', { name: 'Read reviews' })
+    const writeReview = { name: reviewFormCopy.heading }
+
+    await userEvent.click(readReviews)
+    const panel = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'))
+    await expect(panel.getByRole('searchbox', { name: 'Search reviews' })).toBeVisible()
+    await expect(panel.queryByRole('button', writeReview)).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await expect(readReviews).toHaveFocus()
+
+    await userEvent.click(canvas.getByRole('tab', { name: /^Reviews/ }))
+    const reviews = within(await canvas.findByRole('tabpanel', { name: /^Reviews/ }))
+    await userEvent.click(reviews.getByRole('button', writeReview))
+    await expect(reviews.getByRole('form', writeReview)).toBeVisible()
   },
 }
 
@@ -855,6 +925,10 @@ export const DirectoryPanelBack: Story = {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('button', { name: 'View all treatments' })
     const treatment = args.data.treatments[0]!
+    const treatmentPreview = within(trigger.closest('section')!)
+    await expect(treatmentPreview.getAllByRole('button')).toHaveLength(5)
+    await expect(treatmentPreview.getByRole('button', { name: /Asthma Management Plan/ })).toBeVisible()
+    await expect(treatmentPreview.queryByRole('button', { name: treatment.name })).not.toBeInTheDocument()
     await userEvent.click(trigger)
     const panel = within(await within(document.body).findByRole('dialog'))
     const search = panel.getByRole('searchbox', { name: /search treatments/i })

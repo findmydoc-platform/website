@@ -594,7 +594,7 @@ export function mapClinicToClinicDetailData({
     ],
     heroImage,
     galleryImages,
-    description: extractLexicalPlainText(description) || t('overview.noDescription'),
+    description: extractLexicalPlainText(description),
     trust: mapTrust({
       clinic,
       locale,

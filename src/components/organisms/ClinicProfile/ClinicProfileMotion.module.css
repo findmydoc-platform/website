@@ -113,6 +113,34 @@
   }
 }
 
+.panelToolbar {
+  display: none;
+}
+
+@media (max-height: 400px) {
+  .panelToolbar {
+    display: block;
+    height: 56px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panelBack,
+  .panel > button:last-child {
+    top: 6px;
+  }
+
+  .panelHeading {
+    padding-inline: 24px;
+  }
+
+  .panelBody {
+    min-height: 0;
+    flex: none;
+    overflow: visible;
+  }
+}
+
 .tabEntry {
   animation: enter-tab 450ms ease-in-out both;
 }

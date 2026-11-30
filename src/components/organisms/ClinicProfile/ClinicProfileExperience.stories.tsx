@@ -88,8 +88,11 @@ export const OverviewTreatments: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const overview = canvas.getByRole('tabpanel', { name: 'Overview' })
-    const treatmentName = 'Vaccination Package'
-    const treatment = within(overview).getByRole('button', { name: treatmentName })
+    const treatmentName = 'Asthma Management Plan'
+    const viewAll = within(overview).getByRole('button', { name: 'View all treatments' })
+    const treatment = within(viewAll.closest('section')!).getByRole('button', {
+      name: (name) => name.includes(treatmentName),
+    })
     await expect(treatment).toBeVisible()
     await userEvent.click(treatment)
     await expect(await within(document.body).findByRole('dialog', { name: treatmentName })).toBeVisible()

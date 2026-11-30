@@ -279,11 +279,11 @@ export function registerInquiryPreparationRuntime({
       sessions.set(token, user)
       return { Authorization: `Bearer ${token}` }
     },
-    existingUser(email: string, verified = true) {
+    existingUser(email: string, verified = true, id = randomUUID()) {
       users.clear()
       sessions.clear()
       const user: SyntheticUser = {
-        id: randomUUID(),
+        id,
         email,
         app_metadata: { user_type: 'patient' },
         user_metadata: { first_name: 'Current', last_name: 'Patient' },

@@ -134,6 +134,7 @@ import { ClinicNotificationReadReceipts } from './collections/ClinicNotification
 import { ClinicNotificationControls } from './collections/ClinicNotificationControls'
 import { ReviewPublicationTransitions } from './collections/ReviewPublicationTransitions'
 import { ReviewDecisionTransitions } from './collections/ReviewDecisionTransitions'
+import { ReviewReports } from './collections/ReviewReports'
 import { clinicDashboardReviewGetHandler } from './endpoints/clinicDashboardReviews'
 import {
   clinicDashboardReviewsGetHandler,
@@ -670,6 +671,7 @@ export default buildConfig({
     ClinicNotificationControls,
     ReviewPublicationTransitions,
     ReviewDecisionTransitions,
+    ReviewReports,
     Clinics,
     Doctors,
     Accreditation,

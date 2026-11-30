@@ -10,6 +10,7 @@ import {
   type ClinicProfileInquiryProps,
 } from '@/components/organisms/ClinicProfile/ClinicProfileInquiry'
 import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/ClinicProfileReviews/ClinicProfileReviews'
+import type { ReviewReporting } from '@/components/organisms/ClinicProfileReviews/ReviewReportForm'
 import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
@@ -45,6 +46,7 @@ export type ClinicProfileCompleteProps = {
   inquiryNotice?: React.ReactNode
   profileNotice?: React.ReactNode
   reviewSubmission?: React.ReactNode
+  reviewReporting?: ReviewReporting
 }
 
 export function ClinicProfileComplete({
@@ -59,6 +61,7 @@ export function ClinicProfileComplete({
   inquiryNotice,
   profileNotice,
   reviewSubmission,
+  reviewReporting,
 }: ClinicProfileCompleteProps) {
   const copy = useClinicProfileCopy()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
@@ -211,6 +214,7 @@ export function ClinicProfileComplete({
             ratingValue={data.trust.ratingValue}
             reviews={data.reviews}
             navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
+            reporting={reviewReporting}
           />
         )}
         reviewSubmission={reviewSubmission}

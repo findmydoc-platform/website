@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PostHogConfig } from 'posthog-js'
 
 const posthogMock = vi.hoisted(() => ({
   capture: vi.fn(() => ({ event: 'synthetic' })),
@@ -69,6 +70,23 @@ describe('posthog client helpers', () => {
         advanced_disable_feature_flags: true,
       }),
     )
+  })
+
+  it('omits review report requests from session replay', async () => {
+    const { initializePostHog } = await import('@/posthog/client')
+    initializePostHog()
+
+    const config = posthogMock.init.mock.calls[0]?.[1] as Partial<PostHogConfig>
+    const mask = config.session_recording?.maskCapturedNetworkRequestFn
+    const timing = { duration: 10, entryType: 'resource', startTime: 100 }
+    const report = {
+      ...timing,
+      name: 'https://findmydoc.eu/api/reviews/8/report',
+      requestBody: '{"reason":"Synthetic detail for moderation."}',
+    }
+    expect(mask?.(report)).toBeNull()
+    const otherRequest = { ...timing, name: 'https://findmydoc.eu/api/reviews' }
+    expect(mask?.(otherRequest)).toEqual(otherRequest)
   })
 
   it('enables and disables capturing explicitly', async () => {

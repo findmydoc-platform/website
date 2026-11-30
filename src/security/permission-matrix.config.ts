@@ -1066,6 +1066,19 @@ export const permissionMatrix: PermissionMatrix = {
       },
       notes: 'Ephemeral private lock records created and released inside one serializable domain transaction',
     },
+    reviewReports: {
+      slug: 'reviewReports',
+      displayName: 'Review reports',
+      operations: {
+        create: { type: 'conditional', details: 'patient report command only' },
+        read: { type: 'platform' },
+        update: { type: 'platform' },
+        delete: { type: 'platform' },
+        admin: { type: 'platform' },
+      },
+      meta: { conditional: { create: { kind: 'always-false' } } },
+      notes: 'Platform staff can process reports. Report content and reporter identity remain private.',
+    },
     reviewPublicationTransitions: {
       slug: 'reviewPublicationTransitions',
       displayName: 'ReviewPublicationTransitions',

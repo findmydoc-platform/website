@@ -107,6 +107,7 @@ export interface Config {
     clinicNotificationControls: ClinicNotificationControl;
     reviewPublicationTransitions: ReviewPublicationTransition;
     reviewDecisionTransitions: ReviewDecisionTransition;
+    reviewReports: ReviewReport;
     clinics: Clinic;
     doctors: Doctor;
     accreditation: Accreditation;
@@ -195,6 +196,7 @@ export interface Config {
     clinicNotificationControls: ClinicNotificationControlsSelect<false> | ClinicNotificationControlsSelect<true>;
     reviewPublicationTransitions: ReviewPublicationTransitionsSelect<false> | ReviewPublicationTransitionsSelect<true>;
     reviewDecisionTransitions: ReviewDecisionTransitionsSelect<false> | ReviewDecisionTransitionsSelect<true>;
+    reviewReports: ReviewReportsSelect<false> | ReviewReportsSelect<true>;
     clinics: ClinicsSelect<false> | ClinicsSelect<true>;
     doctors: DoctorsSelect<false> | DoctorsSelect<true>;
     accreditation: AccreditationSelect<false> | AccreditationSelect<true>;
@@ -3478,24 +3480,20 @@ export interface ReviewDecisionTransition {
   createdAt: string;
 }
 /**
- * Saved clinics for patients
+ * Patient reports awaiting review by the platform moderation team.
  *
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "favoriteclinics".
+ * via the `definition` "reviewReports".
  */
-export interface Favoriteclinic {
+export interface ReviewReport {
   id: number;
-  stableId?: string | null;
-  /**
-   * Patient who saved this clinic
-   */
-  patient: number | Patient;
-  /**
-   * Clinic saved by the patient
-   */
-  clinic: number | Clinic;
+  review?: (number | null) | Review;
+  reporter?: (number | null) | Patient;
+  reason: string;
+  status: 'pending' | 'reviewed';
   updatedAt: string;
   createdAt: string;
+  deletedAt?: string | null;
 }
 /**
  * Patient reviews for clinics, doctors, and treatments
@@ -3623,6 +3621,26 @@ export interface Review {
   updatedAt: string;
   createdAt: string;
   deletedAt?: string | null;
+}
+/**
+ * Saved clinics for patients
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "favoriteclinics".
+ */
+export interface Favoriteclinic {
+  id: number;
+  stableId?: string | null;
+  /**
+   * Patient who saved this clinic
+   */
+  patient: number | Patient;
+  /**
+   * Clinic saved by the patient
+   */
+  clinic: number | Clinic;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * Moderated clinic responses. The approved response remains public while a replacement is pending.
@@ -6011,6 +6029,19 @@ export interface ReviewDecisionTransitionsSelect<T extends boolean = true> {
   occurredAt?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "reviewReports_select".
+ */
+export interface ReviewReportsSelect<T extends boolean = true> {
+  review?: T;
+  reporter?: T;
+  reason?: T;
+  status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  deletedAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -8629,6 +8660,7 @@ export interface TaskCreateCollectionExport {
       | 'clinicNotificationControls'
       | 'reviewPublicationTransitions'
       | 'reviewDecisionTransitions'
+      | 'reviewReports'
       | 'clinics'
       | 'doctors'
       | 'accreditation'

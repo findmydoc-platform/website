@@ -7,13 +7,16 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getClinicProfileTranslator } from './overviewCopy'
 
 function createClinicReviewsCopy(locale: UiCopyLocale) {
+  const messages = locale === 'de' ? germanMessages : englishMessages
   const t = createTranslator({
     locale,
-    messages: {
-      reviews:
-        locale === 'de' ? germanMessages.website.clinicProfile.reviews : englishMessages.website.clinicProfile.reviews,
-    },
-    namespace: 'reviews',
+    messages,
+    namespace: 'website.clinicProfile.reviews',
+  })
+  const inbox = createTranslator({
+    locale,
+    messages,
+    namespace: 'website.inquiry.inbox',
   })
   const profile = getClinicProfileTranslator(locale)
   const dates = new Intl.DateTimeFormat(locale, {
@@ -59,6 +62,19 @@ function createClinicReviewsCopy(locale: UiCopyLocale) {
     listHeading: t('listHeading'),
     showMore: t('showMore'),
     showMoreHint: (count: number) => t('showMoreHint', { count }),
+    report: {
+      open: inbox('moderation.report.titleFallback'),
+      reason: inbox('moderation.report.reason'),
+      guidance: inbox('moderation.report.privacy'),
+      submit: inbox('moderation.report.submit'),
+      submitting: inbox('moderation.report.submitting'),
+      received: inbox('moderation.report.confirmation'),
+      unavailable: t('unavailableLabel'),
+      invalid: inbox('moderation.report.detailsMissing'),
+      failed: inbox('moderation.report.failed'),
+      rateLimited: inbox('error.rateLimit'),
+      signIn: t('form.signIn'),
+    },
     form: {
       heading: t('form.heading'),
       signIn: t('form.signIn'),

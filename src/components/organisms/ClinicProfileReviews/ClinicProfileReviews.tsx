@@ -15,6 +15,7 @@ import type {
 } from '@/features/clinicDetail/contracts'
 import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import type { ClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
+import { ReviewReportForm, type ReviewReporting } from './ReviewReportForm'
 import motion from './ClinicProfileReviews.module.css'
 
 const PAGE_SIZE = 6
@@ -103,10 +104,12 @@ export function ReviewEntry({
   review,
   preview = false,
   navigation,
+  reporting,
 }: {
   review: ClinicDetailReview
   preview?: boolean
   navigation?: ClinicReviewNavigation
+  reporting?: ReviewReporting
 }) {
   const copy = useClinicProfileCopy()
   const reviewCopy = copy.review
@@ -179,6 +182,9 @@ export function ReviewEntry({
               </div>
             </details>
           ) : null}
+          {!preview && reporting ? (
+            <ReviewReportForm reviewId={review.id} reporting={reporting} copy={reviewCopy.report} />
+          ) : null}
         </>
       ) : null}
       {review.kind === 'placeholder' && notice ? <ReviewNotice notice={notice} unavailable /> : null}
@@ -203,9 +209,10 @@ export type ClinicProfileReviewsProps = {
   ratingValue: number | null
   reviews: ClinicDetailReviews
   navigation?: ClinicReviewNavigation
+  reporting?: ReviewReporting
 }
 
-export function ClinicProfileReviews({ ratingValue, reviews, navigation }: ClinicProfileReviewsProps) {
+export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporting }: ClinicProfileReviewsProps) {
   const copy = useClinicProfileCopy()
   const reviewCopy = copy.review
   const [query, setQuery] = React.useState('')
@@ -409,7 +416,9 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation }: Clini
                   : copy.reviews.noMatching}
               </p>
               {visible.length ? (
-                visible.map((review) => <ReviewEntry key={review.id} review={review} navigation={navigation} />)
+                visible.map((review) => (
+                  <ReviewEntry key={review.id} review={review} navigation={navigation} reporting={reporting} />
+                ))
               ) : (
                 <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={reset}>
                   {copy.reviews.clearFilters}

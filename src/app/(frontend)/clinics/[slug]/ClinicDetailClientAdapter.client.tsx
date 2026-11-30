@@ -26,6 +26,7 @@ import {
   type PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
+import { reportClinicReview } from '@/features/clinicDetail/reviewReport'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
@@ -209,6 +210,11 @@ export function ClinicDetailClientAdapter({
           size="compact"
           standalone
         />
+      }
+      reviewReporting={
+        reviewSubmissionAccess?.isPatient
+          ? { submit: reportClinicReview, loginHref: reviewSubmissionAccess.loginHref }
+          : undefined
       }
       reviewSubmission={
         reviewSubmissionAccess ? (

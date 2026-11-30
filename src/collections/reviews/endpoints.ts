@@ -5,6 +5,7 @@ import type { Review } from '@/payload-types'
 import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 import { runReviewCommandTransaction } from '@/collections/reviews/commandTransaction'
+import { reviewReportPostHandler } from '@/collections/reviews/reportEndpoint'
 import {
   getReviewPublicMeasure,
   getReviewWithdrawalState,
@@ -559,6 +560,7 @@ export const reviewPublicationHistoryGetHandler: PayloadHandler = async (req) =>
 }
 
 export const reviewPublicationEndpoints = [
+  { path: '/:id/report', method: 'post' as const, handler: reviewReportPostHandler },
   { path: '/:id/moderation', method: 'post' as const, handler: reviewModerationPostHandler },
   { path: '/:id/withdraw', method: 'post' as const, handler: reviewWithdrawPostHandler },
   {

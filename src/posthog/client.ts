@@ -73,6 +73,10 @@ export function initializePostHog(): boolean {
       defaults: '2025-05-24',
       opt_out_capturing_by_default: true,
       disable_session_recording: false,
+      session_recording: {
+        maskCapturedNetworkRequestFn: (request) =>
+          /\/api\/reviews\/\d+\/report(?:[/?#]|$)/.test(request.name) ? null : request,
+      },
       capture_exceptions: true,
       // Server code owns feature flag evaluation.
       advanced_disable_feature_flags: true,

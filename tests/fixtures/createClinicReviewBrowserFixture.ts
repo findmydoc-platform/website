@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createLocalReq, type Payload } from 'payload'
 
 import type { ReviewResponse } from '@/payload-types'
@@ -97,13 +98,30 @@ export async function createClinicReviewBrowserFixture(payload: Payload) {
   const moderation = await reviewModerationPostHandler(req)
   if (!moderation.ok) throw new Error('Could not prepare the moderated review browser fixture.')
 
+  async function patientIdentity(emailPrefix: string) {
+    const supabaseUserId = randomUUID()
+    const patient = await createPatientTestUser(payload, { emailPrefix, supabaseUserId })
+    return { email: patient.email, supabaseUserId }
+  }
+
+  const [reportDe, reportEn, writeDe, writeEn] = await Promise.all([
+    patientIdentity('report-browser-de'),
+    patientIdentity('report-browser-en'),
+    patientIdentity('review-browser-de'),
+    patientIdentity('review-browser-en'),
+  ])
+
   return {
     clinicId: clinic.id,
     slug: clinic.slug,
     doctorId: doctor.id,
     treatmentId: treatment.id,
+    originalReviewId: review.id,
+    hiddenReviewId: hidden.id,
     originalReview,
     originalResponse,
     hiddenReview,
+    reporters: { de: reportDe, en: reportEn },
+    writers: { de: writeDe, en: writeEn },
   }
 }

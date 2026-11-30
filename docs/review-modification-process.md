@@ -19,6 +19,7 @@ case or file reference is not required.
 | `Reviews` | Stores the author's original `comment`, approval `status`, public moderation projection, withdrawal state, and unlimited native Payload versions. |
 | `ReviewResponses` | Stores one moderated clinic-response workflow per approved review, with separate pending and published projections and unlimited native versions. |
 | `ReviewAppeals` | Stores at most one non-public clinic appeal per approved review, its decision lifecycle, and unlimited native versions. |
+| `ReviewReports` | Stores private patient reports for the platform moderation team. |
 
 The three review concerns are independent:
 
@@ -52,6 +53,17 @@ rejection. Only approved reviews can enter the clinic response or appeal workflo
 
 Public output requires an approved, non-deleted, active review and a public measure other than `removed`. A pending or
 rejected review is not public, regardless of its moderation fields.
+
+## Patient Reports
+
+Signed-in patients can report a review with readable text on an approved clinic profile. The report command checks
+current publication and derives the reporter from the patient session. It accepts a reason of up to 2,000 characters.
+Repeated submissions by the same patient for the same review return a receipt for the first report. Each patient can
+submit up to ten new reports in fifteen minutes.
+
+Platform staff use **Review reports** in Payload Admin to read reports and mark them reviewed. Only platform staff can
+read stored reasons and reporter identities. A report or its processing status has no effect on the public review,
+rating contribution, or clinic reply. To change what patients can see, staff use the existing public moderation command.
 
 ## Verified Author Corrections
 
@@ -193,6 +205,7 @@ reads and workflow writes:
 | Endpoint | Process role |
 | --- | --- |
 | `POST /api/reviews/:id/moderation` | Platform-only public measure command. |
+| `POST /api/reviews/:id/report` | Patient-only report intake for readable published reviews. |
 | `POST /api/reviews/:id/withdraw` | Owning-patient or platform-documented author withdrawal command. |
 | `POST /api/reviews/:id/withdrawal-correction` | Platform-only correction of an erroneous withdrawal state. |
 | `GET /api/reviews/:id/publication-history` | Private, no-store history for platform staff or the currently assigned clinic, with tenant and current-safety filtering. |

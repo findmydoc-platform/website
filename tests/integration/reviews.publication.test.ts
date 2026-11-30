@@ -10,6 +10,7 @@ import {
   reviewWithdrawPostHandler,
 } from '@/collections/reviews/endpoints'
 import { REVIEW_PLACEHOLDER_NOTICE, REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
+import { reviewReportPostHandler } from '@/collections/reviews/reportEndpoint'
 import {
   countApprovedClinicReviews,
   countApprovedDoctorReviews,
@@ -201,6 +202,26 @@ describe('review public moderation and author withdrawal', () => {
       foreignClinicUser,
     }
   }
+
+  it('refuses review reports from staff and patient reports on unpublished reviews', async () => {
+    const { review, otherPatientUser, ownClinicUser, platformUser } = await createScenario('report-eligibility')
+    const report = async (user: TypedUser) => {
+      const req = await endpointRequest(user, String(review.id), { reason: 'Synthetic moderation report.' })
+      req.headers.set('content-type', 'application/json')
+      return reviewReportPostHandler(req)
+    }
+    expect((await report(ownClinicUser)).status).toBe(403)
+    expect((await report(platformUser)).status).toBe(403)
+
+    await payload.update({
+      collection: 'reviews',
+      id: review.id,
+      data: { status: 'pending' },
+      user: platformUser,
+      overrideAccess: false,
+    })
+    expect((await report(otherPatientUser)).status).toBe(404)
+  })
 
   it('applies all five measures while preserving the original review, rating, status, and native audit history', async () => {
     const { review, platformUser, patientUser, ownClinicUser, foreignClinicUser } = await createScenario('measures')

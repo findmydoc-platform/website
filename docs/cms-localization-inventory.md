@@ -61,6 +61,25 @@ In Full, the German About and Clinic partner routes are `/about` and `/partners/
 
 Keep generic navigation controls, form validation messages and reusable button copy with Product UI Copy. The consent settings global has a separate trust workflow below. [Header config](../src/globals/Header/config.ts) · [Footer config](../src/globals/Footer/config.ts) · [Landing Pages config](../src/globals/LandingPages/config.ts) · [Form Builder config](../src/plugins/index.ts)
 
+## Public contact form
+
+Holding and Full use one Form Builder record with slug `public-contact`. The Website supplies the form labels and
+feedback for the route language. Keep the `name`, `email`, and `message` field keys. The form's Emails list is empty
+because the dedicated Website command owns delivery. Public submissions use `POST /api/form-bridge/public-contact`.
+Verify the edge rate limit for that route before enabling hosted delivery. Other Form Builder submissions continue
+to use their existing paths. See [ADR 044](adrs/044-adr-public-contact-email-content.md).
+
+Preview uses `PUBLIC_CONTACT_PREVIEW_RECIPIENT` for its synthetic test mailbox. Add that mailbox to the existing Preview
+recipient digest allowlist and use the command-specific activation procedure. The Production command binds the team
+mailbox internally. Verify the actual mailbox receipt with synthetic content. A saved submission or an accepted
+provider response proves a different stage of the flow.
+
+Keep visitor messages and addresses out of evidence and logs. During qualification, record only the route locale,
+submission outcome, delivery outcome and receipt count. Use the existing activation controls to pause email delivery
+while retaining access to stored submissions. Before deploying a revision that predates this email command, resolve any
+pending contact operations with the current worker or the standard operator procedure. Keep the additive database
+command value while persisted outbox rows still use it.
+
 ## Clinic and doctor profiles
 
 | Model | Localized | Shared | Existing authoring |

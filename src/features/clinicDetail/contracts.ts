@@ -148,6 +148,7 @@ export type ClinicDetailData = {
 }
 
 export type ClinicContactRequestPayload = {
+  expectedPatientId?: string
   clinicId: string
   doctorId?: string
   treatmentId?: string
@@ -194,13 +195,17 @@ export type ClinicContactRequestFailure =
   | 'unconfirmedSend'
   | 'failed'
 
+export type PatientInquiryCreationContext =
+  | { kind: 'guest' }
+  | {
+      kind: 'authenticated'
+      account: { id: string; email: string; firstName: string; lastName: string; phoneNumber: string }
+      loginHref: string
+    }
+
 export class ClinicContactRequestError extends Error {
   constructor(readonly reason: ClinicContactRequestFailure) {
     super(reason)
     this.name = 'ClinicContactRequestError'
-  }
-
-  get requiresReauthentication() {
-    return this.reason === 'sessionExpired'
   }
 }

@@ -12,7 +12,6 @@ import { useCookieConsentToolAllowed } from '@/features/cookieConsent/useCookieC
 import { getSavedClinicsTranslator } from '@/features/favorites/copy'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { useFavoriteClinic } from '@/features/favorites/useFavoriteClinic'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { buildOpenStreetMapDirectionsHref, buildOpenStreetMapViewHref } from '@/utilities/openStreetMap'
@@ -24,6 +23,7 @@ import {
   type ClinicDetailAnalyticsPort,
   type ClinicContactRequestSubmitter,
   type ClinicDetailData,
+  type PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
@@ -60,7 +60,12 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
       error?: { code?: string; field?: unknown }
       field?: unknown
     } | null
-    if (response.status === 401 || failure?.error?.code === 'INQUIRY_UNAUTHORIZED')
+    if (
+      authenticated &&
+      (response.status === 401 ||
+        failure?.error?.code === 'INQUIRY_UNAUTHORIZED' ||
+        failure?.error?.code === 'INQUIRY_ACCESS_DENIED')
+    )
       throw new ClinicContactRequestError('sessionExpired')
     const field = failure?.error?.field ?? failure?.field
     if (field === 'doctor') throw new ClinicContactRequestError('doctorUnavailable')

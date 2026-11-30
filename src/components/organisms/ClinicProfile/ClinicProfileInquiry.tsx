@@ -17,13 +17,24 @@ import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
 import motion from './ClinicProfileMotion.module.css'
 import { visibleSpecialty } from './clinicProfileDisplay'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 
 import type { ContactFormFields, ContactFormSelectionError } from '@/features/clinicDetail/inquiryForm'
 
 type InquiryInputFields = Omit<ContactFormFields, 'consentAccepted' | 'accountAuthorization'>
+
+function focusInquiryFeedback(target: HTMLElement | null) {
+  if (!target) return
+  const frame = window.requestAnimationFrame(() => {
+    target.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'center',
+    })
+    target.focus({ preventScroll: true })
+  })
+  return () => window.cancelAnimationFrame(frame)
+}
 
 export type ClinicProfileInquiryProps = {
   clinicName: string
@@ -32,9 +43,9 @@ export type ClinicProfileInquiryProps = {
   headingRef?: React.Ref<HTMLHeadingElement>
   fields: InquiryInputFields
   consentAccepted: boolean
-  inquiryCreation: PatientInquiryCreationContext
+  isGuest: boolean
   isPhoneLocked: boolean
-  requiresReauthentication: boolean
+  reauthenticationHref: string | null
   submittedInquiryHref: string | null
   preparationRegistrationHref?: string | null
   selectedDoctorId: string
@@ -92,9 +103,9 @@ export function ClinicProfileInquiry({
   headingRef,
   fields,
   consentAccepted,
-  inquiryCreation,
+  isGuest,
   isPhoneLocked,
-  requiresReauthentication,
+  reauthenticationHref,
   submittedInquiryHref,
   preparationRegistrationHref,
   selectedDoctorId,
@@ -132,9 +143,9 @@ export function ClinicProfileInquiry({
     ...(treatmentHasError ? [feedbackId] : []),
     ...(selectedPrice != null ? [estimatedPriceId] : []),
   ].join(' ')
-  const identityLocked = inquiryCreation.kind === 'authenticated'
-  const isGuest = inquiryCreation.kind === 'guest'
-  const formBlocked = requiresReauthentication || inquiryCreation.kind === 'reauthentication-required'
+  const identityLocked = !isGuest
+  const hasFeedback = Boolean(message || reauthenticationHref)
+  const hasError = messageTone === 'error' || Boolean(reauthenticationHref)
   const doctorSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const treatmentSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const formValidation = usePublicFormValidation({
@@ -154,23 +165,18 @@ export function ClinicProfileInquiry({
   React.useEffect(() => {
     if (!message) return
 
-    window.requestAnimationFrame(() => {
-      const target =
-        messageTone === 'error' && (selectionError === 'selection' || selectionError === 'doctor')
-          ? doctorSelectRef.current || treatmentSelectRef.current
-          : messageTone === 'error' && selectionError === 'treatment'
-            ? treatmentSelectRef.current
-            : feedbackRef.current
+    const target =
+      selectionError === 'selection' || selectionError === 'doctor'
+        ? doctorSelectRef.current || treatmentSelectRef.current
+        : selectionError === 'treatment'
+          ? treatmentSelectRef.current
+          : feedbackRef.current
+    return focusInquiryFeedback(target)
+  }, [feedbackRef, message, selectionError])
 
-      if (!target) return
-
-      target.scrollIntoView({
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        block: 'center',
-      })
-      target.focus({ preventScroll: true })
-    })
-  }, [feedbackRef, message, messageTone, selectionError])
+  React.useEffect(() => {
+    if (reauthenticationHref) return focusInquiryFeedback(feedbackRef.current)
+  }, [feedbackRef, reauthenticationHref])
 
   const handleSubmit = React.useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -246,20 +252,6 @@ export function ClinicProfileInquiry({
           aria-label={copy.form.name}
           noValidate
         >
-          {formBlocked ? (
-            <Alert ref={feedbackRef} variant="error" role="alert" className="text-left" tabIndex={-1}>
-              <p>{copy.form.sessionExpired}</p>
-              {inquiryCreation.kind !== 'guest' ? (
-                <UiLink
-                  href={inquiryCreation.loginHref}
-                  label={copy.form.signInAgain}
-                  appearance="inline"
-                  className="mt-2 inline-flex"
-                />
-              ) : null}
-            </Alert>
-          ) : null}
-
           <p className="text-xs leading-relaxed text-foreground/75">{copy.inquiry.required}</p>
 
           <div className="grid gap-5 sm:grid-cols-2">
@@ -407,7 +399,6 @@ export function ClinicProfileInquiry({
                     value={fields.firstName}
                     onChange={(event) => handleFieldChange('firstName', event)}
                     maxLength={100}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('firstName')}
                   />
@@ -428,7 +419,6 @@ export function ClinicProfileInquiry({
                     value={fields.lastName}
                     onChange={(event) => handleFieldChange('lastName', event)}
                     maxLength={100}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('lastName')}
                   />
@@ -452,7 +442,6 @@ export function ClinicProfileInquiry({
                     value={fields.phoneNumber}
                     onChange={(event) => handleFieldChange('phoneNumber', event)}
                     maxLength={80}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('phoneNumber')}
                   />
@@ -474,7 +463,6 @@ export function ClinicProfileInquiry({
                     value={fields.email}
                     onChange={(event) => handleFieldChange('email', event)}
                     maxLength={254}
-                    disabled={formBlocked}
                     required
                     {...formValidation.getFieldProps('email')}
                   />
@@ -501,7 +489,6 @@ export function ClinicProfileInquiry({
                 value={fields.phoneNumber}
                 onChange={(event) => handleFieldChange('phoneNumber', event)}
                 maxLength={80}
-                disabled={formBlocked}
                 required
                 {...formValidation.getFieldProps('phoneNumber', `${sectionId}-phoneNumber-help`)}
               />
@@ -611,15 +598,26 @@ export function ClinicProfileInquiry({
           </Field>
 
           <Alert
-            id={feedbackId}
-            ref={formBlocked ? undefined : feedbackRef}
-            variant={messageTone === 'error' ? 'error' : 'success'}
-            role={messageTone === 'error' ? 'alert' : 'status'}
-            tabIndex={message ? -1 : undefined}
-            className={message && !formBlocked ? 'text-left break-words' : 'sr-only'}
+            ref={feedbackRef}
+            variant={hasError ? 'error' : 'success'}
+            role={hasError ? 'alert' : 'status'}
+            tabIndex={hasFeedback ? -1 : undefined}
+            className={hasFeedback ? 'text-left break-words' : 'sr-only'}
           >
-            {!formBlocked ? (message ?? '') : ''}
-            {message && !formBlocked && preparationRegistrationHref ? (
+            {message ? <p id={feedbackId}>{message}</p> : null}
+            {reauthenticationHref ? (
+              <>
+                <p>{copy.form.sessionExpired}</p>
+                <UiLink
+                  href={reauthenticationHref}
+                  label={copy.form.signInAgain}
+                  appearance="inline"
+                  className="inline-flex min-h-11 items-center"
+                  newTab
+                />
+              </>
+            ) : null}
+            {isSubmitted && preparationRegistrationHref ? (
               <UiLink
                 href={preparationRegistrationHref}
                 label={copy.form.continueRegistration}
@@ -627,7 +625,7 @@ export function ClinicProfileInquiry({
                 className="mt-2 inline-flex font-medium text-secondary underline underline-offset-4"
               />
             ) : null}
-            {message && !formBlocked && submittedInquiryHref ? (
+            {isSubmitted && submittedInquiryHref ? (
               <UiLink
                 href={submittedInquiryHref}
                 label={copy.form.viewSubmitted}
@@ -643,7 +641,7 @@ export function ClinicProfileInquiry({
               type="submit"
               aria-describedby={submitHintId}
               className={`${motion.primaryAction} min-h-11 w-full gap-3 px-8 font-bold motion-reduce:transition-none sm:w-auto`}
-              disabled={formBlocked || isSubmitting || isSubmitted}
+              disabled={isSubmitting || isSubmitted}
             >
               {isSubmitting
                 ? isGuest

@@ -69,7 +69,8 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
         label: inquiry(`options.${value}`),
       })),
       name: inquiry('form.name'),
-      signInAgain: inquiry('form.signInAgain'),
+      signInAgain: `${inquiry('form.signInAgain')} ${t('privacy.policyNewTab')}`,
+      sessionExpired: inquiry('feedback.sessionExpired'),
       treatment: inquiry('form.treatment'),
       treatmentPlaceholder: inquiry('form.treatmentPlaceholder'),
       doctor: inquiry('form.doctor'),
@@ -90,7 +91,6 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
       viewSubmitted: inquiry('form.viewSubmitted'),
       saved: inquiry('form.saved'),
       sent: inquiry('form.sent'),
-      sessionExpired: inquiry('feedback.sessionExpired'),
       validation: {
         emailInvalid: inquiry('validation.emailInvalid'),
         email: inquiry('validation.email'),

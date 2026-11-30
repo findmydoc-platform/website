@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { verifiedInquiryCreateInputSchema } from './contracts'
+import { inquiryIdSchema, verifiedInquiryCreateInputSchema } from './contracts'
 
 const discardLegacySession = (body: unknown): unknown => {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return body
@@ -8,4 +8,7 @@ const discardLegacySession = (body: unknown): unknown => {
   return Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'session_id'))
 }
 
-export const verifiedInquiryCreateRequestSchema = z.preprocess(discardLegacySession, verifiedInquiryCreateInputSchema)
+export const verifiedInquiryCreateRequestSchema = z.preprocess(
+  discardLegacySession,
+  verifiedInquiryCreateInputSchema.safeExtend({ expectedPatientId: inquiryIdSchema.optional() }),
+)

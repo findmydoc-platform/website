@@ -12,9 +12,8 @@ import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getCookieConsentConfigs } from '@/app/(frontend)/_data/cookieConsent'
 import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
-import { buildPatientLoginHref } from '@/features/favorites/redirects'
+import { buildPatientLoginHref, PATIENT_LOGIN_HOME_PATHS } from '@/features/favorites/redirects'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
-import { hasSupabaseAuthenticationAttempt } from '@/features/patientInquiries/creationContext'
 import { getCachedPublicClinicDetailServerData, getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import { JsonLdScript, buildClinicDetailPageJsonLd } from '@/utilities/structuredData'
@@ -66,20 +65,16 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
   const inquiryCreation = favoriteAuthContext.patient
     ? {
         account: {
+          id: String(favoriteAuthContext.patient.id),
           email: favoriteAuthContext.patient.email,
           firstName: favoriteAuthContext.patient.firstName,
           lastName: favoriteAuthContext.patient.lastName,
           phoneNumber: favoriteAuthContext.patient.phoneNumber ?? '',
         },
         kind: 'authenticated' as const,
-        loginHref,
+        loginHref: buildPatientLoginHref(PATIENT_LOGIN_HOME_PATHS[locale], locale),
       }
-    : hasSupabaseAuthenticationAttempt({
-          cookieNames: requestCookies.getAll().map(({ name }) => name),
-          headers: requestHeaders,
-        })
-      ? { kind: 'reauthentication-required' as const, loginHref }
-      : { kind: 'guest' as const }
+    : { kind: 'guest' as const }
 
   const data = {
     ...clinicDetailData,

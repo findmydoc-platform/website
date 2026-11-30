@@ -7,8 +7,8 @@ import {
   type ClinicDetailData,
   type ClinicDetailOpeningHours,
   type ClinicDetailReviewReference,
+  type PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { clinicDetailFixture, kordonClinicStoryCity, kordonClinicStoryLocation } from '@/stories/fixtures/clinicDetail'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
 import { storyClinicProfileDoctorPortraits, storyClinicProfileGallery } from '@/stories/fixtures/assets'
@@ -22,7 +22,7 @@ import { ClinicProfileAdapter } from '@/features/clinicDetail/ClinicProfileAdapt
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 
-type Scenario = 'guest' | 'signed-in' | 'reauthentication' | 'expired-session' | 'error' | 'pending'
+type Scenario = 'guest' | 'signed-in' | 'expired-session' | 'error' | 'pending'
 type Ports = 'default' | 'copy-fails' | 'save-fails' | 'map-allowed'
 const fallbackPortrait = { src: '/images/placeholders/doctor-neutral-placeholder.webp', alt: '' }
 const clinicName = 'Kordon Care Clinic'
@@ -112,10 +112,15 @@ const storyData: ClinicDetailData = {
 const guest: PatientInquiryCreationContext = { kind: 'guest' }
 const signedIn: PatientInquiryCreationContext = {
   kind: 'authenticated',
-  account: { firstName: 'Alex', lastName: 'Patient', email: 'alex@example.test', phoneNumber: '+49 12345678' },
+  account: {
+    id: '17',
+    firstName: 'Alex',
+    lastName: 'Patient',
+    email: 'alex@example.test',
+    phoneNumber: '+49 12345678',
+  },
   loginHref: '#',
 }
-const reauthentication: PatientInquiryCreationContext = { kind: 'reauthentication-required', loginHref: '#' }
 function StoryPage({
   data,
   scenario,
@@ -134,13 +139,14 @@ function StoryPage({
   const [saved, setSaved] = React.useState(false)
   const [saveError, setSaveError] = React.useState('')
   const attempts = React.useRef(0)
-  const isPatient = scenario !== 'guest' && scenario !== 'reauthentication'
+  const isPatient = scenario !== 'guest'
   const submit = React.useCallback<ClinicContactRequestSubmitter>(
     async (...request) => {
       observeSubmit?.(...request)
       attempts.current += 1
       if (scenario === 'pending') return new Promise<{ id: string }>(() => {})
-      if (scenario === 'expired-session') throw new ClinicContactRequestError('sessionExpired')
+      if (scenario === 'expired-session' && attempts.current === 1)
+        throw new ClinicContactRequestError('sessionExpired')
       if (scenario === 'error' && attempts.current === 1) throw new ClinicContactRequestError('failed')
       return scenario === 'guest'
         ? { id: 'storybook', preparation: { reference: 'storybook', expiresAt: '2027-01-08T12:00:00Z' } }
@@ -163,7 +169,7 @@ function StoryPage({
       />
       <ClinicProfileAdapter
         data={data}
-        inquiryCreation={scenario === 'reauthentication' ? reauthentication : scenario === 'guest' ? guest : signedIn}
+        inquiryCreation={scenario === 'guest' ? guest : signedIn}
         onSubmitContactRequest={submit}
         favorite={{
           isPatient,
@@ -209,11 +215,12 @@ const meta = {
   title: 'Domain/Clinic/Templates/ClinicProfileComplete',
   id: 'domain-clinic-organisms-clinicprofilecomplete',
   component: StoryPage,
+  render: (args) => <StoryPage key={args.scenario} {...args} />,
   args: { data: storyData, scenario: 'guest', ports: 'default', showReviewSubmission: false },
   argTypes: {
     scenario: {
       control: 'select',
-      options: ['guest', 'signed-in', 'reauthentication', 'expired-session', 'error', 'pending'],
+      options: ['guest', 'signed-in', 'expired-session', 'error', 'pending'],
     },
     ports: { control: 'select', options: ['default', 'copy-fails', 'save-fails', 'map-allowed'] },
   },
@@ -560,7 +567,6 @@ export const FailedPhoto: Story = {
   },
 }
 export const SignedIn: Story = { args: { scenario: 'signed-in' } }
-export const Reauthentication: Story = { args: { scenario: 'reauthentication' } }
 export const Retry: Story = { args: { scenario: 'error' } }
 export const Pending: Story = { args: { scenario: 'pending' } }
 
@@ -572,9 +578,13 @@ async function findInquiryFeedbackLink(canvas: ReturnType<typeof within>, role: 
   })
 }
 
-async function prepareSignedInInquiry(canvas: ReturnType<typeof within>, doctorName: string) {
+async function prepareSignedInInquiry(
+  canvas: ReturnType<typeof within>,
+  doctorName: string,
+  note = 'Please contact me about the options.',
+) {
   await choose(canvas, 'Doctor', doctorName)
-  await userEvent.type(canvas.getByRole('textbox', { name: 'Message' }), 'Please contact me about the options.')
+  await userEvent.type(canvas.getByRole('textbox', { name: 'Message' }), note)
   await userEvent.click(canvas.getByRole('checkbox'))
   return canvas.getByRole('button', { name: 'Send inquiry' })
 }
@@ -591,14 +601,29 @@ export const PendingSubmission: Story = {
   },
 }
 
+const observeExpiredSessionSubmit = fn<NonNullable<React.ComponentProps<typeof StoryPage>['observeSubmit']>>()
+
 export const ExpiredSession: Story = {
-  args: { scenario: 'expired-session' },
+  args: { scenario: 'expired-session', observeSubmit: observeExpiredSessionSubmit },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    const submit = await prepareSignedInInquiry(canvas, args.data.doctors[0]!.name)
+    const doctorName = args.data.doctors[0]!.name
+    const note = 'Synthetic inquiry kept after the session ends.'
+    const submit = await prepareSignedInInquiry(canvas, doctorName, note)
     await userEvent.click(submit)
-    await expect(await findInquiryFeedbackLink(canvas, 'alert')).toHaveAttribute('href', signedIn.loginHref)
-    await expect(submit).toBeDisabled()
+    const login = await findInquiryFeedbackLink(canvas, 'alert')
+    await expect(login).toHaveAttribute('href', signedIn.loginHref)
+    await expect(login).toHaveAttribute('target', '_blank')
+    await waitFor(() => expect(login.closest('[role="alert"]')).toHaveFocus())
+    await expect(canvas.getByRole('textbox', { name: 'Message' })).toHaveValue(note)
+    await expect(canvas.getByRole('combobox', { name: 'Doctor' })).toHaveTextContent(doctorName)
+    await userEvent.click(submit)
+    await expect(await findInquiryFeedbackLink(canvas, 'status')).toHaveAttribute(
+      'href',
+      '/en/patient/inquiries/storybook',
+    )
+    await expect(observeExpiredSessionSubmit).toHaveBeenCalledTimes(2)
+    await expect(observeExpiredSessionSubmit.mock.calls[1]).toEqual(observeExpiredSessionSubmit.mock.calls[0])
   },
 }
 

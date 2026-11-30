@@ -456,7 +456,13 @@ describe('browser consent with the installed PostHog SDK', () => {
     const inquiryCreation = {
       kind: 'authenticated' as const,
       loginHref: '/login/patient',
-      account: { firstName: 'Synthetic', lastName: 'Patient', email: 'synthetic@example.test', phoneNumber: '' },
+      account: {
+        id: '17',
+        firstName: 'Synthetic',
+        lastName: 'Patient',
+        email: 'synthetic@example.test',
+        phoneNumber: '',
+      },
     }
     const doctor = clinicDetailFixture.doctors[0]!
     const composition = () => (

@@ -235,8 +235,9 @@ describe('frontend clinic detail route', () => {
     const clinicDetailElement = findElementByType(result, routeMocks.clinicDetailComponent)
     expect(clinicDetailElement?.props.inquiryCreation).toEqual({
       kind: 'authenticated',
-      loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
+      loginHref: '/login/patient?next=%2F',
       account: {
+        id: '17',
         email: 'account.patient@example.com',
         firstName: 'Account',
         lastName: 'Patient',
@@ -245,18 +246,19 @@ describe('frontend clinic detail route', () => {
     })
   })
 
-  it('marks an unresolved Supabase session for reauthentication instead of guest submission', async () => {
+  it.each([
+    { headers: new Headers(), cookieName: 'sb-synthetic-auth-token.0' },
+    { headers: new Headers({ Authorization: 'Bearer synthetic-non-patient' }), cookieName: undefined },
+  ])('offers guest preparation when authentication does not resolve to a patient', async ({ headers, cookieName }) => {
+    routeMocks.headers.mockResolvedValue(headers)
     routeMocks.cookies.mockResolvedValue({
       get: vi.fn(() => null),
-      getAll: vi.fn(() => [{ name: 'sb-synthetic-auth-token', value: 'expired' }]),
+      getAll: vi.fn(() => (cookieName ? [{ name: cookieName, value: 'unresolved' }] : [])),
     })
     const pageModule = await import('@/app/(frontend)/clinics/[slug]/page')
     const result = await pageModule.default({ params: Promise.resolve({ slug: 'berlin-health' }) })
 
     const clinicDetailElement = findElementByType(result, routeMocks.clinicDetailComponent)
-    expect(clinicDetailElement?.props.inquiryCreation).toEqual({
-      kind: 'reauthentication-required',
-      loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
-    })
+    expect(clinicDetailElement?.props.inquiryCreation).toEqual({ kind: 'guest' })
   })
 })

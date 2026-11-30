@@ -242,10 +242,14 @@ export const patientInquiryCreatePostHandler: PayloadHandler = async (req) => {
   if (!authorization.ok) return authorization.response
   const request = await readBody(req, verifiedInquiryCreateRequestSchema)
   if (request instanceof Response) return request
+  const { expectedPatientId, ...input } = request
+  if (expectedPatientId !== undefined && expectedPatientId !== String(req.user?.id)) {
+    return inquiryErrorResponse(ERROR_DESCRIPTIONS['reauthentication-required'])
+  }
   return execute(
     req,
     'create',
-    () => createVerifiedPatientInquiry(req, request),
+    () => createVerifiedPatientInquiry(req, input),
     (value) => patientPrivateJsonResponse(value, value.replayed ? 200 : 201),
   )
 }

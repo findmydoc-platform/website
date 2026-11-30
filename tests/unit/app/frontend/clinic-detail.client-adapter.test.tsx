@@ -67,8 +67,15 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(result).rejects.toMatchObject({
       reason: 'sessionExpired',
-      requiresReauthentication: true,
     } satisfies Partial<ClinicContactRequestError>)
+  })
+
+  it('reports a failed private save without asking a guest to renew a patient session', async () => {
+    global.fetch = vi.fn(async () => new Response(null, { status: 401 }))
+
+    await expect(submitClinicContactRequest(requestPayload, false)).rejects.toMatchObject({
+      reason: 'failed',
+    })
   })
 
   it('identifies an unavailable doctor through the API error field without forcing reauthentication', async () => {
@@ -84,7 +91,6 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(result).rejects.toMatchObject({
       reason: 'doctorUnavailable',
-      requiresReauthentication: false,
     } satisfies Partial<ClinicContactRequestError>)
   })
 
@@ -101,7 +107,6 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(result).rejects.toMatchObject({
       reason: 'unconfirmedSave',
-      requiresReauthentication: false,
     } satisfies Partial<ClinicContactRequestError>)
   })
 })

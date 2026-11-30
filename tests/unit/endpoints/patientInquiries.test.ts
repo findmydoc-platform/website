@@ -205,6 +205,28 @@ describe('patient inquiry endpoints', () => {
     expect(mocks.createInquiry).not.toHaveBeenCalled()
   })
 
+  it('requires the patient who opened the form before sending from a stale tab', async () => {
+    const input = {
+      clinicId: '42',
+      consent: true,
+      doctorId: '601',
+      idempotencyKey: 'patient-create-key-1',
+      message: 'Synthetic inquiry waiting for the original patient.',
+    }
+    const mismatch = await patientInquiryCreatePostHandler(
+      request({ body: { ...input, expectedPatientId: 'patient-2' } }),
+    )
+    expect(await json(mismatch)).toEqual({
+      status: 401,
+      body: { error: { code: 'INQUIRY_REAUTHENTICATION_REQUIRED' } },
+    })
+    expect(mocks.createInquiry).not.toHaveBeenCalled()
+
+    const original = request({ body: { ...input, expectedPatientId: 'patient-1' } })
+    expect((await patientInquiryCreatePostHandler(original)).status).toBe(201)
+    expect(mocks.createInquiry).toHaveBeenCalledWith(original, input)
+  })
+
   it.each([undefined, 'retired-session'])(
     'accepts an account-bound inquiry from a tab with legacy session %s without analytics correlation',
     async (session) => {

@@ -7,9 +7,8 @@ import {
 } from '@/components/templates/ClinicProfileComplete/ClinicProfileComplete'
 import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import { getClinicProfileCopy } from './profileCopy'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { ClinicContactRequestSubmitter } from './contracts'
+import type { ClinicContactRequestSubmitter, PatientInquiryCreationContext } from './contracts'
 import type { ContactFormFields } from './inquiryForm'
 import { useClinicInquiry } from './useClinicInquiry'
 
@@ -29,22 +28,22 @@ export function ClinicProfileAdapter({
   ...profile
 }: ClinicProfileAdapterProps) {
   const kind = inquiryCreation.kind
-  const account = inquiryCreation.kind === 'authenticated' ? inquiryCreation.account : undefined
+  const {
+    id = '',
+    firstName = '',
+    lastName = '',
+    email = '',
+    phoneNumber = '',
+  } = inquiryCreation.kind === 'authenticated' ? inquiryCreation.account : {}
   const loginHref = inquiryCreation.kind === 'guest' ? undefined : inquiryCreation.loginHref
   const stableCreation = React.useMemo<PatientInquiryCreationContext>(() => {
     if (kind === 'guest') return { kind }
-    if (kind === 'reauthentication-required') return { kind, loginHref: loginHref! }
     return {
       kind,
       loginHref: loginHref!,
-      account: {
-        firstName: account?.firstName || '',
-        lastName: account?.lastName || '',
-        email: account?.email || '',
-        phoneNumber: account?.phoneNumber || '',
-      },
+      account: { id, firstName, lastName, email, phoneNumber },
     }
-  }, [kind, loginHref, account?.firstName, account?.lastName, account?.email, account?.phoneNumber])
+  }, [kind, loginHref, id, firstName, lastName, email, phoneNumber])
   const initialFields = React.useMemo<ContactFormFields>(
     () => ({
       firstName: stableCreation.kind === 'authenticated' ? stableCreation.account.firstName : '',
@@ -79,9 +78,10 @@ export function ClinicProfileAdapter({
           consentAccepted:
             state.contactFormFields.consentAccepted &&
             (stableCreation.kind !== 'guest' || state.contactFormFields.accountAuthorization === true),
-          inquiryCreation: stableCreation,
+          isGuest: stableCreation.kind === 'guest',
           isPhoneLocked: state.isPhoneLocked,
-          requiresReauthentication: state.requiresReauthentication,
+          reauthenticationHref:
+            state.requiresReauthentication && stableCreation.kind === 'authenticated' ? stableCreation.loginHref : null,
           submittedInquiryHref: state.submittedInquiryHref,
           preparationRegistrationHref: state.preparationRegistrationHref,
           selectedDoctorId: state.selectedDoctorId,

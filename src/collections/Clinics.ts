@@ -311,6 +311,7 @@ export const Clinics: CollectionConfig<'clinics'> = {
           fields: [
             {
               name: 'description',
+              label: 'Default description',
               type: 'richText',
               admin: {
                 description: 'Clinic overview shown to patients',
@@ -318,7 +319,7 @@ export const Clinics: CollectionConfig<'clinics'> = {
             },
             {
               name: 'localizedDescription',
-              label: 'Localized Description',
+              label: 'Description',
               type: 'richText',
               localized: true,
               access: {

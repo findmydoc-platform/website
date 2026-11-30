@@ -72,6 +72,7 @@ export const DoctorMedia: CollectionConfig = {
     buildMediaCaptionField(),
     {
       name: 'localizedAlt',
+      label: 'Alt text',
       type: 'text',
       localized: true,
       admin: { description: 'Image description for screen readers in the selected language' },

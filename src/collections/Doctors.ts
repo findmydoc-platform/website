@@ -164,6 +164,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
           fields: [
             {
               name: 'biography',
+              label: 'Default biography',
               type: 'textarea',
               required: false,
               admin: {
@@ -172,6 +173,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
             },
             {
               name: 'localizedBiography',
+              label: 'Biography',
               type: 'textarea',
               localized: true,
               admin: { description: 'Public biography in the selected language' },

@@ -11,6 +11,7 @@ import config from '@payload-config'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
+import { createPatientTestUser, createPlatformTestUser } from '../fixtures/testUsers'
 import { GET as scheduledCleanup } from '@/app/api/internal/transactional-email/worker/route'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import { withPreparationStorage } from '@/features/inquiryPreparations/context'
@@ -21,12 +22,20 @@ const provider = vi.hoisted(() => ({
   create: true,
   callback: '',
   verifications: 0,
+  preparationUsers: new Map<string, User>(),
 }))
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
       getUser: async (token?: string) => ({
-        data: { user: token === 'synthetic-patient' || provider.session ? provider.user : null },
+        data: {
+          user:
+            token && provider.preparationUsers.has(token)
+              ? provider.preparationUsers.get(token)
+              : token === 'synthetic-patient' || provider.session
+                ? provider.user
+                : null,
+        },
         error: null,
       }),
     },
@@ -98,6 +107,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
   let payload: Payload
   let clinicId: number
   let doctorId: number | string
+  let patientId: number
   beforeEach(() => {
     // Verification and recovery fixtures use test-scoped keys and the local fake mail runtime.
     vi.stubEnv('CI', 'false')
@@ -115,6 +125,26 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     await payload.update({ collection: 'clinics', id: clinicId, data: { status: 'approved' }, overrideAccess: true })
+    const platform = await createPlatformTestUser(payload, { emailPrefix: testSlug('platform-preparation') })
+    const patient = await createPatientTestUser(payload, { emailPrefix: testSlug('patient-preparation') })
+    const otherPatient = await createPatientTestUser(payload, { emailPrefix: testSlug('other-patient-preparation') })
+    patientId = patient.id
+    for (const [session, kind, account] of [
+      ['platform', 'platform', platform],
+      ['patient', 'patient', patient],
+      ['other-patient', 'patient', otherPatient],
+    ] as const) {
+      if (!account.supabaseUserId || !account.email) throw new Error('Expected a complete synthetic auth identity.')
+      provider.preparationUsers.set(`synthetic-preparation-${session}`, {
+        id: account.supabaseUserId,
+        email: account.email,
+        app_metadata: { user_type: kind },
+        user_metadata: { first_name: account.firstName, last_name: account.lastName },
+        email_confirmed_at: new Date().toISOString(),
+        aud: 'authenticated',
+        created_at: new Date().toISOString(),
+      })
+    }
   })
   afterAll(async () => {
     await payload?.destroy()
@@ -131,13 +161,21 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     callback.searchParams.set('token_hash', token.repeat(56))
     return openConfirmation(new NextRequest(`${origin}${callback.pathname}${callback.search}`))
   }
-  it('saves an authorized inquiry privately without a resolved patient even with auth credentials present', async () => {
+  it.each([
+    ['unresolved', null],
+    ['platform', 'platformStaff'],
+    ['patient', 'patients'],
+  ])('saves an authorized inquiry privately with a %s session', async (session, collection) => {
+    const token = `synthetic-preparation-${session}`
+    const authenticated = await payload.auth({ headers: new Headers({ Authorization: `Bearer ${token}` }) })
+    expect(authenticated.user?.collection ?? null).toBe(collection)
+
     const response = await request(
       '/api/patient/inquiry-preparations',
       {
         clinicId: String(clinicId),
         doctorId: String(doctorId),
-        idempotencyKey: 'synthetic-prepare-1',
+        idempotencyKey: `synthetic-prepare-${session}`,
         firstName: 'Synthetic',
         lastName: 'Patient',
         email: 'synthetic-patient@example.test',
@@ -147,7 +185,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
         accountAuthorization: true,
       },
       'sb-synthetic-auth-token.0=stale',
-      'synthetic-unresolved',
+      token,
     )
     expect(response.status).toBe(201)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
@@ -623,5 +661,44 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('sends a retained inquiry exactly once after signing in again with the original patient account', async () => {
+    provider.session = false
+    const body = {
+      clinicId: String(clinicId),
+      doctorId: String(doctorId),
+      expectedPatientId: String(patientId),
+      idempotencyKey: 'synthetic-direct-retry',
+      message: 'Synthetic inquiry held in the original form tab.',
+      phoneNumber: '+493000000092',
+      consent: true,
+    }
+    const send = (token: string) => request('/api/patient/inquiries', body, undefined, token)
+    const count = async () =>
+      (
+        await payload.count({
+          collection: 'patientClinicInquiries',
+          where: { clinic: { equals: clinicId } },
+          overrideAccess: true,
+        })
+      ).totalDocs
+    const countBefore = await count()
+
+    const expired = await send('synthetic-expired-patient')
+    expect(expired.status).toBe(401)
+    await expect(expired.json()).resolves.toEqual({ error: { code: 'INQUIRY_UNAUTHORIZED' } })
+    const otherAccount = await send('synthetic-preparation-other-patient')
+    expect(otherAccount.status).toBe(401)
+    await expect(otherAccount.json()).resolves.toEqual({ error: { code: 'INQUIRY_REAUTHENTICATION_REQUIRED' } })
+    expect(await count()).toBe(countBefore)
+
+    const restored = await send('synthetic-preparation-patient')
+    expect(restored.status).toBe(201)
+    const { inquiry } = (await restored.json()) as { inquiry: { id: string } }
+    const repeated = await send('synthetic-preparation-patient')
+    expect(repeated.status).toBe(200)
+    await expect(repeated.json()).resolves.toMatchObject({ inquiry: { id: inquiry.id }, replayed: true })
+    expect(await count()).toBe(countBefore + 1)
   })
 })

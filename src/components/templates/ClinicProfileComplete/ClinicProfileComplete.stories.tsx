@@ -7,8 +7,8 @@ import {
   type ClinicDetailData,
   type ClinicDetailOpeningHours,
   type ClinicDetailReviewReference,
+  type PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { clinicDetailFixture, kordonClinicStoryCity, kordonClinicStoryLocation } from '@/stories/fixtures/clinicDetail'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
 import { storyClinicProfileDoctorPortraits, storyClinicProfileGallery } from '@/stories/fixtures/assets'
@@ -215,6 +215,7 @@ const meta = {
   title: 'Domain/Clinic/Templates/ClinicProfileComplete',
   id: 'domain-clinic-organisms-clinicprofilecomplete',
   component: StoryPage,
+  render: (args) => <StoryPage key={args.scenario} {...args} />,
   args: { data: storyData, scenario: 'guest', ports: 'default', showReviewSubmission: false },
   argTypes: {
     scenario: {
@@ -577,9 +578,13 @@ async function findInquiryFeedbackLink(canvas: ReturnType<typeof within>, role: 
   })
 }
 
-async function prepareSignedInInquiry(canvas: ReturnType<typeof within>, doctorName: string) {
+async function prepareSignedInInquiry(
+  canvas: ReturnType<typeof within>,
+  doctorName: string,
+  note = 'Please contact me about the options.',
+) {
   await choose(canvas, 'Doctor', doctorName)
-  await userEvent.type(canvas.getByRole('textbox', { name: 'Message' }), 'Please contact me about the options.')
+  await userEvent.type(canvas.getByRole('textbox', { name: 'Message' }), note)
   await userEvent.click(canvas.getByRole('checkbox'))
   return canvas.getByRole('button', { name: 'Send inquiry' })
 }
@@ -596,20 +601,29 @@ export const PendingSubmission: Story = {
   },
 }
 
+const observeExpiredSessionSubmit = fn<NonNullable<React.ComponentProps<typeof StoryPage>['observeSubmit']>>()
+
 export const ExpiredSession: Story = {
-  args: { scenario: 'expired-session' },
+  args: { scenario: 'expired-session', observeSubmit: observeExpiredSessionSubmit },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    const submit = await prepareSignedInInquiry(canvas, args.data.doctors[0]!.name)
+    const doctorName = args.data.doctors[0]!.name
+    const note = 'Synthetic inquiry kept after the session ends.'
+    const submit = await prepareSignedInInquiry(canvas, doctorName, note)
     await userEvent.click(submit)
     const login = await findInquiryFeedbackLink(canvas, 'alert')
     await expect(login).toHaveAttribute('href', signedIn.loginHref)
     await expect(login).toHaveAttribute('target', '_blank')
+    await waitFor(() => expect(login.closest('[role="alert"]')).toHaveFocus())
+    await expect(canvas.getByRole('textbox', { name: 'Message' })).toHaveValue(note)
+    await expect(canvas.getByRole('combobox', { name: 'Doctor' })).toHaveTextContent(doctorName)
     await userEvent.click(submit)
     await expect(await findInquiryFeedbackLink(canvas, 'status')).toHaveAttribute(
       'href',
       '/en/patient/inquiries/storybook',
     )
+    await expect(observeExpiredSessionSubmit).toHaveBeenCalledTimes(2)
+    await expect(observeExpiredSessionSubmit.mock.calls[1]).toEqual(observeExpiredSessionSubmit.mock.calls[0])
   },
 }
 

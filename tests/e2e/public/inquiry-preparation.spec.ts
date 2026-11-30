@@ -38,20 +38,24 @@ test('prepares, registers, confirms on another device and deliberately retries t
   await form.getByRole('textbox', { name: 'Nachname' }).fill('Patient')
   await form.getByRole('textbox', { name: 'Telefonnummer' }).fill('+493000000090')
   await form.getByRole('textbox', { name: 'E-Mail' }).fill('preparation-browser@example.test')
-  await form.getByRole('combobox', { name: 'Arzt', exact: true }).selectOption({ index: 1 })
+  await form.getByRole('combobox', { name: 'Arzt', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Nach einer Ärztin oder einem Arzt suchen' })
+    .getByRole('option')
+    .first()
+    .click()
   await form.getByRole('textbox', { name: 'Nachricht' }).fill('Synthetic inquiry for browser verification.')
-  await form.getByRole('checkbox', { name: /Kontaktdaten/ }).check()
-  await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
-  const authorization = form.getByRole('checkbox', { name: /Ich erlaube/ })
+  const save = form.getByRole('button', { name: 'Mit der Anfrage fortfahren' })
+  await save.click()
+  const authorization = form.getByRole('checkbox', { name: /Kontaktdaten/ })
   await expect(authorization).toHaveAttribute('aria-invalid', 'true')
   await expect(authorization).toBeFocused()
-  await form.getByRole('checkbox', { name: /Ich erlaube/ }).focus()
   await page.keyboard.press('Space')
   const savedInquiry = page.waitForResponse(
     (response) =>
       response.url().endsWith('/api/patient/inquiry-preparations') && response.request().method() === 'POST',
   )
-  await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+  await save.click()
   const saved = await (await savedInquiry).json()
   expect(saved).toMatchObject({ status: 'saved-not-sent', expiresAt: expect.any(String) })
   expect(saved).not.toHaveProperty('inquiryId')
@@ -181,7 +185,8 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
   await page.goto(`/en/clinics/${clinic.slug}`)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   const form = page.getByRole('form', { name: 'Clinic appointment request' })
-  const save = form.getByRole('button', { name: 'Save inquiry and create account' })
+  const save = form.getByRole('button', { name: 'Continue with inquiry' })
+  await form.getByRole('textbox', { name: 'Message' }).fill('Synthetic English preparation.')
   await save.click()
   const firstName = form.getByRole('textbox', { name: 'First Name' })
   await expect(firstName).toBeFocused()
@@ -190,10 +195,9 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
   await form.getByRole('textbox', { name: 'Last Name' }).fill('Patient')
   await form.getByRole('textbox', { name: 'Phone Number' }).fill('+493000000081')
   await form.getByRole('textbox', { name: 'Email' }).fill(email)
-  await form.getByRole('combobox', { name: 'Doctor', exact: true }).selectOption(String(clinic.doctorId))
-  await form.getByRole('textbox', { name: 'Message' }).fill('Synthetic English preparation.')
+  await form.getByRole('combobox', { name: 'Doctor', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Search doctor options' }).getByRole('option').first().click()
   await form.getByRole('checkbox', { name: /process my contact details/ }).check()
-  await form.getByRole('checkbox', { name: /authorize creation/ }).check()
   await save.click()
   const continueRegistration = form.getByRole('status').getByRole('link', { name: 'Continue account creation' })
   await expect(continueRegistration).toHaveAttribute('href', /^\/en\/register\/patient\?inquiry=/)
@@ -217,7 +221,7 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
       'Clinic appointment request',
       'Treatment',
       'Message',
-      'Submit Contact Request',
+      'Send inquiry',
       'View in My inquiries',
       /process my contact details/,
     ],
@@ -226,7 +230,7 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
       'Klinikanfrage',
       'Behandlung',
       'Nachricht',
-      'Anfrage absenden',
+      'Anfrage senden',
       'Unter „Meine Anfragen“ ansehen',
       /Kontaktdaten/,
     ],
@@ -234,9 +238,8 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
     const prefix = locale === 'en' ? '/en' : ''
     await page.goto(`${prefix}/clinics/${clinic.slug}`)
     const form = page.getByRole('form', { name: formName })
-    await form
-      .getByRole('combobox', { name: treatmentLabel, exact: true })
-      .selectOption(String(treatment.id), { timeout: 10_000 })
+    await form.getByRole('combobox', { name: treatmentLabel, exact: true }).click()
+    await page.getByRole('dialog').getByRole('option', { name: treatment.labels[locale], exact: true }).click()
     const message = form.getByRole('textbox', { name: messageLabel })
     await form.getByRole('checkbox', { name: consent }).check()
     const send = form.getByRole('button', { name: sendLabel })

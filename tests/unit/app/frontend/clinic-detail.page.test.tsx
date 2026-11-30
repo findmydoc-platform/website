@@ -235,7 +235,7 @@ describe('frontend clinic detail route', () => {
     const clinicDetailElement = findElementByType(result, routeMocks.clinicDetailComponent)
     expect(clinicDetailElement?.props.inquiryCreation).toEqual({
       kind: 'authenticated',
-      loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health',
+      loginHref: '/login/patient?next=%2F',
       account: {
         id: '17',
         email: 'account.patient@example.com',

@@ -69,11 +69,8 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
         label: inquiry(`options.${value}`),
       })),
       name: inquiry('form.name'),
-      signInAgain: inquiry('form.signInAgain'),
-      reauthenticationHint:
-        locale === 'de'
-          ? 'Melden Sie sich in einem neuen Tab mit demselben Patientenkonto an. Kehren Sie dann hierher zurück und senden Sie die Anfrage erneut.'
-          : 'Sign in with the same patient account in a new tab. Then return to this form and send your inquiry again.',
+      signInAgain: `${inquiry('form.signInAgain')} ${t('privacy.policyNewTab')}`,
+      sessionExpired: inquiry('feedback.sessionExpired'),
       treatment: inquiry('form.treatment'),
       treatmentPlaceholder: inquiry('form.treatmentPlaceholder'),
       doctor: inquiry('form.doctor'),

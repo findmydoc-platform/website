@@ -67,7 +67,6 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(result).rejects.toMatchObject({
       reason: 'sessionExpired',
-      requiresReauthentication: true,
     } satisfies Partial<ClinicContactRequestError>)
   })
 
@@ -76,7 +75,6 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(submitClinicContactRequest(requestPayload, false)).rejects.toMatchObject({
       reason: 'failed',
-      requiresReauthentication: false,
     })
   })
 
@@ -93,7 +91,6 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(result).rejects.toMatchObject({
       reason: 'doctorUnavailable',
-      requiresReauthentication: false,
     } satisfies Partial<ClinicContactRequestError>)
   })
 
@@ -110,7 +107,6 @@ describe('ClinicDetailClientAdapter', () => {
 
     await expect(result).rejects.toMatchObject({
       reason: 'unconfirmedSave',
-      requiresReauthentication: false,
     } satisfies Partial<ClinicContactRequestError>)
   })
 })

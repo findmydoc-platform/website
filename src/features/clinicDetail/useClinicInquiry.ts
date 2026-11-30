@@ -6,9 +6,9 @@ import {
   type ClinicContactRequestSubmitter,
   type ClinicDetailDoctor,
   type ClinicDetailTreatment,
+  type PatientInquiryCreationContext,
 } from './contracts'
 import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
@@ -187,7 +187,6 @@ export function useClinicInquiry({
         const reason = error instanceof ClinicContactRequestError ? error.reason : 'failed'
         if (reason === 'sessionExpired') {
           setRequiresReauthentication(true)
-          setContactFormMessage(t('feedback.sessionExpired'))
         } else if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
           setContactFormSelectionError(reason === 'doctorUnavailable' ? 'doctor' : 'treatment')
           setContactFormMessage(t(`validation.${reason}`))
@@ -256,6 +255,5 @@ export function useClinicInquiry({
     handleContactSubmit,
     handleDoctorSelectionChange,
     handleTreatmentSelectionChange,
-    resetContactFeedback,
   }
 }

@@ -44,7 +44,6 @@ const sameOrigin = (req: Parameters<PayloadHandler>[0]) => req.headers.get('orig
 
 export const preparationPostHandler: PayloadHandler = async (req) => {
   if (!sameOrigin(req)) return new Response(null, { status: 403, headers })
-  if (req.user?.collection === 'patients') return new Response(null, { status: 401, headers })
   const binding = readPreparationBinding(req.headers) ?? newPreparationBinding()
   try {
     const result = await preparePatientInquiry(req, binding, await req.json!())

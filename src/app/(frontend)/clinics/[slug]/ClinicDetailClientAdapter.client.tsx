@@ -12,7 +12,6 @@ import { useCookieConsentToolAllowed } from '@/features/cookieConsent/useCookieC
 import { getSavedClinicsTranslator } from '@/features/favorites/copy'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { useFavoriteClinic } from '@/features/favorites/useFavoriteClinic'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { buildOpenStreetMapDirectionsHref, buildOpenStreetMapViewHref } from '@/utilities/openStreetMap'
@@ -24,6 +23,7 @@ import {
   type ClinicDetailAnalyticsPort,
   type ClinicContactRequestSubmitter,
   type ClinicDetailData,
+  type PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
 import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'

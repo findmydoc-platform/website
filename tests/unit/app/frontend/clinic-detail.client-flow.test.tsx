@@ -171,20 +171,22 @@ describe('ClinicDetailClientAdapter flow', () => {
   })
 
   it('shows an expired-session response from the route adapter in the real contact form', async () => {
-    global.fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ error: { code: 'INQUIRY_UNAUTHORIZED' } }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    )
+    global.fetch = vi
+      .fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: 'INQUIRY_UNAUTHORIZED' } }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      )
+      .mockResolvedValueOnce(Response.json({ inquiry: { id: 'previous-inquiry' } }, { status: 201 }))
 
     render(
       <ClinicDetailClientAdapter
         data={{ ...clinicDetailFixture, doctors: clinicDetailFixture.doctors.slice(0, 1) }}
         inquiryCreation={{
           kind: 'authenticated',
-          loginHref: '/login/patient?next=%2Fclinics%2Fberlin-health-clinic',
+          loginHref: '/en/login/patient?next=%2Fen',
           account: {
             id: '17',
             email: 'ada@example.com',
@@ -205,16 +207,35 @@ describe('ClinicDetailClientAdapter flow', () => {
       }),
     )
     fireEvent.change(contactForm.getByRole('textbox', { name: 'Message' }), {
-      target: { value: 'Please contact me.' },
+      target: { value: 'First message.' },
     })
     fireEvent.click(contactForm.getByRole('checkbox'))
     fireEvent.click(contactForm.getByRole('button', { name: 'Send inquiry' }))
+    const previousLink = await within(contactForm.getByRole('status')).findByRole('link')
+    expect(previousLink).toHaveAttribute('href', '/en/patient/inquiries/previous-inquiry')
+    fireEvent.change(contactForm.getByRole('textbox', { name: 'Message' }), {
+      target: { value: 'Please contact me.' },
+    })
+    fireEvent.click(contactForm.getByRole('button', { name: 'Send inquiry' }))
 
-    const signIn = await contactForm.findByRole('link', { name: 'Sign in again' })
-    expect(signIn).toHaveAttribute('href', '/login/patient?next=%2Fclinics%2Fberlin-health-clinic')
+    const signIn = await contactForm.findByRole('link', { name: /^Sign in again/ })
+    expect(signIn).toHaveAttribute('href', '/en/login/patient?next=%2Fen')
     expect(signIn).toHaveAttribute('target', '_blank')
+    expect(previousLink).not.toBeInTheDocument()
     expect(contactForm.getByRole('textbox', { name: 'Message' })).toHaveValue('Please contact me.')
     expect(contactForm.getByRole('button', { name: 'Send inquiry' })).toBeEnabled()
     expect(global.fetch).toHaveBeenCalledWith('/api/patient/inquiries', expect.objectContaining({ method: 'POST' }))
+
+    fireEvent.click(contactForm.getByRole('button', { name: /clear doctor/i }))
+    fireEvent.click(contactForm.getByRole('button', { name: 'Send inquiry' }))
+
+    const doctor = contactForm.getByRole('combobox', { name: 'Doctor' })
+    expect(doctor).toHaveAttribute('aria-invalid', 'true')
+    const selectionErrorId = doctor.getAttribute('aria-describedby')!.split(' ').at(-1)!
+    const selectionError = document.getElementById(selectionErrorId)
+    expect(selectionError).toBeVisible()
+    expect(selectionError).not.toContainElement(signIn)
+    expect(signIn).toBeVisible()
+    expect(global.fetch).toHaveBeenCalledTimes(2)
   })
 })

@@ -17,13 +17,24 @@ import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
 import motion from './ClinicProfileMotion.module.css'
 import { visibleSpecialty } from './clinicProfileDisplay'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 
 import type { ContactFormFields, ContactFormSelectionError } from '@/features/clinicDetail/inquiryForm'
 
 type InquiryInputFields = Omit<ContactFormFields, 'consentAccepted' | 'accountAuthorization'>
+
+function focusInquiryFeedback(target: HTMLElement | null) {
+  if (!target) return
+  const frame = window.requestAnimationFrame(() => {
+    target.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'center',
+    })
+    target.focus({ preventScroll: true })
+  })
+  return () => window.cancelAnimationFrame(frame)
+}
 
 export type ClinicProfileInquiryProps = {
   clinicName: string
@@ -32,9 +43,9 @@ export type ClinicProfileInquiryProps = {
   headingRef?: React.Ref<HTMLHeadingElement>
   fields: InquiryInputFields
   consentAccepted: boolean
-  inquiryCreation: PatientInquiryCreationContext
+  isGuest: boolean
   isPhoneLocked: boolean
-  requiresReauthentication: boolean
+  reauthenticationHref: string | null
   submittedInquiryHref: string | null
   preparationRegistrationHref?: string | null
   selectedDoctorId: string
@@ -92,9 +103,9 @@ export function ClinicProfileInquiry({
   headingRef,
   fields,
   consentAccepted,
-  inquiryCreation,
+  isGuest,
   isPhoneLocked,
-  requiresReauthentication,
+  reauthenticationHref,
   submittedInquiryHref,
   preparationRegistrationHref,
   selectedDoctorId,
@@ -132,8 +143,9 @@ export function ClinicProfileInquiry({
     ...(treatmentHasError ? [feedbackId] : []),
     ...(selectedPrice != null ? [estimatedPriceId] : []),
   ].join(' ')
-  const identityLocked = inquiryCreation.kind === 'authenticated'
-  const isGuest = inquiryCreation.kind === 'guest'
+  const identityLocked = !isGuest
+  const hasFeedback = Boolean(message || reauthenticationHref)
+  const hasError = messageTone === 'error' || Boolean(reauthenticationHref)
   const doctorSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const treatmentSelectRef = React.useRef<HTMLButtonElement | null>(null)
   const formValidation = usePublicFormValidation({
@@ -153,23 +165,18 @@ export function ClinicProfileInquiry({
   React.useEffect(() => {
     if (!message) return
 
-    window.requestAnimationFrame(() => {
-      const target =
-        messageTone === 'error' && (selectionError === 'selection' || selectionError === 'doctor')
-          ? doctorSelectRef.current || treatmentSelectRef.current
-          : messageTone === 'error' && selectionError === 'treatment'
-            ? treatmentSelectRef.current
-            : feedbackRef.current
+    const target =
+      selectionError === 'selection' || selectionError === 'doctor'
+        ? doctorSelectRef.current || treatmentSelectRef.current
+        : selectionError === 'treatment'
+          ? treatmentSelectRef.current
+          : feedbackRef.current
+    return focusInquiryFeedback(target)
+  }, [feedbackRef, message, selectionError])
 
-      if (!target) return
-
-      target.scrollIntoView({
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        block: 'center',
-      })
-      target.focus({ preventScroll: true })
-    })
-  }, [feedbackRef, message, messageTone, selectionError])
+  React.useEffect(() => {
+    if (reauthenticationHref) return focusInquiryFeedback(feedbackRef.current)
+  }, [feedbackRef, reauthenticationHref])
 
   const handleSubmit = React.useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -591,28 +598,26 @@ export function ClinicProfileInquiry({
           </Field>
 
           <Alert
-            id={feedbackId}
             ref={feedbackRef}
-            variant={messageTone === 'error' || requiresReauthentication ? 'error' : 'success'}
-            role={messageTone === 'error' || requiresReauthentication ? 'alert' : 'status'}
-            tabIndex={message ? -1 : undefined}
-            className={message || requiresReauthentication ? 'text-left break-words' : 'sr-only'}
+            variant={hasError ? 'error' : 'success'}
+            role={hasError ? 'alert' : 'status'}
+            tabIndex={hasFeedback ? -1 : undefined}
+            className={hasFeedback ? 'text-left break-words' : 'sr-only'}
           >
-            {requiresReauthentication && inquiryCreation.kind === 'authenticated' ? (
+            {message ? <p id={feedbackId}>{message}</p> : null}
+            {reauthenticationHref ? (
               <>
-                <p>{copy.form.reauthenticationHint}</p>
+                <p>{copy.form.sessionExpired}</p>
                 <UiLink
-                  href={inquiryCreation.loginHref}
+                  href={reauthenticationHref}
                   label={copy.form.signInAgain}
                   appearance="inline"
-                  className="mt-2 inline-flex"
+                  className="inline-flex min-h-11 items-center"
                   newTab
                 />
               </>
-            ) : (
-              message
-            )}
-            {message && preparationRegistrationHref ? (
+            ) : null}
+            {isSubmitted && preparationRegistrationHref ? (
               <UiLink
                 href={preparationRegistrationHref}
                 label={copy.form.continueRegistration}
@@ -620,7 +625,7 @@ export function ClinicProfileInquiry({
                 className="mt-2 inline-flex font-medium text-secondary underline underline-offset-4"
               />
             ) : null}
-            {message && submittedInquiryHref ? (
+            {isSubmitted && submittedInquiryHref ? (
               <UiLink
                 href={submittedInquiryHref}
                 label={copy.form.viewSubmitted}

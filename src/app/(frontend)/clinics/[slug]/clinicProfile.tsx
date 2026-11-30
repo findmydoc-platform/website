@@ -12,7 +12,7 @@ import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getCookieConsentConfigs } from '@/app/(frontend)/_data/cookieConsent'
 import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
-import { buildPatientLoginHref } from '@/features/favorites/redirects'
+import { buildPatientLoginHref, PATIENT_LOGIN_HOME_PATHS } from '@/features/favorites/redirects'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { getCachedPublicClinicDetailServerData, getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
 import { createSiteMetadata } from '@/utilities/generateMeta'
@@ -72,7 +72,7 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
           phoneNumber: favoriteAuthContext.patient.phoneNumber ?? '',
         },
         kind: 'authenticated' as const,
-        loginHref,
+        loginHref: buildPatientLoginHref(PATIENT_LOGIN_HOME_PATHS[locale], locale),
       }
     : { kind: 'guest' as const }
 

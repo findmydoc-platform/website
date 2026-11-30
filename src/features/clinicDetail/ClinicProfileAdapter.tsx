@@ -7,9 +7,8 @@ import {
 } from '@/components/templates/ClinicProfileComplete/ClinicProfileComplete'
 import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import { getClinicProfileCopy } from './profileCopy'
-import type { PatientInquiryCreationContext } from '@/features/patientInquiries/creationContext'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { ClinicContactRequestSubmitter } from './contracts'
+import type { ClinicContactRequestSubmitter, PatientInquiryCreationContext } from './contracts'
 import type { ContactFormFields } from './inquiryForm'
 import { useClinicInquiry } from './useClinicInquiry'
 
@@ -79,9 +78,10 @@ export function ClinicProfileAdapter({
           consentAccepted:
             state.contactFormFields.consentAccepted &&
             (stableCreation.kind !== 'guest' || state.contactFormFields.accountAuthorization === true),
-          inquiryCreation: stableCreation,
+          isGuest: stableCreation.kind === 'guest',
           isPhoneLocked: state.isPhoneLocked,
-          requiresReauthentication: state.requiresReauthentication,
+          reauthenticationHref:
+            state.requiresReauthentication && stableCreation.kind === 'authenticated' ? stableCreation.loginHref : null,
           submittedInquiryHref: state.submittedInquiryHref,
           preparationRegistrationHref: state.preparationRegistrationHref,
           selectedDoctorId: state.selectedDoctorId,

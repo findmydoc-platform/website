@@ -19,15 +19,14 @@ function request(collection: 'platformStaff' | 'clinicStaff' | 'patients') {
 }
 
 describe('inquiry preparation entry point', () => {
-  it.each(['platformStaff', 'clinicStaff'] as const)('offers private preparation with a %s session', async (role) => {
-    const response = await preparationPostHandler(request(role))
+  it.each(['platformStaff', 'clinicStaff', 'patients'] as const)(
+    'offers private preparation with a %s session',
+    async (role) => {
+      const response = await preparationPostHandler(request(role))
 
-    expect(response.status).toBe(201)
-    expect(await response.json()).toEqual({ status: 'saved-not-sent' })
-    expect(response.headers.get('cache-control')).toBe('private, no-store')
-  })
-
-  it('requires the direct inquiry path when a patient session is already active', async () => {
-    expect((await preparationPostHandler(request('patients'))).status).toBe(401)
-  })
+      expect(response.status).toBe(201)
+      expect(await response.json()).toEqual({ status: 'saved-not-sent' })
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+    },
+  )
 })

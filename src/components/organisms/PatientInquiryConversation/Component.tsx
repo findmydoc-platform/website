@@ -38,7 +38,11 @@ import {
 } from '@/components/molecules/InquiryModerationDialog/Component'
 import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
-import { patientInquiryInterestLabel, requestOptionLabel } from '@/features/patientInquiries/copy'
+import {
+  patientInquiryClinicName,
+  patientInquiryInterestLabel,
+  requestOptionLabel,
+} from '@/features/patientInquiries/copy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientInquiryComposerState } from '@/features/patientInquiries/model'
 import type { PatientInquiryDetailView, PatientInquiryTimelineItemView } from '@/features/patientInquiries/viewModel'
@@ -274,6 +278,7 @@ const Timeline = ({
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
 }) => {
   const t = getInquiryTranslator(locale)
+  const clinicName = patientInquiryClinicName(locale, detail)
   const visibleTimeline = detail.timeline.filter((item) => item.kind !== 'internal-note')
   let lastDay = ''
   return (
@@ -333,7 +338,7 @@ const Timeline = ({
                   aria-hidden="true"
                   className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-bold"
                 >
-                  {getInitials(detail.clinic.displayName)}
+                  {getInitials(clinicName)}
                 </span>
               ) : null}
               <div
@@ -580,6 +585,7 @@ export function PatientInquiryConversation({
     )
   }
 
+  const clinicName = patientInquiryClinicName(locale, detail)
   const closed = detail.lifecycle === 'closed'
   const replyAllowed = !closed && detail.actions.canReply
   const busy = composer.sendStatus === 'sending' || composer.sendStatus === 'uploading'
@@ -630,7 +636,7 @@ export function PatientInquiryConversation({
   return (
     <section
       className="flex min-w-0 flex-col rounded-xl border border-border bg-card shadow-xs lg:min-h-[34rem]"
-      aria-label={t('inbox.conversation.withClinic', { name: detail.clinic.displayName })}
+      aria-label={t('inbox.conversation.withClinic', { name: clinicName })}
     >
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
@@ -648,7 +654,7 @@ export function PatientInquiryConversation({
           aria-hidden="true"
           className="col-start-1 row-start-2 flex size-8 items-center justify-center rounded-full border border-border bg-card text-xs font-bold text-secondary sm:col-start-2 sm:row-start-1 lg:col-start-1"
         >
-          {getInitials(detail.clinic.displayName)}
+          {getInitials(clinicName)}
         </span>
         <div className="col-span-2 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1 lg:col-start-2">
           <Heading
@@ -660,7 +666,7 @@ export function PatientInquiryConversation({
             size="h5"
             tabIndex={-1}
           >
-            {detail.clinic.displayName}
+            {clinicName}
           </Heading>
           {detail.originalRequest.contentState !== 'hard-deleted' ? (
             <p className="mt-0.5 text-sm leading-5 wrap-anywhere text-muted-foreground">
@@ -693,7 +699,7 @@ export function PatientInquiryConversation({
             openReport(
               {
                 inquiryId: detail.id,
-                preview: t('inbox.conversation.withClinic', { name: detail.clinic.displayName }),
+                preview: t('inbox.conversation.withClinic', { name: clinicName }),
                 targetId: detail.binding.kind === 'patient' ? detail.binding.conversationId : detail.id,
                 targetType: 'conversation',
               },

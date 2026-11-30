@@ -1,5 +1,5 @@
 import type {
-  InquiryDetailDTO,
+  PatientInquiryDetailDTO,
   InquiryUnreadDTO,
   PatientInquiryQueueDTO,
 } from '@/features/inquiryCommunication/contracts'
@@ -33,7 +33,7 @@ type QueueState = {
 
 type DetailState = {
   changeCursor?: string
-  data?: InquiryDetailDTO
+  data?: PatientInquiryDetailDTO
   error?: string
   status: 'error' | 'idle' | 'loading' | 'ready'
 }
@@ -58,7 +58,7 @@ export type PatientInquiriesAction =
   | { inquiryId: string; type: 'inquiry-selected' }
   | { type: 'inquiry-cleared' }
   | { type: 'detail-loading' }
-  | { changeCursor: string; inquiry: InquiryDetailDTO; type: 'detail-loaded' }
+  | { changeCursor: string; inquiry: PatientInquiryDetailDTO; type: 'detail-loaded' }
   | { message: string; type: 'detail-failed' }
   | { message: string; type: 'detail-unavailable' }
   | { inquiryId: string; type: 'read-position-updated'; unread: InquiryUnreadDTO }
@@ -70,9 +70,9 @@ export type PatientInquiriesAction =
   | { draftId: string; type: 'attachment-draft-ready' }
   | { draftId?: string; idempotencyKey: string; type: 'send-ambiguous' }
   | { message: string; resetIdentity?: boolean; retryReady?: boolean; type: 'send-failed' }
-  | { inquiry: InquiryDetailDTO; message: string; type: 'send-conflict' }
+  | { inquiry: PatientInquiryDetailDTO; message: string; type: 'send-conflict' }
   | { type: 'send-retry-started' }
-  | { changeCursor?: string; inquiry: InquiryDetailDTO; type: 'send-succeeded' }
+  | { changeCursor?: string; inquiry: PatientInquiryDetailDTO; type: 'send-succeeded' }
   | { type: 'composer-cleared' }
   | { type: 'session-ended' }
 

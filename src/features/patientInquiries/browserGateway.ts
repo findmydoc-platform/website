@@ -4,7 +4,8 @@ import type {
   AttachmentDraftMutationInput,
   ExternalMessageInput,
   InquiryCommunicationErrorCode,
-  InquiryDetailDTO,
+  PatientInquiryDetailDTO,
+  PatientInquiryClinicDTO,
   InquiryDetailInput,
   InquiryDetailResultDTO,
   InquiryMutationResultDTO,
@@ -61,13 +62,13 @@ const isQueue = (value: unknown): value is PatientInquiryQueueDTO =>
   Array.isArray(value.items) &&
   typeof value.unreadCount === 'number'
 
-const isDetailResult = (value: unknown): value is InquiryDetailResultDTO =>
+const isDetailResult = (value: unknown): value is InquiryDetailResultDTO<PatientInquiryClinicDTO> =>
   isRecord(value) &&
   typeof value.changeCursor === 'string' &&
   isRecord(value.inquiry) &&
   typeof value.unchanged === 'boolean'
 
-const isMutationResult = (value: unknown): value is InquiryMutationResultDTO =>
+const isMutationResult = (value: unknown): value is InquiryMutationResultDTO<PatientInquiryClinicDTO> =>
   isRecord(value) && isRecord(value.inquiry)
 
 const isDraft = (value: unknown): value is AttachmentDraftDTO =>
@@ -95,7 +96,7 @@ const safeJson = async (response: Response): Promise<unknown> => {
 export class PatientInquiriesApiError extends Error {
   ambiguous: boolean
   code: PatientInquiriesErrorCode
-  current?: InquiryDetailDTO
+  current?: PatientInquiryDetailDTO
   status: number
 
   constructor({
@@ -106,7 +107,7 @@ export class PatientInquiriesApiError extends Error {
   }: {
     ambiguous?: boolean
     code: PatientInquiriesErrorCode
-    current?: InquiryDetailDTO
+    current?: PatientInquiryDetailDTO
     status: number
   }) {
     super(code)
@@ -121,7 +122,7 @@ export class PatientInquiriesApiError extends Error {
 const responseError = async (response: Response): Promise<PatientInquiriesApiError> => {
   const body = (await safeJson(response)) as ApiErrorBody | undefined
   const code = isErrorCode(body?.error?.code) ? body.error.code : SERVICE_UNAVAILABLE_CODE
-  const current = isRecord(body?.error?.current) ? (body.error.current as InquiryDetailDTO) : undefined
+  const current = isRecord(body?.error?.current) ? (body.error.current as PatientInquiryDetailDTO) : undefined
   return new PatientInquiriesApiError({ code, current, status: response.status })
 }
 
@@ -164,10 +165,10 @@ export type PatientInquiriesApi = {
   createDraft: (input: AttachmentDraftCreateInput) => Promise<AttachmentDraftDTO>
   discardDraft: (input: AttachmentDraftMutationInput) => Promise<{ discarded: true }>
   finalizeDraft: (input: AttachmentDraftMutationInput) => Promise<{ finalized: true }>
-  readDetail: (input: InquiryDetailInput) => Promise<InquiryDetailResultDTO>
+  readDetail: (input: InquiryDetailInput) => Promise<InquiryDetailResultDTO<PatientInquiryClinicDTO>>
   readQueue: (input?: PatientInquiryQueueInput) => Promise<PatientInquiryQueueDTO>
   report: (input: InquiryModerationReportInput) => Promise<InquiryModerationReportReceiptDTO>
-  sendMessage: (input: ExternalMessageInput) => Promise<InquiryMutationResultDTO>
+  sendMessage: (input: ExternalMessageInput) => Promise<InquiryMutationResultDTO<PatientInquiryClinicDTO>>
   updateReadPosition: (input: InquiryReadPositionInput) => Promise<{ unread: InquiryUnreadDTO }>
   uploadDraft: (input: UploadDraftInput) => Promise<void>
 }

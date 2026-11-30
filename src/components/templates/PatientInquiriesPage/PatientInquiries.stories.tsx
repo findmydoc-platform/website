@@ -241,6 +241,29 @@ export const ClinicOffboarded: Story = {
   },
 }
 
+const unavailableClinicDetail = {
+  ...offboardedClinicPatientInquiryDetail,
+  clinic: { displayName: null, id: null, messagingAvailable: false } as const,
+}
+
+export const ClinicUnavailable: Story = {
+  args: {
+    detailView: unavailableClinicDetail,
+    state: {
+      ...stateWithDetail(unavailableClinicDetail),
+      queue: {
+        data: {
+          ...patientInquiryQueue,
+          items: patientInquiryQueue.items.map((item) =>
+            item.id === unavailableClinicDetail.id ? { ...item, clinic: unavailableClinicDetail.clinic } : item,
+          ),
+        },
+        status: 'ready',
+      },
+    },
+  },
+}
+
 export const HardDeletedContent: Story = {
   args: {
     detailView: hardDeletedContentPatientInquiryDetail,

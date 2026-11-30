@@ -341,9 +341,12 @@ export type PatientInquiryPreviewNotice =
   | 'attachment-restricted'
   | Extract<InquiryTimelineItemDTO, { kind: 'system-event' }>['event']
 
-export type InquiryListItemDTO = {
+export type InquiryClinicDTO = { displayName: string; id: string; messagingAvailable: boolean }
+export type PatientInquiryClinicDTO = InquiryClinicDTO | { displayName: null; id: null; messagingAvailable: false }
+
+export type InquiryListItemDTO<Clinic extends PatientInquiryClinicDTO = InquiryClinicDTO> = {
   binding: InquiryBindingDTO
-  clinic: { displayName: string; id: string; messagingAvailable: boolean }
+  clinic: Clinic
   createdAt: string
   handlingStatus: InquiryHandlingStatus
   id: string
@@ -371,7 +374,7 @@ export type InquiryListItemDTO = {
   unread: InquiryUnreadDTO
 }
 
-export type InquiryDetailDTO = InquiryListItemDTO & {
+export type InquiryDetailDTO<Clinic extends PatientInquiryClinicDTO = InquiryClinicDTO> = InquiryListItemDTO<Clinic> & {
   actions: {
     canAddInternalNote: boolean
     canChangeHandlingStatus: boolean
@@ -413,26 +416,29 @@ export type InquiryAttachmentAccessDTO = {
   url: string
 }
 
-export type InquiryQueueDTO = {
+export type PatientInquiryListItemDTO = InquiryListItemDTO<PatientInquiryClinicDTO>
+export type PatientInquiryDetailDTO = InquiryDetailDTO<PatientInquiryClinicDTO>
+
+export type InquiryQueueDTO<Clinic extends PatientInquiryClinicDTO = InquiryClinicDTO> = {
   changeCursor: string
-  items: InquiryListItemDTO[]
+  items: InquiryListItemDTO<Clinic>[]
   nextCursor?: string
   unchanged: boolean
   unreadCount: number
 }
 
-export type PatientInquiryQueueDTO = InquiryQueueDTO & {
+export type PatientInquiryQueueDTO = InquiryQueueDTO<PatientInquiryClinicDTO> & {
   counts: { all: number; closed: number; open: number }
 }
 
-export type InquiryDetailResultDTO = {
+export type InquiryDetailResultDTO<Clinic extends PatientInquiryClinicDTO = InquiryClinicDTO> = {
   changeCursor: string
-  inquiry: InquiryDetailDTO
+  inquiry: InquiryDetailDTO<Clinic>
   unchanged: boolean
 }
 
-export type InquiryMutationResultDTO = {
-  inquiry: InquiryDetailDTO
+export type InquiryMutationResultDTO<Clinic extends PatientInquiryClinicDTO = InquiryClinicDTO> = {
+  inquiry: InquiryDetailDTO<Clinic>
   replayed?: boolean
 }
 

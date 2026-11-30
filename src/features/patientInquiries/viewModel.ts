@@ -1,9 +1,9 @@
-import type { InquiryDetailDTO, InquiryTimelineItemDTO } from '@/features/inquiryCommunication/contracts'
+import type { PatientInquiryDetailDTO, InquiryTimelineItemDTO } from '@/features/inquiryCommunication/contracts'
 
 export type PatientInquiryTimelineItemView = InquiryTimelineItemDTO & {
   attachmentDownloadHref?: string
 }
 
-export type PatientInquiryDetailView = Omit<InquiryDetailDTO, 'timeline'> & {
+export type PatientInquiryDetailView = Omit<PatientInquiryDetailDTO, 'timeline'> & {
   timeline: PatientInquiryTimelineItemView[]
 }

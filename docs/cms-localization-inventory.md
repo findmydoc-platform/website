@@ -69,7 +69,7 @@ because the dedicated Website command owns delivery. Public submissions use `POS
 Verify the edge rate limit for that route before enabling hosted delivery. Other Form Builder submissions continue
 to use their existing paths. See [ADR 044](adrs/044-adr-public-contact-email-content.md).
 
-Preview uses `PUBLIC_CONTACT_PREVIEW_RECIPIENT` for its synthetic test mailbox. Add that mailbox to the existing Preview
+Preview uses `CONTACT_PREVIEW_RECIPIENT` for its synthetic test mailbox. Add that mailbox to the existing Preview
 recipient digest allowlist and use the command-specific activation procedure. The Production command binds the team
 mailbox internally. Verify the actual mailbox receipt with synthetic content. A saved submission or an accepted
 provider response proves a different stage of the flow.

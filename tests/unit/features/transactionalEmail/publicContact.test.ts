@@ -18,7 +18,7 @@ afterEach(() => vi.unstubAllEnvs())
 
 describe('public contact email source', () => {
   it('binds production to the business inbox and loads the full message only for rendering', async () => {
-    vi.stubEnv('PUBLIC_CONTACT_PREVIEW_RECIPIENT', 'ignored@example.test')
+    vi.stubEnv('CONTACT_PREVIEW_RECIPIENT', 'ignored@example.test')
     const { message, loadMessage, req } = storedSubmission()
     const entry = createPublicContactCatalogEntry(req, 'production')
     const recipient = await entry.authorizeAndResolve(command, null)
@@ -41,7 +41,7 @@ describe('public contact email source', () => {
   it.each([undefined, 'info@findmydoc.eu'])(
     'fails closed in Preview without an independent valid recipient',
     async (mailbox) => {
-      vi.stubEnv('PUBLIC_CONTACT_PREVIEW_RECIPIENT', mailbox)
+      vi.stubEnv('CONTACT_PREVIEW_RECIPIENT', mailbox)
       const { req } = storedSubmission()
       await expect(
         createPublicContactCatalogEntry(req, 'preview').authorizeAndResolve(command, null),
@@ -52,7 +52,7 @@ describe('public contact email source', () => {
   )
 
   it('binds Preview to its configured test recipient', async () => {
-    vi.stubEnv('PUBLIC_CONTACT_PREVIEW_RECIPIENT', 'preview-only@example.test')
+    vi.stubEnv('CONTACT_PREVIEW_RECIPIENT', 'preview-only@example.test')
     const { req } = storedSubmission()
     await expect(
       createPublicContactCatalogEntry(req, 'preview').authorizeAndResolve(command, null),

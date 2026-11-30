@@ -17,7 +17,7 @@ function resolveContactMailbox(environment: EmailEnvironment): string {
   if (environment === 'production') return productionMailbox
   if (environment !== 'preview') return syntheticMailbox
 
-  const address = mailboxSchema.safeParse(process.env.PUBLIC_CONTACT_PREVIEW_RECIPIENT?.trim().toLowerCase())
+  const address = mailboxSchema.safeParse(process.env.CONTACT_PREVIEW_RECIPIENT?.trim().toLowerCase())
   if (!address.success || address.data === productionMailbox) {
     throw new TransactionalEmailError('environment-unavailable')
   }

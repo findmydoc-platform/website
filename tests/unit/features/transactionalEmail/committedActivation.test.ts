@@ -282,6 +282,7 @@ describe('committed transactional email activation', () => {
         'moderation.report-decided',
         'moderation.appeal-received',
         'moderation.appeal-decided',
+        'contact.submission-received',
       ].map((commandType) => ({
         commandType,
         registryVersion: 'activation-v1',
@@ -423,7 +424,7 @@ describe('committed transactional email activation', () => {
       'conversation.external-message-received',
       ...moderationCommands,
     ])
-    const previewCommands = new Set(productionCommands)
+    const previewCommands = new Set([...productionCommands, 'contact.submission-received'])
 
     for (const command of commandTypes) {
       expect(isTransactionalEmailCommandActivationDeclared('preview', command, activationRegistry)).toBe(
@@ -453,6 +454,6 @@ describe('committed transactional email activation', () => {
       ['moderation.appeal-received', 'website-pr-2061'],
       ['moderation.appeal-decided', 'website-pr-2062'],
     ])
-    expect(activationRegistry.records).toHaveLength(18)
+    expect(activationRegistry.records).toHaveLength(previewCommands.size + productionCommands.size)
   })
 })

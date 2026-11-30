@@ -71,10 +71,16 @@ describe('useClinicInquiry', () => {
 
     act(() => {
       result.current.handleDoctorSelectionChange('601')
+      result.current.handleTreatmentSelectionChange('301')
     })
 
     await act(async () => {
       await result.current.handleContactSubmit(submitEvent())
+    })
+
+    act(() => {
+      result.current.handleDoctorSelectionChange('601')
+      result.current.handleTreatmentSelectionChange('301')
     })
 
     expect(result.current.hasSubmittedContact).toBe(true)
@@ -133,7 +139,7 @@ describe('useClinicInquiry', () => {
     expect(secondPayload?.idempotencyKey).not.toBe(firstPayload?.idempotencyKey)
   })
 
-  it('reuses the same request key when an unchanged failed submission is retried', async () => {
+  it('reuses the same request key when retrying after reselecting the same options', async () => {
     submitClinicContactRequest
       .mockRejectedValueOnce(new Error('Temporary failure.'))
       .mockResolvedValueOnce({ id: '42' })
@@ -141,16 +147,23 @@ describe('useClinicInquiry', () => {
 
     act(() => {
       result.current.handleDoctorSelectionChange('601')
+      result.current.handleTreatmentSelectionChange('301')
     })
     await act(async () => {
       await result.current.handleContactSubmit(submitEvent())
+    })
+    act(() => {
+      result.current.handleDoctorSelectionChange('601')
+      result.current.handleTreatmentSelectionChange('301')
     })
     await act(async () => {
       await result.current.handleContactSubmit(submitEvent())
     })
 
+    expect(submitClinicContactRequest).toHaveBeenCalledTimes(2)
     const firstPayload = submitClinicContactRequest.mock.calls[0]?.[0]
     const secondPayload = submitClinicContactRequest.mock.calls[1]?.[0]
+    expect(firstPayload?.idempotencyKey).toMatch(/\S{8,}/u)
     expect(secondPayload?.idempotencyKey).toBe(firstPayload?.idempotencyKey)
   })
 

@@ -46,8 +46,8 @@ importers:
         specifier: 3.1172.0
         version: 3.1172.0
       '@findmydoc-platform/email-templates':
-        specifier: 0.4.0
-        version: 0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/ui-copy':
         specifier: 1.4.1
         version: 1.4.1
@@ -1079,8 +1079,8 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@findmydoc-platform/email-templates@0.4.0':
-    resolution: {integrity: sha512-l4NeUNOy1K/hDH01v+F+/+S10MiUaU3Xe/FOs/lAt7chlfTtKJlHx3m/1cf7nx3HTLgea94OnO+bJ1JgkwT1uA==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/email-templates/0.4.0/8fa886f86f6b244f6d00a0bbccb1db3218a747c0}
+  '@findmydoc-platform/email-templates@0.5.0':
+    resolution: {integrity: sha512-q1m+3Z23KkbCzQarihoDXGXhL1mkXEfbuy64njDezkjx4riKz2rdY8OCuK6KdV4iijVOPkCfc8f2ZZetEkXuZg==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/email-templates/0.5.0/c867522f15b163f4ad0c10b6abbd3b37330b49a5}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -9614,7 +9614,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@findmydoc-platform/email-templates@0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@findmydoc-platform/email-templates@0.5.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)

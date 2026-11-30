@@ -85,15 +85,17 @@ export const ClinicMedia: CollectionConfig = {
   fields: [
     stableIdField(),
     buildMediaAltField({ required: false }),
-    buildMediaCaptionField(),
+    buildMediaCaptionField({ label: 'Default caption' }),
     {
       name: 'localizedAlt',
+      label: 'Alt text',
       type: 'text',
       localized: true,
       admin: { description: 'Image description for screen readers in the selected language' },
     },
     {
       name: 'localizedCaption',
+      label: 'Caption',
       type: 'richText',
       localized: true,
       admin: { description: 'Optional image caption in the selected language' },

@@ -199,6 +199,56 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
     for (const destination of [clinic, clinicB])
       expect(((await fixtureCommand('count', destination.id)) as { totalDocs: number }).totalDocs).toBe(1)
     expect(((await fixtureCommand('count', clinicC.id)) as { totalDocs: number }).totalDocs).toBe(0)
+
+    const queueLinkFor = (name: string) =>
+      other.locator('a[data-inquiry-id]').filter({ has: other.getByText(name, { exact: true }) })
+    const affectedPath = (await queueLinkFor(clinic.name).getAttribute('href'))!
+    const healthyPath = (await queueLinkFor(clinicB.name).getAttribute('href'))!
+    await fixtureCommand('trash-clinic', clinic.id)
+    try {
+      await other.setViewportSize({ width: 375, height: 812 })
+      const inquiryLink = (path: string) => other.locator(`a[data-inquiry-id][href="${path}"]`)
+      await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await queueLinkFor('Klinik nicht verfügbar').and(inquiryLink(affectedPath)).click()
+      await expect(other).toHaveURL(new URL(affectedPath, origin).href)
+      await expect(other.locator('[data-messaging-unavailable]')).toHaveAttribute('role', 'status')
+      await other.getByText('Ursprüngliche Anfrage', { exact: true }).click()
+      await expect(
+        other
+          .locator('details[data-content-state]')
+          .getByText('Synthetic separately authorized inquiry for clinic A.', {
+            exact: true,
+          }),
+      ).toBeVisible()
+      await other.screenshot({ path: `${artifacts}/retained-inquiry-375.png`, fullPage: true })
+
+      const conversation = other.getByRole('region', { name: 'Klinik nicht verfügbar' })
+      const report = conversation.getByRole('button', { name: 'Konversation melden' })
+      for (const [width, height] of [
+        [320, 568],
+        [375, 420],
+        [640, 760],
+        [768, 840],
+        [1024, 800],
+      ] as const) {
+        await other.setViewportSize({ width, height })
+        await report.focus()
+        await other.keyboard.press('Enter')
+        await expect(other.getByRole('dialog')).toBeVisible()
+        await other.keyboard.press('Escape')
+        await expect(report).toBeFocused()
+        expect(await other.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      }
+
+      await other.goto('/patient/inquiries')
+      await inquiryLink(healthyPath).click()
+      await expect(other).toHaveURL(new URL(healthyPath, origin).href)
+      await expect(other.getByRole('heading', { name: clinicB.name })).toBeVisible()
+      await other.goto(affectedPath)
+      await expect(other.locator('[data-messaging-unavailable]')).toBeVisible()
+    } finally {
+      await fixtureCommand('restore-clinic', clinic.id)
+    }
     await expectNoBrowserIssues(otherIssues)
   } finally {
     await otherDevice.close()

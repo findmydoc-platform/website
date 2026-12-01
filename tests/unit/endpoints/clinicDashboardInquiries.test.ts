@@ -478,8 +478,9 @@ describe('Clinic Dashboard inquiry endpoints', () => {
   })
 
   it('maps conflicts, timeouts, and rate limits to the stable error union', async () => {
+    const current = { ...inquiry, clinic: { id: '1', displayName: 'Synthetic clinic', messagingAvailable: true } }
     mocks.readDetail
-      .mockRejectedValueOnce(new InquiryCommunicationServiceError('conflict', 'changed', inquiry as never))
+      .mockRejectedValueOnce(new InquiryCommunicationServiceError('conflict', 'changed', current as never))
       .mockRejectedValueOnce(new InquiryCommunicationServiceError('service-timeout', 'timed out'))
       .mockRejectedValueOnce(new InquiryCommunicationServiceError('rate-limited', 'slow down'))
 
@@ -489,10 +490,20 @@ describe('Clinic Dashboard inquiry endpoints', () => {
 
     expect(await json(conflict)).toEqual({
       status: 409,
-      body: { error: { code: 'INQUIRY_CONFLICT', current: inquiry } },
+      body: { error: { code: 'INQUIRY_CONFLICT', current } },
     })
     expect(await json(timeout)).toEqual({ status: 504, body: { error: { code: 'INQUIRY_SERVICE_TIMEOUT' } } })
     expect(await json(rateLimited)).toEqual({ status: 429, body: { error: { code: 'INQUIRY_RATE_LIMITED' } } })
+  })
+
+  it('omits a conflict projection that has no resolved clinic', async () => {
+    mocks.readDetail.mockRejectedValueOnce(
+      new InquiryCommunicationServiceError('conflict', 'changed', inquiry as never),
+    )
+
+    const response = await clinicDashboardInquiryDetailGetHandler(request({ search: `inquiryId=${inquiry.id}` }))
+
+    expect(await json(response)).toEqual({ status: 409, body: { error: { code: 'INQUIRY_CONFLICT' } } })
   })
 
   it('requires recent timestamped first-factor authentication for contact reveal', async () => {

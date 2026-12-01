@@ -39,7 +39,11 @@ import {
 const clinicName = 'International Center for Restorative Dentistry and Oral Rehabilitation'
 const filename = 'Preliminary-treatment-plan-and-estimate-International-Dentistry-November-2026.pdf'
 const draftText = 'Can we schedule a video call next week?'
-const clinic = { ...activePatientInquiryDetail.clinic, displayName: clinicName }
+const clinic = {
+  displayName: clinicName,
+  id: activePatientInquiryDetail.clinic.id ?? 'clinic-preview',
+  messagingAvailable: activePatientInquiryDetail.clinic.messagingAvailable,
+}
 const interest = { label: 'Full mouth reconstruction and implant-supported dental rehabilitation' }
 const longDetail = {
   ...activePatientInquiryDetail,

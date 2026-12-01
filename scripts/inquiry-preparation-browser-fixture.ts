@@ -115,6 +115,19 @@ try {
   } else if ((command === 'approved' || command === 'pending') && id) {
     await payload.update({ collection: 'clinics', id: Number(id), data: { status: command }, overrideAccess: true })
     result = { completed: true }
+  } else if ((command === 'trash-clinic' || command === 'restore-clinic') && id) {
+    const clinic = await payload.findByID({ collection: 'clinics', id, overrideAccess: true, trash: true })
+    if (process.env.NODE_ENV !== 'test' || !clinic.slug?.startsWith('preparation-browser')) {
+      throw new Error('Expected an isolated browser clinic fixture.')
+    }
+    await payload.update({
+      collection: 'clinics',
+      id: clinic.id,
+      data: { deletedAt: command === 'trash-clinic' ? new Date().toISOString() : null },
+      overrideAccess: true,
+      trash: true,
+    })
+    result = { completed: true }
   } else if (command === 'count' && id) {
     result = await payload.count({
       collection: 'patientClinicInquiries',

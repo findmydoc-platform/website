@@ -261,6 +261,9 @@ export const collectionContractRegistry = {
       'tests/integration/migrations/reviewResponsesAppeals.test.ts',
     ],
   },
+  reviewReports: {
+    baseline: ['tests/integration/reviews.publication.test.ts'],
+  },
   reviewAppeals: {
     baseline: ['tests/integration/reviewAppeals.lifecycle.test.ts'],
     deep: [

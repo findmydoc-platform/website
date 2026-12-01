@@ -1,4 +1,4 @@
-import type { InquiryListItemDTO } from '@/features/inquiryCommunication/contracts'
+import type { PatientInquiryListItemDTO } from '@/features/inquiryCommunication/contracts'
 import {
   inquiryPreferredContactWindowOptions,
   inquiryTreatmentTimelineOptions,
@@ -13,7 +13,16 @@ export function requestOptionLabel(locale: UiCopyLocale, value: string): string 
   return option ? getInquiryTranslator(locale)(`inbox.options.${option.value}`) : value
 }
 
-export function patientInquiryInterestLabel(locale: UiCopyLocale, item: InquiryListItemDTO): string {
+const unavailableClinicName: Record<UiCopyLocale, string> = {
+  de: 'Klinik nicht verfügbar',
+  en: 'Clinic unavailable',
+}
+
+export function patientInquiryClinicName(locale: UiCopyLocale, item: PatientInquiryListItemDTO): string {
+  return item.clinic.displayName ?? unavailableClinicName[locale]
+}
+
+export function patientInquiryInterestLabel(locale: UiCopyLocale, item: PatientInquiryListItemDTO): string {
   const interest = item.patientPresentation?.interest
   if (!interest) return item.interest.label
   if (interest.kind === 'treatment') return interest.labels[locale]
@@ -23,7 +32,7 @@ export function patientInquiryInterestLabel(locale: UiCopyLocale, item: InquiryL
     : t('inbox.interest.general')
 }
 
-export function patientInquiryPreview(locale: UiCopyLocale, item: InquiryListItemDTO): string {
+export function patientInquiryPreview(locale: UiCopyLocale, item: PatientInquiryListItemDTO): string {
   const notice = item.patientPresentation?.previewNotice
   return notice ? getInquiryTranslator(locale)(`inbox.preview.${notice}`) : item.preview
 }

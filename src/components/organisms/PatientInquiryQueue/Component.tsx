@@ -10,8 +10,12 @@ import {
   InquiryPreparationNotices,
   type InquiryPreparationNoticesProps,
 } from '@/components/organisms/InquiryPreparationNotices/Component'
-import type { InquiryListItemDTO, PatientInquiryQueueDTO } from '@/features/inquiryCommunication/contracts'
-import { patientInquiryInterestLabel, patientInquiryPreview } from '@/features/patientInquiries/copy'
+import type { PatientInquiryListItemDTO, PatientInquiryQueueDTO } from '@/features/inquiryCommunication/contracts'
+import {
+  patientInquiryClinicName,
+  patientInquiryInterestLabel,
+  patientInquiryPreview,
+} from '@/features/patientInquiries/copy'
 import type { PatientInquiryFilter } from '@/features/patientInquiries/model'
 import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
 import { cn } from '@/utilities/ui'
@@ -60,7 +64,7 @@ const formatActivityTime = (value: string, now: Date, locale: UiCopyLocale): str
   return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' }).format(date)
 }
 
-const StatusBadge = ({ lifecycle, label }: Pick<InquiryListItemDTO, 'lifecycle'> & { label: string }) => (
+const StatusBadge = ({ lifecycle, label }: Pick<PatientInquiryListItemDTO, 'lifecycle'> & { label: string }) => (
   <span
     className={cn(
       'inline-flex w-fit items-center gap-2 rounded-md px-2.5 py-1 text-xs font-semibold',
@@ -80,12 +84,13 @@ const InquiryRow = ({
   selected,
 }: {
   locale: UiCopyLocale
-  item: InquiryListItemDTO
+  item: PatientInquiryListItemDTO
   now: Date
   onSelect: (inquiryId: string) => void
   selected: boolean
 }) => {
   const t = getInquiryTranslator(locale)
+  const clinicName = patientInquiryClinicName(locale, item)
   return (
     <li>
       <Link
@@ -113,10 +118,10 @@ const InquiryRow = ({
           className="row-span-2 flex size-10 items-center justify-center rounded-full border border-border bg-card text-xs font-bold text-secondary"
           aria-hidden="true"
         >
-          {getInitials(item.clinic.displayName)}
+          {getInitials(clinicName)}
         </span>
         <span className="col-start-2 min-w-0 space-y-1.5">
-          <span className="block leading-5 font-semibold wrap-anywhere text-foreground">{item.clinic.displayName}</span>
+          <span className="block leading-5 font-semibold wrap-anywhere text-foreground">{clinicName}</span>
           <span className="block text-sm leading-5 wrap-anywhere text-muted-foreground">
             {patientInquiryInterestLabel(locale, item)}
           </span>

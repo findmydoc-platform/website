@@ -3,6 +3,7 @@ import { createClient } from '@/auth/utilities/supaBaseServer'
 import { PREPARATION_LIFETIME, withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { preparationInputSchema, type PreparationReceipt } from '@/features/inquiryPreparations/contracts'
 import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
+import { isClinicParticipationApproved } from '@/auth/utilities/clinicParticipation'
 import { isClinicPersonalIdentityReady } from '@/auth/utilities/clinicStaffAssignment'
 import { readInquiryClinicAccess } from '@/features/inquiryAggregate/clinicAccess'
 import { createHash, randomUUID } from 'node:crypto'
@@ -29,6 +30,9 @@ import type {
   InquiryReadPositionInput,
   InquiryStateInput,
   InternalNoteInput,
+  PatientInquiryClinicDTO,
+  PatientInquiryDetailDTO,
+  PatientInquiryListItemDTO,
   PatientInquiryQueueDTO,
   PatientInquiryQueueInput,
   VerifiedInquiryCreateInput,
@@ -96,7 +100,7 @@ export class InquiryCommunicationServiceError extends Error {
   constructor(
     readonly kind: InquiryCommunicationServiceErrorKind,
     message: string,
-    readonly current?: InquiryDetailDTO,
+    readonly current?: PatientInquiryDetailDTO,
     readonly field?: 'doctor' | 'treatment',
   ) {
     super(message)
@@ -625,19 +629,23 @@ const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord, audienc
   }
 }
 
-const buildClinicDescriptor = async (
+const findClinicDescriptor = async (
   req: PayloadRequest,
   inquiry: StoredRecord,
-): Promise<InquiryDetailDTO['clinic']> => {
+): Promise<InquiryDetailDTO['clinic'] | null> => {
   const clinicId = relationId(inquiry.clinic)
-  if (clinicId === null) throw new InquiryCommunicationServiceError('invalid-state', 'The clinic is unavailable.')
+  if (clinicId === null) return null
   const clinic = await findOne(req, 'clinics', { id: { equals: clinicId } })
-  const displayName = text(clinic?.name)
-  if (!clinic || !displayName) {
-    throw new InquiryCommunicationServiceError('invalid-state', 'The clinic is unavailable.')
-  }
+  const displayName = text(clinic?.name).trim()
+  if (!clinic || !displayName) return null
   let messagingAvailable = false
-  if (clinic.status === 'approved') {
+  if (
+    isClinicParticipationApproved({
+      deletedAt: clinic.deletedAt,
+      participationStatus: clinic.participationStatus,
+      status: clinic.status,
+    })
+  ) {
     const scopes: Where[] = [{ and: [{ assignmentScope: { equals: 'local' } }, { clinic: { equals: clinicId } }] }]
     const groupId = relationId(clinic.group)
     if (groupId !== null)
@@ -675,6 +683,17 @@ const buildClinicDescriptor = async (
     messagingAvailable,
   }
 }
+
+const buildClinicDescriptor = async (
+  req: PayloadRequest,
+  inquiry: StoredRecord,
+): Promise<InquiryDetailDTO['clinic']> => {
+  const clinic = await findClinicDescriptor(req, inquiry)
+  if (!clinic) throw new InquiryCommunicationServiceError('invalid-state', 'The clinic is unavailable.')
+  return clinic
+}
+
+class UnprojectablePatientInquiryError extends InquiryCommunicationServiceError {}
 
 const legacyStatus = (inquiry: StoredRecord): LegacyInquiryStatus => {
   if (!isOperationalInquiry(inquiry)) {
@@ -1048,23 +1067,29 @@ const clinicUnreadProjection = (
   }
 }
 
-const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): Promise<InquiryDetailDTO> => {
+const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): Promise<PatientInquiryDetailDTO> => {
   if ((await effectiveInquiryRetentionState(req, inquiry)) !== 'available') {
-    throw new InquiryCommunicationServiceError('not-found', 'The inquiry does not exist.')
+    throw new UnprojectablePatientInquiryError('not-found', 'The inquiry does not exist.')
   }
   const ownerId = relationId(inquiry.patient)
-  if (ownerId === null) throw new InquiryCommunicationServiceError('not-found', 'The inquiry does not exist.')
+  if (ownerId === null) throw new UnprojectablePatientInquiryError('not-found', 'The inquiry does not exist.')
   const conversation = await readConversation(req, inquiry.id)
-  if (!conversation) throw new InquiryCommunicationServiceError('not-found', 'The inquiry does not exist.')
+  if (!conversation) throw new UnprojectablePatientInquiryError('not-found', 'The inquiry does not exist.')
   const patient = await readPatient(req, ownerId)
   const actor = await resolveCurrentActor(req)
   if (actor.kind !== 'patient' || String(actor.id) !== String(ownerId)) {
     throw new InquiryCommunicationServiceError('not-found', 'The inquiry does not exist.')
   }
+  if (!isOperationalInquiry(inquiry)) {
+    throw new UnprojectablePatientInquiryError(
+      'invalid-state',
+      'This legacy inquiry is awaiting the communication cutover.',
+    )
+  }
   await assertOperationalInquiry(req, inquiry)
   const moderationState = await readInquiryModerationState(req, inquiry.id, actor)
   const [clinic, { interestNotice, ...interest }, timeline] = await Promise.all([
-    buildClinicDescriptor(req, inquiry),
+    findClinicDescriptor(req, inquiry),
     buildInterest(req, inquiry, 'patient'),
     readTimeline(req, inquiry, actor, moderationState),
   ])
@@ -1085,7 +1110,7 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
     actualHandlingStatus !== 'spam' &&
     moderationState.moderation.conversation.state === 'available' &&
     moderationState.moderation.identity.state === 'available' &&
-    clinic.messagingAvailable
+    clinic?.messagingAvailable === true
 
   return {
     actions: {
@@ -1109,7 +1134,7 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
       kind: 'patient',
       patient: { displayName, id: String(ownerId) },
     },
-    clinic,
+    clinic: clinic ?? { displayName: null, id: null, messagingAvailable: false },
     contact: {
       email: text(inquiry.email),
       mode: 'full',
@@ -1242,7 +1267,9 @@ const buildClinicDetail = async (
   }
 }
 
-const toListItem = (detail: InquiryDetailDTO): InquiryListItemDTO => ({
+const toListItem = <Clinic extends PatientInquiryClinicDTO>(
+  detail: InquiryDetailDTO<Clinic>,
+): InquiryListItemDTO<Clinic> => ({
   binding: detail.binding,
   clinic: detail.clinic,
   createdAt: detail.createdAt,
@@ -1278,21 +1305,21 @@ const decodeQueueCursor = (value: string | undefined): QueueCursor | null => {
   }
 }
 
-const afterQueueCursor = (item: InquiryListItemDTO, cursor: QueueCursor | null): boolean => {
+const afterQueueCursor = (item: PatientInquiryListItemDTO, cursor: QueueCursor | null): boolean => {
   if (!cursor) return true
   if (item.lastActivityAt < cursor.lastActivityAt) return true
   if (item.lastActivityAt > cursor.lastActivityAt) return false
   return item.id.localeCompare(cursor.id, undefined, { numeric: true }) < 0
 }
 
-const compareQueueItems = (left: InquiryListItemDTO, right: InquiryListItemDTO): number => {
+const compareQueueItems = (left: PatientInquiryListItemDTO, right: PatientInquiryListItemDTO): number => {
   const byActivity = right.lastActivityAt.localeCompare(left.lastActivityAt)
   if (byActivity !== 0) return byActivity
   return right.id.localeCompare(left.id, undefined, { numeric: true })
 }
 
-const queueChangeCursor = (items: readonly InquiryListItemDTO[]): string =>
-  requestHash(items.map((item) => [item.id, item.revision, item.lastActivityAt, item.unread]))
+const queueChangeCursor = (items: readonly PatientInquiryListItemDTO[]): string =>
+  requestHash(items.map((item) => [item.id, item.revision, item.lastActivityAt, item.unread, item.clinic]))
 
 type ClinicQueueProbeMetadata = {
   conversationIdsByInquiry: ReadonlyMap<string, string>
@@ -1403,7 +1430,7 @@ const clinicQueueProbeCursor = (
       .sort((left, right) => String(left[0]).localeCompare(String(right[0]), undefined, { numeric: true })),
   })
 
-const detailChangeCursor = (detail: InquiryDetailDTO): string => requestHash(detail)
+const detailChangeCursor = (detail: PatientInquiryDetailDTO): string => requestHash(detail)
 
 export const readClinicInquiryDetail = async (
   req: PayloadRequest,
@@ -1637,9 +1664,21 @@ export const readPatientInquiryQueue = async (
   for (const inquiry of inquiries) {
     if ((await effectiveInquiryRetentionState(req, inquiry)) === 'available') visibleInquiries.push(inquiry)
   }
-  const allItems = (await Promise.all(visibleInquiries.map((inquiry) => buildPatientDetail(req, inquiry))))
-    .map(toListItem)
+  const projections = await Promise.all(
+    visibleInquiries.map(async (inquiry) => {
+      try {
+        return toListItem(await buildPatientDetail(req, inquiry))
+      } catch (error) {
+        if (error instanceof UnprojectablePatientInquiryError) return error
+        throw error
+      }
+    }),
+  )
+  const allItems = projections
+    .filter((item): item is PatientInquiryListItemDTO => !(item instanceof UnprojectablePatientInquiryError))
     .sort(compareQueueItems)
+  const firstProjection = projections[0]
+  if (!allItems.length && firstProjection instanceof UnprojectablePatientInquiryError) throw firstProjection
   const counts = {
     all: allItems.length,
     closed: allItems.filter((item) => item.lifecycle === 'closed').length,
@@ -1667,7 +1706,7 @@ const buildDetailForActor = async (
   req: PayloadRequest,
   inquiry: StoredRecord,
   actor: InquiryActor,
-): Promise<InquiryDetailDTO> =>
+): Promise<PatientInquiryDetailDTO> =>
   actor.kind === 'clinic' ? buildClinicDetail(req, inquiry, actor) : buildPatientDetail(req, inquiry)
 
 const withActorSafeCurrent = async (
@@ -1764,8 +1803,8 @@ const assertExternalCommunicationOpen = async (
       await buildDetailForActor(req, inquiry, actor),
     )
   }
-  const clinic = await buildClinicDescriptor(req, inquiry)
-  if (!clinic.messagingAvailable) {
+  const clinic = await findClinicDescriptor(req, inquiry)
+  if (!clinic?.messagingAvailable) {
     throw new InquiryCommunicationServiceError(
       'invalid-state',
       'External communication is not available after clinic offboarding.',
@@ -1907,12 +1946,26 @@ const mapStorageError = (error: unknown): InquiryCommunicationServiceError => {
   return new InquiryCommunicationServiceError('unavailable', 'Attachment storage is temporarily unavailable.')
 }
 
-const sendInquiryMessage = async (
+type InquiryDetailProjection<Clinic extends PatientInquiryClinicDTO> = (
+  req: PayloadRequest,
+  inquiry: StoredRecord,
+  actor: InquiryActor,
+) => Promise<InquiryDetailDTO<Clinic>>
+
+const buildClinicMutationDetail: InquiryDetailProjection<InquiryDetailDTO['clinic']> = (req, inquiry, actor) => {
+  if (actor.kind !== 'clinic') {
+    throw new InquiryCommunicationServiceError('access-denied', 'A clinic participant is required.')
+  }
+  return buildClinicDetail(req, inquiry, actor)
+}
+
+const sendInquiryMessage = async <Clinic extends PatientInquiryClinicDTO>(
   req: PayloadRequest,
   rawInput: ExternalMessageInput,
   requiredActor: InquiryActor['kind'],
+  projectDetail: InquiryDetailProjection<Clinic>,
   storage?: InquiryAttachmentStorageGateway,
-): Promise<InquiryMutationResultDTO> => {
+): Promise<InquiryMutationResultDTO<Clinic>> => {
   const parsed = externalMessageInputSchema.safeParse(rawInput)
   if (!parsed.success) throw new InquiryCommunicationServiceError('invalid-input', 'The message input is invalid.')
   if (requiredActor === 'clinic' && req.transactionID !== undefined) {
@@ -1932,7 +1985,7 @@ const sendInquiryMessage = async (
   }
   if (initialReplay) {
     const inquiry = await readAuthorizedInquiry(req, input.inquiryId, initialActor)
-    return { inquiry: await buildDetailForActor(req, inquiry, initialActor), replayed: true }
+    return { inquiry: await projectDetail(req, inquiry, initialActor), replayed: true }
   }
 
   const initialInquiry = await readAuthorizedInquiry(req, input.inquiryId, initialActor)
@@ -2116,7 +2169,7 @@ const sendInquiryMessage = async (
       verifyClinicAttachment,
     )
     const actor = await resolveCurrentActor(req)
-    return { inquiry: await buildDetailForActor(req, updatedInquiry, actor), replayed: false }
+    return { inquiry: await projectDetail(req, updatedInquiry, actor), replayed: false }
   } catch (error: unknown) {
     if (!duplicateConstraint(error)) throw error
     const actor = await resolveCurrentActor(req)
@@ -2130,7 +2183,7 @@ const sendInquiryMessage = async (
       )
     }
     const inquiry = await readAuthorizedInquiry(req, input.inquiryId, actor)
-    return { inquiry: await buildDetailForActor(req, inquiry, actor), replayed: true }
+    return { inquiry: await projectDetail(req, inquiry, actor), replayed: true }
   }
 }
 
@@ -2138,13 +2191,13 @@ export const sendClinicInquiryMessage = (
   req: PayloadRequest,
   input: ExternalMessageInput,
   storage?: InquiryAttachmentStorageGateway,
-): Promise<InquiryMutationResultDTO> => sendInquiryMessage(req, input, 'clinic', storage)
+): Promise<InquiryMutationResultDTO> => sendInquiryMessage(req, input, 'clinic', buildClinicMutationDetail, storage)
 
 export const sendPatientInquiryMessage = (
   req: PayloadRequest,
   input: ExternalMessageInput,
   storage?: InquiryAttachmentStorageGateway,
-): Promise<InquiryMutationResultDTO> => sendInquiryMessage(req, input, 'patient', storage)
+) => sendInquiryMessage(req, input, 'patient', buildPatientDetail, storage)
 
 export const addClinicInquiryNote = async (
   req: PayloadRequest,
@@ -2408,11 +2461,12 @@ const visibleActivitySequence = async (
   return sequence
 }
 
-const updateInquiryReadPosition = async (
+const updateInquiryReadPosition = async <Clinic extends PatientInquiryClinicDTO>(
   req: PayloadRequest,
   rawInput: InquiryReadPositionInput,
   requiredActor: InquiryActor['kind'],
-): Promise<InquiryMutationResultDTO> => {
+  projectDetail: InquiryDetailProjection<Clinic>,
+): Promise<InquiryMutationResultDTO<Clinic>> => {
   const parsed = inquiryReadPositionInputSchema.safeParse(rawInput)
   if (!parsed.success) throw new InquiryCommunicationServiceError('invalid-input', 'The read input is invalid.')
   const input = parsed.data
@@ -2463,18 +2517,16 @@ const updateInquiryReadPosition = async (
     return current
   })
   const actor = await resolveCurrentActor(req)
-  return { inquiry: await buildDetailForActor(req, inquiry, actor), replayed: false }
+  return { inquiry: await projectDetail(req, inquiry, actor), replayed: false }
 }
 
 export const updateClinicInquiryReadPosition = (
   req: PayloadRequest,
   input: InquiryReadPositionInput,
-): Promise<InquiryMutationResultDTO> => updateInquiryReadPosition(req, input, 'clinic')
+): Promise<InquiryMutationResultDTO> => updateInquiryReadPosition(req, input, 'clinic', buildClinicMutationDetail)
 
-export const updatePatientInquiryReadPosition = (
-  req: PayloadRequest,
-  input: InquiryReadPositionInput,
-): Promise<InquiryMutationResultDTO> => updateInquiryReadPosition(req, input, 'patient')
+export const updatePatientInquiryReadPosition = (req: PayloadRequest, input: InquiryReadPositionInput) =>
+  updateInquiryReadPosition(req, input, 'patient', buildPatientDetail)
 
 const assertAttachmentOwner = (attachment: StoredRecord, actor: InquiryActor): void => {
   if (text(attachment.actorKey) !== actor.key || text(attachment.ownerKind) !== actor.kind) {
@@ -3119,7 +3171,7 @@ export const revealClinicInquiryContact = async (
 export const readPatientInquiryDetail = async (
   req: PayloadRequest,
   input: { inquiryId: string },
-): Promise<InquiryDetailDTO> => {
+): Promise<PatientInquiryDetailDTO> => {
   const ownerId = patientId(req)
   const inquiry = await findOne(req, 'patientClinicInquiries', {
     and: [
@@ -3135,7 +3187,7 @@ export const readPatientInquiryDetail = async (
 export const readPatientInquiryDetailResult = async (
   req: PayloadRequest,
   rawInput: InquiryDetailInput,
-): Promise<InquiryDetailResultDTO> => {
+): Promise<InquiryDetailResultDTO<PatientInquiryClinicDTO>> => {
   const parsed = inquiryDetailInputSchema.safeParse(rawInput)
   if (!parsed.success) throw new InquiryCommunicationServiceError('invalid-input', 'The detail input is invalid.')
   const input = parsed.data
@@ -3294,7 +3346,7 @@ const createPatientInquiryInCommand = async (
 export const createVerifiedPatientInquiry = async (
   req: PayloadRequest,
   rawInput: VerifiedInquiryCreateInput,
-): Promise<InquiryMutationResultDTO & { replayed: boolean }> => {
+): Promise<InquiryMutationResultDTO<PatientInquiryClinicDTO> & { replayed: boolean }> => {
   const parsed = verifiedInquiryCreateInputSchema.safeParse(rawInput)
   if (!parsed.success) throw new InquiryCommunicationServiceError('invalid-input', 'The inquiry input is invalid.')
   const input = parsed.data

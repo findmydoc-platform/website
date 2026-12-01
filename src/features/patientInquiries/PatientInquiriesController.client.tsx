@@ -14,7 +14,7 @@ import { useLanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitch
 import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { InquiryDetailDTO, PatientInquiryQueueInput } from '@/features/inquiryCommunication/contracts'
+import type { PatientInquiryDetailDTO, PatientInquiryQueueInput } from '@/features/inquiryCommunication/contracts'
 
 import { PatientInquiriesApiError, createPatientInquiriesBrowserApi, type PatientInquiriesApi } from './browserGateway'
 import {
@@ -77,7 +77,7 @@ const findInquiryRow = (inquiryId: string): HTMLElement | undefined =>
     (element) => element.dataset.inquiryId === inquiryId,
   )
 
-const latestVisibleClinicActivityId = (inquiry: InquiryDetailDTO): string | undefined => {
+const latestVisibleClinicActivityId = (inquiry: PatientInquiryDetailDTO): string | undefined => {
   for (let index = inquiry.timeline.length - 1; index >= 0; index -= 1) {
     const item = inquiry.timeline[index]
     if (item?.kind === 'external-message' && !item.actor.isCurrentActor) return item.id
@@ -169,7 +169,7 @@ export function PatientInquiriesController({
   )
 
   const loadDetail = React.useCallback(
-    async (inquiryId: string): Promise<InquiryDetailDTO | null> => {
+    async (inquiryId: string): Promise<PatientInquiryDetailDTO | null> => {
       const current = stateRef.current
       const requestId = ++detailRequestIdRef.current
       const currentDetail = current.detail.data?.id === inquiryId ? current.detail : undefined
@@ -201,7 +201,7 @@ export function PatientInquiriesController({
   )
 
   const markVisibleDetailRead = React.useCallback(
-    async (inquiry: InquiryDetailDTO): Promise<void> => {
+    async (inquiry: PatientInquiryDetailDTO): Promise<void> => {
       if (!inquiry.unread.isUnread) return
       const activityId = latestVisibleClinicActivityId(inquiry)
       if (!activityId) return
@@ -341,7 +341,7 @@ export function PatientInquiriesController({
             fileName: current.composer.file.name,
             inquiryId,
             mimeType: current.composer.file
-              .type as InquiryDetailDTO['attachmentConstraints']['acceptedMimeTypes'][number],
+              .type as PatientInquiryDetailDTO['attachmentConstraints']['acceptedMimeTypes'][number],
             sizeBytes: current.composer.file.size,
           })
           draftId = draft.draftId

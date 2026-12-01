@@ -330,6 +330,33 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
     await dialog.screenshot({ path: `${artifacts}/report-${locale}-375x400.png` })
     await close.click()
 
+    const clinicMessage = (await fixtureCommand('clinic-message', inquiry.id)) as { id: string; text: string }
+    await page.reload()
+    const messageItem = page.getByRole('article').filter({ hasText: clinicMessage.text })
+    await messageItem.getByRole('button').click()
+    await page.getByRole('menuitem', { name: locale === 'de' ? 'Nachricht melden' : 'Report message' }).click()
+    await expect(dialog.getByText(clinicMessage.text, { exact: true })).toBeVisible()
+    await dialog.locator('select').selectOption('privacy-concern')
+    const messageReceipt = page.waitForResponse(
+      (result) =>
+        new URL(result.url()).pathname === '/api/patient/inquiries/report' && result.request().method() === 'POST',
+    )
+    await dialog.locator('button[type=submit]').click()
+    const acceptedMessage = await messageReceipt
+    expect(acceptedMessage.status()).toBe(201)
+    expect(acceptedMessage.request().postDataJSON()).toMatchObject({
+      inquiryId: String(inquiry.id),
+      targetId: clinicMessage.id,
+      targetType: 'message',
+    })
+    expect(await acceptedMessage.json()).toMatchObject({ received: true, reportId: expect.any(String) })
+    await expect(heading).toBeFocused()
+    await expect(dialog.locator('button[type=submit]')).toHaveCount(0)
+    await dialog.screenshot({ path: `${artifacts}/report-message-${locale}-375x400.png` })
+    await close.click()
+    await page.reload()
+    await expect(messageItem.getByText(clinicMessage.text, { exact: true })).toBeVisible()
+
     await fixtureCommand('restrict', inquiry.id)
     await page.reload()
     await page.getByRole('button', { name: locale === 'de' ? 'Einspruch einlegen' : 'Appeal decision' }).click()

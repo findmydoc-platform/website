@@ -136,7 +136,7 @@ const inquiryErrorResponse = (
       error: {
         code: description.code,
         ...(current &&
-        current.clinic.id !== null &&
+        typeof current.clinic?.id === 'string' &&
         !(
           req &&
           resolveClinicDashboardInquiryContractVersion(req.headers) === 'v1' &&

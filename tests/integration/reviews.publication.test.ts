@@ -203,7 +203,7 @@ describe('review public moderation and author withdrawal', () => {
     }
   }
 
-  it('refuses review reports from staff and patient reports on unpublished reviews', async () => {
+  it('records one report by a patient for a published review and refuses ineligible submissions', async () => {
     const { review, otherPatientUser, ownClinicUser, platformUser } = await createScenario('report-eligibility')
     const report = async (user: TypedUser) => {
       const req = await endpointRequest(user, String(review.id), { reason: 'Synthetic moderation report.' })
@@ -213,14 +213,30 @@ describe('review public moderation and author withdrawal', () => {
     expect((await report(ownClinicUser)).status).toBe(403)
     expect((await report(platformUser)).status).toBe(403)
 
-    await payload.update({
-      collection: 'reviews',
-      id: review.id,
-      data: { status: 'pending' },
-      user: platformUser,
-      overrideAccess: false,
-    })
-    expect((await report(otherPatientUser)).status).toBe(404)
+    const where = { review: { equals: review.id } }
+    try {
+      expect((await report(otherPatientUser)).status).toBe(201)
+      expect((await report(otherPatientUser)).status).toBe(200)
+      const { docs } = await payload.find({
+        collection: 'reviewReports',
+        where,
+        user: platformUser,
+        overrideAccess: false,
+        depth: 0,
+      })
+      expect(docs).toMatchObject([{ review: review.id, reporter: otherPatientUser.id, status: 'pending' }])
+
+      await payload.update({
+        collection: 'reviews',
+        id: review.id,
+        data: { status: 'pending' },
+        user: platformUser,
+        overrideAccess: false,
+      })
+      expect((await report(otherPatientUser)).status).toBe(404)
+    } finally {
+      await payload.delete({ collection: 'reviewReports', where, overrideAccess: true, trash: true })
+    }
   })
 
   it('applies all five measures while preserving the original review, rating, status, and native audit history', async () => {

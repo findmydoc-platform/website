@@ -56,8 +56,12 @@ try {
     })
     result = { id: treatment.id, labels }
   } else if (command === 'clinic-message' && id) {
+    if (process.env.NODE_ENV !== 'test') throw new Error('Expected the browser test environment.')
     const inquiry = await payload.findByID({ collection: 'patientClinicInquiries', id, depth: 0 })
     if (typeof inquiry.clinic !== 'number') throw new Error('Expected a synthetic inquiry clinic.')
+    const clinic = await payload.findByID({ collection: 'clinics', id: inquiry.clinic, depth: 0 })
+    if (!clinic.slug?.startsWith('preparation-browser-'))
+      throw new Error('Expected an isolated browser clinic fixture.')
     const staff = await createClinicTestUser(payload, { emailPrefix: `browser-message-${id}` })
     const req = await createLocalReq({ user: await asClinicScopedPayloadUser(payload, staff, inquiry.clinic) }, payload)
     const detail = await readClinicInquiryDetail(req, { inquiryId: id })

@@ -1022,8 +1022,9 @@ describe('clinic notification source-to-feed lifecycle', () => {
     let later!: { id: string }
     const hooks = payload.collections.clinicNotificationReadReceipts.config.hooks
     const previous = hooks.afterChange
+    const startTime = Date.now() + 60_000
     try {
-      vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'))
+      vi.setSystemTime(new Date(startTime))
       first = await submitGuestClinicInquiry(sourceReq, {
         clinicId,
         doctorId,
@@ -1033,7 +1034,7 @@ describe('clinic notification source-to-feed lifecycle', () => {
         message: 'First fixed selected occurrence.',
         phoneNumber: '+493000000558',
       })
-      vi.setSystemTime(new Date('2026-12-01T10:05:00.000Z'))
+      vi.setSystemTime(new Date(startTime + 5 * 60_000))
       second = await submitGuestClinicInquiry(sourceReq, {
         clinicId,
         doctorId,
@@ -1054,7 +1055,7 @@ describe('clinic notification source-to-feed lifecycle', () => {
       const notificationIds = fixed.map((occurrence) => occurrence.notificationId)
       const firstOccurrence = fixed.find((occurrence) => occurrence.sourceRecordId === first.id)!
       const secondOccurrence = fixed.find((occurrence) => occurrence.sourceRecordId === second.id)!
-      vi.setSystemTime(new Date('2026-12-01T10:10:00.000Z'))
+      vi.setSystemTime(new Date(startTime + 10 * 60_000))
       later = await submitGuestClinicInquiry(sourceReq, {
         clinicId,
         doctorId,

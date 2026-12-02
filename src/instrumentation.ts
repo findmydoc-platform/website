@@ -3,7 +3,9 @@ import { fallbackConsoleLogger } from '@/utilities/logging/consoleLogger'
 import { createScopedLogger, toLoggedError } from '@/utilities/logging/shared'
 
 export function register() {
-  // Placeholder for initialization logic if needed
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.DEPLOYMENT_ENVIRONMENT === 'preview') {
+    fallbackConsoleLogger.info({ event: 'runtime.node.version', nodeVersion: process.version })
+  }
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {

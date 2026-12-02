@@ -1,8 +1,8 @@
 diff --git a/dist/mcp/tools/resource/create.js b/dist/mcp/tools/resource/create.js
-index 90e88990230ca66a3f9a549387cfa0ebc5225b1b..b6988d670314d1cf312f77aa8e08e94f435627f6 100644
+index d09c15b66ec4772a58d656e30afa779ff6251d12..9e1e836656ab31aef4b757bfcdba8994eaabb96b 100644
 --- a/dist/mcp/tools/resource/create.js
 +++ b/dist/mcp/tools/resource/create.js
-@@ -101,9 +101,13 @@ ${JSON.stringify(result)}
+@@ -84,9 +84,13 @@ ${JSON.stringify(result)}
      };
      if (collections?.[collectionSlug]?.enabled) {
          const convertedFields = convertCollectionSchemaToZod(schema);
@@ -18,7 +18,7 @@ index 90e88990230ca66a3f9a549387cfa0ebc5225b1b..b6988d670314d1cf312f77aa8e08e94f
              draft: z.boolean().optional().default(false).describe('Whether to create the document as a draft'),
              fallbackLocale: z.string().optional().describe('Optional: fallback locale code to use when requested locale is not available'),
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 4d71adff1756e5bbdc880ac0edc6b6ad9fee1d4a..9b633b8cf940cdca367990d5c068b1aa8b890753 100644
+index 4d71adff1756e5bbdc880ac0edc6b6ad9fee1d4a..0e9b16a7653e76e7c56af88cf3b054e2f00c1d81 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -10,6 +10,8 @@ export type MCPPluginConfig = {

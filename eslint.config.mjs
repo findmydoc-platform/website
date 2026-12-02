@@ -2,7 +2,6 @@
 import storybook from 'eslint-plugin-storybook'
 
 import css from '@eslint/css'
-import tailwindcssV4 from '@poupe/eslint-plugin-tailwindcss'
 import nextPlugin from '@next/eslint-plugin-next'
 import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
@@ -150,31 +149,19 @@ const eslintConfig = [
     language: 'css/css',
     plugins: {
       css,
-      tailwindcss: tailwindcssV4,
     },
     rules: {
       ...css.configs.recommended.rules,
-      ...tailwindcssV4.configs.recommended.rules,
       'css/no-invalid-at-rules': 'off',
       'css/no-invalid-properties': 'off',
     },
   },
 
-  // File-scoped override: globals.css uses progressive enhancements like
-  // `line-clamp` intentionally. Disable Baseline checks and Tailwind
-  // baseline rules only for this file so the rest of the codebase keeps
-  // strong compatibility linting.
+  // globals.css intentionally uses progressive enhancements such as line-clamp.
   {
     files: ['src/app/(frontend)/globals.css'],
-    language: 'css/css',
-    plugins: {
-      css,
-      tailwindcss: tailwindcssV4,
-    },
     rules: {
       'css/use-baseline': 'off',
-      'tailwindcss/use-baseline': 'off',
-      'tailwindcss/no-invalid-properties': 'off',
     },
   },
   {

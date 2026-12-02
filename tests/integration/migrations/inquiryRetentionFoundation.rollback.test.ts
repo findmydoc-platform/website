@@ -35,7 +35,6 @@ import { deriveDatabaseConfig } from '../../../scripts/test-database-harness.mjs
 const { Client } = pg
 
 type IsolatedAdapter = ReturnType<ReturnType<typeof postgresAdapter>['init']>
-type RetainedPoolClient = { release: (destroy?: boolean) => void }
 
 const quotedTestDatabaseIdentifier = (value: string): string => {
   const prefix = 'findmydoc-test'
@@ -51,7 +50,6 @@ describe('inquiry retention foundation rollback', () => {
   let isolatedAdapter: IsolatedAdapter
   let isolatedDatabaseName: string
   let payload: Payload
-  let retainedAdapterClient: RetainedPoolClient | undefined
 
   beforeAll(async () => {
     payload = await getPayload({ config })
@@ -75,13 +73,9 @@ describe('inquiry retention foundation rollback', () => {
     }).init({ payload })
     if (!isolatedAdapter.connect) throw new Error('Expected the isolated PostgreSQL adapter to support connect.')
     await isolatedAdapter.connect()
-    retainedAdapterClient = (isolatedAdapter.pool as unknown as { _clients?: RetainedPoolClient[] })._clients?.[0]
-    if (!retainedAdapterClient) throw new Error('Expected the isolated adapter to retain one PostgreSQL client.')
   }, 60_000)
 
   afterAll(async () => {
-    retainedAdapterClient?.release(true)
-    retainedAdapterClient = undefined
     await isolatedAdapter?.pool.end().catch(() => undefined)
     if (isolatedAdapter?.destroy) await isolatedAdapter.destroy().catch(() => undefined)
     if (adminClient && isolatedDatabaseName) {

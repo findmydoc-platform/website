@@ -83,7 +83,6 @@ const REQUIRED_INDEXES = [
 ] as const
 
 type IsolatedAdapter = ReturnType<ReturnType<typeof postgresAdapter>['init']>
-type RetainedPoolClient = { release: (destroy?: boolean) => void }
 
 const isLowercaseAlphaNumeric = (value: string): boolean =>
   (value >= 'a' && value <= 'z') || (value >= '0' && value <= '9')
@@ -160,7 +159,6 @@ describe('inquiry communication foundation upgrade migration', () => {
   let isolatedAdapter: IsolatedAdapter
   let isolatedDatabaseName: string
   let payload: Payload
-  let retainedAdapterClient: RetainedPoolClient | undefined
 
   beforeAll(async () => {
     payload = await getPayload({ config })
@@ -184,15 +182,11 @@ describe('inquiry communication foundation upgrade migration', () => {
     }).init({ payload })
     if (!isolatedAdapter.connect) throw new Error('Expected the isolated PostgreSQL adapter to support connect.')
     await isolatedAdapter.connect()
-    retainedAdapterClient = (isolatedAdapter.pool as unknown as { _clients?: RetainedPoolClient[] })._clients?.[0]
-    if (!retainedAdapterClient) throw new Error('Expected the isolated adapter to retain one PostgreSQL client.')
 
     await restoreImmediatelyPreviousSchema(isolatedAdapter)
   }, 60_000)
 
   afterAll(async () => {
-    retainedAdapterClient?.release(true)
-    retainedAdapterClient = undefined
     await isolatedAdapter?.pool.end().catch(() => undefined)
     if (isolatedAdapter?.destroy) await isolatedAdapter.destroy().catch(() => undefined)
     if (adminClient && isolatedDatabaseName) {

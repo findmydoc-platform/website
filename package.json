@@ -211,13 +211,17 @@
       "esbuild@<0.28.1": "0.28.1",
       "react-email>glob": "14.0.2",
       "@joshwooding/vite-plugin-react-docgen-typescript>glob": "14.0.2",
-      "@ts-morph/common>minimatch": "11.0.5",
-      "@typescript-eslint/typescript-estree>minimatch": "11.0.5",
-      "glob@13>minimatch": "11.0.5",
       "@payloadcms/graphql@3.92.1>graphql-scalars": "2.0.1",
       "happy-dom": "21.0.4",
       "@payloadcms/plugin-import-export@3.92.1>csv-parse": "7.0.2",
-      "@payloadcms/storage-s3@3.92.1>@aws-sdk/lib-storage": "3.1152.0"
+      "@payloadcms/storage-s3@3.92.1>@aws-sdk/lib-storage": "3.1152.0",
+      "@ts-morph/common>minimatch": "11.0.7",
+      "@typescript-eslint/typescript-estree>minimatch": "11.0.7",
+      "glob@13>minimatch": "11.0.7",
+      "glob@14>minimatch": "11.0.7",
+      "audit-ci>cross-spawn": "7.1.0",
+      "eslint>cross-spawn": "7.1.0",
+      "cross-env>cross-spawn": "7.1.0"
     },
     "patchedDependencies": {
       "@payloadcms/drizzle@3.92.1": "patches/@payloadcms__drizzle@3.92.1.patch",

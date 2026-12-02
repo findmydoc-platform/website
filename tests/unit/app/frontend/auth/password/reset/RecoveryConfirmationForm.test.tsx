@@ -28,7 +28,7 @@ test('confirms only on explicit user action and keeps a temporary failure retrya
   render(<RecoveryConfirmationForm copy={englishCopy} locale="en" csrf="offline-csrf" />)
   expect(fetch).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Confirm recovery' }))
-  expect(screen.getByRole('status')).toHaveTextContent(/\S/)
+  expect(screen.getByRole('status').textContent ?? '').toMatch(/\S/)
   await screen.findByRole('alert')
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))

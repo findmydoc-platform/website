@@ -437,7 +437,7 @@ const readWorkflowHistory = async (payload: Payload): Promise<WorkflowHistorySna
   }
 }
 
-describe.sequential('demo review workflow seed integration', () => {
+describe('demo review workflow seed integration', { concurrent: false }, () => {
   let payload: Payload
   let firstHistory: WorkflowHistorySnapshot
   let centralClinicId: number

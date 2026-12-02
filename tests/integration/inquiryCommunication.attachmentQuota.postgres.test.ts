@@ -59,7 +59,7 @@ const createMemoryStorage = (): InquiryAttachmentStorageGateway => ({
   verifySealed: vi.fn(async () => undefined),
 })
 
-describe.sequential('inquiry attachment quotas with PostgreSQL', () => {
+describe('inquiry attachment quotas with PostgreSQL', { concurrent: false }, () => {
   let payload: Payload
   let sqlClient: InstanceType<typeof Client>
   let activeTarget: ActorFixture

@@ -1,0 +1,129 @@
+import { MigrateDownArgs, MigrateUpArgs, sql } from '@payloadcms/db-postgres'
+
+// Payload 3.94 hashes generated names that exceed PostgreSQL's 63-byte limit.
+// Rename the existing objects to preserve their definitions and validation state.
+export async function up({ db }: MigrateUpArgs): Promise<void> {
+  await db.execute(sql`
+    ALTER TABLE "transactional_email_events" RENAME CONSTRAINT "transactional_email_events_outbox_id_transactional_email_outbox" TO "transactional_email_events_outbox_id_transactional__90d50da0_fk";
+    ALTER TABLE "pages_blocks_content_columns" RENAME CONSTRAINT "pages_blocks_content_columns_image_id_platform_content_media_id" TO "pages_blocks_content_columns_image_id_platform_cont_697b8083_fk";
+    ALTER TABLE "_pages_v_blocks_content_columns" RENAME CONSTRAINT "_pages_v_blocks_content_columns_image_id_platform_content_media" TO "_pages_v_blocks_content_columns_image_id_platform_c_1dab5887_fk";
+    ALTER TABLE "_pages_v_blocks_media_block" RENAME CONSTRAINT "_pages_v_blocks_media_block_media_id_platform_content_media_id_" TO "_pages_v_blocks_media_block_media_id_platform_conte_6df73409_fk";
+    ALTER TABLE "_pages_v_locales" RENAME CONSTRAINT "_pages_v_locales_version_meta_image_id_platform_content_media_i" TO "_pages_v_locales_version_meta_image_id_platform_con_75024317_fk";
+    ALTER TABLE "_posts_v_locales" RENAME CONSTRAINT "_posts_v_locales_version_meta_image_id_platform_content_media_i" TO "_posts_v_locales_version_meta_image_id_platform_con_5d74520e_fk";
+    ALTER TABLE "clinic_gallery_entries" RENAME CONSTRAINT "clinic_gallery_entries_before_media_id_clinic_gallery_media_id_" TO "clinic_gallery_entries_before_media_id_clinic_galle_8b66b289_fk";
+    ALTER TABLE "clinic_gallery_entries" RENAME CONSTRAINT "clinic_gallery_entries_after_media_id_clinic_gallery_media_id_f" TO "clinic_gallery_entries_after_media_id_clinic_galler_6a057224_fk";
+    ALTER TABLE "clinic_applications" RENAME CONSTRAINT "clinic_applications_linked_records_clinic_staff_id_clinic_staff" TO "clinic_applications_linked_records_clinic_staff_id__3be5c500_fk";
+    ALTER TABLE "inquiry_internal_notes" RENAME CONSTRAINT "inquiry_internal_notes_inquiry_id_patient_clinic_inquiries_id_f" TO "inquiry_internal_notes_inquiry_id_patient_clinic_in_7d7e0f05_fk";
+    ALTER TABLE "inquiry_internal_notes" RENAME CONSTRAINT "inquiry_internal_notes_author_clinic_staff_id_clinic_staff_id_f" TO "inquiry_internal_notes_author_clinic_staff_id_clini_9fb22408_fk";
+    ALTER TABLE "inquiry_read_positions" RENAME CONSTRAINT "inquiry_read_positions_inquiry_id_patient_clinic_inquiries_id_f" TO "inquiry_read_positions_inquiry_id_patient_clinic_in_25becb09_fk";
+    ALTER TABLE "inquiry_read_positions" RENAME CONSTRAINT "inquiry_read_positions_reader_clinic_staff_id_clinic_staff_id_f" TO "inquiry_read_positions_reader_clinic_staff_id_clini_0ba2b0e4_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_inquiry_id_patient_clinic_inquiries_id" TO "inquiry_moderation_cases_inquiry_id_patient_clinic__fc88a248_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_conversation_id_inquiry_conversations_" TO "inquiry_moderation_cases_conversation_id_inquiry_co_0f995c8c_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_target_message_id_inquiry_messages_id_" TO "inquiry_moderation_cases_target_message_id_inquiry__19a1647a_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_target_attachment_id_inquiry_attachmen" TO "inquiry_moderation_cases_target_attachment_id_inqui_b2dbb5e2_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_reporter_clinic_staff_id_clinic_staff_" TO "inquiry_moderation_cases_reporter_clinic_staff_id_c_9174f76b_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_access_expanded_by_id_platform_staff_i" TO "inquiry_moderation_cases_access_expanded_by_id_plat_a1caeb8d_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_affected_clinic_staff_id_clinic_staff_" TO "inquiry_moderation_cases_affected_clinic_staff_id_c_599dd2d0_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_appeal_clinic_staff_id_clinic_staff_id" TO "inquiry_moderation_cases_appeal_clinic_staff_id_cli_da06606d_fk";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_appeal_decided_by_id_platform_staff_id" TO "inquiry_moderation_cases_appeal_decided_by_id_platf_3d8e3b7f_fk";
+    ALTER TABLE "inquiry_moderation_events" RENAME CONSTRAINT "inquiry_moderation_events_moderation_case_id_inquiry_moderation" TO "inquiry_moderation_events_moderation_case_id_inquir_ac5486a0_fk";
+    ALTER TABLE "inquiry_moderation_events" RENAME CONSTRAINT "inquiry_moderation_events_inquiry_id_patient_clinic_inquiries_i" TO "inquiry_moderation_events_inquiry_id_patient_clinic_b2a3becc_fk";
+    ALTER TABLE "inquiry_moderation_events" RENAME CONSTRAINT "inquiry_moderation_events_conversation_id_inquiry_conversations" TO "inquiry_moderation_events_conversation_id_inquiry_c_48f96ef0_fk";
+    ALTER TABLE "inquiry_legal_holds" RENAME CONSTRAINT "inquiry_legal_holds_target_inquiry_id_patient_clinic_inquiries_" TO "inquiry_legal_holds_target_inquiry_id_patient_clini_5145ca7a_fk";
+    ALTER TABLE "inquiry_legal_holds" RENAME CONSTRAINT "inquiry_legal_holds_target_moderation_case_id_inquiry_moderatio" TO "inquiry_legal_holds_target_moderation_case_id_inqui_882d2af2_fk";
+    ALTER TABLE "inquiry_preparations" RENAME CONSTRAINT "inquiry_preparations_submitted_inquiry_id_patient_clinic_inquir" TO "inquiry_preparations_submitted_inquiry_id_patient_c_04b5ebce_fk";
+    ALTER TABLE "clinic_notification_read_receipts" RENAME CONSTRAINT "clinic_notification_read_receipts_occurrence_id_clinic_notifica" TO "clinic_notification_read_receipts_occurrence_id_cli_e83700e8_fk";
+    ALTER TABLE "clinic_notification_read_receipts" RENAME CONSTRAINT "clinic_notification_read_receipts_clinic_staff_id_clinic_staff_" TO "clinic_notification_read_receipts_clinic_staff_id_c_905d0200_fk";
+    ALTER TABLE "medical_specialties_breadcrumbs" RENAME CONSTRAINT "medical_specialties_breadcrumbs_doc_id_medical_specialties_id_f" TO "medical_specialties_breadcrumbs_doc_id_medical_spec_4061be00_fk";
+    ALTER TABLE "medical_specialties" RENAME CONSTRAINT "medical_specialties_feature_image_id_platform_content_media_id_" TO "medical_specialties_feature_image_id_platform_conte_c1cfc481_fk";
+    ALTER TABLE "medical_specialties" RENAME CONSTRAINT "medical_specialties_parent_specialty_id_medical_specialties_id_" TO "medical_specialties_parent_specialty_id_medical_spe_845ec240_fk";
+    ALTER TABLE "doctorspecialties" RENAME CONSTRAINT "doctorspecialties_medical_specialty_id_medical_specialties_id_f" TO "doctorspecialties_medical_specialty_id_medical_spec_328257ae_fk";
+    ALTER TABLE "cookie_consent_optional_category_settings_functional_tools" RENAME CONSTRAINT "cookie_consent_optional_category_settings_functional_tools_pare" TO "cookie_consent_optional_category_settings_functiona_d61ff419_fk";
+    ALTER INDEX "cookie_consent_optional_category_settings_functional_tools_orde" TO "cookie_consent_optional_category_settings_function_1b1c3a7f_idx";
+    ALTER INDEX "cookie_consent_optional_category_settings_functional_tools_pare" TO "cookie_consent_optional_category_settings_function_0d0861a1_idx";
+    ALTER TABLE "cookie_consent_optional_category_settings_analytics_tools" RENAME CONSTRAINT "cookie_consent_optional_category_settings_analytics_tools_paren" TO "cookie_consent_optional_category_settings_analytics_b2252836_fk";
+    ALTER INDEX "cookie_consent_optional_category_settings_analytics_tools_order" TO "cookie_consent_optional_category_settings_analytic_418e15e0_idx";
+    ALTER INDEX "cookie_consent_optional_category_settings_analytics_tools_paren" TO "cookie_consent_optional_category_settings_analytic_87df9688_idx";
+    ALTER TABLE "cookie_consent_optional_category_settings_marketing_tools" RENAME CONSTRAINT "cookie_consent_optional_category_settings_marketing_tools_paren" TO "cookie_consent_optional_category_settings_marketing_f59f9882_fk";
+    ALTER INDEX "cookie_consent_optional_category_settings_marketing_tools_order" TO "cookie_consent_optional_category_settings_marketin_0695312c_idx";
+    ALTER INDEX "cookie_consent_optional_category_settings_marketing_tools_paren" TO "cookie_consent_optional_category_settings_marketin_46d414bc_idx";
+    ALTER TABLE "landing_pages_home_testimonials" RENAME CONSTRAINT "landing_pages_home_testimonials_image_id_platform_content_media" TO "landing_pages_home_testimonials_image_id_platform_c_6413ceb3_fk";
+    ALTER TABLE "landing_pages_home_process_steps" RENAME CONSTRAINT "landing_pages_home_process_steps_image_id_platform_content_medi" TO "landing_pages_home_process_steps_image_id_platform__49f5c5da_fk";
+    ALTER TABLE "landing_pages_clinic_partners_process_steps" RENAME CONSTRAINT "landing_pages_clinic_partners_process_steps_image_id_platform_c" TO "landing_pages_clinic_partners_process_steps_image_i_8e14388f_fk";
+    ALTER TABLE "landing_pages_clinic_partners_team" RENAME CONSTRAINT "landing_pages_clinic_partners_team_image_id_platform_content_me" TO "landing_pages_clinic_partners_team_image_id_platfor_f67e6719_fk";
+    ALTER TABLE "landing_pages_clinic_partners_testimonials" RENAME CONSTRAINT "landing_pages_clinic_partners_testimonials_image_id_platform_co" TO "landing_pages_clinic_partners_testimonials_image_id_402579fc_fk";
+    ALTER TABLE "landing_pages" RENAME CONSTRAINT "landing_pages_home_features_background_image_id_platform_conten" TO "landing_pages_home_features_background_image_id_pla_c90a0fcb_fk";
+    ALTER TABLE "landing_pages" RENAME CONSTRAINT "landing_pages_clinic_partners_hero_image_id_platform_content_me" TO "landing_pages_clinic_partners_hero_image_id_platfor_e65d969c_fk";
+    ALTER TABLE "_about_landing_v_version_team" RENAME CONSTRAINT "_about_landing_v_version_team_image_id_platform_content_media_i" TO "_about_landing_v_version_team_image_id_platform_con_e0ac3154_fk";
+    ALTER TABLE "_about_landing_v" RENAME CONSTRAINT "_about_landing_v_version_hero_image_id_platform_content_media_i" TO "_about_landing_v_version_hero_image_id_platform_con_3fa3b645_fk";
+    ALTER TABLE "partner_landing_process_steps" RENAME CONSTRAINT "partner_landing_process_steps_image_id_platform_content_media_i" TO "partner_landing_process_steps_image_id_platform_con_d5807c04_fk";
+    ALTER TABLE "partner_landing_testimonials" RENAME CONSTRAINT "partner_landing_testimonials_image_id_platform_content_media_id" TO "partner_landing_testimonials_image_id_platform_cont_6978c7b1_fk";
+    ALTER TABLE "_partner_landing_v_version_process_steps" RENAME CONSTRAINT "_partner_landing_v_version_process_steps_image_id_platform_cont" TO "_partner_landing_v_version_process_steps_image_id_p_fa265473_fk";
+    ALTER TABLE "_partner_landing_v_version_team" RENAME CONSTRAINT "_partner_landing_v_version_team_image_id_platform_content_media" TO "_partner_landing_v_version_team_image_id_platform_c_acd7cee5_fk";
+    ALTER TABLE "_partner_landing_v_version_testimonials" RENAME CONSTRAINT "_partner_landing_v_version_testimonials_image_id_platform_conte" TO "_partner_landing_v_version_testimonials_image_id_pl_7fea5608_fk";
+    ALTER TABLE "_partner_landing_v" RENAME CONSTRAINT "_partner_landing_v_version_hero_image_id_platform_content_media" TO "_partner_landing_v_version_hero_image_id_platform_c_26a2e2c0_fk";
+  `)
+}
+
+export async function down({ db }: MigrateDownArgs): Promise<void> {
+  await db.execute(sql`
+    ALTER TABLE "_partner_landing_v" RENAME CONSTRAINT "_partner_landing_v_version_hero_image_id_platform_c_26a2e2c0_fk" TO "_partner_landing_v_version_hero_image_id_platform_content_media";
+    ALTER TABLE "_partner_landing_v_version_testimonials" RENAME CONSTRAINT "_partner_landing_v_version_testimonials_image_id_pl_7fea5608_fk" TO "_partner_landing_v_version_testimonials_image_id_platform_conte";
+    ALTER TABLE "_partner_landing_v_version_team" RENAME CONSTRAINT "_partner_landing_v_version_team_image_id_platform_c_acd7cee5_fk" TO "_partner_landing_v_version_team_image_id_platform_content_media";
+    ALTER TABLE "_partner_landing_v_version_process_steps" RENAME CONSTRAINT "_partner_landing_v_version_process_steps_image_id_p_fa265473_fk" TO "_partner_landing_v_version_process_steps_image_id_platform_cont";
+    ALTER TABLE "partner_landing_testimonials" RENAME CONSTRAINT "partner_landing_testimonials_image_id_platform_cont_6978c7b1_fk" TO "partner_landing_testimonials_image_id_platform_content_media_id";
+    ALTER TABLE "partner_landing_process_steps" RENAME CONSTRAINT "partner_landing_process_steps_image_id_platform_con_d5807c04_fk" TO "partner_landing_process_steps_image_id_platform_content_media_i";
+    ALTER TABLE "_about_landing_v" RENAME CONSTRAINT "_about_landing_v_version_hero_image_id_platform_con_3fa3b645_fk" TO "_about_landing_v_version_hero_image_id_platform_content_media_i";
+    ALTER TABLE "_about_landing_v_version_team" RENAME CONSTRAINT "_about_landing_v_version_team_image_id_platform_con_e0ac3154_fk" TO "_about_landing_v_version_team_image_id_platform_content_media_i";
+    ALTER TABLE "landing_pages" RENAME CONSTRAINT "landing_pages_clinic_partners_hero_image_id_platfor_e65d969c_fk" TO "landing_pages_clinic_partners_hero_image_id_platform_content_me";
+    ALTER TABLE "landing_pages" RENAME CONSTRAINT "landing_pages_home_features_background_image_id_pla_c90a0fcb_fk" TO "landing_pages_home_features_background_image_id_platform_conten";
+    ALTER TABLE "landing_pages_clinic_partners_testimonials" RENAME CONSTRAINT "landing_pages_clinic_partners_testimonials_image_id_402579fc_fk" TO "landing_pages_clinic_partners_testimonials_image_id_platform_co";
+    ALTER TABLE "landing_pages_clinic_partners_team" RENAME CONSTRAINT "landing_pages_clinic_partners_team_image_id_platfor_f67e6719_fk" TO "landing_pages_clinic_partners_team_image_id_platform_content_me";
+    ALTER TABLE "landing_pages_clinic_partners_process_steps" RENAME CONSTRAINT "landing_pages_clinic_partners_process_steps_image_i_8e14388f_fk" TO "landing_pages_clinic_partners_process_steps_image_id_platform_c";
+    ALTER TABLE "landing_pages_home_process_steps" RENAME CONSTRAINT "landing_pages_home_process_steps_image_id_platform__49f5c5da_fk" TO "landing_pages_home_process_steps_image_id_platform_content_medi";
+    ALTER TABLE "landing_pages_home_testimonials" RENAME CONSTRAINT "landing_pages_home_testimonials_image_id_platform_c_6413ceb3_fk" TO "landing_pages_home_testimonials_image_id_platform_content_media";
+    ALTER INDEX "cookie_consent_optional_category_settings_marketin_46d414bc_idx" TO "cookie_consent_optional_category_settings_marketing_tools_paren";
+    ALTER INDEX "cookie_consent_optional_category_settings_marketin_0695312c_idx" TO "cookie_consent_optional_category_settings_marketing_tools_order";
+    ALTER TABLE "cookie_consent_optional_category_settings_marketing_tools" RENAME CONSTRAINT "cookie_consent_optional_category_settings_marketing_f59f9882_fk" TO "cookie_consent_optional_category_settings_marketing_tools_paren";
+    ALTER INDEX "cookie_consent_optional_category_settings_analytic_87df9688_idx" TO "cookie_consent_optional_category_settings_analytics_tools_paren";
+    ALTER INDEX "cookie_consent_optional_category_settings_analytic_418e15e0_idx" TO "cookie_consent_optional_category_settings_analytics_tools_order";
+    ALTER TABLE "cookie_consent_optional_category_settings_analytics_tools" RENAME CONSTRAINT "cookie_consent_optional_category_settings_analytics_b2252836_fk" TO "cookie_consent_optional_category_settings_analytics_tools_paren";
+    ALTER INDEX "cookie_consent_optional_category_settings_function_0d0861a1_idx" TO "cookie_consent_optional_category_settings_functional_tools_pare";
+    ALTER INDEX "cookie_consent_optional_category_settings_function_1b1c3a7f_idx" TO "cookie_consent_optional_category_settings_functional_tools_orde";
+    ALTER TABLE "cookie_consent_optional_category_settings_functional_tools" RENAME CONSTRAINT "cookie_consent_optional_category_settings_functiona_d61ff419_fk" TO "cookie_consent_optional_category_settings_functional_tools_pare";
+    ALTER TABLE "doctorspecialties" RENAME CONSTRAINT "doctorspecialties_medical_specialty_id_medical_spec_328257ae_fk" TO "doctorspecialties_medical_specialty_id_medical_specialties_id_f";
+    ALTER TABLE "medical_specialties" RENAME CONSTRAINT "medical_specialties_parent_specialty_id_medical_spe_845ec240_fk" TO "medical_specialties_parent_specialty_id_medical_specialties_id_";
+    ALTER TABLE "medical_specialties" RENAME CONSTRAINT "medical_specialties_feature_image_id_platform_conte_c1cfc481_fk" TO "medical_specialties_feature_image_id_platform_content_media_id_";
+    ALTER TABLE "medical_specialties_breadcrumbs" RENAME CONSTRAINT "medical_specialties_breadcrumbs_doc_id_medical_spec_4061be00_fk" TO "medical_specialties_breadcrumbs_doc_id_medical_specialties_id_f";
+    ALTER TABLE "clinic_notification_read_receipts" RENAME CONSTRAINT "clinic_notification_read_receipts_clinic_staff_id_c_905d0200_fk" TO "clinic_notification_read_receipts_clinic_staff_id_clinic_staff_";
+    ALTER TABLE "clinic_notification_read_receipts" RENAME CONSTRAINT "clinic_notification_read_receipts_occurrence_id_cli_e83700e8_fk" TO "clinic_notification_read_receipts_occurrence_id_clinic_notifica";
+    ALTER TABLE "inquiry_preparations" RENAME CONSTRAINT "inquiry_preparations_submitted_inquiry_id_patient_c_04b5ebce_fk" TO "inquiry_preparations_submitted_inquiry_id_patient_clinic_inquir";
+    ALTER TABLE "inquiry_legal_holds" RENAME CONSTRAINT "inquiry_legal_holds_target_moderation_case_id_inqui_882d2af2_fk" TO "inquiry_legal_holds_target_moderation_case_id_inquiry_moderatio";
+    ALTER TABLE "inquiry_legal_holds" RENAME CONSTRAINT "inquiry_legal_holds_target_inquiry_id_patient_clini_5145ca7a_fk" TO "inquiry_legal_holds_target_inquiry_id_patient_clinic_inquiries_";
+    ALTER TABLE "inquiry_moderation_events" RENAME CONSTRAINT "inquiry_moderation_events_conversation_id_inquiry_c_48f96ef0_fk" TO "inquiry_moderation_events_conversation_id_inquiry_conversations";
+    ALTER TABLE "inquiry_moderation_events" RENAME CONSTRAINT "inquiry_moderation_events_inquiry_id_patient_clinic_b2a3becc_fk" TO "inquiry_moderation_events_inquiry_id_patient_clinic_inquiries_i";
+    ALTER TABLE "inquiry_moderation_events" RENAME CONSTRAINT "inquiry_moderation_events_moderation_case_id_inquir_ac5486a0_fk" TO "inquiry_moderation_events_moderation_case_id_inquiry_moderation";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_appeal_decided_by_id_platf_3d8e3b7f_fk" TO "inquiry_moderation_cases_appeal_decided_by_id_platform_staff_id";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_appeal_clinic_staff_id_cli_da06606d_fk" TO "inquiry_moderation_cases_appeal_clinic_staff_id_clinic_staff_id";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_affected_clinic_staff_id_c_599dd2d0_fk" TO "inquiry_moderation_cases_affected_clinic_staff_id_clinic_staff_";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_access_expanded_by_id_plat_a1caeb8d_fk" TO "inquiry_moderation_cases_access_expanded_by_id_platform_staff_i";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_reporter_clinic_staff_id_c_9174f76b_fk" TO "inquiry_moderation_cases_reporter_clinic_staff_id_clinic_staff_";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_target_attachment_id_inqui_b2dbb5e2_fk" TO "inquiry_moderation_cases_target_attachment_id_inquiry_attachmen";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_target_message_id_inquiry__19a1647a_fk" TO "inquiry_moderation_cases_target_message_id_inquiry_messages_id_";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_conversation_id_inquiry_co_0f995c8c_fk" TO "inquiry_moderation_cases_conversation_id_inquiry_conversations_";
+    ALTER TABLE "inquiry_moderation_cases" RENAME CONSTRAINT "inquiry_moderation_cases_inquiry_id_patient_clinic__fc88a248_fk" TO "inquiry_moderation_cases_inquiry_id_patient_clinic_inquiries_id";
+    ALTER TABLE "inquiry_read_positions" RENAME CONSTRAINT "inquiry_read_positions_reader_clinic_staff_id_clini_0ba2b0e4_fk" TO "inquiry_read_positions_reader_clinic_staff_id_clinic_staff_id_f";
+    ALTER TABLE "inquiry_read_positions" RENAME CONSTRAINT "inquiry_read_positions_inquiry_id_patient_clinic_in_25becb09_fk" TO "inquiry_read_positions_inquiry_id_patient_clinic_inquiries_id_f";
+    ALTER TABLE "inquiry_internal_notes" RENAME CONSTRAINT "inquiry_internal_notes_author_clinic_staff_id_clini_9fb22408_fk" TO "inquiry_internal_notes_author_clinic_staff_id_clinic_staff_id_f";
+    ALTER TABLE "inquiry_internal_notes" RENAME CONSTRAINT "inquiry_internal_notes_inquiry_id_patient_clinic_in_7d7e0f05_fk" TO "inquiry_internal_notes_inquiry_id_patient_clinic_inquiries_id_f";
+    ALTER TABLE "clinic_applications" RENAME CONSTRAINT "clinic_applications_linked_records_clinic_staff_id__3be5c500_fk" TO "clinic_applications_linked_records_clinic_staff_id_clinic_staff";
+    ALTER TABLE "clinic_gallery_entries" RENAME CONSTRAINT "clinic_gallery_entries_after_media_id_clinic_galler_6a057224_fk" TO "clinic_gallery_entries_after_media_id_clinic_gallery_media_id_f";
+    ALTER TABLE "clinic_gallery_entries" RENAME CONSTRAINT "clinic_gallery_entries_before_media_id_clinic_galle_8b66b289_fk" TO "clinic_gallery_entries_before_media_id_clinic_gallery_media_id_";
+    ALTER TABLE "_posts_v_locales" RENAME CONSTRAINT "_posts_v_locales_version_meta_image_id_platform_con_5d74520e_fk" TO "_posts_v_locales_version_meta_image_id_platform_content_media_i";
+    ALTER TABLE "_pages_v_locales" RENAME CONSTRAINT "_pages_v_locales_version_meta_image_id_platform_con_75024317_fk" TO "_pages_v_locales_version_meta_image_id_platform_content_media_i";
+    ALTER TABLE "_pages_v_blocks_media_block" RENAME CONSTRAINT "_pages_v_blocks_media_block_media_id_platform_conte_6df73409_fk" TO "_pages_v_blocks_media_block_media_id_platform_content_media_id_";
+    ALTER TABLE "_pages_v_blocks_content_columns" RENAME CONSTRAINT "_pages_v_blocks_content_columns_image_id_platform_c_1dab5887_fk" TO "_pages_v_blocks_content_columns_image_id_platform_content_media";
+    ALTER TABLE "pages_blocks_content_columns" RENAME CONSTRAINT "pages_blocks_content_columns_image_id_platform_cont_697b8083_fk" TO "pages_blocks_content_columns_image_id_platform_content_media_id";
+    ALTER TABLE "transactional_email_events" RENAME CONSTRAINT "transactional_email_events_outbox_id_transactional__90d50da0_fk" TO "transactional_email_events_outbox_id_transactional_email_outbox";
+  `)
+}

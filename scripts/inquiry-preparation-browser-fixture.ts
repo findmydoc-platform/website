@@ -3,7 +3,7 @@ import { ensureBaseline } from '../tests/fixtures/ensureBaseline'
 import { buildRichText } from '../tests/fixtures/richText'
 import { asClinicScopedPayloadUser, createClinicTestUser } from '../tests/fixtures/testUsers'
 import { createInquiryModerationReport, decideInquiryModerationCase } from '../src/features/inquiryModeration/service'
-import { readClinicInquiryDetail } from '../src/features/inquiryCommunication/service'
+import { readClinicInquiryDetail, sendClinicInquiryMessage } from '../src/features/inquiryCommunication/service'
 import { createLocalReq, getPayload } from 'payload'
 import config from '../src/payload.config'
 import { createClinicReviewBrowserFixture } from '../tests/fixtures/createClinicReviewBrowserFixture'
@@ -55,6 +55,26 @@ try {
       data: { treatment: treatment.id, clinic: Number(id), active: true, price: 120 },
     })
     result = { id: treatment.id, labels }
+  } else if (command === 'clinic-message' && id) {
+    if (process.env.NODE_ENV !== 'test') throw new Error('Expected the browser test environment.')
+    const inquiry = await payload.findByID({ collection: 'patientClinicInquiries', id, depth: 0 })
+    if (typeof inquiry.clinic !== 'number') throw new Error('Expected a synthetic inquiry clinic.')
+    const clinic = await payload.findByID({ collection: 'clinics', id: inquiry.clinic, depth: 0 })
+    if (!clinic.slug?.startsWith('preparation-browser-'))
+      throw new Error('Expected an isolated browser clinic fixture.')
+    const staff = await createClinicTestUser(payload, { emailPrefix: `browser-message-${id}` })
+    const req = await createLocalReq({ user: await asClinicScopedPayloadUser(payload, staff, inquiry.clinic) }, payload)
+    const detail = await readClinicInquiryDetail(req, { inquiryId: id })
+    const text = `Synthetic clinic message for inquiry ${id}.`
+    const sent = await sendClinicInquiryMessage(req, {
+      expectedRevision: detail.inquiry.revision,
+      idempotencyKey: `browser-message-${id}`,
+      inquiryId: id,
+      text,
+    })
+    const message = sent.inquiry.timeline.find((item) => item.kind === 'external-message' && item.text === text)
+    if (!message) throw new Error('Expected the synthetic clinic message.')
+    result = { id: message.id, text }
   } else if (command === 'restrict' && id) {
     const inquiry = await payload.findByID({ collection: 'patientClinicInquiries', id, depth: 0 })
     if (typeof inquiry.clinic !== 'number' || typeof inquiry.patient !== 'number')

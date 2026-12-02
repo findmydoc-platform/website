@@ -10,7 +10,7 @@ Remove the override when Typography itself declares a patched parser version.
 
 ## Native Gallery upload provenance
 
-`payload@3.90.2` and `@payloadcms/drizzle@3.90.2` carry the narrowly approved
+`payload@3.94.2` and `@payloadcms/drizzle@3.94.2` carry the narrowly approved
 [ADR 036](../docs/adrs/036-adr-clinic-authorization-mutation-ordering.md#bounded-native-media-initialization-retry)
 Gallery exception. Keep both patch files and their lockfile hashes together.
 

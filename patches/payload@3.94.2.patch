@@ -1,5 +1,5 @@
 diff --git a/dist/collections/operations/create.js b/dist/collections/operations/create.js
-index 4ab4e665797ce03aae3257660b59b4bf06cd7bc2..a0dc5f89b50ce1241e5ca072656815ef5306eb29 100644
+index 552db141139000c7af7ee7689859e603c58b9d17..c897091a2abf15c9956d4d73e5df80ee6903de59 100644
 --- a/dist/collections/operations/create.js
 +++ b/dist/collections/operations/create.js
 @@ -1,3 +1,4 @@
@@ -8,7 +8,7 @@ index 4ab4e665797ce03aae3257660b59b4bf06cd7bc2..a0dc5f89b50ce1241e5ca072656815ef
  import { ensureUsernameOrEmail } from '../../auth/ensureUsernameOrEmail.js';
  import { executeAccess } from '../../auth/executeAccess.js';
 @@ -23,11 +24,24 @@ import { sanitizeSelect } from '../../utilities/sanitizeSelect.js';
- import { buildAllLocalesPublicationHookDoc, getAllLocalesPublicationStatus, hasAuthorizedAllLocalesPublicationStatus, normalizeAllLocalesPublicationStatus, reconcileAllLocalesPublicationStatus } from '../../versions/allLocalesPublicationStatus.js';
+ import { buildAllLocalesPublicationHookDoc, canApplyAllLocalesStatusChange, getAllLocalesPublicationStatus, normalizeAllLocalesPublicationStatus, reconcileAllLocalesPublicationStatus } from '../../versions/allLocalesPublicationStatus.js';
  import { buildAfterOperation } from './utilities/buildAfterOperation.js';
  import { buildBeforeOperation } from './utilities/buildBeforeOperation.js';
 +const ownsGallerySession = (req, evidence) => Boolean(evidence.session) && req.transactionID === evidence.transactionID && req.payload.db.sessions?.[evidence.transactionID] === evidence.session;
@@ -138,7 +138,7 @@ index 576ac222b4cf5ea36259b88f94d9048bd1d121a9..95dcd04f93cc31eea49e9af2d59bfa0b
          // swallow any errors while attempting to rollback
          }
 diff --git a/package.json b/package.json
-index cf81f1e4978b34a31bbd9175a2fea4f9520d43c7..e0e2896f0b351fb5f09b17e5642a2c83fe69ddd2 100644
+index 30c269f7af77cde248dd939166af7a9eb7fdff6a..875267772b92c9a0e1a5deacee15a3ebc6e8bc63 100644
 --- a/package.json
 +++ b/package.json
 @@ -73,6 +73,11 @@

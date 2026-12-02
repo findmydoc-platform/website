@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import '@testing-library/jest-dom'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ClinicDetailClientAdapter } from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
@@ -164,7 +164,7 @@ describe('ClinicDetailClientAdapter flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     const [headerLink, inquiryLink] = await screen.findAllByRole('link', { name: 'Sign in again' })
-    expect(headerLink).toHaveFocus()
+    await waitFor(() => expect(headerLink).toHaveFocus())
     expect(headerLink).toHaveAttribute('href', loginHref)
     expect(inquiryLink).toHaveAttribute('href', loginHref)
     expect(headerLink).not.toHaveAttribute('aria-pressed')

@@ -52,8 +52,8 @@ importers:
         specifier: 0.4.0
         version: 0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/ui-copy':
-        specifier: 1.4.1
-        version: 1.4.1
+        specifier: 1.5.0
+        version: 1.5.0
       '@payloadcms/db-postgres':
         specifier: 3.94.2
         version: 3.94.2(@opentelemetry/api@1.9.1)(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))
@@ -1066,8 +1066,8 @@ packages:
       react-dom: ^18.0.0 || ^19.0.0
       react-email: ^6.0.0
 
-  '@findmydoc-platform/ui-copy@1.4.1':
-    resolution: {integrity: sha512-JVx2sCIz8cdXFf9rojoVz95r3NP9ewrJkB6Vub6oDqUhxldnuAWitOcA+MyKksZf67ZGJzk7w7fIFKBriKmCTA==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/ui-copy/1.4.1/79ef9a0e679a62cd94d947d952a889eb84b4a008}
+  '@findmydoc-platform/ui-copy@1.5.0':
+    resolution: {integrity: sha512-Giv3bf4uo2s3z8ZYz+RuhkAhOLm7A6KMEPYW0XlDBdBUYrnm2YvuVamnWEI2+RlWrLuRINTOosKragR+db6RKQ==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/ui-copy/1.5.0/17c3d0a80b919ac3e565c2703f8ff491c14cb0f9}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -8904,7 +8904,7 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       react-email: 6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@findmydoc-platform/ui-copy@1.4.1': {}
+  '@findmydoc-platform/ui-copy@1.5.0': {}
 
   '@floating-ui/core@1.8.0':
     dependencies:

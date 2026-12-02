@@ -13,13 +13,8 @@ export function requestOptionLabel(locale: UiCopyLocale, value: string): string 
   return option ? getInquiryTranslator(locale)(`inbox.options.${option.value}`) : value
 }
 
-const unavailableClinicName: Record<UiCopyLocale, string> = {
-  de: 'Klinik nicht verfügbar',
-  en: 'Clinic unavailable',
-}
-
 export function patientInquiryClinicName(locale: UiCopyLocale, item: PatientInquiryListItemDTO): string {
-  return item.clinic.displayName ?? unavailableClinicName[locale]
+  return item.clinic.displayName ?? getInquiryTranslator(locale)('inbox.unavailableClinicName')
 }
 
 export function patientInquiryInterestLabel(locale: UiCopyLocale, item: PatientInquiryListItemDTO): string {

@@ -89,7 +89,7 @@ describe('CacheRevalidationVisibilityCardView', () => {
       />,
     )
     const announcement = () => screen.getByRole('region').querySelector('[aria-live=polite]')
-    expect(announcement()).toHaveTextContent(/\S/)
+    expect(announcement()?.textContent ?? '').toMatch(/\S/)
     const loading = announcement()?.textContent
     expect(screen.getByRole('button')).toBeDisabled()
 
@@ -102,7 +102,7 @@ describe('CacheRevalidationVisibilityCardView', () => {
         onRefresh={onRefresh}
       />,
     )
-    expect(announcement()).toHaveTextContent(/\S/)
+    expect(announcement()?.textContent ?? '').toMatch(/\S/)
     expect(announcement()?.textContent).not.toEqual(loading)
     const denied = announcement()?.textContent
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
@@ -127,7 +127,7 @@ describe('CacheRevalidationVisibilityCardView', () => {
         onRefresh={onRefresh}
       />,
     )
-    expect(announcement()).toHaveTextContent(/\S/)
+    expect(announcement()?.textContent ?? '').toMatch(/\S/)
     expect(announcement()?.textContent).not.toEqual(denied)
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /revalidate/i })).not.toBeInTheDocument()
@@ -209,7 +209,7 @@ describe('CacheRevalidationVisibilityWidget', () => {
     render(<CacheRevalidationVisibilityWidget />)
 
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
-    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toHaveTextContent(/\S/)
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')?.textContent ?? '').toMatch(/\S/)
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/cache-revalidation/visibility', { credentials: 'include' })
 
@@ -224,7 +224,7 @@ describe('CacheRevalidationVisibilityWidget', () => {
     render(<CacheRevalidationVisibilityWidget />)
 
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
-    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toHaveTextContent(/\S/)
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')?.textContent ?? '').toMatch(/\S/)
     expect(screen.queryByText('cache.revalidation.failed')).not.toBeInTheDocument()
   })
 
@@ -239,7 +239,7 @@ describe('CacheRevalidationVisibilityWidget', () => {
     render(<CacheRevalidationVisibilityWidget />)
 
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
-    expect(screen.getByRole('region').querySelector('[aria-live=polite]')).toHaveTextContent(/\S/)
+    expect(screen.getByRole('region').querySelector('[aria-live=polite]')?.textContent ?? '').toMatch(/\S/)
     expect(screen.queryByText('cache.revalidation.failed')).not.toBeInTheDocument()
   })
 })

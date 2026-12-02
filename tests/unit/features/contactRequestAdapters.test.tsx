@@ -80,7 +80,7 @@ describe('FormBridgePublicContactSectionAdapter', () => {
     render(<FormBridgePublicContactSectionAdapter title="Contact findmydoc" description="Send a request." />)
     fillAndSubmitContactForm()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/\S/)
+    expect((await screen.findByRole('alert')).textContent ?? '').toMatch(/\S/)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Name')).toHaveValue('Jane Doe')
     expect(screen.getByLabelText('Email')).toHaveValue('jane@example.com')

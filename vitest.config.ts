@@ -246,6 +246,15 @@ export default defineConfig({
       }),
       {
         extends: true,
+        resolve: {
+          alias: [
+            // Match before Storybook's generic React alias during Vitest dependency optimization.
+            {
+              find: /^react\/compiler-runtime$/,
+              replacement: fileURLToPath(import.meta.resolve('react/compiler-runtime')),
+            },
+          ],
+        },
         plugins: [
           // The plugin will run tests for the stories defined in your Storybook config
           // See options at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon#storybooktest

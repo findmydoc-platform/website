@@ -432,7 +432,7 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     })
       .png()
       .toBuffer()
-    const changedMedia = await payload.update({
+    await payload.update({
       collection: 'platformContentMedia',
       id: heroId,
       overrideAccess: true,
@@ -442,8 +442,15 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
         mimetype: 'image/png',
         size: outdatedImage.length,
       },
-      // Existing media may omit the optional document prefix; S3 uses the collection prefix.
-      data: { alt: 'Outdated hero', prefix: null },
+      data: { alt: 'Outdated hero' },
+    })
+    // Simulate a legacy record without a document prefix after uploading under the collection prefix.
+    const changedMedia = await payload.update({
+      collection: 'platformContentMedia',
+      id: heroId,
+      overrideAccess: true,
+      context: { skipCloudStorage: true },
+      data: { prefix: '' },
     })
     expect(changedMedia.prefix).toBe('')
     const storagePrefix = posix.dirname(changedMedia.storagePath)

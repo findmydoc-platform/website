@@ -9,7 +9,7 @@ import {
   type ClinicDetailReviewReference,
   type PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
-import { clinicDetailFixture, kordonClinicStoryCity, kordonClinicStoryLocation } from '@/stories/fixtures/clinicDetail'
+import { clinicDetailFixture, kordonClinicStoryLocation } from '@/stories/fixtures/clinicDetail'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'
 import { storyClinicProfileDoctorPortraits, storyClinicProfileGallery } from '@/stories/fixtures/assets'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
@@ -193,7 +193,6 @@ function StoryPage({
           </p>
         }
         map={ports === 'map-allowed' ? { allowed: true, Component: ClinicLocationMapFixture } : { allowed: false }}
-        locationCity={kordonClinicStoryCity}
         privacyPolicyHref={privacyPolicyUrl}
         reviewSubmission={
           showReviewSubmission ? (
@@ -277,7 +276,10 @@ const minimumProfile: ClinicDetailData = {
     },
   ],
   treatments: [estimatedTreatment],
-  location: { fullAddress: 'Kordon Klinik Sokak 12, Alsancak, 35220 İzmir, Türkiye' },
+  location: {
+    fullAddress: 'Kordon Klinik Sokak 12, Alsancak, 35220 İzmir, Türkiye',
+    city: kordonClinicStoryLocation.city,
+  },
   openingHours: minimumOpeningHours,
   reviews: { totalCount: 0, items: [] },
   trust: { ratingValue: null, reviewCount: 0, verification: 'unverified', accreditations: [], languages: ['English'] },

@@ -28,7 +28,6 @@ export type ClinicProfileProps = {
   map:
     | { allowed: false; Component?: React.ComponentType<ClinicLocationMapPlacementProps> }
     | { allowed: true; Component: React.ComponentType<ClinicLocationMapPlacementProps> }
-  locationCity?: string
   locationActions?: React.ReactNode
   onReviewsClick?: (event: React.MouseEvent<HTMLElement>) => void
   onLanguagesClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -51,7 +50,6 @@ export function ClinicProfile({
   favorite,
   share,
   map,
-  locationCity,
   locationActions,
   navigation,
   profileNotice,
@@ -69,6 +67,7 @@ export function ClinicProfile({
   afterLocation,
 }: ClinicProfileProps) {
   const copy = useClinicProfileCopy()
+  const locationCity = data.location.city?.trim()
   const LocationMap = map.allowed ? map.Component : null
   const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
   const copyRequest = React.useRef(0)
@@ -351,9 +350,9 @@ export function ClinicProfile({
             align="left"
             ref={locationHeadingRef}
             tabIndex={-1}
-            className="mt-2 scroll-mt-20 text-[27px] text-secondary outline-none lg:text-[32px]"
+            className="mt-2 scroll-mt-20 text-[27px] [overflow-wrap:anywhere] text-secondary outline-none lg:text-[32px]"
           >
-            {locationCity?.trim() ? copy.location.inCity(locationCity.trim()) : copy.location.panelTitle}
+            {locationCity ? copy.location.inCity(locationCity) : copy.location.panelTitle}
           </Heading>
           {data.location.fullAddress ? (
             <p className={`${motion.quietText} mt-3 text-xs min-[600px]:text-sm`}>{data.location.fullAddress}</p>
@@ -374,8 +373,17 @@ export function ClinicProfile({
                 {copy.location.consentPlaceholder}
               </div>
             )
+          ) : map.allowed && data.location.fullAddress && locationActions && onMapClick ? (
+            <Button
+              type="button"
+              variant="outline"
+              aria-haspopup="dialog"
+              className="mt-4 min-h-11"
+              onClick={onMapClick}
+            >
+              {copy.location.viewLocation}
+            </Button>
           ) : null}
-          {locationActions ? <div className="mt-3">{locationActions}</div> : null}
         </section>
       ) : null}
       {afterLocation}

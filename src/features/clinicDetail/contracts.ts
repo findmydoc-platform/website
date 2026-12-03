@@ -92,6 +92,7 @@ export type ClinicDetailReviews = {
 
 export type ClinicDetailLocation = {
   fullAddress?: string
+  city?: string
   coordinates?: { lat: number; lng: number }
   openStreetMapHref?: string
 }

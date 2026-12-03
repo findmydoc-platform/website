@@ -559,6 +559,22 @@ describe('getClinicDetailServerData (contract)', () => {
     expect(result?.description).toBe('')
   })
 
+  it('exposes the localized city used in the clinic address as a separate location value', async () => {
+    const localizedData: MockData = {
+      ...mockData,
+      cities: [{ id: 501, name: 'Berlin', displayName: '  Teststadt  ' }],
+    }
+    const result = await getClinicDetailServerData(createMockPayload(localizedData), 'berlin-health-clinic', {
+      draft: false,
+      locale: 'de',
+    })
+
+    expect(result?.location).toMatchObject({
+      city: 'Teststadt',
+      fullAddress: 'Lichtenberger Strasse 24, 10179 Teststadt, Germany',
+    })
+  })
+
   it('projects translated offerings and doctor facts for the requested clinic language', async () => {
     const localizedData: MockData = {
       ...mockData,

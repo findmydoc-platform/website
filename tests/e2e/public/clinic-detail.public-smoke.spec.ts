@@ -66,7 +66,7 @@ test.describe('public clinic interactions', () => {
   test('opens the expanded map as an accessible dialog and restores focus on close @smoke', async ({
     page,
     context,
-  }) => {
+  }, testInfo) => {
     const issues = createBrowserIssueCollector(page, {
       ignoredConsoleErrors: [
         /Failed to load resource: the server responded with a status of 404 .*openstreetmap\.org\//,
@@ -87,6 +87,11 @@ test.describe('public clinic interactions', () => {
     await expect(previewMap).toBeVisible()
     await expect(previewMap).toHaveAttribute('src', /^https:\/\/www\.openstreetmap\.org\//)
     await expect(previewMap).toHaveCSS('pointer-events', 'none')
+    await expect(page.getByRole('link', { name: 'View map in OpenStreetMap' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Directions' })).toHaveCount(0)
+    await page.getByRole('region', { name: 'Clinic Location' }).screenshot({
+      path: testInfo.outputPath('clinic-location-overview-en.png'),
+    })
 
     const expandMapButton = page.getByRole('region', { name: /^Map of/ }).getByRole('button', { name: 'View location' })
     await expandMapButton.click()
@@ -246,6 +251,10 @@ test.describe('published clinic overview languages', () => {
         await page.goto(path)
         await expect(page.locator('html')).toHaveAttribute('lang', locale)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        if (variant === 'complete') {
+          const city = locale === 'de' ? 'Profilteststadt' : 'Profile Test City'
+          await expect(page.getByRole('heading', { level: 2, name: city })).toBeVisible()
+        }
         const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
         expect(canonical && new URL(canonical, page.url()).pathname).toBe(path)
         for (const [language, target] of Object.entries({ ...paths, 'x-default': paths.de })) {
@@ -260,6 +269,47 @@ test.describe('published clinic overview languages', () => {
       const response = await request.get(`${prefix}/clinics/${fixtureSlugs.get('unpublished')}`)
       expect(response.status()).toBe(404)
     }
+  })
+
+  test('keeps location actions reachable for an address-only clinic after consent @smoke', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const issues = createBrowserIssueCollector(page)
+    await page.setViewportSize({ width: 320, height: 480 })
+    const path = `/en/clinics/${fixtureSlugs.get('sparse')}`
+    const location = page.getByRole('region', { name: 'Clinic Location' })
+    const viewLocation = location.getByRole('button', { name: 'View location' })
+
+    await setCookieConsent(context)
+    await page.goto(path)
+    const heading = location.getByRole('heading', { level: 2 })
+    await expect(heading).toContainText('Schmedeswurtherwesterdeich')
+    await page.evaluate(async () => {
+      await document.fonts.ready
+    })
+    expect(await heading.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    expect(await location.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await expect(viewLocation).toHaveCount(0)
+    await expect(location.getByRole('link', { name: 'Directions' })).toHaveCount(0)
+    await expect(location.getByRole('link', { name: 'View map in OpenStreetMap' })).toHaveCount(0)
+
+    await setCookieConsent(context, { functional: true })
+    await page.reload()
+    await expect(viewLocation).toBeVisible()
+    await expect(location.getByRole('link', { name: 'Directions' })).toHaveCount(0)
+    await expect(location.getByRole('link', { name: 'View map in OpenStreetMap' })).toHaveCount(0)
+    await location.screenshot({ path: testInfo.outputPath('clinic-location-address-only-en-mobile.png') })
+    await viewLocation.click()
+
+    const dialog = page.getByRole('dialog', { name: /^Location of/ })
+    await expect(dialog.getByRole('link', { name: 'Directions' })).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'View map in OpenStreetMap' })).toBeVisible()
+    await expect(dialog.locator('iframe')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).not.toBeVisible()
+    await expect(viewLocation).toBeFocused()
+    await expectNoBrowserIssues(issues)
   })
 
   test('selects localized treatment and doctor details with shared inquiry references @smoke', async ({

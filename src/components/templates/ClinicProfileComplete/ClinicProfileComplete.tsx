@@ -41,7 +41,6 @@ export type ClinicProfileCompleteProps = {
   share: ClinicProfileProps['share']
   map: ClinicProfileProps['map']
   locationActions?: ClinicProfileProps['locationActions']
-  locationCity?: ClinicProfileProps['locationCity']
   privacyPolicyHref?: string
   inquiryNotice?: React.ReactNode
   profileNotice?: React.ReactNode
@@ -55,7 +54,6 @@ export function ClinicProfileComplete({
   favorite,
   share,
   map,
-  locationCity,
   locationActions,
   privacyPolicyHref,
   inquiryNotice,
@@ -200,7 +198,6 @@ export function ClinicProfileComplete({
         favorite={favorite}
         share={share}
         map={map}
-        locationCity={locationCity}
         locationActions={locationActions}
         privacyPolicyHref={privacyPolicyHref}
         profileNotice={profileNotice}

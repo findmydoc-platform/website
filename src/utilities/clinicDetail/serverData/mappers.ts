@@ -199,19 +199,16 @@ function resolveDoctorName(doctor: Doctor, locale: UiCopyLocale): string {
   return `${t(doctorTitleKeys[doctor.title])} ${baseName}`
 }
 
-function buildFullAddress(clinic: Clinic, cityNameById: Map<number, string>, locale: UiCopyLocale): string | undefined {
-  const address = clinic.address
+function buildFullAddress(
+  address: Clinic['address'],
+  city: string | undefined,
+  locale: UiCopyLocale,
+): string | undefined {
   if (!address) return undefined
 
   const streetLine = normalizeWhitespace(`${address.street ?? ''} ${address.houseNumber ?? ''}`)
-
-  const cityRelation = address.city
-  const cityNameFromRelation =
-    cityRelation && typeof cityRelation === 'object' ? cityRelation.displayName?.trim() || cityRelation.name : null
-  const cityName = cityNameFromRelation ?? cityNameById.get(extractRelationId(cityRelation) ?? -1)
-
   const zipCode = typeof address.zipCode === 'string' ? address.zipCode.trim() : ''
-  const cityLine = normalizeWhitespace(`${zipCode} ${cityName ?? ''}`)
+  const cityLine = normalizeWhitespace(`${zipCode} ${city ?? ''}`)
 
   const countryRelation = address.country
   const isoCode = typeof countryRelation === 'object' ? countryRelation?.isoCode?.trim().toUpperCase() : undefined
@@ -223,6 +220,10 @@ function buildFullAddress(clinic: Clinic, cityNameById: Map<number, string>, loc
 }
 
 function buildLocation(clinic: Clinic, cityNameById: Map<number, string>, locale: UiCopyLocale): ClinicDetailLocation {
+  const cityRelation = clinic.address?.city
+  const cityNameFromRelation =
+    cityRelation && typeof cityRelation === 'object' ? cityRelation.displayName?.trim() || cityRelation.name : null
+  const city = (cityNameFromRelation ?? cityNameById.get(extractRelationId(cityRelation) ?? -1))?.trim() || undefined
   const coordinates =
     Array.isArray(clinic.coordinates) && clinic.coordinates.length === 2
       ? {
@@ -236,7 +237,8 @@ function buildLocation(clinic: Clinic, cityNameById: Map<number, string>, locale
   )
 
   return {
-    fullAddress: buildFullAddress(clinic, cityNameById, locale),
+    fullAddress: buildFullAddress(clinic.address, city, locale),
+    city,
     coordinates: hasValidCoordinates ? coordinates : undefined,
   }
 }

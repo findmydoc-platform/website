@@ -115,7 +115,7 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
   const city = await payload.create({
     collection: 'cities',
     data: {
-      name: `${prefix}-city`,
+      name: `${prefix}-${overview === 'sparse' ? 'Schmedeswurtherwesterdeich' : 'city'}`,
       airportcode: 'E2E',
       coordinates: [13.405, 52.52],
       country: countryId,
@@ -134,7 +134,7 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
     data: {
       status: overview === 'unpublished' ? 'pending' : 'approved',
       ...(overview ? { description: null } : {}),
-      coordinates: [13.405, 52.52],
+      ...(overview !== 'sparse' ? { coordinates: [13.405, 52.52] } : {}),
     },
     overrideAccess: true,
     depth: 0,

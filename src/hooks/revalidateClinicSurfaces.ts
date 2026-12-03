@@ -537,33 +537,46 @@ export const revalidateDoctorDelete: CollectionAfterDeleteHook = async ({ doc, r
   })
 }
 
-export const revalidateDoctorSpecialtyChange: CollectionAfterChangeHook = async ({ doc, previousDoc, req }) => {
-  if (isRevalidationDisabled(req)) return doc
+type DoctorJoinCollection = 'doctorspecialties' | 'doctortreatments'
 
-  const current = doc as RevalidatableDoc
-  const previous = previousDoc as RevalidatableDoc | undefined
+const revalidateDoctorJoinChange =
+  (collection: DoctorJoinCollection): CollectionAfterChangeHook =>
+  async ({ doc, previousDoc, req }) => {
+    if (isRevalidationDisabled(req)) return doc
 
-  return revalidateRelatedClinicSurface({
-    collection: 'doctorspecialties',
-    currentClinics: [await resolveDoctorClinicIdentity(req, current.doctor)].filter(isClinicIdentity),
-    previousClinics: [await resolveDoctorClinicIdentity(req, previous?.doctor)].filter(isClinicIdentity),
-    doc: current,
-    operation: 'related-update',
-    req,
-  })
-}
+    const current = doc as RevalidatableDoc
+    const previous = previousDoc as RevalidatableDoc | undefined
 
-export const revalidateDoctorSpecialtyDelete: CollectionAfterDeleteHook = async ({ doc, req }) => {
-  if (isRevalidationDisabled(req)) return doc
+    return revalidateRelatedClinicSurface({
+      collection,
+      currentClinics: [await resolveDoctorClinicIdentity(req, current.doctor)].filter(isClinicIdentity),
+      previousClinics: [await resolveDoctorClinicIdentity(req, previous?.doctor)].filter(isClinicIdentity),
+      doc: current,
+      operation: 'related-update',
+      req,
+    })
+  }
 
-  return revalidateRelatedClinicSurface({
-    collection: 'doctorspecialties',
-    currentClinics: [await resolveDoctorClinicIdentity(req, (doc as RevalidatableDoc).doctor)].filter(isClinicIdentity),
-    doc: doc as RevalidatableDoc,
-    operation: 'delete',
-    req,
-  })
-}
+const revalidateDoctorJoinDelete =
+  (collection: DoctorJoinCollection): CollectionAfterDeleteHook =>
+  async ({ doc, req }) => {
+    if (isRevalidationDisabled(req)) return doc
+
+    return revalidateRelatedClinicSurface({
+      collection,
+      currentClinics: [await resolveDoctorClinicIdentity(req, (doc as RevalidatableDoc).doctor)].filter(
+        isClinicIdentity,
+      ),
+      doc: doc as RevalidatableDoc,
+      operation: 'delete',
+      req,
+    })
+  }
+
+export const revalidateDoctorSpecialtyChange = revalidateDoctorJoinChange('doctorspecialties')
+export const revalidateDoctorSpecialtyDelete = revalidateDoctorJoinDelete('doctorspecialties')
+export const revalidateDoctorTreatmentChange = revalidateDoctorJoinChange('doctortreatments')
+export const revalidateDoctorTreatmentDelete = revalidateDoctorJoinDelete('doctortreatments')
 
 export const dispatchReviewChangeRevalidation = async ({
   doc,

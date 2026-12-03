@@ -389,6 +389,7 @@ const CLINIC_DETAIL_RELATED_COLLECTIONS = [
   'clinictreatments',
   'doctors',
   'doctorspecialties',
+  'doctortreatments',
   'reviews',
   'reviewResponses',
   'accreditation',

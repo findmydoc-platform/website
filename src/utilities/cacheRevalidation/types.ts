@@ -21,6 +21,7 @@ export type ClinicSurfaceRevalidationCollection =
   | 'clinictreatments'
   | 'doctors'
   | 'doctorspecialties'
+  | 'doctortreatments'
   | 'reviews'
   | 'reviewResponses'
   | 'treatments'

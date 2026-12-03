@@ -8,6 +8,7 @@ import type {
   Clinictreatment,
   Doctor,
   Doctorspecialty,
+  Doctortreatment,
   Review,
   ReviewResponse,
 } from '@/payload-types'
@@ -23,6 +24,8 @@ export type ClinicDetailRepositoryContext = {
   payload: Payload
 }
 
+export type DoctorTreatmentAssignment = Pick<Doctortreatment, 'doctor' | 'treatment'>
+
 export type ClinicDetailMappingArgs = {
   clinic: Clinic
   locale: UiCopyLocale
@@ -35,6 +38,7 @@ export type ClinicDetailMappingArgs = {
   clinicTreatments: Clinictreatment[]
   doctors: Doctor[]
   doctorSpecialties: Doctorspecialty[]
+  doctorTreatmentAssignments: DoctorTreatmentAssignment[]
   clinicReviewCount: number
   approvedClinicReviews: Review[]
   reviewResponses: ReviewResponse[]

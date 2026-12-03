@@ -29,6 +29,7 @@ import {
   findClinicTreatmentsByClinicId,
   findDoctorsByClinicId,
   findDoctorSpecialtiesByDoctorIds,
+  findDoctorTreatmentAssignments,
   findPublicReviewResponsesByReviewIds,
 } from './repositories'
 import type { ClinicDetailServerDataOptions, ClinicDetailServerDataResult } from './types'
@@ -42,6 +43,7 @@ const CLINIC_DETAIL_RELATED_COLLECTION_TAGS = [
   buildCollectionTag('clinictreatments'),
   buildCollectionTag('doctors'),
   buildCollectionTag('doctorspecialties'),
+  buildCollectionTag('doctortreatments'),
   buildCollectionTag('treatments'),
   buildCollectionTag('medical-specialties'),
   buildCollectionTag('reviews'),
@@ -126,7 +128,7 @@ const getCachedPublicClinicDetailServerDataByIdentity = ({ id, slug }: PublicCli
 
       return getClinicDetailServerData(payload, slug, { draft: false, locale })
     },
-    ['clinic-detail-server-data-v5', String(id), slug, locale],
+    ['clinic-detail-server-data-v6', String(id), slug, locale],
     {
       tags: buildClinicDetailDataCacheTags({ id, slug }),
     },
@@ -256,16 +258,18 @@ export async function getClinicDetailServerData(
   const doctorIds = doctors.map((doctor) => doctor.id)
   const reviewIds = approvedClinicReviews.map((review) => review.id)
 
-  const [doctorSpecialties, doctorReviewCounts, doctorMediaByDoctorId, reviewResponses] = await Promise.all([
-    findDoctorSpecialtiesByDoctorIds(payload, doctorIds, locale),
-    countApprovedDoctorReviews(payload, doctorIds),
-    buildDoctorProfileDescriptorsByDoctorId({
-      payload,
-      doctors,
-      locale,
-    }),
-    findPublicReviewResponsesByReviewIds(payload, reviewIds),
-  ])
+  const [doctorSpecialties, doctorTreatmentAssignments, doctorReviewCounts, doctorMediaByDoctorId, reviewResponses] =
+    await Promise.all([
+      findDoctorSpecialtiesByDoctorIds(payload, doctorIds, locale),
+      clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds) : [],
+      countApprovedDoctorReviews(payload, doctorIds),
+      buildDoctorProfileDescriptorsByDoctorId({
+        payload,
+        doctors,
+        locale,
+      }),
+      findPublicReviewResponsesByReviewIds(payload, reviewIds),
+    ])
 
   const accreditationLookupIds = collectAccreditationLookupIds(clinic.accreditations)
   const cityLookupIds = collectCityLookupIds(clinic.address?.city)
@@ -285,6 +289,7 @@ export async function getClinicDetailServerData(
     clinicTreatments,
     doctors,
     doctorSpecialties,
+    doctorTreatmentAssignments,
     doctorMediaByDoctorId,
     clinicReviewCount,
     approvedClinicReviews,

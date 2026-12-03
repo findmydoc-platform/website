@@ -312,7 +312,7 @@ test.describe('published clinic overview languages', () => {
     await expectNoBrowserIssues(issues)
   })
 
-  test('selects localized treatment and doctor details with shared inquiry references @smoke', async ({
+  test('cross-links localized treatment and doctor details without changing inquiry choices @smoke', async ({
     page,
     context,
   }, testInfo) => {
@@ -405,13 +405,39 @@ test.describe('published clinic overview languages', () => {
         await treatment.press('Enter')
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
+        const team = treatmentDetails.getByRole('list')
+        await expect(team.getByRole('listitem')).toHaveCount(2)
+        await expect(team.getByRole('button', { name: new RegExp(doctorName) })).toBeVisible()
+        const openRobin = team.getByRole('button', { name: 'Robin Example' })
+        await openRobin.press('Enter')
+        const robin = page.getByRole('dialog', { name: 'Robin Example' })
+        const offered = robin.getByRole('list')
+        await expect(offered.getByRole('listitem')).toHaveCount(2)
+        if (width === 375) {
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-offered-treatments-${locale}-375.png`),
+            caret: 'initial',
+          })
+        }
+        const openCheckup = offered.getByRole('button', { name: /^Fixture checkup/ })
+        await openCheckup.click()
+        const checkup = page.getByRole('dialog', { name: 'Fixture checkup' })
+        await expect(checkup.getByRole('list').getByRole('listitem')).toHaveCount(1)
+        await expect(checkup.getByRole('button', { name: 'Robin Example' })).toBeVisible()
+        const back = { name: /^(Zurück|Back)$/i }
+        await checkup.getByRole('button', back).click()
+        await expect(openCheckup).toBeFocused()
+        await expect(openCheckup).toBeInViewport()
+        await robin.getByRole('button', back).click()
+        await expect(openRobin).toBeFocused()
+        await expect(openRobin).toBeInViewport()
         const compare = treatmentDetails.getByRole('link', { name: labels.comparison })
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
         const comparisonId = comparisonHref.searchParams.get('treatment')
         expect(comparisonId).toBeTruthy()
         comparisonIds.add(comparisonId!)
-        if (width === 640 || width === 1280) {
+        if (width === 375 || width === 640 || width === 1280) {
           await page.screenshot({
             path: testInfo.outputPath(`clinic-treatment-${locale}-${width}.png`),
             caret: 'initial',
@@ -431,12 +457,45 @@ test.describe('published clinic overview languages', () => {
         await expect(doctorDetails.getByText(labels.specialty, { exact: true })).toBeVisible()
         await expect(doctorDetails.getByText('E2E Medical Board Certificate')).toBeVisible()
         await expect(doctorDetails.getByRole('img', { name: labels.portrait })).toBeVisible()
-        if (width === 640 || width === 1280) {
+        const adaOffers = doctorDetails.getByRole('list')
+        await expect(adaOffers.getByRole('listitem')).toHaveCount(1)
+        const openWhitening = adaOffers.getByRole('button', { name: new RegExp(labels.treatment) })
+        await openWhitening.press('Enter')
+        await treatmentDetails.getByRole('button', back).click()
+        await expect(openWhitening).toBeFocused()
+        if (width === 375 || width === 640 || width === 1280) {
           await page.screenshot({ path: testInfo.outputPath(`clinic-doctor-${locale}-${width}.png`), caret: 'initial' })
         }
 
         await doctorDetails.getByRole('button', { name: labels.chooseDoctor }).press('Enter')
         await expect(doctor).toBeFocused()
+        await expect(appointment.getByRole('combobox', { name: labels.doctorField, exact: true })).toContainText(
+          doctorName,
+        )
+        await expect(appointment.getByRole('combobox', { name: labels.treatmentField, exact: true })).toContainText(
+          labels.treatment,
+        )
+
+        if (width === 375) {
+          await page
+            .getByRole('button', { name: /Fixture consultation/ })
+            .first()
+            .click()
+          const consultation = page.getByRole('dialog', { name: 'Fixture consultation' })
+          await expect(consultation.getByRole('list')).toHaveCount(0)
+          await page.keyboard.press('Escape')
+          await page.getByRole('button', { name: 'Morgan Example', exact: true }).click()
+          const morgan = page.getByRole('dialog', { name: 'Morgan Example' })
+          await expect(morgan.getByRole('list')).toHaveCount(0)
+          await page.keyboard.press('Escape')
+        }
+
+        await treatment.press('Enter')
+        await treatmentDetails.getByRole('button', { name: 'Robin Example' }).click()
+        await expect(robin).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(treatment).toBeFocused()
         await expect(appointment.getByRole('combobox', { name: labels.doctorField, exact: true })).toContainText(
           doctorName,
         )

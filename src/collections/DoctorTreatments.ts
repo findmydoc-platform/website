@@ -9,6 +9,7 @@ import {
 import { CollectionConfig } from 'payload'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { stableIdBeforeChangeHook, stableIdField } from '@/collections/common/stableIdField'
+import { revalidateDoctorTreatmentChange, revalidateDoctorTreatmentDelete } from '@/hooks/revalidateClinicSurfaces'
 
 export const DoctorTreatments: CollectionConfig = {
   slug: 'doctortreatments',
@@ -32,6 +33,8 @@ export const DoctorTreatments: CollectionConfig = {
     beforeOperation: [guardDoctorOperation],
     afterOperation: [verifyDoctorOperation],
     beforeChange: [stableIdBeforeChangeHook, guardDoctorChange],
+    afterChange: [revalidateDoctorTreatmentChange],
+    afterDelete: [revalidateDoctorTreatmentDelete],
   },
   timestamps: true,
   fields: [

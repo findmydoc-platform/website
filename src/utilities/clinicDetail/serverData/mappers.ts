@@ -45,7 +45,7 @@ import {
   projectVisiblePublicReviewText,
 } from '@/collections/reviews/publicProjection'
 
-import type { ClinicDetailMappingArgs } from './types'
+import type { ClinicDetailMappingArgs, DoctorTreatmentAssignment } from './types'
 const LANGUAGE_CODES: Record<string, string> = {
   german: 'de',
   english: 'en',
@@ -259,12 +259,29 @@ function mapOpeningHours(value: Clinic['openingHours']): ClinicDetailOpeningHour
   return schedule
 }
 
-function mapTreatments(treatments: Clinictreatment[], locale: UiCopyLocale): ClinicDetailTreatment[] {
+function mapTreatments(
+  treatments: Clinictreatment[],
+  assignments: DoctorTreatmentAssignment[],
+  locale: UiCopyLocale,
+): ClinicDetailTreatment[] {
   const t = getClinicProfileTranslator(locale)
+  const doctorIdsByTreatment = new Map<number, string[]>()
+
+  for (const assignment of assignments) {
+    const treatmentId = extractRelationId(assignment.treatment)
+    const doctorId = extractRelationId(assignment.doctor)
+    if (treatmentId === null || doctorId === null) continue
+
+    const doctorIds = doctorIdsByTreatment.get(treatmentId) ?? []
+    doctorIds.push(String(doctorId))
+    doctorIdsByTreatment.set(treatmentId, doctorIds)
+  }
+
   return treatments.map((entry) => {
     const treatment = entry.treatment as number | Treatment
     const treatmentRelationId = extractRelationId(treatment)
     const treatmentId = treatmentRelationId ?? entry.id
+    const doctorIds = treatmentRelationId === null ? undefined : doctorIdsByTreatment.get(treatmentRelationId)
 
     const treatmentName =
       (typeof treatment === 'object' && (treatment?.displayName?.trim() || treatment?.name?.trim())) ||
@@ -275,6 +292,7 @@ function mapTreatments(treatments: Clinictreatment[], locale: UiCopyLocale): Cli
       name: treatmentName,
       priceFrom: Number.isFinite(entry.price) ? entry.price : undefined,
       category: resolveTreatmentCategory(treatment),
+      ...(doctorIds ? { doctorIds } : {}),
       comparisonLink:
         typeof treatmentRelationId === 'number'
           ? buildTreatmentComparisonLink(treatmentRelationId, treatmentName, locale)
@@ -571,6 +589,7 @@ export function mapClinicToClinicDetailData({
   clinicTreatments,
   doctors,
   doctorSpecialties,
+  doctorTreatmentAssignments,
   doctorMediaByDoctorId,
   clinicReviewCount,
   approvedClinicReviews,
@@ -613,7 +632,7 @@ export function mapClinicToClinicDetailData({
         clinicTreatments.map((entry) => extractRelationId(entry.treatment)).filter((id) => id !== null),
       ),
     }),
-    treatments: mapTreatments(clinicTreatments, locale),
+    treatments: mapTreatments(clinicTreatments, doctorTreatmentAssignments, locale),
     doctors: mapDoctors({
       doctors,
       locale,

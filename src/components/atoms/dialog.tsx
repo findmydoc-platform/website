@@ -25,13 +25,26 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+const DialogClose = ({ className, label = 'Close' }: { className?: string; label?: string }) => (
+  <DialogPrimitive.Close
+    className={cn(
+      'absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-lg opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground',
+      className,
+    )}
+  >
+    <X aria-hidden="true" className="h-4 w-4" />
+    <span className="sr-only">{label}</span>
+  </DialogPrimitive.Close>
+)
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     overlayClassName?: string
     closeLabel?: string
+    showCloseButton?: boolean
   }
->(({ className, children, overlayClassName, closeLabel = 'Close', ...props }, ref) => (
+>(({ className, children, overlayClassName, closeLabel, showCloseButton = true, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className={overlayClassName} />
     <DialogPrimitive.Content
@@ -43,10 +56,7 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-lg opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
-        <X className="h-4 w-4" />
-        <span className="sr-only">{closeLabel}</span>
-      </DialogPrimitive.Close>
+      {showCloseButton ? <DialogClose label={closeLabel} /> : null}
     </DialogPrimitive.Content>
   </DialogPortal>
 ))
@@ -82,4 +92,4 @@ const DialogDescription = React.forwardRef<
 ))
 DialogDescription.displayName = DialogPrimitive.Description.displayName
 
-export { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription }
+export { Dialog, DialogClose, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription }

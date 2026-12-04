@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
 import { Heading } from '@/components/atoms/Heading'
 import { UiLink } from '@/components/molecules/Link'
 import { Media } from '@/components/molecules/Media'
@@ -121,6 +121,7 @@ export function ClinicProfileExperience({
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
+  const isDetailPanel = current?.destination.type === 'doctor' || current?.destination.type === 'treatment'
   const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
 
   React.useLayoutEffect(() => {
@@ -499,8 +500,14 @@ export function ClinicProfileExperience({
               items={doctors.map((doctor) => ({
                 id: doctor.id,
                 name: doctor.name,
-                detail: visibleSpecialty(doctor.specialty),
+                detail: [
+                  visibleSpecialty(doctor.specialty),
+                  doctor.yearsExperience != null ? copy.doctors.years(doctor.yearsExperience) : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
                 image: doctor.image,
+                selectionLabel: doctor.id === selectedDoctorId ? copy.inquiry.selected : undefined,
               }))}
               onOpen={(id, opener) => openDetail('doctor', id, opener)}
             />
@@ -521,8 +528,8 @@ export function ClinicProfileExperience({
                   href={item.comparisonLink.href}
                   label={copy.treatments.comparisonAction}
                   ariaLabel={copy.treatments.comparisonActionFor(item.name)}
-                  appearance="link"
-                  className="min-h-11 justify-start gap-2 px-0 text-left text-xs font-semibold whitespace-normal text-primary hover:text-primary-hover"
+                  variant="content"
+                  className="inline-flex min-h-11 items-center gap-2 text-left text-xs font-semibold whitespace-normal"
                 >
                   <ExternalLink aria-hidden="true" className="size-4" />
                 </UiLink>
@@ -764,6 +771,38 @@ export function ClinicProfileExperience({
     )
   }
 
+  const panelHeading = (
+    <header
+      className={cn(
+        motion.panelHeading,
+        'flex shrink-0 items-center border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9',
+        isDetailPanel && 'relative',
+        stack.length > 1 && [motion.panelHeadingWithBack, 'pl-[60px] min-[600px]:pl-[72px]'],
+      )}
+    >
+      <div className={cn(motion.panelHeadingCopy, 'min-w-0')}>
+        <p
+          className={`${motion.panelClinicName} ${motion.quietText} mb-[7px] text-[8px] leading-[1.5] font-bold tracking-[1px] [overflow-wrap:anywhere] uppercase min-[600px]:tracking-[2px]`}
+        >
+          {data.clinicName}
+        </p>
+        <DialogTitle
+          ref={title}
+          tabIndex={-1}
+          aria-label={current?.destination.type === 'location' ? copy.location.titleFor(data.clinicName) : undefined}
+          className={cn(
+            motion.panelTitle,
+            'text-left text-[22px] leading-[1.2] font-bold tracking-[-0.03em] [overflow-wrap:anywhere] text-secondary outline-none min-[600px]:text-[26px]',
+          )}
+        >
+          {current ? titleFor(current.destination) : null}
+        </DialogTitle>
+        <DialogDescription className="sr-only">{copy.overview.profileInformation}</DialogDescription>
+      </div>
+      {isDetailPanel ? <DialogClose className={motion.panelClose} label={copy.location.closeDialog} /> : null}
+    </header>
+  )
+
   return (
     <>
       <ClinicProfile
@@ -828,9 +867,11 @@ export function ClinicProfileExperience({
       >
         <DialogContent
           closeLabel={copy.location.closeDialog}
+          showCloseButton={!isDetailPanel}
           aria-modal="true"
           className={cn(
             motion.panel,
+            isDetailPanel && motion.detailPanel,
             'fixed inset-y-0 right-0 left-auto flex h-dvh max-h-dvh w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 transition-none sm:rounded-none',
             current?.destination.type === 'location'
               ? 'max-w-full min-[900px]:max-w-[min(1200px,calc(100vw-64px))]'
@@ -856,7 +897,7 @@ export function ClinicProfileExperience({
             }
           }}
         >
-          <div aria-hidden="true" className={motion.panelToolbar} />
+          {!isDetailPanel ? <div aria-hidden="true" className={motion.panelToolbar} /> : null}
           {stack.length > 1 ? (
             <Button
               shape="pill"
@@ -874,36 +915,12 @@ export function ClinicProfileExperience({
               <ArrowLeft aria-hidden="true" strokeWidth={1.7} className="size-[22px]" />
             </Button>
           ) : null}
+          {isDetailPanel ? panelHeading : null}
           <div
             ref={panelScroll}
             className="flex min-h-0 flex-1 scroll-py-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain"
           >
-            <header
-              className={cn(
-                motion.panelHeading,
-                'flex shrink-0 items-center border-b border-border py-[18px] pr-[64px] pl-6 min-[600px]:pt-6 min-[600px]:pr-[72px] min-[600px]:pb-[22px] min-[600px]:pl-9',
-                stack.length > 1 && 'pl-[60px] min-[600px]:pl-[72px]',
-              )}
-            >
-              <div className="min-w-0">
-                <p
-                  className={`${motion.quietText} mb-[7px] text-[8px] leading-[1.5] font-bold tracking-[1px] [overflow-wrap:anywhere] uppercase min-[600px]:tracking-[2px]`}
-                >
-                  {data.clinicName}
-                </p>
-                <DialogTitle
-                  ref={title}
-                  tabIndex={-1}
-                  aria-label={
-                    current?.destination.type === 'location' ? copy.location.titleFor(data.clinicName) : undefined
-                  }
-                  className="text-left text-[22px] leading-[1.2] font-bold tracking-[-0.03em] [overflow-wrap:anywhere] text-secondary outline-none min-[600px]:text-[26px]"
-                >
-                  {current ? titleFor(current.destination) : null}
-                </DialogTitle>
-                <DialogDescription className="sr-only">{copy.overview.profileInformation}</DialogDescription>
-              </div>
-            </header>
+            {!isDetailPanel ? panelHeading : null}
             {stack.map((frame) => (
               <div
                 key={frame.key}
@@ -932,17 +949,17 @@ function RelatedClinicDetails({
   onOpen,
 }: {
   title: string
-  items: { id: string; name: string; detail?: string; image?: { src: string } }[]
+  items: { id: string; name: string; detail?: string; image?: { src: string }; selectionLabel?: string }[]
   onOpen: (id: string, opener: HTMLElement) => void
 }) {
   if (!items.length) return null
 
   return (
-    <section className="space-y-3">
-      <Heading as="h3" size="h5" align="left" className="text-secondary">
+    <section className="space-y-1 border-t border-border pt-5">
+      <Heading as="h3" size="h5" align="left" variant="navy" className="lg:text-xl">
         {title}
       </Heading>
-      <ul className="divide-y divide-border border-y border-border">
+      <ul className="divide-y divide-border">
         {items.map((item) => (
           <li key={item.id}>
             <Button
@@ -967,7 +984,15 @@ function RelatedClinicDetails({
               ) : null}
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <strong className="block text-sm text-secondary">{item.name}</strong>
-                {item.detail ? <span className={motion.smallMetadata}>{item.detail}</span> : null}
+                {item.detail ? (
+                  <span className="block text-xs leading-normal text-supporting-foreground">{item.detail}</span>
+                ) : null}
+                {item.selectionLabel ? (
+                  <span className="mt-1 flex items-start gap-1.5 text-xs leading-normal text-primary-hover">
+                    <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
+                    {item.selectionLabel}
+                  </span>
+                ) : null}
               </span>
               <ChevronRight aria-hidden="true" strokeWidth={1.7} className={`${motion.quietText} size-4 shrink-0`} />
             </Button>

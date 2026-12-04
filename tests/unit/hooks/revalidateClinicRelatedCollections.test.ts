@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import type { PayloadRequest } from 'payload'
+import { DoctorTreatments } from '@/collections/DoctorTreatments'
 import { REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
 
 import {
@@ -27,6 +28,9 @@ const buildReq = (context: Record<string, unknown> = {}): PayloadRequest => {
     if (collection === 'clinics' && id === 13) {
       return approvedClinic(13, 'munich-care')
     }
+    if (collection === 'doctors' && (id === 51 || id === 52)) {
+      return { id, clinic: id === 51 ? 12 : 13 } as unknown as FindByIDResult
+    }
 
     throw new Error(`Unexpected ${collection} lookup for ${id}`)
   })
@@ -45,6 +49,56 @@ type MedicalSpecialtyChangeArgs = Parameters<typeof revalidateMedicalSpecialtyCh
 describe('clinic related collection revalidation hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('revalidates both public clinics when a doctor treatment is reassigned', async () => {
+    const req = buildReq()
+
+    for (const hook of DoctorTreatments.hooks?.afterChange ?? []) {
+      await hook({
+        collection: { slug: DoctorTreatments.slug } as Parameters<typeof hook>[0]['collection'],
+        context: req.context,
+        data: { doctor: 51 },
+        doc: { id: 401, doctor: 51, treatment: 25 },
+        operation: 'update',
+        previousDoc: { id: 401, doctor: 52, treatment: 25 },
+        req,
+      } as Parameters<typeof hook>[0])
+    }
+
+    expect(getPathCalls()).toEqual([
+      '/clinics/berlin-health',
+      '/en/clinics/berlin-health',
+      '/clinics/munich-care',
+      '/en/clinics/munich-care',
+    ])
+    expect(getTagCalls()).toEqual([
+      'entity:doctortreatments:401',
+      'collection:doctortreatments',
+      'surface:clinic-detail',
+      'surface:clinic-detail:12',
+      'surface:clinic-detail:13',
+      'slug:clinics:berlin-health',
+      'slug:clinics:munich-care',
+    ])
+  })
+
+  it('revalidates the public clinic when a doctor treatment is deleted', async () => {
+    const req = buildReq()
+
+    for (const hook of DoctorTreatments.hooks?.afterDelete ?? []) {
+      await hook({
+        collection: { slug: DoctorTreatments.slug } as Parameters<typeof hook>[0]['collection'],
+        context: req.context,
+        doc: { id: 401, doctor: 52, treatment: 25 },
+        id: 401,
+        req,
+      } as Parameters<typeof hook>[0])
+    }
+
+    expect(getPathCalls()).toEqual(['/clinics/munich-care', '/en/clinics/munich-care'])
+    expect(getTagCalls()).toContain('collection:doctortreatments')
+    expect(getTagCalls()).toContain('surface:clinic-detail:13')
   })
 
   it('revalidates exact current and previous clinic paths for clinic treatment relation changes', async () => {

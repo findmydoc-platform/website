@@ -14,6 +14,7 @@ type MockData = {
   clinictreatments: Array<Record<string, unknown>>
   doctors: Array<Record<string, unknown>>
   doctorspecialties: Array<Record<string, unknown>>
+  doctortreatments?: Array<Record<string, unknown>>
   reviews: Array<Record<string, unknown>>
   reviewResponses: Array<Record<string, unknown>>
   accreditation: Array<Record<string, unknown>>
@@ -413,6 +414,28 @@ function createMockPayload(data: MockData, findCalls: FindCall[] = []): Payload 
 }
 
 describe('getClinicDetailServerData (contract)', () => {
+  it('associates active clinic offers with their own public doctors', async () => {
+    const result = await getClinicDetailServerData(
+      createMockPayload({
+        ...mockData,
+        doctors: [...mockData.doctors, { id: 604, active: true, clinic: 2 }],
+        doctortreatments: [
+          { doctor: 601, treatment: 301 },
+          { doctor: 602, treatment: 301 },
+          { doctor: 603, treatment: 301 },
+          { doctor: 604, treatment: 302 },
+          { doctor: 601, treatment: 303 },
+        ],
+      }),
+      'berlin-health-clinic',
+      { draft: false, locale: 'en' },
+    )
+
+    expect(result?.treatments).toHaveLength(2)
+    expect(result?.treatments.find(({ id }) => id === '301')?.doctorIds).toEqual(['601', '602'])
+    expect(result?.treatments.find(({ id }) => id === '302')).not.toHaveProperty('doctorIds')
+  })
+
   it('publishes a complete opening week using local times and explicit closed days', async () => {
     const weekday = { isClosed: false, opensAt: ' 09:30 ', closesAt: '17:45' }
     const closed = { isClosed: true, opensAt: null, closesAt: null }
@@ -510,6 +533,7 @@ describe('getClinicDetailServerData (contract)', () => {
       'collection:clinictreatments',
       'collection:doctors',
       'collection:doctorspecialties',
+      'collection:doctortreatments',
       'collection:treatments',
       'collection:medical-specialties',
       'collection:reviews',

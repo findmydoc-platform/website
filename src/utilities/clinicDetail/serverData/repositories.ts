@@ -12,6 +12,7 @@ import type {
   ReviewResponse,
 } from '@/payload-types'
 import { buildPublicReviewWhere } from '@/collections/reviews/publicProjection'
+import type { DoctorTreatmentAssignment } from './types'
 
 const QUERY_PAGE_SIZE = 500
 const QUERY_CHUNK_SIZE = 200
@@ -245,6 +246,31 @@ export async function findDoctorSpecialtiesByDoctorIds(
   }
 
   return allDocs
+}
+
+export async function findDoctorTreatmentAssignments(
+  payload: Payload,
+  doctorIds: number[],
+): Promise<DoctorTreatmentAssignment[]> {
+  const assignments: DoctorTreatmentAssignment[] = []
+
+  for (const chunk of chunkArray(doctorIds, QUERY_CHUNK_SIZE)) {
+    const docs = await collectAllPages<DoctorTreatmentAssignment>((page) =>
+      payload.find({
+        collection: 'doctortreatments',
+        depth: 0,
+        page,
+        limit: QUERY_PAGE_SIZE,
+        sort: 'id',
+        overrideAccess: false,
+        where: { doctor: { in: chunk } },
+        select: { doctor: true, treatment: true },
+      }),
+    )
+    assignments.push(...docs)
+  }
+
+  return assignments
 }
 
 export async function countApprovedClinicReviews(payload: Payload, clinicId: number): Promise<number> {

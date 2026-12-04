@@ -3,6 +3,7 @@ import payload from 'payload'
 import type { Clinic } from '../src/payload-types'
 import { fallbackMedicalSpecialtyIconKey } from '../src/utilities/medicalSpecialties/iconKeys'
 import { canonicalizeDescriptionText } from '../src/features/clinicDashboard/profile/richText'
+import { resolveServerRuntimeEnvironment } from '../src/features/runtimePolicy'
 import { createTinyPngFile } from '../tests/fixtures/mediaFile'
 import { cleanupTestEntities } from '../tests/fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../tests/fixtures/createClinicFixture'
@@ -477,7 +478,7 @@ async function readInquiry(prefix: string, email: string) {
 async function main() {
   const { command, email, overview, prefix } = parseArgs(process.argv.slice(2))
   const { DATABASE_URI, DEPLOYMENT_ENVIRONMENT, TEST_DB_ALLOW_REMOTE } = process.env
-  if (DEPLOYMENT_ENVIRONMENT !== 'test' || !DATABASE_URI) {
+  if (DEPLOYMENT_ENVIRONMENT !== 'test' || resolveServerRuntimeEnvironment() !== 'test' || !DATABASE_URI) {
     throw new Error('Clinic fixtures require a test environment and an explicit test database.')
   }
   const { connectionString } = deriveDatabaseConfig(DATABASE_URI, { allowRemote: TEST_DB_ALLOW_REMOTE === '1' })

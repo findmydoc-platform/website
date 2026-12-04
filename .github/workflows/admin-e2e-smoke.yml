@@ -53,7 +53,7 @@ jobs:
             testinfra:
               - 'scripts/{e2e-server.mjs,playwright-*.ts,public-e2e-*.ts,test-env.mjs}'
             config:
-              - '{playwright.config.ts,next.config.js,postcss.config.js,tsconfig.json}'
+              - '{playwright.config.ts,playwright.cms-publication.config.ts,next.config.js,postcss.config.js,tsconfig.json}'
             dependencies:
               - '{package.json,pnpm-lock.yaml}'
 

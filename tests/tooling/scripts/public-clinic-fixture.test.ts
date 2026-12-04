@@ -9,10 +9,11 @@ describe('public clinic fixture command target', () => {
   it.each([
     ['wildcard prefix', 'test', testDatabase, 'e2e-clinic-%', 'Expected an isolated clinic E2E fixture prefix.'],
     ['non-test environment', 'production', testDatabase, fixturePrefix, 'require a test environment'],
+    ['conflicting runtime', 'test', testDatabase, fixturePrefix, 'require a test environment', 'preview'],
     ['non-test database', 'test', 'postgresql://localhost/findmydoc', fixturePrefix, 'unsafe database name'],
     ['remote database', 'test', 'postgresql://db.invalid/findmydoc-test', fixturePrefix, 'remote target'],
     ['database override', 'test', `${testDatabase}?database=findmydoc`, fixturePrefix, 'without overrides'],
-  ])('refuses a %s before starting Payload', (_case, environment, database, prefix, reason) => {
+  ])('refuses a %s before starting Payload', (_case, environment, database, prefix, reason, vercelEnv = '') => {
     const result = spawnSync(
       process.execPath,
       ['--import', 'tsx', 'scripts/public-e2e-clinic-fixture.ts', 'cleanup', '--prefix', prefix],
@@ -22,6 +23,7 @@ describe('public clinic fixture command target', () => {
           ...process.env,
           DATABASE_URI: database,
           DEPLOYMENT_ENVIRONMENT: environment,
+          VERCEL_ENV: vercelEnv,
           TEST_DB_ALLOW_REMOTE: '0',
         },
         timeout: 5000,

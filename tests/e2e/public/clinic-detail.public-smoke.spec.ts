@@ -526,6 +526,7 @@ test.describe('published clinic overview languages', () => {
           await page.screenshot({
             path: testInfo.outputPath(`clinic-inquiry-selection-marker-${locale}-375.png`),
             caret: 'initial',
+            animations: 'disabled',
           })
         }
         await openRobin.click()

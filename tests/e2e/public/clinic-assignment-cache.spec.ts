@@ -11,8 +11,18 @@ const runtime = registerInquiryPreparationRuntime({
   artifacts: 'output/playwright/cms-publication/clinic-assignment-cache',
   clinicCount: 0,
   templateKind: 'empty',
+  readinessPath: '/favicon.ico',
 })
 test.use({ actionTimeout: 10_000 })
+
+let fixturePrefix: string | undefined
+
+test.afterEach(() => {
+  if (fixturePrefix) {
+    runPublicClinicFixture(['cleanup', '--prefix', fixturePrefix])
+    fixturePrefix = undefined
+  }
+})
 
 test('warmed clinic profiles reflect reassigned and deleted doctor treatments in both languages', async ({
   page,
@@ -20,6 +30,7 @@ test('warmed clinic profiles reflect reassigned and deleted doctor treatments in
 }) => {
   await setCookieConsent(page.context())
   const prefix = `e2e-clinic-overview-${Date.now()}-complete`
+  fixturePrefix = prefix
   const output = runPublicClinicFixture(['create', '--prefix', prefix, '--overview', 'complete'])
   const { slug } = JSON.parse(output.trim().split('\n').at(-1)!) as { slug: string }
   const headers = await runtime.platformHeaders()

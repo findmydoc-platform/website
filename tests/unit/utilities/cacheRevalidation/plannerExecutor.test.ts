@@ -166,9 +166,9 @@ describe('cache revalidation planner', () => {
         seedType: 'demo',
         reset: false,
         terminalStatus: 'partial',
-        affectedCollections: ['posts', 'cities'],
+        affectedCollections: ['posts', 'cities', 'doctortreatments'],
         affectedGlobals: ['landingPages'],
-        affectedSurfaces: ['posts-list', 'home', 'listing-comparison'],
+        affectedSurfaces: ['posts-list', 'home', 'listing-comparison', 'clinic-detail'],
         affectedSitemaps: ['posts', 'pages'],
         affectedDiscovery: [],
         affectedPageSlugs: ['editorial'],
@@ -181,10 +181,12 @@ describe('cache revalidation planner', () => {
     expect(plan.tags).toEqual([
       'collection:posts',
       'collection:cities',
+      'collection:doctortreatments',
       'global:landingPages',
       'surface:posts-list',
       'surface:home',
       'surface:listing-comparison',
+      'surface:clinic-detail',
       'surface:sitemap:posts',
       'surface:sitemap:pages',
     ])
@@ -206,7 +208,7 @@ describe('cache revalidation planner', () => {
       sourceId: 'seed-run-1',
       subjectKind: 'seed-final-flush',
       subjectId: 'seed-run-1',
-      tagCount: 8,
+      tagCount: 10,
       pathCount: 10,
     })
   })
@@ -388,6 +390,19 @@ describe('cache revalidation planner', () => {
       '/en/clinics/old-clinic',
     ])
     expect(plan.surfaceIds).toEqual(['clinic-detail', 'listing-comparison', 'surface:sitemap:pages'])
+  })
+
+  it('reports doctor treatment invalidation as critical-public for the clinic detail only', () => {
+    const plan = planRevalidation({
+      kind: 'clinic-surface',
+      collection: 'doctortreatments',
+      operation: 'related-update',
+      source: { kind: 'payload-hook', id: 'doctortreatments:401' },
+      subject: { id: 401, clinicIds: [12], clinicSlugs: ['clinic'], globalDetailImpact: false },
+    })
+
+    expect(plan.cacheClasses).toEqual(['critical-public'])
+    expect(plan.surfaceIds).toEqual(['clinic-detail'])
   })
 
   it('keeps gallery metadata-only changes on the clinic detail surface', () => {

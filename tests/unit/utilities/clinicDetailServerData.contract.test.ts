@@ -420,11 +420,11 @@ describe('getClinicDetailServerData (contract)', () => {
         ...mockData,
         doctors: [...mockData.doctors, { id: 604, active: true, clinic: 2 }],
         doctortreatments: [
-          { doctor: 601, treatment: 301 },
-          { doctor: 602, treatment: 301 },
-          { doctor: 603, treatment: 301 },
-          { doctor: 604, treatment: 302 },
-          { doctor: 601, treatment: 303 },
+          { doctor: 601, treatment: 301, updatedAt: '2026-01-18T10:00:00.000Z' },
+          { doctor: 602, treatment: 301, updatedAt: '2026-01-17T10:00:00.000Z' },
+          { doctor: 603, treatment: 301, updatedAt: '2026-01-19T10:00:00.000Z' },
+          { doctor: 604, treatment: 302, updatedAt: '2026-01-20T10:00:00.000Z' },
+          { doctor: 601, treatment: 303, updatedAt: '2026-01-21T10:00:00.000Z' },
         ],
       }),
       'berlin-health-clinic',
@@ -434,6 +434,8 @@ describe('getClinicDetailServerData (contract)', () => {
     expect(result?.treatments).toHaveLength(2)
     expect(result?.treatments.find(({ id }) => id === '301')?.doctorIds).toEqual(['601', '602'])
     expect(result?.treatments.find(({ id }) => id === '302')).not.toHaveProperty('doctorIds')
+    expect(result?.freshness.updatedAt).toBe('2026-01-18T10:00:00.000Z')
+    expect(result?.freshness.sourceCollections).toContain('doctortreatments')
   })
 
   it('publishes a complete opening week using local times and explicit closed days', async () => {

@@ -988,7 +988,10 @@ function RelatedClinicDetails({
                   <span className="block text-xs leading-normal text-supporting-foreground">{item.detail}</span>
                 ) : null}
                 {item.selectionLabel ? (
-                  <span className="mt-1 flex items-start gap-1.5 text-xs leading-normal text-primary-hover">
+                  <span
+                    data-testid="inquiry-selection-marker"
+                    className="mt-1 flex items-start gap-1.5 text-xs leading-normal text-primary-hover"
+                  >
                     <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
                     {item.selectionLabel}
                   </span>

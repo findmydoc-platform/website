@@ -441,12 +441,16 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
   const allClinicIds = unique([...clinicIds, ...previousClinicIds])
   const allClinicSlugs = unique([...clinicSlugs, ...previousClinicSlugs])
 
-  const tags = [buildEntityTag(collection, id), buildCollectionTag(collection)]
+  const scopedDoctorTreatment =
+    collection === 'doctortreatments' && event.subject.globalDetailImpact === false && allClinicIds.length > 0
+  const tags = [buildEntityTag(collection, id)]
   const surfaceIds: string[] = []
   const paths: string[] = []
 
+  if (!scopedDoctorTreatment) tags.push(buildCollectionTag(collection))
+
   if (includesCollection(CLINIC_DETAIL_RELATED_COLLECTIONS, collection)) {
-    tags.push(buildSurfaceTag('clinic-detail'))
+    if (!scopedDoctorTreatment) tags.push(buildSurfaceTag('clinic-detail'))
     surfaceIds.push('clinic-detail')
 
     for (const clinicId of allClinicIds) {
@@ -496,7 +500,7 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
       ...(previousClinicIds.length > 0 ? { previousClinicIds } : {}),
       ...(previousClinicSlugs.length > 0 ? { previousClinicSlugs } : {}),
     },
-    cacheClasses: ['critical-public', 'aggregated-public'],
+    cacheClasses: collection === 'doctortreatments' ? ['critical-public'] : ['critical-public', 'aggregated-public'],
     surfaceIds,
     tags,
     paths,

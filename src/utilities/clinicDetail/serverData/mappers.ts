@@ -540,6 +540,7 @@ function mapClinicFreshness({
   clinicTreatments,
   doctors,
   doctorSpecialties,
+  doctorTreatmentAssignments,
   approvedClinicReviews,
   reviewResponses,
   accreditations,
@@ -550,6 +551,7 @@ function mapClinicFreshness({
   | 'clinicTreatments'
   | 'doctors'
   | 'doctorSpecialties'
+  | 'doctorTreatmentAssignments'
   | 'approvedClinicReviews'
   | 'reviewResponses'
   | 'accreditations'
@@ -561,6 +563,7 @@ function mapClinicFreshness({
       ...clinicTreatments.map((item) => item.updatedAt),
       ...doctors.map((item) => item.updatedAt),
       ...doctorSpecialties.map((item) => item.updatedAt),
+      ...doctorTreatmentAssignments.map((item) => item.updatedAt),
       ...reviewResponses.map((item) => item.publishedResponse?.approvedAt),
       ...accreditations.map((item) => item.updatedAt),
       ...cities.map((item) => item.updatedAt),
@@ -575,6 +578,7 @@ function mapClinicFreshness({
       'clinictreatments',
       'doctors',
       'doctorspecialties',
+      ...(doctorTreatmentAssignments.length > 0 ? ['doctortreatments'] : []),
       'reviews',
       'reviewResponses',
     ],
@@ -603,6 +607,17 @@ export function mapClinicToClinicDetailData({
   const description = clinic.localizedDescription ?? (locale === 'en' ? clinic.description : undefined)
   const cityNameById = mapCitiesToNameMap(cities)
   const openingHours = mapOpeningHours(clinic.openingHours)
+  const publicDoctorIds = new Set(doctors.map((doctor) => doctor.id))
+  const publicTreatmentIds = new Set(
+    clinicTreatments.map((entry) => extractRelationId(entry.treatment)).filter((id) => id !== null),
+  )
+  const visibleAssignments = doctorTreatmentAssignments.filter((assignment) => {
+    const doctorId = extractRelationId(assignment.doctor)
+    const treatmentId = extractRelationId(assignment.treatment)
+    return (
+      doctorId !== null && treatmentId !== null && publicDoctorIds.has(doctorId) && publicTreatmentIds.has(treatmentId)
+    )
+  })
 
   return {
     clinicId: clinic.id,
@@ -627,12 +642,10 @@ export function mapClinicToClinicDetailData({
       approvedClinicReviews,
       reviewResponses,
       clinicName: clinic.name,
-      publicDoctorIds: new Set(doctors.map((doctor) => doctor.id)),
-      publicTreatmentIds: new Set(
-        clinicTreatments.map((entry) => extractRelationId(entry.treatment)).filter((id) => id !== null),
-      ),
+      publicDoctorIds,
+      publicTreatmentIds,
     }),
-    treatments: mapTreatments(clinicTreatments, doctorTreatmentAssignments, locale),
+    treatments: mapTreatments(clinicTreatments, visibleAssignments, locale),
     doctors: mapDoctors({
       doctors,
       locale,
@@ -648,6 +661,7 @@ export function mapClinicToClinicDetailData({
       clinicTreatments,
       doctors,
       doctorSpecialties,
+      doctorTreatmentAssignments: visibleAssignments,
       approvedClinicReviews,
       reviewResponses,
       accreditations,

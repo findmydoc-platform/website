@@ -74,8 +74,6 @@ describe('clinic related collection revalidation hooks', () => {
     ])
     expect(getTagCalls()).toEqual([
       'entity:doctortreatments:401',
-      'collection:doctortreatments',
-      'surface:clinic-detail',
       'surface:clinic-detail:12',
       'surface:clinic-detail:13',
       'slug:clinics:berlin-health',
@@ -97,9 +95,40 @@ describe('clinic related collection revalidation hooks', () => {
     }
 
     expect(getPathCalls()).toEqual(['/clinics/munich-care', '/en/clinics/munich-care'])
-    expect(getTagCalls()).toContain('collection:doctortreatments')
-    expect(getTagCalls()).toContain('surface:clinic-detail:13')
+    expect(getTagCalls()).toEqual([
+      'entity:doctortreatments:401',
+      'surface:clinic-detail:13',
+      'slug:clinics:munich-care',
+    ])
   })
+
+  it.each([
+    { operation: 'create', previousDoc: undefined, needsFallback: false },
+    { operation: 'update', previousDoc: { id: 401, doctor: 51, treatment: 24 }, needsFallback: false },
+    { operation: 'update', previousDoc: { id: 401, doctor: 99, treatment: 25 }, needsFallback: true },
+  ] as const)(
+    'handles $operation with previous assignment $previousDoc',
+    async ({ operation, previousDoc, needsFallback }) => {
+      const req = buildReq()
+
+      for (const hook of DoctorTreatments.hooks?.afterChange ?? []) {
+        await hook({
+          collection: { slug: DoctorTreatments.slug } as Parameters<typeof hook>[0]['collection'],
+          context: req.context,
+          data: { doctor: 51 },
+          doc: { id: 401, doctor: 51, treatment: 25 },
+          operation,
+          previousDoc,
+          req,
+        } as Parameters<typeof hook>[0])
+      }
+
+      expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+      expect(getTagCalls().includes('surface:clinic-detail')).toBe(needsFallback)
+      expect(getTagCalls().includes('collection:doctortreatments')).toBe(needsFallback)
+      expect(getTagCalls()).toContain('surface:clinic-detail:12')
+    },
+  )
 
   it('revalidates exact current and previous clinic paths for clinic treatment relation changes', async () => {
     const req = buildReq()

@@ -386,6 +386,7 @@ type RelatedClinicSurfaceRevalidationArgs = {
   readonly collection: ClinicSurfaceRevalidationCollection
   readonly currentClinics: readonly ClinicIdentity[]
   readonly doc: RevalidatableDoc
+  readonly globalDetailImpact?: boolean
   readonly operation: 'delete' | 'related-update'
   readonly previousClinics?: readonly ClinicIdentity[]
   readonly req: PayloadRequest
@@ -397,6 +398,7 @@ const dispatchRelatedClinicSurfaceRevalidation = ({
   collection,
   currentClinics,
   doc,
+  globalDetailImpact,
   operation,
   previousClinics = [],
   req,
@@ -417,6 +419,7 @@ const dispatchRelatedClinicSurfaceRevalidation = ({
         id,
         ...(status ? { status } : {}),
         ...(previousStatus ? { previousStatus } : {}),
+        ...(globalDetailImpact === undefined ? {} : { globalDetailImpact }),
         ...(current.length > 0 ? { clinicIds: current.map((clinic) => clinic.id) } : {}),
         ...(current.length > 0 ? { clinicSlugs: current.map((clinic) => clinic.slug) } : {}),
         ...(previous.length > 0 ? { previousClinicIds: previous.map((clinic) => clinic.id) } : {}),
@@ -541,16 +544,20 @@ type DoctorJoinCollection = 'doctorspecialties' | 'doctortreatments'
 
 const revalidateDoctorJoinChange =
   (collection: DoctorJoinCollection): CollectionAfterChangeHook =>
-  async ({ doc, previousDoc, req }) => {
+  async ({ doc, operation, previousDoc, req }) => {
     if (isRevalidationDisabled(req)) return doc
 
     const current = doc as RevalidatableDoc
     const previous = previousDoc as RevalidatableDoc | undefined
+    const currentClinic = await resolveDoctorClinicIdentity(req, current.doctor)
+    const previousClinic = await resolveDoctorClinicIdentity(req, previous?.doctor)
 
     return revalidateRelatedClinicSurface({
       collection,
-      currentClinics: [await resolveDoctorClinicIdentity(req, current.doctor)].filter(isClinicIdentity),
-      previousClinics: [await resolveDoctorClinicIdentity(req, previous?.doctor)].filter(isClinicIdentity),
+      currentClinics: [currentClinic].filter(isClinicIdentity),
+      previousClinics: [previousClinic].filter(isClinicIdentity),
+      globalDetailImpact:
+        collection === 'doctortreatments' ? !currentClinic || (operation === 'update' && !previousClinic) : undefined,
       doc: current,
       operation: 'related-update',
       req,
@@ -562,11 +569,11 @@ const revalidateDoctorJoinDelete =
   async ({ doc, req }) => {
     if (isRevalidationDisabled(req)) return doc
 
+    const clinic = await resolveDoctorClinicIdentity(req, (doc as RevalidatableDoc).doctor)
     return revalidateRelatedClinicSurface({
       collection,
-      currentClinics: [await resolveDoctorClinicIdentity(req, (doc as RevalidatableDoc).doctor)].filter(
-        isClinicIdentity,
-      ),
+      currentClinics: [clinic].filter(isClinicIdentity),
+      globalDetailImpact: collection === 'doctortreatments' ? !clinic : undefined,
       doc: doc as RevalidatableDoc,
       operation: 'delete',
       req,

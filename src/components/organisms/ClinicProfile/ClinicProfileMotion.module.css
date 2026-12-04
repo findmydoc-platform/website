@@ -66,6 +66,7 @@
   }
 
   .softHover:hover,
+  .panelClose:hover,
   .panel > button:last-child:hover,
   .gallery > button:last-child:hover {
     background-color: color-mix(in srgb, var(--primary-hover) 7%, var(--card));
@@ -86,6 +87,7 @@
   animation: confirm-filter 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+.panelClose,
 .panel > button:last-child,
 .gallery > button:last-child {
   top: 18px;
@@ -98,6 +100,7 @@
   transition: background-color 150ms;
 }
 
+.panelClose > svg,
 .panel > button:last-child > svg,
 .gallery > button:last-child > svg {
   width: 24px;
@@ -106,6 +109,7 @@
 }
 
 @media (min-width: 640px) {
+  .panelClose,
   .panel > button:last-child,
   .gallery > button:last-child {
     top: 26px;
@@ -115,6 +119,17 @@
 
 .panelToolbar {
   display: none;
+}
+
+.detailPanel .panelHeading {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  max-height: max(64px, 45dvh);
+}
+
+.detailPanel .panelHeadingCopy {
+  max-height: 100%;
+  overflow: auto;
 }
 
 @media (max-height: 400px) {
@@ -138,6 +153,40 @@
     min-height: 0;
     flex: none;
     overflow: visible;
+  }
+
+  .detailPanel .panelHeading {
+    min-height: 64px;
+    padding-block: 8px;
+    padding-inline: 24px 64px;
+  }
+
+  .detailPanel .panelHeadingWithBack {
+    padding-inline-start: 60px;
+  }
+
+  .detailPanel .panelBack,
+  .detailPanel .panelClose {
+    top: 10px;
+  }
+
+  .detailPanel .panelClinicName {
+    margin-bottom: 4px;
+  }
+
+  .detailPanel .panelTitle {
+    font-size: 1rem;
+    line-height: 1.15;
+  }
+}
+
+@media (min-width: 600px) and (max-height: 400px) {
+  .detailPanel .panelHeading {
+    padding-inline: 36px 72px;
+  }
+
+  .detailPanel .panelHeadingWithBack {
+    padding-inline-start: 72px;
   }
 }
 

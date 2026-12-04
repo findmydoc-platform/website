@@ -404,11 +404,24 @@ test.describe('published clinic overview languages', () => {
         const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
         await treatment.press('Enter')
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
+        const treatmentTitle = treatmentDetails.getByRole('heading', { name: labels.treatment })
+        const close = treatmentDetails.getByRole('button', { name: /^(Schließen|Close)$/i })
+        await expect(treatmentTitle).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(close).toBeFocused()
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
         const team = treatmentDetails.getByRole('list')
         await expect(team.getByRole('listitem')).toHaveCount(2)
-        await expect(team.getByRole('button', { name: new RegExp(doctorName) })).toBeVisible()
+        const adaTeamRow = team.getByRole('button', { name: new RegExp(doctorName) })
+        await expect(adaTeamRow).toBeVisible()
+        await expect(adaTeamRow).toContainText(labels.specialty)
+        await expect(adaTeamRow).toContainText(/\b12\b/)
+        const unselectedAda = await adaTeamRow.innerText()
         const openRobin = team.getByRole('button', { name: 'Robin Example' })
+        if (width === 640) {
+          await openRobin.scrollIntoViewIfNeeded()
+          await expect(treatmentTitle).toBeInViewport({ ratio: 1 })
+        }
         await openRobin.press('Enter')
         const robin = page.getByRole('dialog', { name: 'Robin Example' })
         const offered = robin.getByRole('list')
@@ -432,6 +445,7 @@ test.describe('published clinic overview languages', () => {
         await expect(openRobin).toBeFocused()
         await expect(openRobin).toBeInViewport()
         const compare = treatmentDetails.getByRole('link', { name: labels.comparison })
+        await expect(compare).toHaveCSS('text-decoration-line', 'underline')
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
         const comparisonId = comparisonHref.searchParams.get('treatment')
@@ -461,8 +475,29 @@ test.describe('published clinic overview languages', () => {
         await expect(adaOffers.getByRole('listitem')).toHaveCount(1)
         const openWhitening = adaOffers.getByRole('button', { name: new RegExp(labels.treatment) })
         await openWhitening.press('Enter')
+        if (width === 320) {
+          await page.setViewportSize({ width, height: 260 })
+          await treatmentTitle.evaluate((heading) => heading.style.setProperty('font-size', '2rem'))
+          await expect
+            .poll(() =>
+              treatmentTitle.evaluate((heading) => {
+                const titleArea = heading.parentElement!
+                titleArea.scrollTop = titleArea.scrollHeight
+                const text = document.createRange()
+                text.selectNodeContents(heading)
+                const lastLine = Array.from(text.getClientRects()).at(-1)
+                const titleBounds = titleArea.getBoundingClientRect()
+                return Boolean(lastLine && lastLine.top >= titleBounds.top && lastLine.bottom <= titleBounds.bottom + 3)
+              }),
+            )
+            .toBe(true)
+          await expect(close).toBeInViewport({ ratio: 1 })
+          await expect(treatmentDetails.getByRole('button', back)).toBeInViewport({ ratio: 1 })
+          await treatmentTitle.evaluate((heading) => heading.style.removeProperty('font-size'))
+        }
         await treatmentDetails.getByRole('button', back).click()
         await expect(openWhitening).toBeFocused()
+        if (width === 320) await page.setViewportSize({ width, height: 760 })
         if (width === 375 || width === 640 || width === 1280) {
           await page.screenshot({ path: testInfo.outputPath(`clinic-doctor-${locale}-${width}.png`), caret: 'initial' })
         }
@@ -491,6 +526,7 @@ test.describe('published clinic overview languages', () => {
         }
 
         await treatment.press('Enter')
+        await expect(adaTeamRow).not.toHaveText(unselectedAda, { useInnerText: true })
         await treatmentDetails.getByRole('button', { name: 'Robin Example' }).click()
         await expect(robin).toBeVisible()
         await page.keyboard.press('Escape')

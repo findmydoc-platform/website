@@ -53,7 +53,7 @@ jobs:
             testinfra:
               - 'scripts/{e2e-server.mjs,playwright-*.ts,public-e2e-*.ts,test-env.mjs}'
             config:
-              - '{playwright.config.ts,next.config.js,postcss.config.js,tsconfig.json}'
+              - '{playwright.config.ts,playwright.cms-publication.config.ts,next.config.js,postcss.config.js,tsconfig.json}'
             dependencies:
               - '{package.json,pnpm-lock.yaml}'
 
@@ -198,6 +198,9 @@ jobs:
       - name: Run public E2E smoke tests
         run: pnpm tests:e2e:smoke:public
 
+      - name: Verify warmed clinic assignment caches
+        run: pnpm exec playwright test --config=playwright.cms-publication.config.ts clinic-assignment-cache.spec.ts
+
       - name: Remove Playwright session files before artifact upload
         if: ${{ always() }}
         run: rm -rf output/playwright/sessions
@@ -210,6 +213,7 @@ jobs:
           path: |
             output/playwright/artifacts/**
             output/playwright/report/**
+            output/playwright/cms-publication/**
           if-no-files-found: ignore
           retention-days: 7
 

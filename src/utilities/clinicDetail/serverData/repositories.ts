@@ -264,7 +264,7 @@ export async function findDoctorTreatmentAssignments(
         sort: 'id',
         overrideAccess: false,
         where: { doctor: { in: chunk } },
-        select: { doctor: true, treatment: true },
+        select: { doctor: true, treatment: true, updatedAt: true },
       }),
     )
     assignments.push(...docs)

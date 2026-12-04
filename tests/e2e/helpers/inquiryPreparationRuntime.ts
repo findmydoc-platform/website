@@ -30,12 +30,14 @@ export function registerInquiryPreparationRuntime({
   clinicCount = 1,
   templateKind = 'baseline',
   setupTimeoutMs = 180_000,
+  readinessPath = '/register/patient',
 }: {
   origin: string
   artifacts: string
   clinicCount?: number
   templateKind?: 'empty' | 'baseline'
   setupTimeoutMs?: number
+  readinessPath?: string
 }) {
   const users = new Map<string, SyntheticUser>()
   const sessions = new Map<string, SyntheticUser>()
@@ -227,7 +229,7 @@ export function registerInquiryPreparationRuntime({
     for (let attempt = 0; attempt < 180; attempt++) {
       if (next.exitCode !== null) throw new Error('Isolated Next server exited.')
       try {
-        if ((await fetch(`${origin}/register/patient`)).status < 500) return
+        if ((await fetch(`${origin}${readinessPath}`)).status < 500) return
       } catch {}
       await delay(500)
     }

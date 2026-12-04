@@ -1,17 +1,8 @@
-import { execFileSync } from 'node:child_process'
-
 import { expect, test } from '@playwright/test'
 
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { setCookieConsent } from '../helpers/cookieConsent'
-
-function runFixtureCommand(args: string[]) {
-  return execFileSync('pnpm', ['exec', 'tsx', 'scripts/public-e2e-clinic-fixture.ts', ...args], {
-    cwd: process.cwd(),
-    env: process.env,
-    encoding: 'utf8',
-  })
-}
+import { runPublicClinicFixture } from '../helpers/publicClinicFixture'
 
 type InquiryLookup = {
   found: boolean
@@ -26,7 +17,7 @@ type InquiryLookup = {
 }
 
 function readInquiry(prefix: string, email: string): InquiryLookup {
-  const output = runFixtureCommand(['read-inquiry', '--prefix', prefix, '--email', email])
+  const output = runPublicClinicFixture(['read-inquiry', '--prefix', prefix, '--email', email])
   const lines = output.trim().split('\n').filter(Boolean)
   const lastLine = lines.at(-1)
 
@@ -44,7 +35,7 @@ test.describe('public clinic interactions', () => {
   let clinicSlug = ''
 
   test.beforeAll(async () => {
-    const output = runFixtureCommand(['create', '--prefix', slugPrefix])
+    const output = runPublicClinicFixture(['create', '--prefix', slugPrefix])
     const lines = output.trim().split('\n').filter(Boolean)
     const lastLine = lines.at(-1)
 
@@ -60,7 +51,7 @@ test.describe('public clinic interactions', () => {
   })
 
   test.afterAll(async () => {
-    runFixtureCommand(['cleanup', '--prefix', slugPrefix])
+    runPublicClinicFixture(['cleanup', '--prefix', slugPrefix])
   })
 
   test('opens the expanded map as an accessible dialog and restores focus on close @smoke', async ({
@@ -223,7 +214,7 @@ test.describe('published clinic overview languages', () => {
 
   test.beforeAll(() => {
     for (const variant of ['complete', 'sparse', 'unpublished']) {
-      const output = runFixtureCommand(['create', '--prefix', `${prefix}-${variant}`, '--overview', variant])
+      const output = runPublicClinicFixture(['create', '--prefix', `${prefix}-${variant}`, '--overview', variant])
       const result = JSON.parse(output.trim().split('\n').at(-1) ?? '{}') as { slug?: string }
       if (!result.slug) throw new Error(`Missing clinic fixture slug for ${variant}`)
       fixtureSlugs.set(variant, result.slug)
@@ -231,7 +222,7 @@ test.describe('published clinic overview languages', () => {
   })
 
   test.afterAll(() => {
-    runFixtureCommand(['cleanup', '--prefix', prefix])
+    runPublicClinicFixture(['cleanup', '--prefix', prefix])
   })
 
   test('published clinic profiles reciprocate their canonical aliases and protect unpublished profiles @smoke', async ({
@@ -416,8 +407,11 @@ test.describe('published clinic overview languages', () => {
         await expect(adaTeamRow).toBeVisible()
         await expect(adaTeamRow).toContainText(labels.specialty)
         await expect(adaTeamRow).toContainText(/\b12\b/)
-        const unselectedAda = await adaTeamRow.innerText()
-        const openRobin = team.getByRole('button', { name: 'Robin Example' })
+        const adaSelectionMarker = adaTeamRow.getByTestId('inquiry-selection-marker')
+        const openRobin = team.getByRole('button', { name: /^Robin Example/ })
+        const robinSelectionMarker = openRobin.getByTestId('inquiry-selection-marker')
+        await expect(adaSelectionMarker).toHaveCount(0)
+        await expect(robinSelectionMarker).toHaveCount(0)
         if (width === 640) {
           await openRobin.scrollIntoViewIfNeeded()
           await expect(treatmentTitle).toBeInViewport({ ratio: 1 })
@@ -526,8 +520,16 @@ test.describe('published clinic overview languages', () => {
         }
 
         await treatment.press('Enter')
-        await expect(adaTeamRow).not.toHaveText(unselectedAda, { useInnerText: true })
-        await treatmentDetails.getByRole('button', { name: 'Robin Example' }).click()
+        await expect(adaSelectionMarker).toBeVisible()
+        await expect(robinSelectionMarker).toHaveCount(0)
+        if (width === 375) {
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-inquiry-selection-marker-${locale}-375.png`),
+            caret: 'initial',
+            animations: 'disabled',
+          })
+        }
+        await openRobin.click()
         await expect(robin).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(page.getByRole('dialog')).toHaveCount(0)

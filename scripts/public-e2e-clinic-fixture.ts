@@ -1,12 +1,13 @@
 import payload from 'payload'
 
-import config from '../src/payload.config'
 import type { Clinic } from '../src/payload-types'
 import { fallbackMedicalSpecialtyIconKey } from '../src/utilities/medicalSpecialties/iconKeys'
 import { canonicalizeDescriptionText } from '../src/features/clinicDashboard/profile/richText'
+import { resolveServerRuntimeEnvironment } from '../src/features/runtimePolicy'
 import { createTinyPngFile } from '../tests/fixtures/mediaFile'
 import { cleanupTestEntities } from '../tests/fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../tests/fixtures/createClinicFixture'
+import { deriveDatabaseConfig } from './test-database-harness.mjs'
 
 type OverviewFixture = 'complete' | 'sparse' | 'unpublished'
 
@@ -59,8 +60,8 @@ function parseArgs(argv: string[]) {
     throw new Error(`Unknown argument: ${arg}`)
   }
 
-  if (!prefix) {
-    throw new Error('Missing required --prefix argument.')
+  if (!/^e2e-clinic-(?:map-\d{13}|overview-\d{13}(?:-(?:complete|sparse|unpublished))?)$/.test(prefix)) {
+    throw new Error('Expected an isolated clinic E2E fixture prefix.')
   }
 
   return {
@@ -476,7 +477,19 @@ async function readInquiry(prefix: string, email: string) {
 
 async function main() {
   const { command, email, overview, prefix } = parseArgs(process.argv.slice(2))
+  const { DATABASE_URI, DEPLOYMENT_ENVIRONMENT, TEST_DB_ALLOW_REMOTE } = process.env
+  if (DEPLOYMENT_ENVIRONMENT !== 'test' || resolveServerRuntimeEnvironment() !== 'test' || !DATABASE_URI) {
+    throw new Error('Clinic fixtures require a test environment and an explicit test database.')
+  }
+  const { connectionString } = deriveDatabaseConfig(DATABASE_URI, { allowRemote: TEST_DB_ALLOW_REMOTE === '1' })
+  const { searchParams } = new URL(connectionString)
+  for (const key of ['database', 'dbname', 'host', 'hostaddr', 'port', 'service']) {
+    if (searchParams.has(key)) {
+      throw new Error('Clinic fixtures require the database target in the connection URL, without overrides.')
+    }
+  }
 
+  const { default: config } = await import('../src/payload.config')
   await payload.init({ config })
 
   if (command === 'create') {

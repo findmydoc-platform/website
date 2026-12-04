@@ -24,7 +24,7 @@ export type ClinicDetailRepositoryContext = {
   payload: Payload
 }
 
-export type DoctorTreatmentAssignment = Pick<Doctortreatment, 'doctor' | 'treatment'>
+export type DoctorTreatmentAssignment = Pick<Doctortreatment, 'doctor' | 'treatment' | 'updatedAt'>
 
 export type ClinicDetailMappingArgs = {
   clinic: Clinic

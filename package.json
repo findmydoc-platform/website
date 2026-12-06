@@ -212,9 +212,7 @@
       "@typescript-eslint/typescript-estree>minimatch": "11.0.7",
       "glob@13>minimatch": "11.0.7",
       "glob@14>minimatch": "11.0.7",
-      "audit-ci>cross-spawn": "7.1.0",
-      "eslint>cross-spawn": "7.1.0",
-      "cross-env>cross-spawn": "7.1.0",
+      "cross-spawn@7": "7.1.1",
       "@payloadcms/graphql@3.94.2>graphql-scalars": "2.0.1",
       "@payloadcms/storage-s3@3.94.2>@aws-sdk/lib-storage": "3.1152.0"
     },

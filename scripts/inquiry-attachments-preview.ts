@@ -1,5 +1,6 @@
 // Run with Next Preview aliases pinned and authentication state files for synthetic actors.
 // Invoke with `node --import tsx scripts/inquiry-attachments-preview.ts`.
+// Add --no-clinic-reply to run the partial rehearsal without queuing a clinic message email.
 import { createHash, randomUUID } from 'node:crypto'
 import { request, type APIRequestContext, type APIResponse } from '@playwright/test'
 import { z } from 'zod'
@@ -109,12 +110,18 @@ function storageDraftUrl(rawUrl: string, base: URL, clinicId: string, inquiryId:
   return signedUrl
 }
 
-async function run() {
+export async function runInquiryAttachmentPreview(args: string[] = []) {
+  const noClinicReply = args.length === 1 && args[0] === '--no-clinic-reply'
   const contexts: APIRequestContext[] = []
   const result: Array<{ check: string; outcome: 'passed' | 'failed'; detail?: string }> = []
   let currentCheck = 'preview_configuration'
+  let successful = true
   const passed = (name: string) => result.push({ check: name, outcome: 'passed' })
   try {
+    const mailMode = process.env.INQUIRY_ATTACHMENT_PREVIEW_MAIL_MODE
+    check(args.length === 0 || noClinicReply, 'Expected no arguments or --no-clinic-reply.')
+    check(mailMode === undefined || mailMode === 'no-clinic-reply', 'Unexpected Preview mail mode.')
+    check(mailMode === undefined || noClinicReply, 'This Preview fixture requires --no-clinic-reply.')
     const storageBase = new URL(required('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_BASE'))
     check(
       storageBase.protocol === 'https:' &&
@@ -141,6 +148,14 @@ async function run() {
     const clinicPath = `/api/dashboard/clinics/${clinicId}/inquiries`
     const foreignClinicPath = `/api/dashboard/clinics/${foreignClinicId}/inquiries`
     const detailQuery = `detail?inquiryId=${encodeURIComponent(inquiryId)}`
+    const denyAttachmentReads = async (attachmentQuery: string) => {
+      const foreignRead = await foreignClinic.get(`${foreignClinicPath}/attachments/download?${attachmentQuery}`)
+      expectStatus(foreignRead, 404)
+      expectPrivateResponse(foreignRead)
+      const anonymousRead = await anonymous.get(`${patientPath}/attachments/download?${attachmentQuery}`)
+      expectStatus(anonymousRead, 401)
+      expectPrivateResponse(anonymousRead)
+    }
     const runId = randomUUID()
     const digest = (body: Buffer) => createHash('sha256').update(body).digest('hex')
 
@@ -172,6 +187,7 @@ async function run() {
       { context: clinic, path: clinicPath, state: clinicState, name: 'dashboard', dashboard: true },
       { context: patient, path: patientPath, state: patientState, name: 'website_patient', dashboard: false },
     ]) {
+      if (!successful) break
       const pdf = createInquiryAttachmentLimitPdf(`${runId}:${actor.name}`)
       const expectedDigest = digest(pdf)
       check(pdf.byteLength === sizeBytes, 'Unexpected synthetic file size.')
@@ -257,6 +273,13 @@ async function run() {
         expectPrivateResponse(unsent)
         passed(currentCheck)
 
+        if (noClinicReply && actor.dashboard) {
+          currentCheck = 'dashboard_denies_anonymous_and_foreign_draft_reads'
+          await denyAttachmentReads(attachmentQuery)
+          passed(currentCheck)
+          continue
+        }
+
         currentCheck = `${actor.name}_binds_message`
         const expectedRevision = await actor.state()
         const sent = await post(
@@ -307,20 +330,17 @@ async function run() {
           passed(currentCheck)
         }
         currentCheck = `${actor.name}_denies_anonymous_and_foreign_clinic_reads`
-        const foreignRead = await foreignClinic.get(`${foreignClinicPath}/attachments/download?${attachmentQuery}`)
-        expectStatus(foreignRead, 404)
-        expectPrivateResponse(foreignRead)
-        const anonymousRead = await anonymous.get(downloadPath)
-        expectStatus(anonymousRead, 401)
-        expectPrivateResponse(anonymousRead)
+        await denyAttachmentReads(attachmentQuery)
         passed(currentCheck)
       } finally {
         if (!bound) {
           try {
             const discarded = await post(actor.context, `${drafts}/discard`, { draftId, inquiryId }, actor.dashboard)
             expectStatus(discarded, 200)
+            if (noClinicReply) expectPrivateResponse(discarded)
             passed(`${actor.name}_discards_unbound_test_draft`)
           } catch {
+            if (noClinicReply && actor.dashboard) successful = false
             result.push({ check: `${actor.name}_discards_unbound_test_draft`, outcome: 'failed' })
           }
         }
@@ -332,11 +352,25 @@ async function run() {
       outcome: 'failed',
       detail: error instanceof CheckFailure ? error.message : 'Expected request or response check failed.',
     })
-    process.exitCode = 1
+    successful = false
   } finally {
     await Promise.allSettled(contexts.map((context) => context.dispose()))
-    console.log(JSON.stringify({ suite: 'inquiry-attachments-preview', checks: result }, null, 2))
+  }
+  return {
+    report: {
+      suite: 'inquiry-attachments-preview',
+      ...(noClinicReply && {
+        scope: 'partial',
+        omitted: [{ check: 'clinic_reply', reason: 'can_queue_transactional_email' }],
+      }),
+      checks: result,
+    },
+    successful,
   }
 }
 
-void run()
+if (import.meta.main) {
+  const { report, successful } = await runInquiryAttachmentPreview(process.argv.slice(2))
+  console.log(JSON.stringify(report, null, 2))
+  if (!successful) process.exitCode = 1
+}

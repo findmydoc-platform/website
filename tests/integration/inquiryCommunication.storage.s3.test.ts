@@ -42,7 +42,10 @@ import {
   createPlatformTestUser,
 } from '../fixtures/testUsers'
 
-const storageConfig = resolveS3StorageConfig({ DEPLOYMENT_ENVIRONMENT: 'test' })
+const storageConfig = resolveS3StorageConfig({
+  DEPLOYMENT_ENVIRONMENT: 'test',
+  S3_TEST_ENDPOINT: process.env.S3_TEST_ENDPOINT,
+})
 const slugPrefix = testSlug('inquiryCommunication.storage.s3.test.ts')
 
 const storageObjectUrl = (objectKey: string): string =>

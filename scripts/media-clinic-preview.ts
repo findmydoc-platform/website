@@ -1,6 +1,10 @@
 // Run after the editorial pilot, against approved synthetic clinics on the shared Preview candidate.
-// node --import tsx scripts/media-clinic-preview.ts prepare <receipt> | verify <receipt> [<receipt>]
-import { readFile, writeFile } from 'node:fs/promises'
+// node --import tsx scripts/media-clinic-preview.ts prepare [--approved-fixture <private-json>] <receipt>
+// node --import tsx scripts/media-clinic-preview.ts verify <receipt> [<receipt>]
+// The approved fixture binds slug, clinicId, doctorId, foreignClinicId, ownerStaffId and foreignStaffId.
+import { randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
+import { open, readFile, writeFile } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -21,10 +25,14 @@ import {
 
 const website = 'https://preview.findmydoc.eu'
 const dashboard = 'https://clinics.preview.findmydoc.eu'
-const syntheticSlug = z.string().regex(/^media-migration-clinic-[a-f0-9]{12}$/u)
+const clinicSlug = z
+  .string()
+  .max(160)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+const syntheticSlug = clinicSlug.regex(/^media-migration-clinic-[a-f0-9]{12}$/u)
 const clinicDocument = z.object({
   id: clinicImageId,
-  slug: syntheticSlug,
+  slug: clinicSlug,
   status: z.literal('approved'),
   profileGallery: z.array(clinicImageId).nullish(),
   thumbnail: clinicImageId.nullish(),
@@ -42,13 +50,36 @@ const mediaItem = z.object({
   thumbnailUrl: z.string().optional(),
 })
 const galleryDocument = z.object({ items: z.array(mediaItem), revision: z.number().int().nonnegative() })
-const fixtureSchema = z.object({ slug: syntheticSlug, clinicId: clinicImageId, doctorId: clinicImageId })
-const receiptSchema = fixtureSchema.extend({
-  primary: clinicImageId,
-  secondary: clinicImageId,
-  draft: clinicImageId,
-  portrait: clinicImageId,
-  images: z.tuple([verifiedClinicImage, verifiedClinicImage, verifiedClinicImage, verifiedClinicImage]),
+const fixtureIdentity = z.object({ slug: clinicSlug, clinicId: clinicImageId, doctorId: clinicImageId })
+const freshFixtureSchema = fixtureIdentity.extend({ slug: syntheticSlug })
+const approvedFixtureSchema = fixtureIdentity
+  .extend({ foreignClinicId: clinicImageId, ownerStaffId: clinicImageId, foreignStaffId: clinicImageId })
+  .strict()
+  .refine(
+    ({ clinicId, foreignClinicId, ownerStaffId, foreignStaffId }) =>
+      clinicId !== foreignClinicId && ownerStaffId !== foreignStaffId,
+  )
+const fixtureSchema = fixtureIdentity.extend({ uploadMarker: syntheticSlug.optional() })
+const receiptSchema = fixtureSchema
+  .extend({
+    primary: clinicImageId,
+    secondary: clinicImageId,
+    draft: clinicImageId,
+    portrait: clinicImageId,
+    images: z.tuple([verifiedClinicImage, verifiedClinicImage, verifiedClinicImage, verifiedClinicImage]),
+  })
+  .refine(({ slug, uploadMarker }) => uploadMarker !== undefined || syntheticSlug.safeParse(slug).success)
+const emptyMediaPage = z.object({ docs: z.tuple([]), totalDocs: z.literal(0) })
+const foreignDraftClinic = z.object({
+  id: clinicImageId,
+  status: z.literal('draft'),
+  participationStatus: z.literal('approved'),
+})
+const dashboardScope = z.object({
+  schemaVersion: z.literal('clinic-scope-v1'),
+  status: z.literal('approved'),
+  principal: z.object({ id: z.coerce.number().pipe(clinicImageId) }),
+  clinics: z.tuple([z.object({ id: z.coerce.number().pipe(clinicImageId) })]),
 })
 type Fixture = z.infer<typeof fixtureSchema>
 type ReceiptRefs = Pick<z.infer<typeof receiptSchema>, 'primary' | 'secondary' | 'draft' | 'portrait'>
@@ -102,12 +133,57 @@ async function mutationHeaders(actor: APIRequestContext) {
 const galleryPath = (clinicId: number) => `/api/dashboard/clinics/${clinicId}/gallery`
 const doctorImagePath = (fixture: Fixture) =>
   `/api/dashboard/clinics/${fixture.clinicId}/doctors/${fixture.doctorId}/image`
-const testAlt = (fixture: Fixture, name: string) => `${fixture.slug}-${name}`
+const testAlt = (fixture: Fixture, name: string) => `${fixture.uploadMarker ?? fixture.slug}-${name}`
 
 async function readJson(context: APIRequestContext, route: string) {
   const response = await context.get(route)
   expectStatus(response, 'read-fixture', 200)
   return response.json()
+}
+
+async function readApprovedFixture(path: string) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    const stat = await file.stat()
+    check(
+      stat.isFile() && stat.uid === process.getuid?.() && (stat.mode & 0o077) === 0 && stat.size <= 4096,
+      'approved-fixture-requires-private-file',
+    )
+    const approval = approvedFixtureSchema.safeParse(JSON.parse(await file.readFile('utf8')))
+    check(approval.success, 'invalid-approved-fixture')
+    return approval.data
+  } finally {
+    await file.close()
+  }
+}
+
+async function checkDashboardScope(actor: APIRequestContext, clinicId: number, staffId: number) {
+  const response = await actor.get('/api/dashboard/bootstrap')
+  expectStatus(response, 'dashboard-scope', 200)
+  checkPrivate(response)
+  const scope = dashboardScope.safeParse(await response.json())
+  check(
+    scope.success && scope.data.principal.id === staffId && scope.data.clinics[0].id === clinicId,
+    'unexpected-dashboard-fixture-scope',
+  )
+}
+
+async function checkCanonicalMediaEmpty(admin: APIRequestContext, fixture: Fixture) {
+  const page = { depth: '0', limit: '1', 'select[id]': 'true', trash: 'true' }
+  const clinicMedia = new URLSearchParams({ ...page, 'where[clinic][equals]': String(fixture.clinicId) })
+  const doctorMedia = new URLSearchParams({
+    ...page,
+    'where[or][0][doctor][equals]': String(fixture.doctorId),
+    'where[or][1][clinic][equals]': String(fixture.clinicId),
+  })
+  const lists = await Promise.all([
+    readJson(admin, `/api/clinicMedia?${clinicMedia}`),
+    readJson(admin, `/api/doctorMedia?${doctorMedia}`),
+  ])
+  check(
+    lists.every((list) => emptyMediaPage.safeParse(list).success),
+    'prepare-requires-unused-synthetic-fixture',
+  )
 }
 
 async function readGallery(actor: APIRequestContext, clinicId: number) {
@@ -184,7 +260,12 @@ function syntheticUpload(fixture: Fixture, name: string, rgb: readonly [number, 
     .then((buffer) => ({ alt, file: { name: `${alt}.png`, mimeType: 'image/png', buffer } }))
 }
 
-async function run(command: 'prepare' | 'verify', files: string[]) {
+export async function runClinicMediaPreview(
+  command: 'prepare' | 'verify',
+  files: string[],
+  approvedFixtureFile?: string,
+) {
+  check(command === 'prepare' || approvedFixtureFile === undefined, 'approval-file-is-prepare-only')
   const { bucket, clientConfig } = resolveS3StorageConfig({ ...process.env, VERCEL_ENV: 'preview' })
   const endpoint = new URL(clientConfig.endpoint)
   check(
@@ -295,17 +376,56 @@ async function run(command: 'prepare' | 'verify', files: string[]) {
 
     const owner = await connect(dashboard, required('MEDIA_CLINIC_PREVIEW_STAFF_STATE'))
     const foreign = await connect(dashboard, required('MEDIA_CLINIC_PREVIEW_FOREIGN_STAFF_STATE'))
-    const fixture = fixtureSchema.parse({
+    const selection = {
       slug: required('MEDIA_CLINIC_PREVIEW_CLINIC_SLUG'),
       clinicId: Number(required('MEDIA_CLINIC_PREVIEW_CLINIC_ID')),
       doctorId: Number(required('MEDIA_CLINIC_PREVIEW_DOCTOR_ID')),
-    })
-    const { clinic, doctor } = await readFixture(fixture)
-    const originalGallery = await readGallery(owner, fixture.clinicId)
+    }
+    const foreignClinic = Number(required('MEDIA_CLINIC_PREVIEW_FOREIGN_CLINIC_ID'))
     check(
-      !doctor.profileImage && !clinic.thumbnail && !clinic.profileGallery?.length && !originalGallery.items.length,
+      foreignClinic !== selection.clinicId && clinicImageId.safeParse(foreignClinic).success,
+      'invalid-foreign-clinic',
+    )
+    const approved = approvedFixtureFile === undefined ? undefined : await readApprovedFixture(approvedFixtureFile)
+    if (approved) {
+      check(
+        approved.slug === selection.slug &&
+          approved.clinicId === selection.clinicId &&
+          approved.doctorId === selection.doctorId &&
+          approved.foreignClinicId === foreignClinic,
+        'requested-fixture-does-not-match-approval',
+      )
+    }
+    const fixture: Fixture = approved
+      ? {
+          ...fixtureIdentity.parse(selection),
+          uploadMarker: `media-migration-clinic-${randomBytes(6).toString('hex')}`,
+        }
+      : freshFixtureSchema.parse(selection)
+    const { clinic, doctor } = await readFixture(fixture)
+    check(
+      !doctor.profileImage && !clinic.thumbnail && !clinic.profileGallery?.length,
       'prepare-requires-unused-synthetic-fixture',
     )
+    if (approved) {
+      const draft = foreignDraftClinic.safeParse(await readJson(admin, `/api/clinics/${foreignClinic}?depth=0`))
+      check(draft.success && draft.data.id === foreignClinic, 'expected-approved-participating-foreign-draft')
+      await Promise.all([
+        checkDashboardScope(owner, fixture.clinicId, approved.ownerStaffId),
+        checkDashboardScope(foreign, foreignClinic, approved.foreignStaffId),
+        checkCanonicalMediaEmpty(admin, fixture),
+      ])
+      // A gallery read can schedule abandoned-draft cleanup, so validate the foreign grant via bootstrap alone.
+    } else {
+      const freshForeign = await readClinic(foreignClinic)
+      check(
+        freshForeign.id === foreignClinic && syntheticSlug.safeParse(freshForeign.slug).success,
+        'expected-fresh-synthetic-foreign-clinic',
+      )
+      await readGallery(foreign, foreignClinic)
+    }
+    const originalGallery = await readGallery(owner, fixture.clinicId)
+    check(!originalGallery.items.length, 'prepare-requires-unused-synthetic-fixture')
     const file = files[0]
     check(file, 'missing-receipt-path')
     await writeFile(file, JSON.stringify({ ...fixture, pending: true }), { flag: 'wx', mode: 0o600 })
@@ -356,13 +476,6 @@ async function run(command: 'prepare' | 'verify', files: string[]) {
       syntheticUpload(fixture, 'doctor', coolColor),
     ])
 
-    const foreignClinic = Number(required('MEDIA_CLINIC_PREVIEW_FOREIGN_CLINIC_ID'))
-    check(
-      foreignClinic !== fixture.clinicId && clinicImageId.safeParse(foreignClinic).success,
-      'invalid-foreign-clinic',
-    )
-    await readClinic(foreignClinic)
-    await readGallery(foreign, foreignClinic)
     for (const [route, image] of [
       [`${gallery}/media`, warmPrimary],
       [doctorPath, warmDoctor],
@@ -487,15 +600,21 @@ function counts(receipts: Array<{ images: readonly VerifiedImage[] }>) {
   }
 }
 
-const [command, ...files] = process.argv.slice(2)
-try {
-  check(
-    (command === 'prepare' && files.length === 1) || (command === 'verify' && files.length > 0),
-    'usage-prepare-or-verify-receipt',
-  )
-  process.stdout.write(`${JSON.stringify(await run(command, files))}\n`)
-} catch (error) {
-  const reason = error instanceof PreviewFailure ? error.message : 'unverified-clinic-media'
-  process.stderr.write(`${JSON.stringify({ result: 'clinic-image-preview-incomplete', reason })}\n`)
-  process.exitCode = 1
+if (import.meta.main) {
+  const [command, ...args] = process.argv.slice(2)
+  const usingApproval = command === 'prepare' && args[0] === '--approved-fixture'
+  const files = usingApproval ? args.slice(2) : args
+  try {
+    check(
+      (command === 'prepare' && (usingApproval ? args.length === 3 : args.length === 1)) ||
+        (command === 'verify' && files.length > 0),
+      'usage-prepare-or-verify-receipt',
+    )
+    const result = await runClinicMediaPreview(command, files, usingApproval ? args[1] : undefined)
+    process.stdout.write(JSON.stringify(result) + '\n')
+  } catch (error) {
+    const reason = error instanceof PreviewFailure ? error.message : 'unverified-clinic-media'
+    process.stderr.write(`${JSON.stringify({ result: 'clinic-image-preview-incomplete', reason })}\n`)
+    process.exitCode = 1
+  }
 }

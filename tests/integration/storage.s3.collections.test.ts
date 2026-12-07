@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'crypto'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { getPayload } from 'payload'
-import type { CollectionSlug, Payload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
+import type { CollectionSlug, Payload, RequiredDataFromCollectionSlug } from 'payload'
 import sharp from 'sharp'
 
 import config from '@payload-config'
@@ -68,6 +68,7 @@ describe('S3Mock media collection matrix', () => {
   let payload: Payload
   let cityId: number
   const createdMedia: Array<{ collection: CollectionSlug; id: number | string }> = []
+  const createdGalleryEntryIds: number[] = []
   const createdPlatformStaffIds: Array<number | string> = []
 
   const createPlatformStaff = async (): Promise<PlatformStaff> => {
@@ -100,6 +101,7 @@ describe('S3Mock media collection matrix', () => {
   }, 60000)
 
   afterEach(async () => {
+    await cleanupTrackedDocs(payload, [{ collection: 'clinicGalleryEntries', ids: createdGalleryEntryIds }])
     await cleanupTrackedDocs(
       payload,
       storageMatrix.map(({ collection }) => ({
@@ -142,6 +144,120 @@ describe('S3Mock media collection matrix', () => {
       expect(response.status).toBe(200)
       expect(response.headers.get('content-type')).toContain('image/png')
       expect(Buffer.from(await response.arrayBuffer()), entry.collection).toEqual(file.data)
+    }
+  })
+
+  it('retains before-and-after media and variants behind the closed gallery', async () => {
+    const { clinic } = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-retained` })
+    const platformStaff = await createPlatformStaff()
+    const user = { ...platformStaff, collection: 'platformStaff' } as const
+
+    const upload = async (label: string, width: number, colour: string) => {
+      const data = await sharp({ create: { width, height: 900, channels: 3, background: colour } })
+        .png()
+        .toBuffer()
+      const media = await payload.create({
+        collection: 'clinicGalleryMedia',
+        data: {
+          alt: label,
+          clinic: clinic.id,
+          status: 'published',
+        } as RequiredDataFromCollectionSlug<'clinicGalleryMedia'>,
+        depth: 0,
+        file: { data, name: `${slugPrefix}-${label}.png`, mimetype: 'image/png', size: data.length },
+        overrideAccess: true,
+        user,
+      })
+      createdMedia.push({ collection: 'clinicGalleryMedia', id: media.id })
+      return media
+    }
+
+    const before = await upload('before', 1600, '#bc2820')
+    const after = await upload('after', 1800, '#2459b3')
+    const entry = await payload.create({
+      collection: 'clinicGalleryEntries',
+      data: {
+        clinic: clinic.id,
+        title: 'Synthetic story',
+        beforeMedia: before.id,
+        afterMedia: after.id,
+        status: 'published',
+      },
+      depth: 0,
+      overrideAccess: true,
+      user,
+    })
+    createdGalleryEntryIds.push(entry.id)
+    await payload.update({
+      collection: 'clinics',
+      id: clinic.id,
+      data: { galleryEntries: [entry.id] },
+      depth: 0,
+      overrideAccess: true,
+    })
+
+    const retainedClinic = await payload.findByID({
+      collection: 'clinics',
+      id: clinic.id,
+      depth: 0,
+      overrideAccess: true,
+      showHiddenFields: true,
+    })
+    expect(retainedClinic.galleryEntries).toEqual([entry.id])
+    const visibleClinic = await payload.findByID({
+      collection: 'clinics',
+      id: clinic.id,
+      depth: 0,
+      overrideAccess: false,
+      user,
+    })
+    expect(visibleClinic).not.toHaveProperty('galleryEntries')
+    const retainedEntry = await payload.findByID({
+      collection: 'clinicGalleryEntries',
+      id: entry.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(retainedEntry).toMatchObject({ clinic: clinic.id, beforeMedia: before.id, afterMedia: after.id })
+
+    const expectClosedRoute = async (path: string) => {
+      const response = await handleEndpoints({
+        config,
+        request: new Request(new URL(path, 'https://payload-proxy.test')),
+      })
+      expect([403, 404, 501]).toContain(response.status)
+      expect(response.headers.has('location')).toBe(false)
+    }
+    await expectClosedRoute(`/api/clinicGalleryEntries/${retainedEntry.id}`)
+    await expect(
+      payload.findByID({ collection: 'clinicGalleryEntries', id: retainedEntry.id, overrideAccess: false, user }),
+    ).rejects.toMatchObject({ status: 403 })
+
+    for (const id of [before.id, after.id]) {
+      const media = await payload.findByID({
+        collection: 'clinicGalleryMedia',
+        id,
+        depth: 0,
+        overrideAccess: true,
+        showHiddenFields: true,
+      })
+      expect(media.clinic).toBe(clinic.id)
+      const folder = [media.prefix, media._objectKey].filter(Boolean).join('/') || 'clinics-gallery'
+      expect(`${folder}/${media.filename}`).toBe(media.storagePath)
+      const variants = Object.values(media.sizes ?? {}).filter((size) => size?.filename || size?.url)
+      expect(variants.length).toBeGreaterThan(0)
+      for (const file of [media, ...variants]) {
+        if (!file?.filename || !file.url || !file.filesize) throw new Error('Missing retained gallery file metadata')
+        const response = await fetch(storageObjectUrl(`${folder}/${file.filename}`), { method: 'HEAD' })
+        expect(response.status).toBe(200)
+        expect(Number(response.headers.get('content-length'))).toBe(file.filesize)
+        await expectClosedRoute(file.url)
+      }
+
+      await expectClosedRoute(`/api/clinicGalleryMedia/${id}`)
+      await expect(
+        payload.findByID({ collection: 'clinicGalleryMedia', id, overrideAccess: false, user }),
+      ).rejects.toMatchObject({ status: 403 })
     }
   })
 

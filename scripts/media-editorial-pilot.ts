@@ -30,6 +30,7 @@ const reconciliationSchema = z.object({
 })
 const idSchema = z.number().int().positive()
 const wrappedDocument = z.object({ doc: z.object({ id: idSchema }) })
+const staffSession = z.object({ user: z.object({ id: idSchema, collection: z.literal('platformStaff') }) })
 const firstDocument = z.object({ docs: z.tuple([z.object({ id: idSchema })]).rest(z.object({ id: idSchema })) })
 
 class PilotFailure extends Error {}
@@ -92,11 +93,22 @@ async function mcpUpload(client: APIRequestContext, name: string, alt: string, b
   return z.object({ id: idSchema }).parse(JSON.parse(result.content[0].text)).id
 }
 
-async function publishFixture(cms: APIRequestContext, postSlug: string, imageId: number) {
-  const [authors, categories] = await Promise.all([
-    readJson(cms, '/api/platformStaff?limit=1&depth=0'),
-    readJson(cms, '/api/categories?limit=1&depth=0'),
-  ])
+async function readFixtureRelations(cms: APIRequestContext) {
+  const response = await cms.get('/api/platformStaff/me?depth=0')
+  assertPilot(response.status() === 200, `platform-staff-session-http-${response.status()}`)
+  const session = staffSession.safeParse(await response.json().catch(() => null))
+  assertPilot(session.success, 'invalid-platform-staff-session')
+
+  const categories = firstDocument.parse(await readJson(cms, '/api/categories?limit=1&depth=0'))
+  return { authorId: session.data.user.id, categoryId: categories.docs[0].id }
+}
+
+async function publishFixture(
+  cms: APIRequestContext,
+  postSlug: string,
+  imageId: number,
+  { authorId, categoryId }: Awaited<ReturnType<typeof readFixtureRelations>>,
+) {
   const response = await cms.post(`/api/posts?locale=${locale}&draft=false`, {
     data: {
       _status: 'published',
@@ -106,8 +118,8 @@ async function publishFixture(cms: APIRequestContext, postSlug: string, imageId:
       content: buildRichText('Synthetic editorial image migration preview fixture.'),
       heroImage: imageId,
       meta: { image: imageId },
-      authors: [firstDocument.parse(authors).docs[0].id],
-      categories: [firstDocument.parse(categories).docs[0].id],
+      authors: [authorId],
+      categories: [categoryId],
     },
   })
   assertPilot(response.ok(), `cms-publish-http-${response.status()}`)
@@ -162,7 +174,7 @@ async function readPreviousResult(file: string) {
   }
 }
 
-async function run(command: 'prepare' | 'verify', file: string) {
+export async function runEditorialPilot(command: 'prepare' | 'verify', file: string) {
   const { bucket, clientConfig } = resolveS3StorageConfig({ ...process.env, VERCEL_ENV: 'preview' })
   assertPilot(new URL(clientConfig.endpoint).protocol === 'https:', 'invalid-preview-storage-endpoint')
   const client = new S3Client(clientConfig)
@@ -224,10 +236,11 @@ async function run(command: 'prepare' | 'verify', file: string) {
     const original = await syntheticImage('#b82727')
 
     if (command === 'prepare') {
-      // Reserve the artifact before touching Preview so reruns cannot overwrite an existing baseline.
+      const relations = await readFixtureRelations(cms)
+      // Reserve the artifact before writing fixtures so reruns cannot overwrite an existing baseline.
       await writeFile(file, JSON.stringify({ postSlug, status: 'started' }), { flag: 'wx', mode: 0o600 })
       const imageId = await cmsUpload(cms, name, postSlug, original)
-      await publishFixture(cms, postSlug, imageId)
+      await publishFixture(cms, postSlug, imageId, relations)
       const baseline = await capture({ imageId, postSlug, locale }, original)
       await assertRendered(anonymous, baseline, [184, 39, 39])
       await writeFile(file, JSON.stringify(baseline), { mode: 0o600 })
@@ -246,9 +259,10 @@ async function run(command: 'prepare' | 'verify', file: string) {
       await assertRendered(anonymous, previous, [39, 98, 184])
       return await verifyRecords(legacy, previous)
     }
+    const relations = await readFixtureRelations(cms)
     await writeFile(resultFile, JSON.stringify({ postSlug, status: 'started' }), { flag: 'wx', mode: 0o600 })
     const imageId = await mcpUpload(anonymous, name, postSlug, original)
-    await publishFixture(cms, postSlug, imageId)
+    await publishFixture(cms, postSlug, imageId, relations)
     const reference = { imageId, postSlug, locale }
     const before = await capture(reference, original)
     await assertRendered(anonymous, before, [184, 39, 39])
@@ -276,12 +290,17 @@ async function run(command: 'prepare' | 'verify', file: string) {
   }
 }
 
-const [command, baselineFile] = process.argv.slice(2)
-try {
-  assertPilot((command === 'prepare' || command === 'verify') && baselineFile, 'usage-prepare-or-verify-baseline-file')
-  process.stdout.write(`${JSON.stringify(await run(command, baselineFile))}\n`)
-} catch (error) {
-  const reason = error instanceof PilotFailure ? error.message : 'unexpected-pilot-error'
-  process.stderr.write(`${JSON.stringify({ result: 'editorial-pilot-incomplete', reason })}\n`)
-  process.exitCode = 1
+if (import.meta.main) {
+  const [command, baselineFile] = process.argv.slice(2)
+  try {
+    assertPilot(
+      (command === 'prepare' || command === 'verify') && baselineFile,
+      'usage-prepare-or-verify-baseline-file',
+    )
+    process.stdout.write(`${JSON.stringify(await runEditorialPilot(command, baselineFile))}\n`)
+  } catch (error) {
+    const reason = error instanceof PilotFailure ? error.message : 'unexpected-pilot-error'
+    process.stderr.write(`${JSON.stringify({ result: 'editorial-pilot-incomplete', reason })}\n`)
+    process.exitCode = 1
+  }
 }

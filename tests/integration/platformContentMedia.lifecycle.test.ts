@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
 import { randomUUID } from 'crypto'
+import sharp from 'sharp'
 import { getPayload, handleEndpoints } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
@@ -227,6 +228,53 @@ describe('PlatformContentMedia integration - lifecycle', () => {
     createdMediaIds.splice(createdMediaIds.indexOf(updated.id), 1)
 
     expect((await fetch(storageObjectUrl(updated.storagePath))).status).toBe(404)
+  })
+
+  it('delivers new original and variant bytes after an upload replaces the same source filename', async () => {
+    const platformUser = await createPlatformUser('same-name')
+    const name = `${slugPrefix}-same-name.png`
+    const upload = async (background: string) => {
+      const data = await sharp({ create: { width: 1400, height: 900, channels: 3, background } })
+        .png()
+        .toBuffer()
+      return { name, data, size: data.length, mimetype: 'image/png' }
+    }
+
+    const initial = await upload('#b82727')
+    const created = await payload.create({
+      collection: 'platformContentMedia',
+      data: { alt: 'Synthetic image' } as PlatformContentMedia,
+      file: initial,
+      user: asStaffPayloadUser(platformUser),
+      overrideAccess: false,
+      depth: 0,
+    })
+    createdMediaIds.push(created.id)
+
+    const contents = async (url: string | null | undefined) => {
+      const response = await requestPayloadFile(requireMediaUrl(url))
+      expect(response.status).toBe(200)
+      return Buffer.from(await response.arrayBuffer())
+    }
+    expect(await contents(created.url)).toEqual(initial.data)
+    const previousThumbnail = await contents(created.sizes?.thumbnail?.url)
+
+    const replacement = await upload('#2762b8')
+    const updated = await payload.update({
+      collection: 'platformContentMedia',
+      id: created.id,
+      data: { alt: 'Synthetic image' },
+      file: replacement,
+      user: asStaffPayloadUser(platformUser),
+      overrideAccess: false,
+      depth: 0,
+    })
+
+    expect(updated.id).toBe(created.id)
+    expect(await contents(updated.url)).toEqual(replacement.data)
+    const thumbnail = await contents(updated.sizes?.thumbnail?.url)
+    expect(thumbnail.equals(previousThumbnail)).toBe(false)
+    expect((await sharp(thumbnail).stats()).channels.slice(0, 3).map(({ mean }) => mean)).toEqual([39, 98, 184])
   })
 
   it('updates metadata without changing createdBy', async () => {

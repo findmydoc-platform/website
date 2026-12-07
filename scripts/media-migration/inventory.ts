@@ -46,6 +46,7 @@ const attachmentCounts = [
 
 export type MediaInventory = {
   schemaVersion: 1
+  bucketPublic: boolean
   images: Record<ImageSlice, Counts<(typeof imageCounts)[number] | (typeof referenceCounts)[number]>>
   clinicGallery: Counts<(typeof galleryCounts)[number]>
   inquiryAttachments: Counts<(typeof attachmentCounts)[number]>
@@ -205,8 +206,8 @@ export async function readMediaInventory(query: InventoryConnection, bucket: str
     await query('SET LOCAL idle_in_transaction_session_timeout = 20000')
     // Fail on restricted visibility instead of returning partial counts under RLS.
     await query('SET LOCAL row_security = off')
-    const [binding] = await query('SELECT EXISTS(SELECT 1 FROM storage.buckets WHERE id = $1) AS available', [bucket])
-    if (binding?.available !== true) throw new Error('media-inventory-bucket-unavailable')
+    const [binding] = await query('SELECT public AS "bucketPublic" FROM storage.buckets WHERE id = $1', [bucket])
+    if (typeof binding?.bucketPublic !== 'boolean') throw new Error('media-inventory-bucket-unavailable')
 
     const imageInventory = {} as MediaInventory['images']
     for (const slice of imageSlices) {
@@ -218,6 +219,7 @@ export async function readMediaInventory(query: InventoryConnection, bucket: str
     const [gallery] = await query(galleryInventorySql)
     return {
       schemaVersion: 1,
+      bucketPublic: binding.bucketPublic,
       images: imageInventory,
       clinicGallery: readCounts(galleryCounts, gallery),
       inquiryAttachments: readCounts(attachmentCounts, attachments),
@@ -254,7 +256,9 @@ function asRow(value: unknown): Row {
 
 export function parseMediaInventory(value: unknown): MediaInventory {
   const row = asRow(value)
-  if (row.schemaVersion !== 1) throw new Error('unsupported-media-inventory-schema')
+  if (row.schemaVersion !== 1 || typeof row.bucketPublic !== 'boolean') {
+    throw new Error('unsupported-media-inventory-schema')
+  }
   const imageValues = asRow(row.images)
   const imageInventory = {} as MediaInventory['images']
   for (const slice of imageSlices) {
@@ -262,6 +266,7 @@ export function parseMediaInventory(value: unknown): MediaInventory {
   }
   return {
     schemaVersion: 1,
+    bucketPublic: row.bucketPublic,
     images: imageInventory,
     clinicGallery: readCounts(galleryCounts, asRow(row.clinicGallery)),
     inquiryAttachments: readCounts(attachmentCounts, asRow(row.inquiryAttachments)),
@@ -338,7 +343,9 @@ export function buildReadOnlyInventorySql(bucket: string, catalog: unknown): str
         SELECT 1 FROM unnest(ARRAY[${[...tableNames].map(escapeLiteral).join(', ')}]) relation(name)
         WHERE row_security_active(relation.name::regclass) OR NOT has_table_privilege(relation.name, 'SELECT')
       )
-      THEN jsonb_build_object('schemaVersion', 1, 'images', jsonb_build_object(${imageRows}),
+      THEN jsonb_build_object('schemaVersion', 1,
+        'bucketPublic', (SELECT public FROM storage.buckets WHERE id = ${bucketLiteral}),
+        'images', jsonb_build_object(${imageRows}),
         'clinicGallery', (SELECT to_jsonb(gallery) FROM (${galleryInventorySql}) gallery),
         'inquiryAttachments', (SELECT to_jsonb(attachments) FROM (${attachmentInventorySql.replaceAll('$1', bucketLiteral)}) attachments))
       END AS inventory`

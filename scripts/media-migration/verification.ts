@@ -27,7 +27,15 @@ function scopeDigest(scope: MediaVerificationScope): string {
   return createHash('sha256').update(JSON.stringify(scope)).digest('hex')
 }
 
+function requiresPrivateStorage(inventory: MediaInventory, slice: Slice): boolean {
+  return (
+    inventory.bucketPublic !== false &&
+    (slice === 'inquiryAttachments' || slice === 'userProfileMedia' || slice === 'clinicGalleryMedia')
+  )
+}
+
 function hasInventoryException(inventory: MediaInventory, slice: Slice): boolean {
+  if (requiresPrivateStorage(inventory, slice)) return true
   if (slice === 'inquiryAttachments') {
     const attachments = inventory.inquiryAttachments
     return attachments.missingReadyObjects > 0 || attachments.unmatchedBindings > 0 || attachments.unclaimedObjects > 0
@@ -55,6 +63,10 @@ export function planMediaVerification(inventory: MediaInventory, previewEvidence
     const evidence = digestSchema.safeParse(previewEvidence[slice])
     if (!editorialEvidence.success || !evidence.success) {
       excluded.push({ slice, reason: 'preview-evidence-required' })
+      continue
+    }
+    if (requiresPrivateStorage(inventory, slice)) {
+      excluded.push({ slice, reason: 'private-storage-proof-required' })
       continue
     }
     if (hasInventoryException(inventory, slice)) {

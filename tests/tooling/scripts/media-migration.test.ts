@@ -35,7 +35,7 @@ function syntheticDatabase(fail = false) {
   const statements: string[] = []
   const db: InventoryConnection = async (statement) => {
     statements.push(statement)
-    if (statement.includes('storage.buckets')) return [{ available: true }]
+    if (statement.includes('storage.buckets')) return [{ bucketPublic: false }]
     if (statement.includes('pg_catalog.pg_constraint')) return []
     if (statement.includes('public.inquiry_attachments')) {
       if (fail) throw new Error('confidential-attachment-key and signed URL')
@@ -215,4 +215,19 @@ describe('verification of the approved joint release', () => {
     )
     expect(io.saveCheckpoint).not.toHaveBeenCalled()
   })
+})
+
+it('requires a private bucket for prospective protected uploads even when the inventory is empty', async () => {
+  const { db } = syntheticDatabase()
+  const inventory = { ...(await readMediaInventory(db, 'fixture-bucket')), bucketPublic: true }
+  const evidence = {
+    platformContentMedia: 'a'.repeat(64),
+    userProfileMedia: 'b'.repeat(64),
+    clinicGalleryMedia: 'c'.repeat(64),
+    inquiryAttachments: 'd'.repeat(64),
+  }
+  const result = planMediaVerification(inventory, evidence)
+  for (const slice of ['userProfileMedia', 'clinicGalleryMedia', 'inquiryAttachments']) {
+    expect(result.excluded).toContainEqual({ slice, reason: 'private-storage-proof-required' })
+  }
 })

@@ -141,10 +141,8 @@ async function run() {
     const clinicPath = `/api/dashboard/clinics/${clinicId}/inquiries`
     const foreignClinicPath = `/api/dashboard/clinics/${foreignClinicId}/inquiries`
     const detailQuery = `detail?inquiryId=${encodeURIComponent(inquiryId)}`
-    const pdf = createInquiryAttachmentLimitPdf()
+    const runId = randomUUID()
     const digest = (body: Buffer) => createHash('sha256').update(body).digest('hex')
-    const expectedDigest = digest(pdf)
-    check(pdf.byteLength === sizeBytes, 'Unexpected synthetic file size.')
 
     const patientState = async () => {
       const response = await patient.get(`${patientPath}/${detailQuery}`)
@@ -174,6 +172,9 @@ async function run() {
       { context: clinic, path: clinicPath, state: clinicState, name: 'dashboard', dashboard: true },
       { context: patient, path: patientPath, state: patientState, name: 'website_patient', dashboard: false },
     ]) {
+      const pdf = createInquiryAttachmentLimitPdf(`${runId}:${actor.name}`)
+      const expectedDigest = digest(pdf)
+      check(pdf.byteLength === sizeBytes, 'Unexpected synthetic file size.')
       const drafts = `${actor.path}/attachments/drafts`
       const file = { fileName, inquiryId, mimeType, sizeBytes }
       currentCheck = `${actor.name}_rejects_unsupported_and_oversized`

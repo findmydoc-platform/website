@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto'
 const size = 5 * 1024 * 1024
 
 /** A valid PDF with uncompressed synthetic image data, sized at the attachment limit. */
-export function createInquiryAttachmentLimitPdf() {
+export function createInquiryAttachmentLimitPdf(seed = 'registered attachment HTTP') {
   const width = 1024
   const height = 5118
   const pixels = createHash('shake256', { outputLength: width * height })
-    .update('synthetic inquiry PDF')
+    .update(seed)
     .digest()
   const page = 'q 200 0 0 200 0 0 cm /Image1 Do Q\n'
   const objects = [

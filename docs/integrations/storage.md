@@ -111,6 +111,16 @@ Missing online values fail application startup before uploads can fall back to l
 
 The S3 adapter disables local disk storage for every upload collection. Payload's existing file proxy and collection access controls remain in place, so internal S3Mock addresses are never used as public media URLs.
 
+## Editorial image migration checks
+
+The Payload S3 adapter resolves an editorial original from the collection or document prefix, an optional native object key, and the original filename. It resolves each generated image from the same folder and that size's filename. Its read, replacement and deletion paths do not consume `storagePath`. Older documents can have a persisted prefix that resolves outside the current collection prefix. Guide a migration by the existing objects and URLs. Adding an `_objectKey` to an existing record changes its resolved location.
+
+Retain the persisted `storagePath` and both filename hooks while compatibility is under test. Pages, Posts and content blocks use Payload URLs, filenames and image size metadata. The MCP upload tool returns a media ID and calls the same collection upload operation. The collection is exposed through administrative import and export, so treat dropping `storagePath` from its document shape as a separate compatibility decision. The hash prepared before Payload generates the image sizes is shared with other media flows. The editorial `beforeChange` hook also derives the persisted original name and compatibility path. A test of the existing hooks demonstrates baseline freshness. Removing either hook requires a fresh candidate that demonstrates replacement and recovery for the affected uploads.
+
+The editorial pilot uses synthetic PNGs in the reserved Website Preview environment. Run `node --import tsx scripts/media-editorial-pilot.ts prepare <baseline-file>` on the checked baseline deployment before switching the Preview alias. Run the same command with `verify` and the same baseline file on the candidate. The two deployments must use the same isolated Preview database and bucket. Use an ignored local path for the baseline file. Supply the scoped Preview `S3_*` environment, a platform staff session via `MEDIA_PILOT_ADMIN_STATE`, and an MCP key with the editorial image upload grant via `MEDIA_PILOT_MCP_TOKEN` for verification. If the Preview alias is protected, provide the configured automation bypass via `MEDIA_PILOT_VERCEL_BYPASS`.
+
+The pilot compares each native object and public file response by digest, checks that the published article still references the original record, and renders the article's actual image before and after the same-name upload. It checks legacy and current records twice. Its locally reserved artifact records the synthetic post slug before the first write. Keep the two fixtures available for the joint Preview acceptance. Use their synthetic slugs to identify them if a phase stops before it writes a result, and inspect them before retrying or removing those fixtures.
+
 ## Note: Join fields and “relationship reference” correctness
 
 This is not a storage feature, but it affects how media- and treatment-related data appears in the admin UI and APIs.

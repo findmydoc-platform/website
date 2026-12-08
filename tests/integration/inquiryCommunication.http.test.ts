@@ -5,10 +5,11 @@ import { createLocalReq, getPayload, handleEndpoints, type Payload, type Payload
 import config from '@payload-config'
 import type { AttachmentDraftDTO, InquiryMutationResultDTO } from '@/features/inquiryCommunication/contracts'
 import { createVerifiedPatientInquiry } from '@/features/inquiryCommunication/service'
-import { createS3InquiryAttachmentStorage } from '@/features/inquiryCommunication/storage'
+import { cleanupSyntheticInquiryAttachmentObjects } from '../fixtures/cleanupSyntheticInquiryAttachmentObjects'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createInquiryAttachmentLimitPdf } from '../fixtures/inquiryAttachmentPdf'
+import { createTinyPngFile } from '../fixtures/mediaFile'
 import { testSlug } from '../fixtures/testSlug'
 import {
   asClinicScopedPayloadUser,
@@ -110,6 +111,49 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
   const createdStaffIds: Array<number | string> = []
   const uploadedAttachmentIds: Array<string> = []
   const slugPrefix = testSlug('inquiryCommunication.http.test.ts')
+  const clinicInquiryPath = '/api/clinic-dashboard/inquiries'
+  const draftPath = `${clinicInquiryPath}/attachments/drafts`
+
+  const uploadClinicAttachment = async (
+    file: { fileName: string; mimeType: string; sizeBytes: number },
+    bytes: Uint8Array<ArrayBuffer>,
+  ) => {
+    const draftResponse = await requestRegisteredPayloadEndpoint(draftPath, clinicToken, {
+      body: { ...file, inquiryId },
+      method: 'POST',
+    })
+    expect(draftResponse.status).toBe(201)
+    const { draftId, upload } = (await draftResponse.json()) as AttachmentDraftDTO
+    uploadedAttachmentIds.push(draftId)
+    const put = await fetch(upload.url, { body: bytes, headers: upload.headers, method: upload.method })
+    expect(put.ok).toBe(true)
+    return draftId
+  }
+
+  const finalizeClinicAttachment = (draftId: string) =>
+    requestRegisteredPayloadEndpoint(`${draftPath}/finalize`, clinicToken, {
+      body: { draftId, inquiryId },
+      method: 'POST',
+    })
+
+  const bindClinicAttachment = async (draftId: string, suffix: string) => {
+    const detailResponse = await requestRegisteredPayloadEndpoint(
+      `${clinicInquiryPath}/detail?inquiryId=${encodeURIComponent(inquiryId)}`,
+      clinicToken,
+    )
+    expect(detailResponse.status).toBe(200)
+    const { inquiry } = (await detailResponse.json()) as InquiryMutationResultDTO
+    return requestRegisteredPayloadEndpoint(`${clinicInquiryPath}/messages`, clinicToken, {
+      body: {
+        attachmentDraftId: draftId,
+        expectedRevision: inquiry.revision,
+        idempotencyKey: `${slugPrefix}-${suffix}`,
+        inquiryId,
+        text: 'Synthetic attachment storage proof.',
+      },
+      method: 'POST',
+    })
+  }
 
   beforeAll(async () => {
     payload = await getPayload({ config })
@@ -214,18 +258,10 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
   afterAll(async () => {
     syntheticBearerUsers.clear()
     if (uploadedAttachmentIds.length > 0) {
-      const { docs } = await payload.find({
-        collection: 'inquiryAttachments',
-        depth: 0,
+      await cleanupSyntheticInquiryAttachmentObjects(payload, {
         limit: uploadedAttachmentIds.length,
-        overrideAccess: true,
         where: { id: { in: uploadedAttachmentIds } },
       })
-      await createS3InquiryAttachmentStorage().deleteObjects(
-        docs.flatMap(({ draftObjectKey, readyObjectKey }) =>
-          [draftObjectKey, readyObjectKey].filter((key): key is string => Boolean(key)),
-        ),
-      )
     }
     for (const collection of [
       'inquiryAuditEvents',
@@ -321,38 +357,22 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
   it('preserves an authorized 5 MiB PDF through its registered attachment routes', async () => {
     const pdf = createInquiryAttachmentLimitPdf()
     const sizeBytes = 5_242_880
-    const basePath = '/api/clinic-dashboard/inquiries'
-    const draftPath = `${basePath}/attachments/drafts`
-    const file = { fileName: 'Synthetic limit.pdf', inquiryId, mimeType: 'application/pdf', sizeBytes }
+    const file = { fileName: 'Synthetic limit.pdf', mimeType: 'application/pdf', sizeBytes }
     expect(pdf.byteLength).toBe(sizeBytes)
 
     for (const invalid of [{ sizeBytes: sizeBytes + 1 }, { mimeType: 'text/plain' }]) {
       const response = await requestRegisteredPayloadEndpoint(draftPath, clinicToken, {
-        body: { ...file, ...invalid },
+        body: { ...file, inquiryId, ...invalid },
         method: 'POST',
       })
       expect(response.status).toBe(400)
       await expect(response.json()).resolves.toEqual({ error: { code: 'INQUIRY_INVALID_INPUT' } })
     }
 
-    const draftResponse = await requestRegisteredPayloadEndpoint(draftPath, clinicToken, {
-      body: file,
-      method: 'POST',
-    })
-    expect(draftResponse.status).toBe(201)
-    const { draftId, upload } = (await draftResponse.json()) as AttachmentDraftDTO
-    uploadedAttachmentIds.push(draftId)
-    const put = await fetch(upload.url, { body: pdf, headers: upload.headers, method: upload.method })
-    expect(put.ok).toBe(true)
-
-    const finalize = () =>
-      requestRegisteredPayloadEndpoint(`${draftPath}/finalize`, clinicToken, {
-        body: { draftId, inquiryId },
-        method: 'POST',
-      })
-    expect((await finalize()).status).toBe(200)
+    const draftId = await uploadClinicAttachment(file, pdf)
+    expect((await finalizeClinicAttachment(draftId)).status).toBe(200)
     const attachmentQuery = `attachmentId=${encodeURIComponent(draftId)}`
-    const previewPath = `${basePath}/attachments/preview?${attachmentQuery}`
+    const previewPath = `${clinicInquiryPath}/attachments/preview?${attachmentQuery}`
     const digest = (body: Uint8Array) => createHash('sha256').update(body).digest('hex')
     const expectedDigest = digest(pdf)
     const checkPdf = async (response: Response, disposition: 'inline' | 'attachment') => {
@@ -366,23 +386,9 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
       expect(digest(new Uint8Array(body))).toBe(expectedDigest)
     }
     expect((await requestRegisteredPayloadEndpoint(previewPath, clinicToken)).status).toBe(404)
-    expect((await finalize()).status).toBe(200)
+    expect((await finalizeClinicAttachment(draftId)).status).toBe(200)
 
-    const detailResponse = await requestRegisteredPayloadEndpoint(
-      `${basePath}/detail?inquiryId=${inquiryId}`,
-      clinicToken,
-    )
-    const { inquiry } = (await detailResponse.json()) as InquiryMutationResultDTO
-    const sent = await requestRegisteredPayloadEndpoint(`${basePath}/messages`, clinicToken, {
-      body: {
-        attachmentDraftId: draftId,
-        expectedRevision: inquiry.revision,
-        idempotencyKey: `${slugPrefix}-limit-pdf-bind`,
-        inquiryId,
-        text: 'Synthetic attachment storage proof.',
-      },
-      method: 'POST',
-    })
+    const sent = await bindClinicAttachment(draftId, 'limit-pdf-bind')
     expect(sent.status).toBe(200)
     const { inquiry: sentInquiry } = (await sent.json()) as InquiryMutationResultDTO
     expect(sentInquiry.timeline).toContainEqual(
@@ -405,6 +411,30 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
     expect(denied.headers.get('cache-control')).toBe('private, no-store')
     expect(denied.headers.get('location')).toBeNull()
     await expect(denied.json()).resolves.toEqual({ error: { code: 'INQUIRY_ACCESS_DENIED' } })
+  })
+
+  it('hides a foreign inquiry attachment from clinic staff using their own clinic path', async () => {
+    const png = createTinyPngFile('Synthetic clinic attachment.png')
+    const draftId = await uploadClinicAttachment(
+      { fileName: png.name, mimeType: png.mimetype, sizeBytes: png.size },
+      new Uint8Array(png.data),
+    )
+    expect((await finalizeClinicAttachment(draftId)).status).toBe(200)
+    expect((await bindClinicAttachment(draftId, 'foreign-clinic-bind')).status).toBe(200)
+
+    const preview = `attachments/preview?attachmentId=${encodeURIComponent(draftId)}`
+    const allowed = await requestRegisteredPayloadEndpoint(`${clinicInquiryPath}/${preview}`, clinicToken)
+    expect(allowed.status).toBe(200)
+    expect((await allowed.arrayBuffer()).byteLength).toBe(png.size)
+
+    const denied = await requestRegisteredPayloadEndpoint(
+      `/api/clinic-dashboard/clinics/${foreignClinicId}/inquiries/${preview}`,
+      foreignClinicToken,
+    )
+    expect(denied.status).toBe(404)
+    expect(denied.headers.get('cache-control')).toBe('private, no-store')
+    expect(denied.headers.get('location')).toBeNull()
+    await expect(denied.json()).resolves.toEqual({ error: { code: 'INQUIRY_NOT_FOUND' } })
   })
 
   it('does not route an unregistered method to the queue handler', async () => {

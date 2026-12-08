@@ -2,7 +2,11 @@ import { defineConfig } from '@playwright/test'
 import { resolvePlaywrightBaseURL } from './scripts/test-env.mjs'
 
 export default defineConfig({
-  testMatch: ['tests/e2e/public/cms-publication-cache.spec.ts', 'tests/e2e/public/clinic-assignment-cache.spec.ts'],
+  testMatch: [
+    'tests/e2e/public/cms-publication-cache.spec.ts',
+    'tests/e2e/public/clinic-assignment-cache.spec.ts',
+    'tests/e2e/public/editorial-media-cache.spec.ts',
+  ],
   workers: 1,
   timeout: 180_000,
   expect: { timeout: 30_000 },

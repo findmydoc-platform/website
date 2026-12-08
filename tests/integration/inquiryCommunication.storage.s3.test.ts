@@ -29,6 +29,7 @@ import {
 } from '@/features/inquiryCommunication/storage'
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 import type { InquiryAttachment } from '@/payload-types'
+import { cleanupSyntheticInquiryAttachmentObjects } from '../fixtures/cleanupSyntheticInquiryAttachmentObjects'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createTinyPngFile } from '../fixtures/mediaFile'
@@ -198,19 +199,10 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
   afterAll(async () => {
     if (!payload) return
 
-    const attachments = (
-      await payload.find({
-        collection: 'inquiryAttachments',
-        depth: 0,
-        limit: 500,
-        overrideAccess: true,
-        where: { inquiry: { in: createdInquiryIds } },
-      })
-    ).docs as InquiryAttachment[]
-    const remainingObjectKeys = attachments.flatMap(({ draftObjectKey, readyObjectKey }) =>
-      [draftObjectKey, readyObjectKey].filter((key): key is string => Boolean(key)),
-    )
-    await createS3InquiryAttachmentStorage().deleteObjects(remainingObjectKeys)
+    await cleanupSyntheticInquiryAttachmentObjects(payload, {
+      limit: 500,
+      where: { inquiry: { in: createdInquiryIds } },
+    })
 
     for (const collection of [
       'inquiryDeletionProofs',

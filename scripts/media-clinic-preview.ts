@@ -2,9 +2,12 @@
 // node --import tsx scripts/media-clinic-preview.ts prepare [--approved-fixture <private-json>] <receipt>
 // node --import tsx scripts/media-clinic-preview.ts verify <receipt> [<receipt>]
 // The approved fixture binds slug, clinicId, doctorId, foreignClinicId, ownerStaffId and foreignStaffId.
+// For temporary assignments, set MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL to a fresh private JSONL path
+// and MEDIA_CLINIC_PREVIEW_WRITE_BINDING to JSON with websiteRevision, dashboardRevision and scopePlanFingerprint.
 import { randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
-import { open, readFile, writeFile } from 'node:fs/promises'
+import { open, readFile, writeFile, type FileHandle } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -49,7 +52,25 @@ const mediaItem = z.object({
   url: z.string(),
   thumbnailUrl: z.string().optional(),
 })
-const galleryDocument = z.object({ items: z.array(mediaItem), revision: z.number().int().nonnegative() })
+const profileRevision = z.number().int().nonnegative()
+const galleryDocument = z.object({ items: z.array(mediaItem), revision: profileRevision })
+const writeBindingSchema = z.strictObject({
+  websiteRevision: z.string().regex(/^[a-f0-9]{40}$/u),
+  dashboardRevision: z.string().regex(/^[a-f0-9]{40}$/u),
+  scopePlanFingerprint: z.string().regex(/^[a-f0-9]{64}$/u),
+})
+const clinicWriteDocument = clinicDocument.extend({
+  participationStatus: z.literal('approved'),
+  group: z.null(),
+  deletedAt: z.null().optional(),
+  updatedAt: z.iso.datetime(),
+  profileRevision,
+})
+const doctorWriteDocument = doctorDocument.extend({ deletedAt: z.null().optional(), updatedAt: z.iso.datetime() })
+const doctorWriteAck = z.object({
+  cleanupPending: z.literal(false),
+  profile: z.object({ image: z.object({ id: z.coerce.number().pipe(clinicImageId) }) }),
+})
 const fixtureIdentity = z.object({ slug: clinicSlug, clinicId: clinicImageId, doctorId: clinicImageId })
 const freshFixtureSchema = fixtureIdentity.extend({ slug: syntheticSlug })
 const approvedFixtureSchema = fixtureIdentity
@@ -95,6 +116,33 @@ function required(name: string) {
   const value = process.env[name]?.trim()
   check(value, `missing-${name}`)
   return value
+}
+
+function readWriteBinding() {
+  try {
+    return writeBindingSchema.parse(JSON.parse(required('MEDIA_CLINIC_PREVIEW_WRITE_BINDING')))
+  } catch {
+    throw new PreviewFailure('invalid-clinic-write-binding')
+  }
+}
+
+function protectedDigest(document: Record<string, unknown>, mutableFields: string[]) {
+  const fields = Object.fromEntries(Object.entries(document).filter(([name]) => !mutableFields.includes(name)))
+  const canonical = JSON.stringify(fields, (_name, value: unknown) => {
+    if (!value || Array.isArray(value) || typeof value !== 'object') return value
+    const record = value as Record<string, unknown>
+    return Object.fromEntries(
+      Object.keys(record)
+        .sort()
+        .map((key) => [key, record[key]]),
+    )
+  })
+  return clinicImageDigest(Buffer.from(canonical))
+}
+
+async function journalWrite(file: FileHandle, record: object) {
+  await file.appendFile(JSON.stringify(record) + '\n')
+  await file.sync()
 }
 
 function expectStatus(response: APIResponse, operation: string, ...allowed: number[]) {
@@ -266,6 +314,9 @@ export async function runClinicMediaPreview(
   approvedFixtureFile?: string,
 ) {
   check(command === 'prepare' || approvedFixtureFile === undefined, 'approval-file-is-prepare-only')
+  const journalPath = command === 'prepare' ? process.env.MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL?.trim() : undefined
+  check(!journalPath || approvedFixtureFile, 'clinic-write-journal-requires-approved-fixture')
+  const binding = journalPath ? readWriteBinding() : undefined
   const { bucket, clientConfig } = resolveS3StorageConfig({ ...process.env, VERCEL_ENV: 'preview' })
   const endpoint = new URL(clientConfig.endpoint)
   check(
@@ -274,6 +325,7 @@ export async function runClinicMediaPreview(
   )
   const storage = new S3Client(clientConfig)
   const contexts: APIRequestContext[] = []
+  let journal: FileHandle | undefined
   const connect = async (origin: string, state?: string) => {
     const context = await client(origin, state)
     contexts.push(context)
@@ -428,7 +480,93 @@ export async function runClinicMediaPreview(
     check(!originalGallery.items.length, 'prepare-requires-unused-synthetic-fixture')
     const file = files[0]
     check(file, 'missing-receipt-path')
+    if (journalPath) {
+      const directory = await open(
+        dirname(journalPath),
+        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+      )
+      try {
+        const stat = await directory.stat()
+        check(
+          stat.uid === process.getuid?.() && (stat.mode & 0o077) === 0,
+          'clinic-write-journal-requires-private-directory',
+        )
+        journal = await open(
+          journalPath,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_APPEND | constants.O_NOFOLLOW,
+          0o600,
+        )
+        await directory.sync()
+      } finally {
+        await directory.close()
+      }
+    }
     await writeFile(file, JSON.stringify({ ...fixture, pending: true }), { flag: 'wx', mode: 0o600 })
+
+    const journalFixture = approved && { ...approved, uploadMarker: fixture.uploadMarker }
+    const beginWrite = (kind: 'gallery' | 'doctor', before: object, intended: object) => ({
+      version: 1,
+      kind,
+      binding,
+      fixture: journalFixture,
+      operationId: randomBytes(12).toString('hex'),
+      before,
+      intended,
+    })
+    const readGalleryWriteState = async () => {
+      const raw = await readJson(admin, `/api/clinics/${fixture.clinicId}?depth=0`)
+      const live = clinicWriteDocument.parse(raw)
+      check(live.id === fixture.clinicId && live.slug === fixture.slug, 'unexpected-gallery-write-clinic')
+      return {
+        updatedAt: live.updatedAt,
+        protectedSha256: protectedDigest(raw, ['updatedAt', 'profileRevision', 'profileGallery', 'thumbnail']),
+        profileRevision: live.profileRevision,
+        profileGallery: live.profileGallery ?? [],
+        thumbnail: live.thumbnail ?? null,
+      }
+    }
+    const readDoctorWriteState = async () => {
+      const raw = await readJson(admin, `/api/doctors/${fixture.doctorId}?depth=0`)
+      const live = doctorWriteDocument.parse(raw)
+      check(live.id === fixture.doctorId && live.clinic === fixture.clinicId, 'unexpected-doctor-write-clinic')
+      return {
+        updatedAt: live.updatedAt,
+        protectedSha256: protectedDigest(raw, ['updatedAt', 'profileImage']),
+        profileImage: live.profileImage ?? null,
+      }
+    }
+    let galleryCheckpoint = journal && (await readGalleryWriteState())
+    let doctorCheckpoint = journal && (await readDoctorWriteState())
+    const confirmWrite = async (
+      target: FileHandle,
+      intent: ReturnType<typeof beginWrite>,
+      ack: object,
+      after: { updatedAt: string; protectedSha256: string },
+      before: { updatedAt: string; protectedSha256: string },
+      sources: () => Promise<VerifiedImage>[],
+    ) => {
+      check(
+        Date.parse(after.updatedAt) > Date.parse(before.updatedAt) && after.protectedSha256 === before.protectedSha256,
+        'unexpected-clinic-write-revision-or-protected-fields',
+      )
+      const proofs = await Promise.all(sources())
+      const media = proofs.map((image) => {
+        check(
+          image.createdBy?.relationTo === 'clinicStaff' &&
+            image.createdBy.value === approved?.ownerStaffId &&
+            (image.collection === 'doctorMedia' || image.status === 'published'),
+          'unexpected-clinic-write-media-owner-or-state',
+        )
+        return {
+          id: image.id,
+          clinicId: image.clinic,
+          doctorId: image.doctor,
+          ownerStaffId: image.createdBy.value,
+          files: image.files.map(({ name, sha256 }) => ({ name, sha256 })),
+        }
+      })
+      await journalWrite(target, { ...intent, phase: 'confirmed', ack, after, media })
+    }
 
     const checkDashboardMedia = async (receipt: Awaited<ReturnType<typeof snapshot>>) => {
       const { items } = await readGallery(owner, fixture.clinicId)
@@ -497,20 +635,42 @@ export async function runClinicMediaPreview(
       check(item.status === 'draft', 'uploaded-media-not-private')
       return item
     }
-    const replaceDoctor = async (image: typeof warmDoctor) => {
+    const replaceDoctor = async (image: typeof warmDoctor, expectedPrevious: number | null) => {
+      const before = journal ? await readDoctorWriteState() : undefined
+      const intent = before && beginWrite('doctor', before, { profileImageTag: 'doctor' })
+      if (journal && intent && before) {
+        check(isDeepStrictEqual(doctorCheckpoint, before), 'doctor-write-checkpoint-changed')
+        check(before.profileImage === expectedPrevious, 'unexpected-prior-doctor-image')
+        await journalWrite(journal, { ...intent, phase: 'intent' })
+      }
       const response = await upload(owner, doctorPath, image)
       expectStatus(response, 'doctor-replacement', 200)
       checkPrivate(response)
-      return z
-        .object({
-          cleanupPending: z.literal(false),
-          profile: z.object({ image: z.object({ id: z.coerce.number().pipe(clinicImageId) }) }),
-        })
-        .parse(await response.json()).profile.image.id
+      const { cleanupPending, profile } = doctorWriteAck.parse(await response.json())
+      const mediaId = profile.image.id
+      if (journal && intent && before) {
+        const after = await readDoctorWriteState()
+        check(mediaId !== before.profileImage && after.profileImage === mediaId, 'unexpected-doctor-write-readback')
+        await confirmWrite(journal, intent, { status: 200, mediaId, cleanupPending }, after, before, () => [
+          capture(fixture, 'doctorMedia', mediaId, 'doctor'),
+        ])
+        doctorCheckpoint = after
+      }
+      return mediaId
     }
     const publish = async (primary: number, secondary: number, expectedRevision: number) => {
+      const ids = [primary, secondary]
+      const expected = { profileRevision: expectedRevision + 1, profileGallery: ids, thumbnail: primary }
+      const before = journal ? await readGalleryWriteState() : undefined
+      const intent = before && beginWrite('gallery', before, expected)
+      const headers = await mutationHeaders(owner)
+      if (journal && intent && before) {
+        check(isDeepStrictEqual(galleryCheckpoint, before), 'gallery-write-checkpoint-changed')
+        check(before.profileRevision === expectedRevision, 'unexpected-prior-gallery-revision')
+        await journalWrite(journal, { ...intent, phase: 'intent' })
+      }
       const response = await owner.put(gallery, {
-        headers: await mutationHeaders(owner),
+        headers,
         data: {
           expectedRevision,
           items: [
@@ -522,13 +682,23 @@ export async function runClinicMediaPreview(
       expectStatus(response, 'gallery-publish', 200)
       checkPrivate(response)
       const saved = galleryDocument.parse(await response.json())
-      check(
-        isDeepStrictEqual(
-          saved.items.map(({ id }) => id),
-          [primary, secondary],
-        ),
-        'published-gallery-order-changed',
-      )
+      const mediaIds = saved.items.map(({ id }) => id)
+      check(isDeepStrictEqual(mediaIds, ids), 'published-gallery-order-changed')
+      if (journal && intent && before) {
+        check(saved.revision === expected.profileRevision, 'unexpected-gallery-write-ack-revision')
+        const after = await readGalleryWriteState()
+        check(
+          after.profileRevision === saved.revision &&
+            isDeepStrictEqual(after.profileGallery, ids) &&
+            after.thumbnail === primary,
+          'unexpected-gallery-write-readback',
+        )
+        await confirmWrite(journal, intent, { status: 200, revision: saved.revision, mediaIds }, after, before, () => [
+          capture(fixture, 'clinicMedia', primary, 'primary'),
+          capture(fixture, 'clinicMedia', secondary, 'secondary'),
+        ])
+        galleryCheckpoint = after
+      }
       return saved.revision
     }
 
@@ -536,7 +706,7 @@ export async function runClinicMediaPreview(
     const first = (await uploadGallery(warmPrimary)).id
     const draft = await uploadGallery(draftFile)
     const initialRevision = await publish(first, secondary, originalGallery.revision)
-    const oldPortrait = await replaceDoctor(warmDoctor)
+    const oldPortrait = await replaceDoctor(warmDoctor, null)
     const before = await snapshot(fixture, { primary: first, secondary, draft: draft.id, portrait: oldPortrait })
     await checkDashboardMedia(before)
     await checkColor(await renderedImage(anonymous, fixture, before.images[0]), warmColor)
@@ -554,7 +724,7 @@ export async function runClinicMediaPreview(
 
     const primary = (await uploadGallery(newPrimary)).id
     await publish(primary, secondary, initialRevision)
-    const portrait = await replaceDoctor(newDoctor)
+    const portrait = await replaceDoctor(newDoctor, oldPortrait)
     const receipt = await snapshot(fixture, { primary, secondary, draft: draft.id, portrait })
     await checkDashboardMedia(receipt)
     for (const [previous, current] of [
@@ -584,6 +754,7 @@ export async function runClinicMediaPreview(
   } finally {
     await Promise.allSettled(contexts.map((context) => context.dispose()))
     storage.destroy()
+    await journal?.close()
   }
 }
 

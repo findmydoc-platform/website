@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { S3Client } from '@aws-sdk/client-s3'
 import { request, type APIRequestContext } from '@playwright/test'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -16,6 +17,14 @@ const approved = {
   foreignStaffId: 403,
 }
 const gallery = '/api/dashboard/clinics/81/gallery'
+const writeBinding = {
+  websiteRevision: 'a'.repeat(40),
+  dashboardRevision: 'b'.repeat(40),
+  scopePlanFingerprint: 'c'.repeat(64),
+}
+const earlier = '2026-01-01T10:00:00.000Z'
+const later = '2026-01-01T10:00:01.000Z'
+const sampleImage = Buffer.from('synthetic image content')
 const foreignGallery = '/api/dashboard/clinics/46/gallery'
 let folder: string
 
@@ -67,9 +76,21 @@ function preview(
     existingClinicMedia?: boolean
     existingDoctorMedia?: boolean
     reconcile?: boolean
+    journal?: string
+    writeDoctor?: boolean
+    modifiedClinic?: boolean
   } = {},
 ) {
   const attempts: Array<{ actor: string; route: string; alt?: string }> = []
+  const uploaded = new Map<number, string>()
+  let published: number[] = []
+  let portraitAlt: string | undefined
+  let portraitReads = 0
+  if (options.journal) {
+    vi.spyOn(S3Client.prototype, 'send').mockResolvedValue({
+      Body: { transformToByteArray: async () => sampleImage },
+    } as never)
+  }
 
   vi.spyOn(request, 'newContext').mockImplementation(async ({ storageState } = {}) => {
     const actor = String(storageState)
@@ -93,9 +114,14 @@ function preview(
             return response(200, {
               id: 81,
               slug: options.slug ?? approved.slug,
+              name: options.modifiedClinic && published.length ? 'Edited fixture' : 'Synthetic clinic',
               status: 'approved',
-              profileGallery: options.reconcile ? [11, 12] : [],
-              thumbnail: options.reconcile ? 11 : undefined,
+              profileGallery: options.reconcile ? [11, 12] : published,
+              thumbnail: options.reconcile ? 11 : published[0],
+              participationStatus: 'approved',
+              group: null,
+              updatedAt: published.length ? later : earlier,
+              profileRevision: published.length ? 2 : 1,
             })
           }
           if (route === '/api/doctors/27?depth=0') {
@@ -103,7 +129,41 @@ function preview(
               id: 27,
               clinic: options.doctorClinic ?? 81,
               active: true,
-              profileImage: options.reconcile ? 14 : options.existingDoctorImage,
+              profileImage: options.reconcile || portraitAlt ? 14 : options.existingDoctorImage,
+              updatedAt: portraitAlt ? later : earlier,
+            })
+          }
+          const mediaID = /^\/api\/clinicMedia\/(\d+)\?depth=0$/u.exec(route)?.[1]
+          const alt = uploaded.get(Number(mediaID))
+          if (alt) {
+            const location = (suffix: string) => ({
+              filename: `${alt}${suffix}.png`,
+              url: `/api/clinicMedia/file/${alt}${suffix}.png`,
+            })
+            return response(200, {
+              ...location(''),
+              id: Number(mediaID),
+              clinic: approved.clinicId,
+              alt,
+              status: published.includes(Number(mediaID)) ? 'published' : 'draft',
+              createdBy: { relationTo: 'clinicStaff', value: approved.ownerStaffId },
+              sizes: { thumbnail: location('-thumbnail') },
+            })
+          }
+          if (portraitAlt && route === '/api/doctorMedia/14?depth=0') {
+            if (portraitReads++ > 0) return response(503, {})
+            const location = (suffix: string) => ({
+              filename: `${portraitAlt}${suffix}.png`,
+              url: `/api/doctorMedia/file/${portraitAlt}${suffix}.png`,
+            })
+            return response(200, {
+              ...location(''),
+              id: 14,
+              clinic: approved.clinicId,
+              doctor: approved.doctorId,
+              alt: portraitAlt,
+              createdBy: { relationTo: 'clinicStaff', value: approved.ownerStaffId },
+              sizes: { thumbnail: location('-thumbnail') },
             })
           }
           if (options.reconcile && route === '/api/clinicMedia/11?depth=0') return response(503, {})
@@ -130,11 +190,38 @@ function preview(
             return response(200, { items: [], revision: 1 })
           }
         }
+        if (options.journal && /^\/api\/(clinicMedia|doctorMedia)\/file\//u.test(route)) {
+          return {
+            ...response(200, {}),
+            headers: () => ({ 'content-type': 'image/png' }),
+            body: async () => sampleImage,
+          }
+        }
         throw new Error('Unexpected Preview fixture read')
       },
       post: async (route: string, { multipart }: { multipart?: { alt?: string } }) => {
         attempts.push({ actor, route, alt: multipart?.alt })
-        return actor === 'test-foreign' ? response(403, { code: 'CLINIC_FORBIDDEN' }) : response(503, {})
+        if (actor === 'test-foreign') return response(403, { code: 'CLINIC_FORBIDDEN' })
+        if (options.journal && route === `${gallery}/media` && multipart?.alt) {
+          const id = 11 + uploaded.size
+          uploaded.set(id, multipart.alt)
+          return response(201, { id, status: 'draft', url: '/synthetic' })
+        }
+        if (options.journal && options.writeDoctor && route === `/api/dashboard/clinics/81/doctors/27/image`) {
+          expect((await readJournal(options.journal)).at(-1)).toMatchObject({ phase: 'intent', kind: 'doctor' })
+          portraitAlt = multipart?.alt
+          return response(200, { cleanupPending: false, profile: { image: { id: 14 } } })
+        }
+        return response(503, {})
+      },
+      put: async (route: string, { data }: { data: { items: Array<{ mediaId: string }> } }) => {
+        if (!options.journal || actor !== 'test-owner' || route !== gallery) throw new Error('Unexpected gallery write')
+        expect(await readJournal(options.journal)).toMatchObject([{ phase: 'intent', kind: 'gallery' }])
+        published = data.items.map(({ mediaId }) => Number(mediaId))
+        return response(200, {
+          revision: 2,
+          items: published.map((id) => ({ id, status: 'published', url: '/synthetic' })),
+        })
       },
     } as unknown as APIRequestContext
   })
@@ -246,4 +333,83 @@ it.each([
   )
   await expect(runClinicMediaPreview('verify', [receipt])).rejects.toThrow('read-fixture-http-503')
   expect(attempts).toEqual([])
+})
+
+async function readJournal(path: string) {
+  return (await readFile(path, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as unknown)
+}
+
+it('syncs the gallery intent before the PUT and confirms only the native revision and scoped readback', async () => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  preview({ journal })
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).rejects.toThrow(
+    'doctor-replacement-http-503',
+  )
+
+  const galleryWrite = {
+    version: 1,
+    kind: 'gallery',
+    binding: writeBinding,
+    fixture: { ...approved, uploadMarker: expect.stringMatching(/^media-migration-clinic-[a-f0-9]{12}$/u) },
+    before: { updatedAt: earlier, profileRevision: 1, profileGallery: [], thumbnail: null },
+    intended: { profileRevision: 2, profileGallery: [12, 11], thumbnail: 12 },
+  }
+  expect(await readJournal(journal)).toMatchObject([
+    { ...galleryWrite, phase: 'intent' },
+    {
+      ...galleryWrite,
+      phase: 'confirmed',
+      ack: { status: 200, revision: 2, mediaIds: [12, 11] },
+      after: { updatedAt: later, profileRevision: 2, profileGallery: [12, 11], thumbnail: 12 },
+      media: [
+        { id: 12, clinicId: 81, ownerStaffId: 307 },
+        { id: 11, clinicId: 81, ownerStaffId: 307 },
+      ],
+    },
+    { phase: 'intent', kind: 'doctor' },
+  ])
+  expect(await readFile(journal, 'utf8')).not.toMatch(/https?:|example\.supabase|sample-token|file\//u)
+})
+
+it('binds the portrait acknowledgement to the new doctor relation and protected revision', async () => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  preview({ journal, writeDoctor: true })
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).rejects.toThrow(
+    'read-fixture-http-503',
+  )
+
+  const [, , intent, confirmation] = await readJournal(journal)
+  expect(intent).toMatchObject({ phase: 'intent', kind: 'doctor', before: { updatedAt: earlier, profileImage: null } })
+  expect(confirmation).toMatchObject({
+    phase: 'confirmed',
+    kind: 'doctor',
+    operationId: (intent as { operationId: string }).operationId,
+    ack: { status: 200, mediaId: 14, cleanupPending: false },
+    after: { updatedAt: later, profileImage: 14 },
+    media: [{ id: 14, clinicId: 81, doctorId: 27, ownerStaffId: 307 }],
+  })
+})
+
+it('holds the write intent when another clinic field changed during the gallery PUT', async () => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  preview({ journal, modifiedClinic: true })
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).rejects.toThrow(
+    'unexpected-clinic-write-revision-or-protected-fields',
+  )
+  expect(await readJournal(journal)).toMatchObject([{ phase: 'intent', kind: 'gallery' }])
 })

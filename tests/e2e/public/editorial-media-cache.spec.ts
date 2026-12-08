@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, test, type APIResponse } from '@playwright/test'
 import { JSDOM } from 'jsdom'
 import sharp from 'sharp'
 
@@ -7,7 +7,10 @@ import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 import { buildRichText } from '../../fixtures/richText'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 
-const origin = resolvePlaywrightBaseURL({ E2E_PORT: '3000', ...process.env })
+// The clinic suite owns the default port. Its Next.js child can still be releasing the listener.
+const clinicBaseURL = new URL(resolvePlaywrightBaseURL({ E2E_PORT: '3000', ...process.env }))
+const origin = resolvePlaywrightBaseURL({ E2E_PORT: String(Number(clinicBaseURL.port || '80') + 1) })
+test.use({ baseURL: origin })
 const runtime = registerInquiryPreparationRuntime({
   origin,
   artifacts: 'output/playwright/cms-publication/editorial-media-cache',
@@ -16,8 +19,32 @@ const runtime = registerInquiryPreparationRuntime({
   readinessPath: '/favicon.ico',
 })
 
+async function expectStatus(response: APIResponse, status: number, operation: string) {
+  if (response.status() === status) return
+
+  const contentType = response.headers()['content-type']?.split(';', 1)[0]
+  let diagnostic = 'non-JSON response'
+  if (contentType === 'application/json') {
+    const body = await response.json().catch(() => undefined)
+    diagnostic = Array.isArray(body?.errors) ? `JSON response with ${body.errors.length} errors` : 'JSON response'
+    const message = body?.errors?.[0]?.message
+    if (message === 'You are not allowed to perform this action.' || message === 'Forbidden') {
+      diagnostic = 'collection access denied'
+    }
+  }
+
+  expect(response.status(), `${operation} failed (${diagnostic})`).toBe(status)
+}
+
 test('a warmed public Post serves current image bytes after a same-name replacement', async ({ request }) => {
-  const headers = await runtime.platformHeaders()
+  const headers = { ...(await runtime.platformHeaders()), Origin: origin }
+  const account = await request.get('/api/platformStaff/me?depth=0&select[id]=true', { headers })
+  await expectStatus(account, 200, 'Read synthetic platform staff session')
+  expect(
+    (await account.json()).user?.collection === 'platformStaff',
+    'Synthetic platform staff session is active',
+  ).toBe(true)
+
   const slug = `editorial-media-${randomUUID()}`
   const path = `/posts/${slug}`
   const alt = 'Synthetic editorial image'
@@ -36,7 +63,7 @@ test('a warmed public Post serves current image bytes after a same-name replacem
 
   const original = await image('#ff0000')
   const created = await request.post(collectionPath, upload(original))
-  expect(created.status()).toBe(201)
+  await expectStatus(created, 201, 'Upload synthetic editorial image')
   const { doc: media } = (await created.json()) as { doc: { id: number } }
   const mediaPath = `${collectionPath}/${media.id}`
 
@@ -55,7 +82,7 @@ test('a warmed public Post serves current image bytes after a same-name replacem
         _status: 'published',
       },
     })
-    expect(published.status()).toBe(201)
+    await expectStatus(published, 201, 'Publish synthetic Post')
     const { doc } = (await published.json()) as { doc: { id: number } }
     postPath = `/api/posts/${doc.id}`
 
@@ -98,7 +125,7 @@ test('a warmed public Post serves current image bytes after a same-name replacem
 
     const replacement = await image('#0000ff')
     const updated = await request.patch(mediaPath, upload(replacement))
-    expect(updated.status()).toBe(200)
+    await expectStatus(updated, 200, 'Replace synthetic editorial image')
     expect((await updated.json()).doc.id).toBe(media.id)
 
     // Reload the same published URL without republishing the Post or bypassing the cache.

@@ -95,19 +95,53 @@ function allowedByCors(headers: Headers, origin: string) {
   return allowed === '*' || allowed === origin
 }
 
-function storageDraftUrl(rawUrl: string, base: URL, clinicId: string, inquiryId: string) {
+function registeredStageUploadOrigins(base: URL) {
+  const projectRef = process.env.INQUIRY_ATTACHMENT_PREVIEW_STORAGE_PROJECT_REF
+  if (projectRef === undefined) return undefined
+
+  check(/^[a-z0-9]{20}$/u.test(projectRef), 'Invalid registered Stage Supabase project reference.')
+  const project = `https://${projectRef}.supabase.co`
+  const storage = `https://${projectRef}.storage.supabase.co`
+  check(
+    base.origin === project || base.origin === storage,
+    'Expected the bucket of the registered Stage Supabase project.',
+  )
+  return { project, storage }
+}
+
+function storageDraftUrl(
+  rawUrl: string,
+  base: URL,
+  stageOrigins: ReturnType<typeof registeredStageUploadOrigins>,
+  clinicId: string,
+  inquiryId: string,
+) {
   const signedUrl = new URL(rawUrl)
-  check(signedUrl.origin === base.origin && !signedUrl.username && !signedUrl.password, 'Unexpected upload origin.')
+  const stageOrigin =
+    signedUrl.origin === stageOrigins?.project
+      ? 'supabase_project_origin'
+      : signedUrl.origin === stageOrigins?.storage
+        ? 'supabase_storage_origin'
+        : undefined
+  check(
+    signedUrl.protocol === 'https:' &&
+      (signedUrl.origin === base.origin || stageOrigin !== undefined) &&
+      !signedUrl.username &&
+      !signedUrl.password,
+    'Unexpected upload origin.',
+  )
   const draftPrefix = `${base.pathname.replace(/\/$/u, '')}/inquiry-communication/${clinicId}/${inquiryId}/`
   const suffix = signedUrl.pathname.slice(draftPrefix.length)
+  const signatures = signedUrl.searchParams.getAll('X-Amz-Signature')
   check(
     signedUrl.pathname.startsWith(draftPrefix) &&
       /^[a-f0-9]{24}\/draft\/[a-f0-9-]{36}$/u.test(suffix) &&
-      signedUrl.searchParams.has('X-Amz-Signature') &&
+      signatures.length === 1 &&
+      Boolean(signatures[0]?.trim()) &&
       !signedUrl.hash,
     'Expected the synthetic inquiry draft upload location.',
   )
-  return signedUrl
+  return { url: signedUrl, stageOrigin }
 }
 
 export async function runInquiryAttachmentPreview(args: string[] = []) {
@@ -133,6 +167,7 @@ export async function runInquiryAttachmentPreview(args: string[] = []) {
         !storageBase.password,
       'Expected the configured Preview Supabase S3 bucket base.',
     )
+    const stageOrigins = registeredStageUploadOrigins(storageBase)
     const inquiryId = fixtureId('INQUIRY_ATTACHMENT_PREVIEW_INQUIRY_ID')
     const clinicId = fixtureId('INQUIRY_ATTACHMENT_PREVIEW_CLINIC_ID')
     const foreignClinicId = fixtureId('INQUIRY_ATTACHMENT_PREVIEW_FOREIGN_CLINIC_ID')
@@ -211,7 +246,14 @@ export async function runInquiryAttachmentPreview(args: string[] = []) {
       let bound = false
       try {
         currentCheck = `${actor.name}_uploads_5_mib_to_supabase`
-        const url = storageDraftUrl(upload.url, storageBase, clinicId, inquiryId)
+        const { url, stageOrigin } = storageDraftUrl(upload.url, storageBase, stageOrigins, clinicId, inquiryId)
+        if (stageOrigin) {
+          result.push({
+            check: `${actor.name}_matches_registered_stage_upload_origin`,
+            outcome: 'passed',
+            detail: stageOrigin,
+          })
+        }
         const uploadHeaders = new Headers(upload.headers)
         for (const name of uploadHeaders.keys()) {
           check(name === 'content-type' || name === 'x-amz-checksum-sha256', 'Unexpected draft upload header.')

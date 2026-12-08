@@ -7,6 +7,9 @@ const patientPath = '/api/patient/inquiries'
 const clinicPath = '/api/dashboard/clinics/17/inquiries'
 const foreignClinicPath = '/api/dashboard/clinics/29/inquiries'
 const storageBase = 'https://storage.example.supabase.co/storage/v1/s3/synthetic-preview'
+const stageProjectRef = 'abcdefghijklmnopqrst'
+const stageProjectBase = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/s3/synthetic-preview'
+const stageStorageBase = 'https://abcdefghijklmnopqrst.storage.supabase.co/storage/v1/s3/synthetic-preview'
 const clinicSession = 'synthetic-clinic-state'
 const patientSession = 'synthetic-patient-state'
 const foreignClinicSession = 'synthetic-foreign-clinic-state'
@@ -14,6 +17,7 @@ const originalRequest = 'Synthetic media migration #2523 attachment acceptance.'
 
 beforeEach(() => {
   vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_BASE', storageBase)
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_PROJECT_REF', undefined)
   vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_INQUIRY_ID', '101')
   vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_CLINIC_ID', '17')
   vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_FOREIGN_CLINIC_ID', '29')
@@ -38,15 +42,18 @@ function response(status: number, data?: unknown, headers: Record<string, string
   }
 }
 
-function syntheticInquiry(options: { discardStatus?: number } = {}) {
+function syntheticInquiry(options: { discardStatus?: number; uploadUrl?: (url: string) => string } = {}) {
   const calls: string[] = []
   const attachments = new Map<string, Buffer>()
   const bound = new Set<string>()
-  const storageUrl = (draftId: string) =>
-    storageBase +
-    '/inquiry-communication/17/101/abcdefabcdefabcdefabcdef/draft/00000000-0000-4000-8000-000000000' +
-    draftId +
-    '?X-Amz-Signature=synthetic'
+  const storageUrl = (draftId: string) => {
+    const url =
+      storageBase +
+      '/inquiry-communication/17/101/abcdefabcdefabcdefabcdef/draft/00000000-0000-4000-8000-000000000' +
+      draftId +
+      '?X-Amz-Signature=synthetic'
+    return options.uploadUrl?.(url) ?? url
+  }
 
   vi.stubGlobal(
     'fetch',
@@ -170,6 +177,98 @@ it('checks and discards the Dashboard draft without a clinic reply and reads the
   expect(fixture.calls).toContain('clinic:get:' + clinicPath + '/attachments/preview?attachmentId=502')
   expect(fixture.calls).toContain('foreign:get:' + foreignClinicPath + '/attachments/download?attachmentId=502')
   expect(fixture.calls).toContain('patient:get:' + patientPath + '/attachments/download?attachmentId=502')
+})
+
+it.each([
+  { configuredBase: stageStorageBase, uploadBase: stageProjectBase, proof: 'supabase_project_origin' },
+  { configuredBase: stageProjectBase, uploadBase: stageStorageBase, proof: 'supabase_storage_origin' },
+])(
+  'uploads through the other canonical hostname of the explicitly configured Stage project ($proof)',
+  async ({ configuredBase, uploadBase, proof }) => {
+    vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_PROJECT_REF', stageProjectRef)
+    vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_BASE', configuredBase)
+    const fixture = syntheticInquiry({ uploadUrl: (url) => url.replace(storageBase, uploadBase) })
+
+    const result = await runInquiryAttachmentPreview(['--no-clinic-reply'])
+
+    expect(result.successful).toBe(true)
+    expect(fixture.attachments.get('501')?.byteLength).toBe(5_242_880)
+    expect(result.report.checks).toContainEqual({
+      check: 'dashboard_matches_registered_stage_upload_origin',
+      outcome: 'passed',
+      detail: proof,
+    })
+  },
+)
+
+it('declines the other canonical hostname without an explicit Stage project reference', async () => {
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_BASE', stageStorageBase)
+  const fixture = syntheticInquiry({ uploadUrl: (url) => url.replace(storageBase, stageProjectBase) })
+
+  const result = await runInquiryAttachmentPreview(['--no-clinic-reply'])
+
+  expect(result.successful).toBe(false)
+  expect(fetch).not.toHaveBeenCalled()
+  expect(fixture.calls).toContain('clinic:post:' + clinicPath + '/attachments/drafts/discard')
+})
+
+it.each([
+  {
+    configuredBase: 'https://tsrqponmlkjihgfedcba.storage.supabase.co/storage/v1/s3/synthetic-preview',
+    ref: stageProjectRef,
+  },
+  { configuredBase: stageStorageBase.replace('.co/', '.co:444/'), ref: stageProjectRef },
+  { configuredBase: stageStorageBase, ref: '' },
+  { configuredBase: stageStorageBase, ref: 'invalid-ref' },
+])('stops before opening app sessions when Stage configuration is invalid', async ({ configuredBase, ref }) => {
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_PROJECT_REF', ref)
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_BASE', configuredBase)
+  syntheticInquiry()
+
+  const result = await runInquiryAttachmentPreview(['--no-clinic-reply'])
+
+  expect(result).toMatchObject({
+    successful: false,
+    report: { checks: [{ check: 'preview_configuration', outcome: 'failed' }] },
+  })
+  expect(request.newContext).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['another project', (url: string) => url.replace('abcdefghijklmnopqrst', 'tsrqponmlkjihgfedcba')],
+  ['a lookalike hostname', (url: string) => url.replace('.supabase.co/', '.supabase.co.example.invalid/')],
+  ['HTTP', (url: string) => url.replace('https://', 'http://')],
+  ['a non-default port', (url: string) => url.replace('.co/', '.co:444/')],
+  [
+    'userinfo',
+    (url: string) => {
+      const endpoint = new URL(url)
+      endpoint.username = 'fixture'
+      return endpoint.href
+    },
+  ],
+  ['another bucket', (url: string) => url.replace('/synthetic-preview/', '/different-preview/')],
+  ['another clinic', (url: string) => url.replace('/17/101/', '/29/101/')],
+  ['another inquiry', (url: string) => url.replace('/17/101/', '/17/102/')],
+  ['another draft path', (url: string) => url.replace('/draft/', '/sealed/')],
+  ['a fragment', (url: string) => url + '#fixture'],
+  ['an absent signature', (url: string) => url.replace('?X-Amz-Signature=synthetic', '')],
+  ['an empty signature', (url: string) => url.replace('=synthetic', '=')],
+  ['ambiguous signatures', (url: string) => url + '&X-Amz-Signature=another'],
+])('rejects a Stage upload URL with %s before making a storage request', async (_, edit) => {
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_PROJECT_REF', stageProjectRef)
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_STORAGE_BASE', stageStorageBase)
+  const fixture = syntheticInquiry({ uploadUrl: (url) => edit(url.replace(storageBase, stageProjectBase)) })
+
+  const result = await runInquiryAttachmentPreview(['--no-clinic-reply'])
+
+  expect(result.successful).toBe(false)
+  expect(result.report.checks).toContainEqual(
+    expect.objectContaining({ check: 'dashboard_uploads_5_mib_to_supabase', outcome: 'failed' }),
+  )
+  expect(fetch).not.toHaveBeenCalled()
+  expect(fixture.calls).toContain('clinic:post:' + clinicPath + '/attachments/drafts/discard')
 })
 
 it('keeps the Website protection credential off Dashboard and Storage requests', async () => {

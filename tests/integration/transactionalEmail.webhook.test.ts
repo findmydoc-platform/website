@@ -122,7 +122,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const { rows } = await observer.query(`
     SELECT 'outbox' AS kind, to_jsonb(o) AS record FROM transactional_email_outbox o
     UNION ALL SELECT 'event', to_jsonb(e) FROM transactional_email_events e
-    UNION ALL SELECT 'suppression', to_jsonb(s) FROM transactional_email_suppressions s
     ORDER BY kind, record
   `)
     return createHash('sha256').update(JSON.stringify(rows)).digest('hex')
@@ -413,16 +412,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       )
     ).rows
 
-  const suppressionsFor = async (id: string) =>
-    (
-      await observer.query(
-        `SELECT runtime_environment, reason, source, first_observed_at, last_observed_at
-     FROM transactional_email_suppressions WHERE recipient_digest =
-     (SELECT provider_recipient_digest FROM transactional_email_outbox WHERE id = $1)`,
-        [id],
-      )
-    ).rows
-
   it('records a complaint and a later hard bounce once without changing the first terminal state', async () => {
     const id = await preparedOperation()
     mutationExpected = true
@@ -454,14 +443,13 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect((await stored(id)).state).toBe('bounced')
   })
 
-  it('acknowledges a late spam complaint without restoring an expired outbox, history, or suppression', async () => {
+  it('acknowledges a late spam complaint without restoring an expired outbox or its history', async () => {
     const id = await preparedOperation()
     mutationExpected = true
     expect((await sendEvent(messageEvent(id, 'message.delivered'))).status).toBe(200)
     const delivered = await stored(id)
     expect(delivered.state).toBe('delivered')
     expect(await history(id)).not.toHaveLength(0)
-    expect(await suppressionsFor(id)).toEqual([])
 
     const deletionTime = delivered.terminal_at.getTime() + 28 * 86_400_000
     const req = await createLocalReq({}, payload)
@@ -523,7 +511,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
     },
   )
 
-  it.each(['outbox', 'suppression', 'allowlist'] as const)(
+  it.each(['outbox', 'allowlist'] as const)(
     'blocks the supported retirement workflow when only %s still references the previous version',
     async (source) => {
       mutationExpected = true
@@ -542,54 +530,38 @@ describe('Lettermint webhook Next.js request boundary', () => {
           digest,
           operationId,
         ])
-      } else if (source === 'suppression') {
-        const observedAt = new Date(webhookNow).toISOString()
-        await observer.query(
-          `INSERT INTO transactional_email_suppressions
-            (runtime_environment, recipient_digest, reason, first_observed_at, last_observed_at, source, created_at, updated_at)
-           VALUES ('preview', $1, 'hard-bounce', $2, $2, 'lettermint', $2, $2)`,
-          [digest, observedAt],
-        )
       } else vi.stubEnv('LETTERMINT_PREVIEW_RECIPIENT_DIGESTS', JSON.stringify([digest]))
       const req = await createLocalReq({}, payload)
       const retireConfiguration = vi.fn()
+      let failure: unknown
       try {
-        let failure: unknown
-        try {
-          await retireDigestKey(req, 'preview', version, retireConfiguration)
-        } catch (error) {
-          failure = error
-        }
-        expect(failure).toBeInstanceOf(Error)
-        expect(JSON.parse(JSON.stringify(failure))).toEqual({
-          code: 'digest-key-retirement-blocked',
-          evidence: {
-            environment: 'preview',
-            version,
-            outboxRecords: source === 'outbox' ? 1 : 0,
-            suppressionRecords: source === 'suppression' ? 1 : 0,
-            previewAllowlistEntries: source === 'allowlist' ? 1 : 0,
-          },
-          name: 'DigestKeyRetirementBlockedError',
-        })
-        expect(retireConfiguration).not.toHaveBeenCalled()
-        const visible = JSON.stringify([failure, logCalls, signalCalls, renderErrors])
-        for (const sentinel of [
-          recipientAddress,
-          digest,
-          previous.secret,
-          rotated.binding.digestKey,
-          rotated.binding.projectToken,
-          rotated.binding.target.projectId,
-          'synthetic-message',
-        ])
-          expect(visible).not.toContain(sentinel)
-      } finally {
-        await observer.query(
-          "DELETE FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = $1",
-          [digest],
-        )
+        await retireDigestKey(req, 'preview', version, retireConfiguration)
+      } catch (error) {
+        failure = error
       }
+      expect(failure).toBeInstanceOf(Error)
+      expect(JSON.parse(JSON.stringify(failure))).toEqual({
+        code: 'digest-key-retirement-blocked',
+        evidence: {
+          environment: 'preview',
+          version,
+          outboxRecords: source === 'outbox' ? 1 : 0,
+          previewAllowlistEntries: source === 'allowlist' ? 1 : 0,
+        },
+        name: 'DigestKeyRetirementBlockedError',
+      })
+      expect(retireConfiguration).not.toHaveBeenCalled()
+      const visible = JSON.stringify([failure, logCalls, signalCalls, renderErrors])
+      for (const sentinel of [
+        recipientAddress,
+        digest,
+        previous.secret,
+        rotated.binding.digestKey,
+        rotated.binding.projectToken,
+        rotated.binding.target.projectId,
+        'synthetic-message',
+      ])
+        expect(visible).not.toContain(sentinel)
     },
   )
 
@@ -612,7 +584,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       environment: 'production',
       version,
       outboxRecords: 0,
-      suppressionRecords: 0,
       previewAllowlistEntries: 0,
     })
     expect(retireConfiguration).toHaveBeenCalledOnce()
@@ -661,7 +632,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         },
       })
       expect(output).toBe(
-        `Digest key fingerprint removed: environment=production version=${version} outbox=0 suppressions=0 previewAllowlist=0. Remove the matching previous secret and approve the updated activation preflight before deployment.\n`,
+        `Digest key fingerprint removed: environment=production version=${version} outbox=0 previewAllowlist=0. Remove the matching previous secret and approve the updated activation preflight before deployment.\n`,
       )
       const retiredRegistry = JSON.parse(await readFile(path, 'utf8'))
       expect(
@@ -1237,7 +1208,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect((await sendEvent(event)).status).toBe(200)
     const outbox = await stored(operationId)
     expect(outbox.state).toBe(expectedState)
-    expect(await suppressionsFor(operationId)).toEqual([])
     expect(outbox.provider_message_id).toBe('synthetic-message')
     for (const field of [
       'recipient_address',

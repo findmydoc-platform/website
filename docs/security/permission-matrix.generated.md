@@ -65,7 +65,6 @@
 | AuthActions `(authActions)` | Conditional<br/><sub>owned Auth system commands only</sub> | Platform<br/><sub>content-free diagnostics only</sub> | Conditional<br/><sub>owned Auth lifecycle commands only</sub> | Conditional<br/><sub>terminal retention after 42 days only</sub> | Platform<br/><sub>read-only diagnostics</sub> | – |
 | TransactionalEmailOutbox `(transactionalEmailOutbox)` | Conditional<br/><sub>private mail module capability and transaction only</sub> | Conditional<br/><sub>not exposed through generic access</sub> | Conditional<br/><sub>private mail module invariants only</sub> | Conditional<br/><sub>no generic deletion</sub> | Conditional<br/><sub>hidden from generic admin access</sub> | – |
 | TransactionalEmailEvents `(transactionalEmailEvents)` | Conditional<br/><sub>private mail module capability and transaction only</sub> | Conditional<br/><sub>not exposed through generic access</sub> | Conditional<br/><sub>private mail module invariants only</sub> | Conditional<br/><sub>no generic deletion</sub> | Conditional<br/><sub>hidden from generic admin access</sub> | – |
-| TransactionalEmailSuppressions `(transactionalEmailSuppressions)` | Conditional<br/><sub>creation disabled</sub> | Conditional<br/><sub>digest-key retirement counts only</sub> | Conditional<br/><sub>updates disabled</sub> | Conditional<br/><sub>deletion disabled</sub> | Conditional<br/><sub>hidden from generic admin access</sub> | – |
 
 ## Notes
 
@@ -129,4 +128,3 @@
 - **AuthActions**: Private Auth lifecycle; hooks require an opaque command capability even with overrideAccess. Platform reads omit principal and destinations.
 - **TransactionalEmailOutbox**: Private mail operation data; public APIs deny every operation and hooks require a scoped identity capability
 - **TransactionalEmailEvents**: Private mail operation data; public APIs deny every operation and hooks require a scoped identity capability
-- **TransactionalEmailSuppressions**: Private records retained for rollback. The digest-key retirement command can count references.

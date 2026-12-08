@@ -131,7 +131,7 @@ The worker commits the exact recipient, subject, HTML, and plain text before any
 retry revalidates the recipient but reuses the stored bytes without invoking preparation again.
 
 The activation policy and Preview recipient allowlist apply before preparation or delivery. Lettermint handles
-address suppressions when it processes the request. The worker does not check the retained local suppression table.
+address suppressions when it processes the request.
 See [transactional email suppression](transactional-email-suppression.md).
 
 ## Immutable provider preparation
@@ -185,7 +185,7 @@ The accepted statuses are `pending`, `queued`, `processed`, `delivered`, `opened
 408, 425, 429 and 5xx schedule a foundation retry. An exact structured `code` of `invalid_idempotent_request` on 409
 fails permanently; `concurrent_idempotent_requests` and unknown 409 responses retain the same operation. Free-form
 provider messages never select a code. Other 4xx responses are permanent. `suppressed`, `policy_rejected`, `blocked`, `failed`, `canceled`, and `unsubscribed`
-are permanent and do not create local suppression. No outcome selects a fallback. The adapter emits only the four
+are permanent. No outcome selects a fallback. The adapter emits only the four
 foundation outcome types with closed safe codes. The worker stores those codes in private events. Authentication
 failures emit a fatal structured signal; idempotency invariants and permanent rejections emit an error signal, using
 only the existing safe log fields.

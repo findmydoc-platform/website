@@ -21,13 +21,7 @@ const allowed = {
     'runtimeEnvironment_recipientDigest_idx',
     'clinic_applications_pkey',
   ]),
-  collection: new Set([
-    'clinicApplications',
-    'clinicStaff',
-    'transactionalEmailOutbox',
-    'transactionalEmailEvents',
-    'transactionalEmailSuppressions',
-  ]),
+  collection: new Set(['clinicApplications', 'clinicStaff', 'transactionalEmailOutbox', 'transactionalEmailEvents']),
   path: new Set([
     'id',
     'contactEmail',

@@ -6,14 +6,12 @@ import {
   requireVerifiedHostedBinding,
   type HostedLettermintBinding,
 } from './hostedConfiguration'
-import { countSuppressionVersionReferences } from './suppression'
 import { runOwnedTransaction } from './transactions'
 
 export type DigestKeyRetirementEvidence = Readonly<{
   environment: 'preview' | 'production'
   version: string
   outboxRecords: number
-  suppressionRecords: number
   previewAllowlistEntries: number
 }>
 export type DigestKeyRetirementApproval = Readonly<{
@@ -68,24 +66,16 @@ async function requireDigestKeyRetirementSafety(
   if (!binding.recipientDigestKeys.slice(1).some((key) => key.version === version))
     throw new TransactionalEmailError('environment-unavailable')
   const previewAllowlistEntries = countPreviewAllowlistReferences(binding, version)
-  const { outboxRecords, suppressionRecords } = await runOwnedTransaction(req, async (transactionReq) => {
-    const outboxRecords = await countOutboxDigestVersionReferences(transactionReq, binding.target.environment, version)
-    const suppressionRecords = await countSuppressionVersionReferences(
-      transactionReq,
-      binding.target.environment,
-      version,
-    )
-    return { outboxRecords, suppressionRecords }
-  })
+  const outboxRecords = await runOwnedTransaction(req, (transactionReq) =>
+    countOutboxDigestVersionReferences(transactionReq, binding.target.environment, version),
+  )
   const evidence = Object.freeze({
     environment: binding.target.environment,
     version,
     outboxRecords,
-    suppressionRecords,
     previewAllowlistEntries,
   })
-  if (outboxRecords || suppressionRecords || previewAllowlistEntries)
-    throw new DigestKeyRetirementBlockedError(evidence)
+  if (outboxRecords || previewAllowlistEntries) throw new DigestKeyRetirementBlockedError(evidence)
   return evidence
 }
 

@@ -113,7 +113,7 @@ Keep clinical claims and legal meaning consistent across locales. Verify that th
 | `patientClinicInquiries`, `inquiryConversations`, `inquiryMessages`, `inquiryInternalNotes`, `inquiryAttachments`, `inquiryPreparations` | Private communications, their saved drafts and attachments. Preserve the original author input. |
 | `inquiryReadPositions`, `inquiryAuditEvents`, `inquiryModerationCases`, `inquiryModerationEvents`, `inquiryRetentionPolicies`, `inquiryLegalHolds`, `inquiryDeletionProofs`, `inquiryCommandLocks` | Operational state or evidence of reading, moderation, retention, deletion and concurrency. |
 | `clinicNotificationOccurrences`, `clinicNotificationReadReceipts`, `clinicNotificationControls` | Notification events, receipts and controls. Wording belongs to the notification presentation or delivery workflow. |
-| `transactionalEmailOutbox`, `transactionalEmailEvents`, `transactionalEmailSuppressions` | Delivery state, events and suppression data. Localize transactional message templates at their authoring source. |
+| `transactionalEmailOutbox`, `transactionalEmailEvents` | Delivery state and events. Localize transactional message templates at their authoring source. |
 | `form-submissions` | Responses preserve the submitted values and reference the shared form ID. |
 | `exports`, `imports` | Import/export job configuration and results. Recheck import mappings wherever they supply localized fields in a prioritized model. |
 | `payload-mcp-api-keys`, `payload-kv`, `payload-jobs`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Credentials, storage, jobs, locks, preferences and migration bookkeeping. |

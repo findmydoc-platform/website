@@ -40,7 +40,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Detect changes requiring database tooling
+        id: tooling-scope
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
+        with:
+          predicate-quantifier: every
+          filters: |
+            tooling:
+              - '**'
+              - '!.gitignore'
+
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        if: github.event_name == 'workflow_dispatch' || steps.tooling-scope.outputs.tooling != 'false'
         with:
           cache: false
           version: ${{ env.PNPM_VERSION }}
@@ -51,6 +63,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install dependencies
+        if: github.event_name == 'workflow_dispatch' || steps.tooling-scope.outputs.tooling != 'false'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_READ_TOKEN }}
         run: node scripts/assert-email-template-package-access.mjs && pnpm install --frozen-lockfile --strict-peer-dependencies

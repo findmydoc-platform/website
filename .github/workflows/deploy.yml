@@ -16,6 +16,7 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.secrets.baseline'
+      - '.gitignore'
       - 'zizmor.yml'
       - '**/.github/dependabot.yml'
       - 'docs/**/*.md'

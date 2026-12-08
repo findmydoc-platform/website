@@ -159,6 +159,7 @@ export const CACHE_SURFACE_IDS = [
   'patient-registration',
   'redirects',
   'public-chrome',
+  'product-ui-copy-catalog',
   'patient-favorites',
   'patient-inquiries',
   'auth',
@@ -183,6 +184,7 @@ export const CACHE_TAGGABLE_SURFACE_IDS = [
   'patient-registration',
   'redirects',
   'public-chrome',
+  'product-ui-copy-catalog',
 ] as const satisfies readonly CacheSurfaceId[]
 
 export type CacheTaggableSurfaceId = (typeof CACHE_TAGGABLE_SURFACE_IDS)[number]
@@ -223,7 +225,14 @@ export type FixedPublicPathSurfaceId = keyof typeof FIXED_PUBLIC_PATHS
 export type CachePolicyBoundary = 'public' | 'private' | 'operational'
 
 export type CachePolicyEntryKind =
-  'public-route' | 'private-route' | 'global' | 'collection' | 'discovery' | 'seed-flow' | 'operational'
+  | 'public-route'
+  | 'private-route'
+  | 'global'
+  | 'collection'
+  | 'discovery'
+  | 'seed-flow'
+  | 'operational'
+  | 'immutable-artifact'
 
 export type CachePolicyOwner =
   | 'collection-hook'
@@ -237,6 +246,7 @@ export type CachePolicyOwner =
   | 'auth-owner'
   | 'media-dependency-follow-up'
   | 'clinic-media-hook'
+  | 'ui-copy-owner'
 
 export type CachePathRelationship =
   | 'path-second'
@@ -245,6 +255,7 @@ export type CachePathRelationship =
   | 'no-path-invalidation'
   | 'private-live'
   | 'operational-terminal-flush'
+  | 'immutable-by-reference'
   | 'deferred'
 
 export type CachePolicyPathFamily =
@@ -258,7 +269,7 @@ export type CachePolicyPathFamily =
   | 'discovery'
   | 'none'
 
-export interface CachePolicyCatalogEntry {
+interface CachePolicyCatalogEntryBase {
   readonly id: string
   readonly kind: CachePolicyEntryKind
   readonly cacheClass: CacheClass
@@ -273,6 +284,32 @@ export interface CachePolicyCatalogEntry {
   readonly sitemapSurfaces?: readonly CacheSitemapId[]
   readonly discoverySurfaces?: readonly CacheDiscoveryId[]
 }
+
+export type CachePolicyCatalogEntry = CachePolicyCatalogEntryBase &
+  (
+    | {
+        readonly id: 'artifact:product-ui-copy'
+        readonly kind: 'immutable-artifact'
+        readonly cacheClass: 'shared-public'
+        readonly boundary: 'public'
+        readonly owner: 'ui-copy-owner'
+        readonly tagFamilies: readonly ['surface']
+        readonly pathRelationship: 'immutable-by-reference'
+        readonly pathFamilies: readonly ['none']
+        readonly surfaces: readonly ['product-ui-copy-catalog']
+        readonly artifactIdentity: readonly ['commit', 'locale', 'bucket', 'endpoint']
+        readonly cacheEligibility: 'approved-immutable-catalog-only'
+        readonly retirement: 'requires-live-denial-or-cache-eviction'
+      }
+    | {
+        readonly kind: Exclude<CachePolicyEntryKind, 'immutable-artifact'>
+        readonly pathRelationship: Exclude<CachePathRelationship, 'immutable-by-reference'>
+        readonly owner: Exclude<CachePolicyOwner, 'ui-copy-owner'>
+        readonly artifactIdentity?: never
+        readonly cacheEligibility?: never
+        readonly retirement?: never
+      }
+  )
 
 export const CACHE_POLICY_CATALOG = [
   {
@@ -711,6 +748,20 @@ export const CACHE_POLICY_CATALOG = [
     pathRelationship: 'no-path-invalidation',
     pathFamilies: ['none'],
     surfaces: ['cache-visibility'],
+  },
+  {
+    id: 'artifact:product-ui-copy',
+    kind: 'immutable-artifact',
+    cacheClass: 'shared-public',
+    boundary: 'public',
+    owner: 'ui-copy-owner',
+    tagFamilies: ['surface'],
+    pathRelationship: 'immutable-by-reference',
+    pathFamilies: ['none'],
+    surfaces: ['product-ui-copy-catalog'],
+    artifactIdentity: ['commit', 'locale', 'bucket', 'endpoint'],
+    cacheEligibility: 'approved-immutable-catalog-only',
+    retirement: 'requires-live-denial-or-cache-eviction',
   },
 ] as const satisfies readonly CachePolicyCatalogEntry[]
 

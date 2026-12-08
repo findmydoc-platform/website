@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import getRequestConfig from '@/i18n/request'
 
+vi.mock('@findmydoc-platform/ui-copy/de.json', () => ({
+  default: { auth: { passwordRecovery: { request: { submit: 'Package fixture' } } } },
+}))
 vi.mock('next/headers', () => ({ headers: vi.fn() }))
 vi.mock('next-intl/server', () => ({ getRequestConfig: (configure: typeof getRequestConfig) => configure }))
 
@@ -98,7 +101,7 @@ it('keeps production on packaged wording even when the preview flag is set', asy
   )
   const config = await getRequestConfig({ requestLocale: Promise.resolve(undefined) })
   expect(config.messages).toMatchObject({
-    auth: { passwordRecovery: { request: { submit: 'Anleitung zum Zurücksetzen senden' } } },
+    auth: { passwordRecovery: { request: { submit: 'Package fixture' } } },
   })
 })
 
@@ -111,7 +114,7 @@ it('keeps non-pilot routes on the packaged catalog', async () => {
   )
   const config = await getRequestConfig({ requestLocale: Promise.resolve(undefined) })
   expect(config.messages).toMatchObject({
-    auth: { passwordRecovery: { request: { submit: 'Anleitung zum Zurücksetzen senden' } } },
+    auth: { passwordRecovery: { request: { submit: 'Package fixture' } } },
   })
 })
 

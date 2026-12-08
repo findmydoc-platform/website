@@ -44,9 +44,13 @@ flowchart TD
 
 Hook adapters convert Payload hook context into stable normalized events. They own guards such as `context.disableRevalidate` and avoid passing raw Payload documents into the planner.
 
-Read-side cached data uses Next.js `unstable_cache` only where the data is public and has a matching invalidation owner. Current cache-backed public reads include globals, redirects, pages/posts sitemaps, public post list and latest-post reads, Clinic Detail public server data, and Listing Comparison public server data.
+Read-side cached data uses Next.js `unstable_cache` only for public data with an owner. Mutable data has a matching invalidation owner. The Product UI Copy artifact policy is the immutable-by-reference exception described below. Current cache-backed public reads include globals, redirects, pages/posts sitemaps, public post list and latest-post reads, Clinic Detail public server data, and Listing Comparison public server data.
 
 Private, draft, preview, admin, auth, patient-specific, cookie-bound, and request-bound data stays live. It does not receive persistent public cache entries.
+
+The approved Product UI Copy catalog has a specific immutable-artifact policy. Its identity includes the commit, locale, bucket, and endpoint. The Website Copy owner supplies the policy tag. A change to the active reference selects a different cache key and does not invalidate older catalog entries for freshness. This exception does not apply to draft Copy, preview responses, the active reference, or other caches.
+
+The immutable-artifact policy requires a trusted preparation and storage boundary. A commit-shaped object name alone does not prevent replacement or prove approval. Deleting a stored object does not remove a copy from the persistent cache. Before enabling the pilot, the owner must establish a verified way to deny a retired or revoked artifact before the cache read, or evict it through an owned mechanism. The current pilot does not establish that boundary.
 
 ## Revalidation Flow
 
@@ -167,7 +171,7 @@ Every new or materially changed collection, global, public page, route, server-d
 
 Static public pages do not need a catalog entry. New surface IDs and catalog entries are local implementation decisions only when the existing cache classes, tag families, owner types, and public/private boundary already fit.
 
-Cached reads and writes stay symmetric: every read-side `unstable_cache` tag comes from `cachePolicy`, and the matching write-side event reaches the planner before the executor invalidates tags and then paths. Hook adapters preserve stable old and new identities or relations and honor `context.disableRevalidate`.
+Cached reads and writes stay symmetric: every read-side `unstable_cache` tag comes from `cachePolicy`. For mutable data, the matching write-side event reaches the planner before the executor invalidates tags and then paths. For approved immutable Product UI Copy artifacts, the active reference selects a new key. The owner handles artifact retirement and revocation separately from freshness. Hook adapters preserve stable old and new identities or relations and honor `context.disableRevalidate`.
 
 Direct `revalidateTag` and `revalidatePath` calls belong to the executor. `src/hooks/media/revalidateMediaConsumers.ts` is the one temporary legacy exception while [issue #1468](https://github.com/findmydoc-platform/website/issues/1468) owns the bounded media dependency resolver.
 

@@ -5,6 +5,7 @@ import { cache } from 'react'
 
 import { isPreviewRuntime } from '@/features/runtimePolicy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
+import { buildSurfaceTag } from '@/utilities/cachePolicy'
 
 const PILOT_PATH = '/auth/password/reset'
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/
@@ -80,7 +81,7 @@ const readCatalog = unstable_cache(
     return messages
   },
   ['runtime-product-ui-copy'],
-  { revalidate: false },
+  { revalidate: false, tags: [buildSurfaceTag('product-ui-copy-catalog')] },
 )
 
 export function runtimePilotEnabled(): boolean {

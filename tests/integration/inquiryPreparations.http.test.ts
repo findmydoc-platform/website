@@ -151,9 +151,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
   })
   async function openVerificationMail(token: string) {
     provider.callback = ''
-    const worker = createTransactionalEmailWorker(await createLocalReq({}, payload), {
-      suppression: async () => 'cleared',
-    })
+    const worker = createTransactionalEmailWorker(await createLocalReq({}, payload), {})
     for (const candidate of await worker.candidatesForBatch(0)) await worker.run(String(candidate))
     expect(provider.callback).toBeTruthy()
     const callback = new URL(provider.callback)

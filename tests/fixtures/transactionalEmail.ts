@@ -2,9 +2,6 @@ import { randomInt } from 'node:crypto'
 import type { CommandCatalog } from '@/features/transactionalEmail/catalog'
 import { TransactionalEmailError } from '@/features/transactionalEmail'
 import { fakeLinks, renderSyntheticNotification } from '@/features/transactionalEmail/preparation'
-import type { SuppressionLookup } from '@/features/transactionalEmail/suppression'
-
-export const clearedSyntheticSuppression: SuppressionLookup = async () => 'cleared'
 
 export const syntheticRegistrationId = 1_000_000_001
 const syntheticRegistrationIds = new Set([syntheticRegistrationId])

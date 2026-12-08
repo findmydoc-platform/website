@@ -12,7 +12,6 @@ import { resolveActivationPolicy } from '@/features/transactionalEmail/activatio
 import { recipientAddressDigest } from '@/features/transactionalEmail/recipientBinding'
 import { createHostedLettermintOutboundBinding } from '@/features/transactionalEmail/hostedConfiguration'
 import {
-  clearedSyntheticSuppression,
   createSyntheticRegistrationId,
   syntheticEmailCatalog,
   syntheticEmailCatalogWithLink,
@@ -69,7 +68,6 @@ describe('transactional email safety sweep and retention', () => {
     const now = initial.delivery_deadline.getTime() + 1
     const links = { generate: vi.fn() }
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       now: () => now,
     }).run()
@@ -89,29 +87,27 @@ describe('transactional email safety sweep and retention', () => {
   it('retains deduplication until day 28, then deletes the outbox and all events atomically', async () => {
     const { req, id, registrationId } = await accept()
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(id)
     const stored = await row(id)
     const day28 = stored.terminal_at.getTime() + 28 * 86400000
-    await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => day28 - 1 }).run()
+    await createTransactionalEmailWorker(req, { now: () => day28 - 1 }).run()
     expect(await row(id)).toBeDefined()
     const duplicate = await bindTransactionalEmail(req, syntheticEmailCatalog).accept({
       type: 'clinic.registration-received',
       registrationId,
     })
     expect(duplicate).toMatchObject({ operationId: id, deduplicated: true })
-    await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => day28 }).run()
+    await createTransactionalEmailWorker(req, { now: () => day28 }).run()
     expect(await row(id)).toBeUndefined()
     expect((await observer.query('SELECT id FROM transactional_email_events WHERE outbox_id = $1', [id])).rows).toEqual(
       [],
     )
   })
 
-  it('keeps suppression active after its originating outbox and events are deleted', async () => {
+  it('lets Lettermint decide delivery even when a retained local suppression matches', async () => {
     const original = await accept()
     await createTransactionalEmailWorker(original.req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(original.id)
     const terminal = await row(original.id)
@@ -128,7 +124,6 @@ describe('transactional email safety sweep and retention', () => {
     try {
       const deletionTime = terminal.terminal_at.getTime() + 28 * 86400000
       await createTransactionalEmailWorker(original.req, {
-        suppression: clearedSyntheticSuppression,
         now: () => deletionTime,
       }).run()
       expect(await row(original.id)).toBeUndefined()
@@ -149,17 +144,17 @@ describe('transactional email safety sweep and retention', () => {
       ).toBe(1)
 
       const next = await accept()
-      const links = { generate: vi.fn() }
-      const transport = vi.fn()
+      const transport = vi.fn(async () =>
+        Response.json({ status: 'pending', message_id: 'accepted-by-lettermint' }, { status: 202 }),
+      )
       await createTransactionalEmailWorker(next.req, {
-        catalog: syntheticEmailCatalogWithLink(links.generate),
+        catalog: syntheticEmailCatalog,
         httpTransport: transport,
         providerBinding: createHostedLettermintOutboundBinding(fixture.binding),
         activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, [digest]),
       }).run(next.id)
-      expect((await row(next.id)).state).toBe('suppressed')
-      expect(links.generate).not.toHaveBeenCalled()
-      expect(transport).not.toHaveBeenCalled()
+      expect(await row(next.id)).toMatchObject({ state: 'accepted', provider_message_id: 'accepted-by-lettermint' })
+      expect(transport).toHaveBeenCalledOnce()
       expect(
         (
           await observer.query(
@@ -180,7 +175,7 @@ describe('transactional email safety sweep and retention', () => {
     const { req, id } = await accept()
     const deadline = (await row(id)).delivery_deadline.getTime()
     let clock = deadline
-    const worker = createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => clock })
+    const worker = createTransactionalEmailWorker(req, { now: () => clock })
     await worker.run()
     expect((await row(id)).state).toBe('queued')
     clock += 30 * 60000
@@ -207,7 +202,7 @@ describe('transactional email safety sweep and retention', () => {
         "UPDATE transactional_email_outbox SET state = $2, terminal_at = $3, provider_message_id = 'fake-message', prepared_subject = 'synthetic subject', prepared_html = '<p>synthetic</p>', prepared_text = 'synthetic', lease_token = 'stale', lease_expires_at = $4, next_attempt_at = $4 WHERE id = $1",
         [id, state, terminal, new Date(now + 60000)],
       )
-      await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run()
+      await createTransactionalEmailWorker(req, { now: () => now }).run()
       const stored = await row(id)
       expect(stored.state).toBe(state)
       expect(stored.terminal_at).toEqual(terminal)
@@ -254,7 +249,6 @@ describe('transactional email safety sweep and retention', () => {
     let clock = original.delivery_deadline.getTime() - 60000
     const delivery = { deliver: vi.fn() }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       delivery,
       now: () => clock,
@@ -267,7 +261,7 @@ describe('transactional email safety sweep and retention', () => {
       [id, new Date(clock)],
     )
     clock += 60001
-    await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => clock }).run()
+    await createTransactionalEmailWorker(req, { now: () => clock }).run()
     await worker.processClaim(claim!)
     expect(delivery.deliver).not.toHaveBeenCalled()
     const stored = await row(id)
@@ -288,7 +282,6 @@ describe('transactional email safety sweep and retention', () => {
   it('rolls back both deletions when the final outbox deletion fails, then retries cleanly', async () => {
     const { req, id } = await accept()
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(id)
     const stored = await row(id)
@@ -302,9 +295,7 @@ describe('transactional email safety sweep and retention', () => {
       },
     ]
     try {
-      await expect(
-        createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run(),
-      ).rejects.toMatchObject({
+      await expect(createTransactionalEmailWorker(req, { now: () => now }).run()).rejects.toMatchObject({
         code: 'storage-unavailable',
       })
     } finally {
@@ -316,7 +307,6 @@ describe('transactional email safety sweep and retention', () => {
         .rows[0].count,
     ).toBe(Number(stored.latest_event_sequence))
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       now: () => now + 24 * 3600000,
     }).run()
     expect(await row(id)).toBeUndefined()
@@ -328,8 +318,7 @@ describe('transactional email safety sweep and retention', () => {
   it('serializes concurrent sweeps without duplicate scrubbing events or orphaned metadata', async () => {
     const { req, id } = await accept()
     const deadline = (await row(id)).delivery_deadline.getTime()
-    const run = (now: number) =>
-      createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run()
+    const run = (now: number) => createTransactionalEmailWorker(req, { now: () => now }).run()
     await Promise.all([run(deadline + 1), run(deadline + 1)])
     const stored = await row(id)
     expect(Number(stored.latest_event_sequence)).toBe(3)
@@ -360,7 +349,6 @@ describe('transactional email safety sweep and retention', () => {
       }),
     }
     const processing = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       delivery,
       now: () => clock,
@@ -368,7 +356,7 @@ describe('transactional email safety sweep and retention', () => {
     await started
     try {
       clock = deadline + 1
-      await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => clock }).run()
+      await createTransactionalEmailWorker(req, { now: () => clock }).run()
     } finally {
       release()
     }
@@ -416,7 +404,6 @@ describe('transactional email safety sweep and retention', () => {
   it('retains the original terminal timestamp when a late metadata write attempts to extend retention', async () => {
     const { req, id } = await accept()
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(id)
     const original = await row(id)
@@ -430,16 +417,14 @@ describe('transactional email safety sweep and retention', () => {
     const before = hooks.beforeChange
     hooks.beforeChange = [({ data }) => ({ ...data, terminalAt: new Date(now).toISOString() }), ...(before ?? [])]
     try {
-      await expect(
-        createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run(),
-      ).rejects.toMatchObject({
+      await expect(createTransactionalEmailWorker(req, { now: () => now }).run()).rejects.toMatchObject({
         code: 'access-denied',
       })
     } finally {
       hooks.beforeChange = before
     }
     expect((await row(id)).terminal_at).toEqual(original.terminal_at)
-    await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run()
+    await createTransactionalEmailWorker(req, { now: () => now }).run()
     expect((await row(id)).terminal_at).toEqual(original.terminal_at)
   })
 
@@ -459,7 +444,6 @@ describe('transactional email safety sweep and retention', () => {
       }),
     }
     await createTransactionalEmailWorker(due.req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       now: () => now,
     }).run(due.id)
@@ -473,20 +457,19 @@ describe('transactional email safety sweep and retention', () => {
     const now = last.delivery_deadline.getTime() + 1
     const req = created[0]!.req
     let budgetChecks = 0
-    const worker = createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now })
+    const worker = createTransactionalEmailWorker(req, { now: () => now })
     expect(await worker.sweepForBatch(() => ++budgetChecks <= 2)).toBe(false)
     const partial = await observer.query('SELECT state FROM transactional_email_outbox WHERE id = ANY($1)', [
       created.map(({ id }) => id),
     ])
     expect(partial.rows.some(({ state }) => state === 'queued')).toBe(true)
     expect(partial.rows.some(({ state }) => state === 'expired')).toBe(true)
-    await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run()
+    await createTransactionalEmailWorker(req, { now: () => now }).run()
     const ids = created.map(({ id }) => id)
     const expired = await observer.query('SELECT state FROM transactional_email_outbox WHERE id = ANY($1)', [ids])
     expect(expired.rows).toHaveLength(101)
     expect(expired.rows.every(({ state }) => state === 'expired')).toBe(true)
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       now: () => now + 28 * 86400000,
     }).run()
     expect((await observer.query('SELECT id FROM transactional_email_outbox WHERE id = ANY($1)', [ids])).rows).toEqual(
@@ -502,7 +485,6 @@ describe('transactional email safety sweep and retention', () => {
     const deadline = (await row(id)).delivery_deadline.getTime()
     await observer.query("UPDATE transactional_email_outbox SET runtime_environment = 'local' WHERE id = $1", [id])
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       now: () => deadline + 1,
     }).run()
     expect((await row(id)).state).toBe('queued')
@@ -514,7 +496,6 @@ describe('transactional email safety sweep and retention', () => {
     const other = await accept()
     for (const operation of [current, other]) {
       await createTransactionalEmailWorker(operation.req, {
-        suppression: clearedSyntheticSuppression,
         catalog: syntheticEmailCatalog,
       }).run(operation.id)
     }
@@ -525,7 +506,6 @@ describe('transactional email safety sweep and retention', () => {
       Math.max((await row(current.id)).terminal_at.getTime(), (await row(other.id)).terminal_at.getTime()) +
       35 * 86400000
     await createTransactionalEmailWorker(current.req, {
-      suppression: clearedSyntheticSuppression,
       now: () => now,
     }).run()
     expect(await row(current.id)).toBeUndefined()
@@ -541,7 +521,6 @@ describe('transactional email safety sweep and retention', () => {
   it('scrubs outstanding content before deleting an older metadata backlog', async () => {
     const retained = await accept()
     await createTransactionalEmailWorker(retained.req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(retained.id)
     const expired = await accept()
@@ -559,7 +538,6 @@ describe('transactional email safety sweep and retention', () => {
     ]
     try {
       await createTransactionalEmailWorker(retained.req, {
-        suppression: clearedSyntheticSuppression,
         now: () => now,
       }).run()
     } finally {
@@ -603,7 +581,7 @@ describe('transactional email safety sweep and retention', () => {
       )
     await legacy(id, auth ? now : now - 86400001)
     await legacy(control.id, now - 3600000)
-    await createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, now: () => now }).run()
+    await createTransactionalEmailWorker(req, { now: () => now }).run()
     const expired = await row(id)
     expect(expired.state).toBe('expired')
     expect(expired.terminal_at.getTime()).toBe(now)
@@ -640,7 +618,6 @@ describe('transactional email safety sweep and retention', () => {
     })
     const delivery = { deliver: vi.fn(async () => ({ type: 'ambiguous' as const })) }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog,
       delivery,
       now: () => clock,

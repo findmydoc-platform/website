@@ -188,7 +188,6 @@ describe('recovery from Auth request through the real static catalog and shared 
         let prepared: Record<string, unknown> = {}
         await createTransactionalEmailWorker(store.req, {
           now: store.now,
-          suppression: async () => 'cleared',
           crashAfterDelivery: () => {
             prepared = structuredClone(store.rows.transactionalEmailOutbox!.get(Number(operation.id))!)
           },
@@ -291,7 +290,6 @@ describe('recovery from Auth request through the real static catalog and shared 
     await createTransactionalEmailWorker(store.req, {
       now: store.now,
       delivery: { deliver },
-      suppression: async () => 'cleared',
     }).run(String(operation.id))
     expect(store.rows.transactionalEmailOutbox!.get(Number(operation.id))).toMatchObject({ state: 'suppressed' })
     expect(deliver).not.toHaveBeenCalled()
@@ -312,7 +310,6 @@ describe('recovery from Auth request through the real static catalog and shared 
       const worker = createTransactionalEmailWorker(store.req, {
         now: store.now,
         delivery: { deliver },
-        suppression: async () => 'cleared',
       })
       await worker.run(String(operation.id))
       const prepared = structuredClone(store.rows.transactionalEmailOutbox!.get(Number(operation.id))!)
@@ -360,7 +357,6 @@ describe('recovery from Auth request through the real static catalog and shared 
     const worker = createTransactionalEmailWorker(store.req, {
       now: store.now,
       delivery: { deliver },
-      suppression: async () => 'cleared',
     })
     await worker.run(String(operation.id))
     expect(store.rows.transactionalEmailOutbox!.get(Number(operation.id))).toMatchObject({

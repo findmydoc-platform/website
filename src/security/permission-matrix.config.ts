@@ -1275,10 +1275,10 @@ export const permissionMatrix: PermissionMatrix = {
       slug: 'transactionalEmailSuppressions',
       displayName: 'TransactionalEmailSuppressions',
       operations: {
-        create: { type: 'conditional', details: 'private mail module capability and transaction only' },
-        read: { type: 'conditional', details: 'not exposed through generic access' },
-        update: { type: 'conditional', details: 'private mail module invariants only' },
-        delete: { type: 'conditional', details: 'no generic deletion' },
+        create: { type: 'conditional', details: 'creation disabled' },
+        read: { type: 'conditional', details: 'digest-key retirement counts only' },
+        update: { type: 'conditional', details: 'updates disabled' },
+        delete: { type: 'conditional', details: 'deletion disabled' },
         admin: { type: 'conditional', details: 'hidden from generic admin access' },
       },
       meta: {
@@ -1290,8 +1290,7 @@ export const permissionMatrix: PermissionMatrix = {
           admin: { kind: 'always-false' },
         },
       },
-      notes:
-        'Private permanent recipient suppression; public APIs deny every operation and hooks require a scoped identity capability',
+      notes: 'Private records retained for rollback. The digest-key retirement command can count references.',
     },
   },
 }

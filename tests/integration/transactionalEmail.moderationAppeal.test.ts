@@ -238,7 +238,6 @@ describe('authoritative moderation appeal receipt', () => {
     }
     await createTransactionalEmailWorker(await createLocalReq({}, payload), {
       delivery,
-      suppression: async () => 'cleared',
       now,
     }).run(String(operationId))
     return delivery
@@ -291,7 +290,6 @@ describe('authoritative moderation appeal receipt', () => {
     }
     await createTransactionalEmailWorker(await createLocalReq({}, payload), {
       delivery,
-      suppression: async () => 'cleared',
     }).run(String(stored.operations[0]!.id))
     expect(delivery.deliver).toHaveBeenCalledOnce()
     const message = vi.mocked(delivery.deliver).mock.calls[0]![0]

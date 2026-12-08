@@ -9,6 +9,10 @@
 | Date    | 08.11.2026         |
 | Status  | accepted           |
 
+## Superseded by
+
+[ADR 044](./044-adr-website-runtime-product-ui-copy.md) supersedes the Website delivery and adoption decision. The remaining decisions in this record continue to apply.
+
 ## Background
 
 [ADR 039](./039-adr-canonical-arb-ui-copy-catalogs.md) selects ARB with predefined metadata as the canonical Product UI Copy format. It leaves the source repository and application integration open. [ADR 038](./038-adr-native-payload-locale-publication.md) keeps CMS locale publication native to Payload and removes aggregate completeness gates.

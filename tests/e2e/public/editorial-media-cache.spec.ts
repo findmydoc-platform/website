@@ -7,7 +7,7 @@ import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 import { buildRichText } from '../../fixtures/richText'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 
-// The clinic suite owns the default port. Its Next.js child can still be releasing the listener.
+// Give the editorial suite its own origin, separate from the clinic cache suite.
 const clinicBaseURL = new URL(resolvePlaywrightBaseURL({ E2E_PORT: '3000', ...process.env }))
 const origin = `http://localhost:${Number(clinicBaseURL.port || 80) + 1}`
 test.use({ baseURL: origin })

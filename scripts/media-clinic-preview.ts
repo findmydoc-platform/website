@@ -349,15 +349,29 @@ export async function runClinicMediaPreview(
       return { clinic, doctor }
     }
 
-    const capture = async (fixture: Fixture, collection: 'clinicMedia' | 'doctorMedia', id: number, tag: string) => {
+    const capture = async (
+      fixture: Fixture,
+      collection: 'clinicMedia' | 'doctorMedia',
+      id: number,
+      tag: string,
+      expectedCreator?: number,
+    ) => {
       const image = clinicImageMetadata.parse(await readJson(admin, `/api/${collection}/${id}?depth=0`))
       const alt = testAlt(fixture, tag)
+      const allowsMissingAlt = collection === 'clinicMedia' && tag === 'private' && image.status === 'draft'
       check(
-        image.id === id && image.clinic === fixture.clinicId && image.alt === alt && image.filename?.includes(alt),
+        image.id === id &&
+          image.clinic === fixture.clinicId &&
+          (image.alt === alt || (allowsMissingAlt && !image.alt)) &&
+          image.filename?.includes(alt),
         'unexpected-synthetic-image',
       )
       check(collection === 'doctorMedia' ? image.doctor === fixture.doctorId : !image.doctor, 'unexpected-image-owner')
-      check(image.createdBy?.relationTo === 'clinicStaff', 'unexpected-image-creator')
+      check(
+        image.createdBy?.relationTo === 'clinicStaff' &&
+          (expectedCreator === undefined || image.createdBy.value === expectedCreator),
+        'unexpected-image-creator',
+      )
       check(
         Object.values(image.sizes ?? {}).every((size) => !size?.filename || size.filename.includes(alt)),
         'unexpected-variant-filename',
@@ -378,7 +392,7 @@ export async function runClinicMediaPreview(
       return captured
     }
 
-    const snapshot = async (fixture: Fixture, refs: ReceiptRefs) => {
+    const snapshot = async (fixture: Fixture, refs: ReceiptRefs, draftCreator?: number) => {
       const { clinic, doctor } = await readFixture(fixture)
       const order = [refs.primary, refs.secondary]
       check(
@@ -390,7 +404,7 @@ export async function runClinicMediaPreview(
       )
       const primary = await capture(fixture, 'clinicMedia', refs.primary, 'primary')
       const secondary = await capture(fixture, 'clinicMedia', refs.secondary, 'secondary')
-      const draft = await capture(fixture, 'clinicMedia', refs.draft, 'private')
+      const draft = await capture(fixture, 'clinicMedia', refs.draft, 'private', draftCreator)
       const portrait = await capture(fixture, 'doctorMedia', refs.portrait, 'doctor')
       check(
         primary.status === 'published' && secondary.status === 'published' && draft.status === 'draft',
@@ -413,7 +427,10 @@ export async function runClinicMediaPreview(
       )
       for (const receipt of baseline) {
         for (let pass = 0; pass < 2; pass++) {
-          check(isDeepStrictEqual(await snapshot(receipt, receipt), receipt), 'changed-baseline-image-or-link')
+          check(
+            isDeepStrictEqual(await snapshot(receipt, receipt, receipt.images[2].createdBy?.value), receipt),
+            'changed-baseline-image-or-link',
+          )
         }
         await renderedImage(anonymous, receipt, receipt.images[0])
         await renderedImage(anonymous, receipt, receipt.images[3])
@@ -718,7 +735,11 @@ export async function runClinicMediaPreview(
     const draft = await uploadGallery(draftFile)
     const initialRevision = await publish(first, secondary, originalGallery.revision)
     const oldPortrait = await replaceDoctor(warmDoctor, null)
-    const before = await snapshot(fixture, { primary: first, secondary, draft: draft.id, portrait: oldPortrait })
+    const before = await snapshot(
+      fixture,
+      { primary: first, secondary, draft: draft.id, portrait: oldPortrait },
+      approved?.ownerStaffId,
+    )
     await checkDashboardMedia(before)
     await checkColor(await renderedImage(anonymous, fixture, before.images[0]), warmColor)
     await checkColor(await renderedImage(anonymous, fixture, before.images[3]), warmColor)
@@ -736,7 +757,7 @@ export async function runClinicMediaPreview(
     const primary = (await uploadGallery(newPrimary)).id
     await publish(primary, secondary, initialRevision)
     const portrait = await replaceDoctor(newDoctor, oldPortrait)
-    const receipt = await snapshot(fixture, { primary, secondary, draft: draft.id, portrait })
+    const receipt = await snapshot(fixture, { primary, secondary, draft: draft.id, portrait }, approved?.ownerStaffId)
     await checkDashboardMedia(receipt)
     for (const [previous, current] of [
       [before.images[0], receipt.images[0]],
@@ -755,7 +776,10 @@ export async function runClinicMediaPreview(
       expectStatus(guardedDelete, 'referenced-image-deletion-guard', 409)
     }
     check(isDeepStrictEqual(receipt.images[1], before.images[1]), 'untouched-gallery-image-changed')
-    check(isDeepStrictEqual(await snapshot(fixture, receipt), receipt), 'changed-after-guarded-delete')
+    check(
+      isDeepStrictEqual(await snapshot(fixture, receipt, approved?.ownerStaffId), receipt),
+      'changed-after-guarded-delete',
+    )
     await writeFile(file, JSON.stringify(receipt), { mode: 0o600 })
     return {
       result: 'clinic-image-preview-prepared',

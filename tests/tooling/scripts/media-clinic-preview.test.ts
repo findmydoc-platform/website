@@ -85,6 +85,10 @@ function preview(
     replacePortraitTwice?: boolean
     substituteDoctorBytes?: boolean
     modifiedClinic?: boolean
+    imageOverride?: {
+      id: number
+      fields: { alt?: string | null; filename?: string; createdBy?: { relationTo: 'clinicStaff'; value: number } }
+    }
   } = {},
 ) {
   const attempts: Array<{ actor: string; route: string; alt?: string; filename?: string; originalSha256?: string }> = []
@@ -174,6 +178,7 @@ function preview(
               status: published.includes(id) ? 'published' : 'draft',
               createdBy: { relationTo: 'clinicStaff', value: approved.ownerStaffId },
               sizes: { thumbnail: location(id, media.alt, collection, '-thumbnail') },
+              ...(options.imageOverride?.id === id ? options.imageOverride.fields : {}),
             })
           }
           if (options.reconcile && route === '/api/clinicMedia/11?depth=0') return response(503, {})
@@ -500,6 +505,68 @@ it('records and confirms distinct original digests for two doctor uploads with t
       ],
     },
   ])
+})
+
+it('reconciles a private gallery draft without alt text in the approved fixture', async () => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  preview({ journal, writeDoctor: true, replacePortraitTwice: true, imageOverride: { id: 13, fields: { alt: null } } })
+  const file = await recordApproval()
+  const receipt = join(folder, 'receipt.json')
+
+  await expect(runClinicMediaPreview('prepare', [receipt], file)).resolves.toMatchObject({
+    result: 'clinic-image-preview-prepared',
+  })
+
+  expect(JSON.parse(await readFile(receipt, 'utf8'))).toMatchObject({
+    draft: 13,
+    images: [
+      expect.anything(),
+      expect.anything(),
+      {
+        id: 13,
+        status: 'draft',
+        createdBy: { relationTo: 'clinicStaff', value: approved.ownerStaffId },
+        files: [{ name: 'original' }, { name: 'thumbnail' }],
+      },
+      expect.anything(),
+    ],
+  })
+  await expect(runClinicMediaPreview('verify', [receipt])).resolves.toMatchObject({
+    result: 'clinic-image-reconciliation-passed',
+    repeated: true,
+  })
+})
+
+it.each([
+  ['a published gallery image without alt text', { id: 12, fields: { alt: null } }, 'unexpected-synthetic-image'],
+  ['a portrait without alt text', { id: 14, fields: { alt: null } }, 'unexpected-synthetic-image'],
+  ['a draft with different alt text', { id: 13, fields: { alt: 'Other draft' } }, 'unexpected-synthetic-image'],
+  [
+    'a draft without its synthetic filename',
+    { id: 13, fields: { alt: null, filename: '13-other.png' } },
+    'unexpected-synthetic-image',
+  ],
+  [
+    'a draft owned by the other clinic staff member',
+    {
+      id: 13,
+      fields: { alt: null, createdBy: { relationTo: 'clinicStaff' as const, value: approved.foreignStaffId } },
+    },
+    'unexpected-image-creator',
+  ],
+])('stops before replacement when it finds %s', async (_label, imageOverride, reason) => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  const attempts = preview({ journal, writeDoctor: true, replacePortraitTwice: true, imageOverride })
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).rejects.toThrow(reason)
+
+  const filenames = attempts.flatMap(({ actor, filename }) => (actor === 'test-owner' && filename ? [filename] : []))
+  expect(new Set(filenames).size).toBe(filenames.length)
 })
 
 it('holds the doctor write when Website and Storage agree on a different original from the uploaded bytes', async () => {

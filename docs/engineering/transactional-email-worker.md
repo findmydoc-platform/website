@@ -130,17 +130,14 @@ remain terminal `failed` with `preparation-failed`.
 The worker commits the exact recipient, subject, HTML, and plain text before any attempt starts. A reclaim or technical
 retry revalidates the recipient but reuses the stored bytes without invoking preparation again.
 
-Every preparation step also requires an explicit `cleared` decision from the private suppression lookup. Missing,
-unavailable, rejected, or failed lookup results stop before the next link, render, serialization, or delivery step.
-A suppression hit records the existing suppressed outcome. Activation and the Preview allowlist remain separate
-checks and cannot grant suppression clearance. A worker with a verified provider binding uses the environment-scoped private suppression store. An injected synthetic
-decision cannot override its result. Fake-only Local, test, and CI callers without that binding still supply an explicit
-synthetic decision. See [suppression storage and correlation](transactional-email-suppression.md).
+The activation policy and Preview recipient allowlist apply before preparation or delivery. Lettermint handles
+address suppressions when it processes the request.
+See [transactional email suppression](transactional-email-suppression.md).
 
 ## Immutable provider preparation
 
 [Website #1895](https://github.com/findmydoc-platform/website/issues/1895) adds the private preparation boundary.
-After eligibility, recipient binding, activation, allowlist, and suppression checks, one short Payload transaction
+After eligibility, recipient binding, activation, and the Preview allowlist checks, one short Payload transaction
 serializes the prepared content with the verified sender and route. It stores `preparedProviderRequest`,
 `providerTeamId`, `providerProjectId`, `providerRouteId`, and the immutable `providerRecipientDigest` together with the first attempt marker and event. No
 delivery adapter sees the request until commit succeeds. An audit or commit failure rolls back that transaction.
@@ -154,16 +151,15 @@ and edits to prepared bytes. It never stores credentials in the body or binding.
 Retries use the stored string and provider key unchanged. A reviewed sender change cannot rebuild that string.
 Another team, project, route ID, route slug, or environment fails before another attempt; missing provider configuration cannot
 downgrade a prepared operation to fake delivery. Target and activation policy must come from the same verified
-binding. The private worker test option accepts synthetic bindings only in the Vitest test runtime. Hosted selection
-remains closed until the real transport and suppression integration exist. No registry or product command is enabled.
+binding. The private worker test option accepts synthetic bindings only in the Vitest test runtime.
 
 The generated migration adds only four nullable columns. Old and new application versions can use the expanded
 schema. An application rollback keeps those columns: dropping them after provider preparation would discard the
 durable request and destination. The generated down migration is tested only on disposable data containing an
 unprepared operation, followed by up and an unchanged-row check. It is not a hosted rollback procedure.
 
-The preparation integration suite uses real Payload and PostgreSQL, a separate committed-row observer, explicit
-synthetic suppression decisions, and a controlled delivery adapter. It checks durable-before-delivery preparation,
+The preparation integration suite uses real Payload and PostgreSQL, a separate committed-row observer, and a
+controlled delivery adapter. It checks durable-before-delivery preparation,
 same-byte retries, target drift, forbidden fields, atomic rollback, private writes, content scrubbing, and 28-day
 binding deletion. Network guards reject fetch and HTTP(S) calls. The transport protocol is described below.
 
@@ -189,7 +185,7 @@ The accepted statuses are `pending`, `queued`, `processed`, `delivered`, `opened
 408, 425, 429 and 5xx schedule a foundation retry. An exact structured `code` of `invalid_idempotent_request` on 409
 fails permanently; `concurrent_idempotent_requests` and unknown 409 responses retain the same operation. Free-form
 provider messages never select a code. Other 4xx responses are permanent. `suppressed`, `policy_rejected`, `blocked`, `failed`, `canceled`, and `unsubscribed`
-are permanent and do not create local suppression. No outcome selects a fallback. The adapter emits only the four
+are permanent. No outcome selects a fallback. The adapter emits only the four
 foundation outcome types with closed safe codes. The worker stores those codes in private events. Authentication
 failures emit a fatal structured signal; idempotency invariants and permanent rejections emit an error signal, using
 only the existing safe log fields.
@@ -198,15 +194,15 @@ The generated migration expands only the event outcome enum. Previous applicatio
 expanded schema. Keep the expanded enum during an application rollback: the generated down migration cannot preserve
 events that already use the new codes and is not a hosted rollback procedure.
 
-The integration suite starts at the real worker, uses real Payload and PostgreSQL, synthetic configuration and
-explicit suppression decisions, and replaces only the external HTTP transport. Network guards deny fetch and HTTP(S).
+The integration suite starts at the real worker, uses real Payload and PostgreSQL with synthetic configuration,
+and replaces only the external HTTP transport. Network guards deny fetch and HTTP(S).
 It covers committed request bytes and headers, accepted identifiers and scrubbing, outcome mapping and safe signals,
 connection/body timeout boundaries, fixed retry timing and exhaustion, same-byte and same-key retries after token
 rotation, target drift, environment isolation, and deadline budget. Time is controlled without waiting 20 seconds.
 
 Local development and CI keep explicit fake execution. Only Vitest in the test runtime accepts the controlled HTTP
 transport. Preview hosted worker selection is available only through its fingerprint-verified target, minimized
-outbound capability, suppression lookup, command activation, and recipient digest allowlist. Production uses its own
+outbound capability, command activation, and recipient digest allowlist. Production uses its own
 fingerprint-verified target, credentials, preflight, and activation record. Its committed declaration enables only
 `clinic.registration-received`; every other command remains unavailable without fallback.
 

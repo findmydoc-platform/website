@@ -88,7 +88,6 @@ describe('Lettermint delivery through the real worker', () => {
     const providerBinding = createHostedLettermintOutboundBinding(binding)
     return {
       catalog: syntheticEmailCatalog,
-      suppression: async () => 'cleared' as const,
       providerBinding,
       activationPolicy: resolveActivationPolicy(
         binding,

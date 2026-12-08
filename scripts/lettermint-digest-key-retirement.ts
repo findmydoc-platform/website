@@ -89,8 +89,8 @@ export async function removeApprovedDigestFingerprintFile(path: string, approval
 
 export function formatDigestKeyRetirementFailure(error: unknown) {
   if (error instanceof DigestKeyRetirementBlockedError) {
-    const { environment, version, outboxRecords, suppressionRecords, previewAllowlistEntries } = error.evidence
-    return `Digest-key retirement blocked: environment=${environment} version=${version} outbox=${outboxRecords} suppressions=${suppressionRecords} previewAllowlist=${previewAllowlistEntries}.`
+    const { environment, version, outboxRecords, previewAllowlistEntries } = error.evidence
+    return `Digest-key retirement blocked: environment=${environment} version=${version} outbox=${outboxRecords} previewAllowlist=${previewAllowlistEntries}.`
   }
   return 'Digest-key retirement failed.'
 }
@@ -117,7 +117,7 @@ export async function runDigestKeyRetirement(argv: string[], injectedRuntime?: D
       removeApprovedDigestFingerprintFile(runtime.registryPath, approval),
     )
     runtime.write(
-      `Digest key fingerprint removed: environment=${evidence.environment} version=${evidence.version} outbox=0 suppressions=0 previewAllowlist=0. Remove the matching previous secret and approve the updated activation preflight before deployment.\n`,
+      `Digest key fingerprint removed: environment=${evidence.environment} version=${evidence.version} outbox=0 previewAllowlist=0. Remove the matching previous secret and approve the updated activation preflight before deployment.\n`,
     )
   } finally {
     await session.close().catch(() => undefined)

@@ -207,7 +207,6 @@ describe('authoritative moderation report receipt', () => {
       }
       await createTransactionalEmailWorker(await createLocalReq({}, payload), {
         delivery,
-        suppression: async () => 'cleared',
       }).run(accepted.operationId)
       expect(delivery.deliver).toHaveBeenCalledOnce()
       const message = vi.mocked(delivery.deliver).mock.calls[0]![0]
@@ -250,7 +249,6 @@ describe('authoritative moderation report receipt', () => {
     }
     await createTransactionalEmailWorker(await createLocalReq({}, payload), {
       delivery,
-      suppression: async () => 'cleared',
       log: (event) => logs.push(event),
       now,
     }).run(operationId)

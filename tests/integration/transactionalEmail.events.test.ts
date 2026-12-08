@@ -12,11 +12,7 @@ import type { TransactionalEmailOutbox } from '@/payload-types'
 import { openStorageCapability } from '@/features/transactionalEmail/capability'
 import { runOwnedTransaction } from '@/features/transactionalEmail/transactions'
 import { appendProviderEvent } from '@/features/transactionalEmail/providerEvents'
-import {
-  clearedSyntheticSuppression,
-  createSyntheticRegistrationId,
-  syntheticEmailCatalog,
-} from '../fixtures/transactionalEmail'
+import { createSyntheticRegistrationId, syntheticEmailCatalog } from '../fixtures/transactionalEmail'
 import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactionalEmailFixtures'
 
 vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: async () => null }))
@@ -116,7 +112,6 @@ describe('transactional email event invariants', () => {
   it('serializes a worker claim and provider input using sequence instead of provider time', async () => {
     const { req, id } = await accept()
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     })
     const [claim] = await overlappingReads(id, () =>
@@ -161,7 +156,6 @@ describe('transactional email event invariants', () => {
     async (state) => {
       const { req, id } = await accept()
       await createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog: syntheticEmailCatalog,
       }).run(String(id))
       const before = (await observer.query('SELECT * FROM transactional_email_outbox WHERE id=$1', [id])).rows[0]
@@ -188,7 +182,6 @@ describe('transactional email event invariants', () => {
   it('does not decide precedence for contradictory outcomes but can record an explicitly ignored event', async () => {
     const { req, id } = await accept()
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(String(id))
     await appendProviderEvent(req, {

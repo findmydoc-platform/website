@@ -98,7 +98,6 @@ import { createAdminDashboardConfig } from './dashboard/adminDashboard'
 
 import { TransactionalEmailOutbox } from './collections/TransactionalEmailOutbox'
 import { TransactionalEmailEvents } from './collections/TransactionalEmailEvents'
-import { TransactionalEmailSuppressions } from './collections/TransactionalEmailSuppressions'
 
 // Import Collections
 import { AuthActions } from './collections/AuthActions'
@@ -636,7 +635,6 @@ export default buildConfig({
   collections: [
     TransactionalEmailOutbox,
     TransactionalEmailEvents,
-    TransactionalEmailSuppressions,
     Pages,
     Posts,
     PlatformContentMedia,

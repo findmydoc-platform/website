@@ -43,10 +43,10 @@ requiring the cleared lease or writing another acceptance, scrub event, or provi
 reference changes nothing and emits only `provider-event-mismatch` after its read transaction completes. Retryable,
 ambiguous, and permanent worker results cannot overwrite feedback after it clears the lease.
 
-Verified hard-bounce and complaint effects update the private suppression store inside this event transaction,
-independently of terminal-state precedence. The signature boundary discards recipients after digest calculation;
-correlation compares that digest before any mutation. See [suppression invariants](transactional-email-suppression.md). Hosted command acceptance and delivery remain disabled, and no provider resource,
-credential, scheduler, or product command is activated.
+For hard-bounce and complaint feedback, the signature boundary discards the recipient after digest calculation.
+The event transaction compares that digest with the operation's recipient binding before any mutation. Lettermint
+owns address suppressions. The webhook records verified provider outcomes on the operation. See
+[transactional email suppression](transactional-email-suppression.md).
 
 ## Foundation storage seam
 

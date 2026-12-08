@@ -285,7 +285,6 @@ describe('authoritative initial moderation decision mail', () => {
     const logs: DeliveryLog[] = []
     await createTransactionalEmailWorker(await createLocalReq({}, payload), {
       delivery: adapter,
-      suppression: async () => 'cleared',
       log: (entry) => {
         logs.push(entry)
       },

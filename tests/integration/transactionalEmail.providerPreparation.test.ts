@@ -82,7 +82,6 @@ describe('immutable provider preparation through the worker', () => {
     const providerBinding = createHostedLettermintOutboundBinding(binding)
     return {
       catalog: syntheticEmailCatalog,
-      suppression: async () => 'cleared' as const,
       providerBinding,
       activationPolicy: resolveActivationPolicy(
         binding,
@@ -132,19 +131,6 @@ describe('immutable provider preparation through the worker', () => {
     expect(await stored(operationId)).toEqual(before)
   }, 120_000)
 
-  it('requires an explicit suppression clearance before links or delivery', async () => {
-    const { req, operationId } = await accept()
-    const links = { generate: vi.fn(async () => 'https://example.test/action') }
-    const delivery = { deliver: vi.fn(async () => ({ type: 'retryable' as const })) }
-    await createTransactionalEmailWorker(req, {
-      catalog: syntheticEmailCatalogWithLink(links.generate),
-      delivery,
-    }).run(operationId)
-    expect(links.generate).not.toHaveBeenCalled()
-    expect(delivery.deliver).not.toHaveBeenCalled()
-    expect(await stored(operationId)).toMatchObject({ state: 'queued', prepared_at: null, attempt_count: '0' })
-  })
-
   it('commits a closed single-message body and target before the first delivery attempt', async () => {
     const { req, operationId } = await accept()
     const fixture = createActivationFixture()
@@ -190,35 +176,6 @@ describe('immutable provider preparation through the worker', () => {
     }
     expect((await stored(operationId)).prepared_provider_request).toBeTypeOf('string')
   })
-
-  it.each(['unavailable', 'throws', 'suppressed'] as const)(
-    'stops provider preparation when suppression is %s',
-    async (decision) => {
-      const { req, operationId } = await accept()
-      const links = { generate: vi.fn(async () => 'https://example.test/action') }
-      const delivery = { deliver: vi.fn(async () => ({ type: 'retryable' as const })) }
-      const suppression = async () => {
-        if (decision === 'throws') throw new Error('Private store error')
-        return decision
-      }
-      await createTransactionalEmailWorker(req, {
-        ...providerOptions(),
-        catalog: syntheticEmailCatalogWithLink(links.generate),
-        suppression,
-        delivery,
-      }).run(operationId)
-      expect(links.generate).not.toHaveBeenCalled()
-      expect(delivery.deliver).not.toHaveBeenCalled()
-      expect(await stored(operationId)).toMatchObject({
-        prepared_provider_request: null,
-        provider_team_id: null,
-        provider_project_id: null,
-        provider_route_id: null,
-        prepared_at: null,
-        attempt_count: '0',
-      })
-    },
-  )
 
   it('reuses byte-identical requests after recreation and reviewed sender changes', async () => {
     const { req, operationId } = await accept()
@@ -468,24 +425,6 @@ describe('immutable provider preparation through the worker', () => {
       ).toHaveLength(0)
     },
   )
-
-  it('checks suppression again after rendering and before serialization', async () => {
-    const { req, operationId } = await accept()
-    let checks = 0
-    const suppression = vi.fn(async () => (++checks < 3 ? ('cleared' as const) : ('unavailable' as const)))
-    const delivery = { deliver: vi.fn(async () => ({ type: 'retryable' as const })) }
-    await createTransactionalEmailWorker(req, { ...providerOptions(), suppression, delivery }).run(operationId)
-    expect(suppression).toHaveBeenCalledTimes(3)
-    expect(delivery.deliver).not.toHaveBeenCalled()
-    expect(await stored(operationId)).toMatchObject({
-      state: 'prepared',
-      prepared_provider_request: null,
-      provider_team_id: null,
-      provider_project_id: null,
-      provider_route_id: null,
-      attempt_count: '0',
-    })
-  })
 
   it('rejects a provider target without its matching activation policy before worker work', async () => {
     const { req } = await accept()

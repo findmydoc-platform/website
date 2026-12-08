@@ -72,7 +72,6 @@ export interface Config {
   collections: {
     transactionalEmailOutbox: TransactionalEmailOutbox;
     transactionalEmailEvents: TransactionalEmailEvent;
-    transactionalEmailSuppressions: TransactionalEmailSuppression;
     pages: Page;
     posts: Post;
     platformContentMedia: PlatformContentMedia;
@@ -161,7 +160,6 @@ export interface Config {
   collectionsSelect: {
     transactionalEmailOutbox: TransactionalEmailOutboxSelect<false> | TransactionalEmailOutboxSelect<true>;
     transactionalEmailEvents: TransactionalEmailEventsSelect<false> | TransactionalEmailEventsSelect<true>;
-    transactionalEmailSuppressions: TransactionalEmailSuppressionsSelect<false> | TransactionalEmailSuppressionsSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
     posts: PostsSelect<false> | PostsSelect<true>;
     platformContentMedia: PlatformContentMediaSelect<false> | PlatformContentMediaSelect<true>;
@@ -461,23 +459,6 @@ export interface TransactionalEmailEvent {
   providerEventType?: string | null;
   providerMessageId?: string | null;
   sourceOccurredAt?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * Private recipient suppression from verified delivery feedback
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "transactionalEmailSuppressions".
- */
-export interface TransactionalEmailSuppression {
-  id: number;
-  runtimeEnvironment: 'preview' | 'production';
-  recipientDigest: string;
-  reason: 'hard-bounce' | 'spam-complaint';
-  firstObservedAt: string;
-  lastObservedAt: string;
-  source: 'lettermint';
   updatedAt: string;
   createdAt: string;
 }
@@ -4653,20 +4634,6 @@ export interface TransactionalEmailEventsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "transactionalEmailSuppressions_select".
- */
-export interface TransactionalEmailSuppressionsSelect<T extends boolean = true> {
-  runtimeEnvironment?: T;
-  recipientDigest?: T;
-  reason?: T;
-  firstObservedAt?: T;
-  lastObservedAt?: T;
-  source?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "pages_select".
  */
 export interface PagesSelect<T extends boolean = true> {
@@ -8625,7 +8592,6 @@ export interface TaskCreateCollectionExport {
     collectionSlug:
       | 'transactionalEmailOutbox'
       | 'transactionalEmailEvents'
-      | 'transactionalEmailSuppressions'
       | 'pages'
       | 'posts'
       | 'platformContentMedia'

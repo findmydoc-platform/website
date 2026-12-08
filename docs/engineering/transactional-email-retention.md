@@ -49,7 +49,7 @@ does not activate a runner or guarantee execution when an eventual runner is una
 The 28-day period follows the approved
 [transactional email Product Spec](https://app.notion.com/p/3f4283c73e618101ba7edc7ee0530850).
 This product decision does not constitute Legal or Privacy approval. Processing purpose, HMAC key ownership and
-rotation, and the deletion mechanism remain separate governance questions. Suppression retention is unchanged.
+rotation, and the deletion mechanism remain separate governance questions.
 
 ## Rollout of the 28-day policy
 
@@ -59,7 +59,7 @@ uses the original terminal timestamp, and is restricted to the worker's runtime 
 backfill is needed: both candidate selection and the transactional deletion guard use the same policy constant.
 
 Reverting the duration cannot restore history already deleted. The shorter deduplication window applies to this
-outbox history only. Suppression records, AuthActions, and other data classes retain their own existing policies.
+outbox history only.
 Complaint handling and Legal documents are not changed by this rollout.
 
 ## Verification and cache boundary

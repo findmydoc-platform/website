@@ -100,7 +100,6 @@ describe('patient registration through Auth, catalog, Outbox and offline deliver
     const deliver = vi.fn(fake.deliver)
     await createTransactionalEmailWorker(storage.req, {
       delivery: { deliver },
-      suppression: async () => 'cleared',
     }).run(String(operation().id))
     expect(
       [...storage.rows.transactionalEmailEvents!.values()].map(({ type, outcomeCode }) => ({ type, outcomeCode })),
@@ -140,7 +139,6 @@ describe('patient registration through Auth, catalog, Outbox and offline deliver
     const deliver = vi.fn(fake.deliver).mockResolvedValueOnce({ type: 'retryable' })
     const worker = createTransactionalEmailWorker(storage.req, {
       delivery: { deliver },
-      suppression: async () => 'cleared',
     })
     await worker.run(String(operation().id))
     expect(operation().state).toBe('prepared')
@@ -160,7 +158,6 @@ describe('patient registration through Auth, catalog, Outbox and offline deliver
     const deliver = vi.fn(fake.deliver)
     await createTransactionalEmailWorker(storage.req, {
       delivery: { deliver },
-      suppression: async () => 'cleared',
     }).run(String(operation().id))
     expect(operation().state).toBe('suppressed')
     expect(deliver).not.toHaveBeenCalled()
@@ -179,7 +176,6 @@ describe('patient registration through Auth, catalog, Outbox and offline deliver
       const deliver = vi.fn(createFakeDeliveryAdapter().deliver)
       await createTransactionalEmailWorker(storage.req, {
         delivery: { deliver },
-        suppression: async () => 'cleared',
       }).run(String(operation().id))
       expect(operation().state).toBe('suppressed')
       expect(deliver).not.toHaveBeenCalled()
@@ -235,7 +231,6 @@ describe('patient registration through Auth, catalog, Outbox and offline deliver
     const deliver = vi.fn(createFakeDeliveryAdapter().deliver)
     await createTransactionalEmailWorker(storage.req, {
       delivery: { deliver },
-      suppression: async () => 'cleared',
     }).run(String(operation().id))
     expect(operation().state).toBe('expired')
     expect(deliver).not.toHaveBeenCalled()

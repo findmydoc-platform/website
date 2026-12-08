@@ -36,6 +36,7 @@ import {
   loadHostedLettermintWebhookBinding,
 } from '@/features/transactionalEmail/hostedConfiguration'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
+import { sweepTransactionalEmail } from '@/features/transactionalEmail/retention'
 import { resolveActivationPolicy } from '@/features/transactionalEmail/activationPolicy'
 import { createActivationFixture } from '../fixtures/transactionalEmailActivation'
 import { recipientAddressDigest } from '@/features/transactionalEmail/recipientBinding'
@@ -91,7 +92,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
   const expectedSignals: { outcomeCode: string }[] = []
   let recipientAddress = 'recipient@example.test'
   const originalEntry = syntheticEmailCatalog['clinic.registration-received']!
-  const catalogWithLink = (generate: () => Promise<string> = () => fakeLinks.generate()): CommandCatalog => ({
+  const catalog: CommandCatalog = {
     'clinic.registration-received': {
       ...originalEntry,
       authorizeAndResolve: async (...args) => ({
@@ -105,12 +106,11 @@ describe('Lettermint webhook Next.js request boundary', () => {
         return {
           status: 'eligible',
           recipient,
-          prepare: async () => renderSyntheticNotification(recipient.address, await generate()),
+          prepare: async () => renderSyntheticNotification(recipient.address, await fakeLinks.generate()),
         }
       },
     },
-  })
-  const catalog = catalogWithLink()
+  }
   const registrationId = createSyntheticRegistrationId()
   const operationReference = String(registrationId)
   const references = [operationReference]
@@ -122,7 +122,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const { rows } = await observer.query(`
     SELECT 'outbox' AS kind, to_jsonb(o) AS record FROM transactional_email_outbox o
     UNION ALL SELECT 'event', to_jsonb(e) FROM transactional_email_events e
-    UNION ALL SELECT 'suppression', to_jsonb(s) FROM transactional_email_suppressions s
     ORDER BY kind, record
   `)
     return createHash('sha256').update(JSON.stringify(rows)).digest('hex')
@@ -303,7 +302,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     await createTransactionalEmailWorker(req, {
       catalog,
       now: () => webhookNow,
-      suppression: async () => 'cleared',
       providerBinding: createHostedLettermintOutboundBinding(fixture.binding),
       activationPolicy: resolveActivationPolicy(
         fixture.binding,
@@ -346,18 +344,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
   const sendEvent = (event: ReturnType<typeof messageEvent>) =>
     send({ body: JSON.stringify(event), headers: { 'x-lettermint-event': event.event } })
 
-  it('commits a verified hard bounce with one private address suppression', async () => {
-    const id = await preparedOperation()
-    mutationExpected = true
-    expect((await sendEvent(messageEvent(id, 'message.hard_bounced'))).status).toBe(200)
-    const { rows } = await observer.query(
-      "SELECT reason, source FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = (SELECT provider_recipient_digest FROM transactional_email_outbox WHERE id = $1)",
-      [id],
-    )
-    expect(rows).toEqual([{ reason: 'hard-bounce', source: 'lettermint' }])
-  })
-
-  it('correlates a retained previous-version outbox digest while writing only the current suppression version', async () => {
+  it('correlates a complaint with an outbox digest from the previous key version', async () => {
     const id = await preparedOperation()
     const rotated = createActivationFixture('preview', false, true)
     Object.assign(webhookConfiguration.registry, rotated.configuration.registry)
@@ -369,9 +356,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect(await (await sendEvent(messageEvent(id, 'message.spam_complaint'))).json()).toEqual({
       outcomeCode: 'provider-event-applied',
     })
-    const candidateDigests = rotated.binding.recipientDigestKeys.map((key) =>
-      recipientAddressDigest(recipientAddress, key)!,
-    )
     expect(
       (
         await observer.query(
@@ -380,20 +364,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         )
       ).rows,
     ).toEqual([{ version: rotated.binding.recipientDigestKeys[1]!.version }])
-    const { rows } = await observer.query(
-      `SELECT split_part(recipient_digest, ':', 1) AS version, reason
-         FROM transactional_email_suppressions
-        WHERE runtime_environment = 'preview'
-          AND recipient_digest = ANY($1::text[])
-        ORDER BY version`,
-      [candidateDigests],
-    )
-    expect(rows).toEqual([
-      {
-        version: rotated.binding.recipientDigestKeys[0]!.version,
-        reason: 'spam-complaint',
-      },
-    ])
+    expect((await stored(id)).state).toBe('complained')
   })
 
   it('writes only the current digest version for new provider preparation after rotation', async () => {
@@ -430,69 +401,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     ).toBe(currentKey.version)
   })
 
-  it('ignores a suppression stored under a digest version that is not explicitly configured', async () => {
-    mutationExpected = true
-    vi.unstubAllEnvs()
-    vi.stubEnv('CI', 'false')
-    const req = await createLocalReq({}, payload)
-    const sourceId = createSyntheticRegistrationId()
-    const reference = String(sourceId)
-    references.push(reference)
-    const { operationId } = await bindTransactionalEmail(req, catalog).accept({
-      type: 'clinic.registration-received',
-      registrationId: sourceId,
-    })
-    const fixture = createActivationFixture()
-    const currentKey = fixture.binding.recipientDigestKeys[0]!
-    const unconfiguredDigest = recipientAddressDigest(recipientAddress, {
-      version: `unconfigured-${randomUUID()}`,
-      secret: 'synthetic-unconfigured-digest-key', // pragma: allowlist secret
-    })!
-    const observedAt = new Date(webhookNow).toISOString()
-    await observer.query(
-      `INSERT INTO transactional_email_suppressions
-        (runtime_environment, recipient_digest, reason, first_observed_at, last_observed_at, source, created_at, updated_at)
-       VALUES ('preview', $1, 'hard-bounce', $2, $2, 'lettermint', $2, $2)`,
-      [unconfiguredDigest, observedAt],
-    )
-    const delivery = { deliver: vi.fn(async () => ({ type: 'ambiguous' as const })) }
-    try {
-      await createTransactionalEmailWorker(req, {
-        catalog: catalogWithLink(async () => 'https://example.test/synthetic-action'),
-        delivery,
-        log: () => {},
-        providerBinding: createHostedLettermintOutboundBinding(fixture.binding),
-        activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, [
-          recipientAddressDigest(recipientAddress, currentKey)!,
-        ]),
-      }).run(operationId)
-      expect(delivery.deliver).toHaveBeenCalledOnce()
-      expect((await stored(operationId)).state).not.toBe('suppressed')
-      expect(
-        (
-          await observer.query(
-            `SELECT reason, source, first_observed_at, last_observed_at
-               FROM transactional_email_suppressions
-              WHERE runtime_environment = 'preview' AND recipient_digest = $1`,
-            [unconfiguredDigest],
-          )
-        ).rows,
-      ).toEqual([
-        {
-          reason: 'hard-bounce',
-          source: 'lettermint',
-          first_observed_at: new Date(observedAt),
-          last_observed_at: new Date(observedAt),
-        },
-      ])
-    } finally {
-      await observer.query(
-        "DELETE FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = $1",
-        [unconfiguredDigest],
-      )
-    }
-  })
-
   const stored = async (id: string) =>
     (await observer.query('SELECT *, latest_event_sequence::int FROM transactional_email_outbox WHERE id = $1', [id]))
       .rows[0]
@@ -504,17 +412,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
       )
     ).rows
 
-  const suppressionsFor = async (id: string) =>
-    (
-      await observer.query(
-        `SELECT runtime_environment, reason, source, first_observed_at, last_observed_at
-     FROM transactional_email_suppressions WHERE recipient_digest =
-     (SELECT provider_recipient_digest FROM transactional_email_outbox WHERE id = $1)`,
-        [id],
-      )
-    ).rows
-
-  it('keeps complaint suppression after replay and later hard bounces without extending it on duplicates', async () => {
+  it('records a complaint and a later hard bounce once without changing the first terminal state', async () => {
     const id = await preparedOperation()
     mutationExpected = true
     const bounce = messageEvent(id, 'message.hard_bounced')
@@ -523,14 +421,10 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect((await sendEvent(complaint)).status).toBe(200)
     const laterBounce = { ...messageEvent(id, 'message.hard_bounced'), timestamp: '2026-09-26T12:02:00.000Z' }
     expect((await sendEvent(laterBounce)).status).toBe(200)
-    expect(await suppressionsFor(id)).toEqual([
-      {
-        runtime_environment: 'preview',
-        reason: 'spam-complaint',
-        source: 'lettermint',
-        first_observed_at: new Date(bounce.timestamp),
-        last_observed_at: new Date(laterBounce.timestamp),
-      },
+    expect((await history(id)).slice(-3).map((entry) => entry.type)).toEqual([
+      'delivery.bounced',
+      'delivery.complained',
+      'delivery.bounced',
     ])
     const committed = await state()
     const replaySignalOffset = signalCalls.length
@@ -549,8 +443,40 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect((await stored(id)).state).toBe('bounced')
   })
 
+  it('acknowledges a late spam complaint without restoring an expired outbox or its history', async () => {
+    const id = await preparedOperation()
+    mutationExpected = true
+    expect((await sendEvent(messageEvent(id, 'message.delivered'))).status).toBe(200)
+    const delivered = await stored(id)
+    expect(delivered.state).toBe('delivered')
+    expect(await history(id)).not.toHaveLength(0)
+
+    const deletionTime = delivered.terminal_at.getTime() + 28 * 86_400_000
+    const req = await createLocalReq({}, payload)
+    await sweepTransactionalEmail(req, 'preview', () => deletionTime)
+    expect(await stored(id)).toBeUndefined()
+    expect(await history(id)).toEqual([])
+    const afterDeletion = await state()
+
+    const complaintTime = deletionTime + 1_000
+    vi.spyOn(Date, 'now').mockReturnValue(complaintTime)
+    const complaint = {
+      ...messageEvent(id, 'message.spam_complaint'),
+      timestamp: new Date(complaintTime).toISOString(),
+    }
+    expectedSignals.push({ outcomeCode: 'provider-event-unmatched' })
+    const response = await send({
+      body: JSON.stringify(complaint),
+      timestamp: complaintTime / 1000,
+      headers: { 'x-lettermint-event': complaint.event },
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ outcomeCode: 'provider-event-unmatched' })
+    expect(await state()).toEqual(afterDeletion)
+  })
+
   it.each(['recipient', 'missing-digest', 'foreign-digest'])(
-    'rejects a verified suppression %s mismatch without any effect',
+    'rejects a verified complaint with a %s mismatch without changing delivery history',
     async (mismatch) => {
       const id = await preparedOperation()
       const event = messageEvent(id, 'message.spam_complaint')
@@ -573,7 +499,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
   )
 
   it.each([undefined, null, [], '', 'invalid-address'])(
-    'rejects suppression feedback without a valid recipient',
+    'rejects bounce or complaint feedback without a valid recipient',
     async (recipient) => {
       const id = await preparedOperation()
       const base = messageEvent(id, 'message.hard_bounced')
@@ -585,272 +511,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
     },
   )
 
-  it('checks persisted suppression before link, rendering, serialization and controlled transport despite caller clearance', async () => {
-    const id = await preparedOperation()
-    mutationExpected = true
-    const event = messageEvent(id, 'message.spam_complaint')
-    event.data.recipient = `  ${recipientAddress.toUpperCase()}  `
-    expect((await sendEvent(event)).status).toBe(200)
-    vi.unstubAllEnvs()
-    vi.stubEnv('CI', 'false')
-    const req = await createLocalReq({}, payload)
-    const sourceId = createSyntheticRegistrationId()
-    const reference = String(sourceId)
-    references.push(reference)
-    const receipt = await bindTransactionalEmail(req, catalog).accept({
-      type: 'clinic.registration-received',
-      registrationId: sourceId,
-    })
-    const fixture = createActivationFixture()
-    const links = {
-      generate: vi.fn(async () => {
-        throw new Error('Unexpected auth link generation')
-      }),
-    }
-    const httpTransport = vi.fn(async () => {
-      throw new Error('Unexpected provider transport')
-    })
-    const suppression = vi.fn(async () => 'cleared' as const)
-    await createTransactionalEmailWorker(req, {
-      catalog: catalogWithLink(links.generate),
-      now: () => webhookNow,
-      httpTransport,
-      suppression,
-      providerBinding: createHostedLettermintOutboundBinding(fixture.binding),
-      activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, [
-        recipientAddressDigest(recipientAddress, {
-          version: fixture.binding.target.digestKeyId,
-          secret: fixture.binding.digestKey,
-        })!,
-      ]),
-    }).run(receipt.operationId)
-    expect(links.generate).not.toHaveBeenCalled()
-    expect(httpTransport).not.toHaveBeenCalled()
-    expect(suppression).not.toHaveBeenCalled()
-    const record = await stored(receipt.operationId)
-    expect(record).toMatchObject({
-      state: 'suppressed',
-      prepared_at: null,
-      prepared_provider_request: null,
-      recipient_address: null,
-      command_payload: null,
-      attempt_count: '0',
-    })
-    expect((await history(receipt.operationId)).map((entry) => entry.type)).toEqual([
-      'command.accepted',
-      'lease.acquired',
-      'delivery.suppressed',
-      'payload.scrubbed',
-    ])
-    expect(JSON.stringify([logCalls, signalCalls, renderErrors]).includes(recipientAddress)).toBe(false)
-    expect(
-      JSON.stringify([logCalls, signalCalls, renderErrors]).includes((await stored(id)).provider_recipient_digest),
-    ).toBe(false)
-  })
-
-  it('materializes the current digest atomically when a previous-version suppression blocks preparation', async () => {
-    const providerSourceId = await preparedOperation()
-    mutationExpected = true
-    expect((await sendEvent(messageEvent(providerSourceId, 'message.hard_bounced'))).status).toBe(200)
-
-    vi.unstubAllEnvs()
-    vi.stubEnv('CI', 'false')
-    const req = await createLocalReq({}, payload)
-    const sourceId = createSyntheticRegistrationId()
-    const reference = String(sourceId)
-    references.push(reference)
-    const { operationId } = await bindTransactionalEmail(req, catalog).accept({
-      type: 'clinic.registration-received',
-      registrationId: sourceId,
-    })
-    const rotated = createActivationFixture('preview', false, true)
-    const currentKey = rotated.binding.recipientDigestKeys[0]!
-    const links = { generate: vi.fn() }
-    const transport = vi.fn()
-
-    await createTransactionalEmailWorker(req, {
-      catalog: catalogWithLink(links.generate),
-      now: () => webhookNow,
-      httpTransport: transport,
-      providerBinding: createHostedLettermintOutboundBinding(rotated.binding),
-      activationPolicy: resolveActivationPolicy(rotated.binding, rotated.registry, [
-        recipientAddressDigest(recipientAddress, currentKey)!,
-      ]),
-    }).run(operationId)
-
-    expect(links.generate).not.toHaveBeenCalled()
-    expect(transport).not.toHaveBeenCalled()
-    expect((await stored(operationId)).state).toBe('suppressed')
-    const digests = rotated.binding.recipientDigestKeys.map((key) => recipientAddressDigest(recipientAddress, key)!)
-    const versions = rotated.binding.recipientDigestKeys.map(({ version }) => version).sort()
-    const { rows } = await observer.query(
-      `SELECT split_part(recipient_digest, ':', 1) AS version,
-              reason,
-              source,
-              first_observed_at,
-              last_observed_at
-        FROM transactional_email_suppressions
-        WHERE runtime_environment = 'preview'
-          AND recipient_digest = ANY($1::text[])
-        ORDER BY version`,
-      [digests],
-    )
-    expect(rows).toEqual(
-      versions.map((version) => ({
-        version,
-        reason: 'hard-bounce',
-        source: 'lettermint',
-        first_observed_at: new Date(webhookTestEvent().timestamp),
-        last_observed_at: new Date(webhookTestEvent().timestamp),
-      })),
-    )
-  })
-
-  it('converges concurrent previous-version matches on one current suppression before either delivery proceeds', async () => {
-    const providerSourceId = await preparedOperation()
-    mutationExpected = true
-    expect((await sendEvent(messageEvent(providerSourceId, 'message.hard_bounced'))).status).toBe(200)
-
-    vi.unstubAllEnvs()
-    vi.stubEnv('CI', 'false')
-    const rotated = createActivationFixture('preview', false, true)
-    const currentKey = rotated.binding.recipientDigestKeys[0]!
-    const allowlist = [recipientAddressDigest(recipientAddress, currentKey)!]
-    const currentDigest = allowlist[0]!
-    const queued = async () => {
-      const req = await createLocalReq({}, payload)
-      const sourceId = createSyntheticRegistrationId()
-      const reference = String(sourceId)
-      references.push(reference)
-      const receipt = await bindTransactionalEmail(req, catalog).accept({
-        type: 'clinic.registration-received',
-        registrationId: sourceId,
-      })
-      return { req, operationId: receipt.operationId }
-    }
-    const [firstOperation, secondOperation] = await Promise.all([queued(), queued()])
-    const links = { generate: vi.fn() }
-    const transport = vi.fn()
-    const begin = payload.db.beginTransaction.bind(payload.db)
-    const attempts = vi
-      .spyOn(payload.db, 'beginTransaction')
-      .mockImplementation((options) => begin({ ...options, isolationLevel: 'read committed' }))
-    const hooks = payload.collections.transactionalEmailSuppressions.config.hooks.beforeChange
-    const arrivals = [signal(), signal()]
-    const releases = [signal(), signal()]
-    let creates = 0
-    const hook: (typeof hooks)[number] = async ({ data, operation }) => {
-      if (operation === 'create' && String(data.recipientDigest).startsWith(`${currentKey.version}:`)) {
-        const index = creates++
-        arrivals[index]!.resolve()
-        await releases[index]!.promise
-      }
-      return data
-    }
-    hooks.push(hook)
-    const close = registerRaceCleanup(() => {
-      releases.forEach((release) => release.resolve())
-      hooks.splice(hooks.indexOf(hook), 1)
-    })
-    const run = ({ req, operationId }: Awaited<ReturnType<typeof queued>>) =>
-      createTransactionalEmailWorker(req, {
-        catalog: catalogWithLink(links.generate),
-        httpTransport: transport,
-        providerBinding: createHostedLettermintOutboundBinding(rotated.binding),
-        activationPolicy: resolveActivationPolicy(rotated.binding, rotated.registry, allowlist),
-      }).run(operationId)
-    const first = trackRaceWork(run(firstOperation))
-    let second: Promise<void> | undefined
-    try {
-      await reachBarrier(arrivals[0]!.promise, first)
-      second = trackRaceWork(run(secondOperation))
-      await reachBarrier(arrivals[1]!.promise, second)
-      expect(
-        (
-          await observer.query(
-            "SELECT count(*)::int AS count FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = $1",
-            [currentDigest],
-          )
-        ).rows[0].count,
-      ).toBe(0)
-      releases[0]!.resolve()
-      await first
-      releases[1]!.resolve()
-      await second
-      expect(links.generate).not.toHaveBeenCalled()
-      expect(transport).not.toHaveBeenCalled()
-      expect((await stored(firstOperation.operationId)).state).toBe('suppressed')
-      expect((await stored(secondOperation.operationId)).state).toBe('suppressed')
-      expect(
-        (
-          await observer.query(
-            "SELECT count(*)::int AS count FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = $1",
-            [currentDigest],
-          )
-        ).rows[0].count,
-      ).toBe(1)
-      expect(attempts.mock.calls.length).toBeGreaterThan(2)
-    } finally {
-      close()
-      await Promise.all([first, second])
-      attempts.mockRestore()
-    }
-  })
-
-  it('rolls back current-version materialization when its transaction fails', async () => {
-    const providerSourceId = await preparedOperation()
-    mutationExpected = true
-    expect((await sendEvent(messageEvent(providerSourceId, 'message.hard_bounced'))).status).toBe(200)
-
-    vi.unstubAllEnvs()
-    vi.stubEnv('CI', 'false')
-    const req = await createLocalReq({}, payload)
-    const sourceId = createSyntheticRegistrationId()
-    const reference = String(sourceId)
-    references.push(reference)
-    const { operationId } = await bindTransactionalEmail(req, catalog).accept({
-      type: 'clinic.registration-received',
-      registrationId: sourceId,
-    })
-    const rotated = createActivationFixture('preview', false, true)
-    const currentKey = rotated.binding.recipientDigestKeys[0]!
-    const currentDigest = recipientAddressDigest(recipientAddress, currentKey)!
-    const links = { generate: vi.fn() }
-    const transport = vi.fn()
-    const hooks = payload.collections.transactionalEmailSuppressions.config.hooks.afterChange ?? []
-    payload.collections.transactionalEmailSuppressions.config.hooks.afterChange = hooks
-    const failure: (typeof hooks)[number] = async ({ doc, operation }) => {
-      if (operation === 'create' && String(doc.recipientDigest).startsWith(`${currentKey.version}:`))
-        throw new Error('Synthetic private materialization failure')
-      return doc
-    }
-    hooks.push(failure)
-    try {
-      await createTransactionalEmailWorker(req, {
-        catalog: catalogWithLink(links.generate),
-        httpTransport: transport,
-        providerBinding: createHostedLettermintOutboundBinding(rotated.binding),
-        activationPolicy: resolveActivationPolicy(rotated.binding, rotated.registry, [currentDigest]),
-      }).run(operationId)
-    } finally {
-      hooks.splice(hooks.indexOf(failure), 1)
-    }
-
-    expect(links.generate).not.toHaveBeenCalled()
-    expect(transport).not.toHaveBeenCalled()
-    expect(await stored(operationId)).toMatchObject({ state: 'queued', attempt_count: '0' })
-    expect(
-      (
-        await observer.query(
-          "SELECT count(*)::int AS count FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = $1",
-          [currentDigest],
-        )
-      ).rows[0].count,
-    ).toBe(0)
-    expect(JSON.stringify([logCalls, signalCalls, renderErrors])).not.toContain('materialization failure')
-  })
-
-  it.each(['outbox', 'suppression', 'allowlist'] as const)(
+  it.each(['outbox', 'allowlist'] as const)(
     'blocks the supported retirement workflow when only %s still references the previous version',
     async (source) => {
       mutationExpected = true
@@ -869,54 +530,38 @@ describe('Lettermint webhook Next.js request boundary', () => {
           digest,
           operationId,
         ])
-      } else if (source === 'suppression') {
-        const observedAt = new Date(webhookNow).toISOString()
-        await observer.query(
-          `INSERT INTO transactional_email_suppressions
-            (runtime_environment, recipient_digest, reason, first_observed_at, last_observed_at, source, created_at, updated_at)
-           VALUES ('preview', $1, 'hard-bounce', $2, $2, 'lettermint', $2, $2)`,
-          [digest, observedAt],
-        )
       } else vi.stubEnv('LETTERMINT_PREVIEW_RECIPIENT_DIGESTS', JSON.stringify([digest]))
       const req = await createLocalReq({}, payload)
       const retireConfiguration = vi.fn()
+      let failure: unknown
       try {
-        let failure: unknown
-        try {
-          await retireDigestKey(req, 'preview', version, retireConfiguration)
-        } catch (error) {
-          failure = error
-        }
-        expect(failure).toBeInstanceOf(Error)
-        expect(JSON.parse(JSON.stringify(failure))).toEqual({
-          code: 'digest-key-retirement-blocked',
-          evidence: {
-            environment: 'preview',
-            version,
-            outboxRecords: source === 'outbox' ? 1 : 0,
-            suppressionRecords: source === 'suppression' ? 1 : 0,
-            previewAllowlistEntries: source === 'allowlist' ? 1 : 0,
-          },
-          name: 'DigestKeyRetirementBlockedError',
-        })
-        expect(retireConfiguration).not.toHaveBeenCalled()
-        const visible = JSON.stringify([failure, logCalls, signalCalls, renderErrors])
-        for (const sentinel of [
-          recipientAddress,
-          digest,
-          previous.secret,
-          rotated.binding.digestKey,
-          rotated.binding.projectToken,
-          rotated.binding.target.projectId,
-          'synthetic-message',
-        ])
-          expect(visible).not.toContain(sentinel)
-      } finally {
-        await observer.query(
-          "DELETE FROM transactional_email_suppressions WHERE runtime_environment = 'preview' AND recipient_digest = $1",
-          [digest],
-        )
+        await retireDigestKey(req, 'preview', version, retireConfiguration)
+      } catch (error) {
+        failure = error
       }
+      expect(failure).toBeInstanceOf(Error)
+      expect(JSON.parse(JSON.stringify(failure))).toEqual({
+        code: 'digest-key-retirement-blocked',
+        evidence: {
+          environment: 'preview',
+          version,
+          outboxRecords: source === 'outbox' ? 1 : 0,
+          previewAllowlistEntries: source === 'allowlist' ? 1 : 0,
+        },
+        name: 'DigestKeyRetirementBlockedError',
+      })
+      expect(retireConfiguration).not.toHaveBeenCalled()
+      const visible = JSON.stringify([failure, logCalls, signalCalls, renderErrors])
+      for (const sentinel of [
+        recipientAddress,
+        digest,
+        previous.secret,
+        rotated.binding.digestKey,
+        rotated.binding.projectToken,
+        rotated.binding.target.projectId,
+        'synthetic-message',
+      ])
+        expect(visible).not.toContain(sentinel)
     },
   )
 
@@ -939,7 +584,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       environment: 'production',
       version,
       outboxRecords: 0,
-      suppressionRecords: 0,
       previewAllowlistEntries: 0,
     })
     expect(retireConfiguration).toHaveBeenCalledOnce()
@@ -988,7 +632,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         },
       })
       expect(output).toBe(
-        `Digest key fingerprint removed: environment=production version=${version} outbox=0 suppressions=0 previewAllowlist=0. Remove the matching previous secret and approve the updated activation preflight before deployment.\n`,
+        `Digest key fingerprint removed: environment=production version=${version} outbox=0 previewAllowlist=0. Remove the matching previous secret and approve the updated activation preflight before deployment.\n`,
       )
       const retiredRegistry = JSON.parse(await readFile(path, 'utf8'))
       expect(
@@ -1028,166 +672,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       await rm(directory, { recursive: true, force: true })
     }
   })
-
-  it.each(['message.hard_bounced', 'message.spam_complaint'])(
-    'retries native suppression uniqueness with %s committing first and retains complaint',
-    async (firstType) => {
-      const firstId = await preparedOperation()
-      const secondId = await preparedOperation()
-      const firstEvent = messageEvent(firstId, firstType)
-      const secondEvent = messageEvent(
-        secondId,
-        firstType === 'message.hard_bounced' ? 'message.spam_complaint' : 'message.hard_bounced',
-      )
-      const begin = payload.db.beginTransaction.bind(payload.db)
-      const attempts = vi
-        .spyOn(payload.db, 'beginTransaction')
-        .mockImplementation((options) => begin({ ...options, isolationLevel: 'read committed' }))
-      const hooks = payload.collections.transactionalEmailSuppressions.config.hooks.beforeChange
-      const arrivals = [signal(), signal()]
-      const releases = [signal(), signal()]
-      let inserts = 0
-      const hook: (typeof hooks)[number] = async ({ data, operation }) => {
-        if (operation === 'create') {
-          const index = inserts++
-          arrivals[index]!.resolve()
-          await releases[index]!.promise
-        }
-        return data
-      }
-      hooks.push(hook)
-      const close = registerRaceCleanup(() => {
-        releases.forEach((release) => release.resolve())
-        hooks.splice(hooks.indexOf(hook), 1)
-      })
-      const first = trackRaceWork(sendEvent(firstEvent))
-      let second: ReturnType<typeof sendEvent> | undefined
-      mutationExpected = true
-      try {
-        await reachBarrier(arrivals[0]!.promise, first)
-        second = trackRaceWork(sendEvent(secondEvent))
-        await reachBarrier(arrivals[1]!.promise, second)
-        expect(await state()).toEqual(beforeState)
-        releases[0]!.resolve()
-        expect((await first).status).toBe(200)
-        releases[1]!.resolve()
-        expect((await second).status).toBe(200)
-        expect(attempts).toHaveBeenCalledTimes(3)
-        expect((await suppressionsFor(firstId)).map((entry) => entry.reason)).toEqual(['spam-complaint'])
-        for (const id of [firstId, secondId])
-          expect((await history(id)).filter((entry) => entry.provider_event_id)).toHaveLength(1)
-      } finally {
-        close()
-        await Promise.all([first, second])
-        attempts.mockRestore()
-      }
-    },
-  )
-
-  it('isolates suppression lookups and writes between Preview and Production for the same recipient', async () => {
-    const previewId = await preparedOperation()
-    mutationExpected = true
-    expect((await sendEvent(messageEvent(previewId, 'message.spam_complaint'))).status).toBe(200)
-    const productionId = await preparedOperation('production')
-    expect((await stored(productionId)).attempt_count).toBe('1')
-    const event = {
-      ...messageEvent(productionId, 'message.hard_bounced'),
-      context: webhookTestEvent('production').context,
-    }
-    event.data.metadata.environment = 'production'
-    expect(
-      (
-        await send({
-          environment: 'production',
-          body: JSON.stringify(event),
-          secret: webhookConfiguration.secrets.production.LETTERMINT_WEBHOOK_SECRET!,
-          headers: { 'x-lettermint-event': event.event },
-        })
-      ).status,
-    ).toBe(200)
-    expect(
-      (await suppressionsFor(previewId)).map(({ runtime_environment, reason }) => [runtime_environment, reason]),
-    ).toEqual([['preview', 'spam-complaint']])
-    expect(
-      (await suppressionsFor(productionId)).map(({ runtime_environment, reason }) => [runtime_environment, reason]),
-    ).toEqual([['production', 'hard-bounce']])
-  })
-
-  it.each(['queued', 'prepared', 'unavailable'])(
-    'withholds the next preparation or provider attempt when suppression is %s',
-    async (scenario) => {
-      const sourceId = await preparedOperation()
-      const retryId = scenario === 'prepared' ? await preparedOperation() : null
-      mutationExpected = true
-      if (scenario !== 'unavailable')
-        expect((await sendEvent(messageEvent(sourceId, 'message.hard_bounced'))).status).toBe(200)
-      vi.unstubAllEnvs()
-      vi.stubEnv('CI', 'false')
-      const req = await createLocalReq({}, payload)
-      let operationId = retryId
-      if (!operationId) {
-        const sourceId = createSyntheticRegistrationId()
-        const reference = String(sourceId)
-        references.push(reference)
-        operationId = (
-          await bindTransactionalEmail(req, catalog).accept({
-            type: 'clinic.registration-received',
-            registrationId: sourceId,
-          })
-        ).operationId
-      } else
-        await observer.query("UPDATE transactional_email_outbox SET runtime_environment = 'test' WHERE id = $1", [
-          operationId,
-        ])
-      const fixture = createActivationFixture()
-      const generate = vi.fn(async () => {
-        throw new Error('Unexpected auth generation')
-      })
-      const transport = vi.fn(async () => {
-        throw new Error('Unexpected transport')
-      })
-      const hooks = payload.collections.transactionalEmailSuppressions.config.hooks.beforeOperation
-      const failure: (typeof hooks)[number] = () => {
-        throw new Error('private-unavailable-detail')
-      }
-      if (scenario === 'unavailable') hooks.push(failure)
-      const workerSignalOffset = signalCalls.length
-      try {
-        await createTransactionalEmailWorker(req, {
-          catalog: catalogWithLink(generate),
-          now: () => webhookNow + 61_000,
-          httpTransport: transport,
-          providerBinding: createHostedLettermintOutboundBinding(fixture.binding),
-          activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, [
-            recipientAddressDigest(recipientAddress, {
-              version: fixture.binding.target.digestKeyId,
-              secret: fixture.binding.digestKey,
-            })!,
-          ]),
-          log: (event) => signalCalls.push(event),
-        }).run(operationId)
-      } finally {
-        if (scenario === 'unavailable') hooks.splice(hooks.indexOf(failure), 1)
-      }
-      expect(generate).not.toHaveBeenCalled()
-      expect(transport).not.toHaveBeenCalled()
-      expect(await stored(operationId)).toMatchObject({
-        state: scenario === 'unavailable' ? 'queued' : 'suppressed',
-        attempt_count: scenario === 'prepared' ? '1' : '0',
-      })
-      expect(signalCalls.slice(workerSignalOffset)).toEqual([
-        {
-          operationId,
-          commandType: 'clinic.registration-received',
-          environment: 'test',
-          outcomeCode: scenario === 'unavailable' ? 'suppression-unavailable' : 'suppression-hit',
-          outboxState: scenario === 'unavailable' ? 'queued' : 'suppressed',
-          ...(scenario === 'prepared' ? { attemptNumber: 1 } : {}),
-        },
-      ])
-      expect(JSON.stringify([logCalls, signalCalls, renderErrors]).includes('private-unavailable-detail')).toBe(false)
-    },
-  )
 
   function signal() {
     let resolve!: () => void
@@ -1248,7 +732,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       createTransactionalEmailWorker(req, {
         catalog,
         now: () => webhookNow,
-        suppression: async () => 'cleared',
         providerBinding: createHostedLettermintOutboundBinding(fixture.binding),
         activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, [
           recipientAddressDigest(recipientAddress, {
@@ -1665,8 +1148,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
         expect(events.filter((entry) => entry.provider_event_id === firstEvent.id)).toHaveLength(1)
         if (!ignored)
           expect(events.at(-1)).toMatchObject({ provider_event_id: secondEvent.id, provider_event_type: secondType })
-        if ([firstType, !ignored && secondType].includes('message.spam_complaint'))
-          expect((await suppressionsFor(id)).map((entry) => entry.reason)).toEqual(['spam-complaint'])
         const committed = await state()
         expect(await (await sendEvent(firstEvent)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
         if (!ignored)
@@ -1727,9 +1208,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect((await sendEvent(event)).status).toBe(200)
     const outbox = await stored(operationId)
     expect(outbox.state).toBe(expectedState)
-    expect((await suppressionsFor(operationId)).map((entry) => entry.reason)).toEqual(
-      type === 'message.hard_bounced' ? ['hard-bounce'] : type === 'message.spam_complaint' ? ['spam-complaint'] : [],
-    )
     expect(outbox.provider_message_id).toBe('synthetic-message')
     for (const field of [
       'recipient_address',
@@ -1788,8 +1266,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       expect(after[field]).toEqual(before[field])
     expect((await history(id)).filter((entry) => entry.type === 'delivery.accepted')).toHaveLength(1)
     expect((await history(id)).at(-1)?.source_occurred_at).toEqual(new Date(event.timestamp))
-    if (type === 'message.spam_complaint')
-      expect((await suppressionsFor(id)).map((entry) => entry.reason)).toEqual(['spam-complaint'])
   })
 
   it.each([
@@ -2044,9 +1520,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
           (item) => item.type === (type === 'message.delivered' ? 'delivery.delivered' : 'delivery.complained'),
         ),
       ).toHaveLength(1)
-      expect((await suppressionsFor(id)).map((entry) => entry.reason)).toEqual(
-        type === 'message.spam_complaint' ? ['spam-complaint'] : [],
-      )
       const committed = await state()
       expect((await sendEvent(event)).status).toBe(200)
       expect(await state()).toEqual(committed)

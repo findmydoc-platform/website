@@ -74,8 +74,6 @@ const outcomeCode = z.enum([
   'expired',
   'command-not-enabled',
   'preview-recipient-not-allowed',
-  'suppression-hit',
-  'suppression-unavailable',
   'configuration-drift',
   'provider-event-applied',
   'provider-event-duplicate',

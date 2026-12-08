@@ -11,7 +11,6 @@ import config from '@payload-config'
 import { bindTransactionalEmail } from '@/features/transactionalEmail/payloadIntegration'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import {
-  clearedSyntheticSuppression,
   createSyntheticRegistrationId,
   syntheticEmailCatalog,
   syntheticEmailCatalogWithLink,
@@ -77,7 +76,6 @@ describe('transactional email worker', () => {
       [legacyDue.id, new Date(now - 60_001)],
     )
     const candidates = await createTransactionalEmailWorker(due.req, {
-      suppression: clearedSyntheticSuppression,
       now: () => now,
     }).candidatesForBatch(0)
     expect(candidates).not.toContain(Number(future.id))
@@ -150,7 +148,6 @@ describe('transactional email worker', () => {
     const delivery = { deliver: vi.fn() }
     try {
       await createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog,
         delivery,
         now: () => clock,
@@ -196,7 +193,6 @@ describe('transactional email worker', () => {
     const original = await row(id)
     const delivery = { deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: 'fake-boundary' })) }
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       delivery,
       now: () => original.delivery_deadline.getTime() - remaining,
@@ -209,7 +205,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     let signal: AbortSignal | undefined
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       delivery: {
         deliver: async (_, deliverySignal) => {
@@ -228,7 +223,6 @@ describe('transactional email worker', () => {
     vi.stubEnv('VITEST', 'false')
     expect(() =>
       createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog: syntheticEmailCatalog,
         crashAfterDelivery: () => {},
       }),
@@ -264,7 +258,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     const log = vi.fn()
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       log,
       delivery: {
@@ -302,7 +295,6 @@ describe('transactional email worker', () => {
       const httpsGuard = vi.spyOn(https, 'request').mockImplementation(deny)
       const delivery = { deliver: vi.fn(async () => ({ type: outcome })) }
       const worker = createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog: syntheticEmailCatalog,
         now: () => clock,
         delivery,
@@ -342,7 +334,6 @@ describe('transactional email worker', () => {
     let clock = Date.now()
     const delivery = { deliver: vi.fn(async () => ({ type })) }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       now: () => clock,
       delivery,
@@ -381,7 +372,6 @@ describe('transactional email worker', () => {
       }
       const delivery = { deliver: vi.fn(async () => ({ type: 'ambiguous' as const })) }
       const worker = createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog,
         now: () => clock,
         delivery,
@@ -427,7 +417,6 @@ describe('transactional email worker', () => {
     const firstRequest = clock
     const delivery = { deliver: vi.fn(async () => ({ type: 'ambiguous' as const })) }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog,
       now: () => clock,
       delivery,
@@ -460,7 +449,6 @@ describe('transactional email worker', () => {
       }),
     }
     const crashed = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       now: () => clock,
       delivery,
@@ -472,7 +460,6 @@ describe('transactional email worker', () => {
     expect(Number((await row(id)).attempt_count)).toBe(1)
     clock += 120000
     const recovered = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       now: () => clock,
       delivery,
@@ -492,7 +479,6 @@ describe('transactional email worker', () => {
     const links = { generate: vi.fn() }
     const delivery = { deliver: vi.fn() }
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       delivery,
       now: () => original.created_at.getTime() + 86400000 - 5000,
@@ -516,7 +502,6 @@ describe('transactional email worker', () => {
       }),
     }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       now: () => clock,
       delivery,
@@ -540,7 +525,6 @@ describe('transactional email worker', () => {
       registrationId: clinicRegistrationId(),
     })
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     })
     await worker.run(receipt.operationId)
@@ -578,7 +562,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     let clock = Date.now()
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       now: () => clock,
     })
@@ -624,7 +607,6 @@ describe('transactional email worker', () => {
         },
       }
       await createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog,
         delivery,
       }).run(id)
@@ -681,7 +663,6 @@ describe('transactional email worker', () => {
       },
     }
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       delivery,
       log: (event) => logs.push(event),
@@ -744,7 +725,6 @@ describe('transactional email worker', () => {
       },
     }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog,
       now: () => clock,
     })
@@ -762,7 +742,6 @@ describe('transactional email worker', () => {
       }),
     }
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog,
       now: () => clock,
       delivery,
@@ -789,7 +768,6 @@ describe('transactional email worker', () => {
       },
     }
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog,
       delivery,
     }).run(id)
@@ -808,7 +786,6 @@ describe('transactional email worker', () => {
     try {
       await expect(
         createTransactionalEmailWorker(req, {
-          suppression: clearedSyntheticSuppression,
           catalog: syntheticEmailCatalog,
         }).run(id),
       ).rejects.toMatchObject({ code: 'storage-unavailable' })
@@ -828,7 +805,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     const log = vi.fn()
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(async () => {
         throw new Error('secret recipient@example.test')
       }),
@@ -853,7 +829,6 @@ describe('transactional email worker', () => {
   it('rejects an illegal state transition', async () => {
     const { req, id } = await accept()
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     })
     const claim = await worker.claim(id)
@@ -891,7 +866,6 @@ describe('transactional email worker', () => {
     const httpGuard = vi.spyOn(http, 'request').mockImplementation(deny)
     const httpsGuard = vi.spyOn(https, 'request').mockImplementation(deny)
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).run(id)
     expect((await row(id)).state).toBe('accepted')
@@ -904,16 +878,15 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     const original = await row(id)
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', environment)
-    expect(() =>
-      createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, catalog: syntheticEmailCatalog }),
-    ).toThrow('environment-unavailable')
+    expect(() => createTransactionalEmailWorker(req, { catalog: syntheticEmailCatalog })).toThrow(
+      'environment-unavailable',
+    )
     expect(await row(id)).toEqual(original)
   })
 
   it('rejects a prepared state without durable message fields', async () => {
     const { req, id } = await accept()
     const claim = await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).claim(id)
     const transactionID = await payload.db.beginTransaction()
@@ -943,7 +916,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     let clock = Date.now()
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       now: () => clock,
     })
@@ -1025,7 +997,6 @@ describe('transactional email worker', () => {
     try {
       expect(
         await createTransactionalEmailWorker(req, {
-          suppression: clearedSyntheticSuppression,
           catalog: syntheticEmailCatalog,
         }).claim(id),
       ).not.toBeNull()
@@ -1060,7 +1031,6 @@ describe('transactional email worker', () => {
       try {
         await expect(
           createTransactionalEmailWorker(req, {
-            suppression: clearedSyntheticSuppression,
             catalog: syntheticEmailCatalog,
           }).claim(id),
         ).rejects.toMatchObject({ code: 'access-denied' })
@@ -1078,7 +1048,6 @@ describe('transactional email worker', () => {
   it('rejects worker event appends without a preceding guarded outbox write', async () => {
     const { req, id } = await accept()
     const claim = await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
     }).claim(id)
     const before = (
@@ -1114,7 +1083,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     let clock = Date.now()
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       now: () => clock,
     })
@@ -1152,7 +1120,6 @@ describe('transactional email worker', () => {
     let clock = Date.now()
     const links = { generate: vi.fn() }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalogWithLink(links.generate),
       now: () => clock,
     })
@@ -1180,7 +1147,6 @@ describe('transactional email worker', () => {
     }
     const delivery = { deliver: vi.fn() }
     const worker = createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog,
       now: () => clock,
       delivery,
@@ -1226,7 +1192,6 @@ describe('transactional email worker', () => {
     const { req, id } = await accept()
     const log = vi.fn()
     await createTransactionalEmailWorker(req, {
-      suppression: clearedSyntheticSuppression,
       catalog: syntheticEmailCatalog,
       log,
       delivery: { deliver: async () => ({ type: 'permanent' }) },

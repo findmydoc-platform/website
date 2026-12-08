@@ -388,6 +388,9 @@ export interface TransactionalEmailOutbox {
   nextAttemptAt?: string | null;
   firstAmbiguousAt?: string | null;
   providerMessageId?: string | null;
+  latestProviderEventId?: string | null;
+  latestProviderEventType?: string | null;
+  latestProviderEventAt?: string | null;
   providerAcceptedAt?: string | null;
   terminalAt?: string | null;
   scrubbedAt?: string | null;
@@ -4607,6 +4610,9 @@ export interface TransactionalEmailOutboxSelect<T extends boolean = true> {
   nextAttemptAt?: T;
   firstAmbiguousAt?: T;
   providerMessageId?: T;
+  latestProviderEventId?: T;
+  latestProviderEventType?: T;
+  latestProviderEventAt?: T;
   providerAcceptedAt?: T;
   terminalAt?: T;
   scrubbedAt?: T;

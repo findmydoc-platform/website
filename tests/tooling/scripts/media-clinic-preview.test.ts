@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { S3Client } from '@aws-sdk/client-s3'
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { request, type APIRequestContext } from '@playwright/test'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -24,7 +25,10 @@ const writeBinding = {
 }
 const earlier = '2026-01-01T10:00:00.000Z'
 const later = '2026-01-01T10:00:01.000Z'
+const replacementTime = '2026-01-01T10:00:02.000Z'
 const sampleImage = Buffer.from('synthetic image content')
+const doctorImage = '/api/dashboard/clinics/81/doctors/27/image'
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const foreignGallery = '/api/dashboard/clinics/46/gallery'
 let folder: string
 
@@ -78,18 +82,39 @@ function preview(
     reconcile?: boolean
     journal?: string
     writeDoctor?: boolean
+    replacePortraitTwice?: boolean
+    substituteDoctorBytes?: boolean
     modifiedClinic?: boolean
   } = {},
 ) {
-  const attempts: Array<{ actor: string; route: string; alt?: string }> = []
-  const uploaded = new Map<number, string>()
+  const attempts: Array<{ actor: string; route: string; alt?: string; filename?: string; originalSha256?: string }> = []
+  const uploaded = new Map<number, { alt: string; buffer: Buffer; collection: 'clinicMedia' | 'doctorMedia' }>()
   let published: number[] = []
-  let portraitAlt: string | undefined
+  let galleryRevision = 1
+  let portraitId: number | undefined
   let portraitReads = 0
+
+  const location = (id: number, alt: string, collection: string, suffix = '') => {
+    const filename = `${id}-${alt}${suffix}.png`
+    return { filename, url: `/api/${collection}/file/${filename}` }
+  }
+  const dashboardFile = (id: number) => `${gallery}/image?token=${id}`
+  const mediaBytes = (id: number) => {
+    const media = uploaded.get(id)
+    if (!media) throw new Error('Unknown synthetic image ID')
+    return options.substituteDoctorBytes && media.collection === 'doctorMedia' ? sampleImage : media.buffer
+  }
+  const imageResponse = (id: number) => ({
+    ...response(200, {}),
+    headers: () => ({ 'cache-control': 'private, no-store', 'content-type': 'image/png' }),
+    body: async () => mediaBytes(id),
+  })
   if (options.journal) {
-    vi.spyOn(S3Client.prototype, 'send').mockResolvedValue({
-      Body: { transformToByteArray: async () => sampleImage },
-    } as never)
+    vi.spyOn(S3Client.prototype, 'send').mockImplementation((command) => {
+      if (!(command instanceof GetObjectCommand)) throw new Error('Unexpected Preview object request')
+      const id = /\/(\d+)-/u.exec(command.input.Key ?? '')?.[1]
+      return Promise.resolve({ Body: { transformToByteArray: async () => mediaBytes(Number(id)) } } as never)
+    })
   }
 
   vi.spyOn(request, 'newContext').mockImplementation(async ({ storageState } = {}) => {
@@ -120,8 +145,8 @@ function preview(
               thumbnail: options.reconcile ? 11 : published[0],
               participationStatus: 'approved',
               group: null,
-              updatedAt: published.length ? later : earlier,
-              profileRevision: published.length ? 2 : 1,
+              updatedAt: galleryRevision === 3 ? replacementTime : published.length ? later : earlier,
+              profileRevision: galleryRevision,
             })
           }
           if (route === '/api/doctors/27?depth=0') {
@@ -129,41 +154,26 @@ function preview(
               id: 27,
               clinic: options.doctorClinic ?? 81,
               active: true,
-              profileImage: options.reconcile || portraitAlt ? 14 : options.existingDoctorImage,
-              updatedAt: portraitAlt ? later : earlier,
+              profileImage: options.reconcile ? 14 : (portraitId ?? options.existingDoctorImage),
+              updatedAt: portraitId === 16 ? replacementTime : portraitId ? later : earlier,
             })
           }
-          const mediaID = /^\/api\/clinicMedia\/(\d+)\?depth=0$/u.exec(route)?.[1]
-          const alt = uploaded.get(Number(mediaID))
-          if (alt) {
-            const location = (suffix: string) => ({
-              filename: `${alt}${suffix}.png`,
-              url: `/api/clinicMedia/file/${alt}${suffix}.png`,
-            })
+          const [, collection, mediaId] = /^\/api\/(clinicMedia|doctorMedia)\/(\d+)\?depth=0$/u.exec(route) ?? []
+          const id = Number(mediaId)
+          const media = uploaded.get(id)
+          if (media && media.collection === collection) {
+            if (collection === 'doctorMedia' && !options.replacePortraitTwice && portraitReads++ > 0) {
+              return response(503, {})
+            }
             return response(200, {
-              ...location(''),
-              id: Number(mediaID),
+              ...location(id, media.alt, collection),
+              id,
               clinic: approved.clinicId,
-              alt,
-              status: published.includes(Number(mediaID)) ? 'published' : 'draft',
+              ...(collection === 'doctorMedia' ? { doctor: approved.doctorId } : {}),
+              alt: media.alt,
+              status: published.includes(id) ? 'published' : 'draft',
               createdBy: { relationTo: 'clinicStaff', value: approved.ownerStaffId },
-              sizes: { thumbnail: location('-thumbnail') },
-            })
-          }
-          if (portraitAlt && route === '/api/doctorMedia/14?depth=0') {
-            if (portraitReads++ > 0) return response(503, {})
-            const location = (suffix: string) => ({
-              filename: `${portraitAlt}${suffix}.png`,
-              url: `/api/doctorMedia/file/${portraitAlt}${suffix}.png`,
-            })
-            return response(200, {
-              ...location(''),
-              id: 14,
-              clinic: approved.clinicId,
-              doctor: approved.doctorId,
-              alt: portraitAlt,
-              createdBy: { relationTo: 'clinicStaff', value: approved.ownerStaffId },
-              sizes: { thumbnail: location('-thumbnail') },
+              sizes: { thumbnail: location(id, media.alt, collection, '-thumbnail') },
             })
           }
           if (options.reconcile && route === '/api/clinicMedia/11?depth=0') return response(503, {})
@@ -187,42 +197,86 @@ function preview(
             })
           }
           if (actor === 'test-owner' && route === gallery) {
-            return response(200, { items: [], revision: 1 })
+            return response(200, {
+              items: published.map((id) => ({
+                id,
+                status: 'published',
+                url: dashboardFile(id),
+                thumbnailUrl: dashboardFile(id),
+              })),
+              revision: galleryRevision,
+            })
           }
         }
-        if (options.journal && /^\/api\/(clinicMedia|doctorMedia)\/file\//u.test(route)) {
-          return {
-            ...response(200, {}),
-            headers: () => ({ 'content-type': 'image/png' }),
-            body: async () => sampleImage,
+        if (options.journal) {
+          const fileId = /^\/api\/(?:clinicMedia|doctorMedia)\/file\/(\d+)-/u.exec(route)?.[1]
+          if (fileId) {
+            if (actor === 'undefined' && !published.includes(Number(fileId)) && Number(fileId) !== portraitId) {
+              return response(404, {})
+            }
+            return imageResponse(Number(fileId))
+          }
+          if (route === `/clinics/${approved.slug}` && portraitId) {
+            const urls = [...published, portraitId].map((id) => {
+              const media = uploaded.get(id)
+              if (!media) throw new Error('Unknown published image')
+              return location(id, media.alt, media.collection).url
+            })
+            return {
+              ...response(200, {}),
+              ok: () => true,
+              text: async () => urls.map((url) => `<img src="${url}">`).join(''),
+            }
+          }
+          const galleryFileId = /\/gallery\/image\?token=(\d+)$/u.exec(route)?.[1]
+          if (route === doctorImage || galleryFileId) {
+            return actor === 'test-foreign'
+              ? response(403, {})
+              : imageResponse(galleryFileId ? Number(galleryFileId) : (portraitId ?? 0))
           }
         }
         throw new Error('Unexpected Preview fixture read')
       },
-      post: async (route: string, { multipart }: { multipart?: { alt?: string } }) => {
-        attempts.push({ actor, route, alt: multipart?.alt })
+      post: async (
+        route: string,
+        { multipart }: { multipart?: { alt: string; file: { name: string; buffer: Buffer } } },
+      ) => {
+        attempts.push({
+          actor,
+          route,
+          alt: multipart?.alt,
+          filename: multipart?.file.name,
+          originalSha256: multipart && sha256(multipart.file.buffer),
+        })
         if (actor === 'test-foreign') return response(403, { code: 'CLINIC_FORBIDDEN' })
-        if (options.journal && route === `${gallery}/media` && multipart?.alt) {
+        if (options.journal && route === `${gallery}/media` && multipart) {
           const id = 11 + uploaded.size
-          uploaded.set(id, multipart.alt)
-          return response(201, { id, status: 'draft', url: '/synthetic' })
+          uploaded.set(id, { alt: multipart.alt, buffer: multipart.file.buffer, collection: 'clinicMedia' })
+          return response(201, { id, status: 'draft', url: dashboardFile(id) })
         }
-        if (options.journal && options.writeDoctor && route === `/api/dashboard/clinics/81/doctors/27/image`) {
-          expect((await readJournal(options.journal)).at(-1)).toMatchObject({ phase: 'intent', kind: 'doctor' })
-          portraitAlt = multipart?.alt
-          return response(200, { cleanupPending: false, profile: { image: { id: 14 } } })
+        if (options.journal && options.writeDoctor && route === doctorImage && multipart) {
+          expect((await readJournal(options.journal)).at(-1)).toMatchObject({
+            phase: 'intent',
+            kind: 'doctor',
+            intended: { originalSha256: sha256(multipart.file.buffer) },
+          })
+          portraitId = 11 + uploaded.size
+          uploaded.set(portraitId, { alt: multipart.alt, buffer: multipart.file.buffer, collection: 'doctorMedia' })
+          return response(200, { cleanupPending: false, profile: { image: { id: portraitId } } })
         }
         return response(503, {})
       },
       put: async (route: string, { data }: { data: { items: Array<{ mediaId: string }> } }) => {
         if (!options.journal || actor !== 'test-owner' || route !== gallery) throw new Error('Unexpected gallery write')
-        expect(await readJournal(options.journal)).toMatchObject([{ phase: 'intent', kind: 'gallery' }])
+        expect((await readJournal(options.journal)).at(-1)).toMatchObject({ phase: 'intent', kind: 'gallery' })
         published = data.items.map(({ mediaId }) => Number(mediaId))
+        galleryRevision++
         return response(200, {
-          revision: 2,
+          revision: galleryRevision,
           items: published.map((id) => ({ id, status: 'published', url: '/synthetic' })),
         })
       },
+      delete: async () => response(409, {}),
     } as unknown as APIRequestContext
   })
   return attempts
@@ -412,4 +466,53 @@ it('holds the write intent when another clinic field changed during the gallery 
     'unexpected-clinic-write-revision-or-protected-fields',
   )
   expect(await readJournal(journal)).toMatchObject([{ phase: 'intent', kind: 'gallery' }])
+})
+
+it('records and confirms distinct original digests for two doctor uploads with the same filename', async () => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  const attempts = preview({ journal, writeDoctor: true, replacePortraitTwice: true })
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).resolves.toMatchObject({
+    result: 'clinic-image-preview-prepared',
+  })
+
+  const [warm, cool] = attempts.filter(({ actor, route }) => actor === 'test-owner' && route === doctorImage)
+  if (!warm?.originalSha256 || !cool?.originalSha256) throw new Error('Expected two doctor uploads')
+  expect(warm.filename).toBe(cool.filename)
+  expect(warm.originalSha256).not.toBe(cool.originalSha256)
+  const writes = (await readJournal(journal)).filter((entry) => (entry as { kind: string }).kind === 'doctor')
+  expect(writes).toMatchObject([
+    { phase: 'intent', intended: { originalSha256: warm.originalSha256 } },
+    {
+      phase: 'confirmed',
+      media: [
+        { files: [expect.objectContaining({ name: 'original', sha256: warm.originalSha256 }), expect.anything()] },
+      ],
+    },
+    { phase: 'intent', intended: { originalSha256: cool.originalSha256 } },
+    {
+      phase: 'confirmed',
+      media: [
+        { files: [expect.objectContaining({ name: 'original', sha256: cool.originalSha256 }), expect.anything()] },
+      ],
+    },
+  ])
+})
+
+it('holds the doctor write when Website and Storage agree on a different original from the uploaded bytes', async () => {
+  const journal = join(folder, 'writes.jsonl')
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_JOURNAL', journal)
+  vi.stubEnv('MEDIA_CLINIC_PREVIEW_WRITE_BINDING', JSON.stringify(writeBinding))
+  preview({ journal, writeDoctor: true, substituteDoctorBytes: true })
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).rejects.toThrow(
+    'doctor-write-original-bytes-mismatch',
+  )
+  expect((await readJournal(journal)).filter((entry) => (entry as { kind: string }).kind === 'doctor')).toMatchObject([
+    { phase: 'intent' },
+  ])
 })

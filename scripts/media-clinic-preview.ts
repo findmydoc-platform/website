@@ -504,7 +504,7 @@ export async function runClinicMediaPreview(
     await writeFile(file, JSON.stringify({ ...fixture, pending: true }), { flag: 'wx', mode: 0o600 })
 
     const journalFixture = approved && { ...approved, uploadMarker: fixture.uploadMarker }
-    const beginWrite = (kind: 'gallery' | 'doctor', before: object, intended: object) => ({
+    const beginWrite = <Intended extends object>(kind: 'gallery' | 'doctor', before: object, intended: Intended) => ({
       version: 1,
       kind,
       binding,
@@ -637,7 +637,12 @@ export async function runClinicMediaPreview(
     }
     const replaceDoctor = async (image: typeof warmDoctor, expectedPrevious: number | null) => {
       const before = journal ? await readDoctorWriteState() : undefined
-      const intent = before && beginWrite('doctor', before, { profileImageTag: 'doctor' })
+      const intent =
+        before &&
+        beginWrite('doctor', before, {
+          profileImageTag: 'doctor',
+          originalSha256: clinicImageDigest(image.file.buffer),
+        })
       if (journal && intent && before) {
         check(isDeepStrictEqual(doctorCheckpoint, before), 'doctor-write-checkpoint-changed')
         check(before.profileImage === expectedPrevious, 'unexpected-prior-doctor-image')
@@ -652,7 +657,13 @@ export async function runClinicMediaPreview(
         const after = await readDoctorWriteState()
         check(mediaId !== before.profileImage && after.profileImage === mediaId, 'unexpected-doctor-write-readback')
         await confirmWrite(journal, intent, { status: 200, mediaId, cleanupPending }, after, before, () => [
-          capture(fixture, 'doctorMedia', mediaId, 'doctor'),
+          capture(fixture, 'doctorMedia', mediaId, 'doctor').then((proof) => {
+            check(
+              proof.files.find(({ name }) => name === 'original')?.sha256 === intent.intended.originalSha256,
+              'doctor-write-original-bytes-mismatch',
+            )
+            return proof
+          }),
         ])
         doctorCheckpoint = after
       }

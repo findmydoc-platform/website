@@ -40,6 +40,7 @@ See the [Website container diagram](https://github.com/findmydoc-platform/platfo
 - Direct Payload auth collections keep platform staff, clinic staff, and patient lifecycles distinct. A single Supabase
   strategy dispatches the external identity to its matching collection. [ADR 025](../adrs/025-adr-direct-staff-auth-collections.md)
 - Public cache policy assigns freshness and invalidation ownership before choosing storage. [ADR 023](../adrs/023-adr-public-website-cache-and-revalidation-strategy.md)
+- The accepted Website runtime Copy delivery design defines preview authorization, published Payload reads, and activation revalidation. The current Website still uses packaged Copy. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md)
 - The standalone Dashboard and its BFF boundary follow the approved platform decision. [ADR 026](https://github.com/findmydoc-platform/platform-architecture/blob/main/decisions/026-adr-standalone-clinic-dashboard-bff-architecture.md)
 
 See the [Website ADR index](../adrs/README.md) for other decisions.

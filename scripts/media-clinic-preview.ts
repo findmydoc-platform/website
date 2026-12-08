@@ -117,7 +117,7 @@ function client(origin: string, storageState?: string) {
     storageState,
     maxRedirects: 0,
     timeout: 15_000,
-    extraHTTPHeaders: bypass ? { 'x-vercel-protection-bypass': bypass } : undefined,
+    extraHTTPHeaders: bypass && origin === website ? { 'x-vercel-protection-bypass': bypass } : undefined,
   })
 }
 

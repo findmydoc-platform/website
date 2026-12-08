@@ -155,6 +155,26 @@ it('prepares an exactly approved legacy fixture with a separate synthetic upload
   expect(attempts.some(({ route }) => route.startsWith(foreignGallery))).toBe(false)
 })
 
+it('restricts the Website protection credential to Website requests', async () => {
+  vi.stubEnv('MEDIA_PILOT_VERCEL_BYPASS', 'website-protection-test-value')
+  preview()
+  const file = await recordApproval()
+
+  await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')], file)).rejects.toThrow(
+    'gallery-upload-http-503',
+  )
+
+  const contexts = vi.mocked(request.newContext).mock.calls.map(([options]) => options)
+  expect(contexts).toHaveLength(4)
+  const protectedContexts = contexts
+    .map((options) => [options?.baseURL, options?.extraHTTPHeaders?.['x-vercel-protection-bypass']])
+    .filter(([, header]) => header !== undefined)
+  expect(protectedContexts).toEqual([
+    ['https://preview.findmydoc.eu', 'website-protection-test-value'],
+    ['https://preview.findmydoc.eu', 'website-protection-test-value'],
+  ])
+})
+
 it('retains the fresh synthetic slug requirement when no private approval is supplied', async () => {
   const attempts = preview()
   await expect(runClinicMediaPreview('prepare', [join(folder, 'receipt.json')])).rejects.toThrow('invalid_format')

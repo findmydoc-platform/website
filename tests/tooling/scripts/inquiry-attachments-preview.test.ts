@@ -172,6 +172,29 @@ it('checks and discards the Dashboard draft without a clinic reply and reads the
   expect(fixture.calls).toContain('patient:get:' + patientPath + '/attachments/download?attachmentId=502')
 })
 
+it('keeps the Website protection credential off Dashboard and Storage requests', async () => {
+  vi.stubEnv('INQUIRY_ATTACHMENT_PREVIEW_PROTECTION', 'website-protection-test-value')
+  syntheticInquiry()
+
+  const result = await runInquiryAttachmentPreview(['--no-clinic-reply'])
+
+  expect(result.successful).toBe(true)
+  const contexts = vi.mocked(request.newContext).mock.calls.map(([options]) => options)
+  expect(contexts).toHaveLength(4)
+  const protectedContexts = contexts
+    .map((options) => [options?.baseURL, options?.extraHTTPHeaders?.['x-vercel-protection-bypass']])
+    .filter(([, header]) => header !== undefined)
+  expect(protectedContexts).toEqual([
+    ['https://preview.findmydoc.eu', 'website-protection-test-value'],
+    ['https://preview.findmydoc.eu', 'website-protection-test-value'],
+  ])
+  const storageRequests = vi.mocked(fetch).mock.calls
+  expect(storageRequests).toHaveLength(4)
+  expect(storageRequests.every(([, options]) => !new Headers(options?.headers).has('x-vercel-protection-bypass'))).toBe(
+    true,
+  )
+})
+
 it.each([
   { args: [], marker: 'no-clinic-reply' },
   { args: ['--no-clinic-reply', '--unexpected'], marker: 'no-clinic-reply' },

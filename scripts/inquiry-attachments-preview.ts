@@ -73,7 +73,7 @@ function client(origin: string, storageState?: string) {
   const protection = process.env.INQUIRY_ATTACHMENT_PREVIEW_PROTECTION
   return request.newContext({
     baseURL: origin,
-    extraHTTPHeaders: protection ? { 'x-vercel-protection-bypass': protection } : undefined,
+    extraHTTPHeaders: protection && origin === websiteOrigin ? { 'x-vercel-protection-bypass': protection } : undefined,
     maxRedirects: 0,
     storageState,
     timeout: 15_000,

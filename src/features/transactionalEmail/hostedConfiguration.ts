@@ -3,7 +3,6 @@ import { z } from 'zod'
 import registry from './lettermintRegistry.json' with { type: 'json' }
 import targetLocks from './lettermintTargetLocks.json' with { type: 'json' }
 import { TransactionalEmailError } from './errors'
-import { additionalPreviewRecipientDigestsKey } from './previewRecipientDigests'
 import { recipientAddressDigest } from './recipientBinding'
 
 const environmentSchema = z.enum(['preview', 'production'])
@@ -124,7 +123,6 @@ export function resolveHostedLettermintBinding(
   const parsed = registrySchema.safeParse(input)
   const parsedLocks = targetLocksSchema.safeParse(locks)
   if (!parsed.success || !parsedLocks.success || !Number.isFinite(now)) unavailable()
-  if (environment === 'production' && env[additionalPreviewRecipientDigestsKey] !== undefined) unavailable()
   if (
     Object.keys(env).some(
       (key) =>

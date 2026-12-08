@@ -13,10 +13,6 @@ import {
   type ActivationPolicy,
 } from './activationPolicy'
 import { recipientDigest } from './recipientBinding'
-import {
-  additionalPreviewRecipientDigestsKey,
-  readPreviewRecipientDigestConfiguration,
-} from './previewRecipientDigests'
 
 export type EmailEnvironment = 'local' | 'test' | 'ci' | 'preview' | 'production'
 type HostedEnvironment = Extract<EmailEnvironment, 'preview' | 'production'>
@@ -66,8 +62,6 @@ function classifyEnvironment(env: Record<string, string | undefined>): EmailEnvi
   )
     throw new TransactionalEmailError('environment-unavailable')
   const configured = env.VERCEL_ENV?.trim() || env.DEPLOYMENT_ENVIRONMENT?.trim()
-  if (configured !== 'preview' && env[additionalPreviewRecipientDigestsKey] !== undefined)
-    throw new TransactionalEmailError('environment-unavailable')
   if (configured === 'preview' || configured === 'production') {
     if (env.CI === 'true' || env.NODE_ENV === 'test') throw new TransactionalEmailError('environment-unavailable')
     return configured
@@ -112,15 +106,20 @@ function resolveStartup(
     const activationDeclared = hasTransactionalEmailActivationForEnvironment(environment, activationInput)
     const configured =
       activationDeclared ||
-      env[additionalPreviewRecipientDigestsKey] !== undefined ||
       Object.keys(env).some((key) => key.startsWith('LETTERMINT_')) ||
       hasEnvironmentEntry(registryInput, 'targets', environment) ||
       hasEnvironmentEntry(registryInput, 'fingerprints', environment) ||
       hasEnvironmentEntry(lockedTargets, 'targets', environment)
     if (!configured) return { environment, configured: false }
     const binding = resolveHostedLettermintBinding(environment, registryInput, env, now, lockedTargets)
-    const [previewRecipients, additionalPreviewRecipients] =
-      environment === 'preview' ? readPreviewRecipientDigestConfiguration(env) : []
+    let previewRecipients: unknown
+    if (environment === 'preview') {
+      try {
+        previewRecipients = JSON.parse(env.LETTERMINT_PREVIEW_RECIPIENT_DIGESTS ?? '[]')
+      } catch {
+        throw new TransactionalEmailError('environment-unavailable')
+      }
+    }
     const digestRecipient = (recipient: Parameters<typeof recipientDigest>[0]) =>
       recipientDigest(recipient, { version: binding.target.digestKeyId, secret: binding.digestKey })
     return {
@@ -128,12 +127,7 @@ function resolveStartup(
       configured: true,
       binding: createHostedLettermintOutboundBinding(binding),
       digestRecipient,
-      activationPolicy: resolveActivationPolicy(
-        binding,
-        activationInput,
-        previewRecipients,
-        additionalPreviewRecipients,
-      ),
+      activationPolicy: resolveActivationPolicy(binding, activationInput, previewRecipients),
     }
   }
   return {

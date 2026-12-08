@@ -6,7 +6,6 @@ import {
   requireVerifiedHostedBinding,
   type HostedLettermintBinding,
 } from './hostedConfiguration'
-import { readPreviewRecipientDigestConfiguration, resolvePreviewRecipientDigests } from './previewRecipientDigests'
 import { runOwnedTransaction } from './transactions'
 
 export type DigestKeyRetirementEvidence = Readonly<{
@@ -29,12 +28,29 @@ export class DigestKeyRetirementBlockedError extends TransactionalEmailError {
 }
 
 function countPreviewAllowlistReferences(binding: HostedLettermintBinding, version: string) {
-  if (binding.target.environment === 'production') return 0
-  const recipients = resolvePreviewRecipientDigests(
-    binding.recipientDigestKeys,
-    ...readPreviewRecipientDigestConfiguration(process.env),
+  if (binding.target.environment === 'production') {
+    if (process.env.LETTERMINT_PREVIEW_RECIPIENT_DIGESTS !== undefined)
+      throw new TransactionalEmailError('environment-unavailable')
+    return 0
+  }
+  let previewAllowlist: unknown
+  try {
+    previewAllowlist = JSON.parse(process.env.LETTERMINT_PREVIEW_RECIPIENT_DIGESTS ?? '[]')
+  } catch {
+    throw new TransactionalEmailError('environment-unavailable')
+  }
+  if (
+    !Array.isArray(previewAllowlist) ||
+    previewAllowlist.some(
+      (digest) => typeof digest !== 'string' || !/^[A-Za-z0-9_-]{1,128}:[a-f0-9]{64}$/.test(digest),
+    ) ||
+    new Set(previewAllowlist).size !== previewAllowlist.length
   )
-  return [...recipients].filter((digest) => digest.startsWith(`${version}:`)).length
+    throw new TransactionalEmailError('environment-unavailable')
+  const supported = new Set(binding.recipientDigestKeys.map((key) => key.version))
+  if (previewAllowlist.some((digest) => !supported.has(digest.slice(0, digest.indexOf(':')))))
+    throw new TransactionalEmailError('environment-unavailable')
+  return previewAllowlist.filter((digest) => digest.startsWith(`${version}:`)).length
 }
 
 /**

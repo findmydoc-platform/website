@@ -18,16 +18,9 @@ const allowed = {
     'commandType_operationReference_idx',
     'transactional_email_events_provider_event_id_idx',
     'outbox_sequence_idx',
-    'runtimeEnvironment_recipientDigest_idx',
     'clinic_applications_pkey',
   ]),
-  collection: new Set([
-    'clinicApplications',
-    'clinicStaff',
-    'transactionalEmailOutbox',
-    'transactionalEmailEvents',
-    'transactionalEmailSuppressions',
-  ]),
+  collection: new Set(['clinicApplications', 'clinicStaff', 'transactionalEmailOutbox', 'transactionalEmailEvents']),
   path: new Set([
     'id',
     'contactEmail',
@@ -38,7 +31,6 @@ const allowed = {
     'command_type, operation_reference',
     'outbox_id, sequence',
     'provider_event_id',
-    'runtime_environment, recipient_digest',
   ]),
 }
 type FailureDetail = Partial<Record<keyof typeof allowed, string>>

@@ -10,31 +10,27 @@ transactional route per environment and uses separate Lettermint teams for Previ
 ## Application behavior
 
 The worker submits eligible mail to Lettermint after checking the product's recipient and delivery rules and, in
-Preview, the recipient allowlist. It does not consult the retained local suppression records or poll Lettermint.
-A definitive provider rejection ends the attempt without a retry or fallback.
+Preview, the recipient allowlist. A definitive provider rejection ends the attempt without a retry or fallback.
 
-The signed webhook still records verified and correlated delivery, bounce, complaint, and suppression outcomes for
+The signed webhook records verified and correlated delivery, bounce, complaint, and suppression outcomes for
 individual outbox operations. It checks the provider target and operation identity. Bounce and complaint events also
 require recipient correlation against the retained versioned address digest. If the operation is gone, the webhook
-acknowledges the event without recreating the outbox or its history. Webhook events never create or update a local
-suppression record.
+acknowledges the event without recreating the outbox or its history.
 
-## Retained data and rollback
+## Key retirement
 
-The private `transactionalEmailSuppressions` table retains existing records and recipient digests. The retained records are available to the previous version
-if the release is rolled back. The previous version cannot recover local entries for feedback processed while the
-lookup and writer were inactive. Lettermint remains the source of provider suppressions during a rollback.
-
-The retained collection allows only the digest-key retirement command's transaction-scoped count. The command keeps
-the previous key when an outbox record, a retained suppression, or the Preview allowlist still refers to it.
-Key removal still requires the reviewed replacement activation preflight. The supported retirement entry point is
+Use the key retirement command from the application version that matches the target database. Before applying the
+suppression-table migration, use the [step 1 command](https://github.com/findmydoc-platform/website/pull/2551),
+which also checks retained suppression records. After applying the migration, use the command in this release.
+It keeps a previous recipient digest key in use while an outbox record or the Preview allowlist references that
+version. The operator must obtain approval for a replacement activation preflight before deploying the new
+configuration. Run the retirement command with
 `pnpm exec tsx scripts/lettermint-digest-key-retirement.ts --environment <preview|production> --version <previous-version>`.
 
 ## Cache decision
 
-- Decision is `no-public-impact`.
-- Retained suppression data and the worker and webhook operations are private. They have no public read, cache tag,
-  invalidation event, sitemap, discovery, or seed dependency.
+The decision is `no-public-impact`. The worker and webhook write to the private outbox and event history.
+No public cache, sitemap, discovery route, or seed flow depends on these records.
 
 ## History
 

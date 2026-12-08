@@ -82,7 +82,7 @@ The foundation owns:
 
 The foundation layer itself does not include:
 
-- the Lettermint adapter, webhook endpoint, suppression store, sender identity, DNS, or provider credentials;
+- the Lettermint adapter, webhook endpoint, sender identity, DNS, or provider credentials;
 - Preview or Production activation, which is composed by the delivery edge and command-specific product flows;
 - a Dashboard route or Dashboard implementation;
 - a product-flow trigger, recipient rule, action link, or template;

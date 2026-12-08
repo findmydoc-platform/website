@@ -40,6 +40,8 @@ playwright-report/
 output/playwright/
 .playwright-cli/
 .playwright-mcp/
+.codex-attachments/
+.vitest/
 .github/skills/product-design/functions/__pycache__/
 
 # Supabase CLI temp metadata

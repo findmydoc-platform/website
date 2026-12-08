@@ -73,6 +73,5 @@ export type VerifiedLettermintEvent = Readonly<{
     data: Omit<MessageEnvelope['data'], 'recipient'>
   }
   environment: 'preview' | 'production'
-  recipientDigest?: string
   recipientDigestCandidates?: readonly string[]
 }>

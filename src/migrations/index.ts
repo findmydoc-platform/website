@@ -128,6 +128,7 @@ import * as migration_20261128_172242_inquiry_journey_locale from './20261128_17
 import * as migration_20261128_205318_independent_editorial_landing_publication from './20261128_205318_independent_editorial_landing_publication'
 import * as migration_20261130_144935_create_review_reports from './20261130_144935_create_review_reports'
 import * as migration_20261202_110855_align_payload_identifier_names from './20261202_110855_align_payload_identifier_names'
+import * as migration_20261208_130444_drop_transactional_email_suppressions from './20261208_130444_drop_transactional_email_suppressions'
 
 export const migrations = [
   {
@@ -779,5 +780,10 @@ export const migrations = [
     up: migration_20261202_110855_align_payload_identifier_names.up,
     down: migration_20261202_110855_align_payload_identifier_names.down,
     name: '20261202_110855_align_payload_identifier_names',
+  },
+  {
+    up: migration_20261208_130444_drop_transactional_email_suppressions.up,
+    down: migration_20261208_130444_drop_transactional_email_suppressions.down,
+    name: '20261208_130444_drop_transactional_email_suppressions',
   },
 ]

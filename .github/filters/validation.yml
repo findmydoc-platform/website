@@ -3,10 +3,12 @@ changed:
   - '**'
 non_markdown:
   - '!**/*.md'
+  - '!.gitignore'
 deployable:
   - '**'
   - '!tests/**/*.test.{ts,tsx}'
   - '!tests/e2e/**/*.spec.{ts,tsx}'
+  - '!.gitignore'
   - '!.secrets.baseline'
   - '!.github/ISSUE_TEMPLATE/*.{yml,yaml}'
   - '!**/*.md'
@@ -19,6 +21,7 @@ integration:
   - '**'
   - '!tests/{unit,tooling,data-integrity}/**/*.test.{ts,tsx}'
   - '!tests/e2e/**/*.spec.{ts,tsx}'
+  - '!.gitignore'
   - '!.secrets.baseline'
   - '!.github/ISSUE_TEMPLATE/*.{yml,yaml}'
   - '!**/*.md'

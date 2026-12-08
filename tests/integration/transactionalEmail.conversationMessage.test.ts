@@ -139,9 +139,7 @@ describe('conversation command through the existing delivery worker', () => {
       deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: 'fake-conversation-notice' })),
     }
     const log = vi.fn()
-    await createTransactionalEmailWorker(clinicReq, { delivery, suppression: async () => 'cleared', log }).run(
-      accepted.operationId,
-    )
+    await createTransactionalEmailWorker(clinicReq, { delivery, log }).run(accepted.operationId)
     expect(delivery.deliver).toHaveBeenCalledOnce()
     const prepared = vi.mocked(delivery.deliver).mock.calls[0]![0]!
     expect(prepared).toMatchObject({ recipientAddress: patientEmail })
@@ -182,7 +180,6 @@ describe('conversation command through the existing delivery worker', () => {
       })
       await createTransactionalEmailWorker(workerReq, {
         delivery: { deliver },
-        suppression: async () => 'cleared',
       }).run(accepted.operationId)
       expect(deliver).toHaveBeenCalledOnce()
       const notice = deliver.mock.calls[0]![0]!
@@ -213,9 +210,7 @@ describe('conversation command through the existing delivery worker', () => {
     await payload.delete({ collection: 'inquiryMessages', id: accepted.messageId, overrideAccess: true })
     const delivery: DeliveryAdapter = { deliver: vi.fn() }
     const log = vi.fn()
-    await createTransactionalEmailWorker(clinicReq, { delivery, suppression: async () => 'cleared', log }).run(
-      accepted.operationId,
-    )
+    await createTransactionalEmailWorker(clinicReq, { delivery, log }).run(accepted.operationId)
     expect(delivery.deliver).not.toHaveBeenCalled()
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ outcomeCode: 'source-unavailable' }))
   })

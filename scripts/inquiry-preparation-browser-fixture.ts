@@ -127,9 +127,7 @@ try {
   } else if (command === 'review-profile') {
     result = await createClinicReviewBrowserFixture(payload)
   } else if (command === 'worker') {
-    const worker = createTransactionalEmailWorker(await createLocalReq({}, payload), {
-      suppression: async () => 'cleared',
-    })
+    const worker = createTransactionalEmailWorker(await createLocalReq({}, payload))
     for (const candidate of await worker.candidatesForBatch(0)) await worker.run(String(candidate))
     result = { completed: true }
   } else if ((command === 'approved' || command === 'pending') && id) {

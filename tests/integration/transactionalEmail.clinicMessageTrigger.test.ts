@@ -196,7 +196,7 @@ describe('clinic message atomic email trigger', () => {
     const delivery: DeliveryAdapter = {
       deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: 'never' })),
     }
-    const worker = createTransactionalEmailWorker(clinicReq, { delivery, suppression: async () => 'cleared' })
+    const worker = createTransactionalEmailWorker(clinicReq, { delivery })
     expect(await worker.candidatesForBatch(0)).not.toContain(Number(accepted.operationId))
     await worker.run(accepted.operationId)
     expect(delivery.deliver).not.toHaveBeenCalled()
@@ -225,9 +225,7 @@ describe('clinic message atomic email trigger', () => {
     const delivery: DeliveryAdapter = {
       deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: 'fake-clinic-message' })),
     }
-    await createTransactionalEmailWorker(clinicReq, { delivery, suppression: async () => 'cleared' }).run(
-      accepted.operationId,
-    )
+    await createTransactionalEmailWorker(clinicReq, { delivery }).run(accepted.operationId)
     expect(delivery.deliver).toHaveBeenCalledOnce()
     expect(vi.mocked(delivery.deliver).mock.calls[0]![0]!.text).not.toContain('Private')
   })
@@ -282,9 +280,7 @@ describe('clinic message atomic email trigger', () => {
     const delivery: DeliveryAdapter = {
       deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: 'fake-attachment-message' })),
     }
-    await createTransactionalEmailWorker(clinicReq, { delivery, suppression: async () => 'cleared' }).run(
-      accepted.operationId,
-    )
+    await createTransactionalEmailWorker(clinicReq, { delivery }).run(accepted.operationId)
     expect(delivery.deliver).toHaveBeenCalledOnce()
     expect(vi.mocked(delivery.deliver).mock.calls[0]![0]!.text).not.toContain('private.pdf')
   })
@@ -296,7 +292,7 @@ describe('clinic message atomic email trigger', () => {
       const delivery: DeliveryAdapter = {
         deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: 'fake-retried-message' })),
       }
-      const worker = createTransactionalEmailWorker(clinicReq, { delivery, suppression: async () => 'cleared' })
+      const worker = createTransactionalEmailWorker(clinicReq, { delivery })
       const queuedBefore = await worker.candidatesForBatch(0)
       const hooks = payload.collections.transactionalEmailEvents.config.hooks.beforeChange
       let attempts = 0
@@ -342,7 +338,6 @@ describe('clinic message atomic email trigger', () => {
     const before = await readClinicInquiryDetail(clinicReq, { inquiryId: inquiry.id })
     const worker = createTransactionalEmailWorker(clinicReq, {
       delivery: { deliver: vi.fn() },
-      suppression: async () => 'cleared',
     })
     const queuedBefore = await worker.candidatesForBatch(0)
     const hooks = payload.collections.transactionalEmailEvents.config.hooks.beforeChange
@@ -374,7 +369,6 @@ describe('clinic message atomic email trigger', () => {
     const before = await readClinicInquiryDetail(clinicReq, { inquiryId: inquiry.id })
     const worker = createTransactionalEmailWorker(clinicReq, {
       delivery: { deliver: vi.fn() },
-      suppression: async () => 'cleared',
     })
     const queuedBefore = await worker.candidatesForBatch(0)
     const hooks = payload.collections.transactionalEmailEvents.config.hooks.beforeChange
@@ -493,7 +487,6 @@ describe('clinic message atomic email trigger', () => {
     expect(receipt.deduplicated).toBe(true)
     const worker = createTransactionalEmailWorker(clinicReq, {
       delivery: { deliver: vi.fn() },
-      suppression: async () => 'cleared',
     })
     expect((await worker.candidatesForBatch(0)).filter((id) => id === Number(receipt.operationId))).toHaveLength(1)
   })
@@ -502,7 +495,6 @@ describe('clinic message atomic email trigger', () => {
     const inquiry = await createInquiry()
     const worker = createTransactionalEmailWorker(clinicReq, {
       delivery: { deliver: vi.fn() },
-      suppression: async () => 'cleared',
     })
     const before = await worker.candidatesForBatch(0)
     const patient = await sendPatientInquiryMessage(patientReq, {
@@ -544,7 +536,6 @@ describe('clinic message atomic email trigger', () => {
       const inquiry = await createInquiry()
       const worker = createTransactionalEmailWorker(clinicReq, {
         delivery: { deliver: vi.fn() },
-        suppression: async () => 'cleared',
       })
       const before = await worker.candidatesForBatch(0)
       vi.stubEnv('NODE_ENV', 'production')
@@ -592,9 +583,7 @@ describe('clinic message atomic email trigger', () => {
     })
     const log = vi.fn()
     const delivery: DeliveryAdapter = { deliver: vi.fn(async () => ({ type: 'permanent' as const })) }
-    await createTransactionalEmailWorker(clinicReq, { delivery, log, suppression: async () => 'cleared' }).run(
-      accepted.operationId,
-    )
+    await createTransactionalEmailWorker(clinicReq, { delivery, log }).run(accepted.operationId)
     expect(delivery.deliver).toHaveBeenCalledOnce()
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ outboxState: 'failed' }))
     expect((await readClinicInquiryDetail(clinicReq, { inquiryId: inquiry.id })).inquiry).toEqual(sent.inquiry)

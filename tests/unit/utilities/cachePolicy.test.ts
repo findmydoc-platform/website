@@ -138,7 +138,6 @@ describe('cache policy contract', () => {
       'clinicApplications',
       'transactionalEmailOutbox',
       'transactionalEmailEvents',
-      'transactionalEmailSuppressions',
       'authActions',
       'patientClinicInquiries',
       'inquiryConversations',

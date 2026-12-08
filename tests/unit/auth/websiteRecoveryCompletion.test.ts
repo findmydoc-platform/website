@@ -132,7 +132,6 @@ describe('Website recovery at the callback HTTP boundary', () => {
     const operation = [...storage.rows.transactionalEmailOutbox!.values()].at(-1)!
     let html = ''
     await createTransactionalEmailWorker(storage.req, {
-      suppression: async () => 'cleared',
       crashAfterDelivery: () => {
         html = String(storage.rows.transactionalEmailOutbox!.get(Number(operation.id))!.preparedHtml)
       },

@@ -10,6 +10,9 @@ provider, Website ownership, React Email ownership, outbox, environment-isolatio
 [transactional email platform foundation](transactional-email-platform-foundation.md) and does not replace its
 command, transaction, state, retry, deadline, or retention contracts.
 
+Lettermint owns address suppressions. The worker submits eligible mail, and the webhook records verified
+outcomes on individual operations. See [transactional email suppression](transactional-email-suppression.md).
+
 ## Problem Statement
 
 The shared transactional email foundation deliberately stops at a provider-neutral delivery seam. Real delivery
@@ -32,7 +35,7 @@ foundation's four delivery outcomes.
 
 A separate Website webhook boundary verifies the exact raw request body before parsing it. It correlates a verified
 event through opaque provider metadata and the provider message identifier, deduplicates the provider event, and
-applies the corresponding outbox event, terminal state, and suppression effect in one short database transaction.
+records the outbox event and applies any permitted state transition in one short database transaction.
 Provider content is never retained.
 
 Local development, tests, and CI remain fake-only. Preview and Production use separate teams, projects, routes,
@@ -52,6 +55,10 @@ The product-flow issues retain their existing responsibility:
 | [#1737](https://github.com/findmydoc-platform/website/issues/1737) | Clinic-registration trigger, contact recipient, process wording, and template |
 
 ## User Stories
+
+Lettermint owns address suppression. Story 12’s reference to local suppression state and the local checks in
+stories 16–20 describe the earlier policy, including checks before generating an action link. The worker now
+submits eligible mail to Lettermint, which applies its suppression rules.
 
 1. As a product-flow implementer, I can submit only a semantic command and cannot select Lettermint, a sender, a
    route, a recipient address, provider metadata, or delivery behavior.
@@ -142,8 +149,8 @@ feature's public interface. Browser code, the Clinic Dashboard, product-flow han
 Payload email adapter receive neither capability.
 
 The outbound capability is invoked only by the existing central worker after a valid lease, eligibility
-revalidation, suppression decision, activation decision, and durable preparation. The inbound capability can write
-only provider event history, allowed provider-driven state transitions, and local suppression effects. It cannot
+revalidation, activation checks, and durable preparation. The inbound capability can write provider event history
+and apply permitted state transitions. It cannot
 accept commands, resolve recipients, generate action links, render templates, or submit messages.
 
 ### Provider and route topology
@@ -243,7 +250,7 @@ error messages, exception objects, or provider headers.
 | HTTP `409` with `concurrent_idempotent_requests` | `ambiguous` | `provider-request-in-progress` | Retry the same bytes and key through the foundation schedule |
 | HTTP `409` without one of the two validated provider codes | `ambiguous` | `provider-conflict-unknown` | Preserve the operation and retry the same bytes and key |
 | Other HTTP `4xx`, including invalid token or request | `permanent` | `provider-request-rejected` | Fail terminally and emit an operational alert |
-| Documented provider rejection or provider-side suppression in a definitive response | `permanent` | `provider-policy-rejected` | Fail terminally; do not infer a local hard-bounce or complaint suppression |
+| Documented provider rejection or provider-side suppression in a definitive response | `permanent` | `provider-policy-rejected` | Fail terminally |
 
 The adapter ignores provider retry timing. A `Retry-After` value may contribute only to a safe diagnostic code; it
 cannot change the foundation's fixed retry schedule, six-attempt limit, delivery deadline, or ambiguity window.
@@ -458,8 +465,8 @@ permits no Preview real delivery. A non-matching recipient enters `suppressed` w
 `preview-recipient-not-allowed` and produces no provider request.
 
 The allowlist is a central deployment secret/configuration input. Product flows, the Dashboard, command data, Payload
-Admin, and public requests cannot add or override entries. Address normalization is deterministic and shared with the
-suppression lookup, so letter casing or presentation differences cannot bypass the comparison.
+Admin, and public requests cannot add or override entries. The worker applies the same address normalization that
+produced the allowlist digests.
 
 Preview evidence uses synthetic content and approved test recipients only. Production does not inherit or reuse the
 Preview allowlist, team, project, route, token, webhook secret, or sender-readiness evidence.
@@ -475,8 +482,8 @@ normalization helper, validates it, and computes HMAC-SHA256 over its UTF-8 byte
 The synthetic outbox identity-binding digest uses the same normalization and HMAC algorithm while also binding the
 source identity. Address-only allowlist digests never depend on a command or source identity. The hosted credential
 contract supports the current version and only explicitly fingerprinted previous versions. Unsupported versions fail
-closed. The worker uses the same verified ring for suppression lookup, while every new digest uses the current
-version.
+closed. The worker checks the Preview allowlist against the verified key ring and writes new provider recipient
+digests with the current key.
 
 ### Sender, DNS, webhook, and technical preflight
 
@@ -527,7 +534,7 @@ The endpoint obtains the exact request bytes before any body parser runs. It the
 7. verify that header event type, body event type, team identity, project identity, route identity, and runtime
    environment match;
 8. map only the allowed fields and discard the raw body and provider-only fields;
-9. apply deduplication and any state or suppression effect in one short database transaction.
+9. deduplicate the event and apply any state transition in one short database transaction.
 
 The five-minute tolerance follows Lettermint's current replay-protection recommendation. During a planned rotation,
 the receiver may hold one previous secret only for a controlled deploy-and-switch window of at most ten minutes.
@@ -549,7 +556,7 @@ The endpoint returns:
 - `5xx` for temporary storage or transaction failure so Lettermint retries.
 
 `webhook.test` is signature-verified, environment-verified, acknowledged with `2xx`, and emits only a safe test
-result. It does not create an outbox, event, or suppression record. The endpoint has one absolute five-second response
+result without writing an outbox or event record. The endpoint has one absolute five-second response
 and start-new-work budget, including body reading and storage. It introduces no application queue. Expiration returns
 the fixed temporary `503` outcome and prevents starting another Local API operation or commit. Transaction-local
 PostgreSQL controls bound pre-commit statements and lock waits; expired work rolls back.
@@ -599,9 +606,8 @@ Preview proxy, Next.js App Route module, and actual route export. Only configura
 synthetic. Real Payload and PostgreSQL retain an existing outbox/event sentinel unchanged after rejected requests.
 The same request seam verifies provider-result persistence, replay, mapping, and rollback. Network guards reject
 external calls; request telemetry and console calls remain empty. Reconciliation logs contain fixed outcome codes
-only. The [suppression integration](transactional-email-suppression.md) adds current-and-previous-key recipient
-correlation, current-key writes, and atomic suppression effects. Concurrent worker/event coordination follows the
-existing event transaction.
+only. The webhook correlates hard-bounce and complaint recipients using the version stored on the outbox record.
+Concurrent worker and webhook changes follow the existing event transaction.
 
 Cache decision: `no-public-impact`. The private request boundary has no public read, cache tag, revalidation event,
 discovery consumer, or affected public path. Route responses and mutation-free rejects are covered at the request
@@ -627,7 +633,7 @@ data.metadata.environment
 
 For hard-bounce and complaint events, the recipient value may be held in memory only long enough to normalize, HMAC,
 and compare it with the retained outbox digest. It is then discarded. It is never placed in an exception, log, event,
-metric, suppression record, or provider-history field.
+metric, or provider-history field.
 
 The primary correlation key is the opaque `operation_id` originally supplied by the adapter. This exists before the
 network request and avoids a race in which a provider webhook arrives before the synchronous provider message
@@ -646,11 +652,10 @@ Those fields are ignored and discarded. Provider reason strings never become int
 ### Provider-event idempotency
 
 The top-level Lettermint event identifier is the durable deduplication key. The database uniqueness contract on
-provider event identity is the authority, not an in-memory cache. Event deduplication and the state or suppression
-effect commit in one transaction.
+provider event identity makes deduplication durable. Deduplication and state transitions commit in one transaction.
 
 A repeated event identifier with the same normalized type, source timestamp, operation, and provider message
-identifier returns the existing result and `2xx`. It appends no event and repeats no suppression write. A repeated
+identifier returns the existing result and `2xx` without appending another event. A repeated
 identifier with conflicting normalized fields is an invariant violation: it mutates nothing, returns `2xx`, and
 raises a privacy-safe mismatch signal.
 
@@ -676,8 +681,7 @@ message.policy_rejected
 
 It does not subscribe to open, click, unsubscribe, inbound, auto-reply, suppression-management, or broadcast events.
 A verified event outside the subscription is acknowledged, recorded as `provider.event-ignored` only when it
-correlates to an outbox operation, and raises a configuration-drift metric. It does not change delivery state or
-suppression.
+correlates to an outbox operation, and raises a configuration-drift metric. Delivery state stays as recorded.
 
 The existing event catalog gains these content-free provider events:
 
@@ -693,17 +697,17 @@ provider.event-ignored
 
 The event adapter applies this mapping:
 
-| Lettermint event | Outbox effect | Event effect | Suppression effect |
-| --- | --- | --- | --- |
-| `message.created` | Establish `accepted` when local response was ambiguous; otherwise no state change | `provider.created` | None |
-| `message.sent` | Establish `accepted` when needed; otherwise no state change | `provider.sent` | None |
-| `message.delivered` | Establish provider acceptance when needed, then apply `delivered` if no terminal delivery outcome exists | `delivery.delivered` | None |
-| `message.hard_bounced` | Establish provider acceptance when needed, then apply `bounced` if no terminal delivery outcome exists | `delivery.bounced` | Upsert hard-bounce suppression |
-| `message.soft_bounced` | Establish provider acceptance when needed; remain `accepted` | `provider.soft-bounced` | None; Lettermint owns temporary retry |
-| `message.spam_complaint` | Establish provider acceptance when needed, then apply `complained` if no terminal delivery outcome exists | `delivery.complained` | Upsert complaint suppression |
-| `message.failed` | Establish provider acceptance when needed; no post-acceptance state exists for provider failure | `provider.failed` | None |
-| `message.suppressed` | If provider acceptance was never established, apply `failed`; otherwise retain current state | `provider.suppressed` | None unless a separate verified hard-bounce or complaint event exists |
-| `message.policy_rejected` | If provider acceptance was never established, apply `failed`; otherwise retain current state | `provider.policy-rejected` | None |
+| Lettermint event | Outbox effect | Event effect |
+| --- | --- | --- |
+| `message.created` | Establish `accepted` when local response was ambiguous; otherwise no state change | `provider.created` |
+| `message.sent` | Establish `accepted` when needed; otherwise no state change | `provider.sent` |
+| `message.delivered` | Establish provider acceptance when needed, then apply `delivered` if no terminal delivery outcome exists | `delivery.delivered` |
+| `message.hard_bounced` | Establish provider acceptance when needed, then apply `bounced` if no terminal delivery outcome exists | `delivery.bounced` |
+| `message.soft_bounced` | Establish provider acceptance when needed; remain `accepted` | `provider.soft-bounced` |
+| `message.spam_complaint` | Establish provider acceptance when needed, then apply `complained` if no terminal delivery outcome exists | `delivery.complained` |
+| `message.failed` | Establish provider acceptance when needed; no post-acceptance state exists for provider failure | `provider.failed` |
+| `message.suppressed` | If provider acceptance was never established, apply `failed`; otherwise retain current state | `provider.suppressed` |
+| `message.policy_rejected` | If provider acceptance was never established, apply `failed`; otherwise retain current state | `provider.policy-rejected` |
 
 `message.created`, `message.sent`, or a later delivery event can recover an operation whose synchronous send result
 was ambiguous. When a terminal delivery event arrives for a still-`prepared` operation, the transaction first records
@@ -717,9 +721,7 @@ replace the newer state. A conflicting provider message identifier is an invaria
 
 The first valid terminal delivery outcome among `delivered`, `bounced`, and `complained` wins the outbox state. A later
 conflicting verified event does not replace a terminal state, because the foundation does not allow terminal-to-
-terminal transitions. It still receives a deduplicated content-free event result. Hard-bounce and complaint
-suppression effects remain independent of terminal-state precedence, so a later complaint can suppress future mail
-even when the original outbox already says `delivered`.
+terminal transitions. It still receives a deduplicated, content-free event result.
 
 Provider event timestamps are retained only as `sourceOccurredAt`. They never determine processing order. Local event
 sequence records receipt order, and the explicit transition contract decides whether an effect is applied or ignored.
@@ -729,94 +731,17 @@ outbox row, allocates a distinct sequence for every provider event identifier, a
 transaction after a serialization or unique conflict. Terminal-state selection uses the transition graph rather
 than last-write-wins.
 
-### Local suppression collection
+### Recipient digest keys
 
-The delivery edge adds one hidden, system-owned `TransactionalEmailSuppressions` collection. A separate collection is
-required because active suppression outlives the 28-day outbox history, is queried before every new preparation, and
-cannot depend on a provider API call. It cannot be a field on one outbox record, an event-history query, a global, or
-a join to a record that is intentionally hard-deleted.
+Each environment has its own HMAC key ring. The outbox retains the key version with each digest. The worker
+uses the current key for new provider recipient digests. The webhook uses the stored version to correlate
+hard-bounce and complaint recipients after rotation.
 
-The collection contains only:
-
-| Field | Shape | Contract |
-| --- | --- | --- |
-| `runtimeEnvironment` | closed select | `preview` or `production`; part of the unique lookup |
-| `recipientDigest` | text | Version-prefixed HMAC digest; never logged; part of the unique lookup |
-| `reason` | closed select | `hard-bounce` or `spam-complaint` |
-| `firstObservedAt` | date | First verified source event time accepted locally |
-| `lastObservedAt` | date | Latest verified source event time accepted locally |
-| `source` | closed select | `lettermint` in the first implementation |
-
-Payload-managed identifier and timestamps use repository defaults. The database enforces uniqueness for
-`(runtimeEnvironment, recipientDigest)`. There is no plaintext recipient, outbox relationship, provider response,
-provider suppression identifier, raw reason, free-form metadata, active Boolean, or manual note.
-
-A verified `message.hard_bounced` or `message.spam_complaint` event upserts the record in the same transaction as its
-event-history result. Repeated hard bounces update only `lastObservedAt`. A later complaint upgrades the reason to
-`spam-complaint`; a later hard bounce never downgrades a complaint. No other provider event creates a local
-suppression.
-
-The reason update is monotonic under concurrency: `spam-complaint` outranks `hard-bounce`, and the database upsert
-computes the stronger retained reason instead of writing the last request value. Concurrent hard-bounce and complaint
-events therefore leave one suppression record with complaint reason while preserving one idempotent history result
-for each provider event identifier.
-
-Before every link generation, render, or provider request, the worker computes the operation recipient's current and
-still-supported previous versioned digests and queries the suppression collection within the current environment. A
-match enters `suppressed`, records the safe reason class, and scrubs the operation without contacting Supabase or
-Lettermint. Product flows cannot bypass or override the lookup.
-
-Lettermint's own suppression list remains defense in depth, but the application neither polls it nor treats it as the
-sole authority. The runtime has no Team API suppression credential. Provider suppression removal never deletes a
-local record automatically.
-
-### Suppression retention and digest-key rotation
-
-Suppression records do not follow the outbox's 28-day deletion policy. They remain active until an approved manual or
-legal removal process exists. The first implementation provides no Admin UI, public API, automatic expiry, provider-
-driven removal, or application delete command. Management issue #396 assesses that indefinite active retention as
-non-blocking follow-up work against the implemented data flow.
-
-Recipient digests use a dedicated HMAC key ring per environment. A digest is prefixed with a non-secret key version.
-New outbox and suppression digests use only the current key. Lookup computes the digest under the current key and all
-explicitly supported previous keys.
-
-When a previous-version suppression matches a newly encountered address, the module atomically adds the equivalent
-current-version suppression before stopping delivery. This opportunistically migrates active entries without storing
-plaintext. The previous record remains until a separate approved cleanup can prove it is no longer required.
-
-A previous digest key cannot be retired merely because time passed. Retirement is blocked while any retained outbox,
-suppression, or Preview allowlist entry still references its version. Because an address may never be encountered
-again, a complete rehash is impossible without plaintext. A forced retirement therefore requires a separate,
-explicit migration decision with an authoritative plaintext source or an acknowledged loss of suppression coverage.
-Management issue #396 must assess this limitation and name the key owner. Technical activation does not imply that
-the follow-up review is complete.
-
-The private retirement command is the sole supported removal path. It validates the active environment-specific
-binding, proves each retained source with count-only capabilities in one transaction, and mutates no registry file
-when any source remains. On success it atomically removes only the fingerprint covered by that proof. It has no
-public endpoint, Admin surface, caller-supplied binding, or force mode. Removing the previous secret and approving a
-replacement preflight are mandatory reviewed follow-up steps; the resulting configuration must pass startup
-validation before deployment.
-
-This specification does not introduce reversible encryption or custom cryptography for recipient addresses. Keys
-remain in the deployment secret store; versions and usage counts are operational metadata.
-
-### Collection access and lifecycle
-
-The suppression collection follows the foundation collections' private access pattern:
-
-- it is hidden from Payload Admin;
-- create, read, update, and delete are denied through normal collection access;
-- REST and GraphQL endpoints are disabled;
-- Local API access requires the deep module's unforgeable private capability;
-- internal writes require the expected transaction context;
-- versions, drafts, trash, and soft deletion are disabled;
-- seed and bootstrap flows never create suppression records.
-
-Only the verified webhook effect and digest-rotation migration can create or update a record. Only a future approved
-suppression-removal workflow may hard-delete one. The implementation must use a generated Payload migration and must
-inspect the resulting unique constraint and indexes before merge.
+The private retirement command checks the verified environment binding, counts outbox references in a scoped
+transaction, and checks the Preview recipient allowlist. It leaves the fingerprint in place while either source
+refers to the previous version. A successful check removes only the approved fingerprint. The operator then
+removes its previous secret and approves a replacement preflight. Startup validates the resulting configuration.
+See [transactional email suppression](transactional-email-suppression.md#key-retirement).
 
 ### Operational logs and metrics
 
@@ -859,8 +784,8 @@ queueAgeBucket
 ```
 
 Operation and provider identifiers are correlation fields for logs, not metric labels. The initial metrics cover
-provider attempts and outcomes, webhook verification results, duplicate and mismatched events, local suppression
-hits and creations, command activation denials, Preview allowlist denials, queue age, and provider-attempt duration.
+provider attempts and outcomes, webhook verification results, duplicate and mismatched events, command activation
+denials, Preview allowlist denials, queue age, and provider-attempt duration.
 There are no product analytics events and no PostHog client or mock.
 
 Alert thresholds, dashboards, on-call routing, vendor selection, and long-term metric retention are separate
@@ -890,38 +815,10 @@ increase concurrency if platform duration or database limits cannot support the 
 
 ### Cache impact
 
-#### Decision
-
-`no-public-impact`.
-
-The suppression collection joins the existing private operational cache policy with class `private-live`. The outbox,
-event history, activation registry, webhook handling, provider adapter, and operational metrics remain private and
-uncached.
-
-#### Dependency map
-
-There is no public or cacheable read path. Suppression writes affect only later private worker preparation. Webhook
-writes affect only private outbox state, event history, suppression, logs, and metrics. No page, public route, server
-data loader, sitemap, discovery surface, search index, or shared response consumes these records.
-
-#### Read/write symmetry
-
-The only suppression read is the private worker lookup before preparation. The only writes are verified provider
-effects and approved digest-version migration. Neither side crosses a public freshness boundary, so neither side
-emits a normalized revalidation event or calls the cache planner or executor.
-
-#### Tests
-
-Architecture coverage must classify `TransactionalEmailSuppressions` as private operational with no tag families and
-no affected paths. A focused contract test must also prove that the collection is absent from
-`CACHE_TAGGABLE_COLLECTIONS` and that cache-tag builders reject it. This turns the absence of public cache ownership
-into an executable constraint rather than an assumption.
-
-#### Stop conditions
-
-Work stops for a new cache decision if a later change proposes a public or cached delivery-status surface, a public
-suppression read, a new cache class, a new tag family, a normalized revalidation event, a sitemap or discovery
-consumer, or another affected public path.
+The decision is `no-public-impact`. The outbox and event history use the `private-live` cache policy. The worker,
+webhook, activation registry, and operational metrics are private. No public page, sitemap, discovery surface, or
+seed flow reads delivery data. Writes have no cache tags or revalidation events. The acceptance suite checks that
+both private collections reject collection cache tags.
 
 ### Failure and fail-closed behavior
 
@@ -941,7 +838,6 @@ The edge never guesses when evidence or configuration is incomplete:
 - provider contract drift produces a safe failure signal and no raw payload retention;
 - an ambiguous send reuses exact bytes and the same idempotency key;
 - permanent provider rejection never falls back;
-- an unavailable suppression store prevents preparation rather than sending without the check;
 - an unavailable event store causes a temporary webhook failure so the provider retries;
 - an oversized webhook is rejected while streaming, before complete buffering;
 - an unauthenticated scheduler request reaches neither storage nor the worker;
@@ -955,12 +851,12 @@ directly, or another provider.
 Implementation and activation are separate. The first delivery-edge implementation may merge while every real
 command remains disabled. Readiness proceeds in this order:
 
-1. implement and validate the adapter, webhook boundary, suppression collection, environment policy, activation
+1. implement and validate the adapter, webhook boundary, environment policy, activation
    registry, metrics contract, and automated tests with no real provider call;
 2. provision and verify the isolated Preview team, project, route, token and webhook-secret fingerprints, webhook,
    and sender resources outside this implementation;
 3. record Preview preflight evidence and enable one command for allowlisted synthetic recipients;
-4. validate signed webhook delivery, provider idempotency, suppression, logs, and one-path behavior in Preview;
+4. validate signed webhook delivery, provider idempotency, provider suppression feedback, logs, and one-path behavior in Preview;
 5. provision and verify a separate Production team, project, route, token and webhook-secret fingerprints, webhook,
    and sender resources without yet enabling a command;
 6. prepare and validate one release artifact that both removes the command's former direct send path and adds its
@@ -977,7 +873,7 @@ This specification authorizes none of those implementation, provider, DNS, Previ
 ### Highest-value seam 1: outbound worker through controlled HTTP
 
 The primary outbound integration suite starts at the real central worker with real Payload and the test PostgreSQL
-database. It uses the real lease, eligibility, suppression, activation, preparation, serialization, idempotency,
+database. It uses the real lease, eligibility, activation, preparation, serialization, idempotency,
 retry, scrubbing, event, and log behavior. Only the external Lettermint HTTPS transport is replaced with a controlled
 in-process transport.
 
@@ -1006,17 +902,16 @@ This seam must prove:
     budget to record an outcome;
 18. a disabled command makes no link, render, serialization, or transport call;
 19. a Preview allowlist miss makes no link, render, serialization, or transport call;
-20. a local suppression hit makes no link, render, serialization, or transport call;
-21. Production activation without every technical preflight and one-path release field is rejected before provider
+20. Production activation without every technical preflight and one-path release field is rejected before provider
     work;
-22. Local, test, and CI cannot select the real transport even when a test process exposes provider-like environment
+21. Local, test, and CI cannot select the real transport even when a test process exposes provider-like environment
     values;
-23. missing, malformed, cross-environment, duplicated, or inconsistent hosted configuration fails before adapter,
+22. missing, malformed, cross-environment, duplicated, or inconsistent hosted configuration fails before adapter,
     worker, database, or transport work;
-24. a Preview token or webhook secret in the Production secret slot fails its independently stored fingerprint check
+23. a Preview token or webhook secret in the Production secret slot fails its independently stored fingerprint check
     before adapter or webhook-verifier construction;
-25. Preview and Production registry entries cannot share a provider team identifier;
-26. logs and metrics contain only their explicit allowlists.
+24. Preview and Production registry entries cannot share a provider team identifier;
+25. logs and metrics contain only their explicit allowlists.
 
 The controlled transport records request bytes and returns scripted protocol responses. It accepts an injected timer
 and abort signal, so the suite can advance the 20-second boundary without sleeping. It does not resolve or call the
@@ -1026,7 +921,7 @@ public Lettermint hostname. A network guard fails the suite if any external conn
 
 The primary inbound integration suite sends raw HTTP requests through the real Next.js webhook POST boundary and uses
 real Payload with the test PostgreSQL database. It does not call a handler function directly and does not mock the
-signature verifier, parser, event store, outbox store, suppression store, or transaction boundary.
+signature verifier, parser, event store, outbox store, or transaction boundary.
 
 This seam must prove:
 
@@ -1043,26 +938,24 @@ This seam must prove:
 8. `webhook.test` verifies successfully without creating persistent records;
 9. a verified `message.created` recovers an ambiguous provider acceptance;
 10. a verified delivered event can recover provider acceptance and then reach `delivered` atomically;
-11. a hard bounce creates one content-free event, one terminal effect when allowed, and one local suppression;
-12. a complaint creates or upgrades local suppression even when another terminal delivery state already won;
-13. a soft bounce records provider feedback but neither retries locally nor creates suppression;
+11. a hard bounce records one content-free event and updates outbox state when the transition is permitted;
+12. a complaint records one content-free event even after another terminal outcome has been recorded;
+13. a soft bounce records provider feedback, and Lettermint owns temporary delivery retries;
 14. failed, provider-suppressed, and policy-rejected events follow the mapping without inventing a new outbox state;
 15. the first valid terminal delivery outcome wins and later conflicting outcomes cannot violate the transition graph;
-16. an identical provider event retry returns `2xx` without a second event or suppression mutation;
+16. an identical provider event retry returns `2xx` without appending a second event;
 17. one provider event ID with conflicting normalized fields mutates nothing and raises a mismatch signal;
 18. operation metadata correlates an event before the synchronous provider message identifier is stored;
 19. a coordinated race pauses the worker after the provider response, applies a signed webhook, and then resumes the
     worker; the provider identifier and newer terminal state remain unchanged, with no retry or duplicate event;
 20. an unmatched or mismatched verified event is acknowledged safely without exposing payload content;
 21. a temporary database failure returns `5xx`, and the retried delivery applies once after recovery;
-22. concurrent delivery of the same event produces one event sequence and one suppression effect;
-23. concurrent distinct `delivered` and complaint events retain the first allowed terminal state, preserve both event
-    results, and create complaint suppression;
-24. concurrent distinct hard-bounce and complaint events preserve both event results and leave exactly one
-    suppression record with complaint precedence;
+22. concurrent delivery of the same event produces one event sequence;
+23. concurrent distinct `delivered` and complaint events preserve both event results and the first allowed terminal state;
+24. concurrent distinct hard-bounce and complaint events preserve both event results;
 25. recipient comparison uses a transient HMAC calculation and never persists or logs the raw webhook recipient;
 26. raw subjects, recipients, reason strings, SMTP responses, tags, and unapproved metadata are discarded;
-27. an unsubscribed tracking or suppression-management event cannot change state or local suppression.
+27. an unsubscribed tracking or suppression-management event cannot change delivery state.
 
 ### Scheduler request boundary
 
@@ -1090,9 +983,8 @@ Small deterministic tests cover policy that does not justify a third integration
 - signature parsing, timing-safe comparison inputs, five-minute tolerance boundaries, and ten-minute maximum secret
   overlap;
 - provider event field projection and safe outcome-code mapping;
-- terminal-state precedence and independent suppression effects;
-- suppression reason precedence and unique upsert behavior;
-- current and previous digest-key lookup, opportunistic migration, and key-retirement blocking;
+- terminal-state precedence;
+- current and previous digest-key lookup and key-retirement blocking;
 - log-field and metric-dimension allowlists;
 - one-minute runner cadence, five-operation bound, concurrency bound, and remaining-budget guard;
 - private-live cache classification, absence from `CACHE_TAGGABLE_COLLECTIONS`, and tag-builder rejection.
@@ -1148,7 +1040,7 @@ claim that post-release run has happened.
 The platform foundation remains the source of truth for semantic commands, catalog ownership, atomic acceptance,
 logical idempotency, provider idempotency ownership, hidden outbox and event history, leases, retries, deadlines,
 scrubbing, and outbox retention. This specification adds only the provider-specific serialized request, Lettermint
-adapter, verified inbound event behavior, local suppression collection, hosted environment policy, activation,
+adapter, verified inbound event behavior, hosted environment policy, activation,
 preflight, scheduling, and operational signals.
 
 The provider-specific transient request bytes and content-free provider binding are additive delivery-edge
@@ -1168,7 +1060,6 @@ Implementation must stop and request a new decision if:
 - required webhook events omit both the opaque operation metadata and a usable provider message identifier;
 - a webhook cannot be verified against unmodified raw bytes in the selected Next.js runtime;
 - sender or DNS readiness cannot be bound to an auditable activation version;
-- Production policy requires recipient plaintext in the suppression store;
 - a previous digest key must be retired while records still require it and no approved migration source exists;
 - a product flow requires a second send path, provider fallback, batch, attachment, scheduling, arbitrary metadata, or
   a provider-owned template;

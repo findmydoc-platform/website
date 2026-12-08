@@ -305,7 +305,6 @@ describe('public clinic registration transaction', () => {
     const workerReq = await createLocalReq({}, payload)
     await createTransactionalEmailWorker(workerReq, {
       delivery,
-      suppression: async () => 'cleared' as const,
     }).run(String(operation.rows[0]!.id))
 
     const repeated = await submitClinicRegistrationRoute(requestFor(contactEmail))

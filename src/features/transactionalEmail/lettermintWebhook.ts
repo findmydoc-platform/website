@@ -152,20 +152,17 @@ async function verifyLettermintWebhook(
     if (!message.success) return webhookResult(422, 'webhook-invalid', environment)
     const { team_id, project_id, route_id } = message.data.context
     const { recipient, ...data } = message.data.data
-    let recipientDigest: string | undefined
     let recipientDigestCandidates: readonly string[] | undefined
     if (['message.hard_bounced', 'message.spam_complaint'].includes(message.data.event)) {
       if (typeof recipient !== 'string') return webhookResult(422, 'webhook-invalid', environment)
       recipientDigestCandidates = binding.recipientDigests(recipient) ?? undefined
-      recipientDigest = recipientDigestCandidates?.[0]
-      if (!recipientDigest || !recipientDigestCandidates) return webhookResult(422, 'webhook-invalid', environment)
+      if (!recipientDigestCandidates?.length) return webhookResult(422, 'webhook-invalid', environment)
     }
     return {
       environment,
       event: issueVerifiedLettermintEvent({
         envelope: { ...message.data, data, context: { team_id, project_id, route_id } },
         environment,
-        recipientDigest,
         recipientDigestCandidates,
       }),
     }

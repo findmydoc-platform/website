@@ -272,7 +272,6 @@ describe('public clinic-registration receipt delivery continuity', () => {
       delivery: fake.transport,
       log,
       now: () => now,
-      suppression: async () => 'cleared' as const,
     })
 
     await worker.run(String(accepted.operation_id))
@@ -400,7 +399,6 @@ describe('public clinic-registration receipt delivery continuity', () => {
     await createTransactionalEmailWorker(workerReq, {
       delivery: fake.transport,
       log,
-      suppression: async () => 'cleared' as const,
     }).run(String(accepted.operation_id))
 
     const failed = await storedOperation(contactEmail)

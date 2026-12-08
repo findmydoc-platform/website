@@ -34,4 +34,13 @@ describe('Controlled registration failure diagnostic', () => {
       { code: 'unrecognized', constraint: 'unrecognized', collection: 'unrecognized', path: 'unrecognized' },
     ])
   })
+  it('redacts identifiers from the retired local suppression table', () => {
+    expect(
+      registrationFailureDiagnostic({
+        code: '23505',
+        constraint: 'runtimeEnvironment_recipientDigest_idx',
+        path: 'runtime_environment, recipient_digest',
+      }),
+    ).toEqual([{ code: '23505', constraint: 'unrecognized', path: 'unrecognized' }])
+  })
 })

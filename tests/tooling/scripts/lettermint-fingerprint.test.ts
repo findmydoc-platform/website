@@ -282,13 +282,10 @@ describe('Lettermint digest-key retirement command', () => {
           environment: 'preview',
           version: 'preview-v1',
           outboxRecords: 1,
-          suppressionRecords: 2,
           previewAllowlistEntries: 3,
         }),
       ),
-    ).toBe(
-      'Digest-key retirement blocked: environment=preview version=preview-v1 outbox=1 suppressions=2 previewAllowlist=3.',
-    )
+    ).toBe('Digest-key retirement blocked: environment=preview version=preview-v1 outbox=1 previewAllowlist=3.')
     expect(formatDigestKeyRetirementFailure(new Error('synthetic-private-retirement-detail'))).toBe(
       'Digest-key retirement failed.',
     )

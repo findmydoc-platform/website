@@ -45,7 +45,7 @@ export function transactionError(error: unknown): TransactionalEmailError {
           current.data.errors.some(
             ({ path, tableName }) =>
               tableName === 'transactional_email_outbox' &&
-              ['command_type, operation_reference', 'latest_provider_event_id'].includes(path),
+              ['command_type, operation_reference', 'latestProviderEventId', 'latest_provider_event_id'].includes(path),
           )))
     ) {
       return new TransactionalEmailError('transaction-conflict')

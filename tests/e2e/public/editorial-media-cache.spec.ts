@@ -9,7 +9,7 @@ import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparation
 
 // The clinic suite owns the default port. Its Next.js child can still be releasing the listener.
 const clinicBaseURL = new URL(resolvePlaywrightBaseURL({ E2E_PORT: '3000', ...process.env }))
-const origin = resolvePlaywrightBaseURL({ E2E_PORT: String(Number(clinicBaseURL.port || '80') + 1) })
+const origin = `http://localhost:${Number(clinicBaseURL.port || 80) + 1}`
 test.use({ baseURL: origin })
 const runtime = registerInquiryPreparationRuntime({
   origin,

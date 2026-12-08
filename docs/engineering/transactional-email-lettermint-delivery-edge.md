@@ -460,7 +460,7 @@ outbox. It contains no plaintext address, domain pattern, wildcard, regular expr
 product-flow exception.
 
 The worker evaluates the allowlist immediately after lease acquisition and current recipient-binding revalidation,
-but before link generation, rendering, provider serialization, or provider submission. A missing or empty allowlist
+but before link generation, rendering, provider serialization, or provider submission. An empty effective allowlist
 permits no Preview real delivery. A non-matching recipient enters `suppressed` with
 `preview-recipient-not-allowed` and produces no provider request.
 
@@ -471,11 +471,15 @@ produced the allowlist digests.
 Preview evidence uses synthetic content and approved test recipients only. Production does not inherit or reuse the
 Preview allowlist, team, project, route, token, webhook secret, or sender-readiness evidence.
 
-The implemented central input is the Preview-only `LETTERMINT_PREVIEW_RECIPIENT_DIGESTS` deployment configuration.
-Its value is a JSON array of `<digestKeyId>:<lowercase HMAC-SHA256 hex>` strings. The key ID and secret come from the
-fingerprint-verified Preview binding. An absent value means an empty list; invalid JSON, plaintext addresses,
-wildcards, duplicate entries, and unknown key versions fail startup. Production rejects the presence of this setting
-and never reads its value. Product commands expose no allowlist field or mutation capability.
+Set `LETTERMINT_PREVIEW_RECIPIENT_DIGESTS` in Preview. To add recipients without replacing this list, set the optional
+`PREVIEW_LETTERMINT_ADDITIONAL_RECIPIENT_DIGESTS` secret in the same environment. Both values are JSON arrays of
+`<digestKeyId>:<lowercase HMAC-SHA256 hex>` strings. The key ID and secret come from the fingerprint-verified Preview
+binding. The same combined list governs delivery and digest-key retirement. Both lists are validated independently,
+and a recipient present in both counts once.
+
+A missing primary list permits no recipients. Configuring the additional list without the primary list fails startup.
+Invalid JSON, plaintext addresses, wildcards, duplicates within either list, and unknown key versions also fail startup.
+Production rejects both settings. Product commands do not expose an allowlist field.
 
 `recipientAddressDigest` trims surrounding whitespace and lowercases the full address with the shared email
 normalization helper, validates it, and computes HMAC-SHA256 over its UTF-8 bytes. It preserves plus tags and dots.

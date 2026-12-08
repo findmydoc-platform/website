@@ -8,7 +8,10 @@ import {
 } from '@/features/transactionalEmail/activationPolicy'
 import { createWebhookConfiguration, webhookNow } from '../../../fixtures/lettermintWebhook'
 import { createActivationFixture } from '../../../fixtures/transactionalEmailActivation'
-import { validateTransactionalEmailStartupForTest } from '@/features/transactionalEmail/environment'
+import {
+  selectTransactionalEmailRuntimeForTest,
+  validateTransactionalEmailStartupForTest,
+} from '@/features/transactionalEmail/environment'
 import { commandTypes } from '@/features/transactionalEmail/commands'
 import committedRegistry from '@/features/transactionalEmail/activationRegistry.json'
 import { recipientAddressDigest } from '@/features/transactionalEmail/recipientBinding'
@@ -579,6 +582,98 @@ describe('transactional email activation policy', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('accepts a supplemental Preview recipient while retaining the original recipient', () => {
+    const fixture = createActivationFixture()
+    const additionalAddress = 'preview-addition@example.test'
+    const additional = recipientAddressDigest(additionalAddress, fixture.binding.recipientDigestKeys[0]!)!
+    const { activationPolicy } = selectTransactionalEmailRuntimeForTest(
+      {
+        VERCEL_ENV: 'preview',
+        ...fixture.configuration.secrets.preview,
+        LETTERMINT_PREVIEW_RECIPIENT_DIGESTS: JSON.stringify([previewDigest]),
+        PREVIEW_LETTERMINT_ADDITIONAL_RECIPIENT_DIGESTS: JSON.stringify([previewDigest, additional]),
+      },
+      fixture.configuration.registry,
+      fixture.configuration.locks,
+      webhookNow,
+      fixture.registry,
+    )
+
+    expect(activationPolicy.evaluate('clinic.registration-received', 'recipient@example.test')).toBeNull()
+    expect(activationPolicy.evaluate('clinic.registration-received', additionalAddress)).toBeNull()
+    expect(activationPolicy.evaluate('clinic.registration-received', 'outside@example.test')).toBe(
+      'preview-recipient-not-allowed',
+    )
+  })
+
+  it.each([
+    { primary: undefined, additional: JSON.stringify([previewDigest]) },
+    { primary: 'null', additional: JSON.stringify([previewDigest]) },
+    { primary: JSON.stringify([previewDigest, previewDigest]), additional: '[]' },
+    { primary: '[]', additional: 'null' },
+    { primary: '[]', additional: '{invalid' },
+    { primary: '[]', additional: JSON.stringify([previewDigest, previewDigest]) },
+    { primary: '[]', additional: JSON.stringify([previewDigest.replace('digest-preview', 'unknown-key')]) },
+  ])(
+    'fails closed on an invalid Preview recipient configuration ($primary, $additional)',
+    ({ primary, additional }) => {
+      const fixture = createActivationFixture()
+      expect(() =>
+        validateTransactionalEmailStartupForTest(
+          {
+            VERCEL_ENV: 'preview',
+            ...fixture.configuration.secrets.preview,
+            LETTERMINT_PREVIEW_RECIPIENT_DIGESTS: primary,
+            PREVIEW_LETTERMINT_ADDITIONAL_RECIPIENT_DIGESTS: additional,
+          },
+          fixture.configuration.registry,
+          fixture.configuration.locks,
+          webhookNow,
+          fixture.registry,
+        ),
+      ).toThrow('environment-unavailable')
+    },
+  )
+
+  it('fails startup when a recipient supplement is the only Preview configuration', () => {
+    const fixture = createActivationFixture('production')
+    fixture.configuration.registry.targets = fixture.configuration.registry.targets.filter(
+      ({ environment }) => environment === 'production',
+    )
+    fixture.configuration.registry.fingerprints = fixture.configuration.registry.fingerprints.filter(
+      ({ environment }) => environment === 'production',
+    )
+    fixture.configuration.locks.targets = fixture.configuration.locks.targets.filter(
+      ({ environment }) => environment === 'production',
+    )
+
+    expect(() =>
+      validateTransactionalEmailStartupForTest(
+        { VERCEL_ENV: 'preview', PREVIEW_LETTERMINT_ADDITIONAL_RECIPIENT_DIGESTS: '[]' },
+        fixture.configuration.registry,
+        fixture.configuration.locks,
+        webhookNow,
+        fixture.registry,
+      ),
+    ).toThrow('environment-unavailable')
+  })
+
+  it('rejects a Preview recipient supplement at the Production hosted binding', () => {
+    const fixture = createActivationFixture('production')
+    expect(() =>
+      resolveHostedLettermintBinding(
+        'production',
+        fixture.configuration.registry,
+        {
+          ...fixture.configuration.secrets.production,
+          PREVIEW_LETTERMINT_ADDITIONAL_RECIPIENT_DIGESTS: '[]',
+        },
+        webhookNow,
+        fixture.configuration.locks,
+      ),
+    ).toThrow('environment-unavailable')
   })
 
   it('rejects a malformed null allowlist', () => {

@@ -7,6 +7,7 @@ import {
   type HostedLettermintOutboundBinding,
 } from './hostedConfiguration'
 import { TransactionalEmailError } from './errors'
+import { resolvePreviewRecipientDigests } from './previewRecipientDigests'
 import { recipientAddressDigest } from './recipientBinding'
 
 const reference = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
@@ -209,20 +210,20 @@ export function resolveActivationPolicy(
   binding: HostedLettermintBinding,
   input: unknown,
   previewAllowlist?: unknown,
+  additionalPreviewAllowlist?: unknown,
 ): ActivationPolicy {
   if (typeof window !== 'undefined') unavailable()
   requireVerifiedHostedBinding(binding)
-  if (binding.target.environment === 'production' && previewAllowlist !== undefined) unavailable()
-  const supportedDigestVersions = new Set(binding.recipientDigestKeys.map(({ version }) => version))
-  const allowlist = z
-    .array(z.string().regex(/^[A-Za-z0-9_-]{1,128}:[a-f0-9]{64}$/))
-    .safeParse(previewAllowlist === undefined ? [] : previewAllowlist)
   if (
-    !allowlist.success ||
-    new Set(allowlist.data).size !== allowlist.data.length ||
-    allowlist.data.some((digest) => !supportedDigestVersions.has(digest.slice(0, digest.indexOf(':'))))
+    binding.target.environment === 'production' &&
+    (previewAllowlist !== undefined || additionalPreviewAllowlist !== undefined)
   )
     unavailable()
+  const recipients = resolvePreviewRecipientDigests(
+    binding.recipientDigestKeys,
+    previewAllowlist,
+    additionalPreviewAllowlist,
+  )
   const registry = parseActivationRegistry(input)
   const { preflights, records } = registry
   for (const preflight of preflights) {
@@ -262,7 +263,6 @@ export function resolveActivationPolicy(
   const enabled = new Set(
     records.filter((record) => record.environment === binding.target.environment).map((record) => record.commandType),
   )
-  const recipients = new Set(allowlist.data)
   const policy: ActivationPolicy = Object.freeze({
     evaluate(command: CommandType, address: string) {
       if (!enabled.has(command)) return 'command-not-enabled'

@@ -17,7 +17,6 @@ import { transientFields } from './retentionPolicy'
 import { sweepTransactionalEmail } from './retention'
 import { workerTransaction } from './workerStorage'
 import { requireActivationPolicy, type ActivationPolicy } from './activationPolicy'
-import { createSuppressionLookup, type SuppressionLookup } from './suppression'
 import { requireVerifiedHostedOutboundBinding, type HostedLettermintOutboundBinding } from './hostedConfiguration'
 import { prepareProviderRequest, providerBindingFields, storedProviderRequest } from './providerPreparation'
 import {
@@ -59,7 +58,6 @@ type WorkerOptions = {
   metric?: DeliveryEdgeMetricSink
   crashAfterDelivery?: () => void
   activationPolicy?: ActivationPolicy
-  suppression?: SuppressionLookup
   providerBinding?: HostedLettermintOutboundBinding
   runtimeInput?: Parameters<typeof selectTransactionalEmailRuntimeForTest>
 }
@@ -69,7 +67,6 @@ export function createTransactionalEmailWorker(req: PayloadRequest, options: Wor
     ? selectTransactionalEmailRuntimeForTest(...options.runtimeInput)
     : selectTransactionalEmailRuntime()
   const providerBinding = options.providerBinding ?? ('binding' in runtime ? runtime.binding : undefined)
-  const suppressionLookup = providerBinding ? createSuppressionLookup(req, providerBinding) : options.suppression
   if (options.activationPolicy) {
     if (runtime.environment !== 'test' || process.env.VITEST !== 'true')
       throw new TransactionalEmailError('environment-unavailable')
@@ -223,50 +220,6 @@ export function createTransactionalEmailWorker(req: PayloadRequest, options: Wor
           outcomeCode: suppression,
           outboxState: 'suppressed',
         })
-      return null
-    }
-    let decision: Awaited<ReturnType<SuppressionLookup>> = 'unavailable'
-    try {
-      if (suppressionLookup)
-        decision = await boundedStep((signal) =>
-          suppressionLookup(
-            { address: current.address, environment: providerBinding?.target.environment ?? runtime.environment },
-            signal,
-          ),
-        )
-      if (decision === 'cleared' && providerBinding && options.suppression)
-        decision = await boundedStep((signal) =>
-          options.suppression!({ address: current.address, environment: providerBinding.target.environment }, signal),
-        )
-    } catch {
-      emit({
-        operationId: claim.operationId,
-        commandType: record.commandType,
-        attemptNumber: record.attemptCount || undefined,
-        outcomeCode: 'suppression-unavailable',
-        outboxState: record.state,
-      })
-      return null
-    }
-    if (decision !== 'cleared') {
-      if (decision === 'suppressed') {
-        if (await finish(claim, 'suppressed', 'ineligible'))
-          emit({
-            operationId: claim.operationId,
-            commandType: record.commandType,
-            attemptNumber: record.attemptCount || undefined,
-            outcomeCode: 'suppression-hit',
-            outboxState: 'suppressed',
-          })
-      } else {
-        emit({
-          operationId: claim.operationId,
-          commandType: record.commandType,
-          attemptNumber: record.attemptCount || undefined,
-          outcomeCode: 'suppression-unavailable',
-          outboxState: record.state,
-        })
-      }
       return null
     }
     if (deadline(record) - now() <= stepBudgetMilliseconds) {

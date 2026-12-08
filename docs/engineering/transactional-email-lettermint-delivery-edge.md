@@ -10,6 +10,10 @@ provider, Website ownership, React Email ownership, outbox, environment-isolatio
 [transactional email platform foundation](transactional-email-platform-foundation.md) and does not replace its
 command, transaction, state, retry, deadline, or retention contracts.
 
+The [suppression follow-up](transactional-email-suppression.md) supersedes the original local suppression design and
+the corresponding test and rollout requirements below. Lettermint owns address suppression. The worker and webhook
+no longer use the local list. The first release retains the private table for rollback.
+
 ## Problem Statement
 
 The shared transactional email foundation deliberately stops at a provider-neutral delivery seam. Real delivery

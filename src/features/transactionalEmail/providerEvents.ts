@@ -3,12 +3,10 @@ import { authorizeEventAppends, openStorageCapability } from './capability'
 import { TransactionalEmailError } from './errors'
 import { selectTransactionalEmailRuntime } from './environment'
 import { runOwnedTransaction } from './transactions'
-import { lettermintEventMapping, type VerifiedLettermintEvent } from './lettermintEvent'
+import { lettermintEventMapping, requireVerifiedLettermintEvent, type VerifiedLettermintEvent } from './lettermintEvent'
 import { transientFields } from './retentionPolicy'
 import type { WebhookDeadline } from './webhookDeadline'
 import type { TransactionalEmailEvent, TransactionalEmailOutbox } from '@/payload-types'
-import { applyVerifiedSuppression } from './suppression'
-import { requireVerifiedLettermintEvent } from './lettermintEvent'
 
 type EventResult = Pick<TransactionalEmailEvent, 'type'> &
   Partial<
@@ -92,8 +90,6 @@ export async function applyLettermintEvent(
         const type = Object.hasOwn(lettermintEventMapping, event.event)
           ? lettermintEventMapping[event.event as keyof typeof lettermintEventMapping]
           : 'provider.event-ignored'
-        await applyVerifiedSuppression(internalReq, verified, deadline)
-        // This writer remains inside the owning transaction so later suppression effects can share its commit.
         const write = async (data: Partial<TransactionalEmailOutbox>, events: EventResult[]) => {
           const sequence = record.latestEventSequence
           await deadline.beforeOperation(internalReq, transactionID)

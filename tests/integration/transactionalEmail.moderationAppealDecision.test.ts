@@ -255,7 +255,6 @@ describe('authoritative moderation appeal decision', () => {
     }
     await createTransactionalEmailWorker(await createLocalReq({}, payload), {
       delivery,
-      suppression: async () => 'cleared',
       now,
     }).run(String(operationId))
     return delivery

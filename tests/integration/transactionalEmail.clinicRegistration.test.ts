@@ -116,7 +116,6 @@ describe('clinic-registration receipt command', () => {
     }
     await createTransactionalEmailWorker(req, {
       delivery,
-      suppression: async () => 'cleared' as const,
     }).run(accepted.operationId)
 
     expect(delivery.deliver).toHaveBeenCalledOnce()
@@ -160,7 +159,6 @@ describe('clinic-registration receipt command', () => {
     const delivery: DeliveryAdapter = { deliver: vi.fn() }
     await createTransactionalEmailWorker(req, {
       delivery,
-      suppression: async () => 'cleared' as const,
     }).run(operationId)
 
     expect(delivery.deliver).not.toHaveBeenCalled()

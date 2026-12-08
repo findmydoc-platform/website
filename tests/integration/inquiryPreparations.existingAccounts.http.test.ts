@@ -162,7 +162,6 @@ describe('existing account inquiry continuation HTTP boundary', () => {
   async function openAccountMail(type: 'magiclink' | 'recovery') {
     provider.callback = ''
     const worker = createTransactionalEmailWorker(await createLocalReq({}, payload), {
-      suppression: async () => 'cleared',
       delivery: {
         deliver: async (message) => {
           const callback = [...message.html.matchAll(/href="([^"]+)"/g)]

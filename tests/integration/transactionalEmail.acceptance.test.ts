@@ -11,7 +11,6 @@ const { graphql } = createRequire(import.meta.url)('graphql') as typeof import('
 import { CACHE_TAGGABLE_COLLECTIONS, buildCollectionTag, getCachePolicyEntry } from '@/utilities/cachePolicy'
 import { selectTransactionalEmailRuntime } from '@/features/transactionalEmail/environment'
 import { openStorageCapability, storageWorkerAuthority } from '@/features/transactionalEmail/capability'
-import { collectionContractRegistry } from './contracts/collectionContractRegistry'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
 import { bindTransactionalEmail } from '@/features/transactionalEmail/payloadIntegration'
@@ -540,11 +539,6 @@ describe('transactional email command acceptance', () => {
           expect.arrayContaining(['deletedAt', 'expiresAt', 'plaintextAddress', 'encryptedAddress']),
         )
       }
-      expect(collectionContractRegistry[collection].baseline).toContain(
-        collection === 'transactionalEmailSuppressions'
-          ? 'tests/integration/transactionalEmail.webhook.test.ts'
-          : 'tests/integration/transactionalEmail.acceptance.test.ts',
-      )
       expect(policy.collections).toContain(collection)
       expect((CACHE_TAGGABLE_COLLECTIONS as readonly string[]).includes(collection)).toBe(false)
       expect(() => buildCollectionTag(collection)).toThrow('not public-cache taggable')

@@ -1,21 +1,15 @@
 import type { CollectionConfig } from 'payload'
-import {
-  guardSuppressionOperation,
-  guardSuppressionWrite,
-  guardSuppressionRead,
-} from '@/features/transactionalEmail/suppression'
+import { guardSuppressionOperation } from '@/features/transactionalEmail/suppression'
 
 export const TransactionalEmailSuppressions: CollectionConfig = {
   slug: 'transactionalEmailSuppressions',
-  admin: { hidden: true, description: 'Private recipient suppression from verified delivery feedback' },
+  admin: { hidden: true, description: 'Private recipient suppression records retained for rollback' },
   access: { admin: () => false, create: () => false, read: () => false, update: () => false, delete: () => false },
   endpoints: false,
   graphQL: false,
   lockDocuments: false,
   hooks: {
     beforeOperation: [guardSuppressionOperation],
-    beforeChange: [guardSuppressionWrite],
-    afterRead: [guardSuppressionRead],
   },
   indexes: [{ fields: ['runtimeEnvironment', 'recipientDigest'], unique: true }],
   fields: [

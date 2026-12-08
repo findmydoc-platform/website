@@ -12,7 +12,6 @@ import { createTransactionalEmailWorker } from '@/features/transactionalEmail/wo
 import { resolveActivationPolicy } from '@/features/transactionalEmail/activationPolicy'
 import { createActivationFixture } from '../fixtures/transactionalEmailActivation'
 import {
-  clearedSyntheticSuppression,
   createSyntheticRegistrationId,
   syntheticEmailCatalog,
   syntheticEmailCatalogWithLink,
@@ -75,7 +74,6 @@ describe('transactional email activation at the worker boundary', () => {
       const log = vi.fn()
       const render = vi.mocked(emailRenderer.render)
       await createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         catalog: syntheticEmailCatalogWithLink(links.generate),
         delivery,
         log,
@@ -146,7 +144,6 @@ describe('transactional email activation at the worker boundary', () => {
         now: () => now,
       }
       await createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         ...options,
         activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, allowlist),
       }).run(operationId)
@@ -160,7 +157,6 @@ describe('transactional email activation at the worker boundary', () => {
       else allowlist.length = 0
       now += 60_000
       await createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         ...options,
         activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, allowlist),
       }).run(operationId)
@@ -219,7 +215,6 @@ describe('transactional email activation at the worker boundary', () => {
     try {
       await expect(
         createTransactionalEmailWorker(req, {
-          suppression: clearedSyntheticSuppression,
           catalog: syntheticEmailCatalogWithLink(links.generate),
           delivery,
           activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry),
@@ -252,13 +247,10 @@ describe('transactional email activation at the worker boundary', () => {
     const fixture = createActivationFixture()
     const activationPolicy = resolveActivationPolicy(fixture.binding, fixture.registry)
     vi.stubEnv('VITEST', 'false')
-    expect(() =>
-      createTransactionalEmailWorker(req, { suppression: clearedSyntheticSuppression, activationPolicy }),
-    ).toThrow('environment-unavailable')
+    expect(() => createTransactionalEmailWorker(req, { activationPolicy })).toThrow('environment-unavailable')
     vi.stubEnv('VITEST', 'true')
     expect(() =>
       createTransactionalEmailWorker(req, {
-        suppression: clearedSyntheticSuppression,
         activationPolicy: { evaluate: () => null },
       }),
     ).toThrow('environment-unavailable')

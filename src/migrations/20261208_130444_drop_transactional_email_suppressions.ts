@@ -2,7 +2,7 @@ import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
 export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
-   DROP TABLE "transactional_email_suppressions" CASCADE;
+   DROP TABLE "public"."transactional_email_suppressions" RESTRICT;
   DROP TYPE "public"."enum_transactional_email_suppressions_runtime_environment";
   DROP TYPE "public"."enum_transactional_email_suppressions_reason";
   DROP TYPE "public"."enum_transactional_email_suppressions_source";`)

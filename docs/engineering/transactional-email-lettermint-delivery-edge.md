@@ -56,8 +56,9 @@ The product-flow issues retain their existing responsibility:
 
 ## User Stories
 
-Lettermint owns address suppression. References to local suppression in the original stories below describe
-the earlier policy.
+Lettermint owns address suppression. Story 12’s reference to local suppression state and the local checks in
+stories 16–20 describe the earlier policy, including checks before generating an action link. The worker now
+submits eligible mail to Lettermint, which applies its suppression rules.
 
 1. As a product-flow implementer, I can submit only a semantic command and cannot select Lettermint, a sender, a
    route, a recipient address, provider metadata, or delivery behavior.

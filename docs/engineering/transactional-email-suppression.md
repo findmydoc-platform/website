@@ -19,9 +19,12 @@ acknowledges the event without recreating the outbox or its history.
 
 ## Key retirement
 
-The retirement command keeps a previous recipient digest key in use while an outbox record or the Preview allowlist
-references that version. The operator must obtain approval for a replacement activation preflight before deploying
-the new configuration. Run the retirement command with
+Use the key retirement command from the application version that matches the target database. Before applying the
+suppression-table migration, use the [step 1 command](https://github.com/findmydoc-platform/website/pull/2551),
+which also checks retained suppression records. After applying the migration, use the command in this release.
+It keeps a previous recipient digest key in use while an outbox record or the Preview allowlist references that
+version. The operator must obtain approval for a replacement activation preflight before deploying the new
+configuration. Run the retirement command with
 `pnpm exec tsx scripts/lettermint-digest-key-retirement.ts --environment <preview|production> --version <previous-version>`.
 
 ## Cache decision

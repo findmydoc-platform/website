@@ -290,7 +290,8 @@ The event collection requires these logical fields:
 | `source` | closed select | `command`, `worker`, or `provider` |
 | `attemptNumber` | integer, nullable | Related delivery attempt when applicable |
 | `outcomeCode` | closed select, nullable | Privacy-safe machine code, never a raw error message |
-| `providerEventId` | text, nullable | Legacy provider event identifier retained for replay checks until retention removes the row |
+| `providerEventId` | text, nullable | Unique provider identity used by replay receipts and retained legacy results |
+| `providerReplayFingerprint` | text, nullable | Comparison value for a verified callback replay |
 | `sourceOccurredAt` | date, nullable | Legacy provider-reported time |
 
 The first event catalog contains:
@@ -314,11 +315,12 @@ payload.scrubbed
 ```
 
 Repeated command acceptance leaves the event history as it stands. Verified provider callbacks update the single
-provider observation on the outbox. Callback reconciliation can append internal acceptance and payload scrub events.
+provider observation on the outbox and persist a `provider.replay-receipt` for repeat detection. Callback reconciliation
+can append internal acceptance and payload scrub events.
 
-The database enforces uniqueness for `(outbox, sequence)` and for retained non-null legacy provider event identities.
-The module increments `latestEventSequence` and appends internal events in one short transaction. The internal sequence
-records append order. The provider observation uses source time independently of the outbox state transition rules.
+The database enforces uniqueness for `(outbox, sequence)` and for non-null provider event identities on receipts and
+retained legacy events. The module increments `latestEventSequence` and appends records in one short transaction.
+The sequence records append order. The provider observation uses source time independently of outbox state transitions.
 
 Normal internal behavior may create events but may never update them. Only the approved retention path may hard-delete
 an event together with its owning outbox record.

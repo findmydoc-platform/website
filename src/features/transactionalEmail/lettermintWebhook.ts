@@ -232,6 +232,7 @@ async function processWebhook(
     const payload = await getPayload({ config })
     const outcomeCode = await applyLettermintEvent(await createLocalReq({}, payload), verified.event, deadline)
     deadline.check()
+    if (outcomeCode !== 'provider-event-mismatch') return webhookResult(200, outcomeCode, verified.environment)
     return webhookResult(200, outcomeCode, verified.environment, {
       ...(verified.event.envelope.data.metadata?.operation_id &&
       /^[1-9][0-9]{0,9}$/.test(verified.event.envelope.data.metadata.operation_id)

@@ -13,11 +13,14 @@ or mismatched event returns success with only `provider-event-unmatched` or `pro
 unchanged, and emits that fixed reconciliation code through the native logger.
 
 The short serializable Payload transaction stores the latest relevant Lettermint event ID, event type, and normalized
-source time on the outbox, alongside its provider message reference. A recognized replay of that event or a retained
-legacy event is mutation-free. Conflicting reuse of a retained event ID is a mismatch. A callback with an older or
-equal source time leaves the latest result as it stands. When it has no allowed state transition, it returns
-`provider-event-stale`. The first processed event wins a timestamp tie. Replay recognition for replaced results relies
-on the immutable provider binding, message reference, timestamp check, and state transition rules. Provider reasons,
+source time on the outbox, alongside its provider message reference. It claims the globally unique event ID with a
+private replay receipt in the same transaction. The receipt stores the event ID and a fingerprint of the normalized
+callback fields used for replay comparison. Only the current outbox observation stores those fields as readable
+provider details. Exact replays of a receipt or a retained legacy event are mutation-free. Reusing an event ID with
+conflicting data returns a mismatch, including after a newer callback has replaced the outbox observation.
+
+A callback with an older or equal source time leaves the latest result as it stands. When it has no allowed state
+transition, it returns `provider-event-stale`. The first processed event wins a timestamp tie. Provider reasons,
 subjects, recipients, SMTP responses, tags, and unapproved metadata never enter this transaction.
 
 The webhook uses the absolute response and start-new-work deadline from
@@ -39,7 +42,7 @@ The transaction's private writer owns sequence allocation and appends. Worker co
 reread the outbox in separate serializable transactions. The outbox update takes PostgreSQL's row lock; a competing
 write from an older snapshot fails and retries the complete transaction, including correlation and replay checks.
 The first allowed terminal delivery state wins, regardless of provider timestamps. Internal acceptance and scrub
-records retain their sequence. Individual provider callbacks no longer get sequence numbers.
+records share the operation's append sequence with replay receipts.
 
 If feedback established acceptance before the synchronous worker result, matching worker acceptance succeeds without
 requiring the cleared lease or writing another acceptance, scrub event, or provider reference. A conflicting worker
@@ -53,16 +56,17 @@ owns address suppressions. The webhook records verified provider outcomes on the
 
 ## Storage and retention
 
-Only the verified delivery transaction can write the latest provider result. The outbox update authorizes any internal
-event append through a transaction-bound, one-use permission. Direct internal event updates, ordinary Payload calls,
-and forged context objects are denied. The 28-day retention clock uses the original `terminalAt`. Expired feedback is
-acknowledged without a write, including before the next sweep. The sweep removes the operation and its technical events.
+Only the verified delivery transaction can write the latest provider result or append a replay receipt. The outbox
+update authorizes internal event appends through a transaction-bound, one-use permission. Direct internal event
+updates, ordinary Payload calls, and forged context objects are denied. The 28-day retention clock uses the original
+`terminalAt`. Expired feedback is acknowledged without a write. The sweep removes the operation, internal events,
+legacy provider events, and replay receipts together.
 
-The additive migration `20261208_213236_store_latest_lettermint_event` adds three nullable outbox columns and a unique
-index on the latest provider event ID. The previous application can run against the expanded schema. During the
-retention window, legacy provider rows still participate in replay checks. A newer legacy timestamp is the lower bound
-for new provider observations, including after an application rollback. Legacy rows expire with
-their operations through the same sweep. Roll back the application with the added columns in place.
+The additive migrations add nullable outbox fields and the replay receipt shape. Receipts reuse the existing unique
+provider event ID index. The previous application can run against the expanded schema. Its replay lookup finds a receipt
+by event ID and acknowledges it as a mismatch without changing state. During the retention window, retained legacy
+provider rows still participate in replay checks. A newer legacy timestamp sets the lower bound for new provider
+observations after an application rollback. Roll back the application with the expanded schema in place.
 
 ## Evidence
 

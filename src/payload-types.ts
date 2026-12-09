@@ -430,7 +430,8 @@ export interface TransactionalEmailEvent {
     | 'provider.failed'
     | 'provider.suppressed'
     | 'provider.policy-rejected'
-    | 'provider.event-ignored';
+    | 'provider.event-ignored'
+    | 'provider.replay-receipt';
   source: 'command' | 'worker' | 'provider';
   attemptNumber?: number | null;
   outcomeCode?:
@@ -459,6 +460,7 @@ export interface TransactionalEmailEvent {
       )
     | null;
   providerEventId?: string | null;
+  providerReplayFingerprint?: string | null;
   providerEventType?: string | null;
   providerMessageId?: string | null;
   sourceOccurredAt?: string | null;
@@ -4632,6 +4634,7 @@ export interface TransactionalEmailEventsSelect<T extends boolean = true> {
   attemptNumber?: T;
   outcomeCode?: T;
   providerEventId?: T;
+  providerReplayFingerprint?: T;
   providerEventType?: T;
   providerMessageId?: T;
   sourceOccurredAt?: T;

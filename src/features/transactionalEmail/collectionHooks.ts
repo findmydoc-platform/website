@@ -216,9 +216,23 @@ export const guardOutboxWrite: CollectionBeforeChangeHook = async ({ data, origi
 export const guardEventWrite: CollectionBeforeChangeHook = async ({ data, operation, req }) => {
   await requireStorageCapability(req)
   if (operation !== 'create') throw new TransactionalEmailError('access-denied')
+  const authority = storageWorkerAuthority(req)
+  if (data.type === 'provider.replay-receipt') {
+    if (
+      authority?.kind !== 'provider' ||
+      typeof data.providerEventId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(data.providerEventId) ||
+      typeof data.providerReplayFingerprint !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(data.providerReplayFingerprint) ||
+      ['providerEventType', 'providerMessageId', 'sourceOccurredAt', 'attemptNumber', 'outcomeCode'].some(
+        (field) => data[field] != null,
+      )
+    )
+      throw new TransactionalEmailError('access-denied')
+  } else if (data.providerReplayFingerprint != null) throw new TransactionalEmailError('access-denied')
   if (storageSuppressedAcceptance(req)) consumeSuppressedAcceptanceEvent(req, data)
-  else if (storageWorkerAuthority(req) || data.source !== 'command') {
-    if (data.source !== (storageWorkerAuthority(req)?.kind === 'provider' ? 'provider' : 'worker'))
+  else if (authority || data.source !== 'command') {
+    if (data.source !== (authority?.kind === 'provider' ? 'provider' : 'worker'))
       throw new TransactionalEmailError('access-denied')
     consumeEventAppend(req, data.outbox, data.sequence)
   } else if (data.type !== 'command.accepted' || data.sequence !== 1 || data.providerEventId != null)

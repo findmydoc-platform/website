@@ -651,10 +651,11 @@ Those fields are ignored and discarded. Provider reason strings never become int
 
 ### Provider-event idempotency
 
-The top-level Lettermint event identifier correlates a replay with the latest provider observation or a retained legacy
-provider row. An identical replay returns `2xx` without a write. Reusing the retained identifier with a different type,
-source timestamp, operation, or message reference raises a privacy-safe mismatch signal and returns `2xx` without a write.
-The unique index on the latest event ID and the short database transaction serialize competing effects.
+The top-level Lettermint event identifier correlates a replay with a private receipt or retained legacy provider row.
+The receipt records a fingerprint of the callback fields used for replay comparison. An identical replay returns `2xx`
+without a write. Reusing a retained identifier with a different type, source timestamp, operation, or message reference
+raises a privacy-safe mismatch signal and returns `2xx` without a write. The unique event ID index and the short
+transaction serialize competing effects.
 
 Older or same-time callbacks cannot replace the saved provider observation. The outbox state transition rules still
 allow a valid first terminal delivery outcome with an older source timestamp. The signature timestamp retains the
@@ -745,7 +746,9 @@ durationBucket
 queueAgeBucket
 ```
 
-Only fields relevant to the event are present. Logs never contain the recipient, recipient digest, provider token,
+Only fields relevant to the event are present. Routine webhook outcomes emit the environment and outcome code.
+Webhook correlation identifiers and an allowlisted event type are emitted only for reconciliation mismatches.
+Logs never contain the recipient, recipient digest, provider token,
 webhook secret, provider idempotency key, operation reference, action link, subject, HTML, plain text, template props,
 raw request, raw response, exception message, SMTP response, provider reason, source record, or activation evidence.
 

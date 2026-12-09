@@ -130,6 +130,7 @@ import * as migration_20261130_144935_create_review_reports from './20261130_144
 import * as migration_20261202_110855_align_payload_identifier_names from './20261202_110855_align_payload_identifier_names'
 import * as migration_20261208_130444_drop_transactional_email_suppressions from './20261208_130444_drop_transactional_email_suppressions'
 import * as migration_20261208_213236_store_latest_lettermint_event from './20261208_213236_store_latest_lettermint_event'
+import * as migration_20261209_101604_store_lettermint_replay_receipts from './20261209_101604_store_lettermint_replay_receipts'
 
 export const migrations = [
   {
@@ -791,5 +792,10 @@ export const migrations = [
     up: migration_20261208_213236_store_latest_lettermint_event.up,
     down: migration_20261208_213236_store_latest_lettermint_event.down,
     name: '20261208_213236_store_latest_lettermint_event',
+  },
+  {
+    up: migration_20261209_101604_store_lettermint_replay_receipts.up,
+    down: migration_20261209_101604_store_lettermint_replay_receipts.down,
+    name: '20261209_101604_store_lettermint_replay_receipts',
   },
 ]

@@ -412,35 +412,132 @@ describe('Lettermint webhook Next.js request boundary', () => {
       )
     ).rows
 
-  it('records a complaint and a later hard bounce once without changing the first terminal state', async () => {
+  it('keeps only the latest provider result and retains the first terminal outcome', async () => {
     const id = await preparedOperation()
     mutationExpected = true
+    const before = await history(id)
     const bounce = messageEvent(id, 'message.hard_bounced')
     expect((await sendEvent(bounce)).status).toBe(200)
     const complaint = { ...messageEvent(id, 'message.spam_complaint'), timestamp: '2026-09-26T12:01:00.000Z' }
     expect((await sendEvent(complaint)).status).toBe(200)
     const laterBounce = { ...messageEvent(id, 'message.hard_bounced'), timestamp: '2026-09-26T12:02:00.000Z' }
     expect((await sendEvent(laterBounce)).status).toBe(200)
-    expect((await history(id)).slice(-3).map((entry) => entry.type)).toEqual([
-      'delivery.bounced',
-      'delivery.complained',
-      'delivery.bounced',
+    const additions = (await history(id)).slice(before.length)
+    expect(additions.map((entry) => entry.type)).toEqual([
+      'delivery.accepted',
+      'payload.scrubbed',
+      'provider.replay-receipt',
+      'provider.replay-receipt',
+      'provider.replay-receipt',
     ])
+    expect(additions.slice(2)).toMatchObject(
+      [bounce, complaint, laterBounce].map(({ id: providerEventId }) => ({
+        provider_event_id: providerEventId,
+        provider_replay_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+        provider_event_type: null,
+        provider_message_id: null,
+        source_occurred_at: null,
+      })),
+    )
+    expect(await stored(id)).toMatchObject({
+      state: 'bounced',
+      latest_provider_event_id: laterBounce.id,
+      latest_provider_event_type: 'message.hard_bounced',
+      latest_provider_event_at: new Date(laterBounce.timestamp),
+    })
     const committed = await state()
-    const replaySignalOffset = signalCalls.length
     expect(await (await sendEvent(complaint)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
-    expect(signalCalls.slice(replaySignalOffset)).toEqual([
-      {
-        operationId: id,
-        environment: 'preview',
-        outcomeCode: 'provider-event-duplicate',
-        providerEventId: complaint.id,
-        providerEventType: 'message.spam_complaint',
-        providerMessageId: 'synthetic-message',
-      },
-    ])
+    expect(await (await sendEvent(laterBounce)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
     expect(await state()).toEqual(committed)
-    expect((await stored(id)).state).toBe('bounced')
+  })
+
+  it('recognizes replay after a newer feedback result replaces the original observation', async () => {
+    const id = await preparedOperation()
+    const created = messageEvent(id, 'message.created')
+    const sent = { ...messageEvent(id, 'message.sent'), timestamp: '2026-09-26T12:01:00.000Z' }
+    mutationExpected = true
+    expect(await (await sendEvent(created)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+    expect(await (await sendEvent(sent)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+    const committed = await state()
+
+    expectedSignals.push({ outcomeCode: 'provider-event-mismatch' })
+    expect(await (await sendEvent({ ...created, event: 'message.delivered' })).json()).toEqual({
+      outcomeCode: 'provider-event-mismatch',
+    })
+    expect(await (await sendEvent(created)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
+    expect(await stored(id)).toMatchObject({
+      state: 'accepted',
+      latest_provider_event_id: sent.id,
+      latest_provider_event_type: sent.event,
+    })
+    expect(await state()).toEqual(committed)
+  })
+
+  it('preserves the first provider record at the same timestamp and allows a decisive out-of-order callback', async () => {
+    const id = await preparedOperation()
+    mutationExpected = true
+    const created = messageEvent(id, 'message.created')
+    expect(await (await sendEvent(created)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+    const sameTimestamp = messageEvent(id, 'message.sent')
+    expect(await (await sendEvent(sameTimestamp)).json()).toEqual({ outcomeCode: 'provider-event-stale' })
+    expect(signalCalls.map(validateDeliveryEdgeLog)).toContainEqual({
+      environment: 'preview',
+      outcomeCode: 'provider-event-stale',
+    })
+    const afterStale = await state()
+    expect(await (await sendEvent(sameTimestamp)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
+    expectedSignals.push({ outcomeCode: 'provider-event-mismatch' })
+    expect(await (await sendEvent({ ...sameTimestamp, event: 'message.delivered' })).json()).toEqual({
+      outcomeCode: 'provider-event-mismatch',
+    })
+    expect(await state()).toEqual(afterStale)
+    const olderDelivery = { ...messageEvent(id, 'message.delivered'), timestamp: '2026-09-26T11:59:00.000Z' }
+    expect(await (await sendEvent(olderDelivery)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+    expect(await stored(id)).toMatchObject({ state: 'delivered', latest_provider_event_id: created.id })
+  })
+
+  it('uses the newest legacy provider timestamp before setting a checkpoint on an existing operation', async () => {
+    const id = await preparedOperation()
+    mutationExpected = true
+    const accepted = messageEvent(id, 'message.sent')
+    expect((await sendEvent(accepted)).status).toBe(200)
+    // Give this synthetic operation the same stored event shape as the previous application.
+    await observer.query(
+      `UPDATE transactional_email_events SET type = 'provider.sent', provider_replay_fingerprint = NULL,
+        provider_event_type = $3, provider_message_id = $4, source_occurred_at = $5
+        WHERE outbox_id = $1 AND provider_event_id = $2`,
+      [id, accepted.id, accepted.event, accepted.data.message_id, accepted.timestamp],
+    )
+    await observer.query(
+      `UPDATE transactional_email_outbox SET latest_provider_event_id = NULL,
+        latest_provider_event_type = NULL, latest_provider_event_at = NULL WHERE id = $1`,
+      [id],
+    )
+    const older = { ...messageEvent(id, 'message.created'), timestamp: '2026-09-26T11:59:00.000Z' }
+    expect(await (await sendEvent(older)).json()).toEqual({ outcomeCode: 'provider-event-stale' })
+    expect((await stored(id)).latest_provider_event_id).toBeNull()
+    const afterStale = await state()
+    expect(await (await sendEvent(accepted)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
+    expect(await state()).toEqual(afterStale)
+    const latest = { ...messageEvent(id, 'message.delivered'), timestamp: '2026-09-26T12:01:00.000Z' }
+    expect(await (await sendEvent(latest)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+    expect(await stored(id)).toMatchObject({ state: 'delivered', latest_provider_event_id: latest.id })
+    expect((await history(id)).filter((entry) => entry.provider_event_type !== null)).toMatchObject([
+      { provider_event_id: accepted.id, provider_event_type: accepted.event },
+    ])
+  })
+
+  it('ignores feedback at the retention boundary even before the next cleanup sweep', async () => {
+    const id = await preparedOperation()
+    mutationExpected = true
+    expect((await sendEvent(messageEvent(id, 'message.created'))).status).toBe(200)
+    const cutoff = new Date(webhookNow - 28 * 86_400_000)
+    await observer.query('UPDATE transactional_email_outbox SET terminal_at = $1 WHERE id = $2', [cutoff, id])
+    const expired = await state()
+    const response = await sendEvent(messageEvent(id, 'message.spam_complaint'))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ outcomeCode: 'provider-event-unmatched' })
+    expect(await state()).toEqual(expired)
   })
 
   it('acknowledges a late spam complaint without restoring an expired outbox or its history', async () => {
@@ -473,6 +570,10 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ outcomeCode: 'provider-event-unmatched' })
     expect(await state()).toEqual(afterDeletion)
+    expect(signalCalls.map(validateDeliveryEdgeLog)).toContainEqual({
+      environment: 'preview',
+      outcomeCode: 'provider-event-unmatched',
+    })
   })
 
   it.each(['recipient', 'missing-digest', 'foreign-digest'])(
@@ -963,6 +1064,11 @@ describe('Lettermint webhook Next.js request boundary', () => {
   it('rolls back a native provider-ID unique conflict and retries the entire event transaction', async () => {
     const firstId = await preparedOperation()
     const secondId = await preparedOperation()
+    const newerSent = { ...messageEvent(secondId, 'message.sent'), timestamp: '2026-09-26T12:01:00.000Z' }
+    expect(await (await sendEvent(newerSent)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+    // The second callback may change the delivery state while its older timestamp leaves the observation alone.
+    // This puts the uniqueness conflict on the receipt insert rather than the outbox observation update.
+    beforeState = await state()
     const beforeSecond = await stored(secondId)
     const beforeHistory = await history(secondId)
     const firstEvent = messageEvent(firstId, 'message.delivered')
@@ -977,7 +1083,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const releases = [signal(), signal()]
     let inserts = 0
     const hook: (typeof hooks)[number] = async ({ data }) => {
-      if (data.providerEventId === firstEvent.id) {
+      if (data.type === 'provider.replay-receipt' && data.providerEventId === firstEvent.id) {
         const index = inserts++
         arrivals[index]!.resolve()
         await releases[index]!.promise
@@ -1006,7 +1112,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
       expect(inserts).toBe(2)
       expect(await stored(secondId)).toEqual(beforeSecond)
       expect(await history(secondId)).toEqual(beforeHistory)
-      expect((await history(firstId)).filter((entry) => entry.provider_event_id === firstEvent.id)).toHaveLength(1)
+      expect((await stored(firstId)).latest_provider_event_id).toBe(firstEvent.id)
     } finally {
       close()
       await Promise.all([first, second])
@@ -1026,18 +1132,18 @@ describe('Lettermint webhook Next.js request boundary', () => {
       await observer.query('CREATE SEQUENCE webhook_commit_attempt')
       await observer.query(`CREATE FUNCTION webhook_commit_conflict() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
-        IF NEW.provider_event_id IS NOT NULL AND nextval('webhook_commit_attempt') <= ${failures} THEN
+        IF NEW.latest_provider_event_id IS DISTINCT FROM OLD.latest_provider_event_id AND nextval('webhook_commit_attempt') <= ${failures} THEN
           RAISE EXCEPTION 'synthetic-private-commit-conflict' USING ERRCODE = '40001';
         END IF;
         RETURN NEW;
       END $$`)
       await observer.query(`CREATE CONSTRAINT TRIGGER webhook_commit_conflict
-      AFTER INSERT ON transactional_email_events DEFERRABLE INITIALLY DEFERRED
+      AFTER UPDATE ON transactional_email_outbox DEFERRABLE INITIALLY DEFERRED
       FOR EACH ROW EXECUTE FUNCTION webhook_commit_conflict()`)
       const hooks = payload.collections.transactionalEmailEvents.config.hooks.afterChange
       let uncommittedAttempts = 0
       const hook: (typeof hooks)[number] = async ({ doc }) => {
-        if (doc.providerEventId === event.id) {
+        if (doc.type === 'provider.replay-receipt' && doc.providerEventId === event.id) {
           uncommittedAttempts++
           expect(await state()).toEqual(beforeState)
         }
@@ -1056,7 +1162,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         if (failures === 3) expect(await state()).toEqual(beforeState)
       } finally {
         hooks.splice(hooks.indexOf(hook), 1)
-        await observer.query('DROP TRIGGER webhook_commit_conflict ON transactional_email_events')
+        await observer.query('DROP TRIGGER webhook_commit_conflict ON transactional_email_outbox')
         await observer.query('DROP FUNCTION webhook_commit_conflict()')
         await observer.query('DROP SEQUENCE webhook_commit_attempt')
       }
@@ -1070,7 +1176,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
       expect(events.map((entry) => entry.sequence)).toEqual(
         Array.from({ length: events.length }, (_, index) => index + 1),
       )
-      expect(events.filter((entry) => entry.provider_event_id === event.id)).toHaveLength(1)
+      expect((await stored(id)).latest_provider_event_id).toBe(event.id)
       expect(await stored(id)).toMatchObject({
         state: 'delivered',
         provider_message_id: 'synthetic-message',
@@ -1108,6 +1214,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         secondEvent.data.message_id = 'conflicting-message'
       }
       const ignored = ['identical-replay', 'conflicting-replay', 'conflicting-message'].includes(secondType)
+      if (!ignored) secondEvent.timestamp = '2026-09-26T12:01:00.000Z'
       const mismatch = ['conflicting-replay', 'conflicting-message'].includes(secondType)
       if (mismatch) expectedSignals.push({ outcomeCode: 'provider-event-mismatch' })
       const beforeEvents = await history(id)
@@ -1145,9 +1252,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         )
         expect(outbox.latest_event_sequence).toBe(events.length)
         expect(events).toHaveLength(beforeEvents.length + (ignored ? 3 : 4))
-        expect(events.filter((entry) => entry.provider_event_id === firstEvent.id)).toHaveLength(1)
-        if (!ignored)
-          expect(events.at(-1)).toMatchObject({ provider_event_id: secondEvent.id, provider_event_type: secondType })
+        expect(outbox.latest_provider_event_id).toBe(ignored ? firstEvent.id : secondEvent.id)
         const committed = await state()
         expect(await (await sendEvent(firstEvent)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
         if (!ignored)
@@ -1177,6 +1282,9 @@ describe('Lettermint webhook Next.js request boundary', () => {
       recipient_address: null,
       prepared_provider_request: null,
       next_attempt_at: null,
+      latest_provider_event_id: event.id,
+      latest_provider_event_type: 'message.created',
+      latest_provider_event_at: new Date(event.timestamp),
     })
     const { rows: events } = await observer.query(
       'SELECT type, provider_event_id FROM transactional_email_events WHERE outbox_id = $1 ORDER BY sequence',
@@ -1185,7 +1293,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect(events.slice(-3)).toEqual([
       { type: 'delivery.accepted', provider_event_id: null },
       { type: 'payload.scrubbed', provider_event_id: null },
-      { type: 'provider.created', provider_event_id: event.id },
+      { type: 'provider.replay-receipt', provider_event_id: event.id },
     ])
     const committed = await state()
     expect((await send(options)).status).toBe(200)
@@ -1193,15 +1301,15 @@ describe('Lettermint webhook Next.js request boundary', () => {
   })
 
   it.each([
-    ['message.sent', 'accepted', 'provider.sent'],
-    ['message.delivered', 'delivered', 'delivery.delivered'],
-    ['message.hard_bounced', 'bounced', 'delivery.bounced'],
-    ['message.soft_bounced', 'accepted', 'provider.soft-bounced'],
-    ['message.spam_complaint', 'complained', 'delivery.complained'],
-    ['message.failed', 'accepted', 'provider.failed'],
-    ['message.suppressed', 'failed', 'provider.suppressed'],
-    ['message.policy_rejected', 'failed', 'provider.policy-rejected'],
-  ])('maps signed %s to %s with one durable provider result', async (type, expectedState, expectedEvent) => {
+    ['message.sent', 'accepted'],
+    ['message.delivered', 'delivered'],
+    ['message.hard_bounced', 'bounced'],
+    ['message.soft_bounced', 'accepted'],
+    ['message.spam_complaint', 'complained'],
+    ['message.failed', 'accepted'],
+    ['message.suppressed', 'failed'],
+    ['message.policy_rejected', 'failed'],
+  ])('maps signed %s to %s with one durable provider result', async (type, expectedState) => {
     const operationId = await preparedOperation()
     const event = messageEvent(operationId, type)
     mutationExpected = true
@@ -1222,13 +1330,13 @@ describe('Lettermint webhook Next.js request boundary', () => {
     ])
       expect(outbox[field] === null, field).toBe(true)
     const events = await history(operationId)
-    expect(events.filter((result) => result.provider_event_id === event.id)).toEqual([
-      expect.objectContaining({
-        type: expectedEvent,
-        source: 'provider',
-        provider_event_type: type,
-        provider_message_id: 'synthetic-message',
-      }),
+    expect(outbox).toMatchObject({
+      latest_provider_event_id: event.id,
+      latest_provider_event_type: type,
+      latest_provider_event_at: new Date(event.timestamp),
+    })
+    expect(events.filter((result) => result.provider_event_id !== null)).toMatchObject([
+      { type: 'provider.replay-receipt', provider_event_id: event.id },
     ])
     if (expectedState !== 'failed') {
       expect(outbox.provider_accepted_at).toBeInstanceOf(Date)
@@ -1265,7 +1373,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
     for (const field of ['provider_accepted_at', 'terminal_at', 'scrubbed_at', 'provider_message_id'])
       expect(after[field]).toEqual(before[field])
     expect((await history(id)).filter((entry) => entry.type === 'delivery.accepted')).toHaveLength(1)
-    expect((await history(id)).at(-1)?.source_occurred_at).toEqual(new Date(event.timestamp))
+    expect(after.latest_provider_event_id).toEqual(before.latest_provider_event_id)
   })
 
   it.each([
@@ -1333,27 +1441,17 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const response = await sendEvent(event)
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ outcomeCode: 'provider-event-applied' })
-    const events = await history(id)
-    expect(events.at(-1)?.type).toBe('provider.failed')
-    expect(JSON.stringify([await stored(id), events, logCalls, signalCalls]).includes(privateValue)).toBe(false)
-    expect(events.at(-1)?.outcome_code).toBeNull()
-    expect(Object.keys(events.at(-1)!).sort()).toEqual(
-      [
-        'id',
-        'outbox_id',
-        'sequence',
-        'type',
-        'source',
-        'attempt_number',
-        'outcome_code',
-        'provider_event_id',
-        'provider_event_type',
-        'provider_message_id',
-        'source_occurred_at',
-        'created_at',
-        'updated_at',
-      ].sort(),
-    )
+    const outbox = await stored(id)
+    expect(outbox).toMatchObject({
+      latest_provider_event_id: event.id,
+      latest_provider_event_type: 'message.failed',
+      latest_provider_event_at: new Date(event.timestamp),
+    })
+    expect(JSON.stringify([outbox, await history(id), logCalls, signalCalls]).includes(privateValue)).toBe(false)
+    expect(signalCalls.map(validateDeliveryEdgeLog)).toContainEqual({
+      environment: 'preview',
+      outcomeCode: 'provider-event-applied',
+    })
   })
 
   it.each([
@@ -1365,19 +1463,19 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const id = await preparedOperation()
     const event = messageEvent(id, type)
     await observer.query(`CREATE FUNCTION webhook_result_failure() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF NEW.provider_event_id IS NOT NULL THEN RAISE EXCEPTION 'synthetic-private-database-detail'; END IF; RETURN NEW; END $$`)
+      BEGIN IF NEW.latest_provider_event_id IS DISTINCT FROM OLD.latest_provider_event_id THEN RAISE EXCEPTION 'synthetic-private-database-detail'; END IF; RETURN NEW; END $$`)
     try {
       await observer.query(
         failure === 'commit'
-          ? 'CREATE CONSTRAINT TRIGGER webhook_result_failure AFTER INSERT ON transactional_email_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION webhook_result_failure()'
-          : 'CREATE TRIGGER webhook_result_failure BEFORE INSERT ON transactional_email_events FOR EACH ROW EXECUTE FUNCTION webhook_result_failure()',
+          ? 'CREATE CONSTRAINT TRIGGER webhook_result_failure AFTER UPDATE ON transactional_email_outbox DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION webhook_result_failure()'
+          : 'CREATE TRIGGER webhook_result_failure BEFORE UPDATE ON transactional_email_outbox FOR EACH ROW EXECUTE FUNCTION webhook_result_failure()',
       )
       const response = await sendEvent(event)
       expect(response.status).toBe(503)
       expect(await response.json()).toEqual({ outcomeCode: 'webhook-unavailable' })
       expect(await state()).toEqual(beforeState)
     } finally {
-      await observer.query('DROP TRIGGER IF EXISTS webhook_result_failure ON transactional_email_events')
+      await observer.query('DROP TRIGGER IF EXISTS webhook_result_failure ON transactional_email_outbox')
       await observer.query('DROP FUNCTION webhook_result_failure()')
     }
     mutationExpected = true
@@ -1436,14 +1534,14 @@ describe('Lettermint webhook Next.js request boundary', () => {
       let bodyElapsed = 0
       vi.spyOn(performance, 'now').mockImplementation(() => clock() + bodyElapsed)
       await observer.query(`CREATE FUNCTION webhook_deadline_failure() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN IF NEW.provider_event_id IS NOT NULL THEN PERFORM pg_sleep(2); END IF; RETURN NEW; END $$`)
+        BEGIN IF NEW.latest_provider_event_id IS DISTINCT FROM OLD.latest_provider_event_id THEN PERFORM pg_sleep(2); END IF; RETURN NEW; END $$`)
       try {
         if (failure === 'lock') {
           await observer.query('BEGIN')
           await observer.query('SELECT id FROM transactional_email_outbox WHERE id = $1 FOR UPDATE', [id])
         } else {
           await observer.query(
-            'CREATE TRIGGER webhook_deadline_failure BEFORE INSERT ON transactional_email_events FOR EACH ROW EXECUTE FUNCTION webhook_deadline_failure()',
+            'CREATE TRIGGER webhook_deadline_failure BEFORE UPDATE ON transactional_email_outbox FOR EACH ROW EXECUTE FUNCTION webhook_deadline_failure()',
           )
         }
         const stream = new ReadableStream<Uint8Array>(
@@ -1464,7 +1562,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
         expect(clock() - started).toBeLessThan(1000)
       } finally {
         if (failure === 'lock') await observer.query('ROLLBACK')
-        await observer.query('DROP TRIGGER IF EXISTS webhook_deadline_failure ON transactional_email_events')
+        await observer.query('DROP TRIGGER IF EXISTS webhook_deadline_failure ON transactional_email_outbox')
         await observer.query('DROP FUNCTION webhook_deadline_failure()')
       }
       await vi.waitFor(() => expect(Object.keys(payload.db.sessions ?? {})).toHaveLength(0))
@@ -1482,17 +1580,34 @@ describe('Lettermint webhook Next.js request boundary', () => {
     async (outcome, type) => {
       const id = await preparedOperation()
       const event = messageEvent(id, type)
-      await observer.query(`CREATE FUNCTION webhook_late_commit() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN IF NEW.provider_event_id IS NOT NULL THEN
-          PERFORM pg_sleep(6);
-          ${outcome === 'fails' ? "RAISE EXCEPTION 'synthetic-private-commit-detail';" : ''}
-        END IF; RETURN NEW; END $$`)
-      await observer.query(
-        'CREATE CONSTRAINT TRIGGER webhook_late_commit AFTER INSERT ON transactional_email_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION webhook_late_commit()',
-      )
-      const started = performance.now()
+      mutationExpected = true
+      const { rows } = await observer.query('SELECT pg_try_advisory_lock(2557, 1) AS acquired')
+      expect(rows[0].acquired).toBe(true)
       try {
-        const response = await sendEvent(event)
+        await observer.query('CREATE SEQUENCE webhook_late_commit_entry')
+        await observer.query(`CREATE FUNCTION webhook_late_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN IF NEW.type = 'provider.replay-receipt' THEN
+            PERFORM nextval('webhook_late_commit_entry');
+            PERFORM pg_advisory_xact_lock(2557, 1);
+            ${outcome === 'fails' ? "RAISE EXCEPTION 'synthetic-private-commit-detail';" : ''}
+          END IF; RETURN NEW; END $$`)
+        await observer.query(
+          'CREATE CONSTRAINT TRIGGER webhook_late_commit AFTER INSERT ON transactional_email_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION webhook_late_commit()',
+        )
+        const started = performance.now()
+        const webhook = trackRaceWork(sendEvent(event))
+        // A sequence increment is visible before commit; the observer holds the lock until the response arrives.
+        await reachBarrier(
+          vi.waitFor(
+            async () => {
+              const entry = await observer.query('SELECT is_called FROM webhook_late_commit_entry')
+              expect(entry.rows[0].is_called).toBe(true)
+            },
+            { timeout: 4500 },
+          ),
+          webhook,
+        )
+        const response = await webhook
         const elapsed = performance.now() - started
         expect(response.status).toBe(503)
         expect(await response.json()).toEqual({ outcomeCode: 'webhook-unavailable' })
@@ -1500,26 +1615,33 @@ describe('Lettermint webhook Next.js request boundary', () => {
         expect(elapsed).toBeLessThan(5500)
         expect(await state()).toEqual(beforeState)
       } finally {
-        // DDL waits for the real transaction to finish before removing the injected fault.
-        await observer.query('DROP TRIGGER IF EXISTS webhook_late_commit ON transactional_email_events')
-        await observer.query('DROP FUNCTION webhook_late_commit()')
+        await observer.query('SELECT pg_advisory_unlock(2557, 1)')
+        // Taking the table lock proves the blocked transaction finished. Bound the wait if PostgreSQL stalls.
+        await observer.query('BEGIN')
+        try {
+          await observer.query(`SET LOCAL lock_timeout = '2500ms'; SET LOCAL statement_timeout = '2500ms';
+            DROP TRIGGER IF EXISTS webhook_late_commit ON transactional_email_events;
+            DROP FUNCTION IF EXISTS webhook_late_commit();
+            DROP SEQUENCE IF EXISTS webhook_late_commit_entry`)
+          await observer.query('COMMIT')
+        } catch (error) {
+          await observer.query('ROLLBACK')
+          throw error
+        }
       }
       if (outcome === 'fails') expect(await state()).toEqual(beforeState)
       else expect((await stored(id)).state).toBe(type === 'message.delivered' ? 'delivered' : 'complained')
-      mutationExpected = true
       const retry = await sendEvent(event)
       expect(retry.status).toBe(200)
       expect(await retry.json()).toEqual({
         outcomeCode: outcome === 'succeeds' ? 'provider-event-duplicate' : 'provider-event-applied',
       })
       const events = await history(id)
-      expect(events.filter((item) => item.provider_event_id === event.id)).toHaveLength(1)
+      expect(await stored(id)).toMatchObject({
+        latest_provider_event_id: event.id,
+        state: type === 'message.delivered' ? 'delivered' : 'complained',
+      })
       expect(events.filter((item) => item.type === 'delivery.accepted')).toHaveLength(1)
-      expect(
-        events.filter(
-          (item) => item.type === (type === 'message.delivered' ? 'delivery.delivered' : 'delivery.complained'),
-        ),
-      ).toHaveLength(1)
       const committed = await state()
       expect((await sendEvent(event)).status).toBe(200)
       expect(await state()).toEqual(committed)
@@ -1532,17 +1654,18 @@ describe('Lettermint webhook Next.js request boundary', () => {
 
   it('rolls back when the deadline expires after the last event write but before commit', async () => {
     const id = await preparedOperation()
+    const event = messageEvent(id, 'message.delivered')
     const hooks = payload.collections.transactionalEmailEvents.config.hooks.afterChange
     const clock = performance.now.bind(performance)
     let elapsed = 0
     vi.spyOn(performance, 'now').mockImplementation(() => clock() + elapsed)
     const hook: (typeof hooks)[number] = ({ doc }) => {
-      if (doc.providerEventId) elapsed = 5000
+      if (doc.type === 'provider.replay-receipt' && doc.providerEventId === event.id) elapsed = 5000
       return doc
     }
     hooks.push(hook)
     try {
-      const response = await sendEvent(messageEvent(id, 'message.delivered'))
+      const response = await sendEvent(event)
       expect(response.status).toBe(503)
       expect(await response.json()).toEqual({ outcomeCode: 'webhook-unavailable' })
     } finally {
@@ -1552,19 +1675,17 @@ describe('Lettermint webhook Next.js request boundary', () => {
   })
 
   it.each(['message.opened', 'message.clicked', 'suppression.added'])(
-    'records correlated unsubscribed %s without a delivery transition',
+    'acknowledges correlated unsubscribed %s without storing feedback or changing delivery',
     async (type) => {
       const id = await preparedOperation()
-      const before = await stored(id)
       const event = messageEvent(id, type)
-      expectedSignals.push({ outcomeCode: 'provider-event-ignored' })
-      mutationExpected = true
-      expect((await sendEvent(event)).status).toBe(200)
-      const after = await stored(id)
-      expect(after.state).toBe('prepared')
-      expect(after.provider_message_id).toBeNull()
-      expect(after.next_attempt_at).toEqual(before.next_attempt_at)
-      expect((await history(id)).at(-1)?.type).toBe('provider.event-ignored')
+      const response = await sendEvent(event)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ outcomeCode: 'provider-event-ignored' })
+      expect(signalCalls.map(validateDeliveryEdgeLog)).toContainEqual({
+        environment: 'preview',
+        outcomeCode: 'provider-event-ignored',
+      })
     },
   )
 

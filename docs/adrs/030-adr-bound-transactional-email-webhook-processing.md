@@ -72,9 +72,10 @@ that PostgreSQL cancels commit. Provider retry with the same durable event ID re
 
 ## Consequences
 
-Timeout metrics can include transactions that later committed successfully. Reconciliation must use provider-event
-identity and stored history, not infer rollback from an HTTP `503`. The transaction-local controls reduce occupied
-connection time before commit; they cannot promise a bounded lifetime for an already-running commit.
+Timeout metrics can include transactions that later committed successfully. Reconciliation uses the durable provider
+event ID and replay receipt. The HTTP `503` communicates that the caller has no confirmed commit outcome. The
+transaction-local controls reduce occupied connection time before commit. An already-running commit can outlast the
+response deadline.
 
 Before Production activation, Preview evidence must prove control application, reset after transaction end,
 statement/lock timeout behavior and both ambiguous-commit retry paths through the configured Supavisor transaction

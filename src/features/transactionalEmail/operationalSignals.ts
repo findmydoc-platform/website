@@ -80,6 +80,7 @@ const outcomeCode = z.enum([
   'provider-event-unmatched',
   'provider-event-mismatch',
   'provider-event-ignored',
+  'provider-event-stale',
   'webhook-test-verified',
   'webhook-invalid',
   'webhook-unsupported-media',

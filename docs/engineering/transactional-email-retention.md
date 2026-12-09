@@ -35,8 +35,9 @@ It deletes all associated events and their outbox record in one transaction. Fai
 both. Only this retention path grants exact, single-use event and outbox deletion permissions bound to the live
 transaction. Normal command, worker, and collection access cannot delete event history.
 
-Deduplication remains available while metadata exists. After final deletion, the former operation reference no longer
-resolves to that operation. No separate cleanup service, scheduler, provider integration, or runtime activation is
+The latest provider observation, replay receipts, and legacy provider events share the operation's retention deadline. The webhook
+acknowledges feedback without writes once an operation is eligible for deletion, including between the deadline and
+the next sweep. After final deletion, the former operation reference no longer resolves to that operation. No separate cleanup service, scheduler, provider integration, or runtime activation is
 introduced. Preview and Production remain fail-closed without their real adapters.
 
 ## Scheduling and Production gate

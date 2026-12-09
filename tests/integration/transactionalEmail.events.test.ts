@@ -11,7 +11,6 @@ import { transientFields } from '@/features/transactionalEmail/retentionPolicy'
 import type { TransactionalEmailOutbox } from '@/payload-types'
 import { openStorageCapability } from '@/features/transactionalEmail/capability'
 import { runOwnedTransaction } from '@/features/transactionalEmail/transactions'
-import { appendProviderEvent } from '@/features/transactionalEmail/providerEvents'
 import { createSyntheticRegistrationId, syntheticEmailCatalog } from '../fixtures/transactionalEmail'
 import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactionalEmailFixtures'
 
@@ -54,152 +53,6 @@ describe('transactional email event invariants', () => {
     })
     return { req, id: Number(receipt.operationId) }
   }
-  const overlappingReads = async <Result>(id: number, work: () => Promise<Result>) => {
-    const hooks = payload.collections.transactionalEmailOutbox.config.hooks
-    const original = hooks.afterRead
-    const transactions = new Set<unknown>()
-    let release!: () => void
-    const ready = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    hooks.afterRead = [
-      ...(original ?? []),
-      async ({ doc, req }) => {
-        if (doc.id !== id) return doc
-        transactions.add(await req.transactionID)
-        if (transactions.size >= 2) release()
-        await ready
-        return doc
-      },
-    ]
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    try {
-      const result = await Promise.race([
-        work(),
-        new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => {
-            release()
-            reject(new Error('Concurrent storage reads did not overlap'))
-          }, 5000)
-        }),
-      ])
-      expect(transactions.size).toBeGreaterThanOrEqual(3)
-      return result
-    } finally {
-      release()
-      clearTimeout(timeout)
-      hooks.afterRead = original
-    }
-  }
-  it('returns the existing provider event without adding history or allocating another sequence', async () => {
-    const { req, id } = await accept()
-    const input = { outbox: id, providerEventId: randomUUID(), type: 'delivery.delivered' as const }
-    const first = await appendProviderEvent(req, input)
-    expect(await appendProviderEvent(req, input)).toEqual(first)
-    const events = await observer.query(
-      'SELECT sequence::int, type FROM transactional_email_events WHERE outbox_id=$1 ORDER BY sequence',
-      [id],
-    )
-    expect(events.rows).toEqual([
-      { sequence: 1, type: 'command.accepted' },
-      { sequence: 2, type: 'delivery.delivered' },
-    ])
-    expect(
-      (await observer.query('SELECT latest_event_sequence::int FROM transactional_email_outbox WHERE id=$1', [id]))
-        .rows[0].latest_event_sequence,
-    ).toBe(2)
-  })
-  it('serializes a worker claim and provider input using sequence instead of provider time', async () => {
-    const { req, id } = await accept()
-    const worker = createTransactionalEmailWorker(req, {
-      catalog: syntheticEmailCatalog,
-    })
-    const [claim] = await overlappingReads(id, () =>
-      Promise.all([
-        worker.claim(String(id)),
-        appendProviderEvent(req, {
-          outbox: id,
-          providerEventId: randomUUID(),
-          type: 'delivery.delivered',
-          sourceOccurredAt: '2000-01-01T00:00:00.000Z',
-        }),
-      ]),
-    )
-    expect(claim).not.toBeNull()
-    const events = (
-      await observer.query(
-        'SELECT sequence::int, type FROM transactional_email_events WHERE outbox_id=$1 ORDER BY sequence',
-        [id],
-      )
-    ).rows
-    expect(events.map(({ sequence }) => sequence)).toEqual([1, 2, 3])
-    expect(events.map(({ type }) => type).sort()).toEqual(['command.accepted', 'delivery.delivered', 'lease.acquired'])
-    expect(
-      (await observer.query('SELECT latest_event_sequence::int FROM transactional_email_outbox WHERE id=$1', [id]))
-        .rows[0].latest_event_sequence,
-    ).toBe(3)
-  })
-  it('deduplicates concurrent identical provider input in real transactions', async () => {
-    const { req, id } = await accept()
-    const input = { outbox: id, providerEventId: randomUUID(), type: 'delivery.bounced' as const }
-    const results = await overlappingReads(id, () =>
-      Promise.all([appendProviderEvent(req, input), appendProviderEvent(req, input)]),
-    )
-    expect(results[0]).toEqual(results[1])
-    expect(
-      (await observer.query('SELECT count(*)::int AS count FROM transactional_email_events WHERE outbox_id=$1', [id]))
-        .rows[0].count,
-    ).toBe(2)
-  })
-  it.each(['delivered', 'bounced', 'complained'] as const)(
-    'allows accepted to %s without extending retention or restoring content',
-    async (state) => {
-      const { req, id } = await accept()
-      await createTransactionalEmailWorker(req, {
-        catalog: syntheticEmailCatalog,
-      }).run(String(id))
-      const before = (await observer.query('SELECT * FROM transactional_email_outbox WHERE id=$1', [id])).rows[0]
-      await appendProviderEvent(req, {
-        outbox: id,
-        providerEventId: randomUUID(),
-        type: `delivery.${state}`,
-        transitionTo: state,
-      })
-      const after = (await observer.query('SELECT * FROM transactional_email_outbox WHERE id=$1', [id])).rows[0]
-      expect(after.state).toBe(state)
-      expect(after.terminal_at).toEqual(before.terminal_at)
-      expect(after.scrubbed_at).toEqual(before.scrubbed_at)
-      for (const field of [
-        'command_payload',
-        'recipient_address',
-        'prepared_subject',
-        'prepared_html',
-        'prepared_text',
-      ])
-        expect(after[field]).toBeNull()
-    },
-  )
-  it('does not decide precedence for contradictory outcomes but can record an explicitly ignored event', async () => {
-    const { req, id } = await accept()
-    await createTransactionalEmailWorker(req, {
-      catalog: syntheticEmailCatalog,
-    }).run(String(id))
-    await appendProviderEvent(req, {
-      outbox: id,
-      providerEventId: randomUUID(),
-      type: 'delivery.delivered',
-      transitionTo: 'delivered',
-    })
-    const input = { outbox: id, providerEventId: randomUUID(), type: 'delivery.bounced' as const }
-    await expect(appendProviderEvent(req, { ...input, transitionTo: 'bounced' })).rejects.toMatchObject({
-      code: 'access-denied',
-    })
-    const event = await appendProviderEvent(req, input)
-    expect(await appendProviderEvent(req, input)).toEqual(event)
-    expect((await observer.query('SELECT state FROM transactional_email_outbox WHERE id=$1', [id])).rows[0].state).toBe(
-      'delivered',
-    )
-  })
   it('rolls back the sequence counter when an event insert fails', async () => {
     const { req, id } = await accept()
     const hooks = payload.collections.transactionalEmailEvents.config.hooks
@@ -212,7 +65,7 @@ describe('transactional email event invariants', () => {
     ]
     try {
       await expect(
-        appendProviderEvent(req, { outbox: id, providerEventId: randomUUID(), type: 'delivery.delivered' }),
+        createTransactionalEmailWorker(req, { catalog: syntheticEmailCatalog }).claim(String(id)),
       ).rejects.toMatchObject({ code: 'storage-unavailable' })
     } finally {
       hooks.afterChange = before
@@ -228,11 +81,7 @@ describe('transactional email event invariants', () => {
   })
   it('rejects normal and direct internal event updates, including overrideAccess', async () => {
     const { req, id } = await accept()
-    const event = await appendProviderEvent(req, {
-      outbox: id,
-      providerEventId: randomUUID(),
-      type: 'delivery.delivered',
-    })
+    const event = (await observer.query('SELECT id FROM transactional_email_events WHERE outbox_id = $1', [id])).rows[0]
     await expect(
       payload.update({
         collection: 'transactionalEmailEvents',
@@ -264,12 +113,15 @@ describe('transactional email event invariants', () => {
     ).rejects.toMatchObject({ code: 'access-denied' })
     expect(
       (await observer.query('SELECT type FROM transactional_email_events WHERE id=$1', [event.id])).rows[0].type,
-    ).toBe('delivery.delivered')
+    ).toBe('command.accepted')
   })
   it('proves the migrated compound and partial uniqueness in PostgreSQL', async () => {
-    const { req, id } = await accept()
+    const { id } = await accept()
     const identity = randomUUID()
-    await appendProviderEvent(req, { outbox: id, providerEventId: identity, type: 'delivery.delivered' })
+    await observer.query(
+      "INSERT INTO transactional_email_events(outbox_id,sequence,type,source,provider_event_id) VALUES($1,2,'delivery.delivered','provider',$2)",
+      [id, identity],
+    )
     await expect(
       observer.query(
         "INSERT INTO transactional_email_events(outbox_id,sequence,type,source) VALUES($1,2,'delivery.bounced','provider')",
@@ -294,19 +146,6 @@ describe('transactional email event invariants', () => {
     expect(index).toContain('WHERE')
     expect(index).toContain('IS NOT NULL')
   })
-  it.each(['', ' ', 'recipient@example.test'])(
-    'rejects invalid identities without storing content: %j',
-    async (providerEventId) => {
-      const { req, id } = await accept()
-      await expect(
-        appendProviderEvent(req, { outbox: id, providerEventId, type: 'delivery.delivered' }),
-      ).rejects.toMatchObject({ code: 'invalid-command' })
-      expect(
-        (await observer.query('SELECT count(*)::int AS count FROM transactional_email_events WHERE outbox_id=$1', [id]))
-          .rows[0].count,
-      ).toBe(1)
-    },
-  )
   it('rejects every state transition outside the explicit foundation graph through Payload', async () => {
     const { req, id } = await accept()
     const states: TransactionalEmailOutbox['state'][] = [
@@ -379,16 +218,7 @@ describe('transactional email event invariants', () => {
       }
     }
   })
-  it('keeps provider storage private, content-free, and bound to its original operation', async () => {
-    const { req, id } = await accept()
-    const other = await accept()
-    const input = { outbox: id, providerEventId: randomUUID(), type: 'delivery.delivered' as const }
-    const event = await appendProviderEvent(req, input)
-    await expect(appendProviderEvent(req, { ...input, outbox: other.id })).rejects.toMatchObject({
-      code: 'access-denied',
-    })
-    const withContent = { ...input, providerEventId: randomUUID(), metadata: { body: 'synthetic private content' } }
-    await expect(appendProviderEvent(req, withContent)).rejects.toMatchObject({ code: 'invalid-command' })
+  it('denies access to private mail storage even with forged context and overrideAccess', async () => {
     await expect(
       payload.find({
         collection: 'transactionalEmailEvents',
@@ -396,26 +226,13 @@ describe('transactional email event invariants', () => {
         context: { transactionalEmail: {} },
       }),
     ).rejects.toMatchObject({ code: 'access-denied' })
-    const stored = (await observer.query('SELECT * FROM transactional_email_events WHERE id=$1', [event.id])).rows[0]
-    expect(Object.keys(stored).sort()).toEqual(
-      [
-        'attempt_number',
-        'created_at',
-        'id',
-        'outbox_id',
-        'outcome_code',
-        'provider_event_id',
-        'provider_event_type',
-        'provider_message_id',
-        'sequence',
-        'source',
-        'source_occurred_at',
-        'type',
-        'updated_at',
-      ].sort(),
-    )
-    expect(stored.source).toBe('provider')
-    expect(stored.outcome_code).toBeNull()
+    await expect(
+      payload.find({
+        collection: 'transactionalEmailOutbox',
+        overrideAccess: true,
+        context: { transactionalEmail: {} },
+      }),
+    ).rejects.toMatchObject({ code: 'access-denied' })
     const publicModule = await import('@/features/transactionalEmail')
     expect(Object.keys(publicModule)).toEqual(['TransactionalEmailError'])
   })

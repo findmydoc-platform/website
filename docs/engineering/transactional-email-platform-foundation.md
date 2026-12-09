@@ -246,7 +246,7 @@ The outbox requires these logical fields. Payload-generated identifiers and time
 | `providerIdempotencyKey` | text | Module-generated opaque key; unique and immutable until hard deletion |
 | `recipientAddress` | email, nullable | Resolved and stored at command acceptance; transient and scrubbed |
 | `recipientDigest` | text, nullable | Versioned keyed digest stored at command acceptance; never logged |
-| `providerRecipientDigest` | text, nullable | Immutable environment-keyed address digest stored with provider preparation for verified suppression correlation; never logged |
+| `providerRecipientDigest` | text, nullable | Immutable environment-keyed address digest stored with provider preparation to correlate hard bounces and complaints; never logged |
 | `preparedSubject` | text, nullable | Transient exact subject; scrubbed |
 | `preparedHtml` | textarea, nullable | Transient exact HTML; scrubbed |
 | `preparedText` | textarea, nullable | Transient exact plain text; scrubbed |
@@ -261,6 +261,9 @@ The outbox requires these logical fields. Payload-generated identifiers and time
 | `lastAttemptAt` | date, nullable | Time at which the latest provider request started |
 | `firstAmbiguousAt` | date, nullable | Start of the non-extendable 24-hour ambiguity window |
 | `providerMessageId` | text, nullable | Provider reference returned after provider acceptance; operational only |
+| `latestProviderEventId` | text, nullable | Unique identifier of the latest relevant verified provider observation |
+| `latestProviderEventType` | text, nullable | Allowlisted type of the latest provider observation |
+| `latestProviderEventAt` | date, nullable | Source time of the latest provider observation |
 | `leaseToken` | text, nullable | Random worker ownership token |
 | `leaseExpiresAt` | date, nullable | Durable two-minute lease deadline; indexed |
 | `latestEventSequence` | integer | Monotonic counter used to allocate event order |
@@ -287,8 +290,9 @@ The event collection requires these logical fields:
 | `source` | closed select | `command`, `worker`, or `provider` |
 | `attemptNumber` | integer, nullable | Related delivery attempt when applicable |
 | `outcomeCode` | closed select, nullable | Privacy-safe machine code, never a raw error message |
-| `providerEventId` | text, nullable | Unique external event identifier for webhook deduplication |
-| `sourceOccurredAt` | date, nullable | Provider-reported time, not authoritative ordering |
+| `providerEventId` | text, nullable | Unique provider identity used by replay receipts and retained legacy results |
+| `providerReplayFingerprint` | text, nullable | Comparison value for a verified callback replay |
+| `sourceOccurredAt` | date, nullable | Legacy provider-reported time |
 
 The first event catalog contains:
 
@@ -310,12 +314,13 @@ delivery.expired
 payload.scrubbed
 ```
 
-Repeated command acceptance does not append another event. Repeated provider events return the existing event. This
-keeps retries and replay attempts from creating an unbounded history.
+Repeated command acceptance leaves the event history as it stands. Verified provider callbacks update the single
+provider observation on the outbox and persist a `provider.replay-receipt` for repeat detection. Callback reconciliation
+can append internal acceptance and payload scrub events.
 
-The database enforces uniqueness for `(outbox, sequence)` and for a non-null provider event identity. Event order
-comes from `sequence`, not from clocks. The module increments `latestEventSequence` and appends the event in one short
-transaction.
+The database enforces uniqueness for `(outbox, sequence)` and for non-null provider event identities on receipts and
+retained legacy events. The module increments `latestEventSequence` and appends records in one short transaction.
+The sequence records append order. The provider observation uses source time independently of outbox state transitions.
 
 Normal internal behavior may create events but may never update them. Only the approved retention path may hard-delete
 an event together with its owning outbox record.

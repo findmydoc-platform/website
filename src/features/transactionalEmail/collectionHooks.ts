@@ -12,6 +12,9 @@ import { needsScrubbing, outgoingTerminalStates, transientFields } from './reten
 import { commandOperationReference, validateCommand } from './commands'
 import { TransactionalEmailError } from './errors'
 import { providerBindingFields, validateProviderPreparation } from './providerPreparation'
+import { lettermintEventMapping } from './lettermintEvent'
+
+const providerCheckpointFields = ['latestProviderEventId', 'latestProviderEventType', 'latestProviderEventAt'] as const
 
 export const validateStoredCommand: CollectionAfterReadHook = async ({ doc, req }) => {
   await requireStorageCapability(req)
@@ -55,6 +58,17 @@ export const guardOutboxWrite: CollectionBeforeChangeHook = async ({ data, origi
     }
     const authority = storageWorkerAuthority(req)
     if (!authority) throw new TransactionalEmailError('access-denied')
+    if (
+      providerCheckpointFields.some((field) => merged[field] !== originalDoc[field]) &&
+      (authority.kind !== 'provider' ||
+        !merged.providerMessageId ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(merged.latestProviderEventId ?? '') ||
+        !Object.hasOwn(lettermintEventMapping, merged.latestProviderEventType ?? '') ||
+        !Number.isFinite(Date.parse(merged.latestProviderEventAt ?? '')) ||
+        (originalDoc.latestProviderEventAt &&
+          Date.parse(merged.latestProviderEventAt) <= Date.parse(originalDoc.latestProviderEventAt)))
+    )
+      throw new TransactionalEmailError('access-denied')
     for (const field of [...providerBindingFields, 'providerRecipientDigest'] as const) {
       if (originalDoc[field] != null && merged[field] !== originalDoc[field])
         throw new TransactionalEmailError('access-denied')
@@ -95,6 +109,7 @@ export const guardOutboxWrite: CollectionBeforeChangeHook = async ({ data, origi
               'latestEventSequence',
               'updatedAt',
               'providerMessageId',
+              ...providerCheckpointFields,
               'providerAcceptedAt',
               'terminalAt',
               'scrubbedAt',
@@ -172,7 +187,8 @@ export const guardOutboxWrite: CollectionBeforeChangeHook = async ({ data, origi
     if (
       merged.preparedProviderRequest != null ||
       providerBindingFields.some((field) => merged[field] != null) ||
-      merged.providerRecipientDigest != null
+      merged.providerRecipientDigest != null ||
+      providerCheckpointFields.some((field) => merged[field] != null)
     )
       throw new TransactionalEmailError('access-denied')
   }
@@ -200,9 +216,23 @@ export const guardOutboxWrite: CollectionBeforeChangeHook = async ({ data, origi
 export const guardEventWrite: CollectionBeforeChangeHook = async ({ data, operation, req }) => {
   await requireStorageCapability(req)
   if (operation !== 'create') throw new TransactionalEmailError('access-denied')
+  const authority = storageWorkerAuthority(req)
+  if (data.type === 'provider.replay-receipt') {
+    if (
+      authority?.kind !== 'provider' ||
+      typeof data.providerEventId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(data.providerEventId) ||
+      typeof data.providerReplayFingerprint !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(data.providerReplayFingerprint) ||
+      ['providerEventType', 'providerMessageId', 'sourceOccurredAt', 'attemptNumber', 'outcomeCode'].some(
+        (field) => data[field] != null,
+      )
+    )
+      throw new TransactionalEmailError('access-denied')
+  } else if (data.providerReplayFingerprint != null) throw new TransactionalEmailError('access-denied')
   if (storageSuppressedAcceptance(req)) consumeSuppressedAcceptanceEvent(req, data)
-  else if (storageWorkerAuthority(req) || data.source !== 'command') {
-    if (data.source !== (storageWorkerAuthority(req)?.kind === 'provider' ? 'provider' : 'worker'))
+  else if (authority || data.source !== 'command') {
+    if (data.source !== (authority?.kind === 'provider' ? 'provider' : 'worker'))
       throw new TransactionalEmailError('access-denied')
     consumeEventAppend(req, data.outbox, data.sequence)
   } else if (data.type !== 'command.accepted' || data.sequence !== 1 || data.providerEventId != null)

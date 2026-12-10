@@ -412,7 +412,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     await createS3InquiryAttachmentStorage().deleteObjects([readyObjectKey])
   })
 
-  it('persists a terminal delete intent when object deletion fails and converges on an explicit retry', async () => {
+  it('persists a terminal delete intent and retries without deleting another sent attachment', async () => {
     const inquiry = await createInquiry('hard-delete-retry')
     const file = createTinyPngFile(`${slugPrefix}-hard-delete-retry.png`)
     const uploaded = await uploadDraft(inquiry.id, file.name, file.data)
@@ -422,10 +422,22 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     })
     const verified = await readAttachment(finalized.attachment.id)
     const readyObjectKey = String(verified.readyObjectKey)
-    await sendPatientInquiryMessage(patientReq, {
+    const sent = await sendPatientInquiryMessage(patientReq, {
       attachmentDraftId: finalized.attachment.id,
       expectedRevision: inquiry.revision,
       idempotencyKey: `${slugPrefix}-hard-delete-retry-bind`,
+      inquiryId: inquiry.id,
+    })
+
+    const retainedDraft = await uploadDraft(inquiry.id, 'Retained synthetic result.png', file.data)
+    const retained = await finalizeAttachmentDraft(patientReq, {
+      draftId: retainedDraft.draftId,
+      inquiryId: inquiry.id,
+    })
+    await sendPatientInquiryMessage(patientReq, {
+      attachmentDraftId: retained.attachment.id,
+      expectedRevision: sent.inquiry.revision,
+      idempotencyKey: `${slugPrefix}-hard-delete-retry-retained-bind`,
       inquiryId: inquiry.id,
     })
 
@@ -498,6 +510,13 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
       replayed: false,
     })
     expect((await fetchStorageObject(readyObjectKey, 'HEAD')).status).toBe(404)
+    const retainedAccess = await readAttachmentAccess(patientReq, {
+      attachmentId: retained.attachment.id,
+      mode: 'download',
+    })
+    const retainedDownload = await fetch(retainedAccess.url)
+    expect(retainedDownload.status).toBe(200)
+    expect(Buffer.from(await retainedDownload.arrayBuffer())).toEqual(file.data)
     const completedProofs = await payload.find({
       collection: 'inquiryDeletionProofs',
       depth: 0,

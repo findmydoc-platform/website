@@ -47,6 +47,10 @@ import { runDigestKeyRetirement } from '../../scripts/lettermint-digest-key-reti
 import { validateDeliveryEdgeLog } from '@/features/transactionalEmail/operationalSignals'
 import { fallbackConsoleLogger } from '@/utilities/logging/consoleLogger'
 import { fakeLinks, renderSyntheticNotification } from '@/features/transactionalEmail/preparation'
+import {
+  down as restoreLettermintHistorySchema,
+  up as removeLettermintHistorySchema,
+} from '@/migrations/20261210_083429_remove_legacy_lettermint_event_fields'
 
 vi.hoisted(async () => {
   const { createRequire } = await import('node:module')
@@ -434,9 +438,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       [bounce, complaint, laterBounce].map(({ id: providerEventId }) => ({
         provider_event_id: providerEventId,
         provider_replay_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
-        provider_event_type: null,
-        provider_message_id: null,
-        source_occurred_at: null,
       })),
     )
     expect(await stored(id)).toMatchObject({
@@ -473,6 +474,61 @@ describe('Lettermint webhook Next.js request boundary', () => {
     expect(await state()).toEqual(committed)
   })
 
+  it('switches on the expanded schema and preserves the delivery record and replay through the contract', async () => {
+    const id = await preparedOperation()
+    const event = messageEvent(id, 'message.delivered')
+    const req = await createLocalReq({}, payload)
+    const expand = () => payload.db.drizzle.transaction((db) => restoreLettermintHistorySchema({ db, payload, req }))
+    const contract = () => payload.db.drizzle.transaction((db) => removeLettermintHistorySchema({ db, payload, req }))
+    let deliveryBeforeContract: Awaited<ReturnType<typeof stored>>
+    let eventsBeforeContract: Awaited<ReturnType<typeof history>>
+    mutationExpected = true
+    await expand()
+    try {
+      expect(await (await sendEvent(event)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+      deliveryBeforeContract = await stored(id)
+      const expandedEvents = await history(id)
+      expect(expandedEvents[0]).toMatchObject({
+        provider_event_type: null,
+        provider_message_id: null,
+        source_occurred_at: null,
+      })
+      eventsBeforeContract = expandedEvents.map(
+        ({
+          provider_event_type: _providerEventType,
+          provider_message_id: _providerMessageId,
+          source_occurred_at: _sourceOccurredAt,
+          ...entry
+        }) => entry,
+      )
+
+      await observer.query(
+        "UPDATE transactional_email_events SET provider_event_id = $1 WHERE outbox_id = $2 AND type = 'command.accepted'",
+        ['synthetic-legacy-event', id],
+      )
+      try {
+        await expect(contract()).rejects.toMatchObject({
+          cause: { message: 'Cannot remove Lettermint history fields while legacy provider events exist' },
+        })
+        expect((await history(id))[0]).toMatchObject({
+          provider_event_type: null,
+          provider_event_id: 'synthetic-legacy-event',
+        })
+      } finally {
+        await observer.query(
+          "UPDATE transactional_email_events SET provider_event_id = NULL WHERE outbox_id = $1 AND type = 'command.accepted'",
+          [id],
+        )
+      }
+    } finally {
+      await contract()
+    }
+
+    expect(await stored(id)).toEqual(deliveryBeforeContract)
+    expect(await history(id)).toEqual(eventsBeforeContract)
+    expect(await (await sendEvent(event)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
+  })
+
   it('preserves the first provider record at the same timestamp and allows a decisive out-of-order callback', async () => {
     const id = await preparedOperation()
     mutationExpected = true
@@ -494,37 +550,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const olderDelivery = { ...messageEvent(id, 'message.delivered'), timestamp: '2026-09-26T11:59:00.000Z' }
     expect(await (await sendEvent(olderDelivery)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
     expect(await stored(id)).toMatchObject({ state: 'delivered', latest_provider_event_id: created.id })
-  })
-
-  it('uses the newest legacy provider timestamp before setting a checkpoint on an existing operation', async () => {
-    const id = await preparedOperation()
-    mutationExpected = true
-    const accepted = messageEvent(id, 'message.sent')
-    expect((await sendEvent(accepted)).status).toBe(200)
-    // Give this synthetic operation the same stored event shape as the previous application.
-    await observer.query(
-      `UPDATE transactional_email_events SET type = 'provider.sent', provider_replay_fingerprint = NULL,
-        provider_event_type = $3, provider_message_id = $4, source_occurred_at = $5
-        WHERE outbox_id = $1 AND provider_event_id = $2`,
-      [id, accepted.id, accepted.event, accepted.data.message_id, accepted.timestamp],
-    )
-    await observer.query(
-      `UPDATE transactional_email_outbox SET latest_provider_event_id = NULL,
-        latest_provider_event_type = NULL, latest_provider_event_at = NULL WHERE id = $1`,
-      [id],
-    )
-    const older = { ...messageEvent(id, 'message.created'), timestamp: '2026-09-26T11:59:00.000Z' }
-    expect(await (await sendEvent(older)).json()).toEqual({ outcomeCode: 'provider-event-stale' })
-    expect((await stored(id)).latest_provider_event_id).toBeNull()
-    const afterStale = await state()
-    expect(await (await sendEvent(accepted)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
-    expect(await state()).toEqual(afterStale)
-    const latest = { ...messageEvent(id, 'message.delivered'), timestamp: '2026-09-26T12:01:00.000Z' }
-    expect(await (await sendEvent(latest)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
-    expect(await stored(id)).toMatchObject({ state: 'delivered', latest_provider_event_id: latest.id })
-    expect((await history(id)).filter((entry) => entry.provider_event_type !== null)).toMatchObject([
-      { provider_event_id: accepted.id, provider_event_type: accepted.event },
-    ])
   })
 
   it('ignores feedback at the retention boundary even before the next cleanup sweep', async () => {

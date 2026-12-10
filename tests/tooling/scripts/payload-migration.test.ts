@@ -34,7 +34,7 @@ echo "arguments=$*"
   return temporaryDirectory
 }
 
-const runHelper = (overrides: Partial<NodeJS.ProcessEnv>) => {
+const runHelper = (overrides: Partial<NodeJS.ProcessEnv>, command = 'migrate:status') => {
   const stubDirectory = createPnpmStub()
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -48,7 +48,7 @@ const runHelper = (overrides: Partial<NodeJS.ProcessEnv>) => {
     PATH: `${stubDirectory}:${process.env.PATH ?? ''}`,
   }
 
-  return spawnSync('bash', [path.join(repositoryRoot, '.codex/scripts/payload-migration.sh'), 'migrate:status'], {
+  return spawnSync('bash', [path.join(repositoryRoot, '.codex/scripts/payload-migration.sh'), command], {
     cwd: repositoryRoot,
     encoding: 'utf8',
     env,
@@ -143,5 +143,26 @@ describe('Payload migration database selection', () => {
 
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('database_uri=postgresql://localhost:5432/findmydoc-portal')
+  })
+
+  it('defers the Lettermint contract migration during a hosted build', () => {
+    const result = runHelper(
+      { DATABASE_DIRECT_URI: 'postgresql://direct.example.test:5432/postgres', VERCEL_ENV: 'preview' },
+      'migrate:before-deploy',
+    )
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('arguments=payload run scripts/migrate-before-deploy.ts')
+  })
+
+  it('keeps the full migration command for local builds and explicit hosted operations', () => {
+    const local = runHelper({ DATABASE_URI: 'postgresql://localhost:5432/findmydoc-portal' }, 'migrate:before-deploy')
+    const hosted = runHelper(
+      { DATABASE_DIRECT_URI: 'postgresql://direct.example.test:5432/postgres', VERCEL_ENV: 'production' },
+      'migrate',
+    )
+    for (const result of [local, hosted]) {
+      expect(result.status).toBe(0)
+      expect(result.stdout).toContain('arguments=payload migrate\n')
+    }
   })
 })

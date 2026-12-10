@@ -42,6 +42,13 @@ case "${1:-}" in
   migrate)
     printf 'y\n' | pnpm payload migrate
     ;;
+  migrate:before-deploy)
+    if [[ "${hosted_runtime}" == "true" ]]; then
+      pnpm payload run scripts/migrate-before-deploy.ts
+    else
+      printf 'y\n' | pnpm payload migrate
+    fi
+    ;;
   migrate:fresh)
     printf 'y\n' | pnpm payload migrate:fresh
     ;;
@@ -52,7 +59,7 @@ case "${1:-}" in
     printf 'y\n' | pnpm run generateDBFromScratch
     ;;
   *)
-    echo "Usage: $0 {migrate|migrate:fresh|migrate:status|generate-from-scratch}" >&2
+    echo "Usage: $0 {migrate|migrate:before-deploy|migrate:fresh|migrate:status|generate-from-scratch}" >&2
     exit 2
     ;;
 esac

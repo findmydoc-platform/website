@@ -57,7 +57,7 @@ export async function applyLettermintEvent(
         )
           return 'provider-event-mismatch'
         if (!Object.hasOwn(lettermintEventMapping, event.event) || !messageId) return 'provider-event-ignored'
-        const type = lettermintEventMapping[event.event as keyof typeof lettermintEventMapping]
+        const outcome = lettermintEventMapping[event.event as keyof typeof lettermintEventMapping]
 
         const fingerprint = createHash('sha256')
           .update(JSON.stringify([event.event, event.timestamp, messageId]))
@@ -71,56 +71,20 @@ export async function applyLettermintEvent(
           depth: 0,
           limit: 1,
           pagination: false,
-          select: {
-            outbox: true,
-            type: true,
-            providerReplayFingerprint: true,
-            providerEventType: true,
-            providerMessageId: true,
-            sourceOccurredAt: true,
-          },
+          select: { outbox: true, type: true, providerReplayFingerprint: true },
           where: { providerEventId: { equals: event.id } },
         })
-        if (existing) {
-          const matches =
-            existing.type === 'provider.replay-receipt'
-              ? existing.providerReplayFingerprint === fingerprint
-              : existing.providerEventType === event.event &&
-                existing.sourceOccurredAt === event.timestamp &&
-                existing.providerMessageId === messageId
-          return existing.outbox === record.id && matches ? 'provider-event-duplicate' : 'provider-event-mismatch'
-        }
+        if (existing)
+          return existing.outbox === record.id &&
+            existing.type === 'provider.replay-receipt' &&
+            existing.providerReplayFingerprint === fingerprint
+            ? 'provider-event-duplicate'
+            : 'provider-event-mismatch'
 
-        let advancesCheckpoint =
+        const advancesCheckpoint =
           !record.latestProviderEventAt || Date.parse(event.timestamp) > Date.parse(record.latestProviderEventAt)
-        if (advancesCheckpoint) {
-          // Legacy rows can be newer after application rollback. They share the outbox retention deadline.
-          await deadline.beforeOperation(internalReq, transactionID)
-          const {
-            docs: [latestLegacyEvent],
-          } = await req.payload.find({
-            collection: 'transactionalEmailEvents',
-            req: internalReq,
-            depth: 0,
-            limit: 1,
-            pagination: false,
-            sort: '-sourceOccurredAt',
-            select: { sourceOccurredAt: true },
-            where: {
-              outbox: { equals: record.id },
-              providerEventType: { in: Object.keys(lettermintEventMapping) },
-              sourceOccurredAt: record.latestProviderEventAt
-                ? { greater_than: record.latestProviderEventAt }
-                : { exists: true },
-            },
-          })
-          advancesCheckpoint =
-            !latestLegacyEvent?.sourceOccurredAt ||
-            Date.parse(event.timestamp) > Date.parse(latestLegacyEvent.sourceOccurredAt)
-        }
-
         const recoversPreparedOperation = record.state === 'prepared'
-        const rejected = type === 'provider.suppressed' || type === 'provider.policy-rejected'
+        const rejected = outcome === 'failed'
         const internalEventTypes = recoversPreparedOperation
           ? ([rejected ? 'delivery.failed' : 'delivery.accepted', 'payload.scrubbed'] as const)
           : []
@@ -136,16 +100,10 @@ export async function applyLettermintEvent(
           : {}
 
         // The first allowed terminal transition is independent of provider timestamps.
-        const terminalState =
-          type === 'delivery.delivered'
-            ? 'delivered'
-            : type === 'delivery.bounced'
-              ? 'bounced'
-              : type === 'delivery.complained'
-                ? 'complained'
-                : undefined
         const state =
-          record.state === 'accepted' || (recoversPreparedOperation && !rejected) ? terminalState : undefined
+          outcome !== 'accepted' && !rejected && (record.state === 'accepted' || recoversPreparedOperation)
+            ? outcome
+            : undefined
         const establishesMessage = !record.providerMessageId
 
         await deadline.beforeOperation(internalReq, transactionID)

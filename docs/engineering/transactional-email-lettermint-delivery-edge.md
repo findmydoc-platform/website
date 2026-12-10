@@ -651,7 +651,7 @@ Those fields are ignored and discarded. Provider reason strings never become int
 
 ### Provider-event idempotency
 
-The top-level Lettermint event identifier correlates a replay with a private receipt or retained legacy provider row.
+The top-level Lettermint event identifier correlates a replay with a private receipt.
 The receipt records a fingerprint of the callback fields used for replay comparison. An identical replay returns `2xx`
 without a write. Reusing a retained identifier with a different type, source timestamp, operation, or message reference
 raises a privacy-safe mismatch signal and returns `2xx` without a write. The unique event ID index and the short

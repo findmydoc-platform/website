@@ -132,6 +132,8 @@ import * as migration_20261208_130444_drop_transactional_email_suppressions from
 import * as migration_20261208_213236_store_latest_lettermint_event from './20261208_213236_store_latest_lettermint_event'
 import * as migration_20261209_101604_store_lettermint_replay_receipts from './20261209_101604_store_lettermint_replay_receipts'
 
+import * as migration_20261210_083429_remove_legacy_lettermint_event_fields from './20261210_083429_remove_legacy_lettermint_event_fields'
+
 export const migrations = [
   {
     up: migration_20260112_225205.up,
@@ -797,5 +799,10 @@ export const migrations = [
     up: migration_20261209_101604_store_lettermint_replay_receipts.up,
     down: migration_20261209_101604_store_lettermint_replay_receipts.down,
     name: '20261209_101604_store_lettermint_replay_receipts',
+  },
+  {
+    up: migration_20261210_083429_remove_legacy_lettermint_event_fields.up,
+    down: migration_20261210_083429_remove_legacy_lettermint_event_fields.down,
+    name: '20261210_083429_remove_legacy_lettermint_event_fields',
   },
 ]

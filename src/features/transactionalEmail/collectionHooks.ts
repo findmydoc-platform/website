@@ -224,19 +224,18 @@ export const guardEventWrite: CollectionBeforeChangeHook = async ({ data, operat
       !/^[A-Za-z0-9_-]{1,128}$/.test(data.providerEventId) ||
       typeof data.providerReplayFingerprint !== 'string' ||
       !/^[a-f0-9]{64}$/.test(data.providerReplayFingerprint) ||
-      ['providerEventType', 'providerMessageId', 'sourceOccurredAt', 'attemptNumber', 'outcomeCode'].some(
-        (field) => data[field] != null,
-      )
+      data.attemptNumber != null ||
+      data.outcomeCode != null
     )
       throw new TransactionalEmailError('access-denied')
-  } else if (data.providerReplayFingerprint != null) throw new TransactionalEmailError('access-denied')
+  } else if (data.providerEventId != null || data.providerReplayFingerprint != null)
+    throw new TransactionalEmailError('access-denied')
   if (storageSuppressedAcceptance(req)) consumeSuppressedAcceptanceEvent(req, data)
   else if (authority || data.source !== 'command') {
     if (data.source !== (authority?.kind === 'provider' ? 'provider' : 'worker'))
       throw new TransactionalEmailError('access-denied')
     consumeEventAppend(req, data.outbox, data.sequence)
-  } else if (data.type !== 'command.accepted' || data.sequence !== 1 || data.providerEventId != null)
-    throw new TransactionalEmailError('access-denied')
+  } else if (data.type !== 'command.accepted' || data.sequence !== 1) throw new TransactionalEmailError('access-denied')
   return data
 }
 

@@ -434,9 +434,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       [bounce, complaint, laterBounce].map(({ id: providerEventId }) => ({
         provider_event_id: providerEventId,
         provider_replay_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
-        provider_event_type: null,
-        provider_message_id: null,
-        source_occurred_at: null,
       })),
     )
     expect(await stored(id)).toMatchObject({
@@ -494,37 +491,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const olderDelivery = { ...messageEvent(id, 'message.delivered'), timestamp: '2026-09-26T11:59:00.000Z' }
     expect(await (await sendEvent(olderDelivery)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
     expect(await stored(id)).toMatchObject({ state: 'delivered', latest_provider_event_id: created.id })
-  })
-
-  it('uses the newest legacy provider timestamp before setting a checkpoint on an existing operation', async () => {
-    const id = await preparedOperation()
-    mutationExpected = true
-    const accepted = messageEvent(id, 'message.sent')
-    expect((await sendEvent(accepted)).status).toBe(200)
-    // Give this synthetic operation the same stored event shape as the previous application.
-    await observer.query(
-      `UPDATE transactional_email_events SET type = 'provider.sent', provider_replay_fingerprint = NULL,
-        provider_event_type = $3, provider_message_id = $4, source_occurred_at = $5
-        WHERE outbox_id = $1 AND provider_event_id = $2`,
-      [id, accepted.id, accepted.event, accepted.data.message_id, accepted.timestamp],
-    )
-    await observer.query(
-      `UPDATE transactional_email_outbox SET latest_provider_event_id = NULL,
-        latest_provider_event_type = NULL, latest_provider_event_at = NULL WHERE id = $1`,
-      [id],
-    )
-    const older = { ...messageEvent(id, 'message.created'), timestamp: '2026-09-26T11:59:00.000Z' }
-    expect(await (await sendEvent(older)).json()).toEqual({ outcomeCode: 'provider-event-stale' })
-    expect((await stored(id)).latest_provider_event_id).toBeNull()
-    const afterStale = await state()
-    expect(await (await sendEvent(accepted)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
-    expect(await state()).toEqual(afterStale)
-    const latest = { ...messageEvent(id, 'message.delivered'), timestamp: '2026-09-26T12:01:00.000Z' }
-    expect(await (await sendEvent(latest)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
-    expect(await stored(id)).toMatchObject({ state: 'delivered', latest_provider_event_id: latest.id })
-    expect((await history(id)).filter((entry) => entry.provider_event_type !== null)).toMatchObject([
-      { provider_event_id: accepted.id, provider_event_type: accepted.event },
-    ])
   })
 
   it('ignores feedback at the retention boundary even before the next cleanup sweep', async () => {

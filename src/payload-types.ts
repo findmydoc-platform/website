@@ -424,13 +424,6 @@ export interface TransactionalEmailEvent {
     | 'delivery.failed'
     | 'delivery.expired'
     | 'payload.scrubbed'
-    | 'provider.created'
-    | 'provider.sent'
-    | 'provider.soft-bounced'
-    | 'provider.failed'
-    | 'provider.suppressed'
-    | 'provider.policy-rejected'
-    | 'provider.event-ignored'
     | 'provider.replay-receipt';
   source: 'command' | 'worker' | 'provider';
   attemptNumber?: number | null;
@@ -461,9 +454,6 @@ export interface TransactionalEmailEvent {
     | null;
   providerEventId?: string | null;
   providerReplayFingerprint?: string | null;
-  providerEventType?: string | null;
-  providerMessageId?: string | null;
-  sourceOccurredAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -4635,9 +4625,6 @@ export interface TransactionalEmailEventsSelect<T extends boolean = true> {
   outcomeCode?: T;
   providerEventId?: T;
   providerReplayFingerprint?: T;
-  providerEventType?: T;
-  providerMessageId?: T;
-  sourceOccurredAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -16,7 +16,7 @@ The short serializable Payload transaction stores the latest relevant Lettermint
 source time on the outbox, alongside its provider message reference. It claims the globally unique event ID with a
 private replay receipt in the same transaction. The receipt stores the event ID and a fingerprint of the normalized
 callback fields used for replay comparison. Only the current outbox observation stores those fields as readable
-provider details. Exact replays of a receipt or a retained legacy event are mutation-free. Reusing an event ID with
+provider details. Exact replays of a receipt are mutation-free. Reusing an event ID with
 conflicting data returns a mismatch, including after a newer callback has replaced the outbox observation.
 
 A callback with an older or equal source time leaves the latest result as it stands. When it has no allowed state
@@ -60,13 +60,17 @@ Only the verified delivery transaction can write the latest provider result or a
 update authorizes internal event appends through a transaction-bound, one-use permission. Direct internal event
 updates, ordinary Payload calls, and forged context objects are denied. The 28-day retention clock uses the original
 `terminalAt`. Expired feedback is acknowledged without a write. The sweep removes the operation, internal events,
-legacy provider events, and replay receipts together.
+and replay receipts together. Receipts reuse the existing unique provider event ID index.
 
-The additive migrations add nullable outbox fields and the replay receipt shape. Receipts reuse the existing unique
-provider event ID index. The previous application can run against the expanded schema. Its replay lookup finds a receipt
-by event ID and acknowledges it as a mismatch without changing state. During the retention window, retained legacy
-provider rows still participate in replay checks. A newer legacy timestamp sets the lower bound for new provider
-observations after an application rollback. Roll back the application with the expanded schema in place.
+The contract migration `20261210_083429_remove_legacy_lettermint_event_fields` removes the three history columns and
+the obsolete provider event types. It locks the event table and stops before changing the schema if it finds legacy
+provider records. The migration preserves outbox entries, replay receipts, and internal events. See
+[Website #2558](https://github.com/findmydoc-platform/website/issues/2558).
+
+The v0.59.1 application reads the removed columns. Restore the expanded schema with the down migration before
+reinstating that application. The down migration restores the nullable columns and enum values. It cannot restore
+historical values. The shared platform release records the backup and point-in-time recovery readiness and the scoped
+before-and-after counts for the contract migration.
 
 ## Evidence
 

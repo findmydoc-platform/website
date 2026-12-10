@@ -1,8 +1,7 @@
 import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
-export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
+export async function assertNoLegacyLettermintEvents(db: Pick<MigrateUpArgs['db'], 'execute'>): Promise<void> {
   await db.execute(sql`
-  LOCK TABLE "public"."transactional_email_events" IN ACCESS EXCLUSIVE MODE;
   DO $$
   BEGIN
     IF EXISTS (
@@ -18,7 +17,15 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
     ) THEN
       RAISE EXCEPTION 'Cannot remove Lettermint history fields while legacy provider events exist';
     END IF;
-  END $$;
+  END $$;`)
+}
+
+export async function up({ db }: MigrateUpArgs): Promise<void> {
+  await db.execute(sql`
+  SET LOCAL lock_timeout = '2s';
+  LOCK TABLE "public"."transactional_email_events" IN ACCESS EXCLUSIVE MODE;`)
+  await assertNoLegacyLettermintEvents(db)
+  await db.execute(sql`
   ALTER TABLE "transactional_email_events" ALTER COLUMN "type" SET DATA TYPE text;
   DROP TYPE "public"."enum_transactional_email_events_type";
   CREATE TYPE "public"."enum_transactional_email_events_type" AS ENUM('command.accepted', 'lease.acquired', 'preparation.completed', 'preparation.failed', 'delivery.attempt-started', 'delivery.retry-scheduled', 'delivery.ambiguous', 'delivery.accepted', 'delivery.delivered', 'delivery.bounced', 'delivery.complained', 'delivery.suppressed', 'delivery.failed', 'delivery.expired', 'payload.scrubbed', 'provider.replay-receipt');
@@ -28,8 +35,9 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   ALTER TABLE "transactional_email_events" DROP COLUMN "source_occurred_at";`)
 }
 
-export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
+  SET LOCAL lock_timeout = '2s';
    ALTER TYPE "public"."enum_transactional_email_events_type" ADD VALUE 'provider.created' BEFORE 'provider.replay-receipt';
   ALTER TYPE "public"."enum_transactional_email_events_type" ADD VALUE 'provider.sent' BEFORE 'provider.replay-receipt';
   ALTER TYPE "public"."enum_transactional_email_events_type" ADD VALUE 'provider.soft-bounced' BEFORE 'provider.replay-receipt';

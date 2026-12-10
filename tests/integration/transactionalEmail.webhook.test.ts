@@ -47,6 +47,10 @@ import { runDigestKeyRetirement } from '../../scripts/lettermint-digest-key-reti
 import { validateDeliveryEdgeLog } from '@/features/transactionalEmail/operationalSignals'
 import { fallbackConsoleLogger } from '@/utilities/logging/consoleLogger'
 import { fakeLinks, renderSyntheticNotification } from '@/features/transactionalEmail/preparation'
+import {
+  down as restoreLettermintHistorySchema,
+  up as removeLettermintHistorySchema,
+} from '@/migrations/20261210_083429_remove_legacy_lettermint_event_fields'
 
 vi.hoisted(async () => {
   const { createRequire } = await import('node:module')
@@ -468,6 +472,61 @@ describe('Lettermint webhook Next.js request boundary', () => {
       latest_provider_event_type: sent.event,
     })
     expect(await state()).toEqual(committed)
+  })
+
+  it('switches on the expanded schema and preserves the delivery record and replay through the contract', async () => {
+    const id = await preparedOperation()
+    const event = messageEvent(id, 'message.delivered')
+    const req = await createLocalReq({}, payload)
+    const expand = () => payload.db.drizzle.transaction((db) => restoreLettermintHistorySchema({ db, payload, req }))
+    const contract = () => payload.db.drizzle.transaction((db) => removeLettermintHistorySchema({ db, payload, req }))
+    let deliveryBeforeContract: Awaited<ReturnType<typeof stored>>
+    let eventsBeforeContract: Awaited<ReturnType<typeof history>>
+    mutationExpected = true
+    await expand()
+    try {
+      expect(await (await sendEvent(event)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
+      deliveryBeforeContract = await stored(id)
+      const expandedEvents = await history(id)
+      expect(expandedEvents[0]).toMatchObject({
+        provider_event_type: null,
+        provider_message_id: null,
+        source_occurred_at: null,
+      })
+      eventsBeforeContract = expandedEvents.map(
+        ({
+          provider_event_type: _providerEventType,
+          provider_message_id: _providerMessageId,
+          source_occurred_at: _sourceOccurredAt,
+          ...entry
+        }) => entry,
+      )
+
+      await observer.query(
+        "UPDATE transactional_email_events SET provider_event_id = $1 WHERE outbox_id = $2 AND type = 'command.accepted'",
+        ['synthetic-legacy-event', id],
+      )
+      try {
+        await expect(contract()).rejects.toMatchObject({
+          cause: { message: 'Cannot remove Lettermint history fields while legacy provider events exist' },
+        })
+        expect((await history(id))[0]).toMatchObject({
+          provider_event_type: null,
+          provider_event_id: 'synthetic-legacy-event',
+        })
+      } finally {
+        await observer.query(
+          "UPDATE transactional_email_events SET provider_event_id = NULL WHERE outbox_id = $1 AND type = 'command.accepted'",
+          [id],
+        )
+      }
+    } finally {
+      await contract()
+    }
+
+    expect(await stored(id)).toEqual(deliveryBeforeContract)
+    expect(await history(id)).toEqual(eventsBeforeContract)
+    expect(await (await sendEvent(event)).json()).toEqual({ outcomeCode: 'provider-event-duplicate' })
   })
 
   it('preserves the first provider record at the same timestamp and allows a decisive out-of-order callback', async () => {

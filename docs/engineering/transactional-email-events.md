@@ -67,10 +67,9 @@ the obsolete provider event types. It locks the event table and stops before cha
 provider records. The migration preserves outbox entries, replay receipts, and internal events. See
 [Website #2558](https://github.com/findmydoc-platform/website/issues/2558).
 
-The v0.59.1 application reads the removed columns. Restore the expanded schema with the down migration before
-reinstating that application. The down migration restores the nullable columns and enum values. It cannot restore
-historical values. The shared platform release records the backup and point-in-time recovery readiness and the scoped
-before-and-after counts for the contract migration.
+The v0.59.1 application reads the removed columns. Hosted builds keep them while that application is active.
+The [Lettermint event history cutover](../cutovers/lettermint-event-history.md) defines when to apply the migration
+and when to restore the expanded schema for rollback.
 
 ## Evidence
 

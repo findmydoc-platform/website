@@ -3,7 +3,7 @@
   "regions": ["fra1"],
   "devCommand": "pnpm dev",
   "installCommand": "node scripts/assert-email-template-package-access.mjs && pnpm install --frozen-lockfile --strict-peer-dependencies",
-  "buildCommand": "node scripts/validate-clinic-dashboard-deployment-env.mjs && pnpm run ci",
+  "buildCommand": "node scripts/validate-clinic-dashboard-deployment-env.mjs && bash .codex/scripts/payload-migration.sh migrate:before-deploy && pnpm build",
   "crons": [
     {
       "path": "/api/internal/transactional-email/worker",

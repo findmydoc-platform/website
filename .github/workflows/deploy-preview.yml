@@ -157,7 +157,7 @@ jobs:
             echo '::error::Expected an immutable Vercel deployment URL for the Preview receipt.'
             exit 1
           fi
-          deployment_json="$(pnpm dlx vercel@canary inspect "$DEPLOYMENT_URL" --format=json --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN")"
+          deployment_json="$(pnpm dlx vercel@56.0.0 inspect "$DEPLOYMENT_URL" --format=json --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN")"
           if ! receipt="$(jq --exit-status \
             --arg repository "$GITHUB_REPOSITORY" --arg commit "$DEPLOYMENT_COMMIT_SHA" \
             --arg url "$DEPLOYMENT_URL" --arg scope "$VERCEL_SCOPE" \

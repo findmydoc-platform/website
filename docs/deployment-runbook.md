@@ -23,7 +23,7 @@ Keep schema changes safe and repeatable across local development, preview, and p
 
 3. **Preview deployment (GitHub Actions and Vercel)**
    The GitHub `Preview` environment supplies `DATABASE_DIRECT_URI` while `vercel build --target preview` runs on the
-   GitHub runner. The build command applies the guarded migration and builds the application. GitHub then deploys only
+   GitHub runner. The build command applies the guarded pre-deploy migrations and builds the application. GitHub then deploys only
    the prebuilt artifact to Vercel. The operations URL is not forwarded as a Vercel runtime or build variable.
 
 4. **Production deployment (GitHub Actions and Vercel)**
@@ -37,6 +37,9 @@ Keep schema changes safe and repeatable across local development, preview, and p
    That workflow uses the GitHub `Production` environment, builds on the GitHub runner, deploys the prebuilt artifact
    to Vercel, and includes an alias step for `findmydoc.eu`. `DATABASE_DIRECT_URI` is supplied only to the guarded
    migration/build process on the runner; it is not forwarded as a Vercel build or runtime variable.
+
+   Hosted builds defer the [Lettermint history contract migration](cutovers/lettermint-event-history.md) until the
+   application cutover. DB Quality and local database setup still apply the full migration set.
 
    These sources establish the configured workflow only. Each operational claim needs separate evidence:
 

@@ -388,6 +388,9 @@ export interface TransactionalEmailOutbox {
   nextAttemptAt?: string | null;
   firstAmbiguousAt?: string | null;
   providerMessageId?: string | null;
+  latestProviderEventId?: string | null;
+  latestProviderEventType?: string | null;
+  latestProviderEventAt?: string | null;
   providerAcceptedAt?: string | null;
   terminalAt?: string | null;
   scrubbedAt?: string | null;
@@ -421,13 +424,7 @@ export interface TransactionalEmailEvent {
     | 'delivery.failed'
     | 'delivery.expired'
     | 'payload.scrubbed'
-    | 'provider.created'
-    | 'provider.sent'
-    | 'provider.soft-bounced'
-    | 'provider.failed'
-    | 'provider.suppressed'
-    | 'provider.policy-rejected'
-    | 'provider.event-ignored';
+    | 'provider.replay-receipt';
   source: 'command' | 'worker' | 'provider';
   attemptNumber?: number | null;
   outcomeCode?:
@@ -456,9 +453,7 @@ export interface TransactionalEmailEvent {
       )
     | null;
   providerEventId?: string | null;
-  providerEventType?: string | null;
-  providerMessageId?: string | null;
-  sourceOccurredAt?: string | null;
+  providerReplayFingerprint?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -4607,6 +4602,9 @@ export interface TransactionalEmailOutboxSelect<T extends boolean = true> {
   nextAttemptAt?: T;
   firstAmbiguousAt?: T;
   providerMessageId?: T;
+  latestProviderEventId?: T;
+  latestProviderEventType?: T;
+  latestProviderEventAt?: T;
   providerAcceptedAt?: T;
   terminalAt?: T;
   scrubbedAt?: T;
@@ -4626,9 +4624,7 @@ export interface TransactionalEmailEventsSelect<T extends boolean = true> {
   attemptNumber?: T;
   outcomeCode?: T;
   providerEventId?: T;
-  providerEventType?: T;
-  providerMessageId?: T;
-  sourceOccurredAt?: T;
+  providerReplayFingerprint?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -77,6 +77,8 @@ describe('Clinic Dashboard deployment environment preflight', () => {
   it('runs before migrations and the Next.js build in Vercel deployments', async () => {
     const vercelConfig = JSON.parse(await readFile('vercel.json', 'utf8'))
 
-    expect(vercelConfig.buildCommand).toBe('node scripts/validate-clinic-dashboard-deployment-env.mjs && pnpm run ci')
+    expect(vercelConfig.buildCommand).toBe(
+      'node scripts/validate-clinic-dashboard-deployment-env.mjs && bash .codex/scripts/payload-migration.sh migrate:before-deploy && pnpm build',
+    )
   })
 })

@@ -34,8 +34,8 @@ foundation-owned idempotency key for every attempt, and immediately normalizes p
 foundation's four delivery outcomes.
 
 A separate Website webhook boundary verifies the exact raw request body before parsing it. It correlates a verified
-event through opaque provider metadata and the provider message identifier, deduplicates the provider event, and
-records the outbox event and applies any permitted state transition in one short database transaction.
+event through opaque provider metadata and the provider message identifier, checks for replay, and updates the latest
+provider observation and any permitted outbox state transition in one short database transaction.
 Provider content is never retained.
 
 Local development, tests, and CI remain fake-only. Preview and Production use separate teams, projects, routes,
@@ -548,7 +548,7 @@ provider evidence.
 
 The endpoint returns:
 
-- `2xx` only after a duplicate has been recognized or the normalized effect is durably recorded;
+- `2xx` after verifying a mutation-free outcome or recording the normalized effect;
 - `401` for absent, malformed, invalid, or stale signatures;
 - `413` for an oversized request;
 - `415` for an unsupported content type;
@@ -563,8 +563,8 @@ PostgreSQL controls bound pre-commit statements and lock waits; expired work rol
 
 A commit started before expiration may finish after the response deadline. PostgreSQL 15 disables statement timeout
 before its commit phase, so the result is unknown to the caller. A late successful commit becomes an identical duplicate
-on provider retry; a failed commit permits one later application of the effect. Conflicting replay never mutates state.
-The endpoint returns `2xx` only with durable evidence. [ADR 030](../adrs/030-adr-bound-transactional-email-webhook-processing.md)
+on provider retry while that event ID is retained. A failed commit permits one later application of the effect.
+A conflicting replay of a retained event ID never mutates state. [ADR 030](../adrs/030-adr-bound-transactional-email-webhook-processing.md)
 defines the narrow control-only adapter exception, cleanup limits and required Preview transaction-pool evidence.
 
 #### Implemented request boundary
@@ -651,17 +651,15 @@ Those fields are ignored and discarded. Provider reason strings never become int
 
 ### Provider-event idempotency
 
-The top-level Lettermint event identifier is the durable deduplication key. The database uniqueness contract on
-provider event identity makes deduplication durable. Deduplication and state transitions commit in one transaction.
+The top-level Lettermint event identifier correlates a replay with a private receipt.
+The receipt records a fingerprint of the callback fields used for replay comparison. An identical replay returns `2xx`
+without a write. Reusing a retained identifier with a different type, source timestamp, operation, or message reference
+raises a privacy-safe mismatch signal and returns `2xx` without a write. The unique event ID index and the short
+transaction serialize competing effects.
 
-A repeated event identifier with the same normalized type, source timestamp, operation, and provider message
-identifier returns the existing result and `2xx` without appending another event. A repeated
-identifier with conflicting normalized fields is an invariant violation: it mutates nothing, returns `2xx`, and
-raises a privacy-safe mismatch signal.
-
-The signature timestamp prevents a captured delivery from being replayed outside the five-minute window. Durable
-event identity prevents a fresh replay inside the window or a legitimate provider retry from applying the effect
-twice.
+Older or same-time callbacks cannot replace the saved provider observation. The outbox state transition rules still
+allow a valid first terminal delivery outcome with an older source timestamp. The signature timestamp retains the
+separate five-minute window. See [event storage and retention](transactional-email-events.md).
 
 ### Provider-event mapping and state precedence
 
@@ -680,38 +678,26 @@ message.policy_rejected
 ```
 
 It does not subscribe to open, click, unsubscribe, inbound, auto-reply, suppression-management, or broadcast events.
-A verified event outside the subscription is acknowledged, recorded as `provider.event-ignored` only when it
-correlates to an outbox operation, and raises a configuration-drift metric. Delivery state stays as recorded.
-
-The existing event catalog gains these content-free provider events:
-
-```text
-provider.created
-provider.sent
-provider.soft-bounced
-provider.failed
-provider.suppressed
-provider.policy-rejected
-provider.event-ignored
-```
+A verified event outside the subscription is acknowledged without a write. A correlated event emits
+`provider-event-ignored` and leaves delivery state as it stands.
 
 The event adapter applies this mapping:
 
-| Lettermint event | Outbox effect | Event effect |
-| --- | --- | --- |
-| `message.created` | Establish `accepted` when local response was ambiguous; otherwise no state change | `provider.created` |
-| `message.sent` | Establish `accepted` when needed; otherwise no state change | `provider.sent` |
-| `message.delivered` | Establish provider acceptance when needed, then apply `delivered` if no terminal delivery outcome exists | `delivery.delivered` |
-| `message.hard_bounced` | Establish provider acceptance when needed, then apply `bounced` if no terminal delivery outcome exists | `delivery.bounced` |
-| `message.soft_bounced` | Establish provider acceptance when needed; remain `accepted` | `provider.soft-bounced` |
-| `message.spam_complaint` | Establish provider acceptance when needed, then apply `complained` if no terminal delivery outcome exists | `delivery.complained` |
-| `message.failed` | Establish provider acceptance when needed; no post-acceptance state exists for provider failure | `provider.failed` |
-| `message.suppressed` | If provider acceptance was never established, apply `failed`; otherwise retain current state | `provider.suppressed` |
-| `message.policy_rejected` | If provider acceptance was never established, apply `failed`; otherwise retain current state | `provider.policy-rejected` |
+| Lettermint event | Outbox effect |
+| --- | --- |
+| `message.created` | Establish `accepted` when local response was ambiguous; otherwise no state change |
+| `message.sent` | Establish `accepted` when needed; otherwise no state change |
+| `message.delivered` | Establish provider acceptance when needed, then apply `delivered` if no terminal delivery outcome exists |
+| `message.hard_bounced` | Establish provider acceptance when needed, then apply `bounced` if no terminal delivery outcome exists |
+| `message.soft_bounced` | Establish provider acceptance when needed; remain `accepted` |
+| `message.spam_complaint` | Establish provider acceptance when needed, then apply `complained` if no terminal delivery outcome exists |
+| `message.failed` | Establish provider acceptance when needed; no post-acceptance state exists for provider failure |
+| `message.suppressed` | If provider acceptance was never established, apply `failed`; otherwise retain current state |
+| `message.policy_rejected` | If provider acceptance was never established, apply `failed`; otherwise retain current state |
 
 `message.created`, `message.sent`, or a later delivery event can recover an operation whose synchronous send result
 was ambiguous. When a terminal delivery event arrives for a still-`prepared` operation, the transaction first records
-provider acceptance and then the terminal event, preserving the foundation's explicit transition graph.
+provider acceptance and then applies the terminal state, preserving the foundation's explicit transition graph.
 
 The synchronous worker result and a verified webhook may race. Both mutations reload and lock the current outbox row
 before applying their effect. If a webhook already established the same provider message identifier and advanced the
@@ -719,17 +705,10 @@ operation to `accepted` or a later terminal delivery state, the later worker res
 not require the cleared lease, append another acceptance event, restore transient fields, schedule a retry, or
 replace the newer state. A conflicting provider message identifier is an invariant failure and mutates nothing.
 
-The first valid terminal delivery outcome among `delivered`, `bounced`, and `complained` wins the outbox state. A later
-conflicting verified event does not replace a terminal state, because the foundation does not allow terminal-to-
-terminal transitions. It still receives a deduplicated, content-free event result.
-
-Provider event timestamps are retained only as `sourceOccurredAt`. They never determine processing order. Local event
-sequence records receipt order, and the explicit transition contract decides whether an effect is applied or ignored.
-
-Different verified events for one operation may also arrive concurrently. The event transaction serializes on the
-outbox row, allocates a distinct sequence for every provider event identifier, and retries the complete short
-transaction after a serialization or unique conflict. Terminal-state selection uses the transition graph rather
-than last-write-wins.
+The first valid terminal delivery outcome among `delivered`, `bounced`, and `complained` wins the outbox state.
+A later callback may update the latest provider observation using its source timestamp. It cannot replace a terminal
+state. Concurrent updates serialize on the outbox row and retry the whole transaction after a serialization or unique
+conflict. Internal acceptance and scrub events retain their sequence.
 
 ### Recipient digest keys
 
@@ -767,7 +746,9 @@ durationBucket
 queueAgeBucket
 ```
 
-Only fields relevant to the event are present. Logs never contain the recipient, recipient digest, provider token,
+Only fields relevant to the event are present. Routine webhook outcomes emit the environment and outcome code.
+Webhook correlation identifiers and an allowlisted event type are emitted only for reconciliation mismatches.
+Logs never contain the recipient, recipient digest, provider token,
 webhook secret, provider idempotency key, operation reference, action link, subject, HTML, plain text, template props,
 raw request, raw response, exception message, SMTP response, provider reason, source record, or activation evidence.
 
@@ -938,8 +919,8 @@ This seam must prove:
 8. `webhook.test` verifies successfully without creating persistent records;
 9. a verified `message.created` recovers an ambiguous provider acceptance;
 10. a verified delivered event can recover provider acceptance and then reach `delivered` atomically;
-11. a hard bounce records one content-free event and updates outbox state when the transition is permitted;
-12. a complaint records one content-free event even after another terminal outcome has been recorded;
+11. a hard bounce updates the latest provider observation and changes outbox state when the transition is permitted;
+12. a newer complaint can update the latest provider observation after the outbox reaches another terminal outcome;
 13. a soft bounce records provider feedback, and Lettermint owns temporary delivery retries;
 14. failed, provider-suppressed, and policy-rejected events follow the mapping without inventing a new outbox state;
 15. the first valid terminal delivery outcome wins and later conflicting outcomes cannot violate the transition graph;
@@ -950,9 +931,9 @@ This seam must prove:
     worker; the provider identifier and newer terminal state remain unchanged, with no retry or duplicate event;
 20. an unmatched or mismatched verified event is acknowledged safely without exposing payload content;
 21. a temporary database failure returns `5xx`, and the retried delivery applies once after recovery;
-22. concurrent delivery of the same event produces one event sequence;
-23. concurrent distinct `delivered` and complaint events preserve both event results and the first allowed terminal state;
-24. concurrent distinct hard-bounce and complaint events preserve both event results;
+22. concurrent delivery of the same event applies its effect once;
+23. concurrent delivery and complaint callbacks retain the latest observation and the first allowed terminal state;
+24. concurrent hard-bounce and complaint callbacks follow the same precedence;
 25. recipient comparison uses a transient HMAC calculation and never persists or logs the raw webhook recipient;
 26. raw subjects, recipients, reason strings, SMTP responses, tags, and unapproved metadata are discarded;
 27. an unsubscribed tracking or suppression-management event cannot change delivery state.

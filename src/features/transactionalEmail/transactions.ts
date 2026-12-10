@@ -28,6 +28,7 @@ export function transactionError(error: unknown): TransactionalEmailError {
         [
           'commandType_operationReference_idx',
           'transactional_email_events_provider_event_id_idx',
+          'transactional_email_outbox_latest_provider_event_id_idx',
           'outbox_sequence_idx',
         ].includes(String(detail.constraint)))
     ) {
@@ -43,7 +44,8 @@ export function transactionError(error: unknown): TransactionalEmailError {
         (current.data.collection === 'transactionalEmailOutbox' &&
           current.data.errors.some(
             ({ path, tableName }) =>
-              tableName === 'transactional_email_outbox' && path === 'command_type, operation_reference',
+              tableName === 'transactional_email_outbox' &&
+              ['command_type, operation_reference', 'latestProviderEventId', 'latest_provider_event_id'].includes(path),
           )))
     ) {
       return new TransactionalEmailError('transaction-conflict')

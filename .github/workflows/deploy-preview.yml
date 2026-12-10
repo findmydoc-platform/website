@@ -144,6 +144,35 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: bash ./.github/scripts/deploy/vercel-deploy.sh preview
 
+      - name: Record main Preview deployment provenance
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          DEPLOYMENT_COMMIT_SHA: ${{ steps.deployment_metadata.outputs.commit_sha }}
+          DEPLOYMENT_URL: ${{ steps.vercel_preview.outputs.deploymentUrl }}
+          VERCEL_SCOPE: findmydoc
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$DEPLOYMENT_URL" =~ ^https://[a-z0-9][a-z0-9-]*\.vercel\.app$ ]]; then
+            echo '::error::Expected an immutable Vercel deployment URL for the Preview receipt.'
+            exit 1
+          fi
+          deployment_json="$(pnpm dlx vercel@canary inspect "$DEPLOYMENT_URL" --format=json --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN")"
+          if ! receipt="$(jq --exit-status \
+            --arg repository "$GITHUB_REPOSITORY" --arg commit "$DEPLOYMENT_COMMIT_SHA" \
+            --arg url "$DEPLOYMENT_URL" --arg scope "$VERCEL_SCOPE" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" '
+              select(.name == "findmydoc-portal" and .target == "preview" and .readyState == "READY"
+                and ("https://" + .url) == $url and (.id | test("^dpl_[A-Za-z0-9]+$")))
+              | {schemaVersion: 1, repository: $repository, commitSha: $commit, projectName: .name,
+                 teamSlug: $scope, deploymentId: .id, deploymentUrl: $url, environment: "preview",
+                 runId: $run, runAttempt: $attempt}
+            ' <<< "$deployment_json")"; then
+            echo '::error::Deployment does not match the ready Website Preview expected by this workflow.'
+            exit 1
+          fi
+          printf '%s\n' "$receipt" > "$RUNNER_TEMP/main-preview-deployment.json"
+
       - name: Set Preview Alias
         id: preview_alias
         if: github.event_name == 'push' && github.ref_name == 'main' && vars.PREVIEW_ALIAS_RESERVATION == ''
@@ -157,6 +186,15 @@ jobs:
         run: |
           bash ./.github/scripts/deploy/assert-vercel-project-binding.sh
           pnpm dlx vercel@canary alias set "$DEPLOYMENT_URL" "$PREVIEW_ALIAS_DOMAIN"
+
+      - name: Upload main Preview deployment provenance
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: main-preview-deployment-v1-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/main-preview-deployment.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Generate deployment summary
         if: always()

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
+import sharp from 'sharp'
 
 import config from '@payload-config'
 import {
@@ -429,7 +430,10 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
       inquiryId: inquiry.id,
     })
 
-    const retainedDraft = await uploadDraft(inquiry.id, 'Retained synthetic result.png', file.data)
+    const retainedBytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#315c79' } })
+      .png()
+      .toBuffer()
+    const retainedDraft = await uploadDraft(inquiry.id, 'Retained synthetic result.png', retainedBytes)
     const retained = await finalizeAttachmentDraft(patientReq, {
       draftId: retainedDraft.draftId,
       inquiryId: inquiry.id,
@@ -516,7 +520,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     })
     const retainedDownload = await fetch(retainedAccess.url)
     expect(retainedDownload.status).toBe(200)
-    expect(Buffer.from(await retainedDownload.arrayBuffer())).toEqual(file.data)
+    expect(Buffer.from(await retainedDownload.arrayBuffer())).toEqual(retainedBytes)
     const completedProofs = await payload.find({
       collection: 'inquiryDeletionProofs',
       depth: 0,

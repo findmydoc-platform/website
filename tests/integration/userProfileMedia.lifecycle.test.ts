@@ -341,7 +341,10 @@ describe('UserProfileMedia integration - lifecycle', () => {
 
     const thumbnail = await readFile(thumbnailUrl)
     expect(thumbnail.status).toBe(200)
-    expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).width).toBe(300)
+    const thumbnailImage = sharp(Buffer.from(await thumbnail.arrayBuffer()))
+    expect((await thumbnailImage.metadata()).width).toBe(300)
+    const thumbnailColor = await thumbnailImage.resize(1, 1).removeAlpha().raw().toBuffer()
+    expect([...thumbnailColor]).toEqual([53, 125, 166])
     expect((await readFile(unusedImage.url)).status).toBe(403)
   })
 

@@ -74,18 +74,15 @@ test('a warmed clinic profile shows the first gallery image after a same-name re
         const profile = await page.goto(profilePath)
         expect(profile?.status(), 'Read the public clinic profile').toBe(200)
         await expect(primaryImage).toBeVisible()
-        await expect
-          .poll(() => primaryImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
-          .toBeGreaterThan(0)
-        const src = await primaryImage.evaluate((image: HTMLImageElement) => image.currentSrc)
-        const rendered = await request.get(src)
-        expect(rendered.status(), 'Read the rendered clinic image').toBe(200)
-        expect(rendered.headers()['content-type']).toMatch(/^image\//)
-        const color = await sharp(await rendered.body())
-          .resize(1, 1)
-          .removeAlpha()
-          .raw()
-          .toBuffer()
+        const color = await primaryImage.evaluate(async (image: HTMLImageElement) => {
+          await image.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = 1
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('Could not inspect the decoded clinic image')
+          context.drawImage(image, 0, 0, 1, 1)
+          return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+        })
         // The optimizer can re-encode the rendered image.
         return Math.max(...expected.map((channel, index) => Math.abs(color[index]! - channel)))
       })

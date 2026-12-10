@@ -198,8 +198,10 @@ jobs:
       - name: Run public E2E smoke tests
         run: pnpm tests:e2e:smoke:public
 
-      - name: Verify warmed clinic assignment caches
-        run: pnpm exec playwright test --config=playwright.cms-publication.config.ts clinic-assignment-cache.spec.ts
+      - name: Verify warmed clinic assignment and editorial image caches
+        run: >-
+          pnpm exec playwright test --config=playwright.cms-publication.config.ts
+          clinic-assignment-cache.spec.ts editorial-media-cache.spec.ts
 
       - name: Remove Playwright session files before artifact upload
         if: ${{ always() }}

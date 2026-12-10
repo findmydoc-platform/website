@@ -111,6 +111,12 @@ Missing online values fail application startup before uploads can fall back to l
 
 The S3 adapter disables local disk storage for every upload collection. Payload's existing file proxy and collection access controls remain in place, so internal S3Mock addresses are never used as public media URLs.
 
+## Editorial image storage compatibility
+
+The Payload S3 adapter resolves an editorial original using the collection or document prefix, an optional native object key, and the original filename. It resolves each generated size using the same folder and that size's filename. Existing document prefixes can differ from the current collection prefix. Adding a native object key changes the resolved location.
+
+The S3 adapter uses the resolved object paths to serve, replace, and delete files. The editorial `beforeChange` hook keeps the persisted original name and `storagePath` compatibility field available to Admin import and export. The upload filename hook prepares the shared filename hash before Payload generates the image sizes. Pages, Posts, and content blocks consume Payload file URLs and size metadata. The MCP upload tool uses the same collection upload operation and returns the media ID.
+
 ## Note: Join fields and “relationship reference” correctness
 
 This is not a storage feature, but it affects how media- and treatment-related data appears in the admin UI and APIs.

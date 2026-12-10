@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeAll, afterEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
 import { randomUUID } from 'crypto'
+import sharp from 'sharp'
 import { getPayload, handleEndpoints } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
+import * as supabaseIdentity from '@/auth/utilities/jwtValidation'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
@@ -11,15 +13,18 @@ import { createTinyPngFile } from '../fixtures/mediaFile'
 import type { ClinicStaff, Patient, PlatformContentMedia, PlatformStaff } from '@/payload-types'
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 
-const storageConfig = resolveS3StorageConfig({ DEPLOYMENT_ENVIRONMENT: 'test' })
+const storageConfig = resolveS3StorageConfig({
+  DEPLOYMENT_ENVIRONMENT: 'test',
+  S3_TEST_ENDPOINT: process.env.S3_TEST_ENDPOINT,
+})
 
 const storageObjectUrl = (storagePath: string): string =>
   new URL(`${storageConfig.bucket}/${storagePath}`, `${storageConfig.clientConfig.endpoint}/`).toString()
 
-const requestPayloadFile = async (fileUrl: string, range?: string): Promise<Response> =>
+const readPayload = async (url: string, range?: string): Promise<Response> =>
   handleEndpoints({
     config,
-    request: new Request(new URL(fileUrl, 'https://payload-proxy.test'), {
+    request: new Request(new URL(url, 'https://payload-proxy.test'), {
       headers: range ? { range } : undefined,
     }),
   })
@@ -147,12 +152,12 @@ describe('PlatformContentMedia integration - lifecycle', () => {
     createdMediaIds.push(created.id)
     const createdUrl = requireMediaUrl(created.url)
 
-    const proxyResponse = await requestPayloadFile(createdUrl)
+    const proxyResponse = await readPayload(createdUrl)
     expect(proxyResponse.status).toBe(200)
     expect(proxyResponse.headers.get('content-type')).toContain('image/png')
     expect(Buffer.from(await proxyResponse.arrayBuffer())).toEqual(file.data)
 
-    const rangeResponse = await requestPayloadFile(createdUrl, 'bytes=0-7')
+    const rangeResponse = await readPayload(createdUrl, 'bytes=0-7')
     expect(rangeResponse.status).toBe(206)
     expect(rangeResponse.headers.get('content-range')).toBe(`bytes 0-7/${file.data.length}`)
     expect(Buffer.from(await rangeResponse.arrayBuffer())).toEqual(file.data.subarray(0, 8))
@@ -227,6 +232,91 @@ describe('PlatformContentMedia integration - lifecycle', () => {
     createdMediaIds.splice(createdMediaIds.indexOf(updated.id), 1)
 
     expect((await fetch(storageObjectUrl(updated.storagePath))).status).toBe(404)
+  })
+
+  it('delivers updated bytes and preserves the exported path contract after a same-filename replacement', async () => {
+    const platformUser = await createPlatformUser('same-name')
+    const name = `${slugPrefix}-same-name.png`
+    const upload = async (background: string) => {
+      const data = await sharp({ create: { width: 1400, height: 900, channels: 3, background } })
+        .png()
+        .toBuffer()
+      return { name, data, size: data.length, mimetype: 'image/png' }
+    }
+
+    const initial = await upload('#b82727')
+    const created = await payload.create({
+      collection: 'platformContentMedia',
+      data: { alt: 'Synthetic image' } as PlatformContentMedia,
+      file: initial,
+      user: asStaffPayloadUser(platformUser),
+      overrideAccess: false,
+      depth: 0,
+    })
+    createdMediaIds.push(created.id)
+
+    const contents = async (url: string | null | undefined) => {
+      const response = await readPayload(requireMediaUrl(url))
+      expect(response.status).toBe(200)
+      return Buffer.from(await response.arrayBuffer())
+    }
+    expect(await contents(created.url)).toEqual(initial.data)
+    const previousThumbnail = await contents(created.sizes?.thumbnail?.url)
+
+    const replacement = await upload('#2762b8')
+    const updated = await payload.update({
+      collection: 'platformContentMedia',
+      id: created.id,
+      data: { alt: 'Synthetic image' },
+      file: replacement,
+      user: asStaffPayloadUser(platformUser),
+      overrideAccess: false,
+      depth: 0,
+    })
+
+    expect(updated.id).toBe(created.id)
+    expect(await contents(updated.url)).toEqual(replacement.data)
+    const thumbnail = await contents(updated.sizes?.thumbnail?.url)
+    expect(thumbnail.equals(previousThumbnail)).toBe(false)
+    expect((await sharp(thumbnail).stats()).channels.slice(0, 3).map(({ mean }) => mean)).toEqual([39, 98, 184])
+
+    const fileUrl = new URL(requireMediaUrl(updated.url), 'https://payload-proxy.test')
+    const filename = decodeURIComponent(fileUrl.pathname.split('/').at(-1) ?? '')
+    expect(filename).toMatch(/^[a-f0-9]{10}-.*\.png$/)
+    const compatibilityPath = `platform/${filename}`
+
+    const publicRead = await readPayload(`/api/platformContentMedia/${updated.id}?depth=0`)
+    expect(publicRead.status).toBe(200)
+    expect(await publicRead.json()).toMatchObject({ id: created.id, storagePath: compatibilityPath })
+
+    if (!platformUser.supabaseUserId || !platformUser.email) throw new Error('Expected a platform staff identity.')
+    const identity = vi.spyOn(supabaseIdentity, 'extractSupabaseUserData').mockResolvedValueOnce({
+      supabaseUserId: platformUser.supabaseUserId,
+      userEmail: platformUser.email,
+      userType: 'platform',
+    })
+    try {
+      const exported = await handleEndpoints({
+        config,
+        request: new Request('https://payload-proxy.test/api/exports/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            data: {
+              collectionSlug: 'platformContentMedia',
+              format: 'json',
+              where: { id: { equals: updated.id } },
+            },
+          }),
+        }),
+      })
+      expect(exported.status).toBe(200)
+      expect(await exported.json()).toEqual([
+        expect.objectContaining({ id: created.id, storagePath: compatibilityPath }),
+      ])
+    } finally {
+      identity.mockRestore()
+    }
   })
 
   it('updates metadata without changing createdBy', async () => {

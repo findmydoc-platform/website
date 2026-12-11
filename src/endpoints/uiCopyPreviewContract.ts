@@ -3,11 +3,12 @@ import { isDeepStrictEqual } from 'node:util'
 
 import packagedGerman from '@findmydoc-platform/ui-copy/de.json' with { type: 'json' }
 import packagedEnglish from '@findmydoc-platform/ui-copy/en.json' with { type: 'json' }
-import { type MessageFormatElement, parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { AbstractIntlMessages } from 'next-intl'
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
+
+import { messageArguments } from '@/features/uiCopy/messageArguments'
 
 const issuer = 'https://token.actions.githubusercontent.com'
 const githubKeys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'))
@@ -30,29 +31,12 @@ const catalog = z.strictObject({
   files: z.strictObject({ de: z.string(), en: z.string() }),
 })
 
-function placeholders(message: string): Set<string> {
-  const inputs = new Set<string>()
-  function visit(elements: MessageFormatElement[]) {
-    for (const element of elements) {
-      if (element.type === TYPE.literal || element.type === TYPE.pound) continue
-      const kind = element.type === TYPE.plural ? element.pluralType : element.type
-      inputs.add(`${kind}:${element.value}`)
-      if (element.type === TYPE.tag) visit(element.children)
-      if (element.type === TYPE.plural || element.type === TYPE.select) {
-        for (const option of Object.values(element.options)) visit(option.value)
-      }
-    }
-  }
-  visit(parse(message, { requiresOtherClause: true }))
-  return inputs
-}
-
 function compatible<T extends AbstractIntlMessages | string>(value: unknown, packaged: T): value is T {
   if (typeof packaged === 'string') {
     return (
       typeof value === 'string' &&
       value.trim().length > 0 &&
-      (value === packaged || isDeepStrictEqual(placeholders(value), placeholders(packaged)))
+      (value === packaged || isDeepStrictEqual(messageArguments(value), messageArguments(packaged)))
     )
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false

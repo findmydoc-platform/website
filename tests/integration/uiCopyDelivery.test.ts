@@ -287,6 +287,22 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const firstCommit = 'f'.repeat(40)
   const secondCommit = 'e'.repeat(40)
   const englishCommit = 'd'.repeat(40)
+  const sharedGermanCommit = '1'.repeat(40)
+  const sharedCommit = 'b'.repeat(40)
+  const resetKey = 'auth.passwordRecovery.request.submit'
+  const sharedKey = 'website.chrome.navigation.clinicPartners'
+  const sharedLabel = 'Explore our partner clinics'
+  const germanShared = 'Unser Partnernetz finden'
+  function copyCandidate(label: string) {
+    const bundle = candidate(label)
+    for (const locale of ['de', 'en'] as const) {
+      const messages = JSON.parse(bundle.files[locale])
+      messages.website.chrome.navigation.clinicPartners = 'Kliniken im Verbund'
+      bundle.files[locale] = JSON.stringify(messages)
+    }
+    return bundle
+  }
+  const preparedCatalogs = new Map<string, ReturnType<typeof candidate>['files']>()
   await stubWorkflowIssuer()
   const fetchFixture = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -303,13 +319,26 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     if (url.href === editorOrigin + '/internal/catalog') {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
       const { commit } = JSON.parse(String(init?.body))
+      const source = preparedCatalogs.get(commit) ?? active.files
       return Response.json({
         commit,
         entries: [
           {
-            key: 'auth.passwordRecovery.request.submit',
-            values: { de: 'Zweite Fassung', en: 'Ask for a reset' },
+            key: resetKey,
+            values: {
+              de: JSON.parse(source.de).auth.passwordRecovery.request.submit,
+              en: JSON.parse(source.en).auth.passwordRecovery.request.submit,
+            },
             description: 'Fixture context',
+            placeholders: [],
+          },
+          {
+            key: sharedKey,
+            values: {
+              de: JSON.parse(source.de).website.chrome.navigation.clinicPartners,
+              en: commit === sharedCommit ? sharedLabel : null,
+            },
+            description: 'Shared navigation',
             placeholders: [],
           },
           {
@@ -325,32 +354,42 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
       preparations++
       if (rejectPreparation) return new Response(null, { status: 503 })
-      const { label, expectedCommit, labels } = JSON.parse(String(init?.body))
-      const catalog = candidate(labels?.de ?? label)
-      if (labels) {
-        const en = JSON.parse(catalog.files.en)
-        en.auth.passwordRecovery.request.submit = labels.en
-        catalog.files.en = JSON.stringify(en)
+      const { label, expectedCommit, key, locale } = JSON.parse(String(init?.body))
+      const prior = preparedCatalogs.get(expectedCommit) ?? active.files
+      const catalog = key ? { files: { ...prior } } : copyCandidate(label)
+      if (key) {
+        const bundle = JSON.parse(prior[locale as 'de' | 'en'])
+        if (key === resetKey) bundle.auth.passwordRecovery.request.submit = label
+        if (key === sharedKey) bundle.website.chrome.navigation.clinicPartners = label
+        catalog.files[locale as 'de' | 'en'] = JSON.stringify(bundle)
+        if (key === sharedKey && locale === 'de') {
+          const fallback = JSON.parse(prior.en)
+          fallback.website.chrome.navigation.clinicPartners = label
+          catalog.files.en = JSON.stringify(fallback)
+        }
       }
       if (tamperPreparation) catalog.files.en = JSON.stringify({ auth: {} })
       if (held) {
         release.resolve()
         await held.promise
       }
-      return Response.json({
-        ...catalog,
-        commit:
-          expectedCommit === active.commit
-            ? firstCommit
-            : expectedCommit === firstCommit
-              ? secondCommit
-              : englishCommit,
-      })
+      const commit =
+        expectedCommit === active.commit
+          ? firstCommit
+          : expectedCommit === firstCommit
+            ? secondCommit
+            : expectedCommit === secondCommit
+              ? englishCommit
+              : expectedCommit === englishCommit
+                ? sharedGermanCommit
+                : sharedCommit
+      preparedCatalogs.set(commit, catalog.files)
+      return Response.json({ ...catalog, commit })
     }
     return fetchFixture(input, init)
   })
   const previous = await payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
-  const fixture = candidate('Aktiver Reset-Text')
+  const fixture = copyCandidate('Aktiver Reset-Text')
   const active = { ...fixture, commit: previous.activeCommit ?? fixture.commit }
   try {
     if (previous.activeCommit) {
@@ -428,7 +467,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     })
     expect(preparations).toBe(1)
 
-    const review = { draft: draft.id, pull: 13, ...candidate('Erste Fassung'), commit: firstCommit }
+    const review = { draft: draft.id, pull: 13, ...copyCandidate('Erste Fassung'), commit: firstCommit }
     const identity = draft.id + '/' + firstCommit
     const reviewPath = `drafts/${draft.id}/review`
     const teamMessages = (login = cookie) =>
@@ -548,6 +587,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(readLibrary.status).toBe(200)
     const catalog = await readLibrary.json()
     expect(catalog.commit).toBe(secondCommit)
+    expect(catalog.usage).toContainEqual(
+      expect.objectContaining({ key: 'website.inquiry.form.consent', editable: false }),
+    )
     expect(catalog.entries).toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'website.test.withoutPreview' })]),
     )
@@ -580,12 +622,55 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(await english.json()).toEqual({
       commit: englishCommit,
       label: 'Ask for a reset',
-      labels: { de: 'Zweite Fassung', en: 'Ask for a reset' },
     })
     expect(label(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en'))).toBe(
       'Ask for a reset',
     )
     expect(label(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`))).toBe('Zweite Fassung')
+    expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+
+    const selectLanguage = (locale: 'de' | 'en') =>
+      editorRequest(`drafts/${draft.id}/language`, { cookie, lease: reopenedAgain.lease, body: { locale } })
+    const editCopy = (body: { expectedCommit: string; key: string; locale: 'de' | 'en'; label: string }) =>
+      editorRequest(`drafts/${draft.id}/save`, { cookie, lease: reopenedAgain.lease, body })
+    expect((await selectLanguage('de')).status).toBe(204)
+    expect(
+      (await editCopy({ expectedCommit: englishCommit, locale: 'de', key: resetKey, label: 'Text {unknown}' })).status,
+    ).toBe(422)
+    const german = await editCopy({ expectedCommit: englishCommit, locale: 'de', key: sharedKey, label: germanShared })
+    expect(await german.json()).toEqual({ commit: sharedGermanCommit, label: germanShared })
+    const fallback = await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en')
+    expect(fallback).toMatchObject({ website: { chrome: { navigation: { clinicPartners: germanShared } } } })
+    expect((await selectLanguage('en')).status).toBe(204)
+    const saveShared = (key = sharedKey) =>
+      editCopy({ expectedCommit: sharedGermanCommit, locale: 'en', key, label: sharedLabel })
+    expect((await saveShared('cookieConsent.settings.title')).status).toBe(422)
+    expect((await saveShared('website.inquiry.form.consent')).status).toBe(422)
+    expect((await saveShared('website.clinicProfile.privacy.messagesDescription')).status).toBe(422)
+    expect(await (await saveShared()).json()).toEqual({ commit: sharedCommit, label: sharedLabel })
+    expect(await (await saveShared()).json()).toEqual({ commit: sharedCommit, label: sharedLabel })
+    const sharedMessages = await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en')
+    expect(sharedMessages).toMatchObject({
+      website: { chrome: { navigation: { clinicPartners: sharedLabel } } },
+      auth: { passwordRecovery: { request: { submit: 'Ask for a reset' } } },
+    })
+    expect(
+      (await editorRequest(reviewPath, { cookie, lease: reopenedAgain.lease, body: { commit: sharedCommit } })).status,
+    ).toBe(202)
+    const files = preparedCatalogs.get(sharedCommit)!
+    const sharedReview = { draft: draft.id, pull: 13, commit: sharedCommit, files }
+    const rematerialized = { ...sharedReview, files: { ...files, en: files.en + '\n' } }
+    expect((await submitReview(rematerialized, await reviewHeaders(rematerialized))).status).toBe(422)
+    const fixed = await submitReview(sharedReview, await reviewHeaders(sharedReview))
+    expect(fixed.status).toBe(200)
+    expect((await fixed.json()).changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: resetKey, locale: 'de', after: 'Zweite Fassung' }),
+        expect.objectContaining({ key: resetKey, locale: 'en', after: 'Ask for a reset' }),
+        expect.objectContaining({ key: sharedKey, locale: 'de', after: germanShared }),
+        expect.objectContaining({ key: sharedKey, locale: 'en', after: sharedLabel }),
+      ]),
+    )
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
 
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()

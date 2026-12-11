@@ -1,3 +1,5 @@
+import germanMessages from '@findmydoc-platform/ui-copy/de.json'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
@@ -116,7 +118,7 @@ const noRatingClinicItems: FavoriteClinicListItem[] = [
 function PatientFavoritesFrame({
   favoriteApi,
   items,
-  locale,
+  locale = 'en',
 }: {
   favoriteApi?: FavoriteClinicButtonApi
   items: FavoriteClinicListItem[]
@@ -131,7 +133,12 @@ function PatientFavoritesFrame({
       />
       <main className="bg-muted/30 py-8 sm:py-12 lg:py-14">
         <Container>
-          <FavoriteClinicsList favoriteApi={favoriteApi} initialItems={items} locale={locale} />
+          <FavoriteClinicsList
+            favoriteApi={favoriteApi}
+            initialItems={items}
+            locale={locale}
+            messages={(locale === 'de' ? germanMessages : englishMessages).website.savedClinics}
+          />
         </Container>
       </main>
     </>
@@ -162,6 +169,7 @@ const meta = {
   args: {
     favoriteApi: offlineFavoriteApi,
     initialItems: [],
+    messages: englishMessages.website.savedClinics,
   },
   parameters: {
     layout: 'fullscreen',

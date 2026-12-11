@@ -1,3 +1,4 @@
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import germanMessages from '@findmydoc-platform/ui-copy/de.json'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import Link from 'next/link'
@@ -321,7 +322,7 @@ export const AccountMenu: Story = {
     <PreviewChrome>
       <div className="bg-site-section py-8 sm:py-12 lg:py-14">
         <Container>
-          <FavoriteClinicsList initialItems={[]} />
+          <FavoriteClinicsList initialItems={[]} messages={englishMessages.website.savedClinics} />
         </Container>
       </div>
     </PreviewChrome>

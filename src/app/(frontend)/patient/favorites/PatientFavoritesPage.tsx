@@ -1,5 +1,6 @@
 import configPromise from '@payload-config'
 import type { Metadata } from 'next'
+import { getMessages, getTranslations } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getPayload, type Payload } from 'payload'
@@ -8,7 +9,7 @@ import { Suspense } from 'react'
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import { Container } from '@/components/molecules/Container'
-import { getSavedClinicsTranslator } from '@/features/favorites/copy'
+import { pickSavedClinicsMessages, savedClinicsListMessageKeys } from '@/features/favorites/copy'
 import { FavoriteClinicsList } from '@/features/favorites/FavoriteClinicsList.client'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { findPatientFavoriteClinicListItems, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
@@ -17,8 +18,8 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { SAVED_CLINICS_PATHS } from '@/i18n/savedClinicsPath'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 
-export function patientFavoritesMetadata(locale: UiCopyLocale): Metadata {
-  const translate = getSavedClinicsTranslator(locale)
+export async function patientFavoritesMetadata(locale: UiCopyLocale): Promise<Metadata> {
+  const translate = await getTranslations({ locale, namespace: 'website.savedClinics' })
   return {
     ...createSiteMetadata({
       title: translate('title'),
@@ -39,11 +40,20 @@ async function SavedClinicsContent({
   locale: UiCopyLocale
 }) {
   try {
-    const items = await findPatientFavoriteClinicListItems({ payload, patientId, locale })
-    return <FavoriteClinicsList initialItems={items} locale={locale} />
+    const [items, messages] = await Promise.all([
+      findPatientFavoriteClinicListItems({ payload, patientId, locale }),
+      getMessages({ locale }),
+    ])
+    return (
+      <FavoriteClinicsList
+        initialItems={items}
+        locale={locale}
+        messages={pickSavedClinicsMessages(messages.website.savedClinics, savedClinicsListMessageKeys)}
+      />
+    )
   } catch {
     payload.logger.error('Could not read saved clinics')
-    const translate = getSavedClinicsTranslator(locale)
+    const translate = await getTranslations({ locale, namespace: 'website.savedClinics' })
 
     return (
       <div className="space-y-4">
@@ -65,7 +75,7 @@ export async function renderPatientFavoritesPage(locale: UiCopyLocale) {
 
   if (!patient) redirect(buildPatientLoginHref(SAVED_CLINICS_PATHS[locale], locale))
 
-  const translate = getSavedClinicsTranslator(locale)
+  const translate = await getTranslations({ locale, namespace: 'website.savedClinics' })
   return (
     <div className="bg-site-section py-8 sm:py-12 lg:py-14">
       <LanguageSwitchRoute locale={locale} targets={SAVED_CLINICS_PATHS} />

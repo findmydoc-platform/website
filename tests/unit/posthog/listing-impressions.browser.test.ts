@@ -11,6 +11,7 @@ import { decodeCaptureRequest, isCaptureRequest } from '../../../scripts/testing
 const entry = `
   import React from 'react'
   import { createRoot } from 'react-dom/client'
+  import englishMessages from '@findmydoc-platform/ui-copy/en.json'
   import sdk from 'posthog-js'
   import { ListingComparisonPageClient } from '@/app/(frontend)/listing-comparison/ListingComparisonPage.client'
   import { setPostHogAnalyticsConsent, getPostHogBrowserDiagnostics } from '@/posthog/client-api'
@@ -43,9 +44,18 @@ const entry = `
   const clinic = id => ({ id, name: 'Synthetic clinic ' + id, location: 'Istanbul, Türkiye',
     media: { src: '/clinic.svg', alt: 'Synthetic clinic' }, verification: { variant: 'gold' },
     rating: { value: 4.8, count: 20 }, tags: [], actions: { details: { href: '#details', label: 'View clinic' } } })
-  const initial = { hero: { title: 'Find a clinic', subtitle: 'Synthetic search results', features: [], bulletStyle: 'circle' },
+  const listingCopy = englishMessages.website.listingComparison
+  const initial = { locale: 'en', copy: {
+      results: { results: 'Clinic results' },
+      filters: listingCopy,
+      sort: { title: 'Sort clinics', options: [{ value: 'rank', label: 'Recommended' }] },
+      pagination: { label: 'Pages', next: 'Next', previous: 'Previous', nextLabel: 'Next page', previousLabel: 'Previous page' },
+      breadcrumb: 'Comparison breadcrumb',
+      specialty: null,
+      empty: 'No results',
+    }, hero: { title: 'Find a clinic', subtitle: 'Synthetic search results', features: [], bulletStyle: 'circle' },
     trust: null, results: [clinic('101'), clinic('102'), clinic('103'), clinic('104')],
-    favorites: { isPatient: true, favoriteStateByClinicId: {} },
+    favorites: { isPatient: true, favoriteStateByClinicId: {}, messages: englishMessages.website.savedClinics },
     filterOptions: { cities: [], waitTimes: [], specialties: [], treatments: [] },
     priceBounds: { min: 0, max: 20000 },
     queryState: { page: 1, sort: 'rank', cities: [], treatments: [], specialties: [], ratingMin: null, priceMin: 0, priceMax: 20000 },

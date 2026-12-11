@@ -3,10 +3,12 @@ import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import configPromise from '@payload-config'
 import type { Metadata } from 'next'
+import { getMessages, getTranslations } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 
-import { getListingComparisonPageCopy, getListingComparisonTranslator } from '@/features/listingComparison/copy'
+import { favoriteClinicActionMessageKeys, pickSavedClinicsMessages } from '@/features/favorites/copy'
+import { formatListingComparisonResults, getListingComparisonPageCopy } from '@/features/listingComparison/copy'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { buildIndexingMetadata, resolveListingComparisonIndexing } from '@/features/searchIndexing'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
@@ -27,10 +29,11 @@ export async function listingComparisonMetadata(
   locale: UiCopyLocale,
 ): Promise<Metadata> {
   const searchParams = (await searchParamsPromise) ?? {}
-  const listingData = await getCachedListingComparisonServerData(searchParams, locale)
+  const [listingData, t] = await Promise.all([
+    getCachedListingComparisonServerData(searchParams, locale),
+    getTranslations({ locale, namespace: 'website.listingComparison' }),
+  ])
   const indexingPolicy = resolveListingComparisonIndexing(searchParams, locale)
-
-  const t = getListingComparisonTranslator(locale)
   const indexingMetadata = buildIndexingMetadata(indexingPolicy)
   const { openGraph } = createSiteMetadata({
     title: t('title'),
@@ -54,34 +57,49 @@ export async function listingComparisonMetadata(
   }
 }
 
-export async function renderListingComparisonPage(
-  { searchParams: searchParamsPromise }: ListingComparisonPageArgs,
-  locale: UiCopyLocale,
-) {
-  const searchParams = (await searchParamsPromise) ?? {}
-  const requestHeaders = await headers()
-  const payload = await getPayload({ config: configPromise })
-  const listingData = await getCachedListingComparisonServerData(searchParams, locale)
-  const indexingPolicy = resolveListingComparisonIndexing(searchParams, locale)
-  const favoriteAuthContext = await resolveFavoriteClinicAuthContext({
-    payload,
-    headers: requestHeaders,
-  })
-  const favoriteClinicIds = listingData.results.map((result) => Number(result.id)).filter((id) => Number.isFinite(id))
-  const favoriteStateByClinicId = favoriteAuthContext.patient
-    ? await findFavoriteClinicStateRecord({
-        payload,
-        patientId: favoriteAuthContext.patient.id,
-        clinicIds: favoriteClinicIds,
-      })
-    : {}
+export function renderListingComparisonPage(args: ListingComparisonPageArgs, locale: UiCopyLocale) {
+  return renderComparison({ ...args, locale })
+}
 
-  const t = getListingComparisonTranslator(locale)
+export function renderListingComparisonPreview({
+  searchParams,
+  locale,
+  root,
+}: ListingComparisonPageArgs & { locale: UiCopyLocale; root: string }) {
+  return renderComparison({ searchParams, locale, previewRoot: root })
+}
+
+async function renderComparison({
+  searchParams: searchParamsPromise,
+  locale,
+  previewRoot,
+}: ListingComparisonPageArgs & { locale: UiCopyLocale; previewRoot?: string }) {
+  const searchParams = (await searchParamsPromise) ?? {}
+  const [requestHeaders, listingData, t, messages] = await Promise.all([
+    headers(),
+    getCachedListingComparisonServerData(searchParams, locale),
+    getTranslations({ locale, namespace: 'website.listingComparison' }),
+    getMessages({ locale }),
+  ])
+  const favoriteState = previewRoot
+    ? { isPatient: false, favoriteStateByClinicId: {} }
+    : await findFavoriteState(
+        requestHeaders,
+        listingData.results.map(({ id }) => id),
+      )
+  const indexingPolicy = resolveListingComparisonIndexing(searchParams, locale)
+
   const { selected } = listingData.specialtyContext
   const home = await getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(requestHeaders)))
-  const breadcrumbs = listingData.specialtyContext.breadcrumbs.map((item, index) =>
-    index === 0 ? { ...item, ...home } : item,
-  )
+  const breadcrumbs = [
+    { ...home, label: t('home') },
+    { href: (previewRoot ?? '') + LISTING_COMPARISON_PATHS[locale], label: t('clinics') },
+    ...listingData.specialtyContext.breadcrumbs.map((item) => ({
+      ...item,
+      href: (previewRoot ?? '') + item.href,
+    })),
+  ]
+  const results = formatListingComparisonResults(listingData.results, locale, t)
   const primarySpecialty = selected[0]
   const specialtySuffix = primarySpecialty
     ? t(selected.length > 1 ? 'specialtyFocusRelated' : 'specialtyFocus', { specialty: primarySpecialty.label })
@@ -98,18 +116,21 @@ export async function renderListingComparisonPage(
 
   return (
     <>
-      <JsonLdScript
-        data={buildListingComparisonJsonLd({
-          breadcrumbs,
-          canonicalPath: indexingPolicy.canonicalPath,
-          listName: t('title'),
-          clinics: listingData.results,
-          isCanonicalRoute: indexingPolicy.reason === 'canonical-route',
-        })}
-      />
+      {previewRoot ? null : (
+        <JsonLdScript
+          data={buildListingComparisonJsonLd({
+            breadcrumbs,
+            canonicalPath: indexingPolicy.canonicalPath,
+            listName: t('title'),
+            clinics: results,
+            isCanonicalRoute: indexingPolicy.reason === 'canonical-route',
+          })}
+        />
+      )}
       <ListingComparisonPageClient
         locale={locale}
-        copy={getListingComparisonPageCopy(locale, {
+        previewRoot={previewRoot}
+        copy={getListingComparisonPageCopy(t, messages.website.listingComparison, {
           visible: listingData.results.length,
           total: listingData.pagination.totalResults,
           specialty: primarySpecialty?.label,
@@ -125,10 +146,10 @@ export async function renderListingComparisonPage(
         queryState={listingData.queryState}
         pagination={listingData.pagination}
         specialtyContext={{ ...listingData.specialtyContext, breadcrumbs }}
-        results={listingData.results}
+        results={results}
         favorites={{
-          isPatient: favoriteAuthContext.isPatient,
-          favoriteStateByClinicId,
+          ...favoriteState,
+          messages: pickSavedClinicsMessages(messages.website.savedClinics, favoriteClinicActionMessageKeys),
         }}
         trust={{
           title: t('trustTitle'),
@@ -147,4 +168,18 @@ export async function renderListingComparisonPage(
       />
     </>
   )
+}
+
+async function findFavoriteState(requestHeaders: Headers, clinicIds: number[]) {
+  const payload = await getPayload({ config: configPromise })
+  const { isPatient, patient } = await resolveFavoriteClinicAuthContext({ payload, headers: requestHeaders })
+  const favoriteStateByClinicId = patient
+    ? await findFavoriteClinicStateRecord({
+        payload,
+        patientId: patient.id,
+        clinicIds,
+      })
+    : {}
+
+  return { isPatient, favoriteStateByClinicId }
 }

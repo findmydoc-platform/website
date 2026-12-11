@@ -2,7 +2,7 @@
 
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-import { getSavedClinicsTranslator } from './copy'
+import { createFavoriteClinicActionTranslator, type FavoriteClinicActionMessages } from './copy'
 import { FavoriteClinicButton, type FavoriteClinicButtonProps } from './FavoriteClinicButton'
 
 type FavoriteClinicActionProps = Pick<
@@ -11,10 +11,11 @@ type FavoriteClinicActionProps = Pick<
 > & {
   clinicName: string
   locale: UiCopyLocale
+  messages: FavoriteClinicActionMessages
 }
 
-export function FavoriteClinicAction({ clinicName, locale, ...props }: FavoriteClinicActionProps) {
-  const translate = getSavedClinicsTranslator(locale)
+export function FavoriteClinicAction({ clinicName, locale, messages, ...props }: FavoriteClinicActionProps) {
+  const translate = createFavoriteClinicActionTranslator(locale, messages)
   const clinic = { clinic: clinicName }
   const inSavedList = props.variant === 'list'
 

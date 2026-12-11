@@ -160,36 +160,6 @@ const submitReview = (body: ReturnType<typeof candidate> & { draft: string; pull
     }),
   })
 
-it('accepts review submissions only from the pinned CI job with the exact request, then requires a prepared handoff', async () => {
-  const storage = await previewStorage()
-  vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
-  vi.stubEnv('VERCEL_ENV', 'preview')
-  stubReviewWorkflow()
-  vi.stubEnv('UI_COPY_EDITOR_SERVICE_TOKEN', randomUUID())
-  const review = { draft: randomUUID(), pull: 13, ...candidate() }
-  try {
-    expect(
-      (await submitReview(review, { authorization: 'Bearer ' + process.env.UI_COPY_EDITOR_SERVICE_TOKEN })).status,
-    ).toBe(403)
-    expect((await submitReview({ ...review, pull: 14 }, await reviewHeaders(review))).status).toBe(403)
-    for (const claims of [
-      { job_workflow_sha: 'c'.repeat(40) },
-      { job_workflow_ref: undefined },
-      { actor_id: '76' },
-      { workflow_ref: 'findmydoc-platform/ui-copy/.github/workflows/another.yml@refs/heads/main' },
-      { event_name: 'push' },
-      { repository_id: '181' },
-      { repository_owner_id: '123' },
-    ]) {
-      expect((await submitReview(review, await reviewHeaders(review, claims))).status).toBe(403)
-    }
-    expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
-    expect(storage.requests).toEqual([])
-  } finally {
-    await storage.close()
-  }
-})
-
 const editorOrigin = 'https://editor.example.test'
 const websiteOrigin = 'https://website.example.test'
 

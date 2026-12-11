@@ -1,0 +1,94 @@
+import { renderToReadableStream } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+import PersonalCopyPreview from '@/app/(frontend)/ui-copy-preview/[draft]/[[...page]]/page'
+import TeamCopyReview from '@/app/(frontend)/ui-copy-review/[draft]/[commit]/[[...page]]/page'
+import type { Page } from '@/payload-types'
+
+const draft = 'f5372bc6-afcc-48ce-afd5-c5272a45a30c'
+const commit = 'a'.repeat(40)
+const published = 'Published imprint fixture'
+const unpublished = 'Draft imprint fixture'
+
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('payload')>()),
+  getPayload: async () => ({
+    find: async (request: { collection: string; draft?: boolean; locale: string }) => ({
+      docs:
+        request.collection === 'pages' && request.locale === 'de'
+          ? [imprint(request.draft ? unpublished : published)]
+          : [],
+    }),
+  }),
+}))
+vi.mock('next/headers', () => ({ draftMode: async () => ({ isEnabled: true }) }))
+vi.mock('@/features/uiCopy/author/preview', () => ({
+  resolvePersonalCopyCatalog: async () => ({ status: 'draft', commit }),
+}))
+vi.mock('@/features/uiCopy/review/preview', () => ({ resolveTeamCopyCatalog: async () => 'authorized' }))
+vi.mock('@/i18n/runtimeCatalog', () => ({
+  personalRuntimeMessages: async () => ({}),
+  teamRuntimeMessages: async () => ({}),
+}))
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({}),
+}))
+
+function imprint(text: string): Pick<Page, 'id' | 'slug' | 'layout'> {
+  return {
+    id: 1,
+    slug: 'imprint',
+    layout: [
+      {
+        blockType: 'content',
+        columns: [
+          {
+            size: 'full',
+            richText: {
+              root: {
+                type: 'root',
+                version: 1,
+                direction: 'ltr',
+                format: '',
+                indent: 0,
+                children: [
+                  {
+                    type: 'paragraph',
+                    version: 1,
+                    direction: 'ltr',
+                    format: '',
+                    indent: 0,
+                    children: [{ type: 'text', version: 1, detail: 0, format: 0, style: '', mode: 'normal', text }],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    ],
+  }
+}
+
+beforeEach(() => {
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+  vi.stubEnv('UI_COPY_EDITOR_ORIGIN', 'https://editor.example.test')
+})
+afterEach(() => vi.unstubAllEnvs())
+
+it.each([
+  { render: PersonalCopyPreview, root: '/ui-copy-preview/' + draft },
+  { render: TeamCopyReview, root: '/ui-copy-review/' + draft + '/' + commit },
+])('renders only the published imprint with Draft Mode enabled in $root', async ({ render, root }) => {
+  const component = await render({ params: Promise.resolve({ draft, commit, page: ['imprint'] }) })
+  const stream = await renderToReadableStream(component)
+  const html = await new Response(stream).text()
+
+  expect(html).toContain(published)
+  expect(html).not.toContain(unpublished)
+  expect(html).toContain(`href="${root}"`)
+  expect(html).toContain(`href="${root}/imprint"`)
+})

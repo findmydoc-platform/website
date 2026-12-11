@@ -10,7 +10,15 @@ import type {
   PatientInquiryQueueDTO,
 } from '@/features/inquiryCommunication/contracts'
 import { PatientInquiriesApiError, type PatientInquiriesApi } from '@/features/patientInquiries/browserGateway'
-import { PatientInquiriesController } from '@/features/patientInquiries/PatientInquiriesController.client'
+import { renderToString } from 'react-dom/server'
+import type { ComponentProps } from 'react'
+
+import { patientInquiryStoryMessages } from '@/stories/fixtures/patientInquiryCopy'
+import { PatientInquiriesController as RuntimePatientInquiriesController } from '@/features/patientInquiries/PatientInquiriesController.client'
+
+function PatientInquiriesController(props: Omit<ComponentProps<typeof RuntimePatientInquiriesController>, 'messages'>) {
+  return <RuntimePatientInquiriesController {...props} messages={patientInquiryStoryMessages[props.locale ?? 'en']} />
+}
 
 const item: InquiryListItemDTO = {
   binding: {
@@ -146,6 +154,48 @@ describe('PatientInquiriesController', () => {
 
     await waitFor(() => expect(screen.getAllByText(expected, { exact: true })).toHaveLength(2))
     expect(screen.queryByText(item.interest.label, { exact: true })).toBeNull()
+  })
+
+  it('uses the selected route locale and revision for server output and post-navigation interaction', async () => {
+    const listMessages = structuredClone(patientInquiryStoryMessages.de)
+    const detailMessages = structuredClone(patientInquiryStoryMessages.en)
+    listMessages.website.inquiry.inbox.queue.loading = 'Fixture list loading DE A'
+    detailMessages.website.inquiry.inbox.conversation.composer = 'Fixture composer EN B'
+    detailMessages.website.inquiry.inbox.error.attachment = 'Fixture invalid attachment EN B'
+
+    const api = createApi()
+    const index = (
+      <RuntimePatientInquiriesController
+        api={api}
+        locale="de"
+        loginHref="/login/patient"
+        messages={listMessages}
+        mode="index"
+      />
+    )
+    expect(renderToString(index)).toContain('Fixture list loading DE A')
+    const view = render(index)
+    const link = await screen.findByRole('link', { name: /Izmir Coast Dental/ })
+    expect(link.getAttribute('href')).toBe('/patient/inquiries/inquiry-1')
+    view.unmount()
+
+    render(
+      <RuntimePatientInquiriesController
+        api={api}
+        initialInquiryId={item.id}
+        locale="en"
+        loginHref="/en/login/patient"
+        messages={detailMessages}
+        mode="detail"
+      />,
+    )
+    const composer = await screen.findByRole('textbox', { name: 'Fixture composer EN B' })
+    expect(composer).toBeTruthy()
+    const input = document.querySelector('input[type="file"]')
+    expect(input).not.toBeNull()
+    fireEvent.change(input!, { target: { files: [new File(['fixture'], 'invalid.txt', { type: 'text/plain' })] } })
+    expect(await screen.findByText('Fixture invalid attachment EN B')).toBeTruthy()
+    expect(screen.queryByText('Fixture list loading DE A')).toBeNull()
   })
 
   it('retains the canonical treatment name for an older inquiry response in German', async () => {

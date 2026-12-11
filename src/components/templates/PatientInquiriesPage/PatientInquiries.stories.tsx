@@ -1,3 +1,5 @@
+import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
+import { patientInquiryStoryMessages } from '@/stories/fixtures/patientInquiryCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import * as React from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
@@ -101,6 +103,7 @@ function ControllerFlowHarness() {
   return (
     <PatientInquiriesController
       api={api}
+      messages={patientInquiryStoryMessages.en}
       initialInquiryId="inquiry-izmir"
       loginHref="/login/patient?next=%2Fpatient%2Finquiries%2Finquiry-izmir"
       mode="detail"
@@ -135,6 +138,7 @@ function AppealSuccessHarness() {
   return (
     <PatientInquiriesController
       api={api}
+      messages={patientInquiryStoryMessages.en}
       initialInquiryId={restrictedPatientInquiryDetail.id}
       loginHref={`/login/patient?next=%2Fpatient%2Finquiries%2F${restrictedPatientInquiryDetail.id}`}
       mode="detail"
@@ -176,7 +180,9 @@ const meta = {
         }
         showPreviewBadge={false}
       />
-      <PatientInquiriesPage {...args} />
+      <InquiryCopyProvider locale={args.locale ?? 'en'} messages={patientInquiryStoryMessages[args.locale ?? 'en']}>
+        <PatientInquiriesPage {...args} />
+      </InquiryCopyProvider>
     </>
   ),
 } satisfies Meta<typeof PatientInquiriesPage>

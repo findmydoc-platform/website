@@ -1,26 +1,31 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import type { Messages, useTranslations } from 'next-intl'
 
-import type { UiCopyLocale } from '@/i18n/requestLocale'
+type InquiryCatalog = Messages['website']['inquiry']
 
-function createInquiryTranslator(locale: UiCopyLocale) {
-  return createTranslator({
-    locale,
-    messages: {
+export type InquiryMessages = {
+  website: {
+    inquiry: {
+      inbox: Omit<InquiryCatalog['inbox'], 'metadata'> & {
+        metadata: { index: Pick<InquiryCatalog['inbox']['metadata']['index'], 'title'> }
+      }
+      handoff?: InquiryCatalog['handoff']
+    }
+  }
+}
+
+export type InquiryTranslator = ReturnType<typeof useTranslations<'website.inquiry'>>
+
+export function selectInquiryMessages(messages: Messages, includeHandoff: boolean): InquiryMessages {
+  const {
+    inbox: { metadata, ...inbox },
+    handoff,
+  } = messages.website.inquiry
+  return {
+    website: {
       inquiry: {
-        inbox: locale === 'de' ? germanMessages.website.inquiry.inbox : englishMessages.website.inquiry.inbox,
+        inbox: { ...inbox, metadata: { index: { title: metadata.index.title } } },
+        ...(includeHandoff ? { handoff } : {}),
       },
     },
-    namespace: 'inquiry',
-  })
-}
-
-const translators = {
-  de: createInquiryTranslator('de'),
-  en: createInquiryTranslator('en'),
-}
-
-export function getInquiryTranslator(locale: UiCopyLocale) {
-  return translators[locale]
+  }
 }

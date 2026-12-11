@@ -1,8 +1,10 @@
 import React from 'react'
+import { createTranslator } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const routeMocks = vi.hoisted(() => ({
   controller: vi.fn(() => null),
+  getMessages: vi.fn(),
   getPayload: vi.fn(),
   headers: vi.fn(),
   notFound: vi.fn(() => {
@@ -12,6 +14,12 @@ const routeMocks = vi.hoisted(() => ({
     throw new Error(`redirect:${path}`)
   }),
   resolveAuth: vi.fn(),
+}))
+
+vi.mock('next-intl/server', () => ({
+  getMessages: routeMocks.getMessages,
+  getTranslations: async ({ locale, namespace }: { locale: string; namespace: string }) =>
+    createTranslator({ locale, namespace, messages: await routeMocks.getMessages({ locale }) }),
 }))
 
 vi.mock('@payload-config', () => ({ default: {} }))
@@ -30,6 +38,21 @@ describe('patient inquiries routes', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
+    routeMocks.getMessages.mockImplementation(({ locale }) => ({
+      unrelated: 'Unrelated private render fixture',
+      website: {
+        inquiry: {
+          inbox: {
+            account: { title: `Fixture account ${locale}` },
+            metadata: {
+              index: { title: `Fixture list title ${locale}`, description: 'Fixture list description' },
+              detail: { title: `Fixture detail title ${locale}`, description: 'Fixture detail description' },
+            },
+          },
+          handoff: { readError: `Fixture handoff failure ${locale}` },
+        },
+      },
+    }))
     routeMocks.getPayload.mockResolvedValue({})
     routeMocks.headers.mockResolvedValue(new Headers())
     routeMocks.resolveAuth.mockResolvedValue({ isPatient: true, patient: { id: 'patient-synthetic' } })
@@ -73,6 +96,16 @@ describe('patient inquiries routes', () => {
       initialInquiryId: 'inquiry_opaque-1',
       loginHref: '/login/patient?next=%2Fpatient%2Finquiries%2Finquiry_opaque-1',
       mode: 'detail',
+    })
+  })
+
+  it('uses the selected English revision for detail metadata', async () => {
+    const page = await import('@/app/(frontend)/en/patient/inquiries/[inquiryId]/page')
+
+    expect(await page.generateMetadata()).toMatchObject({
+      title: expect.stringContaining('Fixture detail title en'),
+      description: 'Fixture detail description',
+      robots: { index: false, follow: false },
     })
   })
 

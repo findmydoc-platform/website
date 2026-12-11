@@ -1,8 +1,8 @@
+import { getMessages, getTranslations } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import configPromise from '@payload-config'
 import { createLocalReq, getPayload } from 'payload'
-import { getInquiryHandoffTranslator } from '@/features/inquiryPreparations/copy'
 import { readPreparationBinding } from '@/features/inquiryPreparations/context'
 import { readInquiryPreparations } from '@/features/inquiryCommunication/service'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
@@ -10,19 +10,19 @@ import type { PreparationReceipt } from '@/features/inquiryPreparations/contract
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { PatientInquiriesController } from '@/features/patientInquiries/PatientInquiriesController.client'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { selectInquiryMessages } from '@/features/uiCopy/inquiry'
 import { patientInquiriesLocaleFromPath, patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import { FRONTEND_PATH_HEADER, type UiCopyLocale } from '@/i18n/requestLocale'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 
 export type PatientInquiryDetailProps = { params: Promise<{ inquiryId: string }> }
 
-export function patientInquiriesMetadata(locale: UiCopyLocale, mode: 'detail' | 'index') {
-  const t = getInquiryTranslator(locale)
+export async function patientInquiriesMetadata(locale: UiCopyLocale, mode: 'detail' | 'index') {
+  const t = await getTranslations({ locale, namespace: 'website.inquiry.inbox.metadata' })
   return {
     ...createSiteMetadata({
-      title: t(`inbox.metadata.${mode}.title`),
-      description: t(`inbox.metadata.${mode}.description`),
+      title: t(`${mode}.title`),
+      description: t(`${mode}.description`),
       path: patientInquiriesPath(locale),
     }),
     robots: { index: false, follow: false },
@@ -51,7 +51,8 @@ export async function renderPatientInquiriesIndex(locale: UiCopyLocale) {
         cursor = page.nextCursor
       } while (cursor)
     } catch {
-      initialError = getInquiryHandoffTranslator(locale)('handoff.readError')
+      const t = await getTranslations({ locale, namespace: 'website.inquiry.handoff' })
+      initialError = t('readError')
     }
   }
 
@@ -59,6 +60,7 @@ export async function renderPatientInquiriesIndex(locale: UiCopyLocale) {
     <PatientInquiriesController
       locale={locale}
       loginHref={loginHref}
+      messages={selectInquiryMessages(await getMessages({ locale }), true)}
       mode="index"
       initialPreparations={initialItems}
       preparationError={initialError}
@@ -89,5 +91,13 @@ export async function renderPatientInquiryDetail(locale: UiCopyLocale, { params 
 
   if (!authContext.patient) redirect(loginHref)
 
-  return <PatientInquiriesController initialInquiryId={inquiryId} locale={locale} loginHref={loginHref} mode="detail" />
+  return (
+    <PatientInquiriesController
+      initialInquiryId={inquiryId}
+      locale={locale}
+      loginHref={loginHref}
+      messages={selectInquiryMessages(await getMessages({ locale }), false)}
+      mode="detail"
+    />
+  )
 }

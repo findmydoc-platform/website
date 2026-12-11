@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = uiCopyLocaleFromHeaders(await headers())
   return {
     ...createSiteMetadata({
-      title: await recoveryMetadataTitle('completion'),
+      title: await recoveryMetadataTitle('completion', locale),
       path: localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale),
     }),
     robots: { index: false, follow: false },
@@ -44,8 +44,8 @@ export default async function CompleteResetPage({
   } catch {
     /* Missing authority shares the safe invalid-link state. */
   }
-  const [copy, requestHeaders] = await Promise.all([recoveryCompletionCopy(), headers()])
-  const locale = uiCopyLocaleFromHeaders(requestHeaders)
+  const locale = uiCopyLocaleFromHeaders(await headers())
+  const copy = await recoveryCompletionCopy(locale)
   return (
     <RecoveryCompletionShell locale={locale}>
       <ResetPasswordCompleteForm

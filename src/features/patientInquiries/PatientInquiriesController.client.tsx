@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import * as React from 'react'
 
 import type {
@@ -11,7 +12,8 @@ import { PatientInquiriesPage } from '@/components/templates/PatientInquiriesPag
 import { useInquiryPreparationHandoff } from '@/features/inquiryPreparations/InquiryPreparationHandoff.client'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
 import { useLanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
+import type { InquiryMessages, InquiryTranslator } from '@/features/uiCopy/inquiry'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientInquiryDetailDTO, PatientInquiryQueueInput } from '@/features/inquiryCommunication/contracts'
@@ -31,6 +33,7 @@ type PatientInquiriesControllerProps = {
   initialInquiryId?: string
   loginHref: string
   locale?: UiCopyLocale
+  messages: InquiryMessages
   mode: 'detail' | 'index'
   pollIntervalMs?: number
   initialPreparations?: PreparationReceipt[]
@@ -45,7 +48,7 @@ const isSessionError = (error: unknown): error is PatientInquiriesApiError =>
     error.code === 'MODERATION_UNAUTHORIZED' ||
     error.code === 'MODERATION_ACCESS_DENIED')
 
-const messageForError = (t: ReturnType<typeof getInquiryTranslator>, error: unknown, fallback: string): string => {
+const messageForError = (t: InquiryTranslator, error: unknown, fallback: string): string => {
   if (!(error instanceof PatientInquiriesApiError)) return fallback
   if (error.code === 'INQUIRY_NOT_FOUND' || error.code === 'MODERATION_NOT_FOUND') return t('inbox.error.unavailable')
   if (error.code === 'INQUIRY_ACCESS_DENIED') return t('inbox.error.unavailable')
@@ -85,7 +88,15 @@ const latestVisibleClinicActivityId = (inquiry: PatientInquiryDetailDTO): string
   return undefined
 }
 
-export function PatientInquiriesController({
+export function PatientInquiriesController({ messages, locale = 'en', ...props }: PatientInquiriesControllerProps) {
+  return (
+    <InquiryCopyProvider locale={locale} messages={messages}>
+      <PatientInquiriesInteraction {...props} locale={locale} />
+    </InquiryCopyProvider>
+  )
+}
+
+function PatientInquiriesInteraction({
   api: providedApi,
   initialInquiryId,
   loginHref,
@@ -94,8 +105,8 @@ export function PatientInquiriesController({
   pollIntervalMs = 15_000,
   initialPreparations,
   preparationError,
-}: PatientInquiriesControllerProps) {
-  const t = getInquiryTranslator(locale)
+}: Omit<PatientInquiriesControllerProps, 'messages'>) {
+  const t = useTranslations('website.inquiry')
   const { refresh: refreshPreparations, ...preparations } = useInquiryPreparationHandoff({
     initialItems: initialPreparations,
     initialError: preparationError,

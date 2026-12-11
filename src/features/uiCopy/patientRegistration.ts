@@ -2,6 +2,8 @@ import type { ComponentProps } from 'react'
 import { getFormatter, getTranslations } from 'next-intl/server'
 import type { RegistrationForm } from '@/components/organisms/Auth/RegistrationForm'
 
+import type { UiCopyLocale } from '@/i18n/requestLocale'
+
 type RegistrationFormProps = ComponentProps<typeof RegistrationForm>
 export type PatientRegistrationCopy = Pick<
   RegistrationFormProps,
@@ -22,8 +24,14 @@ export type PatientRegistrationCopy = Pick<
 
 const minimumPasswordLength = 6
 
-export async function patientRegistrationCopy(preparationExpiresAt?: string): Promise<PatientRegistrationCopy> {
-  const [translate, format] = await Promise.all([getTranslations('auth.patientRegistration'), getFormatter()])
+export async function patientRegistrationCopy(
+  locale: UiCopyLocale,
+  preparationExpiresAt?: string,
+): Promise<PatientRegistrationCopy> {
+  const [translate, format] = await Promise.all([
+    getTranslations({ locale, namespace: 'auth.patientRegistration' }),
+    getFormatter({ locale }),
+  ])
   const title = translate('title')
   const fieldRequired = { valueMissing: translate('fieldRequired') }
   const passwordValidation = {

@@ -31,8 +31,11 @@ export default async function PatientRegistrationPage({
         )
       : null
 
-  const copy = await patientRegistrationCopy(preparation?.expiresAt)
   const locale = uiCopyLocaleFromHeaders(requestHeaders)
+  const [copy, verificationCopy] = await Promise.all([
+    patientRegistrationCopy(locale, preparation?.expiresAt),
+    patientVerificationResendCopy(locale),
+  ])
   const loginPath = localizedPatientAuthPath('/login/patient', locale)
   const inquiryQuery = preparation && inquiry ? `?inquiry=${encodeURIComponent(inquiry)}` : ''
   const registrationSuccessQuery = new URLSearchParams({ message: 'patient-check-email' })
@@ -55,7 +58,7 @@ export default async function PatientRegistrationPage({
           loginHref: inquiryQuery ? `${loginPath}${inquiryQuery}&next=${patientInquiriesPath(locale)}` : loginPath,
           successHref: `${loginPath}?${registrationSuccessQuery}`,
         }}
-        resend={{ copy: await patientVerificationResendCopy(), initialEmail: preparation?.email }}
+        resend={{ copy: verificationCopy, initialEmail: preparation?.email }}
       />
     </PublicAuthRouteShell>
   )

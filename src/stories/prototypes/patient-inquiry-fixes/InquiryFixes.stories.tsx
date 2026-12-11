@@ -1,4 +1,6 @@
 import germanMessages from '@findmydoc-platform/ui-copy/de.json'
+import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
+import { patientInquiryStoryMessages } from '@/stories/fixtures/patientInquiryCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import Link from 'next/link'
 import { useReducer } from 'react'
@@ -221,14 +223,16 @@ function InquiryPreview({ example = 'list' }: { example?: InquiryPreviewState })
   }
   return (
     <PreviewChrome>
-      <PatientInquiriesPage
-        actions={actions}
-        detailView={detailView}
-        mode={state.selectedInquiryId ? 'detail' : 'index'}
-        loginHref="/login/patient?next=%2Fpatient%2Finquiries"
-        state={state}
-        now={new Date('2026-11-27T10:00:00.000Z')}
-      />
+      <InquiryCopyProvider locale="en" messages={patientInquiryStoryMessages.en}>
+        <PatientInquiriesPage
+          actions={actions}
+          detailView={detailView}
+          mode={state.selectedInquiryId ? 'detail' : 'index'}
+          loginHref="/login/patient?next=%2Fpatient%2Finquiries"
+          state={state}
+          now={new Date('2026-11-27T10:00:00.000Z')}
+        />
+      </InquiryCopyProvider>
     </PreviewChrome>
   )
 }

@@ -4,8 +4,8 @@
 [Website #1855](https://github.com/findmydoc-platform/website/issues/1855) implement synthetic processing and bounded recovery under
 [ADR 031](../adrs/031-adr-transactional-email-technical-activation-gates.md) and the [foundation contract](transactional-email-platform-foundation.md).
 The public command port remains unchanged. The private Website worker receives an accepted operation identifier.
-The committed Preview and Production activation for `clinic.registration-received` can enqueue operations for it.
-No other product command is active in either hosted environment.
+The [activation registry](../../src/features/transactionalEmail/activationRegistry.json) declares which commands
+can run in each hosted environment.
 
 ## Hosted scheduler boundary
 
@@ -130,9 +130,19 @@ remain terminal `failed` with `preparation-failed`.
 The worker commits the exact recipient, subject, HTML, and plain text before any attempt starts. A reclaim or technical
 retry revalidates the recipient but reuses the stored bytes without invoking preparation again.
 
-The activation policy and Preview recipient allowlist apply before preparation or delivery. Lettermint handles
-address suppressions when it processes the request.
-See [transactional email suppression](transactional-email-suppression.md).
+## Preview recipient checks
+
+The worker checks activation and recipient approval after revalidating the binding, before link generation,
+rendering or provider submission. It repeats these checks on prepared retries. Once a removal takes effect,
+a retry for that address stops before the provider call. An empty effective list or a missing approval results in
+`suppressed` with `preview-recipient-not-allowed`. Adding the address later never replays suppressed operations.
+Lettermint handles [provider suppression](transactional-email-suppression.md) separately.
+
+Use `pnpm preview-email check` for one mailbox or `pnpm preview-email status` for the whole set. Both query
+the deployment serving the scheduler's Preview alias without running the scheduler, worker or provider.
+A saved edit needs a separate Website Preview deployment. During migration, legacy approvals remain effective
+alongside the readable list. See the [allowlist contract](transactional-email-lettermint-delivery-edge.md#preview-recipient-allowlist)
+for verification and rollback.
 
 ## Immutable provider preparation
 
@@ -202,9 +212,8 @@ rotation, target drift, environment isolation, and deadline budget. Time is cont
 
 Local development and CI keep explicit fake execution. Only Vitest in the test runtime accepts the controlled HTTP
 transport. Preview hosted worker selection is available only through its fingerprint-verified target, minimized
-outbound capability, command activation, and recipient digest allowlist. Production uses its own
-fingerprint-verified target, credentials, preflight, and activation record. Its committed declaration enables only
-`clinic.registration-received`; every other command remains unavailable without fallback.
+outbound capability, command activation, and recipient allowlist. Production uses its own
+fingerprint-verified target, credentials, preflight, and activation records.
 
 ## Fake provider acceptance and privacy
 

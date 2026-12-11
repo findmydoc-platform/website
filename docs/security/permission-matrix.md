@@ -29,6 +29,10 @@ An Admin entry describes expected administrative access or authority. It does no
   publication and ownership rules. [Media access and storage](../integrations/storage.md)
 - Editorial image uploads through MCP require the key's image upload grant and the current staff member's
   `platformContentMedia` create permission. [Editorial image upload](../integrations/mcp.md#editorial-image-upload)
+- `POST /api/internal/transactional-email/preview-recipients` requires the dedicated `PREVIEW_EMAIL_STATUS_SECRET`
+  bearer credential on each Preview request. Patient, clinic staff and platform staff sessions grant no access.
+  This private, read-only operation checks membership or compares sets. It cannot change approvals or start delivery.
+  Vercel permissions govern [Preview recipient configuration](../engineering/transactional-email-lettermint-delivery-edge.md#preview-recipient-allowlist).
 
 A collection with `trash: true` uses Payload's native soft delete. The collection configuration determines where
 Trash is available. [Payload collection options](https://payloadcms.com/docs/configuration/collections#options)

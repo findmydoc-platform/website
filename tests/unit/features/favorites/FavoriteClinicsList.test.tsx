@@ -2,6 +2,7 @@
 
 import '@testing-library/jest-dom'
 
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -68,6 +69,14 @@ const savedClinicItems: FavoriteClinicListItem[] = [
   },
 ]
 
+const initialMessages = englishMessages.website.savedClinics
+const reviewedMessages = {
+  ...initialMessages,
+  title: 'Reviewed favorites',
+  removeClinic: 'Remove {clinic} from this list',
+  clinicRemoved: 'This list no longer contains {clinic}',
+}
+
 describe('FavoriteClinicsList', () => {
   afterEach(() => {
     cleanup()
@@ -75,7 +84,7 @@ describe('FavoriteClinicsList', () => {
   })
 
   it('renders saved clinics without showing the empty state', () => {
-    render(<FavoriteClinicsList initialItems={savedClinicItems} />)
+    render(<FavoriteClinicsList messages={initialMessages} initialItems={savedClinicItems} />)
 
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
     const list = screen.getByRole('list')
@@ -92,18 +101,31 @@ describe('FavoriteClinicsList', () => {
     ['de', '/listing-comparison'],
     ['en', '/en/listing-comparison'],
   ] as const)('offers the %s comparison route when no clinics are saved', (locale, href) => {
-    render(<FavoriteClinicsList initialItems={[]} locale={locale} />)
+    render(<FavoriteClinicsList messages={initialMessages} initialItems={[]} locale={locale} />)
 
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute('href', href)
   })
 
+  it('uses the selected catalog for the list and subsequent removal feedback', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 41 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<FavoriteClinicsList messages={reviewedMessages} initialItems={savedClinicItems} />)
+    expect(screen.getByRole('heading', { name: 'Reviewed favorites' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Berlin University Hospital from this list' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('This list no longer contains Berlin University Hospital'),
+    )
+  })
+
   it('moves focus to the next saved clinic and announces successful removal', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 41 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<FavoriteClinicsList initialItems={savedClinicItems} />)
+    render(<FavoriteClinicsList messages={initialMessages} initialItems={savedClinicItems} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Berlin University Hospital from saved clinics' }))
 
@@ -120,7 +142,9 @@ describe('FavoriteClinicsList', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 41 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<FavoriteClinicsList initialItems={[savedClinicItems[0] as FavoriteClinicListItem]} />)
+    render(
+      <FavoriteClinicsList messages={initialMessages} initialItems={[savedClinicItems[0] as FavoriteClinicListItem]} />,
+    )
 
     const list = screen.getByRole('list')
     expect(within(list).getByRole('heading', { name: 'Berlin University Hospital' })).toBeInTheDocument()

@@ -4,7 +4,8 @@ import '@testing-library/jest-dom'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ClinicDetailClientAdapter } from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
+import { getClinicProfileCopyInput } from '@/stories/fixtures/clinicProfileCopy'
+import { ClinicDetailClientAdapter } from '../../../fixtures/ClinicDetailCopyFixture'
 import {
   clearCookieConsentFromDocument,
   createCookieConsentState,
@@ -130,6 +131,34 @@ describe('ClinicDetailClientAdapter flow', () => {
     },
   )
 
+  it('updates the visible consent on a Copy refresh and asks for agreement to the updated wording', () => {
+    const original = getClinicProfileCopyInput('en')
+    const copyWithConsent = (consent: string) => ({
+      ...original,
+      inquiry: { ...original.inquiry, form: { ...original.inquiry.form, consent } },
+    })
+    const { rerender } = render(
+      <ClinicDetailClientAdapter
+        data={clinicDetailFixture}
+        copyInput={copyWithConsent('Original synthetic consent')}
+        consentEvidence="original-evidence"
+      />,
+    )
+    const form = within(screen.getByRole('form'))
+    const agreement = form.getByRole('checkbox', { name: /^Original synthetic consent/ })
+    fireEvent.click(agreement)
+    expect(agreement).toBeChecked()
+
+    rerender(
+      <ClinicDetailClientAdapter
+        data={clinicDetailFixture}
+        copyInput={copyWithConsent('Updated synthetic consent')}
+        consentEvidence="updated-evidence"
+      />,
+    )
+    expect(form.getByRole('checkbox', { name: /^Updated synthetic consent/ })).not.toBeChecked()
+  })
+
   it('keeps the two favorite controls in sync and uses the returned record when removing it', async () => {
     const fetchMock = vi
       .fn()
@@ -163,7 +192,7 @@ describe('ClinicDetailClientAdapter flow', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    const [headerLink, inquiryLink] = await screen.findAllByRole('link', { name: 'Sign in again' })
+    const [headerLink, inquiryLink] = await screen.findAllByRole('link', { name: 'Synthetic sign-in status' })
     await waitFor(() => expect(headerLink).toHaveFocus())
     expect(headerLink).toHaveAttribute('href', loginHref)
     expect(inquiryLink).toHaveAttribute('href', loginHref)

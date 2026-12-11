@@ -21,6 +21,7 @@ export type ListingComparisonFilterDraft = {
 
 type UseListingComparisonUrlStateArgs = {
   locale: UiCopyLocale
+  previewRoot?: string
   queryState: ListingComparisonQueryState
   priceBounds: PriceBounds
 }
@@ -103,6 +104,7 @@ function buildFilterResetSignature(queryState: ListingComparisonQueryState, pric
 
 export function useListingComparisonUrlState({
   locale,
+  previewRoot = '',
   queryState,
   priceBounds,
 }: UseListingComparisonUrlStateArgs): UseListingComparisonUrlStateResult {
@@ -150,6 +152,7 @@ export function useListingComparisonUrlState({
   }, [filterDraft, priceBounds, queryState.page, sortSelection])
   const hasFilterChanges = !isSameListingComparisonQueryState(draftQueryState, queryState)
   const buildLanguageSwitchHref = (targetLocale: UiCopyLocale) =>
+    previewRoot +
     buildListingComparisonHref(hasFilterChanges ? { ...draftQueryState, page: 1 } : queryState, {
       locale: targetLocale,
       priceMax: priceBounds.max,
@@ -164,9 +167,9 @@ export function useListingComparisonUrlState({
   const navigateToQueryState = React.useCallback(
     (nextState: ListingComparisonQueryState) => {
       const href = buildListingComparisonHref(nextState, { locale, priceMax: priceBounds.max })
-      router.replace(href, { scroll: false })
+      router.replace(previewRoot + href, { scroll: false })
     },
-    [locale, priceBounds.max, router],
+    [locale, previewRoot, priceBounds.max, router],
   )
 
   React.useEffect(() => {
@@ -181,7 +184,7 @@ export function useListingComparisonUrlState({
   }, [cancelPendingFilterUpdate, draftQueryState, hasFilterChanges, navigateToQueryState])
 
   const buildPageHref = (targetPage: number) =>
-    buildListingComparisonHref({ ...queryState, page: targetPage }, { locale, priceMax: priceBounds.max })
+    previewRoot + buildListingComparisonHref({ ...queryState, page: targetPage }, { locale, priceMax: priceBounds.max })
 
   const clearSpecialtySelection = React.useCallback(() => {
     const nextState: ListingComparisonQueryState = {

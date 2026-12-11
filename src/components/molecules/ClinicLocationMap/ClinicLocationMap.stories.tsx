@@ -1,4 +1,4 @@
-import { getClinicLocationMapCopy } from '@/features/clinicDetail/profileCopy'
+import { getClinicLocationMapCopy } from '@/stories/fixtures/clinicProfileCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { ClinicLocationMapFixture } from '@/stories/fixtures/clinicLocationMap'

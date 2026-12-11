@@ -5,13 +5,18 @@ import { cookies, draftMode, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
+import { getMessages, getTranslations } from 'next-intl/server'
 
 import { COOKIE_CONSENT_COOKIE_NAME, parseCookieConsentState } from '@/features/cookieConsent'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getCookieConsentConfigs } from '@/app/(frontend)/_data/cookieConsent'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { createInquiryFormTranslator } from '@/features/inquiryRequest/copy'
+import { issueInquiryConsentEvidence } from '@/features/inquiryCommunication/consent'
+import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { buildPatientLoginHref, PATIENT_LOGIN_HOME_PATHS } from '@/features/favorites/redirects'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { getCachedPublicClinicDetailServerData, getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
@@ -28,24 +33,35 @@ export type ClinicDetailPageArgs = {
 
 export async function renderClinicProfile({ params }: ClinicDetailPageArgs, locale: UiCopyLocale) {
   const { slug } = await params
-  const [{ isEnabled: draft }, payload, requestHeaders, requestCookies] = await Promise.all([
+  const [{ isEnabled: draftEnabled }, payload, requestHeaders, requestCookies, { website }] = await Promise.all([
     draftMode(),
     getPayload({ config: configPromise }),
     headers(),
     cookies(),
+    getMessages({ locale }),
   ])
+  const copyPreview = isClinicCopyPreview(requestHeaders)
+  const draft = draftEnabled && !copyPreview
+  const translate = createClinicProfileTranslator(locale, website.clinicProfile)
 
   const clinicDetailData = draft
-    ? await getClinicDetailServerData(payload, slug, { draft, locale })
-    : await getCachedPublicClinicDetailServerData(slug, locale)
+    ? await getClinicDetailServerData(payload, slug, { draft, locale }, translate)
+    : await getCachedPublicClinicDetailServerData(slug, locale, translate)
   if (!clinicDetailData) notFound()
 
-  const [cookieConsentConfigs, favoriteAuthContext, home] = await Promise.all([
-    getCookieConsentConfigs(),
-    resolveFavoriteClinicAuthContext({ payload, headers: requestHeaders }),
+  const [cookieConsentConfigs, favoriteAuthContext, home, retry, favorites, listing] = await Promise.all([
+    copyPreview ? null : getCookieConsentConfigs(),
+    copyPreview
+      ? { patient: null, isPatient: false }
+      : resolveFavoriteClinicAuthContext({ payload, headers: requestHeaders }),
     getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(requestHeaders))),
+    getTranslations({ locale, namespace: 'website.errors' }),
+    getTranslations({ locale, namespace: 'website.savedClinics' }),
+    getTranslations({ locale, namespace: 'website.listingComparison' }),
   ])
-  const cookieConsentConfig = cookieConsentConfigs[locale]
+  const { form, options, feedback, validation, inbox } = website.inquiry
+  const inquiry = { form, options, feedback, validation }
+  const cookieConsentConfig = cookieConsentConfigs?.[locale]
   const cookieConsentInitialConsent = cookieConsentConfig
     ? parseCookieConsentState(
         requestCookies.get(COOKIE_CONSENT_COOKIE_NAME)?.value ?? null,
@@ -76,20 +92,62 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
       }
     : { kind: 'guest' as const }
 
+  let consentEvidence: string | undefined
+  if (!copyPreview) {
+    const consent = createInquiryFormTranslator(locale, inquiry)('form.consent')
+    const guest = inquiryCreation.kind === 'guest'
+    const displayedConsent = guest ? [consent, translate('inquiry.accountAuthorization')].join('\n') : consent
+    consentEvidence = issueInquiryConsentEvidence(
+      { clinicId: String(clinicDetailData.clinicId), locale, kind: guest ? 'preparation' : 'direct' },
+      displayedConsent,
+    )
+  }
+
   const data = {
     ...clinicDetailData,
     breadcrumbs: clinicDetailData.breadcrumbs.map((item, index) => (index === 0 ? { ...item, ...home } : item)),
   }
   return (
     <>
-      {!draft ? (
+      {!draft && !copyPreview ? (
         <CmsLanguageSwitchRoute locale={locale} targets={clinicLanguagePaths(clinicDetailData.clinicSlug)} />
       ) : null}
-      <JsonLdScript data={draft ? null : buildClinicDetailPageJsonLd(data, locale)} />
+      <JsonLdScript data={draft || copyPreview ? null : buildClinicDetailPageJsonLd(data, locale)} />
       <ClinicDetailClientAdapter
         key={clinicDetailData.clinicId}
         data={data}
         locale={locale}
+        preview={copyPreview}
+        consentEvidence={consentEvidence}
+        copyInput={{
+          overview: website.clinicProfile,
+          inquiry,
+          reviewReport: {
+            moderation: { report: inbox.moderation.report },
+            error: { rateLimit: inbox.error.rateLimit },
+          },
+          retry: retry('retry'),
+          favoriteControls: {
+            save: favorites('save'),
+            saved: favorites('saved'),
+            saving: favorites('saving'),
+            removing: favorites('removing'),
+          },
+          listing: {
+            allSpecialties: listing('allSpecialties'),
+            filters: listing('filters'),
+            searchTreatments: listing('searchTreatments'),
+            highestRated: listing('sortHighestRated'),
+            previousPage: listing('previousPage'),
+            nextPage: listing('nextPage'),
+          },
+        }}
+        favoriteFeedback={{
+          requiresLogin: favorites('signInAgain'),
+          error: favorites('updateError'),
+          saved: favorites('clinicSaved', { clinic: data.clinicName }),
+          removed: favorites('clinicRemoved', { clinic: data.clinicName }),
+        }}
         favorite={{
           isPatient: favoriteAuthContext.isPatient,
           favoriteId: favoriteStateByClinicId[String(clinicDetailData.clinicId)] ?? null,
@@ -104,6 +162,31 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
   )
 }
 
+function isClinicCopyPreview(requestHeaders: Headers): boolean {
+  return requestHeaders.has(PERSONAL_COPY_PREVIEW_HEADER) || requestHeaders.has(TEAM_COPY_REVIEW_HEADER)
+}
+
+/** Called by the protected Copy preview after its catalog has been authorized. */
+export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string | null) {
+  if (!isClinicCopyPreview(await headers())) notFound()
+  if (!slug) {
+    const payload = await getPayload({ config: configPromise })
+    const { docs } = await payload.find({
+      collection: 'clinics',
+      overrideAccess: false,
+      where: { status: { equals: 'approved' } },
+      select: { slug: true },
+      sort: 'id',
+      depth: 0,
+      limit: 1,
+      pagination: false,
+    })
+    slug = docs[0]?.slug ?? null
+  }
+  if (!slug) notFound()
+  return renderClinicProfile({ params: Promise.resolve({ slug }) }, locale)
+}
+
 function clinicLanguagePaths(slug: string) {
   return { de: clinicProfilePath(slug, 'de'), en: clinicProfilePath(slug, 'en') }
 }
@@ -113,17 +196,19 @@ export async function generateClinicProfileMetadata(
   locale: UiCopyLocale,
 ): Promise<Metadata> {
   const { slug } = await params
-  const { isEnabled: draft } = await draftMode()
-  if (draft) return { robots: { index: false, follow: false } }
+  const [{ isEnabled: draft }, requestHeaders] = await Promise.all([draftMode(), headers()])
+  if (draft || isClinicCopyPreview(requestHeaders)) return { robots: { index: false, follow: false } }
 
-  const clinic = await getCachedPublicClinicDetailServerData(slug, locale)
+  const messages = await getMessages({ locale })
+  const translate = createClinicProfileTranslator(locale, messages.website.clinicProfile)
+  const clinic = await getCachedPublicClinicDetailServerData(slug, locale, translate)
   if (!clinic) return { robots: { index: false, follow: false } }
 
   const paths = clinicLanguagePaths(clinic.clinicSlug)
   return {
     ...createSiteMetadata({
       title: clinic.clinicName,
-      description: clinic.description || getClinicProfileTranslator(locale)('overview.noDescription'),
+      description: clinic.description || translate('overview.noDescription'),
       path: paths[locale],
       freshness: clinic.freshness,
     }),

@@ -121,10 +121,15 @@ it('activates only a complete immutable catalog and rejects a second initializat
     const attempts = await Promise.all([submit(), submit(competitor)])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
     const winner = attempts.findIndex(({ status }) => status === 200)
-    const delivery = { activeCommit: [body.commit, competitor.commit][winner], rollbackCommits: [] }
+    const selected = [body, competitor][winner]!
+    const delivery = { activeCommit: selected.commit, rollbackCommits: [] }
     expect(await attempts[winner]!.json()).toEqual(delivery)
     expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('global:uiCopyDelivery', { expire: 0 })
-    expect(storage.files.get(english) === body.files.en).toBe(true)
+    for (const locale of ['de', 'en'] as const) {
+      expect(
+        storage.files.get(`/private-copy/catalogs/${selected.commit}/${locale}.json`) === selected.files[locale],
+      ).toBe(true)
+    }
     expect(await read()).toMatchObject(delivery)
 
     storage.requests.length = 0

@@ -148,11 +148,11 @@ const getFrontendChrome = cache(async () => {
   const accountMenuLinks: Partial<PublicAccountMenuLinks> = {
     ...LIVE_PATIENT_ACCOUNT_MENU_LINKS,
     clinicPartner: previewHref(accountPartner?.href) ?? null,
-    dashboard: resolveAccountHref('/patient/inquiries', locale),
+    dashboard: previewHref(resolveAccountHref('/patient/inquiries', locale)),
     favorites: resolveAccountHref('/patient/favorites', locale),
-    login: resolveAccountHref(PATIENT_LOGIN_PATH, locale),
+    login: previewHref(resolveAccountHref(PATIENT_LOGIN_PATH, locale)),
     signOut: resolveAccountHref(PATIENT_LOGOUT_PATH, locale),
-    registerPatient: resolveAccountHref('/register/patient', locale),
+    registerPatient: previewHref(resolveAccountHref('/register/patient', locale)),
   }
   return {
     accountMenuLinks,

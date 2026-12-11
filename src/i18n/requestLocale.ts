@@ -5,6 +5,7 @@ import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { contactLocaleFromPath } from '@/i18n/contactPath'
 import { informationalCopyLocaleFromPath } from '@/i18n/informationalCopyPaths'
 import { listingComparisonLocaleFromPath } from '@/i18n/listingComparisonPath'
+import { usesPatientAccountRuntimeCopy } from '@/i18n/patientAccountCopyPath'
 import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
 import { savedClinicsLocaleFromPath } from '@/i18n/savedClinicsPath'
 import {
@@ -34,13 +35,12 @@ export type UiCopyLocale = 'de' | 'en'
 export function usesPreviewRuntimeCopy(pathname: string): boolean {
   const path = pathname.replace(/\/$/, '')
   return (
-    path === RECOVERY_REQUEST_PATH ||
-    path === ENGLISH_RECOVERY_REQUEST_PATH ||
     path === '/imprint' ||
     path === '/en/imprint' ||
     clinicProfileLocaleFromPath(path) !== null ||
     listingComparisonLocaleFromPath(path) !== null ||
     savedClinicsLocaleFromPath(path) !== null ||
+    usesPatientAccountRuntimeCopy(path) ||
     informationalCopyLocaleFromPath(pathname) !== null
   )
 }

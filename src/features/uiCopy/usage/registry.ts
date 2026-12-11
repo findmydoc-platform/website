@@ -3,6 +3,7 @@ import { clinicProfilePreviewTarget, clinicUsage } from './clinic'
 import { informationalCopyPreviewTarget, informationalCopyUsage } from './informationalPages'
 import { listingComparisonPreviewTarget, listingComparisonUsage, savedClinicsUsage } from './listingComparison'
 import { passwordRecoveryPreviewTarget, passwordRecoveryUsage } from './passwordRecovery'
+import { patientAccountPreviewTarget, patientAccountUsage } from './patientAccount'
 import { publicChromeUsage } from './publicChrome'
 
 type LocalizedPaths = Record<UiCopyLocale, string>
@@ -23,6 +24,7 @@ export const copyUsage: readonly Placement[] = [
   ...listingComparisonUsage,
   ...savedClinicsUsage,
   ...informationalCopyUsage,
+  ...patientAccountUsage,
 ]
 
 export function copyPreviewTarget(page: string[] = []) {
@@ -34,6 +36,7 @@ export function copyPreviewTarget(page: string[] = []) {
     passwordRecoveryPreviewTarget(path) ??
     clinicProfilePreviewTarget(path) ??
     listingComparisonPreviewTarget(path) ??
-    informationalCopyPreviewTarget(path)
+    informationalCopyPreviewTarget(path) ??
+    patientAccountPreviewTarget(path)
   )
 }

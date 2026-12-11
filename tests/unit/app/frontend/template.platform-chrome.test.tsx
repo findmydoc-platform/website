@@ -334,6 +334,29 @@ describe('platform navigation during Holding mode', () => {
     expect(mocks.extractSupabaseUserData).not.toHaveBeenCalled()
   })
 
+  it('opens the account links within the same fixed preview instead of leaving for live sign-in', async () => {
+    const identity = '11111111-1111-1111-1111-111111111111/' + 'a'.repeat(40)
+    const root = '/ui-copy-review/' + identity
+    mocks.pathname = root + '/en/auth/password/reset'
+    mocks.headers.mockResolvedValue(
+      new Headers({
+        [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full',
+        [TEAM_COPY_REVIEW_HEADER]: identity,
+        'x-findmydoc-ui-copy-locale': 'en',
+      }),
+    )
+
+    await renderTemplate()
+    const header = within(screen.getByRole('banner'))
+    fireEvent.keyDown(header.getByRole('button', { name: 'Sign in, open account menu' }), { key: 'Enter' })
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getByRole('menuitem', { name: 'Patient login' })).toHaveAttribute('href', root + '/en/login/patient')
+    expect(menu.getByRole('menuitem', { name: 'Create patient account' })).toHaveAttribute(
+      'href',
+      root + '/en/register/patient',
+    )
+  })
+
   it('uses the selected preview locale for the menu and the error boundary', async () => {
     const identity = '11111111-1111-1111-1111-111111111111/' + 'a'.repeat(40)
     mocks.pathname = '/ui-copy-review/' + identity + '/en/auth/password/reset'

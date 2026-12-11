@@ -63,6 +63,11 @@ vi.mock('@/app/(frontend)/listing-comparison/ListingComparisonPage', () => ({
     <a href={`${root}/en/listing-comparison?page=${(await searchParams)?.page}`}>{`Comparison fixture: ${locale}`}</a>
   ),
 }))
+vi.mock('@/features/uiCopy/usage/PatientAccountCopyPreview', () => ({
+  PatientAccountCopyPreview: ({ target }: { target: { kind: string; locale: string } }) => (
+    <p>{`Patient preview fixture: ${target.kind}/${target.locale}`}</p>
+  ),
+}))
 vi.mock('@/i18n/runtimeCatalog', () => ({
   personalRuntimeMessages: async () => ({}),
   teamRuntimeMessages: async () => ({}),
@@ -160,4 +165,36 @@ it('renders the English comparison query beneath the fixed review prefix', async
   const html = await new Response(await renderToReadableStream(page)).text()
   expect(html).toContain('Comparison fixture: en')
   expect(html).toContain(`href="/ui-copy-review/${draft}/${commit}/en/listing-comparison?page=2"`)
+})
+
+it.each([
+  {
+    suffix: ['auth', 'en', 'confirm', 'recovery'],
+    kind: 'patient-recovery-confirmation',
+    alternate: '/auth/confirm/recovery',
+  },
+  {
+    suffix: ['auth', 'en', 'confirm', 'patient-verification'],
+    kind: 'patient-verification',
+    alternate: '/auth/confirm/patient-verification',
+  },
+  {
+    suffix: ['en', 'patient', 'inquiries', 'copy-preview'],
+    kind: 'patient-inquiry-detail',
+    alternate: '/patient/inquiries/copy-preview',
+  },
+])(
+  'opens the synthetic $kind state and keeps the fixed review when switching languages',
+  async ({ suffix, kind, alternate }) => {
+    const page = await TeamCopyReview({ params: Promise.resolve({ draft, commit, page: suffix }) })
+    const html = await new Response(await renderToReadableStream(page)).text()
+
+    expect(html).toContain(`Patient preview fixture: ${kind}/en`)
+    expect(html).toContain(`href="/ui-copy-review/${draft}/${commit}${alternate}"`)
+  },
+)
+
+it('does not open a real inquiry ID as an account preview', async () => {
+  const page = ['patient', 'inquiries', 'e163ead8-cc70-4157-b1df-e246d2b312f8']
+  await expect(TeamCopyReview({ params: Promise.resolve({ draft, commit, page }) })).rejects.toThrow('404')
 })

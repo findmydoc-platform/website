@@ -143,6 +143,12 @@ it('reads the active catalog only for the adopted Website routes', async ({ onTe
     '/clinics/catalog-fixture',
     '/en/listing-comparison',
     '/patient/favorites',
+    '/en/login/patient',
+    '/register/patient',
+    '/auth/en/confirm',
+    '/auth/password/reset/complete',
+    '/patient/inquiries',
+    '/en/patient/inquiries/e163ead8-cc70-4157-b1df-e246d2b312f8',
   ]
   for (const pathname of live) {
     vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
@@ -153,7 +159,7 @@ it('reads the active catalog only for the adopted Website routes', async ({ onTe
   const excluded = [
     '/admin',
     '/home',
-    '/patient/inquiries',
+    '/auth/confirm/recovery',
     '/clinics/catalog-fixture/unrelated',
     '/ui-copy-preview-guide',
   ]
@@ -232,7 +238,7 @@ it.each([
   ['production', 'production', '/auth/password/reset'],
   ['production', 'preview', '/auth/password/reset'],
   ['preview', 'production', '/auth/password/reset'],
-  ['preview', 'preview', '/login/patient'],
+  ['preview', 'preview', '/login/clinic'],
 ])('keeps %s / %s / %s on packaged wording', async (deployment, vercel, path) => {
   vi.stubEnv('DEPLOYMENT_ENVIRONMENT', deployment)
   vi.stubEnv('VERCEL_ENV', vercel)

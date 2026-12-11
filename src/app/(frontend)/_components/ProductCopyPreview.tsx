@@ -13,6 +13,8 @@ import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Heading } from '@/components/atoms/Heading'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { recoveryRequestCopy } from '@/features/uiCopy/passwordRecovery'
+import { PatientAccountCopyPreview } from '@/features/uiCopy/usage/PatientAccountCopyPreview'
+import { patientAccountPreviewStates } from '@/features/uiCopy/usage/patientAccount'
 import type { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { HOME_COPY_PREVIEW_PATHS } from '@/i18n/informationalCopyPaths'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
@@ -50,12 +52,15 @@ export async function ProductCopyPreview({
   const expired = target.kind === 'password-reset-expired'
   const reset = target.kind === 'password-reset-request'
   const home = target.kind === 'informational-page' && target.page === 'home'
-  const showLanguageSwitch = allowLanguageSwitch && (cms || expired || reset)
+  const patient = 'scope' in target && target.scope === 'patient-account' ? target : null
+  const showLanguageSwitch = allowLanguageSwitch && (patient !== null || cms || expired || reset)
   const alternateLocale = en ? 'de' : 'en'
   const cmsPath = (en ? '/en/' : '/') + cmsSlug
-  const alternatePath = cms
-    ? (alternateLocale === 'en' ? '/en/' : '/') + cmsSlug
-    : localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
+  const alternatePath = patient
+    ? patientAccountPreviewStates[patient.kind].paths[alternateLocale]
+    : cms
+      ? (alternateLocale === 'en' ? '/en/' : '/') + cmsSlug
+      : localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
   let content: ReactNode
   switch (target.kind) {
     case 'clinic-profile':
@@ -87,7 +92,9 @@ export async function ProductCopyPreview({
       break
     }
     default:
-      content = (
+      content = patient ? (
+        <PatientAccountCopyPreview root={root} target={patient} />
+      ) : (
         <PublicAuthRouteShell>
           <ResetPasswordRequestForm
             copy={(await recoveryRequestCopy()).form}

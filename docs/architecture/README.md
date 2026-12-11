@@ -40,7 +40,11 @@ See the [Website container diagram](https://github.com/findmydoc-platform/platfo
 - Direct Payload auth collections keep platform staff, clinic staff, and patient lifecycles distinct. A single Supabase
   strategy dispatches the external identity to its matching collection. [ADR 025](../adrs/025-adr-direct-staff-auth-collections.md)
 - Public cache policy assigns freshness and invalidation ownership before choosing storage. [ADR 023](../adrs/023-adr-public-website-cache-and-revalidation-strategy.md)
-- The accepted Website runtime Copy delivery design defines preview authorization, published Payload reads, and activation revalidation. An opt-in Website Preview pilot loads the German reset request page from a private catalog; other routes and Production use packaged Copy. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) · [Runtime Copy pilot](../frontend/runtime-product-ui-copy.md)
+- [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) defines runtime Product UI Copy delivery.
+  The [Website Preview pilot](../frontend/runtime-product-ui-copy.md) covers the German password-reset request.
+  The trusted ui-copy workflow submits approved locale files to Payload once. Only the Website server accesses
+  the private bucket. The `uiCopyDelivery` Global selects the active commit for the environment.
+  [Companion platform architecture work](https://github.com/findmydoc-platform/platform-architecture/issues/49)
 - The standalone Dashboard and its BFF boundary follow the approved platform decision. [ADR 026](https://github.com/findmydoc-platform/platform-architecture/blob/main/decisions/026-adr-standalone-clinic-dashboard-bff-architecture.md)
 
 See the [Website ADR index](../adrs/README.md) for other decisions.

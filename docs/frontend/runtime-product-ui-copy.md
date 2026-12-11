@@ -1,18 +1,47 @@
 # Runtime Product UI Copy pilot
 
-[ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) defines the delivery decision. The current pilot applies to the German password-reset request page in Website Preview. Other routes and Production continue to use the packaged catalog.
+Website Preview can serve the German `/auth/password/reset` page with an approved ui-copy catalog. The default submit button uses `auth.passwordRecovery.request.submit`. The [server adapter](../../src/features/uiCopy/passwordRecovery.ts) resolves the label once and passes it to the interactive form. The browser never selects a revision or fetches a catalog.
 
-The pilot is enabled only when the server runtime is Preview and `UI_COPY_RUNTIME_PREVIEW` is `true`. A server with the pilot enabled requires these private environment variables:
+## Catalog selection
 
-- `UI_COPY_S3_BUCKET`: the dedicated private catalog bucket.
-- `UI_COPY_S3_ENDPOINT`: the S3-compatible endpoint.
-- `UI_COPY_S3_REGION`: the bucket region.
-- `UI_COPY_S3_ACCESS_KEY_ID` and `UI_COPY_S3_SECRET_ACCESS_KEY`: server-side read credentials.
+The [request configuration](../../src/i18n/request.ts) uses the [runtime loader](../../src/i18n/runtimeCatalog.ts) for `next-intl` lookups on this route. The [Payload Global `uiCopyDelivery`](../../src/globals/UiCopyDelivery/config.ts) is the sole source of `activeCommit` for each environment. S3 holds the locale files.
 
-The Website reads `active.json` from that bucket. Its `commit` property identifies a full lowercase Git SHA. The corresponding prepared locale catalog is stored at `catalogs/<commit>/<locale>.json`. Each catalog uses the nested `next-intl` message shape and includes the reset request button. The active reference is read per server render. Immutable catalogs are cached by commit, locale, bucket, and endpoint. The Website does not give storage credentials or bucket access to the browser.
+| Request or state | Result |
+| --- | --- |
+| Pilot disabled, another route or Production | The Website uses packaged messages. |
+| Pilot enabled, no Global record yet | The Website uses packaged messages without reading S3. |
+| Pilot enabled, valid `activeCommit` | All locale lookups in the render use the same commit. The Website reads the approved file for each requested locale. |
+| The Global read fails, the stored reference is invalid or the loader cannot read a valid catalog | The request fails. The Website cannot substitute packaged messages for an active catalog. |
 
-The reference and catalog must be prepared and approved before the pilot is enabled. Missing configuration, an invalid reference, a missing object, or an invalid catalog fails the request. The pilot does not silently substitute package wording for a failed active catalog. The package remains the source when the pilot is disabled.
+The pilot covers ordinary requests only. It excludes editing, Copy previews, Production activation and rollback. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) binds personal previews to the author, session and draft. A fixed team review requires a signed-in Platform staff member with the content manager or admin role. Both previews require published Payload content even in Draft Mode.
 
-The Copy owner assigns the catalog its immutable-artifact cache policy. The policy does not prove that the bucket prevents an object from being overwritten, or that the active commit is approved. A commit-shaped path does not provide either guarantee. Deleting an object also does not evict an existing cached copy. Before enabling the pilot, establish approved-artifact and no-overwrite controls, scoped Website read access, and a way to block or evict retired or revoked artifacts. Supabase Storage S3 access keys bypass RLS and can access every bucket in the project. They do not establish read-only access. The current pilot does not implement these controls.
+## Before initialization
 
-This pilot does not implement author or team previews, production activation, rollback, or storage administration. The [engineering specification](https://github.com/findmydoc-platform/website/issues/2531) defines those later steps and the Preview verification evidence.
+1. Apply the [Global migration](../../src/migrations/20261211_103549_add_ui_copy_delivery.ts) in Website Preview. Confirm the deployment uses the Preview database and a dedicated private catalog bucket. Keep the bucket separate from media uploads.
+2. Set `UI_COPY_S3_BUCKET`, `UI_COPY_S3_ENDPOINT` and `UI_COPY_S3_REGION`. Give only the Website server `UI_COPY_S3_ACCESS_KEY_ID` and `UI_COPY_S3_SECRET_ACCESS_KEY`. Use credentials scoped to `GetObject` and conditional `PutObject` under `catalogs/` in this bucket. Keep project-wide storage keys out of the pilot. Verify that the store enforces `If-None-Match: *` and prevents replacement. Establish how to [block or evict revoked artifacts](../engineering/cache-revalidation-runtime.md#product-ui-copy) before use.
+3. Require reviewed changes on protected `main` in ui-copy, including changes to the workflow and exporter. Block force pushes and bypasses. Restrict its `website-preview` GitHub environment to `main`. Set `PREVIEW_OPERATOR_IDS` and `COPY_REVIEWER_IDS` there to comma-separated numeric GitHub user IDs. Follow the [ui-copy workflow instructions](https://github.com/findmydoc-platform/ui-copy/blob/13ae0f3a6ddcc1196f50d1f1bf64fd7a895021bf/README.md#initialize-website-preview) for environment protection and any required deployment access.
+4. Choose a merged ui-copy PR with an independent approval on its exact head before merge. The German reset label must visibly differ from the packaged text.
+5. Set `UI_COPY_RUNTIME_PREVIEW=true` on the Website server in Preview only. The [server runtime policy](../../src/features/runtimePolicy/core.ts) checks `VERCEL_ENV` first and uses `DEPLOYMENT_ENVIRONMENT` when it is absent. The pilot requires Preview and rejects an explicit Production setting in either variable.
+6. Confirm the Preview Global is empty. Record response time and transferred bytes for the packaged reset page on this build before the one-time write.
+
+## One-time initialization
+
+Once the workflow is on protected `main`, an authorized release operator starts **Initialize Website Preview** there with `pull_request` and `reviewed_commit`. Use the full lowercase SHA of the approved PR head. The [workflow](https://github.com/findmydoc-platform/ui-copy/blob/13ae0f3a6ddcc1196f50d1f1bf64fd7a895021bf/.github/workflows/initialize-preview.yml) requires a fresh manual dispatch. It checks the operator, approval, merge history and exporter inputs, then prepares both locale files.
+
+The workflow sends `POST /api/ui-copy/initialize-preview` to Website Preview. Its JSON body contains `commit` and `files`, with the prepared JSON strings under `de` and `en`. The [Payload contract](../../src/endpoints/uiCopyPreviewContract.ts) verifies the signed GitHub Actions OIDC token in `Authorization: GitHubOIDC <token>`. It checks the issuer, repository and owner IDs, environment subject, workflow, branch and dispatch event. The audience `findmydoc:ui-copy:initialize-preview:<sha256>` binds the token to the digest of the commit and both files. A deployment protection bypass alone grants no Payload access.
+
+Payload checks both catalogs against the running build's packaged keys and ICU inputs, then checks the German label. Only the Website server writes `catalogs/<commit>/de.json` and `catalogs/<commit>/en.json`. It reads each object back and verifies the bytes, including any file left by a partial upload. After both files are available, Payload sets `activeCommit` and `rollbackCommits: []` in one Global update. The Global rejects updates to an existing record. A unique database key lets only one concurrent initialization succeed.
+
+| HTTP result | Meaning |
+| --- | --- |
+| `200` | The Website confirms the requested commit and empty rollback list after revalidation. |
+| `400` | The request body has the wrong shape. |
+| `403` | The target or caller is unauthorized. |
+| `409` | A commit is already active or the stored bytes conflict. Do not overwrite the record or objects. |
+| `422` | The catalog fails the build or label check. |
+| `503` | Check storage and database access. A failed upload leaves the Global empty. An earlier successful file write can remain. Confirm the Global is still empty before a fresh dispatch. |
+| `500` with `revalidation_failed` | The commit is active but revalidation failed. Check the [revalidation logs](../engineering/cache-revalidation-runtime.md#operational-visibility) before recovery. Repeating initialization cannot repair this state. |
+
+## Verify ordinary requests
+
+Open the German reset request page in an ordinary session. Compare the default button label in the server response and the hydrated form with the approved German text. Repeat the response-time and byte measurements on the same Website build with a warm cache. Record the environment, Website revision, catalog commit and results with the [pilot evidence](https://github.com/findmydoc-platform/website/issues/2533). The [engineering specification](https://github.com/findmydoc-platform/website/issues/2531) defines the wider rollout checks.

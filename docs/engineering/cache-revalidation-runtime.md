@@ -48,9 +48,19 @@ Read-side cached data uses Next.js `unstable_cache` only for public data with an
 
 Private, draft, preview, admin, auth, patient-specific, cookie-bound, and request-bound data stays live. It does not receive persistent public cache entries.
 
-The approved Product UI Copy catalog has a specific immutable-artifact policy. Its identity includes the commit, locale, bucket, and endpoint. The Website Copy owner supplies the policy tag. A change to the active reference selects a different cache key and does not invalidate older catalog entries for freshness. This exception does not apply to draft Copy, preview responses, the active reference, or other caches.
+### Product UI Copy
 
-The immutable-artifact policy requires a trusted preparation and storage boundary. A commit-shaped object name alone does not prevent replacement or prove approval. Deleting a stored object does not remove a copy from the persistent cache. Before enabling the pilot, the owner must establish a verified way to deny a retired or revoked artifact before the cache read, or evict it through an owned mechanism. The current pilot does not establish that boundary.
+The [Website Preview pilot](../frontend/runtime-product-ui-copy.md) has a `public-cached` dependency because the active commit selects shared wording. The [cache policy](../../src/utilities/cachePolicy/index.ts) assigns both the delivery Global and the immutable catalog to `ui-copy-owner` in the `shared-public` class.
+
+| Dependency | Read and invalidation |
+| --- | --- |
+| `global:uiCopyDelivery` | The [runtime loader](../../src/i18n/runtimeCatalog.ts) reads the active commit once per server render, independently of locale. The reference stays outside `getCachedGlobal` and the persistent Data Cache. |
+| `surface:product-ui-copy-catalog` | The loader caches only approved immutable files by commit, locale, bucket and endpoint. A different commit selects a different key. |
+| `/auth/password/reset` | The Website renders the German reset page on each request. Its response stays outside the persistent public cache. |
+
+After the first Global write commits, the Website sends `previousCommit: null` and the new `activeCommit` to the [planner](../../src/utilities/cacheRevalidation/planner.ts). The [executor](../../src/utilities/cacheRevalidation/executor.ts) invalidates only `global:uiCopyDelivery`. The plan has no paths. It leaves immutable artifacts, published Payload data, sitemaps and discovery output intact. If invalidation fails, the endpoint reports failure and the new reference remains active.
+
+Deleting an object leaves cached bytes available. Before enabling the pilot, the Copy owner must provide a way to deny a revoked artifact before the cache read or evict it. The one-time initialization endpoint cannot revoke or replace a catalog. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md#public-cache-contract) defines the dependencies to verify as further routes adopt runtime Copy.
 
 ## Revalidation Flow
 

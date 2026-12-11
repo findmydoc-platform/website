@@ -2,17 +2,20 @@ import { createHash } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { copyCommitPattern } from '@/features/uiCopy/author/contract'
-import { findCopyRecord, appendCopyRecordOnce } from '@/features/uiCopy/author/drafts'
+import { copyCommitPattern, copyLocales } from '@/features/uiCopy/author/contract'
+import { findCopyRecord, appendCopyRecordOnce, pilotLabelPair } from '@/features/uiCopy/author/drafts'
+import { originalLabelsForCopyEdit } from '@/features/uiCopy/author/prepare'
 import { teamCopyReviewPath } from './contract'
 
 const commit = z.string().regex(copyCommitPattern)
-const handoffSchema = z.object({ baseCommit: commit, label: z.string() })
+const handoffSchema = z.object({ baseCommit: commit, label: z.string(), labels: pilotLabelPair.optional() })
+const reviewChange = z.object({ label: z.string(), locale: z.enum(copyLocales), before: z.string(), after: z.string() })
 const reviewSchema = z.object({
   commit,
   pull: z.int().positive(),
   before: z.string(),
   after: z.string(),
+  changes: z.array(reviewChange).optional(),
   digests: z.object({ de: z.string(), en: z.string() }),
 })
 type Review = z.infer<typeof reviewSchema>
@@ -49,10 +52,30 @@ export function reviewResponse(draft: string, review: Review) {
     commit: review.commit,
     url: teamCopyReviewPath(draft, review.commit),
     changes:
-      review.before === review.after
+      review.changes ??
+      (review.before === review.after
         ? []
-        : [{ label: 'Password reset button', before: review.before, after: review.after }],
+        : [{ label: 'Password reset button', before: review.before, after: review.after }]),
   }
+}
+
+export async function pilotReviewCopyChanges(
+  handoff: z.infer<typeof handoffSchema>,
+  files: { de: string; en: string },
+) {
+  const original = await originalLabelsForCopyEdit(handoff.baseCommit, handoff.label, files, handoff.labels)
+  if (!original) return null
+  if (!handoff.labels) return { before: original.de, after: handoff.label }
+  const labels = handoff.labels
+  const changes = copyLocales
+    .filter((locale) => original[locale] !== labels[locale])
+    .map((locale) => ({
+      label: 'Password reset button',
+      locale,
+      before: original[locale],
+      after: labels[locale],
+    }))
+  return { before: original.de, after: labels.de, changes }
 }
 
 export function contentDigest(text: string) {

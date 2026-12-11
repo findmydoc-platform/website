@@ -1,10 +1,12 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { readApprovedCatalog, storeDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
+import { readApprovedCatalog, readDraftCatalog, storeDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { activeUiCopyCommit, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import {
+  COPY_EDITOR_LEASE_HEADER,
   copyCommitPattern,
+  copyLocales,
   copyEditorOrigin,
   draftIdPattern,
   personalCopyPreviewPath,
@@ -14,11 +16,19 @@ import {
   claimCopyDraftSave,
   endCopyDraft,
   latestCopySave,
+  listCopyDrafts,
   publishPreparedCopy,
+  readCopyDraft,
+  reopenCopyDraft,
+  setCopyDraftLanguage,
   startCopyDraft,
 } from '@/features/uiCopy/author/drafts'
-import { activeResetLabel, copyEdit, prepareCopyDraft } from '@/features/uiCopy/author/prepare'
+import { activeResetLabel, copyEdit, prepareCopyDraft, readAuthorCopyEntries } from '@/features/uiCopy/author/prepare'
 import { currentCopyAuthor, type CopyAuthor } from '@/features/uiCopy/author/session'
+import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
+import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
+import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
+import { copyUsage } from '@/features/uiCopy/usage/registry'
 import { readCopyReview, requestReviewHandoff, reviewResponse } from '@/features/uiCopy/review/receipts'
 
 const activePath = '/ui-copy/editor/active'
@@ -26,6 +36,11 @@ const draftsPath = '/ui-copy/editor/drafts'
 const savePath = draftsPath + '/:id/save'
 const endPath = draftsPath + '/:id/end'
 const reviewPath = draftsPath + '/:id/review'
+const libraryPath = '/ui-copy/editor/library'
+const draftLibraryPath = draftsPath + '/:id/library'
+const openPath = draftsPath + '/:id/open'
+const languagePath = draftsPath + '/:id/language'
+const languageChoice = z.strictObject({ locale: z.enum(copyLocales) })
 const reviewRequest = z.strictObject({ commit: z.string().regex(copyCommitPattern) })
 
 const errors: Record<number, string> = {
@@ -94,7 +109,7 @@ function endpoint(
                 'Access-Control-Allow-Methods',
                 typeof preflight === 'string' ? preflight : method.toUpperCase(),
               )
-              headers.set('Access-Control-Allow-Headers', 'Content-Type')
+              headers.set('Access-Control-Allow-Headers', `Content-Type, ${COPY_EDITOR_LEASE_HEADER}`)
               return new Response(null, { status: 204, headers })
             },
           },
@@ -134,7 +149,11 @@ async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: st
 
     const token = process.env.UI_COPY_EDITOR_SERVICE_TOKEN
     if (!token || token.length < 32) return failure(503)
-    await requestReviewHandoff(req, id, saved.commit, { baseCommit: draft.baseCommit, label: saved.label })
+    await requestReviewHandoff(req, id, saved.commit, {
+      baseCommit: draft.baseCommit,
+      label: saved.label,
+      labels: saved.labels,
+    })
     const response = await fetch(new URL('/internal/review', origin), {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -164,27 +183,116 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
     const current = await authorizedCopyDraft(req, author, id)
     if (typeof current === 'number') return failure(current)
 
-    const { expectedCommit, label } = edit.data
+    const { expectedCommit, label, locale } = edit.data
+    if (locale && locale !== current.locale) return failure(409)
     const saved = await latestCopySave(req, id)
     if ((saved?.commit ?? current.baseCommit) !== expectedCommit) {
       // A retry can recover a successful response that the browser did not receive.
       const prior = await latestCopySave(req, id, expectedCommit)
-      return prior?.commit === saved?.commit && prior?.label === label ? Response.json(prior) : failure(409)
+      return prior?.commit === saved?.commit && (locale ? prior?.labels?.[locale] === label : prior?.label === label)
+        ? Response.json(prior)
+        : failure(409)
     }
-    const prepared = await prepareCopyDraft(origin, { ...edit.data, id, baseCommit: draft.baseCommit })
+    let labels = saved?.labels
+    if (locale) {
+      const [de, en] = labels
+        ? [labels.de, labels.en]
+        : await Promise.all([
+            saved?.label ?? readApprovedCatalog(draft.baseCommit, 'de').then(activeResetLabel),
+            readApprovedCatalog(draft.baseCommit, 'en').then(activeResetLabel),
+          ])
+      labels = { de, en, [locale]: label }
+    } else if (labels) {
+      return failure(409)
+    }
+    const prepared = await prepareCopyDraft(origin, { ...edit.data, id, baseCommit: draft.baseCommit, labels })
     if (typeof prepared === 'number') return failure(prepared)
-    if (prepared.commit === expectedCommit) return Response.json({ commit: prepared.commit, label })
+    const result = { commit: prepared.commit, label, ...(labels && { labels }) }
+    if (prepared.commit === expectedCommit) return Response.json(result)
 
-    const recheckedAuthor = await currentCopyAuthor(req)
-    if (typeof recheckedAuthor === 'number') return failure(recheckedAuthor)
-    const recheckedDraft = await authorizedCopyDraft(req, recheckedAuthor, id)
-    if (typeof recheckedDraft === 'number') return failure(recheckedDraft)
-    if ((await storeDraftCatalog(id, prepared.commit, prepared.files)) === 'conflict') return failure(409)
+    return (
+      (await withUiCopyDeliveryGuard(req, async () => {
+        const recheckedAuthor = await currentCopyAuthor(req)
+        if (typeof recheckedAuthor === 'number') return failure(recheckedAuthor)
+        const recheckedDraft = await authorizedCopyDraft(req, recheckedAuthor, id)
+        if (typeof recheckedDraft === 'number') return failure(recheckedDraft)
+        await registerCopyArtifact(req, { draft: id, commit: prepared.commit })
+        if ((await storeDraftCatalog(id, prepared.commit, prepared.files)) === 'conflict') return failure(409)
 
-    const open = await authorizedCopyDraft(req, recheckedAuthor, id)
-    if (typeof open === 'number') return failure(open)
-    const result = { commit: prepared.commit, label }
-    return (await publishPreparedCopy(req, id, expectedCommit, result)) ? Response.json(result) : failure(409)
+        const open = await authorizedCopyDraft(req, recheckedAuthor, id)
+        if (typeof open === 'number') return failure(open)
+        return (await publishPreparedCopy(req, id, expectedCommit, result)) ? Response.json(result) : failure(409)
+      })) ?? failure(503)
+    )
+  } finally {
+    await release()
+  }
+}
+
+async function library(origin: string, commit: string) {
+  const entries = await readAuthorCopyEntries(origin, commit)
+  return Response.json({ commit, entries, usage: copyUsage })
+}
+
+async function openDraft(req: PayloadRequest, author: CopyAuthor) {
+  const id = requestDraftId(req)
+  if (!id) return failure(404)
+  const draft = await readCopyDraft(req, id)
+  if (!draft || draft.subject !== author.subject) return failure(404)
+  const release = await claimCopyDraftSave(req, id)
+  if (!release) return failure(409)
+  try {
+    return (
+      (await withUiCopyDeliveryGuard(req, async () => {
+        const current = await readCopyDraft(req, id)
+        if (!current || current.subject !== author.subject) return failure(404)
+        const saved = await latestCopySave(req, id)
+        if (await expiredCopyArtifact(req, { commit: current.baseCommit })) return failure(410)
+        if (saved && (await expiredCopyArtifact(req, { draft: id, commit: saved.commit }))) return failure(410)
+        const [base] = await Promise.all(
+          copyLocales.flatMap((locale) => [
+            readApprovedCatalog(current.baseCommit, locale),
+            ...(saved ? [readDraftCatalog(id, saved.commit, locale)] : []),
+          ]),
+        )
+        const baseLabel = activeResetLabel(base)
+        await registerCopyArtifact(req, { commit: current.baseCommit })
+        if (saved) await registerCopyArtifact(req, { draft: id, commit: saved.commit })
+        const lease = await reopenCopyDraft(req, current, author)
+        return Response.json({
+          id,
+          lease,
+          baseCommit: current.baseCommit,
+          commit: saved?.commit ?? null,
+          locale: current.locale,
+          label: saved?.label ?? baseLabel,
+          previewPath: personalCopyPreviewPath(id, lease),
+        })
+      })) ?? failure(503)
+    )
+  } finally {
+    await release()
+  }
+}
+
+async function changeDraft(req: PayloadRequest, author: CopyAuthor, change: 'end' | 'language') {
+  const id = requestDraftId(req)
+  if (!id) return failure(404)
+  const authorized = await authorizedCopyDraft(req, author, id)
+  if (typeof authorized === 'number') return failure(authorized)
+  const release = await claimCopyDraftSave(req, id)
+  if (!release) return failure(409)
+  try {
+    const draft = await authorizedCopyDraft(req, author, id)
+    if (typeof draft === 'number') return failure(draft)
+    if (change === 'end') await endCopyDraft(req, draft)
+    else {
+      if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') return failure(400)
+      const input = languageChoice.safeParse(await req.json?.().catch(() => undefined))
+      if (!input.success) return failure(422)
+      await setCopyDraftLanguage(req, draft, input.data.locale)
+    }
+    return new Response(null, { status: 204 })
   } finally {
     await release()
   }
@@ -195,21 +303,55 @@ export const uiCopyAuthorEditorEndpoints: Endpoint[] = [
     const copy = await active(req)
     return copy ? Response.json(copy) : failure(503)
   }),
-  ...endpoint(draftsPath, 'post', async (req, author) => {
-    const copy = await active(req)
-    if (!copy) return failure(503)
-    const id = await startCopyDraft(req, author, copy.commit)
-    return Response.json(
-      {
-        id,
-        baseCommit: copy.commit,
-        label: copy.label,
-        previewPath: personalCopyPreviewPath(id),
-      },
-      { status: 201 },
-    )
+  ...endpoint(libraryPath, 'get', async (req, _author, origin) => {
+    const commit = await activeUiCopyCommit(req.payload, req)
+    return commit ? library(origin, commit) : failure(503)
   }),
+  ...endpoint(draftLibraryPath, 'get', async (req, author, origin) => {
+    const id = requestDraftId(req)
+    if (!id) return failure(404)
+    const draft = await authorizedCopyDraft(req, author, id)
+    if (typeof draft === 'number') return failure(draft)
+    const saved = await latestCopySave(req, id)
+    return library(origin, saved?.commit ?? draft.baseCommit)
+  }),
+  ...endpoint(
+    draftsPath,
+    'get',
+    async (req, author) => Response.json({ drafts: await listCopyDrafts(req, author) }),
+    false,
+  ),
+  ...endpoint(
+    draftsPath,
+    'post',
+    async (req, author) => {
+      return (
+        (await withUiCopyDeliveryGuard(req, async () => {
+          const copy = await active(req)
+          if (!copy) return failure(503)
+          await registerCopyArtifact(req, { commit: copy.commit })
+          const { id, lease } = await startCopyDraft(req, author, copy.commit)
+          return Response.json(
+            {
+              id,
+              lease,
+              baseCommit: copy.commit,
+              commit: null,
+              locale: 'de',
+              label: copy.label,
+              previewPath: personalCopyPreviewPath(id, lease),
+            },
+            { status: 201 },
+          )
+        })) ?? failure(503)
+      )
+    },
+    'GET, POST',
+  ),
+  ...endpoint(openPath, 'post', openDraft),
+  ...endpoint(languagePath, 'post', (req, author) => changeDraft(req, author, 'language')),
   ...endpoint(savePath, 'post', save),
+  ...endpoint(draftsPath + '/:id/delivery-status', 'get', copyDraftDeliveryStatus),
   ...endpoint(reviewPath, 'post', sendForReview, 'GET, POST'),
   ...endpoint(
     reviewPath,
@@ -224,12 +366,5 @@ export const uiCopyAuthorEditorEndpoints: Endpoint[] = [
     },
     false,
   ),
-  ...endpoint(endPath, 'post', async (req, author) => {
-    const id = requestDraftId(req)
-    if (!id) return failure(404)
-    const draft = await authorizedCopyDraft(req, author, id)
-    if (typeof draft === 'number') return failure(draft)
-    await endCopyDraft(req, id)
-    return new Response(null, { status: 204 })
-  }),
+  ...endpoint(endPath, 'post', (req, author) => changeDraft(req, author, 'end')),
 ]

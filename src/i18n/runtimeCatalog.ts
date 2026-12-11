@@ -35,13 +35,13 @@ function requireCatalog(messages: unknown): AbstractIntlMessages {
   return messages
 }
 
-export const personalRuntimeMessages = cache(async (id: string, locale: UiCopyLocale) => {
-  const personal = await resolvePersonalCopyCatalog(id)
+export const personalRuntimeMessages = cache(async (identity: string, locale: UiCopyLocale) => {
+  const personal = await resolvePersonalCopyCatalog(identity)
   if (personal.status !== 'base' && personal.status !== 'draft') return null
   try {
     const messages =
       personal.status === 'draft'
-        ? await readDraftCatalog(id, personal.commit, locale)
+        ? await readDraftCatalog(personal.id, personal.commit, locale)
         : await readApprovedCatalog(personal.commit, locale)
     return requireCatalog(messages)
   } catch {

@@ -35,7 +35,7 @@ export const passwordRecoveryUsage = [
   })),
 ]
 
-export function passwordRecoveryPreviewTarget(path: string) {
+export function resetFormCopyPreviewTarget(path: string) {
   for (const locale of copyLocales) {
     if (path === states.request.paths[locale]) return { kind: states.request.id, locale }
     if (path === states.expired.paths[locale]) return { kind: states.expired.id, locale }

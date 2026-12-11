@@ -3,7 +3,9 @@ import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 
 import { activeUiCopyCommit, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
-import { catalogSource, readApprovedCatalog } from '@/globals/UiCopyDelivery/catalog'
+import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { resolvePersonalCopyCatalog } from '@/features/uiCopy/author/preview'
+import { catalogSource, readApprovedCatalog, readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { FRONTEND_PATH_HEADER, RECOVERY_REQUEST_PATH, type UiCopyLocale } from '@/i18n/requestLocale'
 import { buildSurfaceTag } from '@/utilities/cachePolicy'
 
@@ -20,23 +22,38 @@ const activeCommit = cache(async () => {
   return activeUiCopyCommit(await getPayload({ config }))
 })
 
+function requireCatalog(messages: unknown): AbstractIntlMessages {
+  if (!isMessages(messages)) throw new Error('Invalid prepared Product UI Copy catalog')
+  const auth = messages.auth
+  const recovery = isRecord(auth) ? auth.passwordRecovery : undefined
+  const request = isRecord(recovery) ? recovery.request : undefined
+  if (!isRecord(request) || typeof request.submit !== 'string' || !request.submit.trim()) {
+    throw new Error('Invalid prepared Product UI Copy catalog')
+  }
+  return messages
+}
+
+export const personalRuntimeMessages = cache(async (id: string, locale: UiCopyLocale) => {
+  const personal = await resolvePersonalCopyCatalog(id)
+  if (personal.status !== 'base' && personal.status !== 'draft') return null
+  try {
+    const messages =
+      personal.status === 'draft'
+        ? await readDraftCatalog(id, personal.commit, locale)
+        : await readApprovedCatalog(personal.commit, locale)
+    return requireCatalog(messages)
+  } catch {
+    return null
+  }
+})
+
 const readCatalog = unstable_cache(
   // Include only the source identity in the cache key. The storage adapter owns credentials.
   async (
     commit: string,
     locale: UiCopyLocale,
     _source: ReturnType<typeof catalogSource>,
-  ): Promise<AbstractIntlMessages> => {
-    const messages = await readApprovedCatalog(commit, locale)
-    if (!isMessages(messages)) throw new Error('Invalid prepared Product UI Copy catalog')
-    const auth = messages.auth
-    const recovery = isRecord(auth) ? auth.passwordRecovery : undefined
-    const request = isRecord(recovery) ? recovery.request : undefined
-    if (!isRecord(request) || typeof request.submit !== 'string' || !request.submit.trim()) {
-      throw new Error('Invalid prepared Product UI Copy catalog')
-    }
-    return messages
-  },
+  ): Promise<AbstractIntlMessages> => requireCatalog(await readApprovedCatalog(commit, locale)),
   ['approved-product-ui-copy-v1'],
   { revalidate: false, tags: [buildSurfaceTag('product-ui-copy-catalog')] },
 )
@@ -45,6 +62,8 @@ export async function pilotRuntimeMessages(
   requestHeaders: Headers,
   locale: UiCopyLocale,
 ): Promise<AbstractIntlMessages | null> {
+  const personalDraft = requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER)
+  if (personalDraft) return personalRuntimeMessages(personalDraft, locale)
   if (!runtimePilotEnabled() || requestHeaders.get(FRONTEND_PATH_HEADER) !== RECOVERY_REQUEST_PATH) {
     return null
   }

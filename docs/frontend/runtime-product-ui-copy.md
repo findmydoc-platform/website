@@ -13,7 +13,19 @@ The [request configuration](../../src/i18n/request.ts) uses the [runtime loader]
 | Pilot enabled, valid `activeCommit` | All locale lookups in the render use the same commit. The Website reads the approved file for each requested locale. |
 | The Global read fails, the stored reference is invalid or the loader cannot read a valid catalog | The request fails. The Website cannot substitute packaged messages for an active catalog. |
 
-The pilot covers ordinary requests only. It excludes editing, Copy previews, Production activation and rollback. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) binds personal previews to the author, session and draft. A fixed team review requires a signed-in Platform staff member with the content manager or admin role. Both previews require published Payload content even in Draft Mode.
+[ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) defines the requirements for personal previews, fixed team reviews and runtime activation.
+
+## Personal Copy preview
+
+The [personal editor](https://github.com/findmydoc-platform/ui-copy#personal-editor-pilot) opens the active German button text and catalog commit. A new draft starts from that commit. It stays bound to the signed-in Platform author, the verified Supabase session and the draft ID. The pilot allows the `admin` and `content-manager` roles. The draft expires eight hours after creation or when the author ends it.
+
+Configure `UI_COPY_EDITOR_ORIGIN` on Website Preview with the editor's exact HTTPS origin. Use separate origins on the same site so the Website can receive its own sign-in cookie inside the iframe and on editor API requests. Configure the same `UI_COPY_EDITOR_SERVICE_TOKEN` on the Website and editor servers. The browser never receives this token. The editor owns GitHub access. The Website owns storage and the Platform session. [Platform architecture #49](https://github.com/findmydoc-platform/platform-architecture/issues/49) tracks these cross-application boundaries.
+
+The [Payload operations](../../src/endpoints/uiCopyAuthorEditor.ts) check the current author and draft before asking the editor server to save the label. Payload accepts both prepared files only if they match the approved base apart from the German reset label. The Website writes them under `drafts/<draft-id>/catalogs/<commit>/`. Storage policies must deny direct access to `drafts/` as well as `catalogs/` for anonymous and signed-in users. The Website records a save only after both files are available. If preparation or storage fails, the preview keeps showing the last successful save, or the base if there is none. Git may already contain the failed or interrupted attempt.
+
+The [preview page](<../../src/app/(frontend)/ui-copy-preview/[draft]/page.tsx>) renders the default German reset form without sending a reset email. The open iframe refreshes after a successful save. Each render checks the author and session again before reading draft artifacts. An expired or ended draft displays an access notice. The route uses published Payload data even if the browser has a Draft Mode cookie.
+
+The change has `no-public-impact` on the existing `public-cached` contract. The draft operations and preview responses are private and uncached. They do not update the delivery Global, emit invalidation events or use the approved catalog cache for draft files. [Public cache dependencies](../engineering/cache-revalidation-runtime.md#product-ui-copy)
 
 ## Before initialization
 

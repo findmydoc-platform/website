@@ -1,3 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
+import { SignJWT } from 'jose'
+
 import config from '@payload-config'
 import { revalidateTag } from 'next/cache'
 import { getPayload, handleEndpoints } from 'payload'
@@ -6,8 +10,24 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } from '../fixtures/uiCopyPreview'
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
+import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { personalRuntimeMessages, pilotRuntimeMessages } from '@/i18n/runtimeCatalog'
+import { FRONTEND_PATH_HEADER, RECOVERY_REQUEST_PATH } from '@/i18n/requestLocale'
 
-vi.mock('next/headers.js', () => ({ cookies: async () => ({ getAll: () => [] }) }))
+const sessions = new AsyncLocalStorage<{ name: string; value: string }[]>()
+const requestHeaders = new AsyncLocalStorage<Headers>()
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ getAll: () => sessions.getStore() ?? [] }),
+  headers: async () => requestHeaders.getStore() ?? new Headers(),
+}))
+
+function signal() {
+  let resolve!: () => void
+  const promise = new Promise<void>((complete) => {
+    resolve = complete
+  })
+  return { promise, resolve }
+}
 
 it('reserves delivery references for the trusted operation even for platform admins in enabled Preview', async () => {
   const payload = await getPayload({ config })
@@ -24,7 +44,10 @@ it('reserves delivery references for the trusted operation even for platform adm
   expect((await payload.findGlobal({ slug, overrideAccess: true })).activeCommit).toBeUndefined()
 })
 
-beforeAll(stubWorkflowIssuer)
+beforeAll(async () => {
+  await getPayload({ config })
+  await stubWorkflowIssuer()
+})
 beforeEach(stubPreviewWorkflow)
 afterAll(() => vi.unstubAllGlobals())
 afterEach(() => vi.unstubAllEnvs())
@@ -100,6 +123,251 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect(storage.requests).toEqual([])
     expect(await read()).toMatchObject(delivery)
   } finally {
+    await storage.close()
+  }
+})
+
+const editorOrigin = 'https://editor.example.test'
+const websiteOrigin = 'https://website.example.test'
+
+function editorRequest(
+  path: string,
+  {
+    cookie = [],
+    body,
+    origin = editorOrigin,
+  }: {
+    cookie?: { name: string; value: string }[]
+    body?: Record<string, unknown>
+    origin?: string
+  } = {},
+) {
+  return sessions.run(cookie, () =>
+    handleEndpoints({
+      config,
+      request: new Request(websiteOrigin + '/api/ui-copy/editor/' + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    }),
+  )
+}
+
+it('exposes the active label to signed-in authors only and keeps editor responses private', async () => {
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('VERCEL_ENV', 'preview')
+  vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+  vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.test')
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', randomUUID())
+
+  const result = await editorRequest('active')
+  expect(result.status).toBe(401)
+  expect(result.headers.get('cache-control')).toBe('private, no-store')
+  expect(result.headers.get('access-control-allow-origin')).toBe(editorOrigin)
+  expect(await result.json()).toEqual({ error: 'sign_in_required' })
+  const foreign = await editorRequest('active', { origin: 'https://outside.example.test' })
+  expect(foreign.status).toBe(403)
+  expect(foreign.headers.has('access-control-allow-origin')).toBe(false)
+})
+
+it('shows only successfully prepared saves to the author and keeps ordinary wording active', async () => {
+  const payload = await getPayload({ config })
+  const storage = await previewStorage()
+  stubPreviewWorkflow()
+  vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', randomUUID())
+  const serviceToken = randomUUID()
+  vi.stubEnv('UI_COPY_EDITOR_SERVICE_TOKEN', serviceToken)
+  const signKey = new TextEncoder().encode(randomUUID())
+  const id = randomUUID()
+  const email = 'copy-author-' + id + '@findmydoc.eu'
+  const actor = await payload.create({
+    collection: 'platformStaff',
+    overrideAccess: true,
+    context: { trustedPlatformStaffOps: true },
+    data: { email, role: 'content-manager', firstName: 'Copy', lastName: 'Author', supabaseUserId: id },
+  })
+  const exp = Math.floor(Date.now() / 1000) + 86400
+  const user = { id, email, app_metadata: { user_type: 'platform' }, user_metadata: {} }
+  const accessTokens = new Set<string>()
+  async function signIn() {
+    const token = await new SignJWT({ sub: id, session_id: randomUUID(), role: 'authenticated' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setExpirationTime(exp)
+      .sign(signKey)
+    accessTokens.add(token)
+    return [
+      {
+        name: 'sb-localhost-auth-token',
+        value:
+          'base64-' +
+          Buffer.from(
+            JSON.stringify({
+              access_token: token,
+              refresh_token: randomUUID(),
+              expires_at: exp,
+              user,
+            }),
+          ).toString('base64url'),
+      },
+    ]
+  }
+  const cookie = await signIn()
+  const otherSession = await signIn()
+  let preparations = 0
+  let rejectPreparation = false
+  let tamperPreparation = false
+  const release = signal()
+  let held: ReturnType<typeof signal> | undefined
+  const firstCommit = 'f'.repeat(40)
+  const secondCommit = 'e'.repeat(40)
+  await stubWorkflowIssuer()
+  const fetchFixture = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.pathname === '/auth/v1/user' && url.origin === process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      return accessTokens.has(new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? '')
+        ? Response.json(user)
+        : new Response(null, { status: 401 })
+    }
+    if (url.href === editorOrigin + '/internal/prepare') {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
+      preparations++
+      if (rejectPreparation) return new Response(null, { status: 503 })
+      const { label, expectedCommit } = JSON.parse(String(init?.body))
+      const catalog = candidate(label)
+      if (tamperPreparation) catalog.files.en = JSON.stringify({ auth: {} })
+      if (held) {
+        release.resolve()
+        await held.promise
+      }
+      return Response.json({ ...catalog, commit: expectedCommit === active.commit ? firstCommit : secondCommit })
+    }
+    return fetchFixture(input, init)
+  })
+  const previous = await payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
+  const fixture = candidate('Aktiver Reset-Text')
+  const active = { ...fixture, commit: previous.activeCommit ?? fixture.commit }
+  try {
+    if (previous.activeCommit) {
+      // The initialization test already exercised the Global. This test has its own private storage fixture.
+      for (const locale of ['de', 'en'] as const) {
+        storage.files.set(`/private-copy/catalogs/${active.commit}/${locale}.json`, active.files[locale])
+      }
+    } else {
+      expect(
+        (
+          await handleEndpoints({
+            config,
+            request: new Request(websiteOrigin + '/api/ui-copy/initialize-preview', {
+              method: 'POST',
+              headers: await workflowHeaders(active),
+              body: JSON.stringify(active),
+            }),
+          })
+        ).status,
+      ).toBe(200)
+    }
+
+    const view = await editorRequest('active', { cookie })
+    expect(view.status).toBe(200)
+    expect(await view.json()).toEqual({ commit: active.commit, label: 'Aktiver Reset-Text' })
+    const start = await editorRequest('drafts', { cookie, body: {} })
+    expect(start.status).toBe(201)
+    const draft = await start.json()
+    expect(draft).toEqual({
+      id: expect.any(String),
+      baseCommit: active.commit,
+      label: 'Aktiver Reset-Text',
+      previewPath: '/ui-copy-preview/' + draft.id,
+    })
+
+    const draftMessages = (login = cookie) =>
+      sessions.run(login, () =>
+        requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: draft.id }), () =>
+          personalRuntimeMessages(draft.id, 'de'),
+        ),
+      )
+    function label(messages: Awaited<ReturnType<typeof personalRuntimeMessages>>) {
+      const copy = messages as { auth?: { passwordRecovery: { request: { submit: string } } } } | null
+      return copy?.auth?.passwordRecovery.request.submit
+    }
+    const save = (label: string, expectedCommit: string, login = cookie) =>
+      editorRequest(`drafts/${draft.id}/save`, {
+        cookie: login,
+        body: { expectedCommit, label },
+      })
+    expect(label(await draftMessages())).toBe('Aktiver Reset-Text')
+    expect(await draftMessages(otherSession)).toBeNull()
+    expect((await save('Entfremdeter Text', active.commit, otherSession)).status).toBe(403)
+    expect(preparations).toBe(0)
+
+    held = signal()
+    const one = save('Erste Fassung', active.commit)
+    await release.promise
+    try {
+      expect((await save('Konkurrierende Fassung', active.commit)).status).toBe(409)
+    } finally {
+      held.resolve()
+      held = undefined
+    }
+    expect(await (await one).json()).toEqual({ commit: firstCommit, label: 'Erste Fassung' })
+    expect(label(await draftMessages())).toBe('Erste Fassung')
+    expect(await (await save('Erste Fassung', active.commit)).json()).toEqual({
+      commit: firstCommit,
+      label: 'Erste Fassung',
+    })
+    expect(preparations).toBe(1)
+
+    rejectPreparation = true
+    expect((await save('Fehlgeschlagene Fassung', firstCommit)).status).toBe(503)
+    rejectPreparation = false
+    tamperPreparation = true
+    expect((await save('Manipulierte Fassung', firstCommit)).status).toBe(422)
+    tamperPreparation = false
+    const blockedEnglish = `/private-copy/drafts/${draft.id}/catalogs/${secondCommit}/en.json`
+    storage.blocked.add(blockedEnglish)
+    expect((await save('Zweite Fassung', firstCommit)).status).toBe(503)
+    expect(label(await draftMessages())).toBe('Erste Fassung')
+    storage.blocked.clear()
+
+    const two = await save('Zweite Fassung', firstCommit)
+    expect(two.status).toBe(200)
+    expect(label(await draftMessages())).toBe('Zweite Fassung')
+    expect(
+      label(await pilotRuntimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de')),
+    ).toBe('Aktiver Reset-Text')
+    expect((await editorRequest('drafts/' + draft.id + '/end', { cookie, body: {} })).status).toBe(204)
+    expect(await draftMessages()).toBeNull()
+    expect((await save('Wiederholte Fassung', secondCommit)).status).toBe(410)
+
+    const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()
+    const time = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => time + 9 * 60 * 60 * 1000)
+    try {
+      expect(
+        (
+          await editorRequest(`drafts/${expiring.id}/save`, {
+            cookie,
+            body: { expectedCommit: active.commit, label: 'Abgelaufene Fassung' },
+          })
+        ).status,
+      ).toBe(410)
+      expect(
+        await sessions.run(cookie, () =>
+          requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: expiring.id }), () =>
+            personalRuntimeMessages(expiring.id, 'de'),
+          ),
+        ),
+      ).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  } finally {
+    await payload.delete({ collection: 'platformStaff', id: actor.id, overrideAccess: true })
     await storage.close()
   }
 })

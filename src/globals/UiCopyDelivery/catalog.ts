@@ -1,4 +1,5 @@
 import { createClient, StorageApiError, type SupabaseClient } from '@supabase/supabase-js'
+import { draftIdPattern } from '@/features/uiCopy/author/contract'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 type CatalogBucket = ReturnType<SupabaseClient['storage']['from']>
@@ -42,11 +43,13 @@ function catalogClient() {
   return { storage, bucket }
 }
 
-function objectKey(commit: string, locale: UiCopyLocale) {
+function objectKey(commit: string, locale: UiCopyLocale, draft?: string) {
   if (!/^[a-f0-9]{40}$/.test(commit) || (locale !== 'de' && locale !== 'en')) {
     throw new Error('Invalid runtime Product UI Copy object key')
   }
-  return `catalogs/${commit}/${locale}.json`
+  if (draft !== undefined && !draftIdPattern.test(draft)) throw new Error('Invalid runtime Product UI Copy draft')
+  const prefix = draft === undefined ? '' : `drafts/${draft}/`
+  return `${prefix}catalogs/${commit}/${locale}.json`
 }
 
 async function readBytes(bucket: CatalogBucket, key: string) {
@@ -55,10 +58,18 @@ async function readBytes(bucket: CatalogBucket, key: string) {
   return Buffer.from(await data.arrayBuffer())
 }
 
-export async function readApprovedCatalog(commit: string, locale: UiCopyLocale): Promise<unknown> {
+export function readApprovedCatalog(commit: string, locale: UiCopyLocale) {
+  return readCatalog(commit, locale)
+}
+
+export function readDraftCatalog(draft: string, commit: string, locale: UiCopyLocale) {
+  return readCatalog(commit, locale, draft)
+}
+
+async function readCatalog(commit: string, locale: UiCopyLocale, draft?: string): Promise<unknown> {
   try {
     const { storage, bucket } = catalogClient()
-    const bytes = await readBytes(storage.from(bucket), objectKey(commit, locale))
+    const bytes = await readBytes(storage.from(bucket), objectKey(commit, locale, draft))
     return JSON.parse(bytes.toString()) as unknown
   } catch {
     throw new Error('Could not read runtime Product UI Copy')
@@ -75,9 +86,18 @@ function isDuplicateObject(error: unknown) {
   )
 }
 
-export async function storeApprovedCatalog(
+export function storeApprovedCatalog(commit: string, files: Record<UiCopyLocale, string>) {
+  return storeCatalog(commit, files)
+}
+
+export function storeDraftCatalog(draft: string, commit: string, files: Record<UiCopyLocale, string>) {
+  return storeCatalog(commit, files, draft)
+}
+
+async function storeCatalog(
   commit: string,
   files: Record<UiCopyLocale, string>,
+  draft?: string,
 ): Promise<'stored' | 'conflict'> {
   const { storage, bucket } = catalogClient()
   const { data, error } = await storage.getBucket(bucket)
@@ -86,7 +106,7 @@ export async function storeApprovedCatalog(
   }
   const catalogs = storage.from(bucket)
   for (const locale of ['de', 'en'] as const) {
-    const key = objectKey(commit, locale)
+    const key = objectKey(commit, locale, draft)
     const bytes = Buffer.from(files[locale])
     const result = await catalogs.upload(key, bytes, { contentType: 'application/json', upsert: false })
     if (result.error && !isDuplicateObject(result.error)) throw new Error('Could not store runtime Product UI Copy')

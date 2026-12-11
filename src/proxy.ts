@@ -4,6 +4,11 @@ import type { User } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
+import {
+  copyEditorOrigin,
+  personalCopyPreviewId,
+  PERSONAL_COPY_PREVIEW_HEADER,
+} from '@/features/uiCopy/author/contract'
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isPreviewRuntime } from '@/features/runtimePolicy'
@@ -93,6 +98,7 @@ const nextWithRequestHeaders = (request: NextRequest, headersToSet: Record<strin
   requestHeaders.delete(HOLDING_VIEW_REQUEST_HEADER)
   requestHeaders.delete(SEARCH_INDEXING_REQUEST_HEADER)
   requestHeaders.delete(CMS_TRANSLATION_SOURCE_HEADER)
+  requestHeaders.delete(PERSONAL_COPY_PREVIEW_HEADER)
   Object.entries(headersToSet).forEach(([key, value]) => {
     if (value === null) {
       requestHeaders.delete(key)
@@ -153,6 +159,20 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (isPathFamily(pathname, '/api')) return nextWithRequestHeaders(request, {})
+
+  const previewDraft = personalCopyPreviewId(pathname)
+  if (previewDraft) {
+    const response = nextWithRequestHeaders(request, {
+      [PERSONAL_COPY_PREVIEW_HEADER]: previewDraft,
+      [UI_COPY_LOCALE_HEADER]: 'de',
+      [SEARCH_INDEXING_REQUEST_HEADER]: 'noindex',
+    })
+    const editor = copyEditorOrigin()
+    response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    response.headers.set('Content-Security-Policy', `frame-ancestors ${editor ?? "'none'"}; form-action 'none'`)
+    return withSearchRobotsHeader(response)
+  }
 
   logCrawlerRequest(request)
 

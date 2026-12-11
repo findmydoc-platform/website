@@ -56,6 +56,7 @@ import {
 import { inquiryConsentText } from './consent'
 import {
   createS3InquiryAttachmentStorage,
+  INQUIRY_ATTACHMENT_UPLOAD_LIFETIME_MS,
   type InquiryAttachmentMimeType,
   type InquiryAttachmentStorageGateway,
 } from './storage'
@@ -219,6 +220,7 @@ const runCommandTransaction = async <Result>(
   req: PayloadRequest,
   command: () => Promise<Result>,
   attemptCount = 1,
+  isolationLevel: 'read committed' | 'serializable' = 'serializable',
 ): Promise<Result> => {
   if (typeof req.transactionID !== 'undefined') {
     throw new InquiryCommunicationServiceError('unavailable', 'Inquiry commands cannot join another transaction.')
@@ -231,7 +233,7 @@ const runCommandTransaction = async <Result>(
   const previousCaptureContext = req.context?.clinicNotificationCaptureAttempt
   try {
     req.context = { ...(req.context ?? {}), inquiryCommunicationCommand: true }
-    transactionID = await req.payload.db.beginTransaction({ accessMode: 'read write', isolationLevel: 'serializable' })
+    transactionID = await req.payload.db.beginTransaction({ accessMode: 'read write', isolationLevel })
     if (transactionID === null) {
       throw new InquiryCommunicationServiceError('unavailable', 'An inquiry transaction could not be started.')
     }
@@ -2610,7 +2612,7 @@ export const createAttachmentDraft = async (
   const token = randomUUID()
   const draftObjectKey = `${attachmentObjectPrefix(initialInquiry, initialActor)}/draft/${token}`
   const nowMs = Date.now()
-  const expiresAt = new Date(nowMs + 15 * 60 * 1_000).toISOString()
+  const expiresAt = new Date(nowMs + INQUIRY_ATTACHMENT_UPLOAD_LIFETIME_MS).toISOString()
 
   let attachment: StoredRecord
   try {
@@ -2689,6 +2691,7 @@ export const createAttachmentDraft = async (
   try {
     upload = await storage.createUpload({
       draftObjectKey,
+      expiresAt,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
     })
@@ -2732,48 +2735,91 @@ const readOwnedAttachment = async (
   return { attachment, inquiry }
 }
 
-const cleanupFinalizedAttachmentDraft = async (
+const ATTACHMENT_SWEEP_AGE_MS = 24 * 60 * 60 * 1_000
+
+const cleanupAvailableAttachment = async (
   req: PayloadRequest,
   input: { attachmentId: string },
-  storage: InquiryAttachmentStorageGateway = createS3InquiryAttachmentStorage(),
+  storage: InquiryAttachmentStorageGateway,
+  state: 'discarded' | 'finalized',
 ): Promise<boolean> => {
   const clinicActor = req.user?.collection === 'clinicStaff' ? await resolveCurrentActor(req) : null
-  const attachment = await findOne(req, 'inquiryAttachments', {
+  const where: Where = {
     and: [
       { id: { equals: payloadId(input.attachmentId) } },
       ...(clinicActor?.kind === 'clinic' ? [{ clinic: { equals: clinicActor.clinicId } }] : []),
-      { state: { in: ['verified', 'bound'] } },
-      { draftCleanupCompletedAt: { exists: false } },
+      { contentState: { equals: 'available' } },
+      ...(state === 'discarded'
+        ? [{ state: { equals: 'discarded' } }, { cleanupCompletedAt: { exists: false } }]
+        : [{ state: { in: ['verified', 'bound'] } }, { draftCleanupCompletedAt: { exists: false } }]),
     ],
-  })
+  }
+  const attachment = await findOne(req, 'inquiryAttachments', where)
   if (!attachment) return true
-  const draftObjectKey = text(attachment.draftObjectKey)
-  if (!draftObjectKey) return false
+  const inquiryId = relationId(attachment.inquiry)
+  if (inquiryId === null) return false
 
   try {
-    await storage.deleteObjects([draftObjectKey])
-    await runCommandTransaction(req, async () => {
-      const current = await findOne(req, 'inquiryAttachments', { id: { equals: attachment.id } })
-      if (!current || current.draftCleanupCompletedAt) return
-      if (current.state !== 'verified' && current.state !== 'bound') return
-      await req.payload.update({
-        collection: 'inquiryAttachments' as never,
-        data: { draftCleanupCompletedAt: new Date().toISOString() },
-        depth: 0,
-        id: current.id,
-        overrideAccess: true,
-        req,
-      } as never)
-    })
-    return true
+    // Read the committed state after acquiring the same lock as the retention commands.
+    return await runCommandTransaction(
+      req,
+      async () => {
+        const releaseLock = await acquireInquiryCommandLock(req, `retention:${inquiryId}`)
+        try {
+          const current = await findOne(req, 'inquiryAttachments', where)
+          if (!current) return true
+          const draftObjectKey = text(current.draftObjectKey)
+          if (!draftObjectKey) return false
+          const keys = [draftObjectKey]
+          const readyObjectKey = text(current.readyObjectKey)
+          if (state === 'discarded' && readyObjectKey) keys.push(readyObjectKey)
+
+          const now = Date.now()
+          await storage.deleteObjects(keys)
+          // Leave fresh records eligible for the existing sweep, including reservations
+          // issued before the storage signer shared the recorded expiry.
+          const finalCleanup =
+            Date.parse(text(current.expiresAt)) <= now &&
+            Date.parse(text(current.objectCreatedAt)) <= now - ATTACHMENT_SWEEP_AGE_MS
+          if (!finalCleanup) return false
+
+          const cleanedAt = new Date(now).toISOString()
+          await req.payload.update({
+            collection: 'inquiryAttachments' as never,
+            data: {
+              ...(state === 'discarded' ? { cleanupCompletedAt: cleanedAt } : {}),
+              draftCleanupCompletedAt: current.draftCleanupCompletedAt ?? cleanedAt,
+            },
+            depth: 0,
+            id: current.id,
+            overrideAccess: true,
+            req,
+          } as never)
+          return true
+        } finally {
+          await releaseLock()
+        }
+      },
+      1,
+      'read committed',
+    )
   } catch {
     req.payload.logger.error(
-      { attachmentId: String(attachment.id), event: 'inquiry_attachment.draft_cleanup_failed' },
-      'Finalized inquiry attachment draft cleanup failed',
+      {
+        attachmentId: String(attachment.id),
+        event: state === 'discarded' ? 'inquiry_attachment.cleanup_failed' : 'inquiry_attachment.draft_cleanup_failed',
+      },
+      'Inquiry attachment cleanup failed',
     )
     return false
   }
 }
+
+const cleanupFinalizedAttachmentDraft = (
+  req: PayloadRequest,
+  input: { attachmentId: string },
+  storage: InquiryAttachmentStorageGateway,
+): Promise<boolean> => cleanupAvailableAttachment(req, input, storage, 'finalized')
 
 export const finalizeAttachmentDraft = async (
   req: PayloadRequest,
@@ -2949,55 +2995,25 @@ export const discardAttachmentDraft = async (
   return { attachmentId: String(attachment.id), discarded: true }
 }
 
-export const cleanupDiscardedAttachment = async (
+export const cleanupDiscardedAttachment = (
   req: PayloadRequest,
   input: { attachmentId: string },
   storage: InquiryAttachmentStorageGateway = createS3InquiryAttachmentStorage(),
-): Promise<boolean> => {
-  const clinicActor = req.user?.collection === 'clinicStaff' ? await resolveCurrentActor(req) : null
-  const attachment = await findOne(req, 'inquiryAttachments', {
-    and: [
-      { id: { equals: payloadId(input.attachmentId) } },
-      ...(clinicActor?.kind === 'clinic' ? [{ clinic: { equals: clinicActor.clinicId } }] : []),
-      { state: { equals: 'discarded' } },
-      { cleanupCompletedAt: { exists: false } },
-    ],
-  })
-  if (!attachment) return true
-  const keys = [text(attachment.draftObjectKey), text(attachment.readyObjectKey)].filter(Boolean)
-  try {
-    await storage.deleteObjects(keys)
-    const cleanedAt = new Date().toISOString()
-    await req.payload.update({
-      collection: 'inquiryAttachments' as never,
-      data: { cleanupCompletedAt: cleanedAt, draftCleanupCompletedAt: cleanedAt },
-      depth: 0,
-      id: attachment.id,
-      overrideAccess: true,
-      req,
-    } as never)
-    return true
-  } catch {
-    req.payload.logger.error(
-      { attachmentId: String(attachment.id), event: 'inquiry_attachment.cleanup_failed' },
-      'Inquiry attachment cleanup failed',
-    )
-    return false
-  }
-}
+): Promise<boolean> => cleanupAvailableAttachment(req, input, storage, 'discarded')
 
 export const sweepExpiredAttachmentDrafts = async (
   req: PayloadRequest,
   storage: InquiryAttachmentStorageGateway = createS3InquiryAttachmentStorage(),
 ): Promise<{ cleaned: number; examined: number }> => {
   const clinicActor = req.user?.collection === 'clinicStaff' ? await resolveCurrentActor(req) : null
-  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1_000).toISOString()
+  const cutoff = new Date(Date.now() - ATTACHMENT_SWEEP_AGE_MS).toISOString()
   const candidates = await findMany(
     req,
     'inquiryAttachments',
     {
       and: [
         ...(clinicActor?.kind === 'clinic' ? [{ clinic: { equals: clinicActor.clinicId } }] : []),
+        { contentState: { equals: 'available' } },
         { objectCreatedAt: { less_than: cutoff } },
         {
           or: [
@@ -3023,7 +3039,12 @@ export const sweepExpiredAttachmentDrafts = async (
     if (candidate.state === 'draft' || candidate.state === 'verified') {
       const claimed = await runCommandTransaction(req, async () => {
         const current = await findOne(req, 'inquiryAttachments', { id: { equals: candidate.id } })
-        if (!current || (current.state !== 'draft' && current.state !== 'verified')) return null
+        if (
+          !current ||
+          current.contentState !== 'available' ||
+          (current.state !== 'draft' && current.state !== 'verified')
+        )
+          return null
         const inquiryId = relationId(current.inquiry)
         if (inquiryId === null) return null
         const inquiry = await findOne(req, 'patientClinicInquiries', { id: { equals: inquiryId } })

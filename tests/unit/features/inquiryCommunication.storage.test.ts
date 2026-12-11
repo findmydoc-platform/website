@@ -1,6 +1,29 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { buildInquiryAttachmentContentDisposition } from '@/features/inquiryCommunication/storage'
+import {
+  buildInquiryAttachmentContentDisposition,
+  createS3InquiryAttachmentStorage,
+} from '@/features/inquiryCommunication/storage'
+
+describe('inquiry attachment upload expiration', () => {
+  it('only signs for the remaining reservation time after a slow reservation', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-20T12:02:30.750Z'))
+    try {
+      const { url } = await createS3InquiryAttachmentStorage().createUpload({
+        draftObjectKey: 'synthetic/draft/attachment',
+        expiresAt: '2026-10-20T12:15:00.500Z',
+        mimeType: 'application/pdf',
+        sizeBytes: 64,
+      })
+      const params = new URL(url).searchParams
+      expect(params.get('X-Amz-Date')).toBe('20261020T120230Z')
+      expect(params.get('X-Amz-Expires')).toBe('750')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('inquiry attachment response headers', () => {
   it('builds safe ASCII and RFC 5987 file-name parameters', () => {

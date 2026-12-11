@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 import type { Payload } from 'payload'
+import sharp from 'sharp'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { createTinyPngFile } from '../fixtures/mediaFile'
+import { buildRichText } from '../fixtures/richText'
 import { runBaselineContract } from './contracts/baselineContract'
 import type { Patient, PlatformStaff, UserProfileMedia } from '@/payload-types'
+import { findPostBySlug } from '@/utilities/content/serverData'
 
 type PayloadUser = NonNullable<Parameters<Payload['create']>[0]['user']>
 type PayloadCreateArgs = Parameters<Payload['create']>[0]
@@ -22,6 +25,7 @@ describe('UserProfileMedia integration - lifecycle', () => {
   const createdMediaIds: Array<number> = []
   const createdPatientIds: Array<number> = []
   const createdPlatformStaffIds: Array<number> = []
+  const createdPostIds: Array<number> = []
 
   const asPatientUser = (patient: Patient): PayloadUser => ({ ...patient, collection: 'patients' }) as PayloadUser
   const asPlatformUser = (user: PlatformStaff): PayloadUser => ({ ...user, collection: 'platformStaff' }) as PayloadUser
@@ -74,6 +78,7 @@ describe('UserProfileMedia integration - lifecycle', () => {
 
   afterEach(async () => {
     await cleanupTrackedDocs(payload, [
+      { collection: 'posts', ids: createdPostIds },
       { collection: 'userProfileMedia', ids: createdMediaIds },
       { collection: 'patients', ids: createdPatientIds },
       { collection: 'platformStaff', ids: createdPlatformStaffIds },
@@ -261,6 +266,86 @@ describe('UserProfileMedia integration - lifecycle', () => {
 
     const platformIds = platformRead.docs.map((doc) => doc.id)
     expect(platformIds).toEqual(expect.arrayContaining([mediaA.id, mediaB.id]))
+  })
+
+  it('serves the current avatar and its thumbnail only after the author has a published post', async () => {
+    const author = await createPlatformUser('published-avatar')
+    const user = asPlatformUser(author)
+    const data = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#357da6' } })
+      .png()
+      .toBuffer()
+    const avatar = (await payload.create({
+      collection: 'userProfileMedia',
+      data: {},
+      file: { name: `${slugPrefix}-author.png`, mimetype: 'image/png', data, size: data.length },
+      user,
+      overrideAccess: false,
+      depth: 0,
+    } as PayloadCreateArgs)) as UserProfileMedia
+    createdMediaIds.push(avatar.id)
+    const unusedImage = (await payload.create({
+      collection: 'userProfileMedia',
+      data: {},
+      file: createTinyPngFile(`${slugPrefix}-unused.png`),
+      user,
+      overrideAccess: false,
+      depth: 0,
+    } as PayloadCreateArgs)) as UserProfileMedia
+    createdMediaIds.push(unusedImage.id)
+    await payload.update({
+      collection: 'platformStaff',
+      id: author.id,
+      data: { profileImage: avatar.id },
+      user,
+      overrideAccess: false,
+    })
+
+    const slug = `${slugPrefix}-published-avatar`
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        _status: 'draft',
+        authors: [author.id],
+        content: buildRichText('Synthetic article with an author avatar.'),
+        excerpt: 'Synthetic article summary.',
+        slug,
+        title: 'Synthetic article',
+      },
+      context: { disableRevalidate: true },
+      draft: true,
+    })
+    createdPostIds.push(post.id)
+
+    const readFile = (url: string) =>
+      handleEndpoints({ config, request: new Request(new URL(url, 'https://payload-proxy.test')) })
+    const thumbnailUrl = avatar.sizes?.thumbnail?.url
+    if (!avatar.url || !thumbnailUrl || !unusedImage.url) throw new Error('Expected profile image file URLs')
+    expect((await readFile(avatar.url)).status).toBe(403)
+    expect((await readFile(thumbnailUrl)).status).toBe(403)
+
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      data: { _status: 'published' },
+      context: { disableRevalidate: true },
+      draft: false,
+    })
+
+    const published = await findPostBySlug(payload, slug, false)
+    const publicAvatarUrl = published?.populatedAuthors?.find(({ id }) => id === String(author.id))?.avatar
+    if (!publicAvatarUrl) throw new Error('Expected public post to include its author avatar')
+
+    const original = await readFile(publicAvatarUrl)
+    expect(original.status).toBe(200)
+    expect(Buffer.from(await original.arrayBuffer())).toEqual(data)
+
+    const thumbnail = await readFile(thumbnailUrl)
+    expect(thumbnail.status).toBe(200)
+    const thumbnailImage = sharp(Buffer.from(await thumbnail.arrayBuffer()))
+    expect((await thumbnailImage.metadata()).width).toBe(300)
+    const thumbnailColor = await thumbnailImage.resize(1, 1).removeAlpha().raw().toBuffer()
+    expect([...thumbnailColor]).toEqual([53, 125, 166])
+    expect((await readFile(unusedImage.url)).status).toBe(403)
   })
 
   it('allows patients to delete their media', async () => {

@@ -2970,7 +2970,7 @@ export const cleanupDiscardedAttachment = async (
     const cleanedAt = new Date().toISOString()
     await req.payload.update({
       collection: 'inquiryAttachments' as never,
-      data: { cleanupCompletedAt: cleanedAt, draftCleanupCompletedAt: cleanedAt },
+      data: { cleanupCompletedAt: cleanedAt, draftCleanupCompletedAt: attachment.draftCleanupCompletedAt ?? cleanedAt },
       depth: 0,
       id: attachment.id,
       overrideAccess: true,

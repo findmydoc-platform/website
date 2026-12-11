@@ -856,6 +856,33 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     expect(messages.docs).toHaveLength(0)
   })
 
+  it('completes a discarded verified attachment once and preserves its first draft cleanup time', async () => {
+    const inquiry = await createInquiry('discard-verified')
+    const file = createTinyPngFile(`${slugPrefix}-discard-verified.png`)
+    const { draftId } = await uploadDraft(inquiry.id, 'Discard verified.png', file.data)
+    const input = { draftId, inquiryId: inquiry.id }
+    await finalizeAttachmentDraft(patientReq, input)
+    const verified = await readAttachment(draftId)
+    expect(verified.draftCleanupCompletedAt).toEqual(expect.any(String))
+
+    // A still-valid upload URL can recreate the draft after verification.
+    await putStorageObject(verified.draftObjectKey, file.data, 'image/png')
+    await discardAttachmentDraft(patientReq, input)
+    const storage = createS3InquiryAttachmentStorage()
+    const deletions = vi.spyOn(storage, 'deleteObjects')
+    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)).resolves.toBe(true)
+    await expect(readAttachment(draftId)).resolves.toMatchObject({
+      cleanupCompletedAt: expect.any(String),
+      draftCleanupCompletedAt: verified.draftCleanupCompletedAt,
+      state: 'discarded',
+    })
+    expect((await fetchStorageObject(verified.draftObjectKey, 'HEAD')).status).toBe(404)
+    expect((await fetchStorageObject(String(verified.readyObjectKey), 'HEAD')).status).toBe(404)
+
+    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)).resolves.toBe(true)
+    expect(deletions).toHaveBeenCalledTimes(1)
+  })
+
   it('cleans explicit discards and sweeps at most 50 synthetic drafts older than 24 hours', async () => {
     const inquiry = await createInquiry('orphan-sweep')
     const file = createTinyPngFile(`${slugPrefix}-orphan.png`)

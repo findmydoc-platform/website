@@ -38,10 +38,6 @@ export function resolveInformationalCopyPath(pathname: string) {
   return { page: 'blog-post', locale: post[1] ? 'en' : 'de', slug: post[2] } as const
 }
 
-export function informationalCopyLocaleFromPath(path: string) {
-  return resolveInformationalCopyPath(path)?.locale ?? null
-}
-
 export function informationalCopyHref(href: string, previewRoot?: string) {
   if (!previewRoot || sanitizeInternalRedirectPathOrNull({ nextPath: href }) !== href) return href
   const [path] = href.split(/[?#]/, 1)

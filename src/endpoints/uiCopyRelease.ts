@@ -13,7 +13,7 @@ import {
 } from '@/features/uiCopy/delivery/authorization'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { recordActivatedCopy, setCopyRecord } from '@/features/uiCopy/delivery/records'
-import { registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
+import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { contentDigest, readCopyReview } from '@/features/uiCopy/review/receipts'
 import { readApprovedCatalogFiles } from '@/globals/UiCopyDelivery/catalog'
 import { replaceDelivery } from '@/globals/UiCopyDelivery/config'
@@ -99,6 +99,7 @@ async function state(req: PayloadRequest) {
 }
 
 async function verifyCandidate(req: PayloadRequest, input: DeliveryInput) {
+  if (await expiredCopyArtifact(req, { commit: input.commit })) return 410
   const review = await readCopyReview(req, input.draft, input.commit)
   if (
     review?.commit !== input.commit ||

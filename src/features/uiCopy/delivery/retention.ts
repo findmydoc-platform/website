@@ -7,6 +7,7 @@ import { commitSha } from './authorization'
 import { listCopyRecords, setCopyRecord } from './records'
 
 const interval = 30 * 24 * 60 * 60 * 1000
+const maxClosureEvidenceAge = 60_000
 const prefix = 'ui-copy-artifact:'
 const artifactSchema = z.object({
   commit: commitSha,
@@ -15,13 +16,24 @@ const artifactSchema = z.object({
 })
 const registeredArtifact = artifactSchema.extend({
   unprotectedSince: z.number().nullable(),
+  reviewClosureId: z.int().positive().optional(),
   state: z.enum(['ready', 'retiring', 'removed']),
 })
-export const reviewEvidence = z.object({
+const reviewIdentity = z.strictObject({
   pull: z.int().positive(),
   head: commitSha,
-  state: z.enum(['open', 'closed', 'merged']),
 })
+export const reviewEvidence = z.discriminatedUnion('state', [
+  reviewIdentity.extend({ state: z.literal('open') }),
+  reviewIdentity.extend({ state: z.literal('merged') }),
+  reviewIdentity.extend({
+    state: z.literal('closed'),
+    closedAt: z.int().positive(),
+    closureId: z.int().positive(),
+    observedAt: z.int().positive(),
+  }),
+])
+
 type ReviewEvidence = z.infer<typeof reviewEvidence>
 type Artifact = z.infer<typeof artifactSchema>
 type Registered = z.infer<typeof registeredArtifact>
@@ -39,6 +51,9 @@ export async function registerCopyArtifact(req: PayloadRequest, input: Artifact)
     (previous.review.pull !== artifact.review.pull || previous.review.draft !== artifact.review.draft)
   )
     throw new Error('A Copy artifact cannot change its team review provenance')
+  if (!artifact.draft && previous && previous.state !== 'ready') {
+    throw new Error('An expired team review cannot be registered again')
+  }
   if (previous?.state === 'ready' && previous.unprotectedSince === null && (!artifact.review || previous.review)) return
   await setCopyRecord(req, key, {
     ...artifact,
@@ -96,7 +111,9 @@ export async function copyArtifacts(req: PayloadRequest) {
 }
 
 export function evidencePulls(artifacts: Registered[]) {
-  return [...new Set(artifacts.flatMap(({ review }) => (review ? [review.pull] : [])))].sort((a, b) => a - b)
+  return [
+    ...new Set(artifacts.flatMap(({ state, review }) => (state === 'ready' && review ? [review.pull] : []))),
+  ].sort((a, b) => a - b)
 }
 
 type OpenDraft = { draft: string; baseCommit: string; preparedCommit: string | null }
@@ -115,7 +132,14 @@ export async function collectCopyArtifacts(
   if (
     reviewByPull.size !== evidence.length ||
     pulls.length !== evidence.length ||
-    pulls.some((pull) => !reviewByPull.has(pull))
+    pulls.some((pull) => !reviewByPull.has(pull)) ||
+    evidence.some(
+      (entry) =>
+        entry.state === 'closed' &&
+        (entry.closedAt > entry.observedAt ||
+          entry.observedAt > now + 5_000 ||
+          now - entry.observedAt > maxClosureEvidenceAge),
+    )
   )
     return null
 
@@ -126,42 +150,43 @@ export async function collectCopyArtifacts(
       preparedCommit ? [artifactKey({ draft, commit: preparedCommit })] : [],
     ),
   ])
+  const preparedCommits = new Set(openDrafts.map(({ preparedCommit }) => preparedCommit))
   const activated = new Set(
     (await listCopyRecords(req, 'ui-copy-delivery:activated:')).map(({ key }) =>
       commitSha.parse(key.slice('ui-copy-delivery:activated:'.length)),
     ),
   )
 
-  for (const artifact of artifacts) {
-    if (!artifact.review) continue
-    const observation = reviewByPull.get(artifact.review.pull)
-    // An unmerged PR can reopen outside Payload. Its latest accessible proof cannot establish continuous absence.
-    // A merged head remains a possible activation candidate until Website records activation.
-    if (
-      !observation ||
-      observation.state !== 'merged' ||
-      (observation.head === artifact.commit && !activated.has(artifact.commit))
-    ) {
-      protectedKeys.add(artifactKey(artifact))
-    }
-  }
-
   let marked = 0
   let removed = 0
   for (const artifact of artifacts) {
     const key = artifactKey(artifact)
-    if (protectedKeys.has(key)) {
+    const observation = artifact.review ? reviewByPull.get(artifact.review.pull) : undefined
+    const reviewProtected =
+      artifact.state === 'ready' &&
+      (observation?.state === 'open' ||
+        (observation?.state === 'merged' && observation.head === artifact.commit && !activated.has(artifact.commit)))
+    // A personal draft can protect a matching ready team artifact without reviving an expired review.
+    const sharedWithDraft = artifact.state === 'ready' && !artifact.draft && preparedCommits.has(artifact.commit)
+    if (protectedKeys.has(key) || reviewProtected || sharedWithDraft) {
       if (artifact.state !== 'ready') throw new Error('A protected Copy artifact had already entered retirement')
-      if (artifact.unprotectedSince !== null) await setCopyRecord(req, key, { ...artifact, unprotectedSince: null })
+      if (artifact.unprotectedSince !== null) {
+        await setCopyRecord(req, key, { ...artifact, unprotectedSince: null })
+      }
       continue
     }
     if (artifact.state === 'removed') continue
-    if (artifact.unprotectedSince === null) {
-      await setCopyRecord(req, key, { ...artifact, unprotectedSince: now })
-      marked++
-      continue
+    if (artifact.state === 'ready') {
+      const reviewClosureId = observation?.state === 'closed' ? observation.closureId : undefined
+      if (artifact.unprotectedSince === null || artifact.reviewClosureId !== reviewClosureId) {
+        // A later GitHub closure proves a reopen took place, even if the Website never observed the open state.
+        await setCopyRecord(req, key, { ...artifact, reviewClosureId, unprotectedSince: now })
+        marked++
+        continue
+      }
+      if (now - artifact.unprotectedSince < interval) continue
     }
-    if (now - artifact.unprotectedSince < interval) continue
+    // Commit expiration under the same guard as publication. GitHub cannot recreate a retired Website reference.
     await setCopyRecord(req, key, { ...artifact, state: 'retiring' })
     await removeCopyCatalogFiles(artifact.commit, artifact.draft)
     await setCopyRecord(req, key, { ...artifact, state: 'removed' })

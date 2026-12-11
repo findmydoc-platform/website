@@ -11,6 +11,18 @@ if (
   process.argv.slice(2).some((arg) => arg.includes('@'))
 )
   process.exit(1)
+const denial = join(process.env.HOME, 'deny')
+const deny = existsSync(denial) && readFileSync(denial, 'utf8')
+const writes = join(process.env.HOME, 'writes')
+if (
+  (deny === 'shared-settings' && path.startsWith('/v1/env?')) ||
+  (deny === 'project-settings' && path.includes('/env?decrypt=')) ||
+  (deny === 'write' && args.includes('--method')) ||
+  (deny === 'verification' && existsSync(writes) && path.includes('/env?decrypt='))
+) {
+  console.error('Error: Denied for private@example.test (403)')
+  process.exit(1)
+}
 const saved = join(process.env.HOME, 'saved')
 const exists = existsSync(saved)
 const target = { type: 'encrypted', target: ['preview'] }
@@ -30,7 +42,7 @@ if (args.includes('--method')) {
     process.exit(1)
   const { value } = JSON.parse(readFileSync(0, 'utf8'))
   writeFileSync(saved, value)
-  appendFileSync(join(process.env.HOME, 'writes'), method + ' ')
+  appendFileSync(writes, method + ' ')
   process.exit(0)
 }
 const owner = { id: 'team_test', slug: 'findmydoc' }

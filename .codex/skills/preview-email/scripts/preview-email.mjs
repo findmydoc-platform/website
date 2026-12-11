@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizePreviewRecipients } from './recipients.mjs'
-import { activeState, profile, readConfiguration, recipientsKey } from './vercel.mjs'
+import { activeState, profile, readConfiguration, recipientsKey, SettingsAccessDenied } from './vercel.mjs'
 
 export async function runPreviewEmail(argv, input, provider, ci = Boolean(process.env.CI)) {
   function result(data, text, exitCode = 0) {
@@ -104,10 +104,14 @@ export async function runPreviewEmail(argv, input, provider, ci = Boolean(proces
           !isDeepStrictEqual(new Set(actual.recipients), new Set(next))
         )
           throw new Error()
-      } catch {
+      } catch (error) {
+        const denied = error instanceof SettingsAccessDenied
         return result(
-          { outcome: 'uncertain' },
-          'Write unverified. Inspect the saved configuration before retrying or deploying.',
+          {
+            outcome: 'uncertain',
+            ...(denied ? { reason: 'access-denied', resource: error.resource, operation: error.operation } : {}),
+          },
+          `${denied ? error.message + ' ' : ''}Write unverified. Inspect the saved configuration before retrying or deploying.`,
           1,
         )
       }
@@ -131,7 +135,13 @@ export async function runPreviewEmail(argv, input, provider, ci = Boolean(proces
       ].join('\n'),
       unresolvedLegacyCount === null ? 1 : 0,
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof SettingsAccessDenied)
+      return result(
+        { outcome: 'access-denied', resource: error.resource, operation: error.operation },
+        error.message,
+        1,
+      )
     return result({ outcome: 'failed' }, 'Could not verify the request or the saved Preview configuration.', 1)
   }
 }

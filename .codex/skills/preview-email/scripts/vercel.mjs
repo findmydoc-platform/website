@@ -1,10 +1,21 @@
 import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { normalizePreviewRecipients, validatePreviewDigests } from './recipients.mjs'
 
 const preview = 'preview.findmydoc.eu'
 export const recipientsKey = 'LETTERMINT_PREVIEW_RECIPIENTS'
+
+export class SettingsAccessDenied extends Error {
+  constructor(resource, operation) {
+    super(
+      `Vercel denied ${operation} access to ${resource === 'shared-settings' ? 'shared team' : 'project'} environment settings.`,
+    )
+    this.resource = resource
+    this.operation = operation
+  }
+}
 
 function vercelApi(path, method = 'GET', body) {
   const args = [
@@ -18,19 +29,29 @@ function vercelApi(path, method = 'GET', body) {
     '--raw',
   ]
   if (body) args.push('--method', method, '--input', '-', '--silent')
-  const result = execFileSync('vercel', args, {
-    env: {
-      HOME: process.env.HOME,
-      PATH: process.env.PATH,
-      VERCEL_TOKEN_STORAGE: process.env.VERCEL_TOKEN_STORAGE,
-      VERCEL_TELEMETRY_DISABLED: '1',
-    },
-    input: body && JSON.stringify(body),
-    stdio: ['pipe', 'pipe', 'pipe'],
-    encoding: 'utf8',
-    timeout: 30000,
-  })
-  if (!body) return JSON.parse(result)
+  try {
+    const result = execFileSync('vercel', args, {
+      env: {
+        HOME: process.env.HOME,
+        PATH: process.env.PATH,
+        VERCEL_TOKEN_STORAGE: process.env.VERCEL_TOKEN_STORAGE,
+        VERCEL_TELEMETRY_DISABLED: '1',
+      },
+      input: body && JSON.stringify(body),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      timeout: 30000,
+    })
+    if (!body) return JSON.parse(result)
+  } catch (error) {
+    // The CLI reports API errors on stderr. Only propagate the operation and resource.
+    const message = stripVTControlCharacters(String(error.stderr ?? ''))
+    if (error.status === 1 && /\(403\)\s*$/m.test(message)) {
+      if (path.startsWith('/v1/env?')) throw new SettingsAccessDenied('shared-settings', 'read')
+      if (path.includes('/env')) throw new SettingsAccessDenied('project-settings', body ? 'write' : 'read')
+    }
+    throw new Error('Vercel request failed.')
+  }
 }
 
 export const profile = {

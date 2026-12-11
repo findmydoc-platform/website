@@ -53,6 +53,11 @@ dumping the environment or bypassing the CLI. Never deploy, trigger a worker or 
 
 ## Reading results
 
+- For `access-denied`, report the denied operation and settings scope. `shared-settings` refers to shared
+  environment variables on team `findmydoc`. `project-settings` refers to environment variables for
+  `findmydoc-portal`. Ask the operator to check that access. Do not retry login or infer a specific role.
+- For `uncertain`, stop. If the reason is `access-denied`, distinguish a denied write from a denied
+  verification read. The saved result is unconfirmed in either case. Check it separately before any retry.
 - `check` reports `approved`, `absent`, `pending-addition` or `pending-removal`. Treat `unverifiable` as unknown.
 - `status` compares the saved and active sets. During migration, `match` requires further attention if either
   `unresolvedLegacyCount` or `activeUnresolvedLegacyCount` is nonzero. Older approvals may still be effective.

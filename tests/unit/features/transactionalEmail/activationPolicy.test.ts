@@ -8,7 +8,10 @@ import {
 } from '@/features/transactionalEmail/activationPolicy'
 import { createWebhookConfiguration, webhookNow } from '../../../fixtures/lettermintWebhook'
 import { createActivationFixture } from '../../../fixtures/transactionalEmailActivation'
-import { validateTransactionalEmailStartupForTest } from '@/features/transactionalEmail/environment'
+import {
+  selectTransactionalEmailRuntimeForTest,
+  validateTransactionalEmailStartupForTest,
+} from '@/features/transactionalEmail/environment'
 import { commandTypes } from '@/features/transactionalEmail/commands'
 import committedRegistry from '@/features/transactionalEmail/activationRegistry.json'
 import { recipientAddressDigest } from '@/features/transactionalEmail/recipientBinding'
@@ -154,6 +157,26 @@ describe('transactional email activation policy', () => {
     const policy = resolveActivationPolicy(binding, registry)
     expect(policy.evaluate('clinic.registration-received', 'recipient@example.test')).toBeNull()
     expect(policy.evaluate('auth.password-recovery', 'recipient@example.test')).toBe('command-not-enabled')
+  })
+
+  it('applies one normalized readable Preview list to every enabled command', () => {
+    const { configuration, registry, record } = createActivationFixture()
+    registry.records = commandTypes.map((commandType) => ({ ...record, commandType }))
+    const { activationPolicy } = selectTransactionalEmailRuntimeForTest(
+      {
+        VERCEL_ENV: 'preview',
+        ...configuration.secrets.preview,
+        LETTERMINT_PREVIEW_RECIPIENTS: JSON.stringify(['  First.Last+QA@External.Test ']),
+      },
+      configuration.registry,
+      configuration.locks,
+      webhookNow,
+      registry,
+    )
+    for (const command of commandTypes) {
+      expect(activationPolicy.evaluate(command, 'first.last+qa@external.test')).toBeNull()
+      expect(activationPolicy.evaluate(command, 'first.last@external.test')).toBe('preview-recipient-not-allowed')
+    }
   })
 
   it('requires a Preview recipient digest even after the command is enabled', () => {
@@ -545,6 +568,26 @@ describe('transactional email activation policy', () => {
       ),
     ).toThrow('environment-unavailable')
   })
+
+  it.each(['LETTERMINT_PREVIEW_RECIPIENTS', 'PREVIEW_EMAIL_STATUS_SECRET'])(
+    'rejects the Preview-only setting %s at Production startup',
+    (setting) => {
+      const fixture = createActivationFixture('production')
+      expect(() =>
+        validateTransactionalEmailStartupForTest(
+          {
+            VERCEL_ENV: 'production',
+            ...fixture.configuration.secrets.production,
+            [setting]: setting === 'LETTERMINT_PREVIEW_RECIPIENTS' ? '[]' : 'synthetic-preview-only-status-credential',
+          },
+          fixture.configuration.registry,
+          fixture.configuration.locks,
+          webhookNow,
+          fixture.registry,
+        ),
+      ).toThrow('environment-unavailable')
+    },
+  )
 
   it('rejects cross-environment preflight and evidence reuse', () => {
     const preview = createActivationFixture()

@@ -8,13 +8,14 @@
 
 ## Connect to Vercel
 
-1. **Vercel CLI**: Install the Vercel CLI globally using `pnpm i -g vercel`.
-2. **Login**: Run `vercel login` and follow the prompts to authenticate.
-   a. login with GitHub
-   b. use the centralized Vercel account for the project
+1. Install the Vercel CLI with `pnpm add --global vercel`.
+2. Load the account profiles with `source ~/automations/vercel/profiles.zsh` and sign in with `vercel-findmydoc login`.
+3. If you need a project link, run `vercel-findmydoc link --project findmydoc-portal --scope findmydoc --yes`.
 
-3. **Link Project**: `vercel link --project findmydoc-portal --scope findmydoc --yes`
-4. **Pull for Preview**: `vercel pull --environment preview --yes`
+Preview email operators need access to the project's Preview settings.
+The [recipient CLI](./engineering/transactional-email-lettermint-delivery-edge.md#preview-recipient-allowlist)
+uses targeted reads without a local project link. Do not pull the Preview environment into a checkout. It
+contains readable test addresses and operator credentials.
 
 ## Local Development
 

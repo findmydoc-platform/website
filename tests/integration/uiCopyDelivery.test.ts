@@ -11,7 +11,7 @@ import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } f
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
-import { personalRuntimeMessages, pilotRuntimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
+import { personalRuntimeMessages, runtimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
 import {
   collectCopyArtifacts,
   copyArtifacts,
@@ -288,7 +288,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const secondCommit = 'e'.repeat(40)
   const englishCommit = 'd'.repeat(40)
   const sharedGermanCommit = '1'.repeat(40)
-  const sharedCommit = 'b'.repeat(40)
+  const sharedCommit = 'ab'.repeat(20)
   const resetKey = 'auth.passwordRecovery.request.submit'
   const sharedKey = 'website.chrome.navigation.clinicPartners'
   const sharedLabel = 'Explore our partner clinics'
@@ -547,9 +547,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       review: preparedReview,
     })
     expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
-    expect(
-      label(await pilotRuntimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de')),
-    ).toBe('Aktiver Reset-Text')
+    expect(label(await runtimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de'))).toBe(
+      'Aktiver Reset-Text',
+    )
     expect((await editorRequest('drafts/' + draft.id + '/end', { cookie, lease: draft.lease, body: {} })).status).toBe(
       204,
     )
@@ -592,6 +592,10 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         expect.objectContaining({ key: 'website.inquiry.form.consent', editable: false }),
         expect.objectContaining({ key: 'website.chrome.footer.disclaimer', editable: false }),
         expect.objectContaining({ key: 'website.chrome.footer.copyright', editable: false }),
+        expect.objectContaining({ key: 'website.listingComparison.title', editable: true }),
+        expect.objectContaining({ key: 'website.listingComparison.disclaimer', editable: false }),
+        expect.objectContaining({ key: 'website.aboutPage.compare', editable: true }),
+        expect.objectContaining({ key: 'website.aboutPage.boundary3Title', editable: false }),
         expect.objectContaining({ key: 'auth.passwordRecovery.request.sending', editable: true, states: [] }),
         expect.objectContaining({ key: 'auth.passwordRecovery.request.invalidRequest', editable: true, states: [] }),
       ]),
@@ -849,6 +853,132 @@ it('activates verified exact review bytes, serializes competing requests, and re
   } finally {
     await storage.close()
     vi.unstubAllEnvs()
+  }
+})
+
+it('promotes only exact reviewed bytes into Production and rolls back from Production storage', async () => {
+  const storage = await previewStorage()
+  const operatorId = '87'
+  const pin = fullSha('7')
+  vi.stubEnv('UI_COPY_PRODUCTION_RELEASE_WORKFLOW_SHA', pin)
+  vi.stubEnv('UI_COPY_PRODUCTION_RELEASE_OPERATOR_IDS', operatorId)
+  const payload = await getPayload({ config })
+  const req = await createLocalReq({}, payload)
+  const label = 'Produktionsfreigabe aus der Prüfung'
+  const original = 'Ursprüngliche Produktionsfassung'
+  const first = { ...candidate(original), commit: fullSha('6') }
+  const second = { ...candidate(label), commit: fullSha('7') }
+  const incompatible = { ...candidate('Inkompatibler {parameter}'), commit: fullSha('b') }
+
+  const identity = (item: typeof first, pull: number) => ({
+    draft: randomUUID(),
+    pull,
+    commit: item.commit,
+    digests: { de: contentDigest(item.files.de), en: contentDigest(item.files.en) },
+  })
+  const base = identity(first, 510)
+  const review = identity(second, 511)
+  const invalid = identity(incompatible, 512)
+
+  async function productionRequest(path: string, action: string, body: object, runId: string, claims = {}) {
+    return post(
+      path,
+      body,
+      await workflowHeaders(
+        body,
+        {
+          workflow_ref: repo + 'release-website-copy-production.yml@refs/heads/main',
+          job_workflow_ref: repo + 'run-website-copy-production-release.yml@' + pin,
+          job_workflow_sha: pin,
+          actor_id: operatorId,
+          run_id: runId,
+          ...claims,
+        },
+        undefined,
+        'findmydoc:ui-copy:production:' + action + ':',
+      ),
+    )
+  }
+  async function snapshot(id: string) {
+    const response = await productionRequest('release-state', 'state', { operationId: id }, id)
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  async function transition(candidate: typeof review, action: 'activate' | 'rollback', id: string) {
+    const state = await snapshot(id)
+    return productionRequest(
+      'release',
+      action,
+      {
+        action,
+        operationId: id,
+        expectedActive: state.activeCommit,
+        expectedVersion: state.version,
+        ...candidate,
+      },
+      id,
+    )
+  }
+  const publicCopy = () => runtimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: '/a-published-cms-page' }), 'de')
+  const stage = (meta: typeof review, files: typeof second.files, id: string) =>
+    productionRequest('release-stage', 'stage', { ...meta, files }, id)
+
+  try {
+    await storeApprovedCatalog(second.commit, second.files)
+    await recordCopyReview(req, review.draft, review)
+    const proof = await productionRequest('promotion-proof', 'promotion-proof', review, '511')
+    expect(proof.status).toBe(200)
+    expect(await proof.json()).toEqual({ commit: second.commit, digests: review.digests })
+    expect(
+      (
+        await productionRequest(
+          'promotion-proof',
+          'promotion-proof',
+          {
+            ...review,
+            digests: { ...review.digests, en: '0'.repeat(64) },
+          },
+          '511',
+        )
+      ).status,
+    ).toBe(409)
+    expect((await stage(base, first.files, '510')).status).toBe(403)
+
+    vi.stubEnv('VERCEL_ENV', 'production')
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
+    vi.stubEnv('UI_COPY_RUNTIME_PRODUCTION', 'false')
+    expect((await productionRequest('promotion-proof', 'promotion-proof', review, '511')).status).toBe(403)
+    expect(
+      (
+        await post(
+          'release-state',
+          { operationId: '510' },
+          await releaseHeaders({ operationId: '510' }, 'state', '510'),
+        )
+      ).status,
+    ).toBe(403)
+    expect((await stage(invalid, incompatible.files, '512')).status).toBe(422)
+    expect((await stage(base, second.files, '510')).status).toBe(409)
+
+    expect((await stage(base, first.files, '510')).status).toBe(200)
+    expect((await transition(base, 'activate', '510')).status).toBe(200)
+    expect(await publicCopy()).toBeNull()
+
+    vi.stubEnv('UI_COPY_RUNTIME_PRODUCTION', 'true')
+    expect((await publicCopy())?.auth).toMatchObject({ passwordRecovery: { request: { submit: original } } })
+    expect((await stage(review, second.files, '511')).status).toBe(200)
+    expect((await transition(review, 'activate', '511')).status).toBe(200)
+    expect((await publicCopy())?.auth).toMatchObject({ passwordRecovery: { request: { submit: label } } })
+    const { digests, ...baseIdentity } = base
+    const receipt = await productionRequest('release-receipt', 'receipt', baseIdentity, '512')
+    expect(receipt.status).toBe(200)
+    expect(await receipt.json()).toEqual({ commit: first.commit, digests })
+    expect((await transition(base, 'rollback', '512')).status).toBe(200)
+    expect((await publicCopy())?.auth).toMatchObject({ passwordRecovery: { request: { submit: original } } })
+    expect(storage.files.get('/private-copy/production/catalogs/' + first.commit + '/de.json')).toBe(first.files.de)
+    expect(storage.files.get('/private-copy/catalogs/' + second.commit + '/de.json')).toBe(second.files.de)
+  } finally {
+    await storage.close()
   }
 })
 

@@ -14,21 +14,29 @@ import {
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { recordActivatedCopy, setCopyRecord } from '@/features/uiCopy/delivery/records'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
-import { contentDigest, readCopyReview } from '@/features/uiCopy/review/receipts'
-import { readApprovedCatalogFiles } from '@/globals/UiCopyDelivery/catalog'
-import { replaceDelivery } from '@/globals/UiCopyDelivery/config'
+import { contentDigest, readCopyReview, recordCopyReview } from '@/features/uiCopy/review/receipts'
+import { readApprovedCatalogFiles, storeApprovedCatalog } from '@/globals/UiCopyDelivery/catalog'
+import { establishProductionBaseline, replaceDelivery } from '@/globals/UiCopyDelivery/config'
 import { compatibleWithPreviewBuild } from './uiCopyPreviewContract'
 import { executeRevalidationPlan, planRevalidation } from '@/utilities/cacheRevalidation'
 
-const deliveryInput = z.strictObject({
-  action: z.enum(['activate', 'rollback']),
-  operationId,
-  expectedActive: commitSha,
-  expectedVersion: digestHex,
+const reviewIdentity = z.strictObject({
   draft: z.string().regex(draftIdPattern),
   pull: z.int().positive(),
   commit: commitSha,
+})
+const reviewInput = reviewIdentity.extend({
   digests: z.strictObject({ de: digestHex, en: digestHex }),
+})
+const stageInput = reviewInput.extend({
+  files: z.strictObject({ de: z.string(), en: z.string() }),
+})
+const deliveryInput = z.strictObject({
+  action: z.enum(['activate', 'rollback']),
+  operationId,
+  expectedActive: commitSha.nullable(),
+  expectedVersion: digestHex,
+  ...reviewInput.shape,
 })
 const stateInput = z.strictObject({ operationId })
 const references = z
@@ -51,15 +59,15 @@ const journalKey = 'ui-copy-delivery:transition'
 const operationReceiptKey = (id: string) => 'ui-copy-delivery:completed:' + id
 const abortInput = z.strictObject({
   abandonedOperationId: operationId,
-  expectedActive: commitSha,
+  expectedActive: commitSha.nullable(),
 })
 
 async function currentDelivery(req: PayloadRequest) {
   const global = await req.payload.findGlobal({ slug: 'uiCopyDelivery', req, overrideAccess: true, depth: 0 })
-  const current = references.parse({
-    activeCommit: global.activeCommit,
-    rollbackCommits: global.rollbackCommits ?? [],
-  })
+  const current: { activeCommit: string | null; rollbackCommits: string[] } =
+    global.id == null
+      ? { activeCommit: null, rollbackCommits: [] }
+      : references.parse({ activeCommit: global.activeCommit, rollbackCommits: global.rollbackCommits ?? [] })
   const version = contentDigest(JSON.stringify({ ...current, updatedAt: global.updatedAt }))
   return { current, version }
 }
@@ -81,6 +89,7 @@ async function state(req: PayloadRequest) {
 
   try {
     const { current, version } = await currentDelivery(req)
+    if (!current.activeCommit && authorized.target === 'preview') return privateResponse(503)
     const journal = await readJournal(req)
     if (journal?.state === 'pending' && journal.request.operationId !== authorized.runId) return privateResponse(409)
     const ownOperation = journal?.request.operationId === authorized.runId
@@ -98,7 +107,7 @@ async function state(req: PayloadRequest) {
   }
 }
 
-async function verifyCandidate(req: PayloadRequest, input: DeliveryInput) {
+async function reviewStatus(req: PayloadRequest, input: z.infer<typeof reviewInput>) {
   if (await expiredCopyArtifact(req, { commit: input.commit })) return 410
   const review = await readCopyReview(req, input.draft, input.commit)
   if (
@@ -109,19 +118,77 @@ async function verifyCandidate(req: PayloadRequest, input: DeliveryInput) {
     return 409
   const files = await readApprovedCatalogFiles(input.commit)
   if (contentDigest(files.de) !== review.digests.de || contentDigest(files.en) !== review.digests.en) return 409
-  return compatibleWithPreviewBuild(files) ? 200 : 422
+  return { files }
 }
 
-function nextReferences(current: References, candidate: string): References {
-  return {
-    activeCommit: candidate,
-    rollbackCommits: [current.activeCommit, ...current.rollbackCommits]
-      .filter((commit) => commit !== candidate)
-      .slice(0, 3),
+async function promotionProof(req: PayloadRequest) {
+  const authorized = await authorizeCopyOperation(
+    req,
+    'release',
+    reviewInput,
+    () => 'promotion-proof',
+    'promotion-proof',
+  )
+  if (authorized instanceof Response) return authorized
+  try {
+    const status = await reviewStatus(req, authorized.input)
+    if (typeof status === 'number') return privateResponse(status)
+    const { commit, digests } = authorized.input
+    return privateResponse(200, { commit, digests })
+  } catch {
+    return privateResponse(503)
   }
 }
 
-async function deliver(req: PayloadRequest, input: DeliveryInput) {
+async function releaseReceipt(req: PayloadRequest) {
+  const authorized = await authorizeCopyOperation(req, 'release', reviewIdentity, () => 'receipt', 'production-stage')
+  if (authorized instanceof Response) return authorized
+  const { draft, commit, pull } = authorized.input
+  try {
+    if (await expiredCopyArtifact(req, { commit })) return privateResponse(410)
+    const review = await readCopyReview(req, draft, commit)
+    if (!review || review.pull !== pull) return privateResponse(409)
+    return privateResponse(200, { commit, digests: review.digests })
+  } catch {
+    return privateResponse(503)
+  }
+}
+
+async function stage(req: PayloadRequest) {
+  const authorized = await authorizeCopyOperation(req, 'release', stageInput, () => 'stage', 'production-stage')
+  if (authorized instanceof Response) return authorized
+  const { draft, commit, pull, digests, files } = authorized.input
+  if (contentDigest(files.de) !== digests.de || contentDigest(files.en) !== digests.en) return privateResponse(409)
+  if (!compatibleWithPreviewBuild(files)) return privateResponse(422)
+  try {
+    return (
+      (await withUiCopyDeliveryGuard(req, async () => {
+        if (await expiredCopyArtifact(req, { commit })) return privateResponse(410)
+        const review = await readCopyReview(req, draft, commit)
+        if (review && (review.pull !== pull || !isDeepStrictEqual(review.digests, digests))) return privateResponse(409)
+        if ((await storeApprovedCatalog(commit, files)) === 'conflict') return privateResponse(409)
+        await registerCopyArtifact(req, { commit, review: { draft, pull } })
+        await recordCopyReview(req, draft, { commit, pull, digests })
+        return privateResponse(200, { commit })
+      })) ?? privateResponse(409)
+    )
+  } catch {
+    return privateResponse(503)
+  }
+}
+
+function nextReferences(
+  current: Awaited<ReturnType<typeof currentDelivery>>['current'],
+  candidate: string,
+): References {
+  const previous = current.activeCommit ? [current.activeCommit, ...current.rollbackCommits] : current.rollbackCommits
+  return {
+    activeCommit: candidate,
+    rollbackCommits: previous.filter((commit) => commit !== candidate).slice(0, 3),
+  }
+}
+
+async function deliver(req: PayloadRequest, input: DeliveryInput, target: 'preview' | 'production') {
   const { current, version } = await currentDelivery(req)
   const completed = await completedOperation(req, input.operationId)
   const journal = await readJournal(req)
@@ -138,8 +205,11 @@ async function deliver(req: PayloadRequest, input: DeliveryInput) {
   if (retry && !isDeepStrictEqual(journal.request, input)) return privateResponse(409)
   if (!retry && journal?.state === 'pending') return privateResponse(409)
 
-  const verify = await verifyCandidate(req, input)
-  if (verify !== 200) return privateResponse(verify)
+  if (input.expectedActive === null && (target !== 'production' || input.action !== 'activate'))
+    return privateResponse(409)
+  const review = await reviewStatus(req, input)
+  if (typeof review === 'number') return privateResponse(review)
+  if (!compatibleWithPreviewBuild(review.files)) return privateResponse(422)
   const before = current.activeCommit === input.expectedActive && version === input.expectedVersion
   const saved = retry && isDeepStrictEqual(current, journal.next)
   if (!before && !saved) return privateResponse(409)
@@ -151,14 +221,14 @@ async function deliver(req: PayloadRequest, input: DeliveryInput) {
     return privateResponse(409)
 
   const next = saved ? journal.next : nextReferences(current, input.commit)
-  for (const commit of [current.activeCommit, ...current.rollbackCommits]) {
-    await registerCopyArtifact(req, { commit })
-  }
+  if (current.activeCommit) await registerCopyArtifact(req, { commit: current.activeCommit })
+  for (const commit of current.rollbackCommits) await registerCopyArtifact(req, { commit })
   await registerCopyArtifact(req, { commit: input.commit, review: { draft: input.draft, pull: input.pull } })
   if (before) {
     await setCopyRecord(req, journalKey, { state: 'pending', request: input, next })
     try {
-      await replaceDelivery(req, input.expectedActive, next)
+      if (input.expectedActive === null) await establishProductionBaseline(req, next.activeCommit)
+      else await replaceDelivery(req, input.expectedActive, next)
     } catch (error) {
       // If the update never committed, another authorized operation may proceed.
       const observed = await currentDelivery(req).catch(() => null)
@@ -197,7 +267,10 @@ async function release(req: PayloadRequest) {
   if (req.context.disableRevalidate) return privateResponse(503)
 
   try {
-    return (await withUiCopyDeliveryGuard(req, () => deliver(req, authorized.input))) ?? privateResponse(409)
+    return (
+      (await withUiCopyDeliveryGuard(req, () => deliver(req, authorized.input, authorized.target))) ??
+      privateResponse(409)
+    )
   } catch {
     return privateResponse(503)
   }
@@ -231,6 +304,9 @@ async function abort(req: PayloadRequest) {
 }
 
 export const uiCopyReleaseEndpoints: Endpoint[] = [
+  { path: '/ui-copy/promotion-proof', method: 'post', handler: promotionProof },
+  { path: '/ui-copy/release-stage', method: 'post', handler: stage },
+  { path: '/ui-copy/release-receipt', method: 'post', handler: releaseReceipt },
   { path: '/ui-copy/release-state', method: 'post', handler: state },
   { path: '/ui-copy/release', method: 'post', handler: release },
   { path: '/ui-copy/release-abort', method: 'post', handler: abort },

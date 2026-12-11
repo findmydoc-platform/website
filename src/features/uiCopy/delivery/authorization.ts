@@ -3,7 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
 import { contentDigest } from '@/features/uiCopy/review/receipts'
-import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
+import { isProductionCopyRuntime, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 
 const issuer = 'https://token.actions.githubusercontent.com'
 const keys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'))
@@ -23,13 +23,23 @@ export async function authorizeCopyOperation<Schema extends z.ZodType>(
   scope: 'release' | 'retention',
   schema: Schema,
   action: (body: z.output<Schema>) => string,
-): Promise<Response | { input: z.output<Schema>; runId: string }> {
-  if (!runtimePilotEnabled()) return privateResponse(403)
+  boundary: 'delivery' | 'promotion-proof' | 'production-stage' = 'delivery',
+): Promise<Response | { input: z.output<Schema>; runId: string; target: 'preview' | 'production' }> {
+  const production = isProductionCopyRuntime()
+  const preview = runtimePilotEnabled()
+  if (
+    (!production && !preview) ||
+    (boundary === 'promotion-proof' && !preview) ||
+    (boundary === 'production-stage' && !production)
+  )
+    return privateResponse(403)
+  const target = production || boundary === 'promotion-proof' ? 'production' : 'preview'
   const token = req.headers.get('authorization')?.match(/^GitHubOIDC (\S+)$/)?.[1]
-  const pin =
-    scope === 'release' ? process.env.UI_COPY_RELEASE_WORKFLOW_SHA : process.env.UI_COPY_RETENTION_WORKFLOW_SHA
-  const actors =
-    scope === 'release' ? process.env.UI_COPY_RELEASE_OPERATOR_IDS : process.env.UI_COPY_RETENTION_OPERATOR_IDS
+  const variable = 'UI_COPY_' + (target === 'production' ? 'PRODUCTION_' : '') + scope.toUpperCase()
+  const pin = process.env[variable + '_WORKFLOW_SHA']
+  const actors = process.env[variable + '_OPERATOR_IDS']
+  const caller = scope + '-website-copy' + (target === 'production' ? '-production' : '')
+  const job = 'run-website-copy-' + (target === 'production' ? 'production-' : '') + scope
   const allowedActors = new Set(
     actors
       ?.split(',')
@@ -60,15 +70,15 @@ export async function authorizeCopyOperation<Schema extends z.ZodType>(
     typeof claims.run_id !== 'string' ||
     !operationId.safeParse(claims.run_id).success ||
     !commitSha.safeParse(claims.sha).success ||
-    claims.workflow_ref !== repository + '/.github/workflows/' + scope + '-website-copy.yml@' + main ||
-    claims.job_workflow_ref !== repository + '/.github/workflows/run-website-copy-' + scope + '.yml@' + pin ||
+    claims.workflow_ref !== repository + '/.github/workflows/' + caller + '.yml@' + main ||
+    claims.job_workflow_ref !== repository + '/.github/workflows/' + job + '.yml@' + pin ||
     claims.job_workflow_sha !== pin
   )
     return privateResponse(403)
 
   const parsed = schema.safeParse(await req.json?.().catch(() => undefined))
   if (!parsed.success) return privateResponse(400)
-  const namespace = 'findmydoc:ui-copy:preview:' + action(parsed.data) + ':'
+  const namespace = 'findmydoc:ui-copy:' + target + ':' + action(parsed.data) + ':'
   if (claims.aud !== namespace + contentDigest(JSON.stringify(parsed.data))) return privateResponse(403)
-  return { input: parsed.data, runId: claims.run_id }
+  return { input: parsed.data, runId: claims.run_id, target }
 }

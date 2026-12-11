@@ -22,7 +22,7 @@ function comparisonPlacement(
     page: comparisonPage,
     component,
     states,
-    editable: false,
+    editable: !key.startsWith('disclaimer'),
   }))
 }
 
@@ -99,7 +99,7 @@ export const listingComparisonUsage = [
       page: comparisonPage,
       component: favoriteAction,
       states: key === 'save' || key === 'saveClinic' ? comparisonStates : [],
-      editable: false,
+      editable: true,
     })),
 ]
 
@@ -110,7 +110,7 @@ export const savedClinicsUsage = favoritesMessages.map((key) => ({
   page: favoritesPage,
   component: { id: 'saved-clinics-list', label: 'Saved clinics list' },
   states: [],
-  editable: false,
+  editable: true,
 }))
 
 export function listingComparisonPreviewTarget(path: string) {

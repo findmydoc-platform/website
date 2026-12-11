@@ -7,6 +7,13 @@ const resetPaths = {
 const page = { id: 'public-website', label: 'Shared Website', routes: resetPaths }
 const fullSite = { id: 'public-chrome', label: 'Full Website on password reset', paths: resetPaths }
 
+const protectedKeys = new Set([
+  'website.chrome.footer.disclaimer',
+  'website.chrome.footer.copyright',
+  'website.chrome.navigation.privacy',
+  'website.chrome.navigation.imprint',
+])
+
 function placements(component: { id: string; label: string }, namespace: string, keys: string[]) {
   return keys.map((field) => {
     const key = namespace + '.' + field
@@ -15,7 +22,7 @@ function placements(component: { id: string; label: string }, namespace: string,
       page,
       component,
       states: [fullSite],
-      editable: key === 'website.chrome.navigation.clinicPartners',
+      editable: !protectedKeys.has(key),
     }
   })
 }

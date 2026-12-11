@@ -3,9 +3,7 @@ import { blogArchiveLocaleFromPath } from '@/i18n/blogArchivePath'
 import { clinicApplicationLocaleFromPath } from '@/i18n/clinicApplicationPath'
 import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { contactLocaleFromPath } from '@/i18n/contactPath'
-import { informationalCopyLocaleFromPath } from '@/i18n/informationalCopyPaths'
 import { listingComparisonLocaleFromPath } from '@/i18n/listingComparisonPath'
-import { usesPatientAccountRuntimeCopy } from '@/i18n/patientAccountCopyPath'
 import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
 import { savedClinicsLocaleFromPath } from '@/i18n/savedClinicsPath'
 import {
@@ -32,17 +30,9 @@ const ENGLISH_RECOVERY_REQUEST_PATH = localizedPatientAuthPath(RECOVERY_REQUEST_
 
 export type UiCopyLocale = 'de' | 'en'
 
-export function usesPreviewRuntimeCopy(pathname: string): boolean {
-  const path = pathname.replace(/\/$/, '')
-  return (
-    path === '/imprint' ||
-    path === '/en/imprint' ||
-    clinicProfileLocaleFromPath(path) !== null ||
-    listingComparisonLocaleFromPath(path) !== null ||
-    savedClinicsLocaleFromPath(path) !== null ||
-    usesPatientAccountRuntimeCopy(path) ||
-    informationalCopyLocaleFromPath(pathname) !== null
-  )
+export function usesRuntimeCopy(path: string): boolean {
+  // All frontend pages share Copy-bearing chrome, including routes backed only by Payload content.
+  return path.startsWith('/') && !/^\/(?:admin|api|next|_next|ui-copy-preview|ui-copy-review)(?:\/|$)/.test(path)
 }
 
 export function isAuthConfirmationPath(pathname: string): boolean {

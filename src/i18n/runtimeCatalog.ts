@@ -2,13 +2,13 @@ import type { AbstractIntlMessages } from 'next-intl'
 import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 
-import { activeUiCopyCommit, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
+import { activeUiCopyCommit, runtimeCopyEnabled, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { resolvePersonalCopyCatalog } from '@/features/uiCopy/author/preview'
 import { teamCopyReviewIdentity, TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { resolveTeamCopyCatalog } from '@/features/uiCopy/review/preview'
 import { catalogSource, readApprovedCatalog, readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
-import { FRONTEND_PATH_HEADER, usesPreviewRuntimeCopy, type UiCopyLocale } from '@/i18n/requestLocale'
+import { FRONTEND_PATH_HEADER, usesRuntimeCopy, type UiCopyLocale } from '@/i18n/requestLocale'
 import { buildSurfaceTag } from '@/utilities/cachePolicy'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,16 +79,16 @@ const readCatalog = unstable_cache(
   { revalidate: false, tags: [buildSurfaceTag('product-ui-copy-catalog')] },
 )
 
-export async function pilotRuntimeMessages(
+export async function runtimeMessages(
   requestHeaders: Headers,
   locale: UiCopyLocale,
 ): Promise<AbstractIntlMessages | null> {
   const personalDraft = requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER)
-  if (personalDraft) return personalRuntimeMessages(personalDraft, locale)
+  if (personalDraft) return runtimePilotEnabled() ? personalRuntimeMessages(personalDraft, locale) : null
   const review = requestHeaders.get(TEAM_COPY_REVIEW_HEADER)
-  if (review) return teamRuntimeMessages(review, locale)
+  if (review) return runtimePilotEnabled() ? teamRuntimeMessages(review, locale) : null
   const path = requestHeaders.get(FRONTEND_PATH_HEADER)
-  if (!runtimePilotEnabled() || !path || !usesPreviewRuntimeCopy(path)) {
+  if (!runtimeCopyEnabled() || !path || !usesRuntimeCopy(path)) {
     return null
   }
   const commit = await activeCommit()

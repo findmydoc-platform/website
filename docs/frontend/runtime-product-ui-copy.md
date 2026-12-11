@@ -90,8 +90,9 @@ list. The one-time initializer cannot run again once the Global is populated.
 
 Activation and rollback update `activeCommit` and `rollbackCommits` in one Global mutation. The Website serializes both
 operations with artifact retirement. It then uses the existing planner and executor for `global:uiCopyDelivery`.
-The reset route reads the active reference on each render and selects immutable files by commit. Its normal response is
-request-bound, so the plan leaves CMS caches and previous immutable catalog entries in place. If revalidation fails,
+Ordinary frontend renders read the active reference once and select immutable files by commit. HTML and RSC responses
+that include Copy read request headers and stay dynamic. Revalidation leaves CMS caches and previous immutable catalog
+entries in place. If revalidation fails,
 the workflow reports the failure and the same run can retry the pending invalidation. An operator can abort a pending
 operation only if the Global still matches the pre-mutation version.
 
@@ -111,6 +112,57 @@ Reopening the PR in GitHub cannot revive the retired link. Send a newly prepared
 Storage stays in the existing private bucket. Retention and transition records use Payload's internal key-value
 collection. If a runtime exit leaves the delivery guard behind, an operator needs to verify that the owning request and
 any storage work have stopped before repairing the guard through authenticated application maintenance.
+
+## Production rollout
+
+Use the regular joint platform release for Website code and changes to the catalog compatibility contract. Apply the
+existing delivery Global migration to Production. Keep `UI_COPY_RUNTIME_PRODUCTION` disabled while establishing a
+compatible active baseline. Personal authoring, personal previews, team previews, team-review storage and the
+one-time Preview initialization use Preview only.
+
+Production uses its existing environment-specific DS3 project and private `S3_BUCKET`. It stores approved files
+under `production/catalogs/<commit>/<locale>.json`. Preview uses its existing catalog and draft prefixes. Confirm that
+storage denies direct access by browser users, the editor, and GitHub Actions. Only Website Payload uses the
+server-side credentials. Each environment keeps its own delivery Global, receipts and retention records in its own
+Payload database. [Platform architecture boundary](https://github.com/findmydoc-platform/platform-architecture/issues/49)
+
+1. On Production, set `UI_COPY_PRODUCTION_RELEASE_WORKFLOW_SHA` to the inspected full SHA used by the
+   [Production caller](https://github.com/findmydoc-platform/ui-copy/blob/main/.github/workflows/release-website-copy-production.yml).
+   Set `UI_COPY_PRODUCTION_RELEASE_OPERATOR_IDS` to the matching immutable GitHub user IDs. Set the same two
+   values on Preview for the read-only promotion proof. If Preview is protected, its Vercel Trusted Sources policy
+   must accept that pinned workflow's GitHub identity. Production release and Preview release use distinct
+   body-bound audiences and pinned workflow paths.
+2. With the joint release running and the public flag still off, dispatch the Production workflow with `activate`,
+   the exact approved and merged ui-copy PR head, and `expected_active=empty`. Preview verifies the fixed review
+   receipt and both file digests. Production accepts only the digest-bound request from the trusted job. It checks
+   exact keys and ICU inputs against the running build before saving the two immutable objects. A later mismatch
+   or incomplete write prevents the reference change. The first activation starts with an empty rollback list.
+3. Record the deployed Website revision, catalog commit, review PR, verification result and exact workflow pin in
+   the release record. Confirm the approved baseline is active before enabling `UI_COPY_RUNTIME_PRODUCTION=true`
+   for ordinary Production requests. Keep the public flag off while establishing a new compatible baseline when
+   a joint release changes keys or ICU arguments.
+4. For a compatible wording change, use the same release workflow with the current active full SHA. Rollback uses an
+   earlier retained active revision's PR and full SHA. The operator and review checks run again. Payload reads the
+   Production receipt and files and checks them against the running build. Supply the original expected reference
+   when recovering an incomplete operation. A new run cannot take over an already committed transition.
+5. For Production retention, configure `UI_COPY_PRODUCTION_RETENTION_WORKFLOW_SHA` and
+   `UI_COPY_PRODUCTION_RETENTION_OPERATOR_IDS` from the separate
+   [Production retention caller](https://github.com/findmydoc-platform/ui-copy/blob/main/.github/workflows/retention-website-copy-production.yml).
+   Production cleanup applies the same protected reference and 30-day checks to its own catalog inventory.
+
+### Website coverage
+
+| Output | Catalog boundary |
+| --- | --- |
+| Public chrome, navigation, footer, error views and language controls | German and English pages use the same selected revision for translated controls and labels. Header, footer and CMS menu configuration retain their published Payload dependencies. The standalone Holding-mode proxy uses packaged error wording before the normal application render. |
+| Clinic detail, maps, reviews and inquiry creation | Request adapters format published clinic data after the persistent data reads. Form and map fragments include only the needed messages. Signed inquiry evidence preserves the consent shown in the visitor's form. A legacy submission from an already-open page can use the packaged wording. |
+| Listing Comparison and saved clinics | Presentation formats raw comparison data after the result and facet cache reads. Patient-account data and saved clinic lookups remain request-bound. |
+| Home, About, Contact, clinic partners and application, English and German blog archives and articles | Page, metadata, form and chrome adapters use the request catalog. Payload continues to own published article and editorial page text. |
+| Visitor authentication and patient account | Active wording covers normal requests. Preview-only example states cannot open a real patient record, action link or form submission. Production keeps the existing authentication and patient access checks. |
+
+The Website package supplies the fallback for an environment without an enabled active reference and the format
+contract for activation. Storybook fixtures and compile-time message types also import the package.
+[ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) · [Rollout verification](https://github.com/findmydoc-platform/website/issues/2543)
 
 ## Verify ordinary requests
 

@@ -1,16 +1,14 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json' with { type: 'json' }
-import englishMessages from '@findmydoc-platform/ui-copy/en.json' with { type: 'json' }
 import { createTranslator } from 'next-intl'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 
+import { packagedMessages } from '@/i18n/packagedMessages'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 // Open tabs from before runtime Copy still display this packaged consent.
 export function legacyInquiryConsentText(locale: UiCopyLocale = 'en'): string {
-  const messages = locale === 'de' ? germanMessages : englishMessages
-  return createTranslator({ locale, messages, namespace: 'website.inquiry.form' })('consent')
+  return createTranslator({ locale, messages: packagedMessages(locale), namespace: 'website.inquiry.form' })('consent')
 }
 
 type InquiryConsentContext = {

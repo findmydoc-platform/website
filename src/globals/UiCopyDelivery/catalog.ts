@@ -1,4 +1,5 @@
 import { createClient, StorageApiError, type SupabaseClient } from '@supabase/supabase-js'
+import { isProductionCopyRuntime } from './preview'
 import { draftIdPattern } from '@/features/uiCopy/author/contract'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
@@ -31,7 +32,7 @@ function catalogStore() {
 
 export function catalogSource() {
   const { bucket, endpoint } = catalogStore()
-  return { bucket, endpoint }
+  return { bucket, endpoint, environment: isProductionCopyRuntime() ? 'production' : 'preview' }
 }
 
 function catalogClient() {
@@ -48,7 +49,8 @@ function objectKey(commit: string, locale: UiCopyLocale, draft?: string) {
     throw new Error('Invalid runtime Product UI Copy object key')
   }
   if (draft !== undefined && !draftIdPattern.test(draft)) throw new Error('Invalid runtime Product UI Copy draft')
-  const prefix = draft === undefined ? '' : `drafts/${draft}/`
+  const environment = isProductionCopyRuntime() ? 'production/' : ''
+  const prefix = draft === undefined ? environment : `${environment}drafts/${draft}/`
   return `${prefix}catalogs/${commit}/${locale}.json`
 }
 

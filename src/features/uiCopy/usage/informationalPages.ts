@@ -31,8 +31,14 @@ function placements(
     paths: page.id === 'home' ? HOME_COPY_PREVIEW_PATHS : page.routes,
   }
   return [
-    ...visible.map((key) => ({ key: namespace + '.' + key, page, component, states: [state], editable: false })),
-    ...conditional.map((key) => ({ key: namespace + '.' + key, page, component, states: [], editable: false })),
+    ...visible.map((key) => ({
+      key: namespace + '.' + key,
+      page,
+      component,
+      states: [state],
+      editable: namespace !== 'website.aboutPage' || !key.startsWith('boundary'),
+    })),
+    ...conditional.map((key) => ({ key: namespace + '.' + key, page, component, states: [], editable: true })),
   ]
 }
 

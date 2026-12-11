@@ -27,6 +27,24 @@ vi.mock('@/features/uiCopy/author/preview', () => ({
   resolvePersonalCopyCatalog: async () => ({ status: 'draft', commit }),
 }))
 vi.mock('@/features/uiCopy/review/preview', () => ({ resolveTeamCopyCatalog: async () => 'authorized' }))
+vi.mock('@/features/uiCopy/passwordRecovery', () => ({
+  recoveryRequestCopy: async () => ({
+    form: {
+      title: 'Recovery form fixture',
+      description: 'Recovery instructions fixture',
+      expired: 'Expired link fixture',
+      email: 'Email fixture',
+      invalidEmail: 'Invalid address fixture',
+      requiredEmail: 'Required address fixture',
+      invalidRequest: 'Invalid request fixture',
+      unavailable: 'Unavailable fixture',
+      success: 'Success fixture',
+      successTitle: 'Success title fixture',
+      sending: 'Pending fixture',
+      submit: 'Reset button fixture',
+    },
+  }),
+}))
 vi.mock('@/i18n/runtimeCatalog', () => ({
   personalRuntimeMessages: async () => ({}),
   teamRuntimeMessages: async () => ({}),
@@ -91,4 +109,15 @@ it.each([
   expect(html).not.toContain(unpublished)
   expect(html).toContain(`href="${root}"`)
   expect(html).toContain(`href="${root}/imprint"`)
+})
+
+it('switches language within the same fixed team preview and the same expired-link state', async () => {
+  const page = await TeamCopyReview({
+    params: Promise.resolve({ draft, commit, page: ['en', 'auth', 'password', 'reset', 'expired'] }),
+  })
+  const html = await new Response(await renderToReadableStream(page)).text()
+
+  expect(html).toContain('Expired link fixture')
+  expect(html).toContain(`href="/ui-copy-review/${draft}/${commit}/auth/password/reset/expired"`)
+  expect(html).toContain('>Deutsch</a>')
 })

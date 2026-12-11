@@ -33,6 +33,7 @@ import { PublicErrorCopySnapshot } from './PublicErrorCopyProvider.client'
 import { getEditorialLandingLanguages } from '@/utilities/landing/editorialLandingAvailability'
 import { getCachedGlobal } from '@/utilities/getGlobals'
 import { getServerSideURL } from '@/utilities/getURL'
+import { getManagedLegalPageSlugFromPath } from '@/utilities/legalPages'
 import { normalizeFooterNavGroups, normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'
 import { headers } from 'next/headers'
 import type { Footer as FooterType, Header as HeaderType } from '@/payload-types'
@@ -160,7 +161,10 @@ const getFrontendChrome = cache(async () => {
     copy,
     footerGroups: footerGroups.map((group) => ({
       ...group,
-      items: group.items.map((item) => ({ ...item, href: previewHref(item.href) ?? item.href })),
+      items: group.items.map((item) => {
+        const href = previewHref(item.href) ?? item.href
+        return href === item.href ? item : { ...item, href, legal: Boolean(getManagedLegalPageSlugFromPath(item.href)) }
+      }),
     })),
     footerLogoSrc,
     headerLogoSrc,

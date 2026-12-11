@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { LanguageSwitchRouteProvider } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { HOLDING_VIEW_REQUEST_HEADER, PUBLIC_SITE_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
+import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { copyUsage } from '@/features/uiCopy/usage/registry'
 import { FRONTEND_PATH_HEADER } from '@/i18n/requestLocale'
 
@@ -79,6 +80,7 @@ vi.mock('next-intl/server', async () => {
   return {
     getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'website.chrome' }) => {
       const messages = structuredClone(packagedMessages(locale))
+      messages.website.chrome.footer.legal = 'Fixture legal shortcuts'
       if (mocks.partnersLabel) messages.website.chrome.navigation.clinicPartners = mocks.partnersLabel
       return createTranslator({ locale, namespace, messages })
     },
@@ -86,8 +88,8 @@ vi.mock('next-intl/server', async () => {
 })
 
 async function routeWithChrome(children: React.ReactNode = <h1>Page content</h1>) {
-  const { default: SiteHeader } = await import('@/app/(frontend)/@siteHeader/[...path]/page')
-  const { default: SiteFooter } = await import('@/app/(frontend)/@siteFooter/[...path]/page')
+  const { default: SiteHeader } = await import('@/app/(frontend)/@siteHeader/[...slug]/page')
+  const { default: SiteFooter } = await import('@/app/(frontend)/@siteFooter/[...slug]/page')
   const requestHeaders: Headers = await mocks.headers()
   requestHeaders.set(FRONTEND_PATH_HEADER, mocks.pathname)
   mocks.renderCache = new Map()
@@ -302,6 +304,28 @@ describe('platform navigation during Holding mode', () => {
       expect.objectContaining({ component: expect.objectContaining({ id: 'site-header' }), editable: true }),
       expect.objectContaining({ component: expect.objectContaining({ id: 'account-menu' }), editable: true }),
     ])
+  })
+
+  it('keeps the legal quick link inside the same fixed team preview', async () => {
+    const identity = '11111111-1111-1111-1111-111111111111/' + 'a'.repeat(40)
+    const root = '/ui-copy-review/' + identity
+    mocks.pathname = root + '/en/auth/password/reset'
+    mocks.headers.mockResolvedValue(
+      new Headers({
+        [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full',
+        [TEAM_COPY_REVIEW_HEADER]: identity,
+        'x-findmydoc-ui-copy-locale': 'en',
+      }),
+    )
+
+    await renderTemplate()
+
+    expect(
+      within(screen.getByRole('navigation', { name: 'Fixture legal shortcuts' })).getByRole('link', {
+        name: /imprint|legal notice/i,
+      }),
+    ).toHaveAttribute('href', root + '/en/imprint')
+    expect(mocks.extractSupabaseUserData).not.toHaveBeenCalled()
   })
 
   it('updates navigation across login and logout renders while the host stays in Holding mode', async () => {

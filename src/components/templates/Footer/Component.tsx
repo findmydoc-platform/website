@@ -41,15 +41,15 @@ export const Footer: React.FC<FooterProps> = ({
   logoSrc,
   showPreviewBadge = false,
 }) => {
-  const isLegalLink = (href: string) =>
-    getManagedLegalPageSlugFromPath(href) !== null || LEGACY_LEGAL_REDIRECTS.some(({ from }) => href === from)
+  const isLegalLink = ({ href, legal }: FooterNavGroup['items'][number]) =>
+    legal || getManagedLegalPageSlugFromPath(href) !== null || LEGACY_LEGAL_REDIRECTS.some(({ from }) => href === from)
   const legalQuickLinks = footerGroups
     .flatMap((group) => group.items)
-    .filter((link) => isLegalLink(link.href))
+    .filter(isLegalLink)
     .filter((link, index, links) => links.findIndex((candidate) => candidate.href === link.href) === index)
   const mobileFooterGroups = footerGroups.map((group) => ({
     ...group,
-    items: group.items.filter((link) => !isLegalLink(link.href)),
+    items: group.items.filter((link) => !isLegalLink(link)),
   }))
   const visibleMobileFooterGroups = mobileFooterGroups.filter((group) => group.items.length > 0)
 

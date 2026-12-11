@@ -1062,7 +1062,7 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
     vi.stubEnv('VERCEL_ENV', 'production')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
     vi.stubEnv('UI_COPY_RUNTIME_PRODUCTION', 'false')
-    expect((await readPublished({}, 'wrong-reader')).status).toBe(403)
+    expect((await readPublished({}, randomUUID())).status).toBe(403)
     expect(await (await readPublished({})).json()).toEqual({ state: 'disabled' })
     expect((await productionRequest('promotion-proof', 'promotion-proof', review, '511')).status).toBe(403)
     expect(

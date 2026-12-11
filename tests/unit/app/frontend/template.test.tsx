@@ -57,7 +57,16 @@ vi.mock('@/components/templates/Header/PublicAccountMenu', () => ({
   PublicAccountMenu: vi.fn(() => null),
 }))
 
-describe('frontend route template', () => {
+vi.mock('next-intl/server', async () => {
+  const { createTranslator } = await import('next-intl')
+  const { packagedMessages } = await import('@/i18n/packagedMessages')
+  return {
+    getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'website.chrome' }) =>
+      createTranslator({ locale, namespace, messages: packagedMessages(locale) }),
+  }
+})
+
+describe('public chrome route slots', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
@@ -80,15 +89,13 @@ describe('frontend route template', () => {
   it('renders holding chrome for the effective mode on each route render', async () => {
     mocks.headersMock.mockResolvedValue(new Headers({ [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'holding' }))
 
-    const templateModule = await import('@/app/(frontend)/template')
-    const result = await templateModule.default({ children: 'route content' })
-    const templateChildren = result.props.children[0].props.children
-    const footer = result.props.children[2].props.children.props.children
+    const { SiteHeader, SiteFooter } = await import('@/app/(frontend)/_components/PublicChrome')
+    const [headerResult, footerResult] = await Promise.all([SiteHeader(), SiteFooter()])
+    const header = headerResult.props.children[1].props.children
+    const footer = footerResult?.props.children.props.children
 
-    expect(templateChildren[0].props.children.type).toBe(mocks.headerComponent)
-    expect(templateChildren[0].props.children.props.rightActions).toBeNull()
-    expect(result.props.children[1].type).toBe('main')
-    expect(result.props.children[1].props.children).toBe('route content')
+    expect(header.type).toBe(mocks.headerComponent)
+    expect(header.props.rightActions).toBeNull()
     expect(footer.type).toBe(mocks.footerComponent)
     expect(footer.props.holdingMode).toBe(true)
   })
@@ -96,13 +103,13 @@ describe('frontend route template', () => {
   it('restores full chrome when the next route render carries full mode', async () => {
     mocks.headersMock.mockResolvedValue(new Headers({ [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full' }))
 
-    const templateModule = await import('@/app/(frontend)/template')
-    const result = await templateModule.default({ children: 'route content' })
-    const templateChildren = result.props.children[0].props.children
-    const footer = result.props.children[2].props.children.props.children
+    const { SiteHeader, SiteFooter } = await import('@/app/(frontend)/_components/PublicChrome')
+    const [headerResult, footerResult] = await Promise.all([SiteHeader(), SiteFooter()])
+    const header = headerResult.props.children[1].props.children
+    const footer = footerResult?.props.children.props.children
 
-    expect(templateChildren[0].props.children.type).toBe(mocks.headerComponent)
-    expect(templateChildren[0].props.children.props.rightActions).not.toBeNull()
+    expect(header.type).toBe(mocks.headerComponent)
+    expect(header.props.rightActions).not.toBeNull()
     expect(footer.props.holdingMode).toBe(false)
   })
 
@@ -110,13 +117,13 @@ describe('frontend route template', () => {
     mocks.headersMock.mockResolvedValue(new Headers({ host: 'findmydoc.eu' }))
     mocks.resolveHoldingModeMock.mockResolvedValue({ mode: 'holding', source: 'deployment-fallback' })
 
-    const templateModule = await import('@/app/(frontend)/template')
-    const result = await templateModule.default({ children: 'route content' })
-    const templateChildren = result.props.children[0].props.children
-    const footer = result.props.children[2].props.children.props.children
+    const { SiteHeader, SiteFooter } = await import('@/app/(frontend)/_components/PublicChrome')
+    const [headerResult, footerResult] = await Promise.all([SiteHeader(), SiteFooter()])
+    const header = headerResult.props.children[1].props.children
+    const footer = footerResult?.props.children.props.children
 
     expect(mocks.resolveHoldingModeMock).toHaveBeenCalledWith(new URL('http://findmydoc.eu'))
-    expect(templateChildren[0].props.children.props.rightActions).toBeNull()
+    expect(header.props.rightActions).toBeNull()
     expect(footer.props.holdingMode).toBe(true)
   })
 })

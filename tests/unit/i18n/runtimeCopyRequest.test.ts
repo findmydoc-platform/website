@@ -98,6 +98,72 @@ it('keeps one active commit across locales until the next server render', async 
   }
 })
 
+it('uses the same selected revision for German navigation and explicit English Copy on the public imprint', async ({
+  onTestFinished,
+}) => {
+  const storage = await previewStorage()
+  onTestFinished(storage.close)
+  const catalog = (submit: string, clinicPartners: string) => ({
+    ...messages(submit),
+    website: { chrome: { navigation: { clinicPartners } } },
+  })
+  vi.mocked(headers).mockResolvedValue(resetHeaders('/imprint'))
+  const oldGerman = catalog('Altes Formular', 'Klinikpartner A')
+  const oldEnglish = catalog('Old form', 'Clinic partners A')
+  const newGerman = catalog('Neues Formular', 'Klinikpartner B')
+  const newEnglish = catalog('New form', 'Clinic partners B')
+  storage.files.set(`/private-copy/catalogs/${first}/de.json`, JSON.stringify(oldGerman))
+  storage.files.set(`/private-copy/catalogs/${first}/en.json`, JSON.stringify(oldEnglish))
+  storage.files.set(`/private-copy/catalogs/${second}/de.json`, JSON.stringify(newGerman))
+  storage.files.set(`/private-copy/catalogs/${second}/en.json`, JSON.stringify(newEnglish))
+
+  await render(async () => {
+    expect((await request()).messages).toEqual(oldGerman)
+    findGlobal.mockResolvedValue({ activeCommit: second })
+    expect((await request('en')).messages).toEqual(oldEnglish)
+  })
+  await render(async () => {
+    expect((await request()).messages).toEqual(newGerman)
+    expect((await request('en')).messages).toEqual(newEnglish)
+  })
+})
+
+it('reads the active catalog only for the adopted Website routes', async ({ onTestFinished }) => {
+  const storage = await previewStorage()
+  onTestFinished(storage.close)
+  const active = messages('Active catalog fixture')
+  storage.files.set(`/private-copy/catalogs/${first}/de.json`, JSON.stringify(active))
+
+  const live = [
+    '/',
+    '/en',
+    '/about',
+    '/posts/article',
+    '/en/posts/page/2',
+    '/clinics/catalog-fixture',
+    '/en/listing-comparison',
+    '/patient/favorites',
+  ]
+  for (const pathname of live) {
+    vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
+    expect((await render(request)).messages, pathname).toEqual(active)
+  }
+
+  findGlobal.mockClear()
+  const excluded = [
+    '/admin',
+    '/home',
+    '/patient/inquiries',
+    '/clinics/catalog-fixture/unrelated',
+    '/ui-copy-preview-guide',
+  ]
+  for (const pathname of excluded) {
+    vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
+    expect((await render(request)).messages, pathname).toEqual(messages('Package fixture'))
+  }
+  expect(findGlobal).not.toHaveBeenCalled()
+})
+
 it('reuses warm catalogs across renders and credential changes but separates locales and commits', async () => {
   const storage = await previewStorage()
   const german = `/private-copy/catalogs/${first}/de.json`

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { ClinicLocationMap, type ClinicLocationMapPlacementProps } from '@/components/molecules/ClinicLocationMap'
-import { getClinicLocationMapCopy } from '@/features/clinicDetail/profileCopy'
+import { getClinicLocationMapCopy } from '@/stories/fixtures/clinicProfileCopy'
 import { storyClinicLocationMap } from './assets'
 
 export function ClinicLocationMapFixture({

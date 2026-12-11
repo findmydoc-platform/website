@@ -7,16 +7,18 @@ import { PublicLanguageSwitcher } from '@/components/molecules/PublicLanguageSwi
 import { isAuthConfirmationPath, type UiCopyLocale } from '@/i18n/requestLocale'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 
-import type { languageSwitcherCopy } from './copy'
+import type { getLanguageSwitcherCopy } from './copy'
 import { useActiveLanguageSwitchRoute } from './LanguageSwitchRouteProvider.client'
 
 const languages: UiCopyLocale[] = ['de', 'en']
 
 export function HeaderLanguageSwitcher({
   copyByLocale,
+  fallbackLocale,
   hideWithoutRoute = false,
 }: {
-  copyByLocale: typeof languageSwitcherCopy
+  copyByLocale: Awaited<ReturnType<typeof getLanguageSwitcherCopy>>
+  fallbackLocale?: UiCopyLocale
   hideWithoutRoute?: boolean
 }) {
   const pathname = usePathname()
@@ -30,7 +32,7 @@ export function HeaderLanguageSwitcher({
     return null
   }
 
-  const locale = route?.locale ?? publicPageLocaleFromPath(pathname)
+  const locale = route?.locale ?? fallbackLocale ?? publicPageLocaleFromPath(pathname)
   const copy = copyByLocale[locale]
 
   return (

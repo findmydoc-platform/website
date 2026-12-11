@@ -1,10 +1,20 @@
+import type { ReactNode } from 'react'
+
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
 import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/ResetPasswordRequestForm'
 import { loadPublishedPageRoute } from '@/app/(frontend)/_data/loadPageRoute'
+import { renderInformationalCopyPreview } from '@/app/(frontend)/_data/informationalCopyPreview'
+import { renderClinicCopyPreview } from '@/app/(frontend)/clinics/[slug]/clinicProfile'
+import {
+  renderListingComparisonPreview,
+  type ListingComparisonPageArgs,
+} from '@/app/(frontend)/listing-comparison/ListingComparisonPage'
 import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Heading } from '@/components/atoms/Heading'
+import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { recoveryRequestCopy } from '@/features/uiCopy/passwordRecovery'
 import type { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
+import { HOME_COPY_PREVIEW_PATHS } from '@/i18n/informationalCopyPaths'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 
 const cmsSlug = 'imprint'
@@ -26,22 +36,72 @@ export async function ProductCopyPreview({
   root,
   target,
   title,
+  searchParams,
   allowLanguageSwitch = false,
 }: {
   root: string
   target: NonNullable<ReturnType<typeof copyPreviewTarget>>
   title: string
   allowLanguageSwitch?: boolean
-}) {
+} & ListingComparisonPageArgs) {
   const cms = target.kind === 'imprint'
   const en = target.locale === 'en'
   const recovery = localizedPatientAuthPath('/auth/password/reset', target.locale)
   const expired = target.kind === 'password-reset-expired'
+  const reset = target.kind === 'password-reset-request'
+  const home = target.kind === 'informational-page' && target.page === 'home'
+  const showLanguageSwitch = allowLanguageSwitch && (cms || expired || reset)
   const alternateLocale = en ? 'de' : 'en'
-  const alternatePath = localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
-  const route = cms ? await loadPublishedPageRoute(cmsSlug, 'de') : null
+  const cmsPath = (en ? '/en/' : '/') + cmsSlug
+  const alternatePath = cms
+    ? (alternateLocale === 'en' ? '/en/' : '/') + cmsSlug
+    : localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
+  let content: ReactNode
+  switch (target.kind) {
+    case 'clinic-profile':
+      content = await renderClinicCopyPreview(target.locale, target.slug)
+      break
+    case 'listing-comparison':
+      content = await renderListingComparisonPreview({ locale: target.locale, root, searchParams })
+      break
+    case 'informational-page':
+      content = await renderInformationalCopyPreview(target, root)
+      break
+    case 'imprint': {
+      const route = await loadPublishedPageRoute(cmsSlug, target.locale)
+      content = route ? (
+        <article className="pt-12 pb-20 sm:pt-16 sm:pb-24" lang={route.locale}>
+          <RenderBlocks
+            blocks={route.page.layout}
+            contentLocale={{ locale: route.locale, fallbackLocale: false }}
+            copyPreview
+          />
+        </article>
+      ) : (
+        <CopyPreviewNotice>
+          {en
+            ? 'The published legal notice is unavailable.'
+            : 'Das veröffentlichte Impressum ist gerade nicht verfügbar.'}
+        </CopyPreviewNotice>
+      )
+      break
+    }
+    default:
+      content = (
+        <PublicAuthRouteShell>
+          <ResetPasswordRequestForm
+            copy={(await recoveryRequestCopy()).form}
+            reason={expired ? 'expired' : undefined}
+            preview
+          />
+        </PublicAuthRouteShell>
+      )
+  }
   return (
     <>
+      {showLanguageSwitch && (
+        <LanguageSwitchRoute locale={target.locale} targets={{ [alternateLocale]: root + alternatePath }} />
+      )}
       <nav
         aria-label={title}
         className="flex flex-wrap items-center justify-center gap-x-4 border-b border-site-divider bg-site-chrome px-4 py-2 text-sm text-primary"
@@ -49,7 +109,14 @@ export async function ProductCopyPreview({
         <span className="text-foreground">{title}</span>
         <a
           className="py-2 underline underline-offset-4"
-          aria-current={cms || expired ? undefined : 'page'}
+          aria-current={home ? 'page' : undefined}
+          href={root + HOME_COPY_PREVIEW_PATHS[target.locale]}
+        >
+          {en ? 'Home' : 'Startseite'}
+        </a>
+        <a
+          className="py-2 underline underline-offset-4"
+          aria-current={reset ? 'page' : undefined}
           href={en ? root + recovery : root}
         >
           {en ? 'Reset password' : 'Passwort zurücksetzen'}
@@ -61,14 +128,10 @@ export async function ProductCopyPreview({
         >
           {en ? 'Expired link' : 'Abgelaufener Link'}
         </a>
-        <a
-          className="py-2 underline underline-offset-4"
-          aria-current={cms ? 'page' : undefined}
-          href={root + '/' + cmsSlug}
-        >
+        <a className="py-2 underline underline-offset-4" aria-current={cms ? 'page' : undefined} href={root + cmsPath}>
           {en ? 'Legal notice' : 'Impressum'}
         </a>
-        {allowLanguageSwitch && !cms && (
+        {showLanguageSwitch && (
           <a
             className="py-2 underline underline-offset-4"
             href={root + alternatePath}
@@ -79,23 +142,7 @@ export async function ProductCopyPreview({
           </a>
         )}
       </nav>
-      {cms ? (
-        route ? (
-          <article className="pt-12 pb-20 sm:pt-16 sm:pb-24" lang={route.locale}>
-            <RenderBlocks blocks={route.page.layout} contentLocale={{ locale: route.locale, fallbackLocale: false }} />
-          </article>
-        ) : (
-          <CopyPreviewNotice>Das veröffentlichte Impressum ist gerade nicht verfügbar.</CopyPreviewNotice>
-        )
-      ) : (
-        <PublicAuthRouteShell>
-          <ResetPasswordRequestForm
-            copy={(await recoveryRequestCopy()).form}
-            reason={expired ? 'expired' : undefined}
-            preview
-          />
-        </PublicAuthRouteShell>
-      )}
+      {content}
     </>
   )
 }

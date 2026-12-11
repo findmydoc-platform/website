@@ -8,7 +8,7 @@ import { resolvePersonalCopyCatalog } from '@/features/uiCopy/author/preview'
 import { teamCopyReviewIdentity, TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { resolveTeamCopyCatalog } from '@/features/uiCopy/review/preview'
 import { catalogSource, readApprovedCatalog, readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
-import { FRONTEND_PATH_HEADER, RECOVERY_REQUEST_PATH, type UiCopyLocale } from '@/i18n/requestLocale'
+import { FRONTEND_PATH_HEADER, usesPreviewRuntimeCopy, type UiCopyLocale } from '@/i18n/requestLocale'
 import { buildSurfaceTag } from '@/utilities/cachePolicy'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,29 +35,38 @@ function requireCatalog(messages: unknown): AbstractIntlMessages {
   return messages
 }
 
-export const personalRuntimeMessages = cache(async (identity: string, locale: UiCopyLocale) => {
+async function readPreviewCatalogs(read: (locale: UiCopyLocale) => Promise<unknown>) {
+  try {
+    const [de, en] = await Promise.all([read('de').then(requireCatalog), read('en').then(requireCatalog)])
+    return { de, en }
+  } catch {
+    return null
+  }
+}
+
+const personalRuntimeCatalogs = cache(async (identity: string) => {
   const personal = await resolvePersonalCopyCatalog(identity)
   if (personal.status !== 'base' && personal.status !== 'draft') return null
-  try {
-    const messages =
-      personal.status === 'draft'
-        ? await readDraftCatalog(personal.id, personal.commit, locale)
-        : await readApprovedCatalog(personal.commit, locale)
-    return requireCatalog(messages)
-  } catch {
-    return null
-  }
+  return readPreviewCatalogs((locale) =>
+    personal.status === 'draft'
+      ? readDraftCatalog(personal.id, personal.commit, locale)
+      : readApprovedCatalog(personal.commit, locale),
+  )
 })
 
-export const teamRuntimeMessages = cache(async (identity: string, locale: UiCopyLocale) => {
+const teamRuntimeCatalogs = cache(async (identity: string) => {
   const review = teamCopyReviewIdentity(identity)
   if (!review || (await resolveTeamCopyCatalog(identity)) !== 'authorized') return null
-  try {
-    return requireCatalog(await readApprovedCatalog(review.commit, locale))
-  } catch {
-    return null
-  }
+  return readPreviewCatalogs((locale) => readApprovedCatalog(review.commit, locale))
 })
+
+export async function personalRuntimeMessages(identity: string, locale: UiCopyLocale) {
+  return (await personalRuntimeCatalogs(identity))?.[locale] ?? null
+}
+
+export async function teamRuntimeMessages(identity: string, locale: UiCopyLocale) {
+  return (await teamRuntimeCatalogs(identity))?.[locale] ?? null
+}
 
 const readCatalog = unstable_cache(
   // Include only the source identity in the cache key. The storage adapter owns credentials.
@@ -78,7 +87,8 @@ export async function pilotRuntimeMessages(
   if (personalDraft) return personalRuntimeMessages(personalDraft, locale)
   const review = requestHeaders.get(TEAM_COPY_REVIEW_HEADER)
   if (review) return teamRuntimeMessages(review, locale)
-  if (!runtimePilotEnabled() || requestHeaders.get(FRONTEND_PATH_HEADER) !== RECOVERY_REQUEST_PATH) {
+  const path = requestHeaders.get(FRONTEND_PATH_HEADER)
+  if (!runtimePilotEnabled() || !path || !usesPreviewRuntimeCopy(path)) {
     return null
   }
   const commit = await activeCommit()

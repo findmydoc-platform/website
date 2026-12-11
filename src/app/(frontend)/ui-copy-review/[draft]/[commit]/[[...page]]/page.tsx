@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { CopyPreviewNotice, ProductCopyPreview } from '@/app/(frontend)/_components/ProductCopyPreview'
+import type { ListingComparisonPageArgs } from '@/app/(frontend)/listing-comparison/ListingComparisonPage'
 import { teamCopyReviewPath } from '@/features/uiCopy/review/contract'
 import { resolveTeamCopyCatalog } from '@/features/uiCopy/review/preview'
 import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
@@ -9,9 +10,10 @@ import { teamRuntimeMessages } from '@/i18n/runtimeCatalog'
 
 export default async function TeamCopyReview({
   params,
+  searchParams,
 }: {
   params: Promise<{ draft: string; commit: string; page?: string[] }>
-}) {
+} & ListingComparisonPageArgs) {
   if (!runtimePilotEnabled()) notFound()
   const { draft, commit, page } = await params
   const target = copyPreviewTarget(page)
@@ -48,6 +50,7 @@ export default async function TeamCopyReview({
     <ProductCopyPreview
       root={teamCopyReviewPath(draft, commit)}
       target={target}
+      searchParams={searchParams}
       title={english ? 'Team preview' : 'Teamvorschau'}
       allowLanguageSwitch
     />

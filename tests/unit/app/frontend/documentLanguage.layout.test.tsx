@@ -44,7 +44,9 @@ const cmsRouteDirectories = new Set(['(pages)/[...slug]', 'posts/[slug]', 'en/po
 const dedicatedPagePaths = readdirSync(frontendRoutes, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name === 'page.tsx')
   .map((entry) => relative(frontendRoutes, entry.parentPath).split(sep))
-  .filter((segments) => !cmsRouteDirectories.has(segments.join('/')))
+  .filter(
+    (segments) => !segments.some((segment) => segment.startsWith('@')) && !cmsRouteDirectories.has(segments.join('/')),
+  )
   .map(
     (segments) =>
       '/' +

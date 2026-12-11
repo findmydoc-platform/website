@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => {
     getPayloadMock: vi.fn(),
     payloadAuthMock: vi.fn(),
     payloadRedirectsComponent: vi.fn(() => null),
-    postHeroComponent: vi.fn(() => null),
+    postHeroComponent: vi.fn(({ title }: { title: string }) => <h1>{title}</h1>),
     postShareActionBarComponent: vi.fn(() => null),
     reactCacheMock: vi.fn((callback: (...args: unknown[]) => unknown) => {
       const entries = new Map<string, unknown>()
@@ -195,6 +195,24 @@ describe('frontend post detail route', () => {
         relatedPosts: [{ slug: 'related-post', title: 'Verwandter Beitrag' }],
       },
     })
+  })
+
+  it('renders only the published article for a Copy preview even when the staff user enabled CMS Draft Mode', async () => {
+    mocks.draftModeMock.mockResolvedValue({ isEnabled: true })
+    mocks.payloadAuthMock.mockResolvedValue({ user: { collection: 'platformStaff' } })
+    mocks.getCachedPublicPostRouteMock.mockResolvedValue({
+      locale: 'de',
+      canonicalPath: '/posts/hello-world',
+      post: { slug: 'hello-world', title: 'Published article fixture' },
+    })
+    mocks.findPostBySlugMock.mockResolvedValue({ slug: 'hello-world', title: 'Private draft article fixture' })
+
+    const { renderPublishedPostPreview } = await import('@/app/(frontend)/posts/[slug]/postDetail')
+    const markup = renderToStaticMarkup(await renderPublishedPostPreview('hello-world', 'de', '/test-copy-preview'))
+
+    expect(markup).toContain('<h1>Published article fixture</h1>')
+    expect(markup).not.toContain('Private draft article fixture')
+    expect(mocks.findPostBySlugMock).not.toHaveBeenCalled()
   })
 
   it('uses the unprefixed German canonical for a public transition query URL', async () => {

@@ -3,6 +3,7 @@ import { blogArchiveLocaleFromPath } from '@/i18n/blogArchivePath'
 import { clinicApplicationLocaleFromPath } from '@/i18n/clinicApplicationPath'
 import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { contactLocaleFromPath } from '@/i18n/contactPath'
+import { informationalCopyLocaleFromPath } from '@/i18n/informationalCopyPaths'
 import { listingComparisonLocaleFromPath } from '@/i18n/listingComparisonPath'
 import { patientInquiriesLocaleFromPath } from '@/i18n/patientInquiriesPath'
 import { savedClinicsLocaleFromPath } from '@/i18n/savedClinicsPath'
@@ -29,6 +30,20 @@ export const RECOVERY_REQUEST_PATH = '/auth/password/reset'
 const ENGLISH_RECOVERY_REQUEST_PATH = localizedPatientAuthPath(RECOVERY_REQUEST_PATH, 'en')
 
 export type UiCopyLocale = 'de' | 'en'
+
+export function usesPreviewRuntimeCopy(pathname: string): boolean {
+  const path = pathname.replace(/\/$/, '')
+  return (
+    path === RECOVERY_REQUEST_PATH ||
+    path === ENGLISH_RECOVERY_REQUEST_PATH ||
+    path === '/imprint' ||
+    path === '/en/imprint' ||
+    clinicProfileLocaleFromPath(path) !== null ||
+    listingComparisonLocaleFromPath(path) !== null ||
+    savedClinicsLocaleFromPath(path) !== null ||
+    informationalCopyLocaleFromPath(pathname) !== null
+  )
+}
 
 export function isAuthConfirmationPath(pathname: string): boolean {
   const path = pathname.replace(/\/$/, '')

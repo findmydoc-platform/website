@@ -45,6 +45,24 @@ vi.mock('@/features/uiCopy/passwordRecovery', () => ({
     },
   }),
 }))
+vi.mock('@/app/(frontend)/_data/informationalCopyPreview', () => ({
+  renderInformationalCopyPreview: async ({ page, locale }: { page: string; locale: string }) => (
+    <p>{`Informational preview fixture: ${page}/${locale}`}</p>
+  ),
+}))
+vi.mock('@/app/(frontend)/listing-comparison/ListingComparisonPage', () => ({
+  renderListingComparisonPreview: async ({
+    root,
+    locale,
+    searchParams,
+  }: {
+    root: string
+    locale: string
+    searchParams?: Promise<{ page?: string }>
+  }) => (
+    <a href={`${root}/en/listing-comparison?page=${(await searchParams)?.page}`}>{`Comparison fixture: ${locale}`}</a>
+  ),
+}))
 vi.mock('@/i18n/runtimeCatalog', () => ({
   personalRuntimeMessages: async () => ({}),
   teamRuntimeMessages: async () => ({}),
@@ -120,4 +138,26 @@ it('switches language within the same fixed team preview and the same expired-li
   expect(html).toContain('Expired link fixture')
   expect(html).toContain(`href="/ui-copy-review/${draft}/${commit}/auth/password/reset/expired"`)
   expect(html).toContain('>Deutsch</a>')
+})
+
+it('keeps the original review link on reset and opens Home beneath the same fixed review', async () => {
+  const root = `/ui-copy-review/${draft}/${commit}`
+  const reset = await TeamCopyReview({ params: Promise.resolve({ draft, commit }) })
+  const resetHtml = await new Response(await renderToReadableStream(reset)).text()
+  expect(resetHtml).toContain('Reset button fixture')
+  expect(resetHtml).toContain(`href="${root}/home"`)
+
+  const home = await TeamCopyReview({ params: Promise.resolve({ draft, commit, page: ['home'] }) })
+  const homeHtml = await new Response(await renderToReadableStream(home)).text()
+  expect(homeHtml).toContain('Informational preview fixture: home/de')
+})
+
+it('renders the English comparison query beneath the fixed review prefix', async () => {
+  const page = await TeamCopyReview({
+    params: Promise.resolve({ draft, commit, page: ['en', 'listing-comparison'] }),
+    searchParams: Promise.resolve({ page: '2' }),
+  })
+  const html = await new Response(await renderToReadableStream(page)).text()
+  expect(html).toContain('Comparison fixture: en')
+  expect(html).toContain(`href="/ui-copy-review/${draft}/${commit}/en/listing-comparison?page=2"`)
 })

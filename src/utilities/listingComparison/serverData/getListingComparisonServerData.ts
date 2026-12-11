@@ -4,9 +4,7 @@ import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { unstable_cache } from 'next/cache'
 import type { City, Clinic, MedicalSpecialty, Treatment } from '@/payload-types'
-import { getListingComparisonTranslator } from '@/features/listingComparison/copy'
 import { getTaxonomyDisplayName, getTaxonomySearchLabels } from '@/features/listingComparison/taxonomy'
-import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { buildCollectionTag, buildSitemapTag, buildSurfaceTag } from '@/utilities/cachePolicy'
 import { buildFreshnessSignals } from '@/utilities/freshness'
@@ -168,7 +166,7 @@ export const getCachedListingComparisonServerData = async (
 
       return getListingComparisonServerData(payload, searchParams, locale)
     },
-    ['listing-comparison-server-data', locale, cacheKey],
+    ['listing-comparison-server-data-v2', locale, cacheKey],
     {
       tags: buildListingComparisonDataCacheTags(),
     },
@@ -297,7 +295,6 @@ export async function getListingComparisonServerData(
 ): Promise<ListingComparisonServerData> {
   const parsed = parseListingComparisonQueryState(searchParams)
   const initialQueryState = parsed.state
-  const t = getListingComparisonTranslator(locale)
 
   const { cityDocs, treatmentDocs, specialtyDocs, approvedClinics, availableClinicMediaFiles } =
     await findListingComparisonCatalog(payload)
@@ -529,21 +526,17 @@ export async function getListingComparisonServerData(
   const selectedSpecialtyPath = buildSpecialtyPath(selectedSpecialtyIds[0] ?? null, specialtyById)
   const specialtyContext = {
     selected: selectedSpecialties,
-    breadcrumbs: [
-      { label: t('home'), href: locale === 'en' ? '/en' : '/' },
-      { label: t('clinics'), href: LISTING_COMPARISON_PATHS[locale] },
-      ...selectedSpecialtyPath.map((specialty) => ({
-        label: specialty.name,
-        href: buildListingComparisonHref(
-          {
-            ...queryState,
-            page: 1,
-            specialties: [String(specialty.id)],
-          },
-          { priceMax: priceBounds.max, locale },
-        ),
-      })),
-    ],
+    breadcrumbs: selectedSpecialtyPath.map((specialty) => ({
+      label: specialty.name,
+      href: buildListingComparisonHref(
+        {
+          ...queryState,
+          page: 1,
+          specialties: [String(specialty.id)],
+        },
+        { priceMax: priceBounds.max, locale },
+      ),
+    })),
   }
 
   return {

@@ -11,6 +11,9 @@ import { submitFormBridgeContactRequest } from './formBridgeBrowserGateway.clien
 const onSubmitContact: ContactRequestSubmitter = (targetSlug, payload, genericErrorMessage) =>
   submitFormBridgeContactRequest(targetSlug, payload, genericErrorMessage)
 
-export function FormBridgePublicContactSectionAdapter(props: Omit<PublicContactSectionProps, 'onSubmitContact'>) {
-  return <PublicContactSection {...props} onSubmitContact={onSubmitContact} />
+export function FormBridgePublicContactSectionAdapter({
+  copyPreview,
+  ...props
+}: Omit<PublicContactSectionProps, 'onSubmitContact'> & { copyPreview?: boolean }) {
+  return <PublicContactSection {...props} onSubmitContact={copyPreview ? async () => {} : onSubmitContact} />
 }

@@ -79,6 +79,7 @@ export const verifiedInquiryCreateInputSchema = z
   .object({
     clinicId: inquiryIdSchema,
     consent: z.literal(true),
+    consentEvidence: z.string().min(1).max(16_384).optional(),
     doctorId: optionalIdentifierSchema,
     idempotencyKey: inquiryIdempotencyKeySchema,
     journeyLocale: inquiryJourneyLocaleSchema.optional(),

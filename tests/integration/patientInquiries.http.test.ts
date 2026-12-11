@@ -1,3 +1,4 @@
+import { issueInquiryConsentEvidence } from '@/features/inquiryCommunication/consent'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createLocalReq, getPayload, handleEndpoints, type Payload, type PayloadRequest } from 'payload'
@@ -374,9 +375,19 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
   })
 
   it('creates an account-bound inquiry through the real Supabase auth seam and exposes it to both participants', async () => {
+    const displayedConsent = 'Synthetic consent wording from the open clinic tab.'
+    const consentEvidence = issueInquiryConsentEvidence(
+      { clinicId: String(clinicId), locale: 'en', kind: 'direct' },
+      displayedConsent,
+    )
+    const updatedEvidence = issueInquiryConsentEvidence(
+      { clinicId: String(clinicId), locale: 'de', kind: 'direct' },
+      'Synthetic replacement consent.',
+    )
     const body = {
       clinicId: String(clinicId),
       consent: true,
+      consentEvidence,
       doctorId: String(doctorId),
       idempotencyKey: `${slugPrefix}-authenticated-create`,
       journeyLocale: 'en',
@@ -396,8 +407,18 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
     expect(result).toMatchObject({ inquiry: { id: expect.any(String) }, replayed: false })
     createdInquiryIds.push(result.inquiry.id)
 
+    const rejected = await requestPatientEndpoint('/api/patient/inquiries', creationPatientToken, {
+      body: {
+        ...body,
+        idempotencyKey: `${slugPrefix}-altered-consent`,
+        consentEvidence: 'altered.' + consentEvidence.split('.')[1],
+      },
+      method: 'POST',
+    })
+    expect(rejected.status).toBe(400)
+
     const replay = await requestPatientEndpoint('/api/patient/inquiries', creationPatientToken, {
-      body: { ...body, journeyLocale: 'de' },
+      body: { ...body, consentEvidence: updatedEvidence, journeyLocale: 'de' },
       method: 'POST',
     })
     expect(replay.status).toBe(200)
@@ -414,7 +435,7 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
     expect(stored).toMatchObject({
       consent: {
         accepted: true,
-        text: expect.any(String),
+        text: displayedConsent,
       },
       journeyLocale: 'en',
       email: `${slugPrefix}-creation-patient@example.com`,

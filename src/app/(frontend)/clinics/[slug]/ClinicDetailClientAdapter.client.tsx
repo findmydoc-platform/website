@@ -6,10 +6,9 @@ import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/
 import { UiLink } from '@/components/molecules/Link'
 import { DisclaimerNotice } from '@/components/molecules/DisclaimerNotice'
 import { ClinicProfileAdapter } from '@/features/clinicDetail/ClinicProfileAdapter'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { createClinicProfileCopy, type ClinicProfileCopyInput } from '@/features/clinicDetail/profileCopy'
 import type { CookieConsentConfig, CookieConsentState } from '@/features/cookieConsent'
 import { useCookieConsentToolAllowed } from '@/features/cookieConsent/useCookieConsentToolAllowed'
-import { getSavedClinicsTranslator } from '@/features/favorites/copy'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { useFavoriteClinic } from '@/features/favorites/useFavoriteClinic'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
@@ -17,7 +16,7 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { buildOpenStreetMapDirectionsHref, buildOpenStreetMapViewHref } from '@/utilities/openStreetMap'
 import { getServerSideURL } from '@/utilities/getURL'
 
-import { ClinicProfileOpenStreetMap } from './ClinicProfileOpenStreetMap.client'
+import { ClinicProfileOpenStreetMap, ClinicProfilePreviewMap } from './ClinicProfileOpenStreetMap.client'
 import {
   ClinicContactRequestError,
   type ClinicDetailAnalyticsPort,
@@ -27,7 +26,6 @@ import {
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
 import { reportClinicReview } from '@/features/clinicDetail/reviewReport'
-import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
 const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
@@ -97,8 +95,22 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
 
 const guestInquiry: PatientInquiryCreationContext = { kind: 'guest' }
 
+const previewFavoriteApi = {
+  createFavorite: async (clinicId: number) => clinicId,
+  deleteFavorite: async () => {},
+  findExistingFavoriteId: async () => null,
+}
+const previewSubmitInquiry: ClinicContactRequestSubmitter = async () => ({
+  id: 'preview',
+  preparation: { reference: 'preview', expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() },
+})
+
 type ClinicDetailClientAdapterProps = {
   data: ClinicDetailData
+  copyInput: ClinicProfileCopyInput
+  favoriteFeedback: { requiresLogin: string; error: string; saved: string; removed: string }
+  preview?: boolean
+  consentEvidence?: string
   locale?: UiCopyLocale
   favorite?: {
     isPatient: boolean
@@ -113,6 +125,10 @@ type ClinicDetailClientAdapterProps = {
 
 export function ClinicDetailClientAdapter({
   data,
+  copyInput,
+  favoriteFeedback,
+  preview = false,
+  consentEvidence,
   locale = 'en',
   favorite,
   inquiryCreation = guestInquiry,
@@ -120,12 +136,11 @@ export function ClinicDetailClientAdapter({
   cookieConsentConfig,
   cookieConsentInitialConsent,
 }: ClinicDetailClientAdapterProps) {
-  const { clinicId, clinicName, clinicSlug, doctors, treatments, trust } = data
+  const { clinicId, clinicSlug, doctors, treatments, trust } = data
   const pagePath = clinicProfilePath(clinicSlug, locale)
   const shareUrl = new URL(pagePath, getServerSideURL()).href
   const loginHref = favorite?.loginHref ?? buildPatientLoginHref(pagePath, locale)
-  const profileCopy = getClinicProfileTranslator(locale)
-  const favoriteCopy = getSavedClinicsTranslator(locale)
+  const profileCopy = createClinicProfileCopy(locale, copyInput)
   const isAnalyticsReady = usePostHogAnalyticsReady()
   const trackedProfile = useRef<string | null>(null)
   const hasDoctors = doctors.length > 0
@@ -134,7 +149,7 @@ export function ClinicDetailClientAdapter({
 
   useEffect(() => {
     const key = `${clinicId}:${clinicSlug}`
-    if (!isAnalyticsReady || trackedProfile.current === key) return
+    if (preview || !isAnalyticsReady || trackedProfile.current === key) return
 
     const accepted = clinicDetailAnalytics.onProfileViewed({
       clinicId: String(clinicId),
@@ -145,13 +160,18 @@ export function ClinicDetailClientAdapter({
       verificationTier: verification,
     })
     if (accepted) trackedProfile.current = key
-  }, [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, verification])
+  }, [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, preview, verification])
 
   const isMapAllowed = useCookieConsentToolAllowed('openstreetmap', cookieConsentConfig, cookieConsentInitialConsent)
   const viewMapHref = isMapAllowed ? buildOpenStreetMapViewHref(data.location) : undefined
   const directionsHref = isMapAllowed ? buildOpenStreetMapDirectionsHref(data.location) : undefined
-  const isPatient = favorite?.isPatient ?? false
-  const favoriteState = useFavoriteClinic({ clinicId, initialFavoriteId: favorite?.favoriteId ?? null, isPatient })
+  const isPatient = preview || (favorite?.isPatient ?? false)
+  const favoriteState = useFavoriteClinic({
+    clinicId,
+    initialFavoriteId: favorite?.favoriteId ?? null,
+    isPatient,
+    favoriteApi: preview ? previewFavoriteApi : undefined,
+  })
   const { isFavorite, isPending, feedbackState, requiresLogin, handleToggle } = favoriteState
   const favoriteStatus = feedbackState === 'saved' || feedbackState === 'removed' ? feedbackState : null
 
@@ -160,10 +180,13 @@ export function ClinicDetailClientAdapter({
       key={clinicId}
       data={data}
       locale={locale}
+      copy={profileCopy}
+      consentEvidence={consentEvidence}
+      preview={preview}
       inquiryCreation={inquiryCreation}
-      onSubmitContactRequest={submitClinicContactRequest}
+      onSubmitContactRequest={preview ? previewSubmitInquiry : submitClinicContactRequest}
       onInquiryEdit={() => {
-        if (!isAnalyticsReady) return
+        if (preview || !isAnalyticsReady) return
         try {
           clinicDetailAnalytics.onInquiryStarted({ clinicId: String(clinicId) })
         } catch {
@@ -175,27 +198,33 @@ export function ClinicDetailClientAdapter({
         saved: isFavorite,
         pending: isPending,
         loginHref: !isPatient || requiresLogin ? loginHref : undefined,
-        requiresLoginLabel: requiresLogin ? favoriteCopy('signInAgain') : undefined,
-        error: feedbackState === 'error' ? favoriteCopy('updateError') : undefined,
-        status: favoriteStatus
-          ? favoriteCopy(favoriteStatus === 'saved' ? 'clinicSaved' : 'clinicRemoved', { clinic: clinicName })
-          : undefined,
+        requiresLoginLabel: requiresLogin ? favoriteFeedback.requiresLogin : undefined,
+        error: feedbackState === 'error' ? favoriteFeedback.error : undefined,
+        status: favoriteStatus ? favoriteFeedback[favoriteStatus] : undefined,
         onToggle: handleToggle,
         onSignIn: () => window.location.assign(loginHref),
       }}
       share={{
         url: shareUrl,
-        onCopy: async () => navigator.clipboard.writeText(shareUrl),
+        onCopy: async () => {
+          if (!preview) await navigator.clipboard.writeText(shareUrl)
+        },
       }}
-      map={isMapAllowed ? { allowed: true, Component: ClinicProfileOpenStreetMap } : { allowed: false }}
+      map={
+        preview
+          ? { allowed: true, Component: ClinicProfilePreviewMap }
+          : isMapAllowed
+            ? { allowed: true, Component: ClinicProfileOpenStreetMap }
+            : { allowed: false }
+      }
       locationActions={
         isMapAllowed && (viewMapHref || directionsHref) ? (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {directionsHref ? (
-              <UiLink href={directionsHref} label={profileCopy('location.directions')} newTab appearance="inline" />
+              <UiLink href={directionsHref} label={profileCopy.directions} newTab appearance="inline" />
             ) : null}
             {viewMapHref ? (
-              <UiLink href={viewMapHref} label={profileCopy('location.openStreetMap')} newTab appearance="inline" />
+              <UiLink href={viewMapHref} label={profileCopy.openStreetMap} newTab appearance="inline" />
             ) : null}
           </div>
         ) : undefined
@@ -204,26 +233,34 @@ export function ClinicDetailClientAdapter({
       profileNotice={
         <DisclaimerNotice
           lang={locale}
-          routeLabel={profileCopy('overview.disclaimerLabel')}
-          copy={profileCopy('overview.disclaimer')}
+          routeLabel={profileCopy.disclaimerLabel}
+          copy={profileCopy.disclaimer}
           variant="inline-note"
           size="compact"
           standalone
         />
       }
       reviewReporting={
-        reviewSubmissionAccess?.isPatient
-          ? { submit: reportClinicReview, loginHref: reviewSubmissionAccess.loginHref }
-          : undefined
+        preview
+          ? { submit: async () => 'received', loginHref: '#' }
+          : reviewSubmissionAccess?.isPatient
+            ? { submit: reportClinicReview, loginHref: reviewSubmissionAccess.loginHref }
+            : undefined
       }
       reviewSubmission={
-        reviewSubmissionAccess ? (
+        preview || reviewSubmissionAccess ? (
           <ClinicReviewSubmissionForm
-            copy={getClinicReviewsCopy(locale).form}
+            copy={profileCopy.review.form}
             doctors={doctors}
             treatments={treatments}
-            loginHref={reviewSubmissionAccess.loginHref}
-            onSubmit={reviewSubmissionAccess.isPatient ? (fields) => submitClinicReview(clinicId, fields) : undefined}
+            loginHref={reviewSubmissionAccess?.loginHref ?? '#'}
+            onSubmit={
+              preview
+                ? async () => 'pending'
+                : reviewSubmissionAccess?.isPatient
+                  ? (fields) => submitClinicReview(clinicId, fields)
+                  : undefined
+            }
           />
         ) : undefined
       }

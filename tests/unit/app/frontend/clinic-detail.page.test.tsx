@@ -1,6 +1,12 @@
 import React from 'react'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import germanMessages from '@findmydoc-platform/ui-copy/de.json'
+import { createTranslator } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ClinicProfileCopyInput } from '@/features/clinicDetail/profileCopy'
+import { readInquiryConsentEvidence } from '@/features/inquiryCommunication/consent'
+import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { DEFAULT_SITE_DESCRIPTION } from '@/utilities/socialPreview'
 
 const routeMocks = vi.hoisted(() => ({
@@ -27,6 +33,15 @@ vi.mock('payload', async (importOriginal) => {
   return {
     ...actual,
     getPayload: routeMocks.getPayload,
+  }
+})
+
+vi.mock('next-intl/server', () => {
+  const messages = (locale: string) => (locale === 'en' ? englishMessages : germanMessages)
+  return {
+    getMessages: async ({ locale }: { locale: string }) => messages(locale),
+    getTranslations: async ({ locale, namespace }: { locale: string; namespace: 'website.errors' }) =>
+      createTranslator({ locale, namespace, messages: messages(locale) }),
   }
 })
 
@@ -150,7 +165,11 @@ describe('frontend clinic detail route', () => {
       params: Promise.resolve({ slug: 'berlin-health' }),
     })
 
-    expect(routeMocks.getCachedPublicClinicDetailServerData).toHaveBeenCalledWith('berlin-health', 'de')
+    expect(routeMocks.getCachedPublicClinicDetailServerData).toHaveBeenCalledWith(
+      'berlin-health',
+      'de',
+      expect.any(Function),
+    )
     expect(routeMocks.getClinicDetailServerData).not.toHaveBeenCalled()
     const jsonLdElement = findElementByType(result, routeMocks.jsonLdScriptComponent) as React.ReactElement<{
       data: unknown
@@ -210,11 +229,46 @@ describe('frontend clinic detail route', () => {
       params: Promise.resolve({ slug: 'berlin-health' }),
     })
 
-    expect(routeMocks.getClinicDetailServerData).toHaveBeenCalledWith({}, 'berlin-health', {
-      draft: true,
-      locale: 'de',
-    })
+    expect(routeMocks.getClinicDetailServerData).toHaveBeenCalledWith(
+      {},
+      'berlin-health',
+      {
+        draft: true,
+        locale: 'de',
+      },
+      expect.any(Function),
+    )
     expect(routeMocks.getCachedPublicClinicDetailServerData).not.toHaveBeenCalled()
+  })
+
+  it('opens a Copy preview with published clinic content and no patient session lookup', async () => {
+    routeMocks.draftMode.mockResolvedValue({ isEnabled: true })
+    routeMocks.headers.mockResolvedValue(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: 'preview-identity' }))
+    const page = await import('@/app/(frontend)/clinics/[slug]/page')
+    const result = await page.default({ params: Promise.resolve({ slug: 'berlin-health' }) })
+
+    expect(routeMocks.getCachedPublicClinicDetailServerData).toHaveBeenCalled()
+    expect(routeMocks.getClinicDetailServerData).not.toHaveBeenCalled()
+    expect(routeMocks.resolveFavoriteClinicAuthContext).not.toHaveBeenCalled()
+    expect(routeMocks.findFavoriteClinicStateRecord).not.toHaveBeenCalled()
+    const profile = findElementByType(result, routeMocks.clinicDetailComponent)
+    expect(profile?.props).toMatchObject({ preview: true, inquiryCreation: { kind: 'guest' } })
+    expect(profile?.props.consentEvidence).toBeUndefined()
+  })
+
+  it('binds both visible guest consent clauses to the published inquiry preparation form', async () => {
+    const page = await import('@/app/(frontend)/clinics/[slug]/page')
+    const result = await page.default({ params: Promise.resolve({ slug: 'berlin-health' }) })
+    const profile = findElementByType(result, routeMocks.clinicDetailComponent)
+    const { copyInput, consentEvidence } = profile?.props as {
+      copyInput: ClinicProfileCopyInput
+      consentEvidence: string
+    }
+    const proofContext = { clinicId: String(clinicDetailData.clinicId), locale: 'de', kind: 'preparation' } as const
+    expect(readInquiryConsentEvidence(proofContext, consentEvidence)).toBe(
+      [copyInput.inquiry.form.consent, copyInput.overview.inquiry.accountAuthorization].join('\n'),
+    )
+    expect(readInquiryConsentEvidence({ ...proofContext, kind: 'direct' }, consentEvidence)).toBeNull()
   })
 
   it('passes server-resolved patient account data to the private clinic form context', async () => {

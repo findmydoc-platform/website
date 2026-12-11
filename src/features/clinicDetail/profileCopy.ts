@@ -1,24 +1,37 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
 import type { ReactNode } from 'react'
 import type { ClinicLocationMapCopy } from '@/components/molecules/ClinicLocationMap'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import { getSavedClinicsTranslator } from '@/features/favorites/copy'
-import { getListingComparisonTranslator } from '@/features/listingComparison/copy'
-import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
+import {
+  createInquiryFormFeedback,
+  createInquiryFormTranslator,
+  type InquiryFormMessages,
+} from '@/features/inquiryRequest/copy'
 import {
   inquiryPreferredContactWindowOptions,
   inquiryTreatmentTimelineOptions,
 } from '@/features/inquiryRequest/options'
-import { getClinicProfileTranslator } from './overviewCopy'
-import { getClinicReviewsCopy } from './reviewsCopy'
+import { createClinicProfileTranslator, type ClinicOverviewMessages } from './overviewCopy'
+import { createClinicReviewsCopy, type ClinicReviewReportMessages } from './reviewsCopy'
 
-function createClinicProfileCopy(locale: UiCopyLocale) {
-  const t = getClinicProfileTranslator(locale)
-  const favorite = getSavedClinicsTranslator(locale)
-  const listing = getListingComparisonTranslator(locale)
-  const inquiry = getInquiryFormTranslator(locale)
+export type ClinicProfileCopyInput = {
+  overview: ClinicOverviewMessages
+  inquiry: InquiryFormMessages
+  reviewReport: ClinicReviewReportMessages
+  retry: string
+  favoriteControls: { save: string; saved: string; saving: string; removing: string }
+  listing: {
+    allSpecialties: string
+    filters: string
+    searchTreatments: string
+    highestRated: string
+    previousPage: string
+    nextPage: string
+  }
+}
+
+export function createClinicProfileCopy(locale: UiCopyLocale, input: ClinicProfileCopyInput) {
+  const t = createClinicProfileTranslator(locale, input.overview)
+  const inquiry = createInquiryFormTranslator(locale, input.inquiry)
   const priceFormatOptions = { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 } as const
   const priceLocale = locale === 'de' ? 'de-DE' : 'en-US'
   const wholePrice = new Intl.NumberFormat(priceLocale, { ...priceFormatOptions, minimumFractionDigits: 0 })
@@ -26,11 +39,7 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
 
   return {
     locale,
-    retry: createTranslator({
-      locale,
-      messages: { errors: (locale === 'de' ? germanMessages : englishMessages).website.errors },
-      namespace: 'errors',
-    })('retry'),
+    retry: input.retry,
     weekdays: {
       monday: t('location.weekdayMonday'),
       tuesday: t('location.weekdayTuesday'),
@@ -43,21 +52,14 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
     number: new Intl.NumberFormat(locale).format,
     treatmentsPrice: (value: number) =>
       t('treatments.priceEstimate', { amount: (Number.isInteger(value) ? wholePrice : fractionalPrice).format(value) }),
-    review: getClinicReviewsCopy(locale),
-    favoriteControls: {
-      save: favorite('save'),
-      saved: favorite('saved'),
-      saving: favorite('saving'),
-      removing: favorite('removing'),
-    },
-    listing: {
-      allSpecialties: listing('allSpecialties'),
-      filters: listing('filters'),
-      searchTreatments: listing('searchTreatments'),
-      highestRated: listing('sortHighestRated'),
-      previousPage: listing('previousPage'),
-      nextPage: listing('nextPage'),
-    },
+    review: createClinicReviewsCopy(locale, input.overview.reviews, input.reviewReport, t),
+    favoriteControls: input.favoriteControls,
+    listing: input.listing,
+    feedback: createInquiryFormFeedback(locale, input.inquiry),
+    directions: t('location.directions'),
+    openStreetMap: t('location.openStreetMap'),
+    disclaimerLabel: t('overview.disclaimerLabel'),
+    disclaimer: t('overview.disclaimer'),
     form: {
       heading: (accent: (text: ReactNode) => ReactNode) => inquiry.rich('form.heading', { accent }),
       timelineOptions: inquiryTreatmentTimelineOptions.map(({ value }) => ({
@@ -355,23 +357,13 @@ function createClinicProfileCopy(locale: UiCopyLocale) {
 
 export type ClinicProfileCopy = ReturnType<typeof createClinicProfileCopy>
 
-const clinicProfileCopy = {
-  de: createClinicProfileCopy('de'),
-  en: createClinicProfileCopy('en'),
-}
-
-export function getClinicProfileCopy(locale: UiCopyLocale): ClinicProfileCopy {
-  return clinicProfileCopy[locale]
-}
-
-export function getClinicLocationMapCopy(
-  locale: UiCopyLocale,
+export function createClinicLocationMapCopy(
+  { location, retry }: Pick<ClinicProfileCopy, 'location' | 'retry'>,
   clinic: string,
   isPreview: boolean,
   zoom: number,
   maxZoom: number,
 ): ClinicLocationMapCopy {
-  const { location, retry } = getClinicProfileCopy(locale)
   const scope =
     zoom >= 14
       ? location.neighbourhood

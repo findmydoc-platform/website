@@ -1,24 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { z } from 'zod'
-import { normalizePreviewRecipients } from '../src/features/transactionalEmail/previewRecipients'
-import { activeState, type Provider, profile, readConfiguration, recipientsKey } from './preview-email-vercel'
+import { normalizePreviewRecipients } from './recipients.mjs'
+import { activeState, profile, readConfiguration, recipientsKey } from './vercel.mjs'
 
-export async function runPreviewEmail(
-  argv: string[],
-  input: () => string | Promise<string>,
-  provider: Provider,
-  ci = Boolean(process.env.CI),
-) {
-  function result(data: { outcome: string; [key: string]: unknown }, text: string, exitCode = 0) {
+export async function runPreviewEmail(argv, input, provider, ci = Boolean(process.env.CI)) {
+  function result(data, text, exitCode = 0) {
     return { output: argv.includes('--json') ? JSON.stringify(data) : text, exitCode }
   }
   try {
     const args = argv[0] === '--' ? argv.slice(1) : argv
     if (args.length !== (args.includes('--json') ? 2 : 1)) throw new Error()
-    const command = z.enum(['list', 'status', 'check', 'add', 'remove']).parse(args.find((arg) => arg !== '--json'))
+    const command = args.find((arg) => arg !== '--json')
+    if (!['list', 'status', 'check', 'add', 'remove'].includes(command)) throw new Error()
     if (command === 'list' && ci) throw new Error()
     const addresses =
       command !== 'list' && command !== 'status'
@@ -33,7 +27,7 @@ export async function runPreviewEmail(
       const state = await activeState(provider, saved, addresses[0]).catch(() => undefined)
       const configured =
         state?.configured ??
-        (saved.recipients.includes(addresses[0]!) ? true : saved.legacyDigests.length ? null : false)
+        (saved.recipients.includes(addresses[0]) ? true : saved.legacyDigests.length ? null : false)
       const active = state?.active ?? null
       const outcome =
         active === null
@@ -146,7 +140,7 @@ async function readAddresses() {
   if (!process.stdin.isTTY) return readFileSync(0, 'utf8')
   process.stderr.write('Enter one address per line. Input is hidden. Press Ctrl+D to finish.\n')
   const input = createInterface({ input: process.stdin, terminal: true, historySize: 0 })
-  const lines: string[] = []
+  const lines = []
   let cancelled = false
   input.on('SIGINT', () => {
     cancelled = true
@@ -157,7 +151,7 @@ async function readAddresses() {
   return lines.join('\n') + '\n'
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const { output, exitCode } = await runPreviewEmail(process.argv.slice(2), readAddresses, profile)
   process.stdout.write(output + '\n')
   process.exitCode = exitCode

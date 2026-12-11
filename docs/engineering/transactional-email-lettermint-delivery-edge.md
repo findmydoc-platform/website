@@ -491,9 +491,14 @@ key versions fail closed. Production rejects Preview recipient settings.
 
 #### Operator commands
 
-Run the CLI from the Website root after [Vercel setup](../setup.md#connect-to-vercel). For commands that take
-addresses, enter one per line on standard input and finish with EOF. Keep addresses out of command arguments
-and shell history.
+The [manual skill](../../.codex/skills/preview-email/SKILL.md) contains the entire operator CLI. With Node.js
+24.22.3 or later and the Vercel CLI on PATH, run `node scripts/preview-email.mjs status` from the skill folder.
+The CLI selects the findmydoc profile directly through Vercel's global configuration option. A copy of the
+skill folder works without a Website checkout, shell setup scripts or package installation.
+
+The following shortcuts run the same entry point from the Website root after [Vercel setup](../setup.md#connect-to-vercel).
+For commands that take addresses, enter one per line on standard input and finish with EOF. Keep addresses
+out of command arguments and shell history.
 
 | Command | Result |
 | --- | --- |
@@ -521,9 +526,9 @@ as unknown, including when a legacy approval cannot be checked.
 
 The CLI validates the whole batch and stored configuration, deduplicates inputs and preserves unrelated approvals.
 An `unchanged` result skips the write. A second read before the write detects drift and stops with `conflict`.
-A competing edit can still land between that read and the write. Reads use `vercel-findmydoc api`. For the single
-write, the tool reads the same profile with `@vercel/cli-auth` and calls the Vercel API directly to avoid
-automatic retries. The tool verifies the entire saved set before reporting `changed`.
+A competing edit can still land between that read and the write. The tool submits each changed
+batch in one Vercel CLI invocation through standard input and verifies the entire saved set before reporting
+`changed`. The Vercel CLI may retry an HTTP request on a transport or server error.
 On `uncertain`, stop and reconcile the latest state before any retry or rollback.
 
 #### Activation and rollback

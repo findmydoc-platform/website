@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runPreviewEmail } from '../../../scripts/preview-email'
+import { runPreviewEmail } from '../../../.codex/skills/preview-email/scripts/preview-email.mjs'
 
 const first = 'test.name+tag@example.test'
 const second = 'mail@other.test'

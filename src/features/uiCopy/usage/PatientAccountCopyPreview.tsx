@@ -14,6 +14,7 @@ import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import { patientLoginCopy } from '@/features/uiCopy/patientLogin'
 import { patientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
 import { patientVerificationCopy, patientVerificationResendCopy } from '@/features/uiCopy/patientVerification'
+import { HOME_COPY_PREVIEW_PATHS } from '@/i18n/informationalCopyPaths'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 
 import {
@@ -36,6 +37,7 @@ export async function PatientAccountCopyPreview({
   target: PatientAccountPreviewTarget
 }) {
   const { kind, locale } = target
+  const homeHref = root + HOME_COPY_PREVIEW_PATHS[locale]
   const loginHref = root + localizedPatientAuthPath('/login/patient', locale)
   const registrationHref = root + localizedPatientAuthPath('/register/patient', locale)
   const recoveryHref = root + localizedPatientAuthPath('/auth/password/reset', locale)
@@ -60,7 +62,7 @@ export async function PatientAccountCopyPreview({
         <PatientLoginPreview
           copy={copy}
           checkEmail={checkEmail}
-          homeHref={root}
+          homeHref={homeHref}
           registrationHref={registrationHref}
           recoveryHref={recoveryHref}
         />
@@ -73,7 +75,7 @@ export async function PatientAccountCopyPreview({
         patientRegistrationCopy(locale, kind === 'patient-registration-saved' ? savedInquiryExpiresAt : undefined),
         patientVerificationResendCopy(locale),
       ])
-      view = <PatientRegistrationPreview copy={copy} resend={resend} loginHref={loginHref} homeHref={root} />
+      view = <PatientRegistrationPreview copy={copy} resend={resend} loginHref={loginHref} homeHref={homeHref} />
       break
     }
     case 'patient-verification':

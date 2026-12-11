@@ -1,9 +1,9 @@
 import config from '@payload-config'
 import { revalidateTag } from 'next/cache'
 import { getPayload, handleEndpoints } from 'payload'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
-import { candidate, stubWorkflowIssuer, workflowHeaders } from '../fixtures/uiCopyPreview'
+import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } from '../fixtures/uiCopyPreview'
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 
@@ -25,6 +25,7 @@ it('reserves delivery references for the trusted operation even for platform adm
 })
 
 beforeAll(stubWorkflowIssuer)
+beforeEach(stubPreviewWorkflow)
 afterAll(() => vi.unstubAllGlobals())
 afterEach(() => vi.unstubAllEnvs())
 
@@ -45,6 +46,18 @@ it('denies a signed workflow in Production and unsigned callers in Preview', asy
   await expect(initialize(body, await workflowHeaders(body))).resolves.toMatchObject({ status: 403 })
   vi.stubEnv('VERCEL_ENV', 'preview')
   await expect(initialize(body, new Headers())).resolves.toMatchObject({ status: 403 })
+})
+
+it('denies a signed dispatch when both the server pins and their claims are missing', async () => {
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('VERCEL_ENV', 'preview')
+  vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+  vi.stubEnv('UI_COPY_PREVIEW_WORKFLOW_SHA', undefined)
+  vi.stubEnv('UI_COPY_PREVIEW_OPERATOR_ID', undefined)
+  const body = candidate()
+  const headers = await workflowHeaders(body, { actor_id: undefined, sha: undefined, workflow_sha: undefined })
+
+  await expect(initialize(body, headers)).resolves.toMatchObject({ status: 403 })
 })
 
 it('activates only a complete immutable catalog and rejects a second initialization', async () => {

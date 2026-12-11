@@ -2,17 +2,19 @@ import de from '@findmydoc-platform/ui-copy/de.json'
 import en from '@findmydoc-platform/ui-copy/en.json'
 import { generateKeyPair } from 'jose'
 import { revalidateTag } from 'next/cache'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { initializeUiCopyPreview } from '@/endpoints/uiCopyPreview'
 import { authorizeUiCopyPreview } from '@/endpoints/uiCopyPreviewContract'
 
-import { candidate, stubWorkflowIssuer, workflowHeaders } from '../../fixtures/uiCopyPreview'
+import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } from '../../fixtures/uiCopyPreview'
 import { previewStorage } from '../../fixtures/uiCopyStorage'
 import { mockUsers } from '../helpers/mockUsers'
 import { createMockReq } from '../helpers/testHelpers'
 
 beforeAll(stubWorkflowIssuer)
+beforeEach(stubPreviewWorkflow)
+afterEach(() => vi.unstubAllEnvs())
 afterAll(() => vi.unstubAllGlobals())
 
 async function workflowRequest(
@@ -44,7 +46,6 @@ describe('Website Preview catalog initialization request', () => {
       expect(response.status).toBe(500)
       expect(await response.json()).toEqual({ ...delivery, error: 'revalidation_failed' })
     } finally {
-      vi.unstubAllEnvs()
       await storage.close()
     }
   })
@@ -55,7 +56,7 @@ describe('Website Preview catalog initialization request', () => {
     await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 403 })
   })
 
-  it('authorizes the trusted workflow and preserves both reviewed files byte for byte', async () => {
+  it('accepts a pinned main dispatch and preserves both approved files byte for byte', async () => {
     const body = candidate()
     const english = structuredClone(en)
     english.blog.archive.count = '{count, plural, one {single} other {# entries}}'
@@ -72,14 +73,52 @@ describe('Website Preview catalog initialization request', () => {
     { event_name: 'pull_request' },
     { ref: 'refs/heads/feature' },
     { environment: 'production' },
+    { sha: 'e'.repeat(40) },
+    { workflow_sha: 'e'.repeat(40) },
+    { actor_id: '67890' },
+    { run_attempt: '2' },
+    { sha: undefined },
+    { workflow_sha: undefined },
+    { actor_id: undefined },
+    { run_attempt: undefined },
     { iss: 'https://other.example' },
-    { sub: 'repo:fork/ui-copy:environment:website-preview' },
+    { sub: 'repo:findmydoc-platform@182466520/ui-copy@1463808616:environment:website-preview' },
+    { sub: 'repo:findmydoc-platform/ui-copy:ref:refs/heads/main' },
     { aud: 'other-operation' },
   ])('denies a signed token for a different workflow context %j', async (claims) => {
     const req = await workflowRequest(candidate(), claims)
 
     await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 403 })
   })
+
+  it.each(['UI_COPY_PREVIEW_WORKFLOW_SHA', 'UI_COPY_PREVIEW_OPERATOR_ID'])(
+    'denies a signed dispatch when %s is missing',
+    async (setting) => {
+      vi.stubEnv(setting, undefined)
+
+      await expect(authorizeUiCopyPreview(await workflowRequest())).resolves.toMatchObject({ status: 403 })
+    },
+  )
+
+  it.each([undefined, '', 'abc1234', 'D'.repeat(40), 'z'.repeat(40)])(
+    'denies an invalid workflow pin even with matching claims (case %#)',
+    async (sha) => {
+      vi.stubEnv('UI_COPY_PREVIEW_WORKFLOW_SHA', sha)
+      const req = await workflowRequest(candidate(), { sha, workflow_sha: sha })
+
+      await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 403 })
+    },
+  )
+
+  it.each([undefined, '', '0', '-1', '0123', '123,456', 'operator'])(
+    'denies an invalid operator ID even with a matching claim (case %#)',
+    async (actor_id) => {
+      vi.stubEnv('UI_COPY_PREVIEW_OPERATOR_ID', actor_id)
+      const req = await workflowRequest(candidate(), { actor_id })
+
+      await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 403 })
+    },
+  )
 
   it('rejects matching claims signed by an unrelated key', async () => {
     const req = await workflowRequest(candidate(), {}, generateKeyPair('RS256'))

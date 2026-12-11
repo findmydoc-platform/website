@@ -7,6 +7,13 @@ import { vi } from 'vitest'
 
 const signingKey = generateKeyPair('RS256')
 const issuer = 'https://token.actions.githubusercontent.com'
+const workflowSha = 'd'.repeat(40)
+const operatorId = '12345'
+
+export function stubPreviewWorkflow() {
+  vi.stubEnv('UI_COPY_PREVIEW_WORKFLOW_SHA', workflowSha)
+  vi.stubEnv('UI_COPY_PREVIEW_OPERATOR_ID', operatorId)
+}
 
 export async function stubWorkflowIssuer() {
   const key = await exportJWK((await signingKey).publicKey)
@@ -27,14 +34,17 @@ export async function workflowHeaders(body = candidate(), claims: Record<string,
   const token = await new SignJWT({
     iss: issuer,
     aud: 'findmydoc:ui-copy:initialize-preview:' + digest,
-    sub: 'repo:findmydoc-platform@182466520/ui-copy@1463808616:environment:website-preview',
+    sub: 'repo:findmydoc-platform@182466520/ui-copy@1463808616:ref:refs/heads/main',
     repository: 'findmydoc-platform/ui-copy',
     repository_id: '1463808616',
     repository_owner_id: '182466520',
     ref: 'refs/heads/main',
     event_name: 'workflow_dispatch',
     workflow_ref: 'findmydoc-platform/ui-copy/.github/workflows/initialize-preview.yml@refs/heads/main',
-    environment: 'website-preview',
+    sha: workflowSha,
+    workflow_sha: workflowSha,
+    actor_id: operatorId,
+    run_attempt: '1',
     ...claims,
   })
     .setProtectedHeader({ alg: 'RS256', kid: 'github' })

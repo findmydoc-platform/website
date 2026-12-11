@@ -11,7 +11,8 @@ import { z } from 'zod'
 
 const issuer = 'https://token.actions.githubusercontent.com'
 const githubKeys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'))
-const subject = 'repo:findmydoc-platform@182466520/ui-copy@1463808616:environment:website-preview'
+const subject = 'repo:findmydoc-platform@182466520/ui-copy@1463808616:ref:refs/heads/main'
+const commitPattern = /^[a-f0-9]{40}$/
 
 const workflow = z.object({
   repository: z.literal('findmydoc-platform/ui-copy'),
@@ -20,11 +21,12 @@ const workflow = z.object({
   ref: z.literal('refs/heads/main'),
   event_name: z.literal('workflow_dispatch'),
   workflow_ref: z.literal('findmydoc-platform/ui-copy/.github/workflows/initialize-preview.yml@refs/heads/main'),
-  environment: z.literal('website-preview'),
+  environment: z.never().optional(),
+  run_attempt: z.literal('1'),
 })
 
 const catalog = z.strictObject({
-  commit: z.string().regex(/^[a-f0-9]{40}$/),
+  commit: z.string().regex(commitPattern),
   files: z.strictObject({ de: z.string(), en: z.string() }),
 })
 
@@ -74,7 +76,11 @@ function visibleLabel(value: string): string {
 export async function authorizeUiCopyPreview(req: PayloadRequest): Promise<Response | z.infer<typeof catalog>> {
   // Bearer credentials go through the Website's Supabase authentication strategy.
   const token = req.headers.get('authorization')?.match(/^GitHubOIDC (\S+)$/)?.[1]
-  if (!token) return new Response(null, { status: 403 })
+  const workflowSha = process.env.UI_COPY_PREVIEW_WORKFLOW_SHA
+  const operatorId = process.env.UI_COPY_PREVIEW_OPERATOR_ID
+  if (!token || !workflowSha || !commitPattern.test(workflowSha) || !operatorId || !/^[1-9]\d*$/.test(operatorId)) {
+    return new Response(null, { status: 403 })
+  }
 
   const verified = await jwtVerify(token, githubKeys, {
     algorithms: ['RS256'],
@@ -82,7 +88,15 @@ export async function authorizeUiCopyPreview(req: PayloadRequest): Promise<Respo
     subject,
     requiredClaims: ['exp', 'iat', 'aud'],
   }).catch(() => null)
-  if (!verified || !workflow.safeParse(verified.payload).success) return new Response(null, { status: 403 })
+  if (
+    !verified ||
+    !workflow.safeParse(verified.payload).success ||
+    verified.payload.sha !== workflowSha ||
+    verified.payload.workflow_sha !== workflowSha ||
+    verified.payload.actor_id !== operatorId
+  ) {
+    return new Response(null, { status: 403 })
+  }
 
   const parsed = catalog.safeParse(await req.json?.().catch(() => undefined))
   if (!parsed.success) return new Response(null, { status: 400 })

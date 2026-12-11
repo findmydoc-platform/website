@@ -57,6 +57,7 @@ beforeEach(() => {
   vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
   vi.stubEnv('VERCEL_ENV', 'preview')
   vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+  vi.stubEnv('UI_COPY_RUNTIME_PRODUCTION', 'false')
   vi.mocked(headers).mockResolvedValue(resetHeaders())
   findGlobal.mockReset().mockResolvedValue({ activeCommit: first })
 })
@@ -128,7 +129,7 @@ it('uses the same selected revision for German navigation and explicit English C
   })
 })
 
-it('reads the active catalog only for the adopted Website routes', async ({ onTestFinished }) => {
+it('reads the active catalog for Website frontend routes', async ({ onTestFinished }) => {
   const storage = await previewStorage()
   onTestFinished(storage.close)
   const active = messages('Active catalog fixture')
@@ -137,18 +138,22 @@ it('reads the active catalog only for the adopted Website routes', async ({ onTe
   const live = [
     '/',
     '/en',
+    '/home',
     '/about',
+    '/cms-catalog-fixture',
     '/posts/article',
     '/en/posts/page/2',
     '/clinics/catalog-fixture',
     '/en/listing-comparison',
     '/patient/favorites',
     '/en/login/patient',
+    '/login/clinic',
     '/register/patient',
     '/auth/en/confirm',
     '/auth/password/reset/complete',
     '/patient/inquiries',
     '/en/patient/inquiries/e163ead8-cc70-4157-b1df-e246d2b312f8',
+    '/ui-copy-preview-guide',
   ]
   for (const pathname of live) {
     vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
@@ -158,10 +163,11 @@ it('reads the active catalog only for the adopted Website routes', async ({ onTe
   findGlobal.mockClear()
   const excluded = [
     '/admin',
-    '/home',
-    '/auth/confirm/recovery',
-    '/clinics/catalog-fixture/unrelated',
-    '/ui-copy-preview-guide',
+    '/api/ui-copy/preview',
+    '/next/preview',
+    '/_next/static/catalog.js',
+    '/ui-copy-preview/draft/home',
+    '/ui-copy-review/commit/home',
   ]
   for (const pathname of excluded) {
     vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
@@ -238,13 +244,27 @@ it.each([
   ['production', 'production', '/auth/password/reset'],
   ['production', 'preview', '/auth/password/reset'],
   ['preview', 'production', '/auth/password/reset'],
-  ['preview', 'preview', '/login/clinic'],
+  ['preview', 'preview', '/admin'],
 ])('keeps %s / %s / %s on packaged wording', async (deployment, vercel, path) => {
   vi.stubEnv('DEPLOYMENT_ENVIRONMENT', deployment)
   vi.stubEnv('VERCEL_ENV', vercel)
   vi.mocked(headers).mockResolvedValue(resetHeaders(path))
   expect((await request()).messages).toEqual(messages('Package fixture'))
   expect(findGlobal).not.toHaveBeenCalled()
+})
+
+it('reads published Copy on ordinary Production frontend routes when enabled', async ({ onTestFinished }) => {
+  const storage = await previewStorage()
+  onTestFinished(storage.close)
+  const published = messages('Published production fixture')
+  storage.files.set(`/private-copy/production/catalogs/${first}/de.json`, JSON.stringify(published))
+  storage.files.set(`/private-copy/catalogs/${first}/de.json`, JSON.stringify(messages('Published preview fixture')))
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
+  vi.stubEnv('VERCEL_ENV', 'production')
+  vi.stubEnv('UI_COPY_RUNTIME_PRODUCTION', 'true')
+  vi.mocked(headers).mockResolvedValue(resetHeaders('/cms-catalog-fixture'))
+
+  expect((await request()).messages).toEqual(published)
 })
 
 it('accepts a remote HTTPS endpoint in a deployed Preview build', async ({ onTestFinished }) => {

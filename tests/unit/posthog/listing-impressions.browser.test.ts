@@ -187,7 +187,7 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('actual listing viewpo
         const request = route.request()
         const url = new URL(request.url())
         if (url.pathname === '/entry.js')
-          return route.fulfill({ contentType: 'application/javascript', body: javascript })
+          return route.fulfill({ contentType: 'application/javascript; charset=utf-8', body: javascript })
         if (url.pathname === '/style.css') return route.fulfill({ contentType: 'text/css', body: css })
         if (url.pathname === '/clinic.svg')
           return route.fulfill({
@@ -196,7 +196,7 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('actual listing viewpo
           })
         if (url.origin === 'https://listing.example.test')
           return route.fulfill({
-            contentType: 'text/html',
+            contentType: 'text/html; charset=utf-8',
             body: '<!doctype html><html><head><link rel="stylesheet" href="/style.css"></head><body><div id="root"></div><script>globalThis.process={env:{}}</script><script src="/entry.js"></script></body></html>',
           })
         const body = request.postDataBuffer()

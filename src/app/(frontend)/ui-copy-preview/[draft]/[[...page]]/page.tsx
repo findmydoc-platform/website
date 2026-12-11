@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { CopyPreviewNotice, ProductCopyPreview } from '@/app/(frontend)/_components/ProductCopyPreview'
+import type { ListingComparisonPageArgs } from '@/app/(frontend)/listing-comparison/ListingComparisonPage'
 import {
   copyEditorOrigin,
   personalCopyPreviewIdentity,
@@ -24,7 +25,10 @@ const englishNotices = {
   unavailable: 'This draft is temporarily unavailable. Reload the preview.',
 }
 
-export default async function PersonalCopyPreview({ params }: { params: Promise<{ draft: string; page?: string[] }> }) {
+export default async function PersonalCopyPreview({
+  params,
+  searchParams,
+}: { params: Promise<{ draft: string; page?: string[] }> } & ListingComparisonPageArgs) {
   const editor = copyEditorOrigin()
   if (!editor || !runtimePilotEnabled()) notFound()
   const { draft, page } = await params
@@ -42,6 +46,7 @@ export default async function PersonalCopyPreview({ params }: { params: Promise<
         <ProductCopyPreview
           root={personalCopyPreviewPath(draft, preview.lease ?? undefined)}
           target={target}
+          searchParams={searchParams}
           title={target.locale === 'de' ? 'Persönliche Textvorschau' : 'Personal live preview'}
         />
       ) : (

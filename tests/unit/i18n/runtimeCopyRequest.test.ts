@@ -128,6 +128,42 @@ it('uses the same selected revision for German navigation and explicit English C
   })
 })
 
+it('reads the active catalog only for the adopted Website routes', async ({ onTestFinished }) => {
+  const storage = await previewStorage()
+  onTestFinished(storage.close)
+  const active = messages('Active catalog fixture')
+  storage.files.set(`/private-copy/catalogs/${first}/de.json`, JSON.stringify(active))
+
+  const live = [
+    '/',
+    '/en',
+    '/about',
+    '/posts/article',
+    '/en/posts/page/2',
+    '/clinics/catalog-fixture',
+    '/en/listing-comparison',
+    '/patient/favorites',
+  ]
+  for (const pathname of live) {
+    vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
+    expect((await render(request)).messages, pathname).toEqual(active)
+  }
+
+  findGlobal.mockClear()
+  const excluded = [
+    '/admin',
+    '/home',
+    '/patient/inquiries',
+    '/clinics/catalog-fixture/unrelated',
+    '/ui-copy-preview-guide',
+  ]
+  for (const pathname of excluded) {
+    vi.mocked(headers).mockResolvedValue(resetHeaders(pathname))
+    expect((await render(request)).messages, pathname).toEqual(messages('Package fixture'))
+  }
+  expect(findGlobal).not.toHaveBeenCalled()
+})
+
 it('reuses warm catalogs across renders and credential changes but separates locales and commits', async () => {
   const storage = await previewStorage()
   const german = `/private-copy/catalogs/${first}/de.json`

@@ -159,6 +159,7 @@ export type ClinicContactRequestPayload = {
   preferredContactWindow?: string
   message: string
   consent: boolean
+  consentEvidence?: string
   email?: string
   fullName?: string
   firstName?: string

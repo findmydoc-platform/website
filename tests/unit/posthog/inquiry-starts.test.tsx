@@ -64,7 +64,7 @@ afterEach(() => {
 })
 
 async function mountInquiry(phoneNumber?: string) {
-  const { ClinicDetailClientAdapter } = await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+  const { ClinicDetailClientAdapter } = await import('../../fixtures/ClinicDetailCopyFixture')
   const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
   const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
   const { default: sdk } = await import('posthog-js')

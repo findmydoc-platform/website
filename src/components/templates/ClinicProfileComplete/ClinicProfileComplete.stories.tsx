@@ -20,7 +20,7 @@ import { headerData, footerData } from '@/stories/templates/fixtures'
 import { normalizeHeaderNavItems, normalizeFooterNavGroups } from '@/utilities/normalizeNavItems'
 import { ClinicProfileAdapter } from '@/features/clinicDetail/ClinicProfileAdapter'
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
-import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
+import { getClinicProfileCopy, getClinicReviewsCopy } from '@/stories/fixtures/clinicProfileCopy'
 
 type Scenario = 'guest' | 'signed-in' | 'expired-session' | 'error' | 'pending'
 type Ports = 'default' | 'copy-fails' | 'save-fails' | 'map-allowed'
@@ -30,6 +30,7 @@ const clinicSlug = 'kordon-care-clinic'
 const contactHref = `/contact?clinic=${clinicSlug}&source=clinic-detail`
 const privacyPolicyUrl = 'https://findmydoc.eu/privacy-policy'
 const closed = { isClosed: true } as const
+const profileCopy = getClinicProfileCopy('en')
 const reviewFormCopy = getClinicReviewsCopy('en').form
 const morning = { isClosed: false, opensAt: '09:00', closesAt: '13:00' } as const
 const regularDay = { isClosed: false, opensAt: '09:00', closesAt: '17:00' } as const
@@ -169,6 +170,7 @@ function StoryPage({
       />
       <ClinicProfileAdapter
         data={data}
+        copy={profileCopy}
         inquiryCreation={scenario === 'guest' ? guest : signedIn}
         onSubmitContactRequest={submit}
         favorite={{

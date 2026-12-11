@@ -5,6 +5,7 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { FormBridgePublicContactSectionAdapter } from './FormBridgePublicContactSectionAdapter.client'
 
 type Props = {
+  copyPreview?: boolean
   locale: UiCopyLocale
 } & Pick<PublicContactSectionProps, 'headingAs' | 'submissionMetadata'> &
   Partial<Pick<PublicContactSectionProps, 'title' | 'description'>>

@@ -10,6 +10,7 @@ type ClinicRegistrationLandingSectionProps = {
   ariaLabel?: string
   className?: string
   copy: ClinicApplicationCopy
+  copyPreview?: boolean
   description: string
   id?: string
   locale: UiCopyLocale
@@ -21,6 +22,7 @@ export function ClinicRegistrationLandingSection({
   ariaLabel,
   className,
   copy,
+  copyPreview,
   description,
   id = 'clinic-registration',
   locale,
@@ -49,6 +51,7 @@ export function ClinicRegistrationLandingSection({
           </div>
           <ClinicApplicationForm
             copy={copy}
+            copyPreview={copyPreview}
             locale={locale}
             treatmentCategories={treatmentCategories}
             variant="landing"

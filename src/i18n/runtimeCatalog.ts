@@ -5,6 +5,8 @@ import { cache } from 'react'
 import { activeUiCopyCommit, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { resolvePersonalCopyCatalog } from '@/features/uiCopy/author/preview'
+import { teamCopyReviewIdentity, TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
+import { resolveTeamCopyCatalog } from '@/features/uiCopy/review/preview'
 import { catalogSource, readApprovedCatalog, readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { FRONTEND_PATH_HEADER, RECOVERY_REQUEST_PATH, type UiCopyLocale } from '@/i18n/requestLocale'
 import { buildSurfaceTag } from '@/utilities/cachePolicy'
@@ -47,6 +49,16 @@ export const personalRuntimeMessages = cache(async (id: string, locale: UiCopyLo
   }
 })
 
+export const teamRuntimeMessages = cache(async (identity: string, locale: UiCopyLocale) => {
+  const review = teamCopyReviewIdentity(identity)
+  if (!review || (await resolveTeamCopyCatalog(identity)) !== 'authorized') return null
+  try {
+    return requireCatalog(await readApprovedCatalog(review.commit, locale))
+  } catch {
+    return null
+  }
+})
+
 const readCatalog = unstable_cache(
   // Include only the source identity in the cache key. The storage adapter owns credentials.
   async (
@@ -64,6 +76,8 @@ export async function pilotRuntimeMessages(
 ): Promise<AbstractIntlMessages | null> {
   const personalDraft = requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER)
   if (personalDraft) return personalRuntimeMessages(personalDraft, locale)
+  const review = requestHeaders.get(TEAM_COPY_REVIEW_HEADER)
+  if (review) return teamRuntimeMessages(review, locale)
   if (!runtimePilotEnabled() || requestHeaders.get(FRONTEND_PATH_HEADER) !== RECOVERY_REQUEST_PATH) {
     return null
   }

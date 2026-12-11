@@ -11,7 +11,7 @@ export function personalCopyPreviewPath(id: string) {
 
 export function personalCopyPreviewId(path: string) {
   if (!path.startsWith(previewRoot + '/')) return null
-  const id = path.slice(previewRoot.length + 1).replace(/\/$/, '')
+  const [id = ''] = path.slice(previewRoot.length + 1).split('/')
   return draftIdPattern.test(id) ? id : null
 }
 

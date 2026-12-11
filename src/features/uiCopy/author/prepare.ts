@@ -47,20 +47,25 @@ export async function prepareCopyDraft(
   if (result.status === 409 || result.status === 422) return result.status
   if (!result.ok) throw new Error('Could not prepare Product UI Copy')
   const bundle = prepared.parse(await result.json())
+  return (await originalLabelForCopyEdit(edit.baseCommit, edit.label, bundle.files)) !== null ? bundle : 422
+}
+
+export async function originalLabelForCopyEdit(baseCommit: string, label: string, files: { de: string; en: string }) {
   const [german, english] = await Promise.all([
-    readApprovedCatalog(edit.baseCommit, 'de'),
-    readApprovedCatalog(edit.baseCommit, 'en'),
+    readApprovedCatalog(baseCommit, 'de'),
+    readApprovedCatalog(baseCommit, 'en'),
   ])
   const baseLabel = activeResetLabel(german)
-  const editedGerman: unknown = JSON.parse(bundle.files.de)
-  const editedEnglish: unknown = JSON.parse(bundle.files.en)
-  if (activeResetLabel(editedGerman) !== edit.label) return 422
+  try {
+    const editedGerman: unknown = JSON.parse(files.de)
+    const editedEnglish: unknown = JSON.parse(files.en)
+    if (activeResetLabel(editedGerman) !== label || !isDeepStrictEqual(editedEnglish, english)) return null
 
-  // The trusted pilot may change exactly one German field. Retain the already approved catalog structure.
-  const comparable = JSON.parse(bundle.files.de) as {
-    auth: { passwordRecovery: { request: { submit: string } } }
+    // The pilot may change exactly one German field. Retain the approved catalog structure.
+    const comparable = editedGerman as { auth: { passwordRecovery: { request: { submit: string } } } }
+    comparable.auth.passwordRecovery.request.submit = baseLabel
+    return isDeepStrictEqual(comparable, german) ? baseLabel : null
+  } catch {
+    return null
   }
-  comparable.auth.passwordRecovery.request.submit = baseLabel
-  if (!isDeepStrictEqual(comparable, german) || !isDeepStrictEqual(editedEnglish, english)) return 422
-  return bundle
 }

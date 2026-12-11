@@ -3,6 +3,8 @@ import { ABOUT_PATHS, CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
 import { cache } from 'react'
 import { CLINIC_APPLICATION_PATHS } from '@/i18n/clinicApplicationPath'
 
+import { TEAM_COPY_REVIEW_ROOT } from '@/features/uiCopy/review/contract'
+
 import { loadPageRoute } from './loadPageRoute'
 import { resolvePost } from './resolvePost'
 import { FRONTEND_PATH_HEADER, FRONTEND_PREVIEW_LOCALE_HEADER, UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
@@ -45,7 +47,13 @@ const DEDICATED_PATH_FAMILIES =
 const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): Promise<ContentLocale | undefined> => {
   if (requestHeaders.has(UI_COPY_LOCALE_HEADER)) return undefined
   const pathname = requestHeaders.get(FRONTEND_PATH_HEADER)?.replace(/\/$/, '') || '/'
-  if (DEDICATED_PATHS.has(pathname) || DEDICATED_PATH_FAMILIES.test(pathname)) return undefined
+  if (
+    pathname === TEAM_COPY_REVIEW_ROOT ||
+    pathname.startsWith(TEAM_COPY_REVIEW_ROOT + '/') ||
+    DEDICATED_PATHS.has(pathname) ||
+    DEDICATED_PATH_FAMILIES.test(pathname)
+  )
+    return undefined
 
   let segments: string[]
   try {

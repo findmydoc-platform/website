@@ -11,7 +11,8 @@ import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } f
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
-import { personalRuntimeMessages, pilotRuntimeMessages } from '@/i18n/runtimeCatalog'
+import { personalRuntimeMessages, pilotRuntimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
+import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { FRONTEND_PATH_HEADER, RECOVERY_REQUEST_PATH } from '@/i18n/requestLocale'
 
 const sessions = new AsyncLocalStorage<{ name: string; value: string }[]>()
@@ -127,6 +128,68 @@ it('activates only a complete immutable catalog and rejects a second initializat
   }
 })
 
+const pin = 'b'.repeat(40)
+function stubReviewWorkflow() {
+  vi.stubEnv('UI_COPY_REVIEW_WORKFLOW_SHA', pin)
+  vi.stubEnv('UI_COPY_REVIEW_ACTOR_ID', '77')
+}
+function reviewHeaders(
+  input: ReturnType<typeof candidate> & { draft: string; pull: number },
+  claims: Record<string, unknown> = {},
+) {
+  return workflowHeaders(
+    input,
+    {
+      workflow_ref: 'findmydoc-platform/ui-copy/.github/workflows/prepare-website-review.yml@refs/heads/main',
+      job_workflow_ref: 'findmydoc-platform/ui-copy/.github/workflows/store-website-review.yml@' + pin,
+      job_workflow_sha: pin,
+      actor_id: '77',
+      ...claims,
+    },
+    undefined,
+    'findmydoc:ui-copy:store-review:',
+  )
+}
+const submitReview = (body: ReturnType<typeof candidate> & { draft: string; pull: number }, headers: HeadersInit) =>
+  handleEndpoints({
+    config,
+    request: new Request('https://payload-http-boundary.test/api/ui-copy/store-review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...Object.fromEntries(new Headers(headers)) },
+      body: JSON.stringify(body),
+    }),
+  })
+
+it('accepts review submissions only from the pinned CI job with the exact request, then requires a prepared handoff', async () => {
+  const storage = await previewStorage()
+  vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+  vi.stubEnv('VERCEL_ENV', 'preview')
+  stubReviewWorkflow()
+  vi.stubEnv('UI_COPY_EDITOR_SERVICE_TOKEN', randomUUID())
+  const review = { draft: randomUUID(), pull: 13, ...candidate() }
+  try {
+    expect(
+      (await submitReview(review, { authorization: 'Bearer ' + process.env.UI_COPY_EDITOR_SERVICE_TOKEN })).status,
+    ).toBe(403)
+    expect((await submitReview({ ...review, pull: 14 }, await reviewHeaders(review))).status).toBe(403)
+    for (const claims of [
+      { job_workflow_sha: 'c'.repeat(40) },
+      { job_workflow_ref: undefined },
+      { actor_id: '76' },
+      { workflow_ref: 'findmydoc-platform/ui-copy/.github/workflows/another.yml@refs/heads/main' },
+      { event_name: 'push' },
+      { repository_id: '181' },
+      { repository_owner_id: '123' },
+    ]) {
+      expect((await submitReview(review, await reviewHeaders(review, claims))).status).toBe(403)
+    }
+    expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
+    expect(storage.requests).toEqual([])
+  } finally {
+    await storage.close()
+  }
+})
+
 const editorOrigin = 'https://editor.example.test'
 const websiteOrigin = 'https://website.example.test'
 
@@ -172,10 +235,11 @@ it('exposes the active label to signed-in authors only and keeps editor response
   expect(foreign.headers.has('access-control-allow-origin')).toBe(false)
 })
 
-it('shows only successfully prepared saves to the author and keeps ordinary wording active', async () => {
+it('shows only successfully prepared saves to the author, fixes team review and keeps ordinary wording active', async () => {
   const payload = await getPayload({ config })
   const storage = await previewStorage()
   stubPreviewWorkflow()
+  stubReviewWorkflow()
   vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', randomUUID())
   const serviceToken = randomUUID()
@@ -218,6 +282,7 @@ it('shows only successfully prepared saves to the author and keeps ordinary word
   const cookie = await signIn()
   const otherSession = await signIn()
   let preparations = 0
+  const reviewRequests: unknown[] = []
   let rejectPreparation = false
   let tamperPreparation = false
   const release = signal()
@@ -232,6 +297,11 @@ it('shows only successfully prepared saves to the author and keeps ordinary word
       return accessTokens.has(new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? '')
         ? Response.json(user)
         : new Response(null, { status: 401 })
+    }
+    if (url.href === editorOrigin + '/internal/review') {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
+      reviewRequests.push(JSON.parse(String(init?.body)))
+      return Response.json({ pull: 13 })
     }
     if (url.href === editorOrigin + '/internal/prepare') {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
@@ -322,6 +392,45 @@ it('shows only successfully prepared saves to the author and keeps ordinary word
     })
     expect(preparations).toBe(1)
 
+    const review = { draft: draft.id, pull: 13, ...candidate('Erste Fassung'), commit: firstCommit }
+    const identity = draft.id + '/' + firstCommit
+    const reviewPath = `drafts/${draft.id}/review`
+    const teamMessages = (login = cookie) =>
+      sessions.run(login, () =>
+        requestHeaders.run(new Headers({ [TEAM_COPY_REVIEW_HEADER]: identity }), () =>
+          teamRuntimeMessages(identity, 'de'),
+        ),
+      )
+    expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
+    expect((await editorRequest(reviewPath, { cookie, body: { commit: active.commit } })).status).toBe(409)
+    expect((await editorRequest(reviewPath, { cookie: otherSession, body: { commit: firstCommit } })).status).toBe(403)
+    expect((await editorRequest(reviewPath, { cookie, body: { commit: firstCommit } })).status).toBe(202)
+    expect(reviewRequests).toEqual([{ draft: draft.id, commit: firstCommit }])
+    expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: null })
+    expect(await teamMessages()).toBeNull()
+
+    const preparedReview = {
+      url: '/ui-copy-review/' + identity,
+      commit: firstCommit,
+      changes: [{ label: 'Password reset button', before: 'Aktiver Reset-Text', after: 'Erste Fassung' }],
+    }
+    const blockedReviewEnglish = `/private-copy/catalogs/${firstCommit}/en.json`
+    storage.blocked.add(blockedReviewEnglish)
+    expect((await submitReview(review, await reviewHeaders(review))).status).toBe(503)
+    expect(await teamMessages()).toBeNull()
+    storage.blocked.clear()
+    expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
+    expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
+    const replacement = { ...review, files: { ...review.files, de: review.files.de + '\n' } }
+    expect((await submitReview(replacement, await reviewHeaders(replacement))).status).toBe(409)
+    expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: preparedReview })
+    expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+    expect(await teamMessages([])).toBeNull()
+    await payload.update({ collection: 'platformStaff', id: actor.id, data: { role: 'support' }, overrideAccess: true })
+    expect(await teamMessages(otherSession)).toBeNull()
+    await payload.update({ collection: 'platformStaff', id: actor.id, data: { role: 'admin' }, overrideAccess: true })
+    expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+
     rejectPreparation = true
     expect((await save('Fehlgeschlagene Fassung', firstCommit)).status).toBe(503)
     rejectPreparation = false
@@ -337,6 +446,9 @@ it('shows only successfully prepared saves to the author and keeps ordinary word
     const two = await save('Zweite Fassung', firstCommit)
     expect(two.status).toBe(200)
     expect(label(await draftMessages())).toBe('Zweite Fassung')
+    expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+    expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: preparedReview })
+    expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
     expect(
       label(await pilotRuntimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de')),
     ).toBe('Aktiver Reset-Text')

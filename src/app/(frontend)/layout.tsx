@@ -32,6 +32,7 @@ import { LanguageSwitchRouteProvider } from '@/features/languageSwitch/LanguageS
 import { PatientAuthFormHandoffProvider } from '@/features/languageSwitch/PatientAuthFormHandoff.client'
 import { DocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PublicErrorCopyProvider } from './_components/PublicErrorCopyProvider.client'
 import { VercelToolbar } from '@vercel/toolbar/next'
@@ -48,7 +49,7 @@ function getBoundaryCopy(locale: 'de' | 'en') {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const requestHeaders = await headers()
-  const personalCopyPreview = requestHeaders.has(PERSONAL_COPY_PREVIEW_HEADER)
+  const copyPreview = requestHeaders.has(PERSONAL_COPY_PREVIEW_HEADER) || requestHeaders.has(TEAM_COPY_REVIEW_HEADER)
   const blockSearchIndexing = shouldBlockSearchIndexingForRequest({ env: process.env, headers: requestHeaders })
   const holdingLocale = readTemporaryLandingLocale(requestHeaders)
   const holdingDescription = holdingLocale
@@ -86,7 +87,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {!blockSearchIndexing ? <JsonLdScript data={buildSiteBaseJsonLd({ description: holdingDescription })} /> : null}
         <CookieConsentLauncherSlotProvider>
           <div className="flex min-h-screen min-h-svh flex-col">
-            {!personalCopyPreview && <AdminBarClientAdapter preview={isEnabled} />}
+            {!copyPreview && <AdminBarClientAdapter preview={isEnabled} />}
             <LanguageSwitchRouteProvider>
               <PatientAuthFormHandoffProvider>
                 <TreatmentSearchHandoffProvider>
@@ -99,7 +100,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           <CookieConsentClientAdapter config={cookieConsent} initialConsent={initialConsent} />
         </CookieConsentLauncherSlotProvider>
-        {!personalCopyPreview && isPreviewRuntime(process.env) ? <VercelToolbar /> : null}
+        {!copyPreview && isPreviewRuntime(process.env) ? <VercelToolbar /> : null}
       </body>
     </html>
   )

@@ -1,8 +1,14 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
+import { z } from 'zod'
 
 import { readApprovedCatalog, storeDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { activeUiCopyCommit, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
-import { copyEditorOrigin, draftIdPattern, personalCopyPreviewPath } from '@/features/uiCopy/author/contract'
+import {
+  copyCommitPattern,
+  copyEditorOrigin,
+  draftIdPattern,
+  personalCopyPreviewPath,
+} from '@/features/uiCopy/author/contract'
 import {
   authorizedCopyDraft,
   claimCopyDraftSave,
@@ -13,11 +19,14 @@ import {
 } from '@/features/uiCopy/author/drafts'
 import { activeResetLabel, copyEdit, prepareCopyDraft } from '@/features/uiCopy/author/prepare'
 import { currentCopyAuthor, type CopyAuthor } from '@/features/uiCopy/author/session'
+import { readCopyReview, requestReviewHandoff, reviewResponse } from '@/features/uiCopy/review/receipts'
 
 const activePath = '/ui-copy/editor/active'
 const draftsPath = '/ui-copy/editor/drafts'
 const savePath = draftsPath + '/:id/save'
 const endPath = draftsPath + '/:id/end'
+const reviewPath = draftsPath + '/:id/review'
+const reviewRequest = z.strictObject({ commit: z.string().regex(copyCommitPattern) })
 
 const errors: Record<number, string> = {
   400: 'invalid_edit',
@@ -38,6 +47,7 @@ function endpoint(
   path: string,
   method: 'get' | 'post',
   run: (req: PayloadRequest, author: CopyAuthor, origin: string) => Promise<Response>,
+  preflight: boolean | string = true,
 ): Endpoint[] {
   return [
     {
@@ -64,25 +74,32 @@ function endpoint(
         return new Response(response.body, { status: response.status, headers })
       },
     },
-    {
-      path,
-      method: 'options',
-      handler: (req) => {
-        const headers = new Headers({
-          'Cache-Control': 'private, no-store',
-          Vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-        })
-        const origin = copyEditorOrigin()
-        if (!origin || req.headers.get('origin') !== origin || !runtimePilotEnabled()) {
-          return new Response(null, { status: 403, headers })
-        }
-        headers.set('Access-Control-Allow-Origin', origin)
-        headers.set('Access-Control-Allow-Credentials', 'true')
-        headers.set('Access-Control-Allow-Methods', method.toUpperCase())
-        headers.set('Access-Control-Allow-Headers', 'Content-Type')
-        return new Response(null, { status: 204, headers })
-      },
-    },
+    ...(preflight
+      ? [
+          {
+            path,
+            method: 'options' as const,
+            handler: (req: PayloadRequest) => {
+              const headers = new Headers({
+                'Cache-Control': 'private, no-store',
+                Vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+              })
+              const origin = copyEditorOrigin()
+              if (!origin || req.headers.get('origin') !== origin || !runtimePilotEnabled()) {
+                return new Response(null, { status: 403, headers })
+              }
+              headers.set('Access-Control-Allow-Origin', origin)
+              headers.set('Access-Control-Allow-Credentials', 'true')
+              headers.set(
+                'Access-Control-Allow-Methods',
+                typeof preflight === 'string' ? preflight : method.toUpperCase(),
+              )
+              headers.set('Access-Control-Allow-Headers', 'Content-Type')
+              return new Response(null, { status: 204, headers })
+            },
+          },
+        ]
+      : []),
   ]
 }
 
@@ -95,6 +112,42 @@ async function active(req: PayloadRequest) {
 function requestDraftId(req: PayloadRequest) {
   const id = req.routeParams?.id
   return typeof id === 'string' && draftIdPattern.test(id) ? id : null
+}
+
+async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: string) {
+  const id = requestDraftId(req)
+  if (!id) return failure(404)
+  const draft = await authorizedCopyDraft(req, author, id)
+  if (typeof draft === 'number') return failure(draft)
+  if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') return failure(400)
+  const input = reviewRequest.safeParse(await req.json?.().catch(() => undefined))
+  if (!input.success) return failure(422)
+  const release = await claimCopyDraftSave(req, id)
+  if (!release) return failure(409)
+  try {
+    const currentDraft = await authorizedCopyDraft(req, author, id)
+    if (typeof currentDraft === 'number') return failure(currentDraft)
+    const saved = await latestCopySave(req, id)
+    if (!saved || saved.commit !== input.data.commit) return failure(409)
+    const existing = await readCopyReview(req, id, saved.commit)
+    if (existing) return Response.json({ review: reviewResponse(id, existing) })
+
+    const token = process.env.UI_COPY_EDITOR_SERVICE_TOKEN
+    if (!token || token.length < 32) return failure(503)
+    await requestReviewHandoff(req, id, saved.commit, { baseCommit: draft.baseCommit, label: saved.label })
+    const response = await fetch(new URL('/internal/review', origin), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ draft: id, commit: saved.commit }),
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    })
+    if (!response.ok) return failure(response.status === 409 ? 409 : 503)
+    return Response.json({ review: null }, { status: 202 })
+  } finally {
+    await release()
+  }
 }
 
 async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
@@ -157,6 +210,20 @@ export const uiCopyAuthorEditorEndpoints: Endpoint[] = [
     )
   }),
   ...endpoint(savePath, 'post', save),
+  ...endpoint(reviewPath, 'post', sendForReview, 'GET, POST'),
+  ...endpoint(
+    reviewPath,
+    'get',
+    async (req, author) => {
+      const id = requestDraftId(req)
+      if (!id) return failure(404)
+      const draft = await authorizedCopyDraft(req, author, id)
+      if (typeof draft === 'number') return failure(draft)
+      const review = await readCopyReview(req, id)
+      return Response.json({ review: review ? reviewResponse(id, review) : null })
+    },
+    false,
+  ),
   ...endpoint(endPath, 'post', async (req, author) => {
     const id = requestDraftId(req)
     if (!id) return failure(404)

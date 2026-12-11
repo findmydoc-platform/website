@@ -23,9 +23,23 @@ Configure `UI_COPY_EDITOR_ORIGIN` on Website Preview with the editor's exact HTT
 
 The [Payload operations](../../src/endpoints/uiCopyAuthorEditor.ts) check the current author and draft before asking the editor server to save the label. Payload accepts both prepared files only if they match the approved base apart from the German reset label. The Website writes them under `drafts/<draft-id>/catalogs/<commit>/`. Storage policies must deny direct access to `drafts/` as well as `catalogs/` for anonymous and signed-in users. The Website records a save only after both files are available. If preparation or storage fails, the preview keeps showing the last successful save, or the base if there is none. Git may already contain the failed or interrupted attempt.
 
-The [preview page](<../../src/app/(frontend)/ui-copy-preview/[draft]/page.tsx>) renders the default German reset form without sending a reset email. The open iframe refreshes after a successful save. Each render checks the author and session again before reading draft artifacts. An expired or ended draft displays an access notice. The route uses published Payload data even if the browser has a Draft Mode cookie.
+The [preview page](<../../src/app/(frontend)/ui-copy-preview/[draft]/[[...page]]/page.tsx>) renders the default German reset form without sending a reset email. The open iframe refreshes after a successful save. Each render checks the author and session again before reading draft artifacts. An expired or ended draft displays an access notice. The route uses published Payload data even if the browser has a Draft Mode cookie.
 
 The change has `no-public-impact` on the existing `public-cached` contract. The draft operations and preview responses are private and uncached. They do not update the delivery Global, emit invalidation events or use the approved catalog cache for draft files. [Public cache dependencies](../engineering/cache-revalidation-runtime.md#product-ui-copy)
+
+## Team Copy review
+
+The author sends the last successfully prepared PR head from the editor. The editor marks the open PR ready and dispatches the review workflow on `main`. The Website holds the exact handoff while the workflow fetches the two ARB blobs. The reusable job runs its pinned exporter, submits the files to Payload, and adds the fixed preview link to the PR after Payload confirms both files. The editor shows the same link and the previous and reviewed button text. Another autosave changes the personal preview and marks the earlier review as stale. Sending the newer commit creates a new review link.
+
+The [team preview](<../../src/app/(frontend)/ui-copy-review/[draft]/[commit]/[[...page]]/page.tsx>) checks the current Payload staff role on every render. Content managers and admins can open the link in the full Website. The pilot navigation keeps the same review commit on the password reset form and the published imprint. Both personal and team previews use the published Page rendition even when the browser has a Draft Mode cookie.
+
+The [review operation](../../src/endpoints/uiCopyStoreReview.ts) uses a separate GitHub Actions OIDC identity. The token must bind the draft, PR number, commit and both files to the store-review action. The prepared files use the immutable `catalogs/<commit>/` keys. The receipt is written only after both files are confirmed, with a SHA-256 digest for each locale. Editor draft writes use `drafts/<draft-id>/` keys and cannot create review receipts. Review handoffs, receipts, and rendered previews stay private and outside persistent public caches.
+
+1. Give the editor server a dedicated ui-copy credential with Actions write access and store it as `UI_COPY_REVIEW_DISPATCH_TOKEN`. Use a separate GitHub identity from the authoring credential. Set `PREVIEW_REVIEW_DISPATCH_ACTOR_ID` in the ui-copy repository and `UI_COPY_REVIEW_ACTOR_ID` on Website Preview to the dispatch identity's numeric GitHub actor ID.
+2. Keep the reusable workflow's pinned commit reachable in ui-copy. Inspect the reusable workflow, the script it runs, and its locked exporter dependencies. Set `UI_COPY_REVIEW_WORKFLOW_SHA` to the same full commit SHA used by the caller workflow. The Website verifies both reusable workflow claims as well as the caller workflow, dispatch event, repository and owner IDs, and actor.
+3. If Website Preview is protected, provide the workflow with the scoped Preview bypass credential in `PREVIEW_REVIEW_BYPASS`. Keep access to the Preview bypass restricted to authorized operations.
+
+[GitHub reusable workflow identity](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows) · [Platform architecture #49](https://github.com/findmydoc-platform/platform-architecture/issues/49)
 
 ## Before initialization
 

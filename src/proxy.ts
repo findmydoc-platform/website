@@ -9,6 +9,11 @@ import {
   personalCopyPreviewId,
   PERSONAL_COPY_PREVIEW_HEADER,
 } from '@/features/uiCopy/author/contract'
+import {
+  teamCopyReviewIdentity,
+  TEAM_COPY_REVIEW_HEADER,
+  TEAM_COPY_REVIEW_ROOT,
+} from '@/features/uiCopy/review/contract'
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isPreviewRuntime } from '@/features/runtimePolicy'
@@ -99,6 +104,7 @@ const nextWithRequestHeaders = (request: NextRequest, headersToSet: Record<strin
   requestHeaders.delete(SEARCH_INDEXING_REQUEST_HEADER)
   requestHeaders.delete(CMS_TRANSLATION_SOURCE_HEADER)
   requestHeaders.delete(PERSONAL_COPY_PREVIEW_HEADER)
+  requestHeaders.delete(TEAM_COPY_REVIEW_HEADER)
   Object.entries(headersToSet).forEach(([key, value]) => {
     if (value === null) {
       requestHeaders.delete(key)
@@ -161,13 +167,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (isPathFamily(pathname, '/api')) return nextWithRequestHeaders(request, {})
 
   const previewDraft = personalCopyPreviewId(pathname)
-  if (previewDraft) {
+  const teamPreview = isPathFamily(pathname, TEAM_COPY_REVIEW_ROOT)
+  if (previewDraft || teamPreview) {
+    const identity = pathname.split('/').slice(2, 4).join('/')
+    const teamReview = teamPreview && teamCopyReviewIdentity(identity) ? identity : null
     const response = nextWithRequestHeaders(request, {
       [PERSONAL_COPY_PREVIEW_HEADER]: previewDraft,
+      [TEAM_COPY_REVIEW_HEADER]: teamReview,
+      [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full',
       [UI_COPY_LOCALE_HEADER]: 'de',
       [SEARCH_INDEXING_REQUEST_HEADER]: 'noindex',
     })
-    const editor = copyEditorOrigin()
+    const editor = previewDraft ? copyEditorOrigin() : null
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('Referrer-Policy', 'no-referrer')
     response.headers.set('Content-Security-Policy', `frame-ancestors ${editor ?? "'none'"}; form-action 'none'`)

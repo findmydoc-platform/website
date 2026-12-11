@@ -45,16 +45,14 @@ export async function previewStorage({ publicBucket = false, duplicateCode = 'Ke
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(chunk)
       if (files.has(path)) {
-        response
-          .writeHead(400, { 'Content-Type': 'application/json' })
-          .end(
-            JSON.stringify({
-              statusCode: '409',
-              code: duplicateCode,
-              error: 'Duplicate',
-              message: 'The resource already exists',
-            }),
-          )
+        response.writeHead(400, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            statusCode: '409',
+            code: duplicateCode,
+            error: 'Duplicate',
+            message: 'The resource already exists',
+          }),
+        )
         return
       }
       files.set(path, Buffer.concat(chunks).toString())

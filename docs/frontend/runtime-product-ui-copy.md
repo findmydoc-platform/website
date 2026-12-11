@@ -27,9 +27,9 @@ The pilot covers ordinary requests only. It excludes editing, Copy previews, Pro
 
 ## One-time initialization
 
-The designated release operator starts **Initialize Website Preview** on ui-copy `main`. Set `pull_request` to the catalog PR number and `reviewed_commit` to the full lowercase SHA of its approved head. The [workflow](https://github.com/findmydoc-platform/ui-copy/blob/cbcffdb952cb83d12e66c618a340e2764720f56f/.github/workflows/initialize-preview.yml) checks the dispatcher and the person who merged the PR against `PREVIEW_OPERATOR_IDS`. It verifies the head and merge history, checks the exporter inputs and compares the prepared locale files with the merged result.
+The designated release operator starts **Initialize Website Preview** on ui-copy `main`. Set `pull_request` to the catalog PR number and `reviewed_commit` to the full lowercase SHA of its approved head. The [workflow](https://github.com/findmydoc-platform/ui-copy/blob/0b58ae4f143f25b87d97a525718c4c4dc63323bd/.github/workflows/initialize-preview.yml) checks the dispatcher and the person who merged the PR against `PREVIEW_OPERATOR_IDS`. It verifies the head and merge history, checks the exporter inputs and compares the prepared locale files with the merged result.
 
-If Vercel protects the Preview deployment, follow the [ui-copy workflow instructions](https://github.com/findmydoc-platform/ui-copy/blob/cbcffdb952cb83d12e66c618a340e2764720f56f/README.md#initialize-website-preview) for temporary access with `PREVIEW_INIT_BYPASS`. A deployment protection bypass alone grants no Payload access.
+If Vercel protects the Preview deployment, follow the [ui-copy workflow instructions](https://github.com/findmydoc-platform/ui-copy/blob/0b58ae4f143f25b87d97a525718c4c4dc63323bd/README.md#initialize-website-preview) for temporary access with `PREVIEW_INIT_BYPASS`. A deployment protection bypass alone grants no Payload access.
 
 The workflow sends `POST /api/ui-copy/initialize-preview` to Website Preview. Its JSON body contains the approved catalog `commit` and `files`, with the prepared JSON strings under `de` and `en`. The [Payload contract](../../src/endpoints/uiCopyPreviewContract.ts) verifies the signed GitHub Actions OIDC token in `Authorization: GitHubOIDC <token>` before it accepts a catalog.
 

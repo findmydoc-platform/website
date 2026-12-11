@@ -1,4 +1,6 @@
-import { APIError, type GlobalConfig } from 'payload'
+import { APIError, type GlobalConfig, type PayloadRequest } from 'payload'
+
+import { runtimePilotEnabled } from './preview'
 
 const initialization = Symbol('uiCopyDelivery.initializePreview')
 
@@ -12,7 +14,7 @@ export const UiCopyDelivery: GlobalConfig = {
   hooks: {
     beforeChange: [
       ({ context, originalDoc, data }) => {
-        if (context.uiCopyInitialization !== initialization) {
+        if (context.uiCopyInitialization !== initialization || !runtimePilotEnabled()) {
           throw new APIError('Only the authorized workflow can initialize Website Copy.', 403)
         }
         if (originalDoc?.id != null) throw new APIError('Website Copy is already active.', 409)
@@ -26,4 +28,18 @@ export const UiCopyDelivery: GlobalConfig = {
     { name: 'activeCommit', type: 'text', required: true },
     { name: 'rollbackCommits', type: 'text', hasMany: true, maxRows: 3, defaultValue: [] },
   ],
+}
+
+export async function initializeDelivery(req: PayloadRequest, activeCommit: string) {
+  try {
+    return await req.payload.updateGlobal({
+      slug: 'uiCopyDelivery',
+      req,
+      overrideAccess: true,
+      context: { uiCopyInitialization: initialization },
+      data: { activeCommit, rollbackCommits: [] },
+    })
+  } finally {
+    delete req.context.uiCopyInitialization
+  }
 }

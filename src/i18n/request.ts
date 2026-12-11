@@ -4,7 +4,8 @@ import { getRequestConfig } from 'next-intl/server'
 import { headers } from 'next/headers'
 
 import { uiCopyLocaleFromHeaders } from '@/i18n/requestLocale'
-import { pilotRuntimeMessages, runtimePilotEnabled } from '@/i18n/runtimeCatalog'
+import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
+import { pilotRuntimeMessages } from '@/i18n/runtimeCatalog'
 
 export default getRequestConfig(async ({ locale: explicitLocale }) => {
   const selectedLocale = explicitLocale === 'de' || explicitLocale === 'en' ? explicitLocale : null

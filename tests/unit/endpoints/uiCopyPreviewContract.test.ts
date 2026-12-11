@@ -1,60 +1,54 @@
-import { createHash } from 'node:crypto'
-
 import de from '@findmydoc-platform/ui-copy/de.json'
 import en from '@findmydoc-platform/ui-copy/en.json'
-import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { generateKeyPair } from 'jose'
+import { revalidateTag } from 'next/cache'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { initializeUiCopyPreview } from '@/endpoints/uiCopyPreview'
 import { authorizeUiCopyPreview } from '@/endpoints/uiCopyPreviewContract'
 
+import { candidate, stubWorkflowIssuer, workflowHeaders } from '../../fixtures/uiCopyPreview'
+import { previewStorage } from '../../fixtures/uiCopyStorage'
 import { mockUsers } from '../helpers/mockUsers'
 import { createMockReq } from '../helpers/testHelpers'
 
-const signingKey = generateKeyPair('RS256')
-const issuer = 'https://token.actions.githubusercontent.com'
-
-beforeAll(async () => {
-  const key = await exportJWK((await signingKey).publicKey)
-  vi.stubGlobal('fetch', async (url: string) => {
-    if (url !== issuer + '/.well-known/jwks') throw new Error('Unexpected issuer')
-    return Response.json({ keys: [{ ...key, kid: 'github' }] })
-  })
-})
-
+beforeAll(stubWorkflowIssuer)
 afterAll(() => vi.unstubAllGlobals())
 
-function candidate(label = 'Testversand') {
-  const german = structuredClone(de)
-  german.auth.passwordRecovery.request.submit = label
-  return { commit: 'a'.repeat(40), files: { de: JSON.stringify(german, null, 2) + '\n', en: JSON.stringify(en) } }
-}
-
-async function workflowRequest(body = candidate(), claims: Record<string, unknown> = {}, key = signingKey) {
-  const digest = createHash('sha256').update(JSON.stringify(body)).digest('hex')
-  const token = await new SignJWT({
-    iss: issuer,
-    aud: 'findmydoc:ui-copy:initialize-preview:' + digest,
-    sub: 'repo:findmydoc-platform@182466520/ui-copy@1463808616:environment:website-preview',
-    repository: 'findmydoc-platform/ui-copy',
-    repository_id: '1463808616',
-    repository_owner_id: '182466520',
-    ref: 'refs/heads/main',
-    event_name: 'workflow_dispatch',
-    workflow_ref: 'findmydoc-platform/ui-copy/.github/workflows/initialize-preview.yml@refs/heads/main',
-    environment: 'website-preview',
-    ...claims,
-  })
-    .setProtectedHeader({ alg: 'RS256', kid: 'github' })
-    .setIssuedAt()
-    .setExpirationTime('5m')
-    .sign((await key).privateKey)
+async function workflowRequest(
+  body = candidate(),
+  claims: Record<string, unknown> = {},
+  key?: ReturnType<typeof generateKeyPair>,
+) {
   return createMockReq(undefined, undefined, {
-    headers: new Headers({ Authorization: 'GitHubOIDC ' + token, 'Content-Type': 'application/json' }),
+    headers: await workflowHeaders(body, claims, key),
     json: async () => body,
   })
 }
 
 describe('Website Preview catalog initialization request', () => {
+  it('reports the committed revision when cache revalidation fails', async () => {
+    const body = candidate()
+    const req = await workflowRequest(body)
+    const delivery = { activeCommit: body.commit, rollbackCommits: [] }
+    Object.assign(req.payload, {
+      findGlobal: async () => ({}),
+      updateGlobal: async () => delivery,
+    })
+    const storage = await previewStorage()
+    vi.mocked(revalidateTag).mockImplementationOnce(() => {
+      throw new Error('Temporary cache failure')
+    })
+    try {
+      const response = await initializeUiCopyPreview(req)
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({ ...delivery, error: 'revalidation_failed' })
+    } finally {
+      vi.unstubAllEnvs()
+      await storage.close()
+    }
+  })
+
   it('denies a signed-in administrator without workflow credentials', async () => {
     const req = createMockReq(mockUsers.platform(), undefined, { headers: new Headers() })
 

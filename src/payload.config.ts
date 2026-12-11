@@ -10,6 +10,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import sharp from 'sharp'
 import path from 'path'
 import { buildConfig, PayloadHandler, type EmailAdapter } from 'payload'
+import { initializeUiCopyPreview } from './endpoints/uiCopyPreview'
 import { cacheRevalidationVisibilityGetHandler } from './endpoints/cacheRevalidationVisibility'
 import {
   clinicNotificationCaptureGetHandler,
@@ -220,6 +221,7 @@ export default buildConfig({
     preserveExtension: true,
   },
   endpoints: [
+    { path: '/ui-copy/initialize-preview', method: 'post', handler: initializeUiCopyPreview },
     { path: '/patient/inquiry-preparations', method: 'get', handler: preparationGetHandler },
     { path: '/patient/inquiry-preparations', method: 'post', handler: preparationPostHandler },
     { path: '/patient/inquiry-preparations/submit', method: 'post', handler: preparationSubmitHandler },

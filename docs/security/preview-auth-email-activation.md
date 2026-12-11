@@ -14,11 +14,12 @@ cannot substitute for that verification. Production has no new declaration and m
 
 An operator may proceed only after a separate approval names the Preview project and the exact Website revision.
 The operator first verifies the Operations-owned suppression control without changing Production. They then deploy the
-approved Website revision with the existing Preview-only Lettermint target, credential fingerprints, digest allowlist,
+approved Website revision with the existing Preview-only Lettermint target, credential fingerprints, recipient allowlist,
 and signed webhook configuration. The operator must stop if any binding, fingerprint, or environment identity differs
 from the committed preflight.
 
-Use controlled synthetic identities only. Each recipient must be explicitly allowlisted for the Preview digest scope.
+Use controlled synthetic identities only. Verify each recipient against the active
+[Preview allowlist](../engineering/transactional-email-lettermint-delivery-edge.md#preview-recipient-allowlist).
 The operation covers patient verification, clinic invitation, patient recovery, clinic recovery, and platform recovery.
 It records bounded, content-free identifiers for action-link generation, package rendering, Lettermint delivery,
 callback handling, lifecycle completion, signed provider outcomes, environment binding, and recipient-control checks.

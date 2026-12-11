@@ -68,6 +68,17 @@ describe('frontend document language', () => {
     expect(mocks.findPublicPageRoute).toHaveBeenCalledWith(expect.anything(), 'pflege/deutschland', 'de')
   })
 
+  it.each(['/ui-copy-preview-guide/personal', '/ui-copy-review-guide/team'])(
+    'looks up the CMS document for %s',
+    async (path) => {
+      mocks.findPublicPageRoute.mockResolvedValue({ locale: 'de' })
+
+      await renderLayout(path)
+
+      expect(mocks.findPublicPageRoute).toHaveBeenCalledWith(expect.anything(), path.slice(1), 'de')
+    },
+  )
+
   it('uses the resolved content language for the canonical and legacy Post paths', async () => {
     mocks.getCachedPublicPostRoute
       .mockResolvedValueOnce({ locale: 'de' })

@@ -19,6 +19,7 @@ import {
   expiredCopyArtifact,
   registerCopyArtifact,
 } from '@/features/uiCopy/delivery/retention'
+import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { contentDigest, recordCopyReview } from '@/features/uiCopy/review/receipts'
 import { storeApprovedCatalog, storeDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
@@ -795,6 +796,93 @@ it('counts 30 continuous unprotected days and preserves references when review e
     expect(files.every((key) => !storage.files.has(key))).toBe(true)
     expect(await expiredCopyArtifact(req, ref)).toBe(true)
   } finally {
+    await storage.close()
+    vi.unstubAllEnvs()
+  }
+})
+
+it('retires a closed team review only after an uninterrupted observed window and fences concurrent reopens', async () => {
+  const draft = randomUUID()
+  const commit = fullSha('9')
+  const pull = 205
+  const files = candidate('Beendete synthetische Teamprüfung').files
+  const removalStarted = signal()
+  const allowRemoval = signal()
+  const storage = await previewStorage({
+    async beforeRemove(paths) {
+      if (!paths.some((path) => path.startsWith('catalogs/' + commit + '/'))) return
+      removalStarted.resolve()
+      await allowRemoval.promise
+    },
+  })
+  const payload = await getPayload({ config })
+  const req = await createLocalReq({}, payload)
+  const review = { draft, pull }
+  const ref = { commit, review }
+  const day = 86_400_000
+  const start = Date.UTC(2026, 2, 22)
+  const at = (days: number) => start + days * day
+  const catalogPaths = ['de', 'en'].map((locale) => '/private-copy/catalogs/' + commit + '/' + locale + '.json')
+  const kept = () => catalogPaths.every((path) => storage.files.has(path))
+
+  try {
+    await storeApprovedCatalog(commit, files)
+    await recordCopyReview(req, draft, {
+      commit,
+      pull,
+      before: 'Synthetische Altversion',
+      after: 'Synthetische Review-Fassung',
+      digests: { de: contentDigest(files.de), en: contentDigest(files.en) },
+    })
+    const otherReviews = evidencePulls(await copyArtifacts(req))
+      .filter((other) => other !== pull)
+      .map((other) => ({ pull: other, head: fullSha('1'), state: 'open' as const }))
+    const closed = (closureId: number, closedAt: number, observedAt: number) => [
+      ...otherReviews,
+      { pull, head: commit, state: 'closed' as const, closedAt, closureId, observedAt },
+    ]
+    const open = [...otherReviews, { pull, head: commit, state: 'open' as const }]
+    const authored = { draft, baseCommit: fullSha('1'), preparedCommit: commit }
+
+    expect(await collectCopyArtifacts(req, closed(10, at(-1), at(0)), [], at(0))).toMatchObject({
+      marked: expect.any(Number),
+    })
+    expect(kept()).toBe(true)
+
+    // GitHub was reopened and closed again between sweeps.
+    await collectCopyArtifacts(req, closed(20, at(33), at(35)), [], at(35))
+    expect(kept()).toBe(true)
+    await collectCopyArtifacts(req, open, [], at(40))
+    // The closed team review is also the latest successfully prepared revision of a separate open draft.
+    await collectCopyArtifacts(req, closed(30, at(41), at(42)), [authored], at(42))
+    await collectCopyArtifacts(req, closed(30, at(41), at(80)), [authored], at(80))
+    expect(kept()).toBe(true)
+    await collectCopyArtifacts(req, closed(30, at(41), at(81)), [], at(81))
+
+    expect(await collectCopyArtifacts(req, closed(30, at(41), at(109)), [], at(111))).toBeNull()
+    await collectCopyArtifacts(req, closed(30, at(41), at(110)), [], at(110))
+    expect(kept()).toBe(true)
+
+    const deleting = withUiCopyDeliveryGuard(req, () =>
+      collectCopyArtifacts(req, closed(30, at(41), at(111)), [], at(111)),
+    )
+    const deletionStarted = await Promise.race([removalStarted.promise.then(() => true), deleting.then(() => false)])
+    expect(deletionStarted).toBe(true)
+    expect(await expiredCopyArtifact(req, ref)).toBe(true)
+    const concurrent = await createLocalReq({}, payload)
+    expect(await withUiCopyDeliveryGuard(concurrent, () => registerCopyArtifact(concurrent, ref))).toBeNull()
+    allowRemoval.resolve()
+    expect(await deleting).toMatchObject({ removed: 1 })
+
+    // A GitHub reopen after the app has committed retirement does not resurrect this immutable link.
+    expect(evidencePulls(await copyArtifacts(req))).not.toContain(pull)
+    expect(await collectCopyArtifacts(req, open, [], at(112))).toBeNull()
+    expect(await collectCopyArtifacts(req, otherReviews, [authored], at(112))).not.toBeNull()
+    await expect(registerCopyArtifact(req, ref)).rejects.toThrow()
+    expect(await expiredCopyArtifact(req, ref)).toBe(true)
+    expect(catalogPaths.some((path) => storage.files.has(path))).toBe(false)
+  } finally {
+    allowRemoval.resolve()
     await storage.close()
     vi.unstubAllEnvs()
   }

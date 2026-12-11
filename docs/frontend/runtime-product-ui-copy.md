@@ -97,13 +97,16 @@ operation only if the Global still matches the pre-mutation version.
 
 ### Retire older artifacts
 
-The separately authorized Preview retention workflow checks GitHub metadata for every known review PR. Payload checks
-that evidence against the current registry while it holds the delivery guard. It protects the active and rollback
-catalogs, the base and latest prepared artifact of each open draft, fixed reviews that can still be open, and candidates
-until activation. A merged PR is terminal. A closed unmerged PR can reopen outside Payload, so the collector keeps its
-review artifacts until the GitHub evidence rules out that possibility. The Website starts the 30-day clock at the first
-unprotected observation and resets it when a reference returns. If the operation cannot verify the reference set, it
-does not delete any objects. Team preview links for removed artifacts display an expired notice.
+The separately authorized Preview retention workflow reads the current GitHub state for known team review PRs. For
+closed unmerged PRs, it compares the latest close or reopen event with a second PR read. Payload checks that evidence
+against the registry under the delivery guard. It protects active and rollback catalogs, each open draft's base and most
+recent successful preparation, fixed snapshots for open team reviews, and merged candidates until activation.
+
+The first verified observation without a protected reference starts the 30-day clock. An open reference resets it. A new
+close event restarts the clock even if the PR reopened and closed again between sweeps. If the workflow cannot reconcile
+GitHub's state and event history, or if Website cannot verify the reference set, it leaves the objects in place.
+Website marks a retired review expired under the same guard that protects publication, then removes its locale files.
+Reopening the PR in GitHub cannot revive the retired link. Send a newly prepared revision for another team review.
 
 Storage stays in the existing private bucket. Retention and transition records use Payload's internal key-value
 collection. If a runtime exit leaves the delivery guard behind, an operator needs to verify that the owning request and

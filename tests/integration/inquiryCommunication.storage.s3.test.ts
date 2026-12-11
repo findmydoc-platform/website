@@ -253,7 +253,12 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     expect(draftObjectKey).toMatch(
       new RegExp(`^inquiry-communication/${String(clinicId)}/${inquiry.id}/[a-f0-9]{24}/draft/[a-f0-9-]{36}$`),
     )
-    expect(uploadUrl.searchParams.get('X-Amz-Expires')).toBe('900')
+    const signingDate = uploadUrl.searchParams.get('X-Amz-Date')
+    if (!signingDate) throw new Error('Expected the signed upload time.')
+    const signedAt = Date.parse(signingDate.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'))
+    expect(signedAt + Number(uploadUrl.searchParams.get('X-Amz-Expires')) * 1_000).toBe(
+      Math.floor(Date.parse(draft.expiresAt) / 1_000) * 1_000,
+    )
     expect(uploadUrl.searchParams.get('X-Amz-Signature')).toMatch(/^[a-f0-9]{64}$/u)
     expect((await fetchStorageObject(draftObjectKey, 'HEAD')).status).toBe(404)
 
@@ -276,7 +281,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     const readyObjectKey = String(verifiedAttachment.readyObjectKey)
 
     expect(verifiedAttachment).toMatchObject({
-      draftCleanupCompletedAt: expect.any(String),
+      draftCleanupCompletedAt: null,
       draftObjectKey,
       state: 'verified',
     })
@@ -796,7 +801,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
         ).resolves.toMatchObject({ attachment: { id: draft.draftId, mimeType: 'image/png' } })
         const repaired = await readAttachment(draft.draftId)
         expect(repaired).toMatchObject({
-          draftCleanupCompletedAt: expect.any(String),
+          draftCleanupCompletedAt: null,
           readyObjectKey: reservedReadyObjectKey,
           state: 'verified',
         })
@@ -809,7 +814,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
       await expect(
         discardAttachmentDraft(patientReq, { draftId: draft.draftId, inquiryId: inquiry.id }),
       ).resolves.toMatchObject({ discarded: true })
-      await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draft.draftId })).resolves.toBe(true)
+      await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draft.draftId })).resolves.toBe(false)
       expect((await fetchStorageObject(draftObjectKey, 'HEAD')).status).toBe(404)
     }
   })
@@ -856,32 +861,106 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     expect(messages.docs).toHaveLength(0)
   })
 
-  it('completes a discarded verified attachment once and preserves its first draft cleanup time', async () => {
+  it('deletes a discarded verified attachment promptly and records completion after the cleanup window', async () => {
     const inquiry = await createInquiry('discard-verified')
     const file = createTinyPngFile(`${slugPrefix}-discard-verified.png`)
     const { draftId } = await uploadDraft(inquiry.id, 'Discard verified.png', file.data)
     const input = { draftId, inquiryId: inquiry.id }
     await finalizeAttachmentDraft(patientReq, input)
     const verified = await readAttachment(draftId)
-    expect(verified.draftCleanupCompletedAt).toEqual(expect.any(String))
-
-    // A still-valid upload URL can recreate the draft after verification.
-    await putStorageObject(verified.draftObjectKey, file.data, 'image/png')
+    expect(verified.draftCleanupCompletedAt).toBeNull()
     await discardAttachmentDraft(patientReq, input)
     const storage = createS3InquiryAttachmentStorage()
     const deletions = vi.spyOn(storage, 'deleteObjects')
-    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)).resolves.toBe(true)
+    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)).resolves.toBe(false)
     await expect(readAttachment(draftId)).resolves.toMatchObject({
-      cleanupCompletedAt: expect.any(String),
-      draftCleanupCompletedAt: verified.draftCleanupCompletedAt,
+      cleanupCompletedAt: null,
+      draftCleanupCompletedAt: null,
       state: 'discarded',
     })
     expect((await fetchStorageObject(verified.draftObjectKey, 'HEAD')).status).toBe(404)
     expect((await fetchStorageObject(String(verified.readyObjectKey), 'HEAD')).status).toBe(404)
 
-    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)).resolves.toBe(true)
-    expect(deletions).toHaveBeenCalledTimes(1)
+    const recordedDraftCleanup = new Date().toISOString()
+    await payload.update({
+      collection: 'inquiryAttachments',
+      data: { draftCleanupCompletedAt: recordedDraftCleanup },
+      depth: 0,
+      id: draftId,
+      overrideAccess: true,
+    })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1_000)
+    try {
+      await sweepExpiredAttachmentDrafts(patientReq, storage)
+      await expect(readAttachment(draftId)).resolves.toMatchObject({
+        cleanupCompletedAt: expect.any(String),
+        draftCleanupCompletedAt: recordedDraftCleanup,
+        state: 'discarded',
+      })
+      await sweepExpiredAttachmentDrafts(patientReq, storage)
+      expect(deletions.mock.calls.filter(([keys]) => keys.includes(verified.draftObjectKey))).toHaveLength(2)
+    } finally {
+      clock.mockRestore()
+    }
   })
+
+  it.each([false, true])(
+    'leaves a retention deletion for operator recovery (already cleaned: %s)',
+    async (alreadyCleaned) => {
+      const inquiry = await createInquiry('discarded-retention-delete')
+      const file = createTinyPngFile(`${slugPrefix}-discarded-retention-delete.png`)
+      const { draftId } = await uploadDraft(inquiry.id, 'Discarded retention test.png', file.data)
+      const draft = { draftId, inquiryId: inquiry.id }
+      await finalizeAttachmentDraft(patientReq, draft)
+      const attachment = await readAttachment(draftId)
+      const readyObjectKey = String(attachment.readyObjectKey)
+      await discardAttachmentDraft(patientReq, draft)
+
+      const storage = createS3InquiryAttachmentStorage()
+      if (alreadyCleaned) {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1_000)
+        try {
+          await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)).resolves.toBe(true)
+        } finally {
+          clock.mockRestore()
+        }
+      }
+      const deleteObjects = vi
+        .spyOn(storage, 'deleteObjects')
+        .mockRejectedValueOnce(new Error('Synthetic storage outage'))
+      await expect(
+        hardDeleteInquiryContent(
+          moderatorReq,
+          { inquiryId: inquiry.id, reasonCategory: 'authorized-erasure', targetId: draftId, targetType: 'attachment' },
+          storage,
+        ),
+      ).rejects.toMatchObject({ kind: 'unavailable' })
+      deleteObjects.mockClear()
+
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1_000)
+      try {
+        await cleanupDiscardedAttachment(patientReq, { attachmentId: draftId }, storage)
+        await sweepExpiredAttachmentDrafts(patientReq, storage)
+        expect(deleteObjects.mock.calls.flat(2)).not.toContain(readyObjectKey)
+        await expect(readAttachment(draftId)).resolves.toMatchObject({ cleanupCompletedAt: null, readyObjectKey })
+      } finally {
+        clock.mockRestore()
+      }
+
+      expect((await fetchStorageObject(readyObjectKey, 'HEAD')).status).toBe(alreadyCleaned ? 404 : 200)
+      await expect(resumePendingInquiryAttachmentHardDeletes(moderatorReq, {}, storage)).resolves.toMatchObject({
+        finalized: expect.any(Number),
+      })
+      expect((await fetchStorageObject(readyObjectKey, 'HEAD')).status).toBe(404)
+      const proofs = await payload.find({
+        collection: 'inquiryDeletionProofs',
+        depth: 0,
+        overrideAccess: true,
+        where: { inquiryId: { equals: inquiry.id } },
+      })
+      expect(proofs.docs).toContainEqual(expect.objectContaining({ operation: 'hard-deleted' }))
+    },
+  )
 
   it('cleans explicit discards and sweeps at most 50 synthetic drafts older than 24 hours', async () => {
     const inquiry = await createInquiry('orphan-sweep')
@@ -893,11 +972,11 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     await expect(
       discardAttachmentDraft(patientReq, { draftId: explicit.draftId, inquiryId: inquiry.id }),
     ).resolves.toMatchObject({ discarded: true })
-    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: explicit.draftId })).resolves.toBe(true)
+    await expect(cleanupDiscardedAttachment(patientReq, { attachmentId: explicit.draftId })).resolves.toBe(false)
     expect((await fetchStorageObject(String(explicit.attachment.draftObjectKey), 'HEAD')).status).toBe(404)
     await expect(readAttachment(explicit.draftId)).resolves.toMatchObject({
-      cleanupCompletedAt: expect.any(String),
-      draftCleanupCompletedAt: expect.any(String),
+      cleanupCompletedAt: null,
+      draftCleanupCompletedAt: null,
       state: 'discarded',
     })
 

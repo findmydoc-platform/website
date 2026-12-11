@@ -928,6 +928,7 @@ export const hardDeleteInquiryContent = async (
               collection: 'inquiryAttachments',
               context: { inquiryRetentionCommand: true, inquiryRetentionScrub: true },
               data: {
+                ...(target.contentState !== 'hard-deleted' ? { cleanupCompletedAt: null } : {}),
                 contentState: 'hard-deleted',
                 declaredMimeType: 'application/pdf',
                 declaredSizeBytes: 1,
@@ -1091,7 +1092,9 @@ export const resumePendingInquiryAttachmentHardDeletes = async (
     {
       and: [
         { contentState: { equals: 'hard-deleted' } },
-        { cleanupCompletedAt: { exists: false } },
+        {
+          or: [{ cleanupCompletedAt: { exists: false } }, { draftObjectKey: { not_like: 'deleted/%' } }],
+        },
         ...(cursorWhere ? [cursorWhere] : []),
       ],
     },

@@ -39,7 +39,7 @@ provider observation and any permitted outbox state transition in one short data
 Provider content is never retained.
 
 Local development, tests, and CI remain fake-only. Preview and Production use separate teams, projects, routes,
-tokens, webhook secrets, digest keys, and activation records. Preview additionally requires a central digest
+tokens, webhook secrets, digest keys, and activation records. Preview additionally requires a central recipient
 allowlist. Production additionally requires the technical provider, sender, DNS, webhook, credential, and one-path
 release evidence defined below. Legal, privacy, compliance, retention, key-management, and public-document review
 remain separate follow-up work and are not represented as activation evidence. Every command type starts disabled
@@ -268,7 +268,7 @@ The existing central runtime-environment policy remains authoritative. Adapter s
 | Local development | Fake | Forbidden | Commands can be exercised only through fake evidence |
 | Automated test | Scripted fake or controlled test transport | Forbidden | Test-owned outcomes only |
 | CI | Fake | Forbidden | Commands can be exercised only through fake evidence |
-| Preview | Lettermint Preview adapter | Allowed only after all Preview gates | Per-command activation plus digest allowlist |
+| Preview | Lettermint Preview adapter | Allowed only after all Preview gates | Per-command activation plus recipient allowlist |
 | Production | Lettermint Production adapter | Allowed only after all technical Production gates | Per-command activation plus one-path release evidence |
 
 Preview and Production use the same configuration schema but deployment-scoped values. Required hosted secret values
@@ -407,10 +407,10 @@ code `command-not-enabled`, then follows normal scrubbing and retention.
 [Website #1904](https://github.com/findmydoc-platform/website/issues/1904) implements the private policy in
 `activationPolicy.ts` and the committed `activationRegistry.json`. The registry has schema version `1`, a reviewed
 registry `version`, environment-specific `preflights`, and command/environment `records`. Website #1893 adds the
-reviewed Preview preflight and enables only `clinic.registration-received` for the digest-bound Preview allowlist.
+reviewed Preview preflight and enables `clinic.registration-received` for the Preview allowlist.
 Website #1910 adds the isolated Production target, credential fingerprints, technical preflight, and one-path release
-record for that same command. Every other Production command remains disabled, and Production has no recipient
-allowlist.
+record for that same command. The [activation registry](../../src/features/transactionalEmail/activationRegistry.json)
+lists the enabled commands for each environment. Production has no recipient allowlist.
 
 A preflight binds its own version and the registry version to the team, project, route, sender, webhook identifier,
 and current digest-key version. It records the exact binding ID and full SHA-256 fingerprint for the project token,
@@ -454,36 +454,97 @@ transactional rollback when the audit write fails. No real provider call is part
 
 ### Preview recipient allowlist
 
-Preview real delivery requires both a Preview activation record and an environment-scoped recipient allowlist. The
-allowlist contains only versioned recipient digests produced by the same normalization and HMAC policy used by the
-outbox. It contains no plaintext address, domain pattern, wildcard, regular expression, identity identifier, or
-product-flow exception.
+One list covers every enabled Preview command. Approval clears only the recipient check. The
+[worker](transactional-email-worker.md#preview-recipient-checks) still verifies eligibility, activation and the
+provider binding. Product flows, Payload Admin and the Clinic Dashboard cannot grant exceptions.
 
-The worker evaluates the allowlist immediately after lease acquisition and current recipient-binding revalidation,
-but before link generation, rendering, provider serialization, or provider submission. A missing or empty allowlist
-permits no Preview real delivery. A non-matching recipient enters `suppressed` with
-`preview-recipient-not-allowed` and produces no provider request.
+#### Access and configuration
 
-The allowlist is a central deployment secret/configuration input. Product flows, the Dashboard, command data, Payload
-Admin, and public requests cannot add or override entries. The worker applies the same address normalization that
-produced the allowlist digests.
+Use the signed-in `vercel-findmydoc` profile for team `findmydoc`, project `findmydoc-portal`. The CLI checks
+the target and uses Vercel permissions for reads and edits. It rejects ambiguous, shared, branch-specific or
+cross-environment settings. Configure these server-only project variables for Preview alone.
 
-Preview evidence uses synthetic content and approved test recipients only. Production does not inherit or reuse the
-Preview allowlist, team, project, route, token, webhook secret, or sender-readiness evidence.
+| Variable | Purpose |
+| --- | --- |
+| `LETTERMINT_PREVIEW_RECIPIENTS` | Readable JSON array of approved test addresses. This is the only list operators edit. The first addition can create it. |
+| `LETTERMINT_PREVIEW_RECIPIENT_DIGESTS` | Temporary JSON array of `<digestKeyId>:<lowercase HMAC-SHA256 hex>` values. Keep it through migration. |
+| `PREVIEW_EMAIL_STATUS_SECRET` | Dedicated bearer credential for read-only comparisons. Generate at least 32 random bytes and encode as base64url. Keep it separate from scheduler and provider credentials. |
 
-The implemented central input is the Preview-only `LETTERMINT_PREVIEW_RECIPIENT_DIGESTS` deployment configuration.
-Its value is a JSON array of `<digestKeyId>:<lowercase HMAC-SHA256 hex>` strings. The key ID and secret come from the
-fingerprint-verified Preview binding. An absent value means an empty list; invalid JSON, plaintext addresses,
-wildcards, duplicate entries, and unknown key versions fail startup. Production rejects the presence of this setting
-and never reads its value. Product commands expose no allowlist field or mutation capability.
+Use Vercel's `encrypted` type so the CLI can read individual values. Authorized project members, the trusted
+Preview build and Preview server code can read the addresses. The [Preview workflow](../../.github/workflows/deploy-preview.yml)
+pulls the environment into its private, temporary build workspace. Keep it out of developer checkouts, client
+bundles and shared artifacts. Never include addresses, digests, credentials or raw provider responses in logs,
+telemetry, CI output or review evidence. Use synthetic content and controlled test mailboxes.
 
-`recipientAddressDigest` trims surrounding whitespace and lowercases the full address with the shared email
-normalization helper, validates it, and computes HMAC-SHA256 over its UTF-8 bytes. It preserves plus tags and dots.
-The synthetic outbox identity-binding digest uses the same normalization and HMAC algorithm while also binding the
-source identity. Address-only allowlist digests never depend on a command or source identity. The hosted credential
-contract supports the current version and only explicitly fingerprinted previous versions. Unsupported versions fail
-closed. The worker checks the Preview allowlist against the verified key ring and writes new provider recipient
-digests with the current key.
+If deployment protection requires it, supply a separate `PREVIEW_EMAIL_STATUS_BYPASS_SECRET` to the operator
+process. Never reuse the scheduler's bypass credential. Protection access alone grants no status access.
+Rotate the status credential through a separate Preview deployment and verify that the old credential fails.
+
+The Website trims surrounding whitespace, lowercases the entire address and keeps dots and plus tags. It accepts
+individual mailboxes on any domain. It computes address-only HMAC-SHA256 digests in memory with the verified
+Preview key. The CLI needs no digest key. The worker accepts the current and explicitly fingerprinted previous
+key versions. The outbox still binds the recipient to the source identity separately.
+
+During migration the worker accepts the union of both lists. An absent list contributes no entries. Overlap
+counts as one approval. Invalid JSON, invalid entries, patterns, duplicate entries within a list or unsupported
+key versions fail closed. Production rejects Preview recipient settings.
+
+#### Operator commands
+
+Run the CLI from the Website root after [Vercel setup](../setup.md#connect-to-vercel). For commands that take
+addresses, enter one per line on standard input and finish with EOF. Keep addresses out of command arguments
+and shell history.
+
+| Command | Result |
+| --- | --- |
+| `pnpm preview-email list` | Shows saved readable addresses privately. Check legacy coverage before treating this as the complete list. |
+| `pnpm preview-email check` | Checks one address against saved and active approvals separately. |
+| `pnpm preview-email status` | Compares both effective sets. `match` requires the same approvals, even when counts agree. `different` indicates drift. `unknown` means verification failed. |
+| `pnpm preview-email add` | Adds missing addresses in one batch. |
+| `pnpm preview-email remove` | Removes matching addresses in one batch. Removing the last effective approval stops real Preview delivery after activation. |
+
+For automation use `--silent` before the script and `--json` after the operation. Read the `outcome` field.
+Exit 0 includes verified absence, differences and unchanged batches. A nonzero exit signals failure or uncertainty.
+
+```sh
+pnpm --silent preview-email status --json
+```
+
+Only an explicit list request may display full addresses. The manual
+[`$preview-email` skill](../../.codex/skills/preview-email/SKILL.md) delegates to the same commands.
+Invoking it alone grants no edit. An explicit add or remove request authorizes that batch without another prompt.
+A list shared in a private Codex chat remains in conversation history.
+
+`approved` means both sets include the address. `pending-addition` means only the saved set includes it.
+`pending-removal` means only the active set includes it. `absent` means neither set includes it. Treat `unverifiable`
+as unknown, including when a legacy approval cannot be checked.
+
+The CLI validates the whole batch and stored configuration, deduplicates inputs and preserves unrelated approvals.
+An `unchanged` result skips the write. A second read before the write detects drift and stops with `conflict`.
+A competing edit can still land between that read and the write. The CLI writes once and verifies the entire
+saved set before reporting `changed`. On `uncertain`, stop and reconcile the latest state before any retry or rollback.
+
+#### Activation and rollback
+
+Saving a change leaves the running deployment untouched. The CLI checks the same `preview.findmydoc.eu` alias
+as the scheduler through `POST /api/internal/transactional-email/preview-recipients`. The Website authenticates
+each request and compares the supplied sets and optional mailbox from the JSON body. Responses use
+`Cache-Control: private, no-store`. The CLI checks the deployment ID against the alias before and after the query.
+A missing route, access failure or deployment change leaves active state unknown. A successful build or matching
+commit cannot prove activation.
+
+1. Deploy compatibility with the legacy list first. Add known approved test mailboxes to the readable list.
+   Digests cannot recover addresses. Keep unmatched legacy approvals. A removal that a legacy entry would
+   override is blocked.
+2. Deploy the populated list separately. Verify `status` on the serving deployment. Require a match and zero
+   unresolved legacy digests before retiring the legacy variable. Several unmatched digests can refer to one
+   mailbox. An unknown count or an empty readable list cannot prove that delivery has stopped.
+3. Deploy without the legacy variable and verify the intended approvals again before removing compatibility
+   code. Record only the revision, deployment identity and sanitized outcomes before and after activation.
+   No test send is needed.
+4. If verification fails, stop. Keep or restore the last verified compatible configuration and deployment
+   together and recheck. Never restore revoked approvals. Keep real Preview delivery disabled if the intended
+   set cannot be verified.
 
 ### Sender, DNS, webhook, and technical preflight
 
@@ -812,7 +873,7 @@ The edge never guesses when evidence or configuration is incomplete:
 - a hosted environment cannot change its provider team, project, or route after first real activation;
 - a prepared operation with a mismatched provider binding is never sent or redirected;
 - a disabled command is suppressed before preparation;
-- a Preview recipient outside the digest allowlist is suppressed before preparation;
+- a Preview recipient outside the recipient allowlist is suppressed before preparation;
 - invalid sender, project, route, webhook, registry, or evidence version blocks activation;
 - missing Production technical preflight or one-path release evidence blocks Production activation;
 - invalid or stale webhook signatures mutate nothing;
@@ -959,7 +1020,7 @@ Small deterministic tests cover policy that does not justify a third integration
   SHA-256 value;
 - project-token and webhook-secret rotation within one stable provider binding, plus rejection of provider-target
   changes;
-- recipient normalization and Preview digest allowlist behavior;
+- recipient normalization and Preview recipient allowlist behavior;
 - provider status, Lettermint `409` error-code, and transport-error outcome mapping;
 - signature parsing, timing-safe comparison inputs, five-minute tolerance boundaries, and ten-minute maximum secret
   overlap;

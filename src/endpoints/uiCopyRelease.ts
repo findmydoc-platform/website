@@ -140,7 +140,13 @@ async function exactApprovedFiles(commit: string, digests: { de: string; en: str
 async function bootstrapStatus(req: PayloadRequest, input: z.infer<typeof previewBootstrapProof>) {
   const { commit, digests, pull } = input
   const proof = await readPreviewBootstrap(req)
-  if (!isDeepStrictEqual(proof, { commit, digests, pull })) return 409
+  if (
+    proof.commit !== commit ||
+    (proof.pull !== null && proof.pull !== pull) ||
+    !isDeepStrictEqual(proof.digests, digests)
+  ) {
+    return 409
+  }
   if (await expiredCopyArtifact(req, { commit })) return 410
   return exactApprovedFiles(commit, proof.digests)
 }

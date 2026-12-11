@@ -11,7 +11,8 @@ export const previewBootstrapProof = z.strictObject({
   commit: commitSha,
   digests: z.strictObject({ de: digestHex, en: digestHex }),
 })
-type Proof = z.infer<typeof previewBootstrapProof>
+const storedPreviewBootstrap = previewBootstrapProof.extend({ pull: previewBootstrapProof.shape.pull.nullable() })
+type Proof = z.infer<typeof storedPreviewBootstrap>
 const bootstrapKey = 'ui-copy-delivery:preview-bootstrap'
 const initialCandidateKey = (commit: string) => bootstrapKey + ':candidate:' + commit
 
@@ -27,24 +28,30 @@ const historicalBootstrap: Proof = {
 
 export async function readPreviewBootstrap(req: PayloadRequest) {
   const row = await findCopyRecord(req, bootstrapKey)
-  return row ? previewBootstrapProof.parse(row.data) : historicalBootstrap
+  return row ? storedPreviewBootstrap.parse(row.data) : historicalBootstrap
 }
 
 export async function recordPreviewBootstrap(
   req: PayloadRequest,
-  { pull, commit, files }: { pull: number; commit: string; files: Record<'de' | 'en', string> },
+  { pull, commit, files }: { pull?: number; commit: string; files: Record<'de' | 'en', string> },
 ) {
-  const proof: Proof = { pull, commit, digests: { de: contentDigest(files.de), en: contentDigest(files.en) } }
+  const proof: Proof = {
+    pull: pull ?? null,
+    commit,
+    digests: { de: contentDigest(files.de), en: contentDigest(files.en) },
+  }
   const key = initialCandidateKey(commit)
   if (await appendCopyRecordOnce(req, key, proof)) return true
   const existing = await findCopyRecord(req, key)
-  return isDeepStrictEqual(existing && previewBootstrapProof.parse(existing.data), proof)
+  if (!existing) return false
+  const stored = storedPreviewBootstrap.parse(existing.data)
+  return isDeepStrictEqual({ ...stored, pull: stored.pull ?? proof.pull }, proof)
 }
 
 export async function preservePreviewBootstrap(req: PayloadRequest, activeCommit: string) {
   const candidate = await findCopyRecord(req, initialCandidateKey(activeCommit))
   if (!candidate) return
-  const proof = previewBootstrapProof.parse(candidate.data)
+  const proof = storedPreviewBootstrap.parse(candidate.data)
   if (proof.commit !== activeCommit) throw new Error('Invalid Preview bootstrap proof')
   if (await appendCopyRecordOnce(req, bootstrapKey, proof)) return
   if (!isDeepStrictEqual(await readPreviewBootstrap(req), proof)) throw new Error('Preview bootstrap proof changed')

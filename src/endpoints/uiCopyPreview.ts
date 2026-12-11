@@ -23,9 +23,7 @@ export async function initializeUiCopyPreview(req: PayloadRequest): Promise<Resp
       if (await expiredCopyArtifact(req, { commit: candidate.commit })) return 410
       await registerCopyArtifact(req, { commit: candidate.commit })
       if ((await storeApprovedCatalog(candidate.commit, candidate.files)) === 'conflict') return 409
-      if (candidate.pull !== undefined) {
-        if (!(await recordPreviewBootstrap(req, { ...candidate, pull: candidate.pull }))) return 409
-      }
+      if (!(await recordPreviewBootstrap(req, candidate))) return 409
       await initializeDelivery(req, candidate.commit)
       return 200
     })

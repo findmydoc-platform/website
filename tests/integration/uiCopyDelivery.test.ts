@@ -426,9 +426,21 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: preparedReview })
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
     expect(await teamMessages([])).toBeNull()
-    await payload.update({ collection: 'platformStaff', id: actor.id, data: { role: 'support' }, overrideAccess: true })
+    await payload.update({
+      collection: 'platformStaff',
+      id: actor.id,
+      data: { role: 'support' },
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+    })
     expect(await teamMessages(otherSession)).toBeNull()
-    await payload.update({ collection: 'platformStaff', id: actor.id, data: { role: 'admin' }, overrideAccess: true })
+    await payload.update({
+      collection: 'platformStaff',
+      id: actor.id,
+      data: { role: 'admin' },
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+    })
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
 
     rejectPreparation = true

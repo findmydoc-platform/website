@@ -23,7 +23,6 @@ import type {
   ClinicSurfaceRevalidationEvent,
   CollectionRevalidationEvent,
   CoreCollectionRevalidationCollection,
-  CoreGlobalRevalidationSlug,
   DeferredRevalidationEvent,
   GlobalRevalidationEvent,
   PrivateLiveRevalidationEvent,
@@ -507,7 +506,21 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
   })
 }
 
-const buildGlobalPlan = (global: CoreGlobalRevalidationSlug, event: GlobalRevalidationEvent): RevalidationPlan => {
+const buildGlobalPlan = (event: GlobalRevalidationEvent): RevalidationPlan => {
+  const { global } = event
+  if (global === 'uiCopyDelivery') {
+    const { previousCommit, activeCommit } = event
+    return createPlan({
+      operation: event.operation,
+      source: event.source,
+      subject: { kind: 'global', global, previousCommit, activeCommit },
+      cacheClasses: ['shared-public'],
+      surfaceIds: [],
+      tags: [buildGlobalTag(global)],
+      paths: [],
+    })
+  }
+
   const base = {
     operation: event.operation,
     source: event.source,
@@ -753,7 +766,7 @@ export const planRevalidation = (event: RevalidationEvent): RevalidationPlan => 
     case 'category':
       return buildCategoryPlan(event)
     case 'global':
-      return buildGlobalPlan(event.global, event)
+      return buildGlobalPlan(event)
     case 'redirects':
       return buildRedirectPlan(event)
     case 'clinic-surface':

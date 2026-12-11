@@ -140,6 +140,7 @@ export const CACHE_POLICY_GLOBALS = [
   'aboutLanding',
   'partnerLanding',
   'cookieConsent',
+  'uiCopyDelivery',
 ] as const
 
 export type CachePolicyGlobal = (typeof CACHE_POLICY_GLOBALS)[number]
@@ -299,6 +300,13 @@ export type CachePolicyCatalogEntry = CachePolicyCatalogEntryBase &
         readonly artifactIdentity: readonly ['commit', 'locale', 'bucket', 'endpoint']
         readonly cacheEligibility: 'approved-immutable-catalog-only'
         readonly retirement: 'requires-live-denial-or-cache-eviction'
+      }
+    | {
+        readonly id: 'global:uiCopyDelivery'
+        readonly kind: 'global'
+        readonly globals: readonly ['uiCopyDelivery']
+        readonly owner: 'ui-copy-owner'
+        readonly pathRelationship: 'tag-first'
       }
     | {
         readonly kind: Exclude<CachePolicyEntryKind, 'immutable-artifact'>
@@ -559,6 +567,17 @@ export const CACHE_POLICY_CATALOG = [
     globals: ['cookieConsent'],
     collections: ['pages'],
     surfaces: ['public-chrome'],
+  },
+  {
+    id: 'global:uiCopyDelivery',
+    kind: 'global',
+    cacheClass: 'shared-public',
+    boundary: 'public',
+    owner: 'ui-copy-owner',
+    tagFamilies: ['global'],
+    pathRelationship: 'tag-first',
+    pathFamilies: ['none'],
+    globals: ['uiCopyDelivery'],
   },
   {
     id: 'collection:redirects',

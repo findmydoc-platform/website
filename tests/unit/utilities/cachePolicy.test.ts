@@ -34,6 +34,19 @@ import {
 } from '@/utilities/cachePolicy'
 
 describe('cache policy contract', () => {
+  it('assigns the active delivery reference a separate Global dependency', () => {
+    expect(getCachePolicyEntry('global:uiCopyDelivery')).toMatchObject({
+      kind: 'global',
+      cacheClass: 'shared-public',
+      boundary: 'public',
+      owner: 'ui-copy-owner',
+      globals: ['uiCopyDelivery'],
+      tagFamilies: ['global'],
+      pathFamilies: ['none'],
+      pathRelationship: 'tag-first',
+    })
+  })
+
   it('classifies only approved Product UI Copy artifacts as immutable by reference', () => {
     const policy = getCachePolicyEntry('artifact:product-ui-copy')
     expect(policy).toMatchObject({
@@ -238,6 +251,7 @@ describe('cache policy contract', () => {
       'global:aboutLanding',
       'global:partnerLanding',
       'global:cookieConsent',
+      'global:uiCopyDelivery',
       'collection:redirects',
       'collection:listing-support',
       'collection:categories',

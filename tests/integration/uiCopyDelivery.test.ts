@@ -587,8 +587,14 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(readLibrary.status).toBe(200)
     const catalog = await readLibrary.json()
     expect(catalog.commit).toBe(secondCommit)
-    expect(catalog.usage).toContainEqual(
-      expect.objectContaining({ key: 'website.inquiry.form.consent', editable: false }),
+    expect(catalog.usage).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'website.inquiry.form.consent', editable: false }),
+        expect.objectContaining({ key: 'website.chrome.footer.disclaimer', editable: false }),
+        expect.objectContaining({ key: 'website.chrome.footer.copyright', editable: false }),
+        expect.objectContaining({ key: 'auth.passwordRecovery.request.sending', editable: true, states: [] }),
+        expect.objectContaining({ key: 'auth.passwordRecovery.request.invalidRequest', editable: true, states: [] }),
+      ]),
     )
     expect(catalog.entries).toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'website.test.withoutPreview' })]),
@@ -646,6 +652,8 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       editCopy({ expectedCommit: sharedGermanCommit, locale: 'en', key, label: sharedLabel })
     expect((await saveShared('cookieConsent.settings.title')).status).toBe(422)
     expect((await saveShared('website.inquiry.form.consent')).status).toBe(422)
+    expect((await saveShared('website.chrome.footer.disclaimer')).status).toBe(422)
+    expect((await saveShared('website.chrome.footer.copyright')).status).toBe(422)
     expect((await saveShared('website.clinicProfile.privacy.messagesDescription')).status).toBe(422)
     expect(await (await saveShared()).json()).toEqual({ commit: sharedCommit, label: sharedLabel })
     expect(await (await saveShared()).json()).toEqual({ commit: sharedCommit, label: sharedLabel })

@@ -145,14 +145,18 @@ const getFrontendChrome = cache(async () => {
   const accountMenuState = !isHoldingPublicView
     ? resolvePublicAccountMenuState(authData, copy.account.title)
     : DEFAULT_ACCOUNT_MENU_STATE
+  const previewAccountHref = (path: string) => {
+    const href = resolveAccountHref(path, locale)
+    return previewHref(href ?? undefined) ?? href
+  }
   const accountMenuLinks: Partial<PublicAccountMenuLinks> = {
     ...LIVE_PATIENT_ACCOUNT_MENU_LINKS,
     clinicPartner: previewHref(accountPartner?.href) ?? null,
-    dashboard: previewHref(resolveAccountHref('/patient/inquiries', locale)),
+    dashboard: previewAccountHref('/patient/inquiries'),
     favorites: resolveAccountHref('/patient/favorites', locale),
-    login: previewHref(resolveAccountHref(PATIENT_LOGIN_PATH, locale)),
+    login: previewAccountHref(PATIENT_LOGIN_PATH),
     signOut: resolveAccountHref(PATIENT_LOGOUT_PATH, locale),
-    registerPatient: previewHref(resolveAccountHref('/register/patient', locale)),
+    registerPatient: previewAccountHref('/register/patient'),
   }
   return {
     accountMenuLinks,

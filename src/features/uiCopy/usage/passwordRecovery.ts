@@ -26,7 +26,13 @@ export const passwordRecoveryUsage = [
     editable: key === 'submit',
   })),
   { key: prefix + 'expired', page, component: form, states: [states.expired], editable: false },
-  ...conditionalFields.map((key) => ({ key: prefix + key, page, component: form, states: [], editable: false })),
+  ...conditionalFields.map((key) => ({
+    key: prefix + key,
+    page,
+    component: form,
+    states: [],
+    editable: key === 'sending' || key === 'invalidRequest',
+  })),
 ]
 
 export function passwordRecoveryPreviewTarget(path: string) {

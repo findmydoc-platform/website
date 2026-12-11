@@ -52,6 +52,8 @@ const languageChoice = z.strictObject({ locale: z.enum(copyLocales) })
 const reviewRequest = z.strictObject({ commit: z.string().regex(copyCommitPattern) })
 
 const protectedCopyKeys = new Set([
+  'website.chrome.footer.disclaimer',
+  'website.chrome.footer.copyright',
   'website.clinicApplication.privacy',
   'website.clinicProfile.inquiry.accountAuthorization',
   'website.clinicProfile.inquiry.consentExplanation',

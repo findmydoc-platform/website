@@ -221,7 +221,13 @@ export function ClinicProfileInquiry({
   )
 
   return (
-    <section id={sectionId} ref={sectionRef} className="text-left" tabIndex={-1} aria-labelledby={headingId}>
+    <section
+      id={sectionId}
+      ref={sectionRef}
+      className="scroll-mt-20 text-left"
+      tabIndex={-1}
+      aria-labelledby={headingId}
+    >
       <div className="max-w-[800px] space-y-5">
         <div className="space-y-1">
           <p className="text-[10px] font-semibold tracking-[0.18em] text-primary uppercase">

@@ -9,7 +9,8 @@ import { getMessages, getTranslations } from 'next-intl/server'
 
 import { COOKIE_CONSENT_COOKIE_NAME, parseCookieConsentState } from '@/features/cookieConsent'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
-import { clinicProfilePath } from '@/i18n/clinicProfilePath'
+import { Heading } from '@/components/atoms/Heading'
+import { clinicInquirySectionId, clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getCookieConsentConfigs } from '@/app/(frontend)/_data/cookieConsent'
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
@@ -183,7 +184,19 @@ export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string
     })
     slug = docs[0]?.slug ?? null
   }
-  if (!slug) notFound()
+  if (!slug) {
+    const inquiry = await getTranslations({ locale, namespace: 'website.clinicProfile.inquiry' })
+    return (
+      <section id={clinicInquirySectionId} className="container scroll-mt-20 py-12" lang={locale} tabIndex={-1}>
+        <Heading as="h1" size="h4" align="left">
+          {inquiry('online')}
+        </Heading>
+        <p role="status" className="mt-3">
+          {inquiry('unavailable')}
+        </p>
+      </section>
+    )
+  }
   return renderClinicProfile({ params: Promise.resolve({ slug }) }, locale)
 }
 

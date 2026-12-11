@@ -9,6 +9,7 @@ const draft = 'f5372bc6-afcc-48ce-afd5-c5272a45a30c'
 const commit = 'a'.repeat(40)
 const published = 'Published imprint fixture'
 const unpublished = 'Draft imprint fixture'
+const unavailableInquiry = 'No published clinic offers inquiries in this fixture'
 
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
@@ -22,7 +23,14 @@ vi.mock('payload', async (importOriginal) => ({
     }),
   }),
 }))
-vi.mock('next/headers', () => ({ draftMode: async () => ({ isEnabled: true }) }))
+vi.mock('next/headers', () => ({
+  draftMode: async () => ({ isEnabled: true }),
+  headers: async () => new Headers({ 'x-findmydoc-personal-copy-preview': draft }),
+}))
+vi.mock('next-intl/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next-intl/server')>()),
+  getTranslations: async () => (key: string) => (key === 'unavailable' ? unavailableInquiry : 'Inquiry fixture'),
+}))
 vi.mock('@/features/uiCopy/author/preview', () => ({
   resolvePersonalCopyCatalog: async () => ({ status: 'draft', commit }),
 }))
@@ -197,4 +205,13 @@ it.each([
 it('does not open a real inquiry ID as an account preview', async () => {
   const page = ['patient', 'inquiries', 'e163ead8-cc70-4157-b1df-e246d2b312f8']
   await expect(TeamCopyReview({ params: Promise.resolve({ draft, commit, page }) })).rejects.toThrow('404')
+})
+
+it('provides an anchored unavailable inquiry state when there is no published clinic to preview', async () => {
+  const page = await PersonalCopyPreview({ params: Promise.resolve({ draft, page: ['clinics'] }) })
+  const html = await new Response(await renderToReadableStream(page)).text()
+
+  expect(html).toContain('id="clinic-inquiry"')
+  expect(html).toContain(unavailableInquiry)
+  expect(html).not.toContain('<form')
 })

@@ -12,7 +12,7 @@ vi.doMock('@/features/transactionalEmail/activationRegistry.json', () => ({ defa
 const { POST } = await import('@/app/api/internal/transactional-email/preview-recipients/route')
 
 const endpoint = 'https://preview.findmydoc.eu/api/internal/transactional-email/preview-recipients'
-const secret = 'synthetic-preview-status-credential-for-tests'
+const secret = 'synthetic-preview-status-credential-for-tests' // pragma: allowlist secret
 const deploymentId = 'dpl_previewA'
 const recipient = 'recipient@example.test'
 const other = 'other@example.test'

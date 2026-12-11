@@ -676,7 +676,7 @@ it('activates verified exact review bytes, serializes competing requests, and re
         after: 'Synthetische Review-Fassung',
         digests,
       })
-      return { commit: item.commit, draft, pull, digests }
+      return { draft, pull, commit: item.commit, digests }
     }
 
     async function state(operationId: string) {
@@ -689,12 +689,10 @@ it('activates verified exact review bytes, serializes competing requests, and re
       return post('release', body, await releaseHeaders(body, action, operationId, extra))
     }
 
-    const [first, second, competing, incompatible] = await Promise.all([
-      prepareReview(alpha, 101),
-      prepareReview(beta, 102),
-      prepareReview(rival, 103),
-      prepareReview(invalid, 104),
-    ])
+    const first = await prepareReview(alpha, 101)
+    const second = await prepareReview(beta, 102)
+    const competing = await prepareReview(rival, 103)
+    const incompatible = await prepareReview(invalid, 104)
     const initial = await state('100')
     const activate = (item: typeof first, operationId: string, oldState = initial) => ({
       action: 'activate',
@@ -778,10 +776,14 @@ it('counts 30 continuous unprotected days and preserves references when review e
     await registerCopyArtifact(req, ref)
     await storeDraftCatalog(draft, prepared.commit, prepared.files)
     expect(await collectCopyArtifacts(req, [], [], 0)).toBeNull()
-    expect(await collectCopyArtifacts(req, openReviews, [], 0)).toMatchObject({ removed: 0 })
-    expect(await collectCopyArtifacts(req, openReviews, [protectedDraft], 29 * day)).toMatchObject({ removed: 0 })
-    expect(await collectCopyArtifacts(req, openReviews, [], 30 * day)).toMatchObject({ removed: 0 })
-    expect(await collectCopyArtifacts(req, openReviews, [], 59 * day)).toMatchObject({ removed: 0 })
+    expect(await collectCopyArtifacts(req, openReviews, [], 0)).not.toBeNull()
+    expect(await expiredCopyArtifact(req, ref)).toBe(false)
+    expect(await collectCopyArtifacts(req, openReviews, [protectedDraft], 29 * day)).not.toBeNull()
+    expect(await expiredCopyArtifact(req, ref)).toBe(false)
+    expect(await collectCopyArtifacts(req, openReviews, [], 30 * day)).not.toBeNull()
+    expect(await expiredCopyArtifact(req, ref)).toBe(false)
+    expect(await collectCopyArtifacts(req, openReviews, [], 59 * day)).not.toBeNull()
+    expect(await expiredCopyArtifact(req, ref)).toBe(false)
     expect(files.every((key) => storage.files.has(key))).toBe(true)
 
     expect(await collectCopyArtifacts(req, openReviews, [], 60 * day)).toMatchObject({ removed: 1 })

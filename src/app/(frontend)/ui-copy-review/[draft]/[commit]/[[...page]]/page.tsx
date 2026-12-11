@@ -18,22 +18,38 @@ export default async function TeamCopyReview({
   if (!target) notFound()
   const identity = draft + '/' + commit
   const access = await resolveTeamCopyCatalog(identity)
+  const english = target.locale === 'en'
   if (access === 'denied') {
-    return <CopyPreviewNotice>Für diese Teamvorschau brauchst du ein berechtigtes findmydoc-Konto.</CopyPreviewNotice>
+    return (
+      <CopyPreviewNotice>
+        {english
+          ? 'Sign in with an authorized findmydoc account to open this team preview.'
+          : 'Für diese Teamvorschau brauchst du ein berechtigtes findmydoc-Konto.'}
+      </CopyPreviewNotice>
+    )
   }
   if (access === 'expired') {
-    return <CopyPreviewNotice>Diese Teamvorschau ist abgelaufen.</CopyPreviewNotice>
+    return (
+      <CopyPreviewNotice>
+        {english ? 'This team preview has expired.' : 'Diese Teamvorschau ist abgelaufen.'}
+      </CopyPreviewNotice>
+    )
   }
   if (!(await teamRuntimeMessages(identity, target.locale))) {
     return (
-      <CopyPreviewNotice>Diese Teamvorschau ist gerade nicht verfügbar oder wurde bereits entfernt.</CopyPreviewNotice>
+      <CopyPreviewNotice>
+        {english
+          ? 'This team preview is temporarily unavailable.'
+          : 'Diese Teamvorschau ist gerade nicht verfügbar oder wurde bereits entfernt.'}
+      </CopyPreviewNotice>
     )
   }
   return (
     <ProductCopyPreview
       root={teamCopyReviewPath(draft, commit)}
       target={target}
-      title={target.locale === 'de' ? 'Teamvorschau' : 'Team preview'}
+      title={english ? 'Team preview' : 'Teamvorschau'}
+      allowLanguageSwitch
     />
   )
 }

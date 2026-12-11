@@ -26,15 +26,19 @@ export async function ProductCopyPreview({
   root,
   target,
   title,
+  allowLanguageSwitch = false,
 }: {
   root: string
   target: NonNullable<ReturnType<typeof copyPreviewTarget>>
   title: string
+  allowLanguageSwitch?: boolean
 }) {
   const cms = target.kind === 'imprint'
   const en = target.locale === 'en'
   const recovery = localizedPatientAuthPath('/auth/password/reset', target.locale)
   const expired = target.kind === 'password-reset-expired'
+  const alternateLocale = en ? 'de' : 'en'
+  const alternatePath = localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
   const route = cms ? await loadPublishedPageRoute(cmsSlug, 'de') : null
   return (
     <>
@@ -64,6 +68,16 @@ export async function ProductCopyPreview({
         >
           {en ? 'Legal notice' : 'Impressum'}
         </a>
+        {allowLanguageSwitch && !cms && (
+          <a
+            className="py-2 underline underline-offset-4"
+            href={root + alternatePath}
+            hrefLang={alternateLocale}
+            lang={alternateLocale}
+          >
+            {en ? 'Deutsch' : 'English'}
+          </a>
+        )}
       </nav>
       {cms ? (
         route ? (

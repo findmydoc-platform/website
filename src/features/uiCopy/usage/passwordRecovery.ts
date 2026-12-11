@@ -1,3 +1,4 @@
+import { copyLocales } from '@/features/uiCopy/author/contract'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
@@ -27,3 +28,11 @@ export const passwordRecoveryUsage = [
   { key: prefix + 'expired', page, component: form, states: [states.expired], editable: false },
   ...conditionalFields.map((key) => ({ key: prefix + key, page, component: form, states: [], editable: false })),
 ]
+
+export function passwordRecoveryPreviewTarget(path: string) {
+  for (const locale of copyLocales) {
+    if (path === states.request.paths[locale]) return { kind: states.request.id, locale }
+    if (path === states.expired.paths[locale]) return { kind: states.expired.id, locale }
+  }
+  return null
+}

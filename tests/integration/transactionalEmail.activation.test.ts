@@ -9,6 +9,7 @@ import pg from 'pg'
 import config from '@payload-config'
 import { bindTransactionalEmail } from '@/features/transactionalEmail/payloadIntegration'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
+import { selectTransactionalEmailRuntimeForTest } from '@/features/transactionalEmail/environment'
 import { resolveActivationPolicy } from '@/features/transactionalEmail/activationPolicy'
 import { createActivationFixture } from '../fixtures/transactionalEmailActivation'
 import {
@@ -20,6 +21,26 @@ import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactio
 
 vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: async () => null }))
 vi.mock('@react-email/render', { spy: true })
+
+function previewPolicy(
+  fixture: ReturnType<typeof createActivationFixture>,
+  addresses?: string[],
+  legacyDigests?: string[],
+) {
+  const { configuration, registry } = fixture
+  return selectTransactionalEmailRuntimeForTest(
+    {
+      VERCEL_ENV: 'preview',
+      ...configuration.secrets.preview,
+      LETTERMINT_PREVIEW_RECIPIENTS: JSON.stringify(addresses),
+      LETTERMINT_PREVIEW_RECIPIENT_DIGESTS: JSON.stringify(legacyDigests),
+    },
+    configuration.registry,
+    configuration.locks,
+    Date.now(),
+    registry,
+  ).activationPolicy
+}
 
 describe('transactional email activation at the worker boundary', () => {
   let payload: Payload
@@ -53,6 +74,49 @@ describe('transactional email activation at the worker boundary', () => {
         closeDeliveryEdgeNetworkBoundary()
       }
     }
+  })
+
+  it('preserves active approvals through key rotation, overlap, cutover and recovery without replay', async () => {
+    vi.stubEnv('CI', 'false')
+    const req = await createLocalReq({}, payload)
+    const fixture = createActivationFixture('preview', false, true)
+    const legacy = ['digest-preview:b6b9397238db67fdbabcf8b26ff25b27694d3c9e4ae7ce14ddc692cc7bea29cf']
+    const readable = ['  Recipient@Example.Test ']
+    const delivery = {
+      deliver: vi.fn(async () => ({ type: 'accepted' as const, messageId: String(createSyntheticRegistrationId()) })),
+    }
+    const worker = (addresses?: string[], digests?: string[]) =>
+      createTransactionalEmailWorker(req, {
+        catalog: syntheticEmailCatalog,
+        activationPolicy: previewPolicy(fixture, addresses, digests),
+        delivery,
+      })
+    async function queue() {
+      const registrationId = createSyntheticRegistrationId()
+      references.push(String(registrationId))
+      return bindTransactionalEmail(req, syntheticEmailCatalog).accept({
+        type: 'clinic.registration-received',
+        registrationId,
+      })
+    }
+
+    for (const active of [
+      worker(undefined, legacy),
+      worker(['other@example.test'], legacy),
+      worker(readable, legacy),
+      worker(readable),
+    ]) {
+      await active.run((await queue()).operationId)
+    }
+    expect(delivery.deliver).toHaveBeenCalledTimes(4)
+    expect(() => worker(readable, ['invalid'])).toThrow('environment-unavailable')
+    expect(() => worker(['*@example.test'], legacy)).toThrow('environment-unavailable')
+    const suppressed = await queue()
+    await worker([]).run(suppressed.operationId)
+    await worker(readable, legacy).run(suppressed.operationId)
+    expect(delivery.deliver).toHaveBeenCalledTimes(4)
+    await worker(readable, legacy).run((await queue()).operationId)
+    expect(delivery.deliver).toHaveBeenCalledTimes(5)
   })
 
   it.each(['command-not-enabled', 'preview-recipient-not-allowed'] as const)(
@@ -134,7 +198,7 @@ describe('transactional email activation at the worker boundary', () => {
       })
       let now = Date.now()
       const fixture = createActivationFixture()
-      const allowlist = ['digest-preview:b6b9397238db67fdbabcf8b26ff25b27694d3c9e4ae7ce14ddc692cc7bea29cf']
+      const allowlist = ['recipient@example.test']
       const links = { generate: vi.fn(async () => 'https://example.test/action') }
       const delivery = { deliver: vi.fn(async () => ({ type: 'retryable' as const })) }
       const render = vi.mocked(emailRenderer.render)
@@ -145,7 +209,7 @@ describe('transactional email activation at the worker boundary', () => {
       }
       await createTransactionalEmailWorker(req, {
         ...options,
-        activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, allowlist),
+        activationPolicy: previewPolicy(fixture, allowlist),
       }).run(operationId)
       const before = (await observer.query('SELECT * FROM transactional_email_outbox WHERE id = $1', [operationId]))
         .rows[0]
@@ -158,7 +222,7 @@ describe('transactional email activation at the worker boundary', () => {
       now += 60_000
       await createTransactionalEmailWorker(req, {
         ...options,
-        activationPolicy: resolveActivationPolicy(fixture.binding, fixture.registry, allowlist),
+        activationPolicy: previewPolicy(fixture, allowlist),
       }).run(operationId)
       expect(links.generate).toHaveBeenCalledTimes(1)
       expect(render).toHaveBeenCalledTimes(1)

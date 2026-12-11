@@ -1,0 +1,6 @@
+interface:
+  display_name: 'Preview email'
+  short_description: 'Manage findmydoc Preview email recipients'
+
+policy:
+  allow_implicit_invocation: false

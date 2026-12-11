@@ -1,4 +1,6 @@
-import { getAboutPageCopy } from '@/features/uiCopy/aboutPage'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import { createTranslator } from 'next-intl'
+import { buildAboutPageCopy } from '@/features/uiCopy/aboutPage'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 
@@ -8,7 +10,12 @@ import { withViewportStory } from '@/stories/utils/viewportMatrix'
 const meta = {
   title: 'Domain/Landing/Organisms/AboutTrustSystemStory',
   component: AboutTrustSystemStory,
-  args: { copy: getAboutPageCopy('en').story },
+  args: {
+    copy: buildAboutPageCopy(
+      createTranslator({ locale: 'en', messages: englishMessages, namespace: 'website.aboutPage' }),
+      'en',
+    ).story,
+  },
   parameters: {
     layout: 'fullscreen',
     docs: {

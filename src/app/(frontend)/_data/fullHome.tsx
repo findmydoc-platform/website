@@ -1,9 +1,7 @@
 import type { Metadata } from 'next'
 import { getPayload } from 'payload'
-import { createTranslator } from 'next-intl'
+import { getTranslations } from 'next-intl/server'
 import configPromise from '@payload-config'
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 
 import { BlogCardCollection } from '@/components/organisms/Blog/BlogCardCollection'
 import { FAQSection } from '@/components/organisms/FAQ'
@@ -17,25 +15,28 @@ import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwi
 import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
+import { HOME_PATHS, informationalCopyHref, informationalLanguageTargets } from '@/i18n/informationalCopyPaths'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import { getCachedLandingPostTeasers, type PublicPageRoute } from '@/utilities/content/serverData'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { createSiteMetadata, generateMeta } from '@/utilities/generateMeta'
 import { getHomeLandingContent } from '@/utilities/landing/landingPageContent'
 import { getLandingMedicalSpecialtyCategories } from '@/utilities/landing/medicalSpecialtyCategories'
-import { normalizeArchiveCard } from '../posts/archiveCards'
+import { localizeArchiveCards } from '../posts/localizeArchiveCards'
 import { getPublishedNavigationPageSlugs } from './holdingLegalLinks'
 
-const fullHomeAlternates = { de: '/', en: '/en', 'x-default': '/' }
-
-const catalogs = { de: germanMessages, en: englishMessages }
+const fullHomeAlternates = { ...HOME_PATHS, 'x-default': HOME_PATHS.de }
 
 export async function renderFullHome(
   locale: ContentLocale,
-  { page, extraContent }: { page?: PublicPageRoute['page']; extraContent?: React.ReactNode } = {},
+  {
+    page,
+    extraContent,
+    previewRoot,
+  }: { page?: PublicPageRoute['page']; extraContent?: React.ReactNode; previewRoot?: string } = {},
 ) {
   const payload = await getPayload({ config: configPromise })
-  const [landingContent, posts, specialtyCategories, cityResult, englishAvailable] = await Promise.all([
+  const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog] = await Promise.all([
     getHomeLandingContent(locale),
     getCachedLandingPostTeasers(locale),
     getLandingMedicalSpecialtyCategories(payload, locale),
@@ -51,10 +52,10 @@ export async function renderFullHome(
       select: { id: true, name: true, displayName: true },
     }),
     isEnglishFullHomeAvailable(locale),
+    getTranslations({ locale, namespace: 'website.home' }),
+    getTranslations({ locale, namespace: 'blog' }),
   ])
 
-  const t = createTranslator({ locale, messages: catalogs[locale], namespace: 'website.home' })
-  const blog = createTranslator({ locale, messages: catalogs[locale], namespace: 'blog' })
   const comparisonPath = LISTING_COMPARISON_PATHS[locale]
   const heroServiceOptions = specialtyCategories.items
     .map(({ title: label, id: value }) => ({ label, value }))
@@ -64,20 +65,18 @@ export async function renderFullHome(
     .filter(({ label }) => Boolean(label))
     .sort((a, b) => a.label.localeCompare(b.label, locale))
   const testimonialIndex = (index: number) => ({ index: index + 1, total: landingContent.testimonials.length })
-  const normalizedPosts = posts.map((entry) => {
-    const postCopy = createTranslator({ locale: entry.locale, messages: catalogs[entry.locale], namespace: 'blog' })
-    return {
-      ...normalizeArchiveCard(entry, postCopy('author.editorial')),
-      lang: entry.locale,
-      languageLabel: entry.locale === locale ? undefined : blog(`archive.language.${entry.locale}`),
-      languageLabelLang: locale,
-    }
-  })
+  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, previewRoot)
 
   return (
     <article lang={locale}>
       <CmsDocumentLanguage locale={locale} />
-      <CmsLanguageSwitchRoute locale={locale} targets={englishAvailable ? fullHomeAlternates : { de: '/' }} />
+      <CmsLanguageSwitchRoute
+        locale={locale}
+        targets={informationalLanguageTargets(
+          englishAvailable ? fullHomeAlternates : { de: HOME_PATHS.de },
+          previewRoot,
+        )}
+      />
       <LandingHero
         title={landingContent.hero.title || page?.title || blog('navigation.home')}
         description={landingContent.hero.description}
@@ -210,7 +209,7 @@ export async function renderFullHome(
             title={landingContent.blogTeaser.title}
             intro={landingContent.blogTeaser.description}
             posts={normalizedPosts}
-            moreLink={{ href: BLOG_ARCHIVE_PATHS[locale], label: t('blog.more') }}
+            moreLink={{ href: informationalCopyHref(BLOG_ARCHIVE_PATHS[locale], previewRoot), label: t('blog.more') }}
           />
         </ScrollReveal>
       )}
@@ -220,6 +219,7 @@ export async function renderFullHome(
       {landingContent.contact.title && (
         <ScrollReveal>
           <LocalizedPublicContactSection
+            copyPreview={Boolean(previewRoot)}
             locale={locale}
             title={landingContent.contact.title}
             description={landingContent.contact.description}

@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/atoms/button'
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from '@/components/atoms/pagination'
 import { UiLink } from '@/components/molecules/Link'
+import { informationalCopyHref } from '@/i18n/informationalCopyPaths'
 import { buildPostsPagePath } from '@/utilities/content/postPaths'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
@@ -14,6 +15,7 @@ type Props = {
   }
   page: number
   totalPages: number
+  previewRoot?: string
 }
 
 type PageStepCopy = { label: string; text: string }
@@ -46,9 +48,10 @@ function PageStep({ href, direction, copy }: { href?: string; direction: 'previo
   )
 }
 
-export function PostsPagination({ locale, page, totalPages, copy }: Props) {
-  const previous = page > 1 ? buildPostsPagePath(page - 1, { locale }) : undefined
-  const next = page < totalPages ? buildPostsPagePath(page + 1, { locale }) : undefined
+export function PostsPagination({ locale, page, totalPages, copy, previewRoot }: Props) {
+  const previous = page > 1 ? informationalCopyHref(buildPostsPagePath(page - 1, { locale }), previewRoot) : undefined
+  const next =
+    page < totalPages ? informationalCopyHref(buildPostsPagePath(page + 1, { locale }), previewRoot) : undefined
 
   return (
     <Pagination aria-label={copy.label} className="my-12">

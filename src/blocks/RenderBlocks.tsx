@@ -22,8 +22,9 @@ const blockComponents = {
 export const RenderBlocks: React.FC<{
   blocks: Page['layout'][0][]
   contentLocale?: ContentLocaleContext
+  copyPreview?: boolean
 }> = (props) => {
-  const { blocks, contentLocale } = props
+  const { blocks, contentLocale, copyPreview } = props
 
   const hasBlocks = blocks && Array.isArray(blocks) && blocks.length > 0
 
@@ -42,6 +43,7 @@ export const RenderBlocks: React.FC<{
                   <Block
                     {...(block as unknown as Record<string, unknown>)}
                     contentLocale={contentLocale}
+                    {...(blockType === 'formBlock' && { copyPreview })}
                     disableInnerContainer
                   />
                 </div>

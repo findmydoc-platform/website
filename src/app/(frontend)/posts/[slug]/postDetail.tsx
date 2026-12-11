@@ -2,6 +2,7 @@ import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLin
 import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
+import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 
 import { resolvePost } from '@/app/(frontend)/_data/resolvePost'
@@ -26,9 +27,10 @@ import { PostShareActionBar } from './PostShareActionBar'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { CMS_TRANSLATION_SOURCE_HEADER } from '@/utilities/routing/cmsRedirectRequest'
 import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
+import { informationalCopyHref, informationalLanguageTargets } from '@/i18n/informationalCopyPaths'
 import type { ContentLocale, ContentLocaleContext } from '@/utilities/contentLocalization'
 import { buildPostsIndexPath } from '@/utilities/content/postPaths'
-import type { PostSummaryDoc } from '@/utilities/content/serverData'
+import { getCachedPublicPostRoute, type PostSummaryDoc, type PublicPostRoute } from '@/utilities/content/serverData'
 import { JsonLdScript, buildArticlePageJsonLd } from '@/utilities/structuredData'
 
 export type PostPageArgs = {
@@ -60,6 +62,16 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
     )
   }
 
+  return renderPostArticle(route, draft, requestPath)
+}
+
+export async function renderPublishedPostPreview(slug: string, locale: ContentLocale, previewRoot: string) {
+  const route = await getCachedPublicPostRoute(slug, locale)
+  if (!route) notFound()
+  return renderPostArticle(route, false, undefined, previewRoot)
+}
+
+async function renderPostArticle(route: PublicPostRoute, draft: boolean, requestPath?: string, previewRoot?: string) {
   const { post, locale, canonicalPath } = route
   const t = await getTranslations({ locale, namespace: 'blog' })
   const contentLocale: ContentLocaleContext = { locale, fallbackLocale: false }
@@ -92,17 +104,24 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
   const relatedPosts = post.relatedPosts?.filter((related): related is PostSummaryDoc =>
     Boolean(related && typeof related === 'object' && related.slug),
   )
+  const navigationBreadcrumbs = breadcrumbs.map((item) => ({
+    ...item,
+    href: item.href && informationalCopyHref(item.href, previewRoot),
+  }))
 
   return (
     <article className="pb-16 sm:pb-20" lang={locale}>
       <CmsDocumentLanguage locale={locale} />
       {!draft && (
-        <CmsLanguageSwitchRoute locale={locale} targets={route.languagePaths ?? { [locale]: canonicalPath }} />
+        <CmsLanguageSwitchRoute
+          locale={locale}
+          targets={informationalLanguageTargets(route.languagePaths ?? { [locale]: canonicalPath }, previewRoot)}
+        />
       )}
       <PageClient />
       <JsonLdScript
         data={
-          draft
+          draft || previewRoot
             ? null
             : buildArticlePageJsonLd({
                 authorName: firstAuthor?.name,
@@ -119,7 +138,7 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
       />
 
       {/* Allows redirects for valid pages too */}
-      <PayloadRedirects disableNotFound url={requestPath} />
+      {requestPath && <PayloadRedirects disableNotFound url={requestPath} />}
 
       {draft && <LivePreviewListener />}
 
@@ -133,13 +152,16 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
         readTime={readTime}
         dateLabel={post.publishedAt ? formatDate(post.publishedAt, locale) : undefined}
         breadcrumbLabel={t('navigation.breadcrumb')}
-        breadcrumbs={breadcrumbs}
+        breadcrumbs={navigationBreadcrumbs}
         image={heroImage}
       />
 
       {/* Action Bar - Back Link & Share Button */}
       <PostShareActionBar
-        backLink={{ label: t('article.back'), href: buildPostsIndexPath(contentLocale) }}
+        backLink={{
+          label: t('article.back'),
+          href: informationalCopyHref(buildPostsIndexPath(contentLocale), previewRoot),
+        }}
         shareLabel={t('article.share')}
         shareUrl={canonicalPath}
         shareTitle={post.title}

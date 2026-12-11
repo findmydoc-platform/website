@@ -1,25 +1,19 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import type messages from '@findmydoc-platform/ui-copy/de.json'
 
 import { CLINIC_PARTNER_PATHS } from '@/i18n/editorialLandingPaths'
 import { CONTACT_PATHS } from '@/i18n/contactPath'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-export function getAboutPageCopy(
+export function buildAboutPageCopy(
+  t: (key: keyof typeof messages.website.aboutPage) => string,
   locale: UiCopyLocale,
   partnerDestination: { href: string; hrefLang: UiCopyLocale } | null = {
     href: CLINIC_PARTNER_PATHS[locale],
     hrefLang: locale,
   },
+  contactHref: string = CONTACT_PATHS[locale],
 ) {
-  const t = createTranslator({
-    locale,
-    messages: locale === 'de' ? germanMessages : englishMessages,
-    namespace: 'website.aboutPage',
-  })
-
   const comparison = {
     href: LISTING_COMPARISON_PATHS[locale],
     label: t('compare'),
@@ -28,7 +22,7 @@ export function getAboutPageCopy(
   const clinics = partnerDestination && ({ ...partnerDestination, appearance: 'secondary' } as const)
 
   return {
-    contact: { href: CONTACT_PATHS[locale], label: t('contact') },
+    contact: { href: contactHref, label: t('contact') },
     heroActions: [comparison, ...(clinics ? [{ ...clinics, label: t('forClinics') }] : [])],
     signal: {
       intro: t('signalIntro'),
@@ -119,4 +113,4 @@ export function getAboutPageCopy(
   }
 }
 
-export type AboutPageCopy = ReturnType<typeof getAboutPageCopy>
+export type AboutPageCopy = ReturnType<typeof buildAboutPageCopy>

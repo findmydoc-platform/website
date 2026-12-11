@@ -17,6 +17,7 @@ type Props = {
   introContent?: ReactNode
   confirmationMessage?: ReactNode
   copy: FormCopy
+  copyPreview?: boolean
   locale?: 'de' | 'en'
 }
 
@@ -27,6 +28,7 @@ export function FormBlock({
   confirmationMessage,
   background,
   copy,
+  copyPreview,
   locale,
   id,
 }: Props) {
@@ -38,7 +40,7 @@ export function FormBlock({
     setError(undefined)
 
     try {
-      await submitFormData({ formId: form.id, values })
+      if (!copyPreview) await submitFormData({ formId: form.id, values })
     } catch {
       setError(copy.failure)
       return
@@ -46,7 +48,7 @@ export function FormBlock({
 
     setHasSubmitted(true)
 
-    if (form.confirmationType === 'redirect' && form.redirect?.url) {
+    if (!copyPreview && form.confirmationType === 'redirect' && form.redirect?.url) {
       router.push(form.redirect.url)
     }
   }

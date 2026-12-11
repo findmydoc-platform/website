@@ -133,7 +133,9 @@ export function resolveHostedLettermintBinding(
           'LETTERMINT_PREVIOUS_WEBHOOK_SECRET',
           'LETTERMINT_RECIPIENT_DIGEST_KEY',
           'LETTERMINT_PREVIOUS_RECIPIENT_DIGEST_KEYS',
-          ...(environment === 'preview' ? ['LETTERMINT_PREVIEW_RECIPIENT_DIGESTS'] : []),
+          ...(environment === 'preview'
+            ? ['LETTERMINT_PREVIEW_RECIPIENT_DIGESTS', 'LETTERMINT_PREVIEW_RECIPIENTS']
+            : []),
         ].includes(key),
     )
   )

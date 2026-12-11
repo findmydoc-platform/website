@@ -1,6 +1,4 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { randomUUID } from 'node:crypto'
-import { S3Client } from '@aws-sdk/client-s3'
 import { headers } from 'next/headers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -66,13 +64,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 it('uses packaged wording before Website Preview has an active delivery', async () => {
-  vi.stubEnv('UI_COPY_S3_BUCKET', '')
+  vi.stubEnv('S3_BUCKET', '')
   findGlobal.mockResolvedValue({})
   expect((await request()).messages).toEqual(messages('Package fixture'))
 })
 
 it('rejects a malformed stored reference before contacting the catalog bucket', async () => {
-  vi.stubEnv('UI_COPY_S3_BUCKET', '')
+  vi.stubEnv('S3_BUCKET', '')
   findGlobal.mockResolvedValue({ id: 1, activeCommit: 'invalid' })
   await expect(request()).rejects.toThrow('Invalid active Product UI Copy reference')
 })
@@ -111,8 +109,7 @@ it('reuses warm catalogs across renders and credential changes but separates loc
     storage.files.set(updated, JSON.stringify(messages('Zweite Fassung')))
 
     expect((await render(request)).messages).toEqual(messages('Erste Fassung'))
-    vi.stubEnv('UI_COPY_S3_ACCESS_KEY_ID', randomUUID())
-    vi.stubEnv('UI_COPY_S3_SECRET_ACCESS_KEY', randomUUID())
+    storage.rotateCredentials()
     expect((await render(request)).messages).toEqual(messages('Erste Fassung'))
     expect(storage.requests).toEqual([german])
 
@@ -136,13 +133,13 @@ it('reads a new catalog when the bucket or endpoint changes for the same commit 
   storage.files.set(alternate, JSON.stringify(messages('Anderer Bucket')))
   expect((await render(request)).messages).toEqual(messages('Erste Quelle'))
 
-  vi.stubEnv('UI_COPY_S3_BUCKET', 'alternate-copy')
+  vi.stubEnv('S3_BUCKET', 'alternate-copy')
   expect((await render(request)).messages).toEqual(messages('Anderer Bucket'))
   expect(storage.requests).toEqual([original, alternate])
 
   const other = await previewStorage()
   onTestFinished(other.close)
-  vi.stubEnv('UI_COPY_S3_BUCKET', 'alternate-copy')
+  vi.stubEnv('S3_BUCKET', 'alternate-copy')
   other.files.set(alternate, JSON.stringify(messages('Anderer Server')))
   expect((await render(request)).messages).toEqual(messages('Anderer Server'))
   expect((await render(request)).messages).toEqual(messages('Anderer Server'))
@@ -182,13 +179,14 @@ it('accepts a remote HTTPS endpoint in a deployed Preview build', async ({ onTes
   const storage = await previewStorage()
   onTestFinished(storage.close)
   vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('UI_COPY_S3_ENDPOINT', 'https://storage.example.test')
-  const bytes = Buffer.from(JSON.stringify(messages('Approved over HTTPS')))
-  const send = vi.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({
-    Body: { transformToByteArray: async () => bytes },
-  }))
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://storage.example.test')
+  const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(messages('Approved over HTTPS')))
   try {
     expect((await request()).messages).toEqual(messages('Approved over HTTPS'))
+    expect(send).toHaveBeenCalledWith(
+      `https://storage.example.test/storage/v1/object/private-copy/catalogs/${first}/de.json`,
+      expect.objectContaining({ cache: 'no-store', redirect: 'error' }),
+    )
   } finally {
     send.mockRestore()
   }
@@ -200,13 +198,16 @@ it.each([
   ['test', 'http://localhost@storage.example.test'],
   ['test', 'https://operator@storage.example.test'],
   ['test', 'https://storage.example.test?query=private'],
+  ['test', 'https://storage.example.test#fragment'],
+  ['test', 'https://storage.example.test/other-project'],
+  ['test', 'https://storage.example.test/other-project/..'],
   ['production', 'http://localhost'],
 ] as const)('rejects unsafe storage endpoints before sending a request in %s (case %#)', async (mode, endpoint) => {
   const storage = await previewStorage()
-  const send = vi.spyOn(S3Client.prototype, 'send').mockRejectedValue(new Error('Unexpected S3 request'))
+  const send = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected storage request'))
   try {
     vi.stubEnv('NODE_ENV', mode)
-    vi.stubEnv('UI_COPY_S3_ENDPOINT', endpoint)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', endpoint)
     await expect(request()).rejects.toThrow('Invalid runtime Product UI Copy storage endpoint')
     expect(send).not.toHaveBeenCalled()
   } finally {
@@ -214,6 +215,20 @@ it.each([
     await storage.close()
   }
 })
+
+it.each(['../other', 'private-copy/other', 'private-copy?query', '%2e%2e'])(
+  'rejects a bucket setting that could change the storage path (case %#)',
+  async (bucket) => {
+    const storage = await previewStorage()
+    try {
+      vi.stubEnv('S3_BUCKET', bucket)
+      await expect(request()).rejects.toThrow('Invalid runtime Product UI Copy storage bucket')
+      expect(storage.requests).toEqual([])
+    } finally {
+      await storage.close()
+    }
+  },
+)
 
 it('fails the request when the active catalog cannot be read', async () => {
   const storage = await previewStorage()

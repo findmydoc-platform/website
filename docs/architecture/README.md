@@ -43,7 +43,7 @@ See the [Website container diagram](https://github.com/findmydoc-platform/platfo
 - [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) defines runtime Product UI Copy delivery.
   The [Website Preview pilot](../frontend/runtime-product-ui-copy.md) covers the German password-reset request.
   The trusted ui-copy workflow submits approved locale files to Payload once. Only the Website server accesses
-  the private bucket. The `uiCopyDelivery` Global selects the active commit for the environment.
+  the catalog files in the existing private Supabase Storage bucket. The `uiCopyDelivery` Global selects the active commit for the environment.
   [Companion platform architecture work](https://github.com/findmydoc-platform/platform-architecture/issues/49)
 - The standalone Dashboard and its BFF boundary follow the approved platform decision. [ADR 026](https://github.com/findmydoc-platform/platform-architecture/blob/main/decisions/026-adr-standalone-clinic-dashboard-bff-architecture.md)
 

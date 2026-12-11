@@ -2,11 +2,13 @@
 
 ## Storage Backend
 
-findmydoc always stores upload bytes through Payload's S3-compatible storage adapter. PayloadCMS remains the source of truth for media metadata (filename, sizes, alt text, ownership), while the selected S3 backend stores file bytes.
+findmydoc stores media uploads through Payload's S3-compatible storage adapter. PayloadCMS remains the source of truth for media metadata (filename, sizes, alt text, ownership), while the selected S3 backend stores file bytes.
 
 - Development uses the local Adobe S3Mock Docker service.
 - Tests and E2E use a separate local Adobe S3Mock service.
 - Preview and production use the configured S3-compatible bucket.
+
+The [Product UI Copy pilot](../frontend/runtime-product-ui-copy.md) uses the same private Supabase Storage bucket in Website Preview. Payload authorizes initialization and holds the active commit in a Global. The Website server uses the Supabase Storage API to create files under `catalogs/` without overwriting existing objects. These files have no media collection records.
 
 ## Runtime Modes (Local / Hybrid / Cloud)
 

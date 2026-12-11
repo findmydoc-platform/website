@@ -17,9 +17,18 @@ export function stubPreviewWorkflow() {
 
 export async function stubWorkflowIssuer() {
   const key = await exportJWK((await signingKey).publicKey)
-  vi.stubGlobal('fetch', async (url: string) => {
-    if (url !== issuer + '/.well-known/jwks') throw new Error('Unexpected issuer')
-    return Response.json({ keys: [{ ...key, kid: 'github' }] })
+  const fetchLocal = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.href === issuer + '/.well-known/jwks') return Response.json({ keys: [{ ...key, kid: 'github' }] })
+    if (
+      url.protocol === 'http:' &&
+      url.hostname === 'localhost' &&
+      url.origin === process.env.NEXT_PUBLIC_SUPABASE_URL
+    ) {
+      return fetchLocal(input, init)
+    }
+    throw new Error('Unexpected workflow request')
   })
 }
 

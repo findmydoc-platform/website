@@ -28,7 +28,73 @@ async function workflowRequest(
   })
 }
 
+async function initializationRequest(body = candidate()) {
+  const req = await workflowRequest(body)
+  const updateGlobal = vi.fn()
+  Object.assign(req.payload, { findGlobal: async () => ({}), updateGlobal })
+  return { req, updateGlobal }
+}
+
 describe('Website Preview catalog initialization request', () => {
+  it('refuses to upload into a public bucket', async ({ onTestFinished }) => {
+    const storage = await previewStorage({ publicBucket: true })
+    onTestFinished(storage.close)
+    const { req, updateGlobal } = await initializationRequest()
+
+    expect((await initializeUiCopyPreview(req)).status).toBe(503)
+    expect(storage.requests).toEqual(['/storage/v1/bucket/private-copy'])
+    expect(storage.files.size).toBe(0)
+    expect(updateGlobal).not.toHaveBeenCalled()
+  })
+
+  it('denies activation on an unrelated storage conflict even when the file matches', async ({ onTestFinished }) => {
+    const storage = await previewStorage({ duplicateCode: 'ResourceLocked' })
+    onTestFinished(storage.close)
+    const body = candidate()
+    const { req, updateGlobal } = await initializationRequest(body)
+    storage.files.set(`/private-copy/catalogs/${body.commit}/de.json`, body.files.de)
+
+    expect((await initializeUiCopyPreview(req)).status).toBe(503)
+    expect(updateGlobal).not.toHaveBeenCalled()
+  })
+
+  it('leaves the Global empty when the last upload succeeds but verification fails', async ({ onTestFinished }) => {
+    const storage = await previewStorage()
+    onTestFinished(storage.close)
+    const body = candidate()
+    const { req, updateGlobal } = await initializationRequest(body)
+    const english = `/private-copy/catalogs/${body.commit}/en.json`
+    storage.failedReads.add(english)
+
+    expect((await initializeUiCopyPreview(req)).status).toBe(503)
+    expect(storage.files.has(english)).toBe(true)
+    expect(updateGlobal).not.toHaveBeenCalled()
+  })
+
+  it('resumes a partial upload only when the stored file matches byte for byte', async ({ onTestFinished }) => {
+    const storage = await previewStorage()
+    onTestFinished(storage.close)
+    const body = candidate()
+    const german = `/private-copy/catalogs/${body.commit}/de.json`
+    const english = `/private-copy/catalogs/${body.commit}/en.json`
+    const { req, updateGlobal } = await initializationRequest(body)
+
+    storage.blocked.add(english)
+    expect((await initializeUiCopyPreview(req)).status).toBe(503)
+    storage.blocked.clear()
+    const changed = candidate()
+    changed.files.de += '\n'
+    const conflict = await initializationRequest(changed)
+    expect((await initializeUiCopyPreview(conflict.req)).status).toBe(409)
+    expect(conflict.updateGlobal).not.toHaveBeenCalled()
+    expect(storage.files.get(german) === body.files.de).toBe(true)
+    expect(updateGlobal).not.toHaveBeenCalled()
+
+    expect((await initializeUiCopyPreview(req)).status).toBe(200)
+    expect(storage.files.get(english) === body.files.en).toBe(true)
+    expect(updateGlobal).toHaveBeenCalledOnce()
+  })
+
   it('reports the committed revision when cache revalidation fails', async () => {
     const body = candidate()
     const req = await workflowRequest(body)

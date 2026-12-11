@@ -1,32 +1,31 @@
-import { GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3'
+import { createClient, StorageApiError, type SupabaseClient } from '@supabase/supabase-js'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-type CatalogStore = {
-  bucket: string
-  endpoint: string
-  region: string
-  accessKeyId: string
-  secretAccessKey: string
-}
+type CatalogBucket = ReturnType<SupabaseClient['storage']['from']>
 
-function catalogStore(): CatalogStore {
-  const bucket = process.env.UI_COPY_S3_BUCKET
-  const endpoint = process.env.UI_COPY_S3_ENDPOINT
-  const region = process.env.UI_COPY_S3_REGION
-  const accessKeyId = process.env.UI_COPY_S3_ACCESS_KEY_ID
-  const secretAccessKey = process.env.UI_COPY_S3_SECRET_ACCESS_KEY
-  if (!bucket || !endpoint || !region || !accessKeyId || !secretAccessKey) {
+function catalogStore() {
+  const bucket = process.env.S3_BUCKET?.trim()
+  const endpoint = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  if (!bucket || !endpoint || !serviceRoleKey) {
     throw new Error('Runtime Product UI Copy storage configuration is incomplete')
+  }
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(bucket)) {
+    throw new Error('Invalid runtime Product UI Copy storage bucket')
   }
   const url = URL.parse(endpoint)
   const testLoopback =
     process.env.NODE_ENV === 'test' &&
     url?.protocol === 'http:' &&
     ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (!url || (url.protocol !== 'https:' && !testLoopback) || url.username || url.password || url.search || url.hash) {
+  if (
+    !url ||
+    (url.protocol !== 'https:' && !testLoopback) ||
+    (endpoint !== url.origin && endpoint !== `${url.origin}/`)
+  ) {
     throw new Error('Invalid runtime Product UI Copy storage endpoint')
   }
-  return { bucket, endpoint: url.href, region, accessKeyId, secretAccessKey }
+  return { bucket, endpoint: url.origin, serviceRoleKey }
 }
 
 export function catalogSource() {
@@ -34,66 +33,64 @@ export function catalogSource() {
   return { bucket, endpoint }
 }
 
-function catalogClient(store: CatalogStore) {
-  return new S3Client({
-    endpoint: store.endpoint,
-    region: store.region,
-    credentials: { accessKeyId: store.accessKeyId, secretAccessKey: store.secretAccessKey },
-    forcePathStyle: true,
+function catalogClient() {
+  const { bucket, endpoint, serviceRoleKey } = catalogStore()
+  const { storage } = createClient(endpoint, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', redirect: 'error' }) },
   })
+  return { storage, bucket }
 }
 
 function objectKey(commit: string, locale: UiCopyLocale) {
+  if (!/^[a-f0-9]{40}$/.test(commit) || (locale !== 'de' && locale !== 'en')) {
+    throw new Error('Invalid runtime Product UI Copy object key')
+  }
   return `catalogs/${commit}/${locale}.json`
 }
 
-async function readBytes(client: S3Client, bucket: string, key: string) {
-  const { Body } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
-  if (!Body) throw new Error('Missing object body')
-  return Buffer.from(await Body.transformToByteArray())
+async function readBytes(bucket: CatalogBucket, key: string) {
+  const { data, error } = await bucket.download(key)
+  if (error) throw error
+  return Buffer.from(await data.arrayBuffer())
 }
 
 export async function readApprovedCatalog(commit: string, locale: UiCopyLocale): Promise<unknown> {
-  const store = catalogStore()
-  const client = catalogClient(store)
   try {
-    const bytes = await readBytes(client, store.bucket, objectKey(commit, locale))
+    const { storage, bucket } = catalogClient()
+    const bytes = await readBytes(storage.from(bucket), objectKey(commit, locale))
     return JSON.parse(bytes.toString()) as unknown
   } catch {
     throw new Error('Could not read runtime Product UI Copy')
-  } finally {
-    client.destroy()
   }
+}
+
+function isDuplicateObject(error: unknown) {
+  // Supabase can return HTTP 400 for a storage conflict. Only a duplicate key permits a byte comparison.
+  return (
+    error instanceof StorageApiError &&
+    error.code === 'KeyAlreadyExists' &&
+    error.statusCode === '409' &&
+    (error.status === 400 || error.status === 409)
+  )
 }
 
 export async function storeApprovedCatalog(
   commit: string,
   files: Record<UiCopyLocale, string>,
 ): Promise<'stored' | 'conflict'> {
-  const store = catalogStore()
-  const client = catalogClient(store)
-  try {
-    for (const locale of ['de', 'en'] as const) {
-      const Key = objectKey(commit, locale)
-      const bytes = Buffer.from(files[locale])
-      try {
-        await client.send(
-          new PutObjectCommand({
-            Bucket: store.bucket,
-            Key,
-            Body: bytes,
-            ContentType: 'application/json',
-            IfNoneMatch: '*',
-          }),
-        )
-      } catch (error) {
-        // A retry can reuse a previous partial upload only if the stored bytes match the approved file.
-        if (!(error instanceof S3ServiceException && error.$metadata.httpStatusCode === 412)) throw error
-      }
-      if (!(await readBytes(client, store.bucket, Key)).equals(bytes)) return 'conflict'
-    }
-    return 'stored'
-  } finally {
-    client.destroy()
+  const { storage, bucket } = catalogClient()
+  const { data, error } = await storage.getBucket(bucket)
+  if (error || data?.id !== bucket || data.public !== false) {
+    throw new Error('Runtime Product UI Copy requires a private storage bucket')
   }
+  const catalogs = storage.from(bucket)
+  for (const locale of ['de', 'en'] as const) {
+    const key = objectKey(commit, locale)
+    const bytes = Buffer.from(files[locale])
+    const result = await catalogs.upload(key, bytes, { contentType: 'application/json', upsert: false })
+    if (result.error && !isDuplicateObject(result.error)) throw new Error('Could not store runtime Product UI Copy')
+    if (!(await readBytes(catalogs, key)).equals(bytes)) return 'conflict'
+  }
+  return 'stored'
 }

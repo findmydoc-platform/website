@@ -4,12 +4,12 @@ Website Preview can serve the German `/auth/password/reset` page with an approve
 
 ## Catalog selection
 
-The [request configuration](../../src/i18n/request.ts) uses the [runtime loader](../../src/i18n/runtimeCatalog.ts) for `next-intl` lookups on this route. The [Payload Global `uiCopyDelivery`](../../src/globals/UiCopyDelivery/config.ts) is the sole source of `activeCommit` for each environment. S3 holds the locale files.
+The [request configuration](../../src/i18n/request.ts) uses the [runtime loader](../../src/i18n/runtimeCatalog.ts) for `next-intl` lookups on this route. The [Payload Global `uiCopyDelivery`](../../src/globals/UiCopyDelivery/config.ts) is the sole source of `activeCommit` for each environment. The Website stores the locale files in the existing private Supabase Storage bucket alongside media.
 
 | Request or state | Result |
 | --- | --- |
 | Pilot disabled, another route or Production | The Website uses packaged messages. |
-| Pilot enabled, no Global record yet | The Website uses packaged messages without reading S3. |
+| Pilot enabled, no Global record yet | The Website uses packaged messages without reading the bucket. |
 | Pilot enabled, valid `activeCommit` | All locale lookups in the render use the same commit. The Website reads the approved file for each requested locale. |
 | The Global read fails, the stored reference is invalid or the loader cannot read a valid catalog | The request fails. The Website cannot substitute packaged messages for an active catalog. |
 
@@ -17,8 +17,8 @@ The pilot covers ordinary requests only. It excludes editing, Copy previews, Pro
 
 ## Before initialization
 
-1. Apply the [Global migration](../../src/migrations/20261211_103549_add_ui_copy_delivery.ts) in Website Preview. It enables row-level security on both delivery tables without granting public access. Confirm the deployment uses the Preview database and a dedicated private catalog bucket. Keep the bucket separate from media uploads.
-2. Set `UI_COPY_S3_BUCKET`, `UI_COPY_S3_ENDPOINT` and `UI_COPY_S3_REGION`. Use an HTTPS endpoint without embedded credentials, query parameters or fragments. Only local tests accept HTTP on loopback. Give only the Website server `UI_COPY_S3_ACCESS_KEY_ID` and `UI_COPY_S3_SECRET_ACCESS_KEY`. Use credentials scoped to `GetObject` and conditional `PutObject` under `catalogs/` in this bucket. Keep project-wide storage keys out of the pilot. Verify that the store enforces `If-None-Match: *` and prevents replacement. Establish how to [block or evict revoked artifacts](../engineering/cache-revalidation-runtime.md#product-ui-copy) before use.
+1. Apply the [Global migration](../../src/migrations/20261211_103549_add_ui_copy_delivery.ts) in Website Preview. It enables row-level security on both delivery tables without granting public access. Verify that the Preview database and the existing `S3_BUCKET` belong to the intended Supabase project. Keep the bucket private. Check that Storage policies deny anonymous and signed-in users direct access to `catalogs/`.
+2. Verify the existing `NEXT_PUBLIC_SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY` for that project. Use the HTTPS origin without a path, credentials, query or fragment. Only tests accept HTTP on loopback. The service role has broad project permissions. The `catalogs/` prefix separates object names and grants no access rights. Keep the key out of the browser and the ui-copy workflow. Establish how to [block or evict revoked artifacts](../engineering/cache-revalidation-runtime.md#product-ui-copy) before use.
 3. Set the ui-copy repository variable `PREVIEW_OPERATOR_IDS` to the comma-separated numeric GitHub IDs of authorized release operators. For this one-time Preview pilot only, an authorized person's merge of the catalog PR into `main` approves its exact head. The same person can dispatch the workflow. The pilot requires no second reviewer, protected branch or GitHub environment.
 4. Record the full head SHA of the approved catalog PR. The German reset label must visibly differ from the packaged text. Both `cookieConsent` namespaces must match the running Website package because the consent controls stay mounted when visitors navigate away from the pilot route.
 5. Independently inspect the current ui-copy `main` commit, including the workflow, its scripts and the exporter. On the Website Preview server, set `UI_COPY_PREVIEW_WORKFLOW_SHA` to that commit's 40 lowercase hexadecimal digits. Set `UI_COPY_PREVIEW_OPERATOR_ID` to the dispatcher's single positive decimal GitHub user ID. If `main` changes before dispatch, inspect the new revision before updating the pin.
@@ -37,7 +37,9 @@ The workflow sends `POST /api/ui-copy/initialize-preview` to Website Preview. It
 - Both `sha` and `workflow_sha` must match the independently inspected `main` commit. The `actor_id` must match the operator configured on the Website server. Missing or invalid settings deny initialization.
 - The audience `findmydoc:ui-copy:initialize-preview:<sha256>` binds the token to the digest of the approved catalog commit and both files.
 
-Payload checks both catalogs against the running build's packaged keys and ICU inputs, then checks the German label. Only the Website server writes `catalogs/<commit>/de.json` and `catalogs/<commit>/en.json`. It reads each object back and verifies the bytes, including any file left by a partial upload. After both files are available, Payload sets `activeCommit` and `rollbackCommits: []` in one Global update. The Global rejects updates to an existing record. A unique database key lets only one concurrent initialization succeed.
+Payload checks both catalogs against the running build's packaged keys and ICU inputs, then checks the German label. The [server adapter](../../src/globals/UiCopyDelivery/catalog.ts) verifies that the bucket is private before uploading. It uses the Supabase Storage client with `upsert: false` to create only `catalogs/<commit>/de.json` and `catalogs/<commit>/en.json`. The [Payload S3 plugin](../integrations/storage.md) handles media upload collections. The pilot adds no upload collection.
+
+The Website reads each object back and checks the exact bytes. Only a duplicate key allows it to reuse an existing file after a partial upload. Any byte difference stops initialization. After both files pass, Payload sets `activeCommit` and `rollbackCommits: []` in one Global update. The Global rejects updates to an existing record. A unique database key lets only one concurrent initialization succeed.
 
 | HTTP result | Meaning |
 | --- | --- |

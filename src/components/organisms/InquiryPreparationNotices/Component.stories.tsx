@@ -1,3 +1,5 @@
+import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
+import { patientInquiryStoryMessages } from '@/stories/fixtures/patientInquiryCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { InquiryPreparationNotices } from './Component'
@@ -19,6 +21,13 @@ async function expectReadableAction(link: HTMLElement) {
 const meta = {
   title: 'Domain/Inquiry/Organisms/InquiryPreparationNotices',
   component: InquiryPreparationNotices,
+  decorators: [
+    (Story, { args }) => (
+      <InquiryCopyProvider locale={args.locale ?? 'en'} messages={patientInquiryStoryMessages[args.locale ?? 'en']}>
+        <Story />
+      </InquiryCopyProvider>
+    ),
+  ],
   tags: ['autodocs', 'domain:inquiry', 'layer:organism', 'status:stable', 'used-in:route:patient-inquiries'],
   args: {
     signInHref: '/en/login/patient?next=%2Fen%2Fpatient%2Finquiries',

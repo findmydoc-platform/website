@@ -169,10 +169,12 @@ function editorRequest(
     cookie = [],
     body,
     origin = editorOrigin,
+    lease,
   }: {
     cookie?: { name: string; value: string }[]
     body?: Record<string, unknown>
     origin?: string
+    lease?: string
   } = {},
 ) {
   return sessions.run(cookie, () =>
@@ -180,7 +182,7 @@ function editorRequest(
       config,
       request: new Request(websiteOrigin + '/api/ui-copy/editor/' + path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { origin, 'content-type': 'application/json' },
+        headers: { origin, 'content-type': 'application/json', ...(lease && { 'x-findmydoc-editor-lease': lease }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     }),
@@ -322,13 +324,17 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       id: expect.any(String),
       baseCommit: active.commit,
       label: 'Aktiver Reset-Text',
-      previewPath: '/ui-copy-preview/' + draft.id,
+      commit: null,
+      locale: 'de',
+      lease: expect.any(String),
+      previewPath: `/ui-copy-preview/${draft.id}/session/${draft.lease}`,
     })
 
-    const draftMessages = (login = cookie) =>
+    const originalIdentity = `${draft.id}/session/${draft.lease}`
+    const draftMessages = (login = cookie, identity = originalIdentity, locale: 'de' | 'en' = 'de') =>
       sessions.run(login, () =>
-        requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: draft.id }), () =>
-          personalRuntimeMessages(draft.id, 'de'),
+        requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: identity }), () =>
+          personalRuntimeMessages(identity, locale),
         ),
       )
     function label(messages: Awaited<ReturnType<typeof personalRuntimeMessages>>) {
@@ -338,6 +344,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     const save = (label: string, expectedCommit: string, login = cookie) =>
       editorRequest(`drafts/${draft.id}/save`, {
         cookie: login,
+        lease: draft.lease,
         body: { expectedCommit, label },
       })
     expect(label(await draftMessages())).toBe('Aktiver Reset-Text')
@@ -372,11 +379,18 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         ),
       )
     expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
-    expect((await editorRequest(reviewPath, { cookie, body: { commit: active.commit } })).status).toBe(409)
-    expect((await editorRequest(reviewPath, { cookie: otherSession, body: { commit: firstCommit } })).status).toBe(403)
-    expect((await editorRequest(reviewPath, { cookie, body: { commit: firstCommit } })).status).toBe(202)
+    expect(
+      (await editorRequest(reviewPath, { cookie, lease: draft.lease, body: { commit: active.commit } })).status,
+    ).toBe(409)
+    expect(
+      (await editorRequest(reviewPath, { cookie: otherSession, lease: draft.lease, body: { commit: firstCommit } }))
+        .status,
+    ).toBe(403)
+    expect(
+      (await editorRequest(reviewPath, { cookie, lease: draft.lease, body: { commit: firstCommit } })).status,
+    ).toBe(202)
     expect(reviewRequests).toEqual([{ draft: draft.id, commit: firstCommit }])
-    expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: null })
+    expect(await (await editorRequest(reviewPath, { cookie, lease: draft.lease })).json()).toEqual({ review: null })
     expect(await teamMessages()).toBeNull()
 
     const preparedReview = {
@@ -393,7 +407,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
     const replacement = { ...review, files: { ...review.files, de: review.files.de + '\n' } }
     expect((await submitReview(replacement, await reviewHeaders(replacement))).status).toBe(409)
-    expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: preparedReview })
+    expect(await (await editorRequest(reviewPath, { cookie, lease: draft.lease })).json()).toEqual({
+      review: preparedReview,
+    })
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
     expect(await teamMessages([])).toBeNull()
     await payload.update({
@@ -429,14 +445,45 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(two.status).toBe(200)
     expect(label(await draftMessages())).toBe('Zweite Fassung')
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
-    expect(await (await editorRequest(reviewPath, { cookie })).json()).toEqual({ review: preparedReview })
+    expect(await (await editorRequest(reviewPath, { cookie, lease: draft.lease })).json()).toEqual({
+      review: preparedReview,
+    })
     expect((await submitReview(review, await reviewHeaders(review))).status).toBe(409)
     expect(
       label(await pilotRuntimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de')),
     ).toBe('Aktiver Reset-Text')
-    expect((await editorRequest('drafts/' + draft.id + '/end', { cookie, body: {} })).status).toBe(204)
+    expect((await editorRequest('drafts/' + draft.id + '/end', { cookie, lease: draft.lease, body: {} })).status).toBe(
+      204,
+    )
     expect(await draftMessages()).toBeNull()
     expect((await save('Wiederholte Fassung', secondCommit)).status).toBe(410)
+
+    const drafts = await editorRequest('drafts', { cookie: otherSession })
+    expect((await drafts.json()).drafts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: draft.id, commit: secondCommit, locale: 'de' })]),
+    )
+    const reopenPath = `drafts/${draft.id}/open`
+    const reopened = await editorRequest(reopenPath, { cookie: otherSession, body: {} })
+    expect(reopened.status).toBe(200)
+    const reopenedDraft = await reopened.json()
+    expect(reopenedDraft.lease).not.toBe(draft.lease)
+    const reopenedIdentity = `${draft.id}/session/${reopenedDraft.lease}`
+    expect(label(await draftMessages(otherSession, reopenedIdentity))).toBe('Zweite Fassung')
+    expect(await draftMessages(cookie, reopenedIdentity)).toBeNull()
+    expect(await draftMessages(otherSession)).toBeNull()
+    const language = await editorRequest(`drafts/${draft.id}/language`, {
+      cookie: otherSession,
+      lease: reopenedDraft.lease,
+      body: { locale: 'en' },
+    })
+    expect(language.status).toBe(204)
+    const reopenedAgain = await (await editorRequest(reopenPath, { cookie, body: {} })).json()
+    expect(reopenedAgain.locale).toBe('en')
+    expect(await draftMessages(otherSession, reopenedIdentity)).toBeNull()
+    expect(label(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en'))).toBe(
+      JSON.parse(fixture.files.en).auth.passwordRecovery.request.submit,
+    )
+    expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
 
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()
     const time = Date.now()
@@ -446,6 +493,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         (
           await editorRequest(`drafts/${expiring.id}/save`, {
             cookie,
+            lease: expiring.lease,
             body: { expectedCommit: active.commit, label: 'Abgelaufene Fassung' },
           })
         ).status,

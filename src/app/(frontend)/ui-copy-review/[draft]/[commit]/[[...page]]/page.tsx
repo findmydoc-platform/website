@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { CopyPreviewNotice, ProductCopyPreview } from '@/app/(frontend)/_components/ProductCopyPreview'
 import { teamCopyReviewPath } from '@/features/uiCopy/review/contract'
 import { resolveTeamCopyCatalog } from '@/features/uiCopy/review/preview'
+import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import { teamRuntimeMessages } from '@/i18n/runtimeCatalog'
 
@@ -13,15 +14,23 @@ export default async function TeamCopyReview({
 }) {
   if (!runtimePilotEnabled()) notFound()
   const { draft, commit, page } = await params
+  const target = copyPreviewTarget(page)
+  if (!target) notFound()
   const identity = draft + '/' + commit
   const access = await resolveTeamCopyCatalog(identity)
   if (access === 'denied') {
     return <CopyPreviewNotice>Für diese Teamvorschau brauchst du ein berechtigtes findmydoc-Konto.</CopyPreviewNotice>
   }
-  if (!(await teamRuntimeMessages(identity, 'de'))) {
+  if (!(await teamRuntimeMessages(identity, target.locale))) {
     return (
       <CopyPreviewNotice>Diese Teamvorschau ist gerade nicht verfügbar oder wurde bereits entfernt.</CopyPreviewNotice>
     )
   }
-  return <ProductCopyPreview root={teamCopyReviewPath(draft, commit)} page={page} title="Teamvorschau" />
+  return (
+    <ProductCopyPreview
+      root={teamCopyReviewPath(draft, commit)}
+      target={target}
+      title={target.locale === 'de' ? 'Teamvorschau' : 'Team preview'}
+    />
+  )
 }

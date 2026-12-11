@@ -5,9 +5,11 @@ import { z } from 'zod'
 
 import { claimCopyDraftSave, latestCopySave } from '@/features/uiCopy/author/drafts'
 import { copyCommitPattern, draftIdPattern } from '@/features/uiCopy/author/contract'
-import { originalLabelForCopyEdit } from '@/features/uiCopy/author/prepare'
+import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
+import { registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import {
   contentDigest,
+  pilotReviewCopyChanges,
   readCopyReview,
   readReviewHandoff,
   recordCopyReview,
@@ -83,21 +85,31 @@ export async function storeUiCopyReview(req: PayloadRequest) {
     if (!release) return failure(503)
     try {
       const current = await latestCopySave(req, draft)
-      if (current?.commit !== commit || current.label !== handoff.label) return failure(409)
-      const before = await originalLabelForCopyEdit(handoff.baseCommit, handoff.label, files)
-      if (before === null) return failure(422)
+      if (
+        current?.commit !== commit ||
+        current.label !== handoff.label ||
+        !isDeepStrictEqual(current.labels, handoff.labels)
+      ) {
+        return failure(409)
+      }
+      const changes = await pilotReviewCopyChanges(handoff, files)
+      if (!changes) return failure(422)
       const review = {
         commit,
         pull,
-        before,
-        after: handoff.label,
+        ...changes,
         digests: { de: contentDigest(files.de), en: contentDigest(files.en) },
       }
-      const existing = await readCopyReview(req, draft, commit)
-      if (existing && !isDeepStrictEqual(existing, review)) return failure(409)
-      if ((await storeApprovedCatalog(commit, files)) === 'conflict') return failure(409)
-      if (!existing && !(await recordCopyReview(req, draft, review))) return failure(409)
-      return Response.json(reviewResponse(draft, review), { headers: noStore })
+      return (
+        (await withUiCopyDeliveryGuard(req, async () => {
+          const existing = await readCopyReview(req, draft, commit)
+          if (existing && !isDeepStrictEqual(existing, review)) return failure(409)
+          await registerCopyArtifact(req, { commit, review: { draft, pull } })
+          if ((await storeApprovedCatalog(commit, files)) === 'conflict') return failure(409)
+          if (!existing && !(await recordCopyReview(req, draft, review))) return failure(409)
+          return Response.json(reviewResponse(draft, review), { headers: noStore })
+        })) ?? failure(503)
+      )
     } finally {
       await release()
     }

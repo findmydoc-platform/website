@@ -45,11 +45,11 @@ const entry = `
     media: { src: '/clinic.svg', alt: 'Synthetic clinic' }, verification: { variant: 'gold' },
     rating: { value: 4.8, count: 20 }, tags: [], actions: { details: { href: '#details', label: 'View clinic' } } })
   const listingCopy = englishMessages.website.listingComparison
-  const initial = { locale: 'en', copy: {
+  const initial = { locale: 'de', copy: {
       results: { results: 'Clinic results' },
       filters: listingCopy,
       sort: { title: 'Sort clinics', options: [{ value: 'rank', label: 'Recommended' }] },
-      pagination: { label: 'Pages', next: 'Next', previous: 'Previous', nextLabel: 'Next page', previousLabel: 'Previous page' },
+      pagination: { label: 'Pages', next: 'Next', previous: 'Previous', nextLabel: 'Go to next page', previousLabel: 'Go to previous page' },
       breadcrumb: 'Comparison breadcrumb',
       specialty: null,
       empty: 'No results',

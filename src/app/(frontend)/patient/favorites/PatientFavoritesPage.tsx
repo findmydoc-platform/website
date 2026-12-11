@@ -9,7 +9,11 @@ import { Suspense } from 'react'
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import { Container } from '@/components/molecules/Container'
-import { pickSavedClinicsMessages, savedClinicsListMessageKeys } from '@/features/favorites/copy'
+import {
+  pickSavedClinicsMessages,
+  savedClinicsListMessageKeys,
+  type SavedClinicsListMessages,
+} from '@/features/favorites/copy'
 import { FavoriteClinicsList } from '@/features/favorites/FavoriteClinicsList.client'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { findPatientFavoriteClinicListItems, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
@@ -34,23 +38,16 @@ async function SavedClinicsContent({
   payload,
   patientId,
   locale,
+  messages,
 }: {
   payload: Payload
   patientId: number
   locale: UiCopyLocale
+  messages: SavedClinicsListMessages
 }) {
   try {
-    const [items, messages] = await Promise.all([
-      findPatientFavoriteClinicListItems({ payload, patientId, locale }),
-      getMessages({ locale }),
-    ])
-    return (
-      <FavoriteClinicsList
-        initialItems={items}
-        locale={locale}
-        messages={pickSavedClinicsMessages(messages.website.savedClinics, savedClinicsListMessageKeys)}
-      />
-    )
+    const items = await findPatientFavoriteClinicListItems({ payload, patientId, locale })
+    return <FavoriteClinicsList initialItems={items} locale={locale} messages={messages} />
   } catch {
     payload.logger.error('Could not read saved clinics')
     const translate = await getTranslations({ locale, namespace: 'website.savedClinics' })
@@ -75,13 +72,21 @@ export async function renderPatientFavoritesPage(locale: UiCopyLocale) {
 
   if (!patient) redirect(buildPatientLoginHref(SAVED_CLINICS_PATHS[locale], locale))
 
-  const translate = await getTranslations({ locale, namespace: 'website.savedClinics' })
+  const [translate, messages] = await Promise.all([
+    getTranslations({ locale, namespace: 'website.savedClinics' }),
+    getMessages({ locale }),
+  ])
   return (
     <div className="bg-site-section py-8 sm:py-12 lg:py-14">
       <LanguageSwitchRoute locale={locale} targets={SAVED_CLINICS_PATHS} />
       <Container>
         <Suspense fallback={<p role="status">{translate('loading')}</p>}>
-          <SavedClinicsContent payload={payload} patientId={patient.id} locale={locale} />
+          <SavedClinicsContent
+            payload={payload}
+            patientId={patient.id}
+            locale={locale}
+            messages={pickSavedClinicsMessages(messages.website.savedClinics, savedClinicsListMessageKeys)}
+          />
         </Suspense>
       </Container>
     </div>

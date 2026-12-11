@@ -3,6 +3,7 @@ import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/R
 import { loadPublishedPageRoute } from '@/app/(frontend)/_data/loadPageRoute'
 import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Heading } from '@/components/atoms/Heading'
+import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { recoveryRequestCopy } from '@/features/uiCopy/passwordRecovery'
 import type { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
@@ -38,10 +39,16 @@ export async function ProductCopyPreview({
   const recovery = localizedPatientAuthPath('/auth/password/reset', target.locale)
   const expired = target.kind === 'password-reset-expired'
   const alternateLocale = en ? 'de' : 'en'
-  const alternatePath = localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
-  const route = cms ? await loadPublishedPageRoute(cmsSlug, 'de') : null
+  const cmsPath = (en ? '/en/' : '/') + cmsSlug
+  const alternatePath = cms
+    ? (alternateLocale === 'en' ? '/en/' : '/') + cmsSlug
+    : localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
+  const route = cms ? await loadPublishedPageRoute(cmsSlug, target.locale) : null
   return (
     <>
+      {allowLanguageSwitch && (
+        <LanguageSwitchRoute locale={target.locale} targets={{ [alternateLocale]: root + alternatePath }} />
+      )}
       <nav
         aria-label={title}
         className="flex flex-wrap items-center justify-center gap-x-4 border-b border-site-divider bg-site-chrome px-4 py-2 text-sm text-primary"
@@ -61,14 +68,10 @@ export async function ProductCopyPreview({
         >
           {en ? 'Expired link' : 'Abgelaufener Link'}
         </a>
-        <a
-          className="py-2 underline underline-offset-4"
-          aria-current={cms ? 'page' : undefined}
-          href={root + '/' + cmsSlug}
-        >
+        <a className="py-2 underline underline-offset-4" aria-current={cms ? 'page' : undefined} href={root + cmsPath}>
           {en ? 'Legal notice' : 'Impressum'}
         </a>
-        {allowLanguageSwitch && !cms && (
+        {allowLanguageSwitch && (
           <a
             className="py-2 underline underline-offset-4"
             href={root + alternatePath}
@@ -85,7 +88,11 @@ export async function ProductCopyPreview({
             <RenderBlocks blocks={route.page.layout} contentLocale={{ locale: route.locale, fallbackLocale: false }} />
           </article>
         ) : (
-          <CopyPreviewNotice>Das veröffentlichte Impressum ist gerade nicht verfügbar.</CopyPreviewNotice>
+          <CopyPreviewNotice>
+            {en
+              ? 'The published legal notice is unavailable.'
+              : 'Das veröffentlichte Impressum ist gerade nicht verfügbar.'}
+          </CopyPreviewNotice>
         )
       ) : (
         <PublicAuthRouteShell>

@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 
-import { CmsTranslationUnavailable, cmsTranslationNoticeTitle } from '../_components/CmsTranslationUnavailable'
+import { CmsTranslationUnavailable } from '../_components/CmsTranslationUnavailable'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
+import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import { getEditorialLandingLanguages, type EditorialLanding } from '@/utilities/landing/editorialLandingAvailability'
@@ -14,11 +15,12 @@ export async function resolveEditorialLandingRoute(
 ) {
   const available = await getEditorialLandingLanguages(page)
   const canonical = paths[locale]
+  const notice = locale === 'en' && !available.en && available.de ? await getPublicErrorCopy('en') : null
 
   return {
     available: available[locale],
     renderUnavailable() {
-      if (locale === 'en' && available.de) return <CmsTranslationUnavailable germanPath={paths.de} />
+      if (notice) return <CmsTranslationUnavailable germanPath={paths.de} copy={notice} />
       notFound()
     },
     switcher: (
@@ -33,7 +35,7 @@ export async function resolveEditorialLandingRoute(
     metadata(metadata?: Metadata): Metadata {
       if (!available[locale]) {
         return {
-          ...(locale === 'en' && available.de ? { title: cmsTranslationNoticeTitle } : {}),
+          ...(notice ? { title: notice.germanAvailable } : {}),
           robots: { index: false, follow: false },
         }
       }

@@ -30,6 +30,16 @@ const ENGLISH_RECOVERY_REQUEST_PATH = localizedPatientAuthPath(RECOVERY_REQUEST_
 
 export type UiCopyLocale = 'de' | 'en'
 
+export function usesPreviewRuntimeCopy(pathname: string): boolean {
+  const path = pathname.replace(/\/$/, '')
+  return (
+    path === RECOVERY_REQUEST_PATH ||
+    path === ENGLISH_RECOVERY_REQUEST_PATH ||
+    path === '/imprint' ||
+    path === '/en/imprint'
+  )
+}
+
 export function isAuthConfirmationPath(pathname: string): boolean {
   const path = pathname.replace(/\/$/, '')
   return path === AUTH_CONFIRMATION_PATH || path === ENGLISH_AUTH_CONFIRMATION_PATH

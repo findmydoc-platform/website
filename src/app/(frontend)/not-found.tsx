@@ -16,7 +16,7 @@ export default async function NotFound() {
   const requestHeaders = await headers()
   const pathname = requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/'
   const locale = publicPageLocaleFromPath(pathname)
-  const copy = getPublicErrorCopy(locale)
+  const copy = await getPublicErrorCopy(locale)
   const englishHomeAvailable =
     locale === 'en' &&
     (isTemporaryLandingModeRequest(requestHeaders) || (await getPublishedNavigationPageSlugs('en')).includes('home'))

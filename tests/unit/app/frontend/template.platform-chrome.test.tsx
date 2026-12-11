@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { LanguageSwitchRouteProvider } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { HOLDING_VIEW_REQUEST_HEADER, PUBLIC_SITE_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
+import { copyUsage } from '@/features/uiCopy/usage/registry'
 import { FRONTEND_PATH_HEADER } from '@/i18n/requestLocale'
 
 const mocks = vi.hoisted(() => ({
@@ -14,12 +15,29 @@ const mocks = vi.hoisted(() => ({
   extractSupabaseUserData: vi.fn(),
   resolveHoldingMode: vi.fn(),
   pathname: '/',
+  partnersLabel: null as string | null,
+  renderCache: null as Map<(...args: unknown[]) => unknown, Map<string, unknown>> | null,
+}))
+
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react')>()),
+  cache:
+    (read: (...args: unknown[]) => unknown) =>
+    (...args: unknown[]) => {
+      const render = mocks.renderCache
+      if (!render) return read(...args)
+      const calls = render.get(read) ?? new Map()
+      render.set(read, calls)
+      const key = JSON.stringify(args)
+      if (!calls.has(key)) calls.set(key, read(...args))
+      return calls.get(key)
+    },
 }))
 
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', () => ({
   getPayload: async () => ({
-    findGlobal: async () => ({ _status: 'published' }),
+    findGlobal: async () => ({ _status: 'published', title: 'Published' }),
     find: async ({ locale }: { locale: string }) => ({
       docs: [{ slug: 'imprint' }, ...(locale === 'de' ? [{ slug: 'privacy-policy' }] : [])],
     }),
@@ -47,17 +65,50 @@ vi.mock('@/utilities/getGlobals', () => ({
   getCachedGlobal: (slug: string) => async () => {
     const links = [
       { link: { type: 'custom', url: '/posts', label: 'Blog' } },
+      { link: { type: 'custom', url: '/partners/clinics', label: 'CMS partner entry' } },
+      { link: { type: 'custom', url: '/cms-nav-fixture', label: 'CMS navigation fixture' } },
       { link: { type: 'custom', url: '/listing-comparison', label: 'Compare clinics' } },
     ]
     return slug === 'header' ? { navItems: links } : { aboutLinks: links }
   },
 }))
 
-async function renderTemplate() {
-  const { default: FrontendTemplate } = await import('@/app/(frontend)/template')
+vi.mock('next-intl/server', async () => {
+  const { createTranslator } = await import('next-intl')
+  const { packagedMessages } = await import('@/i18n/packagedMessages')
+  return {
+    getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'website.chrome' }) => {
+      const messages = structuredClone(packagedMessages(locale))
+      if (mocks.partnersLabel) messages.website.chrome.navigation.clinicPartners = mocks.partnersLabel
+      return createTranslator({ locale, namespace, messages })
+    },
+  }
+})
+
+async function routeWithChrome(children: React.ReactNode = <h1>Page content</h1>) {
+  const { default: SiteHeader } = await import('@/app/(frontend)/@siteHeader/[...path]/page')
+  const { default: SiteFooter } = await import('@/app/(frontend)/@siteFooter/[...path]/page')
   const requestHeaders: Headers = await mocks.headers()
-  if (!requestHeaders.has(FRONTEND_PATH_HEADER)) requestHeaders.set(FRONTEND_PATH_HEADER, mocks.pathname)
-  return render(await FrontendTemplate({ children: <h1>Page content</h1> }))
+  requestHeaders.set(FRONTEND_PATH_HEADER, mocks.pathname)
+  mocks.renderCache = new Map()
+  let chrome
+  try {
+    chrome = await Promise.all([SiteHeader(), SiteFooter()])
+  } finally {
+    mocks.renderCache = null
+  }
+  const [header, footer] = chrome
+  return (
+    <LanguageSwitchRouteProvider>
+      {header}
+      <main>{children}</main>
+      {footer}
+    </LanguageSwitchRouteProvider>
+  )
+}
+
+async function renderTemplate() {
+  return render(await routeWithChrome())
 }
 
 describe('platform navigation during Holding mode', () => {
@@ -65,6 +116,7 @@ describe('platform navigation during Holding mode', () => {
     vi.clearAllMocks()
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
     mocks.pathname = '/'
+    mocks.partnersLabel = null
     mocks.headers.mockResolvedValue(new Headers({ [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'holding' }))
     mocks.resolveHoldingMode.mockResolvedValue({ mode: 'holding', source: 'deployment-fallback' })
     mocks.extractSupabaseUserData.mockResolvedValue({
@@ -159,13 +211,11 @@ describe('platform navigation during Holding mode', () => {
   it('lets a Holding visitor switch between public versions of the same Post', async () => {
     mocks.pathname = '/posts/gruener-tee'
     mocks.extractSupabaseUserData.mockResolvedValue(null)
-    const { default: FrontendTemplate } = await import('@/app/(frontend)/template')
-    const template = await FrontendTemplate({
-      children: (
-        <CmsLanguageSwitchRoute locale="de" targets={{ de: '/posts/gruener-tee', en: '/en/posts/green-tea' }} />
+    render(
+      await routeWithChrome(
+        <CmsLanguageSwitchRoute locale="de" targets={{ de: '/posts/gruener-tee', en: '/en/posts/green-tea' }} />,
       ),
-    })
-    render(<LanguageSwitchRouteProvider>{template}</LanguageSwitchRouteProvider>)
+    )
 
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Sprache/i }))
 
@@ -230,18 +280,41 @@ describe('platform navigation during Holding mode', () => {
     )
   })
 
+  it('uses one catalog label in both menus and exposes both placements to the editor', async () => {
+    mocks.pathname = '/en/auth/password/reset'
+    mocks.headers.mockResolvedValue(new Headers({ [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full' }))
+    mocks.extractSupabaseUserData.mockResolvedValue(null)
+    mocks.partnersLabel = 'Published wording for clinic partners'
+
+    await renderTemplate()
+
+    const header = within(screen.getByRole('banner'))
+    const [partners, editorial] = header
+      .getAllByRole('link')
+      .filter((link) => ['/en/partners/clinics', '/cms-nav-fixture'].includes(link.getAttribute('href') ?? ''))
+    expect(partners).toHaveAccessibleName(mocks.partnersLabel)
+    expect(editorial).toHaveAccessibleName('CMS navigation fixture')
+    fireEvent.keyDown(header.getByRole('button', { name: 'Sign in, open account menu' }), { key: 'Enter' })
+    expect(
+      within(await screen.findByRole('menu')).getByRole('menuitem', { name: mocks.partnersLabel }),
+    ).toHaveAttribute('href', '/en/partners/clinics')
+    expect(copyUsage.filter(({ key }) => key === 'website.chrome.navigation.clinicPartners')).toEqual([
+      expect.objectContaining({ component: expect.objectContaining({ id: 'site-header' }), editable: true }),
+      expect.objectContaining({ component: expect.objectContaining({ id: 'account-menu' }), editable: true }),
+    ])
+  })
+
   it('updates navigation across login and logout renders while the host stays in Holding mode', async () => {
     const view = await renderTemplate()
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Kliniken vergleichen' })).toBeInTheDocument()
 
     mocks.extractSupabaseUserData.mockResolvedValue(null)
-    const { default: FrontendTemplate } = await import('@/app/(frontend)/template')
-    view.rerender(await FrontendTemplate({ children: <h1>Page content</h1> }))
+    view.rerender(await routeWithChrome())
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument()
 
     mocks.extractSupabaseUserData.mockResolvedValue({ userType: 'platform' })
-    view.rerender(await FrontendTemplate({ children: <h1>Page content</h1> }))
+    view.rerender(await routeWithChrome())
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Kliniken vergleichen' })).toBeInTheDocument()
     expect(
       within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Kliniken vergleichen' }),

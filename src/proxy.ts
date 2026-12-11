@@ -15,7 +15,7 @@ import {
   TEAM_COPY_REVIEW_HEADER,
   TEAM_COPY_REVIEW_ROOT,
 } from '@/features/uiCopy/review/contract'
-import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
+import { packagedPublicErrors } from '@/features/uiCopy/packagedPublicErrors'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isPreviewRuntime } from '@/features/runtimePolicy'
 import {
@@ -265,7 +265,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
 
     const locale = publicPageLocaleFromPath(pathname)
-    const response = new NextResponse(getPublicErrorCopy(locale).notFound, {
+    // Holding rejects these paths before an authorized frontend render can select a catalog.
+    const response = new NextResponse(packagedPublicErrors(locale)('notFound'), {
       status: 404,
       headers: { 'Content-Language': locale },
     })

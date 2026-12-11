@@ -6,6 +6,7 @@ import {
   CmsTranslationUnavailable,
   cmsTranslationNoticeTitle,
 } from '@/app/(frontend)/_components/CmsTranslationUnavailable'
+import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PayloadRedirects } from '@/app/(frontend)/_components/PayloadRedirects'
 
 import { RenderBlocks } from '@/blocks/RenderBlocks'
@@ -67,7 +68,11 @@ export default async function Page(args: Args) {
   const { route, draft, url, germanPath, holdingLegal } = await loadRoute(args, requestHeaders)
   if (!route) {
     if (holdingLegal) notFound()
-    return germanPath ? <CmsTranslationUnavailable germanPath={germanPath} /> : <PayloadRedirects url={url} />
+    return germanPath ? (
+      <CmsTranslationUnavailable germanPath={germanPath} copy={await getPublicErrorCopy('en')} />
+    ) : (
+      <PayloadRedirects url={url} />
+    )
   }
 
   if (
@@ -120,7 +125,7 @@ export async function generateMetadata(args: Args): Promise<Metadata> {
   if (!route) {
     return {
       robots: { index: false, follow: false },
-      ...(germanPath ? { title: cmsTranslationNoticeTitle } : {}),
+      ...(germanPath ? { title: await cmsTranslationNoticeTitle() } : {}),
     }
   }
 

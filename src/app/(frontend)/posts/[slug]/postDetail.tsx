@@ -10,6 +10,7 @@ import {
   CmsTranslationUnavailable,
   cmsTranslationNoticeTitle,
 } from '@/app/(frontend)/_components/CmsTranslationUnavailable'
+import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PayloadRedirects } from '@/app/(frontend)/_components/PayloadRedirects'
 import RichText from '@/blocks/_shared/RichText'
 
@@ -48,6 +49,7 @@ export async function renderPost(args: PostPageArgs, pathLocale: ContentLocale) 
     const t = await getTranslations({ locale: 'en', namespace: 'blog.navigation' })
     return (
       <CmsTranslationUnavailable
+        copy={await getPublicErrorCopy('en')}
         germanPath={germanPath}
         breadcrumbs={[
           {
@@ -186,7 +188,7 @@ export async function generatePostMetadata(args: PostPageArgs, pathLocale: Conte
   if (!route) {
     return {
       robots: { index: false, follow: false },
-      ...(germanPath ? { title: cmsTranslationNoticeTitle } : {}),
+      ...(germanPath ? { title: await cmsTranslationNoticeTitle() } : {}),
     }
   }
 

@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { localizePublicNavigation } from '@/app/(frontend)/_data/publicNavigation'
 import { getPublicChromeCopy } from '@/features/uiCopy/publicChrome'
+
+vi.mock('next-intl/server', async () => {
+  const { createTranslator } = await import('next-intl')
+  const { packagedMessages } = await import('@/i18n/packagedMessages')
+  return {
+    getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'website.chrome' }) =>
+      createTranslator({ locale, namespace, messages: packagedMessages(locale) }),
+  }
+})
 
 describe('public navigation editorial links', () => {
   const headerItems = [
@@ -9,13 +18,13 @@ describe('public navigation editorial links', () => {
     { href: '/en/partners/clinics#application', label: 'Synthetic application link', newTab: false },
   ]
 
-  it('preserves query and fragment while selecting independently published locales', () => {
+  it('preserves query and fragment while selecting independently published locales', async () => {
     const result = localizePublicNavigation({
       headerItems,
       footerGroups: [],
       locale: 'en',
       holding: false,
-      copy: getPublicChromeCopy('en'),
+      copy: await getPublicChromeCopy('en'),
       legalLinks: {},
       editorial: { about: { de: true, en: false }, clinicPartners: { de: false, en: true } },
     })
@@ -26,13 +35,13 @@ describe('public navigation editorial links', () => {
     ])
   })
 
-  it('omits a destination when neither language has been published', () => {
+  it('omits a destination when neither language has been published', async () => {
     const result = localizePublicNavigation({
       headerItems,
       footerGroups: [],
       locale: 'de',
       holding: false,
-      copy: getPublicChromeCopy('de'),
+      copy: await getPublicChromeCopy('de'),
       legalLinks: {},
       editorial: { about: { de: false, en: false }, clinicPartners: { de: false, en: true } },
     })

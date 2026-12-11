@@ -521,8 +521,10 @@ as unknown, including when a legacy approval cannot be checked.
 
 The CLI validates the whole batch and stored configuration, deduplicates inputs and preserves unrelated approvals.
 An `unchanged` result skips the write. A second read before the write detects drift and stops with `conflict`.
-A competing edit can still land between that read and the write. The CLI writes once and verifies the entire
-saved set before reporting `changed`. On `uncertain`, stop and reconcile the latest state before any retry or rollback.
+A competing edit can still land between that read and the write. Reads use `vercel-findmydoc api`. For the single
+write, the tool reads the same profile with `@vercel/cli-auth` and calls the Vercel API directly to avoid
+automatic retries. The tool verifies the entire saved set before reporting `changed`.
+On `uncertain`, stop and reconcile the latest state before any retry or rollback.
 
 #### Activation and rollback
 
@@ -536,9 +538,10 @@ commit cannot prove activation.
 1. Deploy compatibility with the legacy list first. Add known approved test mailboxes to the readable list.
    Digests cannot recover addresses. Keep unmatched legacy approvals. A removal that a legacy entry would
    override is blocked.
-2. Deploy the populated list separately. Verify `status` on the serving deployment. Require a match and zero
-   unresolved legacy digests before retiring the legacy variable. Several unmatched digests can refer to one
-   mailbox. An unknown count or an empty readable list cannot prove that delivery has stopped.
+2. Deploy the populated list separately. Before retiring the legacy variable, require `status` to return
+   `match` with both `unresolvedLegacyCount` and `activeUnresolvedLegacyCount` at zero. The effective sets
+   can match while the serving deployment still relies on legacy digests. Several unmatched digests can refer
+   to one mailbox. An unknown count or an empty readable list cannot prove that delivery has stopped.
 3. Deploy without the legacy variable and verify the intended approvals again before removing compatibility
    code. Record only the revision, deployment identity and sanitized outcomes before and after activation.
    No test send is needed.

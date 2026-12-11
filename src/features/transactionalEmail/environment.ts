@@ -12,8 +12,8 @@ import {
   resolveActivationPolicy,
   type ActivationPolicy,
 } from './activationPolicy'
-import { normalizePreviewRecipients, validatePreviewDigests } from './previewRecipients'
-import { recipientAddressDigest, recipientDigest } from './recipientBinding'
+import { previewRecipientPolicy, type PreviewRecipientQuery } from './previewRecipientPolicy'
+import { recipientDigest } from './recipientBinding'
 
 export type EmailEnvironment = 'local' | 'test' | 'ci' | 'preview' | 'production'
 type HostedEnvironment = Extract<EmailEnvironment, 'preview' | 'production'>
@@ -31,6 +31,7 @@ type Startup =
       environment: HostedEnvironment
       configured: true
       binding: HostedLettermintOutboundBinding
+      previewRecipients?: ReturnType<typeof previewRecipientPolicy>
       digestRecipient: DigestRecipient
       activationPolicy: ActivationPolicy
     }
@@ -103,6 +104,8 @@ function resolveStartup(
   activationInput: unknown = activationRegistry,
 ): Startup {
   const environment = resolveTransactionalEmailEnvironment(env)
+  if (environment === 'production' && env.PREVIEW_EMAIL_STATUS_SECRET !== undefined)
+    throw new TransactionalEmailError('environment-unavailable')
   if (environment === 'preview' || environment === 'production') {
     const activationDeclared = hasTransactionalEmailActivationForEnvironment(environment, activationInput)
     const configured =
@@ -113,17 +116,10 @@ function resolveStartup(
       hasEnvironmentEntry(lockedTargets, 'targets', environment)
     if (!configured) return { environment, configured: false }
     const binding = resolveHostedLettermintBinding(environment, registryInput, env, now, lockedTargets)
-    let previewRecipients: unknown
+    let previewRecipients
     if (environment === 'preview') {
       try {
-        const addresses = normalizePreviewRecipients(JSON.parse(env.LETTERMINT_PREVIEW_RECIPIENTS ?? '[]'))
-        const recipients = new Set(validatePreviewDigests(JSON.parse(env.LETTERMINT_PREVIEW_RECIPIENT_DIGESTS ?? '[]')))
-        for (const address of addresses) {
-          const digest = recipientAddressDigest(address, binding.recipientDigestKeys[0]!)
-          if (!digest) throw new TransactionalEmailError('environment-unavailable')
-          recipients.add(digest)
-        }
-        previewRecipients = [...recipients]
+        previewRecipients = previewRecipientPolicy(binding, env)
       } catch {
         throw new TransactionalEmailError('environment-unavailable')
       }
@@ -135,7 +131,8 @@ function resolveStartup(
       configured: true,
       binding: createHostedLettermintOutboundBinding(binding),
       digestRecipient,
-      activationPolicy: resolveActivationPolicy(binding, activationInput, previewRecipients),
+      activationPolicy: resolveActivationPolicy(binding, activationInput, previewRecipients?.digests),
+      previewRecipients,
     }
   }
   return {
@@ -144,6 +141,13 @@ function resolveStartup(
     digestRecipient: recipientDigest,
     activationPolicy: Object.freeze({ evaluate: () => null }),
   }
+}
+
+export function comparePreviewRecipients(input: PreviewRecipientQuery) {
+  const startup = resolveStartup()
+  if (startup.environment !== 'preview' || !startup.configured || !startup.previewRecipients)
+    throw new TransactionalEmailError('environment-unavailable')
+  return startup.previewRecipients.compare(input)
 }
 
 export function validateTransactionalEmailStartup() {

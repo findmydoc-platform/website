@@ -569,6 +569,26 @@ describe('transactional email activation policy', () => {
     ).toThrow('environment-unavailable')
   })
 
+  it.each(['LETTERMINT_PREVIEW_RECIPIENTS', 'PREVIEW_EMAIL_STATUS_SECRET'])(
+    'rejects the Preview-only setting %s at Production startup',
+    (setting) => {
+      const fixture = createActivationFixture('production')
+      expect(() =>
+        validateTransactionalEmailStartupForTest(
+          {
+            VERCEL_ENV: 'production',
+            ...fixture.configuration.secrets.production,
+            [setting]: setting === 'LETTERMINT_PREVIEW_RECIPIENTS' ? '[]' : 'synthetic-preview-only-status-credential',
+          },
+          fixture.configuration.registry,
+          fixture.configuration.locks,
+          webhookNow,
+          fixture.registry,
+        ),
+      ).toThrow('environment-unavailable')
+    },
+  )
+
   it('rejects cross-environment preflight and evidence reuse', () => {
     const preview = createActivationFixture()
     const production = createActivationFixture('production')

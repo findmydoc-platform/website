@@ -14,6 +14,8 @@ import { INQUIRY_ATTACHMENT_MAX_BYTES, INQUIRY_ATTACHMENT_MIME_TYPES } from './c
 
 export type InquiryAttachmentMimeType = (typeof INQUIRY_ATTACHMENT_MIME_TYPES)[number]
 
+export const INQUIRY_ATTACHMENT_UPLOAD_LIFETIME_MS = 15 * 60 * 1_000
+
 export type SealedAttachment = {
   mimeType: InquiryAttachmentMimeType
   readyObjectKey: string
@@ -23,6 +25,7 @@ export type SealedAttachment = {
 export interface InquiryAttachmentStorageGateway {
   createUpload(args: {
     draftObjectKey: string
+    expiresAt: string
     mimeType: InquiryAttachmentMimeType
     sizeBytes: number
   }): Promise<{ headers: Record<string, string>; method: 'PUT'; url: string }>
@@ -103,11 +106,15 @@ const readableBytes = async (body: unknown): Promise<Uint8Array> => {
 export const createS3InquiryAttachmentStorage = (): InquiryAttachmentStorageGateway => {
   const storage = resolveS3StorageConfig(process.env)
   const client = new S3Client(storage.clientConfig)
-  const uploadExpiresSeconds = 15 * 60
   const readExpiresSeconds = 60
 
   return {
-    async createUpload({ draftObjectKey, mimeType, sizeBytes }) {
+    async createUpload({ draftObjectKey, expiresAt, mimeType, sizeBytes }) {
+      const signingDate = new Date()
+      const expiresIn = Math.floor(Date.parse(expiresAt) / 1_000) - Math.floor(signingDate.getTime() / 1_000)
+      if (!Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > INQUIRY_ATTACHMENT_UPLOAD_LIFETIME_MS / 1_000) {
+        throw new Error('The attachment upload reservation is not available.')
+      }
       const command = new PutObjectCommand({
         Bucket: storage.bucket,
         ContentLength: sizeBytes,
@@ -119,7 +126,7 @@ export const createS3InquiryAttachmentStorage = (): InquiryAttachmentStorageGate
           'content-type': mimeType,
         },
         method: 'PUT',
-        url: await getSignedUrl(client, command, { expiresIn: uploadExpiresSeconds }),
+        url: await getSignedUrl(client, command, { expiresIn, signingDate }),
       }
     },
 

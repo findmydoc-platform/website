@@ -5,13 +5,32 @@ description: Manage findmydoc Website Preview email recipients only when the use
 
 # Preview email recipients
 
-Run the bundled CLI with Node.js 24.22.3 or later and the standard Vercel CLI on PATH. Resolve the skill
-directory from this SKILL.md and run the commands below from that directory. The scripts need no package
-installation, Website checkout or shell profile scripts. Use only the signed-in findmydoc Vercel profile
-at `~/.vercel-findmydoc` for team `findmydoc` and project `findmydoc-portal`. Stop if it is unavailable.
+Resolve the skill directory from this SKILL.md and run the bundled scripts there. They need no Website
+checkout, package installation or shell profile scripts. If the user invokes the skill without an operation,
+ask what they want before starting setup or reading any data. Never infer an edit from a question.
 
-A bare invocation grants no write or list access. Ask which operation
-the user wants if it is unclear. Never infer an edit from a question about approval or delivery.
+## Check access before handling addresses
+
+1. Check `node --version` and `command -v vercel`. Use Node.js 24.22.3 or later. If a tool is missing,
+   offer to install it with the available package manager. Wait for approval before installing.
+2. Always select the findmydoc profile, even when the shell uses another account. In the child shell only,
+   run `unset VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID` before the Vercel commands below. Leave the
+   default and personal profiles untouched.
+3. Run `vercel --global-config "$HOME/.vercel-findmydoc" whoami --non-interactive --json`.
+   If the CLI reports `loggedIn: false` or an expired session, start
+   `vercel --global-config "$HOME/.vercel-findmydoc" login` in an interactive terminal. Ask the user to
+   complete the CLI sign-in with their findmydoc account. If interaction is unavailable, give the user that
+   exact command to run locally. Never request credentials or sign-in codes in chat. Recheck the session
+   after sign-in. Stop on cancellation, a failed login or a network error.
+4. Verify project access with
+   `vercel --global-config "$HOME/.vercel-findmydoc" project inspect findmydoc-portal --scope findmydoc --non-interactive`.
+   If denied, name the team and project. All commands need Preview settings read access. Changes also need
+   write access. Project visibility alone does not prove either permission. Report only what the CLI
+   established. Do not retry login for a permission error or print raw CLI output.
+5. Once access is verified, continue the original request once. If a write may already have reached Vercel,
+   stop and report the uncertainty. Never replay it after sign-in.
+
+## Run the requested operation
 
 | User request                        | Command                                        |
 | ----------------------------------- | ---------------------------------------------- |

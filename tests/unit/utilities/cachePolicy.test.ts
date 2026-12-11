@@ -34,6 +34,40 @@ import {
 } from '@/utilities/cachePolicy'
 
 describe('cache policy contract', () => {
+  it('assigns the active delivery reference a separate Global dependency', () => {
+    expect(getCachePolicyEntry('global:uiCopyDelivery')).toMatchObject({
+      kind: 'global',
+      cacheClass: 'shared-public',
+      boundary: 'public',
+      owner: 'ui-copy-owner',
+      globals: ['uiCopyDelivery'],
+      tagFamilies: ['global'],
+      pathFamilies: ['none'],
+      pathRelationship: 'tag-first',
+    })
+  })
+
+  it('classifies only approved Product UI Copy artifacts as immutable by reference', () => {
+    const policy = getCachePolicyEntry('artifact:product-ui-copy')
+    expect(policy).toMatchObject({
+      kind: 'immutable-artifact',
+      cacheClass: 'shared-public',
+      boundary: 'public',
+      owner: 'ui-copy-owner',
+      pathRelationship: 'immutable-by-reference',
+      pathFamilies: ['none'],
+      tagFamilies: ['surface'],
+      surfaces: ['product-ui-copy-catalog'],
+      artifactIdentity: ['commit', 'locale', 'bucket', 'endpoint'],
+      cacheEligibility: 'approved-immutable-catalog-only',
+      retirement: 'requires-live-denial-or-cache-eviction',
+    })
+    expect(buildSurfaceTag('product-ui-copy-catalog')).toBe('surface:product-ui-copy-catalog')
+    expect(CACHE_POLICY_CATALOG.filter((entry) => entry.kind === 'immutable-artifact')).toHaveLength(1)
+    expect(() => buildSurfaceTag('preview')).toThrow(/not public-cache taggable/)
+    expect(() => buildSurfaceTag('auth')).toThrow(/not public-cache taggable/)
+  })
+
   it('classifies inquiry preparations as private operational data without public tags or paths', () => {
     const owners = CACHE_POLICY_CATALOG.filter(
       (entry: CachePolicyCatalogEntry) =>
@@ -217,6 +251,7 @@ describe('cache policy contract', () => {
       'global:aboutLanding',
       'global:partnerLanding',
       'global:cookieConsent',
+      'global:uiCopyDelivery',
       'collection:redirects',
       'collection:listing-support',
       'collection:categories',
@@ -231,6 +266,7 @@ describe('cache policy contract', () => {
       'seed:baseline',
       'seed:demo',
       'operational:cache-visibility',
+      'artifact:product-ui-copy',
     ]
 
     expect(CACHE_POLICY_CATALOG.map((entry) => entry.id)).toEqual(expectedEntries)

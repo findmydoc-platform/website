@@ -37,7 +37,7 @@ type SeedFinalFlushScope = {
 
 type ScopeEntry = {
   readonly collections?: readonly CacheTaggableCollection[]
-  readonly globals?: readonly CachePolicyGlobal[]
+  readonly globals?: readonly SeedGlobal[]
   readonly surfaces?: readonly CacheTaggableSurfaceId[]
   readonly sitemaps?: readonly CacheSitemapId[]
 }
@@ -62,7 +62,9 @@ const isFinalFlushComplete = (finalFlush: SeedRunFinalFlushRecord | undefined): 
   return Boolean(finalFlush && finalFlush.status !== 'failed')
 }
 
-const GLOBAL_FLUSH_SCOPE: Record<CachePolicyGlobal, ScopeEntry> = {
+type SeedGlobal = (typeof PUBLIC_GLOBALS)[number]
+
+const GLOBAL_FLUSH_SCOPE: Record<SeedGlobal, ScopeEntry> = {
   header: { surfaces: ['public-chrome'] },
   footer: { surfaces: ['public-chrome'] },
   landingPages: { collections: ['pages'], surfaces: ['home'], sitemaps: ['pages'] },
@@ -113,7 +115,7 @@ const createScope = (): SeedFinalFlushScope => ({
   sitemaps: new Set(),
 })
 
-const addGlobalScope = (scope: SeedFinalFlushScope, global: CachePolicyGlobal): void => {
+const addGlobalScope = (scope: SeedFinalFlushScope, global: SeedGlobal): void => {
   scope.globals.add(global)
 
   const entry = GLOBAL_FLUSH_SCOPE[global]

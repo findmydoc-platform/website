@@ -10,6 +10,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import sharp from 'sharp'
 import path from 'path'
 import { buildConfig, PayloadHandler, type EmailAdapter } from 'payload'
+import { initializeUiCopyPreview } from './endpoints/uiCopyPreview'
 import { cacheRevalidationVisibilityGetHandler } from './endpoints/cacheRevalidationVisibility'
 import {
   clinicNotificationCaptureGetHandler,
@@ -175,6 +176,7 @@ import { ClinicProfileDrafts } from './collections/ClinicProfileDrafts'
 import { Footer } from './globals/Footer/config'
 import { CookieConsent } from './globals/CookieConsent/config'
 import { Header } from './globals/Header/config'
+import { UiCopyDelivery } from './globals/UiCopyDelivery/config'
 import { AboutLanding, LandingPages, PartnerLanding } from './globals/LandingPages/config'
 import { ensureManagedLegalContent } from './collections/Pages/legalPages'
 
@@ -219,6 +221,7 @@ export default buildConfig({
     preserveExtension: true,
   },
   endpoints: [
+    { path: '/ui-copy/initialize-preview', method: 'post', handler: initializeUiCopyPreview },
     { path: '/patient/inquiry-preparations', method: 'get', handler: preparationGetHandler },
     { path: '/patient/inquiry-preparations', method: 'post', handler: preparationPostHandler },
     { path: '/patient/inquiry-preparations/submit', method: 'post', handler: preparationSubmitHandler },
@@ -690,7 +693,7 @@ export default buildConfig({
   ],
   cors: [getServerSideURL()].filter(Boolean),
   email: shouldUseSilentEmailAdapter ? silentEmailAdapter : undefined,
-  globals: [Header, Footer, CookieConsent, LandingPages, AboutLanding, PartnerLanding],
+  globals: [Header, Footer, CookieConsent, LandingPages, AboutLanding, PartnerLanding, UiCopyDelivery],
   experimental: { localizeStatus: true },
   localization: {
     locales: [

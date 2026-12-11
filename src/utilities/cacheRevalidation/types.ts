@@ -14,7 +14,7 @@ export type PublicDocumentStatus = 'draft' | 'published'
 
 export type CoreCollectionRevalidationCollection = 'pages' | 'posts'
 
-export type CoreGlobalRevalidationSlug = CachePolicyGlobal
+export type CoreGlobalRevalidationSlug = Exclude<CachePolicyGlobal, 'uiCopyDelivery'>
 
 export type ClinicSurfaceRevalidationCollection =
   | 'clinics'
@@ -61,10 +61,14 @@ export interface CategoryRevalidationSubject {
   readonly id: string | number
 }
 
-export interface GlobalRevalidationSubject {
-  readonly kind: 'global'
-  readonly global: CoreGlobalRevalidationSlug
-}
+export type GlobalRevalidationSubject =
+  | { readonly kind: 'global'; readonly global: CoreGlobalRevalidationSlug }
+  | {
+      readonly kind: 'global'
+      readonly global: 'uiCopyDelivery'
+      readonly previousCommit: string | null
+      readonly activeCommit: string
+    }
 
 export interface RedirectRevalidationSubject {
   readonly kind: 'redirects'
@@ -157,9 +161,7 @@ export interface CategoryRevalidationEvent {
   readonly subject: Omit<CategoryRevalidationSubject, 'kind'>
 }
 
-export interface GlobalRevalidationEvent {
-  readonly kind: 'global'
-  readonly global: CoreGlobalRevalidationSlug
+export type GlobalRevalidationEvent = GlobalRevalidationSubject & {
   readonly operation: Extract<CacheOperation, 'global-update'>
   readonly source: RevalidationSource
 }
@@ -248,7 +250,7 @@ export interface RevalidationLogContext {
   readonly subjectKind: RevalidationSubject['kind']
   readonly subjectId?: string
   readonly collection?: CoreCollectionRevalidationCollection | ClinicSurfaceRevalidationCollection
-  readonly global?: CoreGlobalRevalidationSlug
+  readonly global?: CachePolicyGlobal
   readonly cacheClasses: readonly CacheClass[]
   readonly surfaceIds: readonly string[]
   readonly tagCount: number

@@ -44,9 +44,23 @@ flowchart TD
 
 Hook adapters convert Payload hook context into stable normalized events. They own guards such as `context.disableRevalidate` and avoid passing raw Payload documents into the planner.
 
-Read-side cached data uses Next.js `unstable_cache` only where the data is public and has a matching invalidation owner. Current cache-backed public reads include globals, redirects, pages/posts sitemaps, public post list and latest-post reads, Clinic Detail public server data, and Listing Comparison public server data.
+Read-side cached data uses Next.js `unstable_cache` only for public data with an owner. Mutable data has a matching invalidation owner. The Product UI Copy artifact policy is the immutable-by-reference exception described below. Current cache-backed public reads include globals, redirects, pages/posts sitemaps, public post list and latest-post reads, Clinic Detail public server data, and Listing Comparison public server data.
 
 Private, draft, preview, admin, auth, patient-specific, cookie-bound, and request-bound data stays live. It does not receive persistent public cache entries.
+
+### Product UI Copy
+
+The [Website Preview pilot](../frontend/runtime-product-ui-copy.md) has a `public-cached` dependency because the active commit selects shared wording. The [cache policy](../../src/utilities/cachePolicy/index.ts) assigns both the delivery Global and the immutable catalog to `ui-copy-owner` in the `shared-public` class.
+
+| Dependency | Read and invalidation |
+| --- | --- |
+| `global:uiCopyDelivery` | The [runtime loader](../../src/i18n/runtimeCatalog.ts) reads the active commit once per server render, independently of locale. The reference stays outside `getCachedGlobal` and the persistent Data Cache. |
+| `surface:product-ui-copy-catalog` | The loader caches only approved immutable files by commit, locale, bucket and endpoint. A different commit selects a different key. |
+| `/auth/password/reset` | The Website renders the German reset page on each request. Its response stays outside the persistent public cache. |
+
+After the first Global write commits, the Website sends `previousCommit: null` and the new `activeCommit` to the [planner](../../src/utilities/cacheRevalidation/planner.ts). The [executor](../../src/utilities/cacheRevalidation/executor.ts) invalidates only `global:uiCopyDelivery`. The plan has no paths. It leaves immutable artifacts, published Payload data, sitemaps and discovery output intact. If invalidation fails, the endpoint reports failure and the new reference remains active.
+
+Deleting an object leaves cached bytes available. Before enabling the pilot, the Copy owner must provide a way to deny a revoked artifact before the cache read or evict it. The one-time initialization endpoint cannot revoke or replace a catalog. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md#public-cache-contract) defines the dependencies to verify as further routes adopt runtime Copy.
 
 ## Revalidation Flow
 
@@ -167,7 +181,7 @@ Every new or materially changed collection, global, public page, route, server-d
 
 Static public pages do not need a catalog entry. New surface IDs and catalog entries are local implementation decisions only when the existing cache classes, tag families, owner types, and public/private boundary already fit.
 
-Cached reads and writes stay symmetric: every read-side `unstable_cache` tag comes from `cachePolicy`, and the matching write-side event reaches the planner before the executor invalidates tags and then paths. Hook adapters preserve stable old and new identities or relations and honor `context.disableRevalidate`.
+Cached reads and writes stay symmetric: every read-side `unstable_cache` tag comes from `cachePolicy`. For mutable data, the matching write-side event reaches the planner before the executor invalidates tags and then paths. For approved immutable Product UI Copy artifacts, the active reference selects a new key. The owner handles artifact retirement and revocation separately from freshness. Hook adapters preserve stable old and new identities or relations and honor `context.disableRevalidate`.
 
 Direct `revalidateTag` and `revalidatePath` calls belong to the executor. `src/hooks/media/revalidateMediaConsumers.ts` is the one temporary legacy exception while [issue #1468](https://github.com/findmydoc-platform/website/issues/1468) owns the bounded media dependency resolver.
 

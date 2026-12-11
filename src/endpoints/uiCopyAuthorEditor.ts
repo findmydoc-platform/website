@@ -23,11 +23,19 @@ import {
   setCopyDraftLanguage,
   startCopyDraft,
 } from '@/features/uiCopy/author/drafts'
-import { activeResetLabel, copyEdit, prepareCopyDraft, readAuthorCopyEntries } from '@/features/uiCopy/author/prepare'
+import {
+  activeResetLabel,
+  catalogDigests,
+  copyEdit,
+  prepareCopyDraft,
+  prepareMappedCopyDraft,
+  readAuthorCopyEntries,
+} from '@/features/uiCopy/author/prepare'
 import { currentCopyAuthor, type CopyAuthor } from '@/features/uiCopy/author/session'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
+import { resetSubmitKey } from '@/features/uiCopy/usage/passwordRecovery'
 import { copyUsage } from '@/features/uiCopy/usage/registry'
 import { readCopyReview, requestReviewHandoff, reviewResponse } from '@/features/uiCopy/review/receipts'
 
@@ -42,6 +50,21 @@ const openPath = draftsPath + '/:id/open'
 const languagePath = draftsPath + '/:id/language'
 const languageChoice = z.strictObject({ locale: z.enum(copyLocales) })
 const reviewRequest = z.strictObject({ commit: z.string().regex(copyCommitPattern) })
+
+const protectedCopyKeys = new Set([
+  'website.clinicApplication.privacy',
+  'website.clinicProfile.inquiry.accountAuthorization',
+  'website.clinicProfile.inquiry.consentExplanation',
+  'website.inquiry.form.consent',
+  'website.inquiry.form.accountAuthorization',
+  'website.clinicProfile.privacy.inquiry',
+  'website.clinicProfile.privacy.messagesDescription',
+  'website.clinicProfile.privacy.choiceDescription',
+])
+const authoringUsage = copyUsage.map((placement) => ({
+  ...placement,
+  editable: placement.editable && !protectedCopyKeys.has(placement.key) && !placement.key.startsWith('cookieConsent.'),
+}))
 
 const errors: Record<number, string> = {
   400: 'invalid_edit',
@@ -153,6 +176,7 @@ async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: st
       baseCommit: draft.baseCommit,
       label: saved.label,
       labels: saved.labels,
+      digests: saved.digests,
     })
     const response = await fetch(new URL('/internal/review', origin), {
       method: 'POST',
@@ -183,18 +207,27 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
     const current = await authorizedCopyDraft(req, author, id)
     if (typeof current === 'number') return failure(current)
 
-    const { expectedCommit, label, locale } = edit.data
+    const { expectedCommit, key, label, locale } = edit.data
     if (locale && locale !== current.locale) return failure(409)
     const saved = await latestCopySave(req, id)
+    // Keep requests from the pilot editor compatible with drafts that now contain several messages.
+    const mappedKey = key ?? (saved?.digests ? resetSubmitKey : undefined)
+    const editLocale = mappedKey ? (locale ?? 'de') : locale
+    if (mappedKey && (editLocale !== current.locale || !editableCopyKey(mappedKey))) return failure(422)
     if ((saved?.commit ?? current.baseCommit) !== expectedCommit) {
       // A retry can recover a successful response that the browser did not receive.
       const prior = await latestCopySave(req, id, expectedCommit)
-      return prior?.commit === saved?.commit && (locale ? prior?.labels?.[locale] === label : prior?.label === label)
-        ? Response.json(prior)
-        : failure(409)
+      if (!prior || prior.commit !== saved?.commit) return failure(409)
+      const sameEdit = mappedKey
+        ? prior.key === mappedKey && prior.locale === editLocale && prior.label === label
+        : locale
+          ? prior.labels?.[locale] === label
+          : prior.label === label
+      return sameEdit ? Response.json({ commit: prior.commit, label: prior.label, labels: prior.labels }) : failure(409)
     }
+    const input = { id, baseCommit: draft.baseCommit, expectedCommit, label }
     let labels = saved?.labels
-    if (locale) {
+    if (!mappedKey && locale) {
       const [de, en] = labels
         ? [labels.de, labels.en]
         : await Promise.all([
@@ -202,12 +235,18 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
             readApprovedCatalog(draft.baseCommit, 'en').then(activeResetLabel),
           ])
       labels = { de, en, [locale]: label }
-    } else if (labels) {
+    } else if (!mappedKey && labels) {
       return failure(409)
     }
-    const prepared = await prepareCopyDraft(origin, { ...edit.data, id, baseCommit: draft.baseCommit, labels })
+    const prepared =
+      mappedKey && editLocale
+        ? await prepareMappedCopyDraft(origin, { ...input, key: mappedKey, locale: editLocale })
+        : await prepareCopyDraft(origin, { ...input, locale, labels })
     if (typeof prepared === 'number') return failure(prepared)
-    const result = { commit: prepared.commit, label, ...(labels && { labels }) }
+    const result = { commit: prepared.commit, label, ...(!mappedKey && labels && { labels }) }
+    const receipt = mappedKey
+      ? { ...result, key: mappedKey, locale: editLocale, digests: catalogDigests(prepared.files) }
+      : result
     if (prepared.commit === expectedCommit) return Response.json(result)
 
     return (
@@ -221,7 +260,7 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
 
         const open = await authorizedCopyDraft(req, recheckedAuthor, id)
         if (typeof open === 'number') return failure(open)
-        return (await publishPreparedCopy(req, id, expectedCommit, result)) ? Response.json(result) : failure(409)
+        return (await publishPreparedCopy(req, id, expectedCommit, receipt)) ? Response.json(result) : failure(409)
       })) ?? failure(503)
     )
   } finally {
@@ -229,9 +268,13 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
   }
 }
 
+function editableCopyKey(key: string) {
+  return authoringUsage.some((placement) => placement.key === key && placement.editable)
+}
+
 async function library(origin: string, commit: string) {
   const entries = await readAuthorCopyEntries(origin, commit)
-  return Response.json({ commit, entries, usage: copyUsage })
+  return Response.json({ commit, entries, usage: authoringUsage })
 }
 
 async function openDraft(req: PayloadRequest, author: CopyAuthor) {

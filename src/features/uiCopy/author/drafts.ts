@@ -20,10 +20,14 @@ const draftSchema = z.object({
 })
 
 export const pilotLabelPair = z.object({ de: z.string(), en: z.string() })
+const digestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 const saveSchema = z.object({
   commit: commitSchema,
   label: z.string(),
   labels: pilotLabelPair.optional(),
+  key: z.string().optional(),
+  locale: z.enum(copyLocales).optional(),
+  digests: z.object({ de: digestSchema, en: digestSchema }).optional(),
 })
 type Save = z.infer<typeof saveSchema>
 

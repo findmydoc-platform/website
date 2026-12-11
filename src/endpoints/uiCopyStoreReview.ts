@@ -9,7 +9,7 @@ import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import {
   contentDigest,
-  pilotReviewCopyChanges,
+  reviewCopyChanges,
   readCopyReview,
   readReviewHandoff,
   recordCopyReview,
@@ -88,11 +88,12 @@ export async function storeUiCopyReview(req: PayloadRequest) {
       if (
         current?.commit !== commit ||
         current.label !== handoff.label ||
-        !isDeepStrictEqual(current.labels, handoff.labels)
+        !isDeepStrictEqual(current.labels, handoff.labels) ||
+        !isDeepStrictEqual(current.digests, handoff.digests)
       ) {
         return failure(409)
       }
-      const changes = await pilotReviewCopyChanges(handoff, files)
+      const changes = await reviewCopyChanges(handoff, files)
       if (!changes) return failure(422)
       const review = {
         commit,

@@ -66,6 +66,29 @@ export function readDraftCatalog(draft: string, commit: string, locale: UiCopyLo
   return readCatalog(commit, locale, draft)
 }
 
+export async function readApprovedCatalogFiles(commit: string): Promise<Record<UiCopyLocale, string>> {
+  const { storage, bucket } = catalogClient()
+  const catalogs = storage.from(bucket)
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  const read = async (locale: UiCopyLocale) => decoder.decode(await readBytes(catalogs, objectKey(commit, locale)))
+  const [de, en] = await Promise.all([read('de'), read('en')])
+  return { de, en }
+}
+
+export async function removeCopyCatalogFiles(commit: string, draft?: string) {
+  const { storage, bucket } = catalogClient()
+  const { data: metadata, error: bucketError } = await storage.getBucket(bucket)
+  if (bucketError || metadata?.id !== bucket || metadata.public !== false) {
+    throw new Error('Runtime Product UI Copy requires a private storage bucket')
+  }
+  const catalogs = storage.from(bucket)
+  const paths = [objectKey(commit, 'de', draft), objectKey(commit, 'en', draft)]
+  const { error } = await catalogs.remove(paths)
+  if (error || (await Promise.all(paths.map((path) => catalogs.exists(path)))).some(({ data }) => data)) {
+    throw new Error('Could not remove expired Product UI Copy')
+  }
+}
+
 async function readCatalog(commit: string, locale: UiCopyLocale, draft?: string): Promise<unknown> {
   try {
     const { storage, bucket } = catalogClient()

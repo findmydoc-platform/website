@@ -27,6 +27,17 @@ export async function previewStorage({ publicBucket = false, duplicateCode = 'Ke
         .end(JSON.stringify({ id: 'private-copy', name: 'private-copy', public: publicBucket }))
       return
     }
+    if (url.pathname.startsWith('/storage/v1/object/info/') && request.method === 'GET') {
+      const file = files.get(url.pathname.slice('/storage/v1/object/info'.length))
+      response
+        .writeHead(file === undefined ? 404 : 200, { 'Content-Type': 'application/json' })
+        .end(
+          JSON.stringify(
+            file === undefined ? { code: 'NoSuchKey', message: 'Object not found' } : { size: file.length },
+          ),
+        )
+      return
+    }
     if (!url.pathname.startsWith('/storage/v1/object/')) {
       response.writeHead(404).end()
       return
@@ -35,6 +46,20 @@ export async function previewStorage({ publicBucket = false, duplicateCode = 'Ke
     requests.push(path)
     if (blocked.has(path)) {
       response.writeHead(403).end()
+      return
+    }
+    if (request.method === 'DELETE' && path === '/private-copy') {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(chunk)
+      const { prefixes } = JSON.parse(Buffer.concat(chunks).toString())
+      if (!Array.isArray(prefixes)) {
+        response.writeHead(400).end()
+        return
+      }
+      const removed = prefixes.filter((key) => files.delete('/private-copy/' + key))
+      response
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(removed.map((name) => ({ name }))))
       return
     }
     if (request.method === 'POST') {

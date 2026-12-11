@@ -4,7 +4,7 @@ import { SignJWT } from 'jose'
 
 import config from '@payload-config'
 import { revalidateTag } from 'next/cache'
-import { getPayload, handleEndpoints } from 'payload'
+import { createLocalReq, getPayload, handleEndpoints } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
 import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } from '../fixtures/uiCopyPreview'
@@ -12,6 +12,15 @@ import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { personalRuntimeMessages, pilotRuntimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
+import {
+  collectCopyArtifacts,
+  copyArtifacts,
+  evidencePulls,
+  expiredCopyArtifact,
+  registerCopyArtifact,
+} from '@/features/uiCopy/delivery/retention'
+import { contentDigest, recordCopyReview } from '@/features/uiCopy/review/receipts'
+import { storeApprovedCatalog, storeDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import { FRONTEND_PATH_HEADER, RECOVERY_REQUEST_PATH } from '@/i18n/requestLocale'
 
@@ -463,5 +472,181 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   } finally {
     await payload.delete({ collection: 'platformStaff', id: actor.id, overrideAccess: true })
     await storage.close()
+  }
+})
+
+const releasePin = 'b'.repeat(40)
+const namespace = 'findmydoc:ui-copy:preview:'
+const repo = 'findmydoc-platform/ui-copy/.github/workflows/'
+const fullSha = (value: string) => value.repeat(40)
+
+function releaseHeaders(body: object, action: string, operationId: string, extra = {}) {
+  return workflowHeaders(
+    body,
+    {
+      workflow_ref: repo + 'release-website-copy.yml@refs/heads/main',
+      job_workflow_ref: repo + 'run-website-copy-release.yml@' + releasePin,
+      job_workflow_sha: pin,
+      actor_id: '77',
+      run_id: operationId,
+      sha: fullSha('8'),
+      ...extra,
+    },
+    undefined,
+    namespace + action + ':',
+  )
+}
+
+const post = (path: string, body: object, headers: Headers) =>
+  handleEndpoints({
+    config,
+    request: new Request('https://payload-http-boundary.test/api/ui-copy/' + path, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    }),
+  })
+
+it('activates verified exact review bytes, serializes competing requests, and retries invalidation before confirming rollback', async () => {
+  const storage = await previewStorage()
+  stubPreviewWorkflow()
+  vi.stubEnv('UI_COPY_RELEASE_WORKFLOW_SHA', releasePin)
+  vi.stubEnv('UI_COPY_RELEASE_OPERATOR_IDS', '77,78')
+  const payload = await getPayload({ config })
+  const req = await createLocalReq({}, payload)
+  const global = await payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
+  const bootstrap = { ...candidate('Text aus dem Pakettest'), commit: global.activeCommit }
+  const alpha = { ...candidate('Text aus Testprüfung A'), commit: fullSha('1') }
+  const beta = { ...candidate('Text aus Testprüfung B'), commit: fullSha('2') }
+  const rival = { ...candidate('Text aus Testprüfung C'), commit: fullSha('3') }
+  const invalid = { ...candidate('Unerwartetes {argument}'), commit: fullSha('4') }
+
+  try {
+    expect(await storeApprovedCatalog(bootstrap.commit, bootstrap.files)).toBe('stored')
+    async function prepareReview(item: typeof alpha, pull: number) {
+      const draft = randomUUID()
+      const digests = { de: contentDigest(item.files.de), en: contentDigest(item.files.en) }
+      await storeApprovedCatalog(item.commit, item.files)
+      await recordCopyReview(req, draft, {
+        commit: item.commit,
+        pull,
+        before: 'Synthetische Altversion',
+        after: 'Synthetische Review-Fassung',
+        digests,
+      })
+      return { commit: item.commit, draft, pull, digests }
+    }
+
+    async function state(operationId: string) {
+      const body = { operationId }
+      const response = await post('release-state', body, await releaseHeaders(body, 'state', operationId))
+      return { status: response.status, ...(await response.json().catch(() => ({}))) }
+    }
+
+    async function submit(body: object, action: string, operationId: string, extra = {}) {
+      return post('release', body, await releaseHeaders(body, action, operationId, extra))
+    }
+
+    const [first, second, competing, incompatible] = await Promise.all([
+      prepareReview(alpha, 101),
+      prepareReview(beta, 102),
+      prepareReview(rival, 103),
+      prepareReview(invalid, 104),
+    ])
+    const initial = await state('100')
+    const activate = (item: typeof first, operationId: string, oldState = initial) => ({
+      action: 'activate',
+      operationId,
+      expectedActive: oldState.activeCommit,
+      expectedVersion: oldState.version,
+      ...item,
+    })
+    expect((await submit(activate(first, '100'), 'activate', '100', { job_workflow_sha: fullSha('f') })).status).toBe(
+      403,
+    )
+    expect((await submit(activate(first, '100'), 'rollback', '100')).status).toBe(403)
+    expect((await submit(activate(incompatible, '100'), 'activate', '100')).status).toBe(422)
+
+    const wrong = activate(first, '100')
+    wrong.digests = { ...wrong.digests, en: 'f'.repeat(64) }
+    expect((await submit(wrong, 'activate', '100')).status).toBe(409)
+    expect((await state('100')).activeCommit).toBe(bootstrap.commit)
+
+    vi.mocked(revalidateTag).mockClear()
+    const firstSuccess = await submit(activate(first, '100'), 'activate', '100')
+    expect(firstSuccess.status).toBe(200)
+    expect(await firstSuccess.json()).toEqual({ activeCommit: first.commit, rollbackCommits: [bootstrap.commit] })
+    expect(vi.mocked(revalidateTag)).toHaveBeenCalledExactlyOnceWith('global:uiCopyDelivery', { expire: 0 })
+
+    const afterFirst = await state('101')
+    const attempts = await Promise.all([
+      submit(activate(second, '101', afterFirst), 'activate', '101'),
+      submit(activate(competing, '102', afterFirst), 'activate', '102'),
+    ])
+    expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
+    const afterSecond = await state('103')
+    const rollback = {
+      action: 'rollback',
+      operationId: '103',
+      expectedActive: afterSecond.activeCommit,
+      expectedVersion: afterSecond.version,
+      ...first,
+    }
+    vi.mocked(revalidateTag).mockImplementationOnce(() => {
+      throw new Error('Synthetic cache error')
+    })
+    const failed = await submit(rollback, 'rollback', '103')
+    expect(failed.status).toBe(500)
+    expect(await failed.json()).toMatchObject({ activeCommit: first.commit, error: 'revalidation_failed' })
+    expect((await state('104')).status).toBe(409)
+
+    const retried = await submit(rollback, 'rollback', '103', { run_attempt: '2' })
+    expect(retried.status).toBe(200)
+    expect(await retried.json()).toEqual({
+      activeCommit: first.commit,
+      rollbackCommits: [afterSecond.activeCommit, bootstrap.commit],
+    })
+    expect((await state('103')).completed).toBe(true)
+  } finally {
+    await storage.close()
+    vi.unstubAllEnvs()
+  }
+})
+
+it('counts 30 continuous unprotected days and preserves references when review evidence is incomplete', async () => {
+  const storage = await previewStorage()
+  const payload = await getPayload({ config })
+  const req = await createLocalReq({}, payload)
+  const draft = randomUUID()
+  const prepared = { ...candidate('Letzter guter Entwurf'), commit: fullSha('5') }
+  const day = 24 * 60 * 60 * 1000
+  const files = [
+    '/private-copy/drafts/' + draft + '/catalogs/' + prepared.commit + '/de.json',
+    '/private-copy/drafts/' + draft + '/catalogs/' + prepared.commit + '/en.json',
+  ]
+  const ref = { draft, commit: prepared.commit }
+  const protectedDraft = { draft, baseCommit: fullSha('1'), preparedCommit: prepared.commit }
+  const openReviews = evidencePulls(await copyArtifacts(req)).map((pull) => ({
+    pull,
+    head: fullSha('1'),
+    state: 'open' as const,
+  }))
+
+  try {
+    await registerCopyArtifact(req, ref)
+    await storeDraftCatalog(draft, prepared.commit, prepared.files)
+    expect(await collectCopyArtifacts(req, [], [], 0)).toBeNull()
+    expect(await collectCopyArtifacts(req, openReviews, [], 0)).toMatchObject({ removed: 0 })
+    expect(await collectCopyArtifacts(req, openReviews, [protectedDraft], 29 * day)).toMatchObject({ removed: 0 })
+    expect(await collectCopyArtifacts(req, openReviews, [], 30 * day)).toMatchObject({ removed: 0 })
+    expect(await collectCopyArtifacts(req, openReviews, [], 59 * day)).toMatchObject({ removed: 0 })
+    expect(files.every((key) => storage.files.has(key))).toBe(true)
+
+    expect(await collectCopyArtifacts(req, openReviews, [], 60 * day)).toMatchObject({ removed: 1 })
+    expect(files.every((key) => !storage.files.has(key))).toBe(true)
+    expect(await expiredCopyArtifact(req, ref)).toBe(true)
+  } finally {
+    await storage.close()
+    vi.unstubAllEnvs()
   }
 })

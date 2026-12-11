@@ -39,7 +39,7 @@ export function candidate(label = 'Testversand') {
 }
 
 export async function workflowHeaders(
-  body = candidate(),
+  body: object = candidate(),
   claims: Record<string, unknown> = {},
   key = signingKey,
   audience = 'findmydoc:ui-copy:initialize-preview:',

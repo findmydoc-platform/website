@@ -18,6 +18,9 @@ export default async function TeamCopyReview({
   if (access === 'denied') {
     return <CopyPreviewNotice>Für diese Teamvorschau brauchst du ein berechtigtes findmydoc-Konto.</CopyPreviewNotice>
   }
+  if (access === 'expired') {
+    return <CopyPreviewNotice>Diese Teamvorschau ist abgelaufen.</CopyPreviewNotice>
+  }
   if (!(await teamRuntimeMessages(identity, 'de'))) {
     return (
       <CopyPreviewNotice>Diese Teamvorschau ist gerade nicht verfügbar oder wurde bereits entfernt.</CopyPreviewNotice>

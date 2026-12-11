@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 
 import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
+import { expiredCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { readCopyReview } from './receipts'
 import { teamCopyReviewIdentity, TEAM_COPY_REVIEW_HEADER } from './contract'
 
@@ -20,7 +21,9 @@ export const resolveTeamCopyCatalog = cache(async (identity: string) => {
     const req = await createLocalReq({ req: { headers: requestHeaders }, user }, payload)
     await requireCurrentPlatformStaff(req, { allowedRoles: ['admin', 'content-manager'] })
     const review = await readCopyReview(req, match.draft, match.commit)
-    return review?.commit === match.commit ? ('authorized' as const) : ('unavailable' as const)
+    if (review?.commit !== match.commit) return 'unavailable' as const
+    if (await expiredCopyArtifact(req, { commit: match.commit })) return 'expired' as const
+    return 'authorized' as const
   } catch (error) {
     return error instanceof APIError && error.status === 403 ? ('denied' as const) : ('unavailable' as const)
   }

@@ -77,6 +77,36 @@ The Website reads each object back and checks the exact bytes. Only a duplicate 
 | `503` | Check storage and database access. A failed upload leaves the Global empty. An earlier successful file write can remain. Confirm the Global is still empty before a fresh dispatch. |
 | `500` with `revalidation_failed` | The commit is active but revalidation failed. Check the [revalidation logs](../engineering/cache-revalidation-runtime.md#operational-visibility) before recovery. Repeating initialization cannot repair this state. |
 
+## Activate or roll back a reviewed revision
+
+An authorized operator dispatches the [ui-copy Preview release workflow](https://github.com/findmydoc-platform/ui-copy#release-or-roll-back-website-preview-copy).
+The pinned reusable job verifies a current authorized human approval of the fixed review head, the merge into current
+`main` and matching ARB blobs. The job runs the exporter from its inspected checkout. It sends a request bound to that
+workflow, operation, commit, receipt digests and expected active revision. Payload verifies the stored files against the
+review receipt and the running build. Rollback repeats the same checks and requires the target in the retained rollback
+list. The one-time initializer cannot run again once the Global is populated.
+
+Activation and rollback update `activeCommit` and `rollbackCommits` in one Global mutation. The Website serializes both
+operations with artifact retirement. It then uses the existing planner and executor for `global:uiCopyDelivery`.
+The reset route reads the active reference on each render and selects immutable files by commit. Its normal response is
+request-bound, so the plan leaves CMS caches and previous immutable catalog entries in place. If revalidation fails,
+the workflow reports the failure and the same run can retry the pending invalidation. An operator can abort a pending
+operation only if the Global still matches the pre-mutation version.
+
+### Retire older artifacts
+
+The separately authorized Preview retention workflow checks GitHub metadata for every known review PR. Payload checks
+that evidence against the current registry while it holds the delivery guard. It protects the active and rollback
+catalogs, the base and latest prepared artifact of each open draft, fixed reviews that can still be open, and candidates
+until activation. A merged PR is terminal. A closed unmerged PR can reopen outside Payload, so the collector keeps its
+review artifacts until the GitHub evidence rules out that possibility. The Website starts the 30-day clock at the first
+unprotected observation and resets it when a reference returns. If the operation cannot verify the reference set, it
+does not delete any objects. Team preview links for removed artifacts display an expired notice.
+
+Storage stays in the existing private bucket. Retention and transition records use Payload's internal key-value
+collection. If a runtime exit leaves the delivery guard behind, an operator needs to verify that the owning request and
+any storage work have stopped before repairing the guard through authenticated application maintenance.
+
 ## Verify ordinary requests
 
 Open the German reset request page in an ordinary session. Compare the default button label in the server response and the hydrated form with the approved German text. Repeat the response-time and byte measurements on the same Website build with a warm cache. Record the environment, Website revision, catalog commit and results with the [pilot evidence](https://github.com/findmydoc-platform/website/issues/2533). The [engineering specification](https://github.com/findmydoc-platform/website/issues/2531) defines the wider rollout checks.

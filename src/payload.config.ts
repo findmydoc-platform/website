@@ -13,6 +13,8 @@ import { buildConfig, PayloadHandler, type EmailAdapter } from 'payload'
 import { initializeUiCopyPreview } from './endpoints/uiCopyPreview'
 import { uiCopyAuthorEditorEndpoints } from './endpoints/uiCopyAuthorEditor'
 import { storeUiCopyReview } from './endpoints/uiCopyStoreReview'
+import { uiCopyReleaseEndpoints } from './endpoints/uiCopyRelease'
+import { uiCopyRetentionEndpoints } from './endpoints/uiCopyRetention'
 import { cacheRevalidationVisibilityGetHandler } from './endpoints/cacheRevalidationVisibility'
 import {
   clinicNotificationCaptureGetHandler,
@@ -224,6 +226,8 @@ export default buildConfig({
   },
   endpoints: [
     ...uiCopyAuthorEditorEndpoints,
+    ...uiCopyReleaseEndpoints,
+    ...uiCopyRetentionEndpoints,
     { path: '/ui-copy/store-review', method: 'post', handler: storeUiCopyReview },
     { path: '/ui-copy/initialize-preview', method: 'post', handler: initializeUiCopyPreview },
     { path: '/patient/inquiry-preparations', method: 'get', handler: preparationGetHandler },

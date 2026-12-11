@@ -152,7 +152,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vercel/cli-auth": "0.3.10",
+    "@vercel/cli-auth": "0.4.3",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",
     "@vitest/ui": "5.0.5",

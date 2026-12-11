@@ -2,15 +2,18 @@ import { APIError, createLocalReq } from 'payload'
 import { cache } from 'react'
 import { headers } from 'next/headers'
 
+import { expiredCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import { authorizedCopyDraft, latestCopySave } from './drafts'
 import { currentCopyAuthor } from './session'
-import { copyEditorOrigin, draftIdPattern, PERSONAL_COPY_PREVIEW_HEADER } from './contract'
+import { copyEditorOrigin, personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from './contract'
 
-export const resolvePersonalCopyCatalog = cache(async (id: string) => {
-  if (!runtimePilotEnabled() || !copyEditorOrigin() || !draftIdPattern.test(id)) return { status: 'denied' } as const
+export const resolvePersonalCopyCatalog = cache(async (identity: string) => {
+  const preview = personalCopyPreviewRequest('/ui-copy-preview/' + identity)
+  if (!runtimePilotEnabled() || !copyEditorOrigin() || !preview || preview.identity !== identity)
+    return { status: 'denied' } as const
   const requestHeaders = await headers()
-  if (requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER) !== id) return { status: 'denied' } as const
+  if (requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER) !== identity) return { status: 'denied' } as const
   const [{ getPayload }, { default: config }] = await Promise.all([import('payload'), import('@payload-config')])
   const payload = await getPayload({ config })
   try {
@@ -19,12 +22,14 @@ export const resolvePersonalCopyCatalog = cache(async (id: string) => {
     const req = await createLocalReq({ req: { headers: requestHeaders }, user }, payload)
     const author = await currentCopyAuthor(req)
     if (typeof author === 'number') return { status: 'denied' } as const
-    const draft = await authorizedCopyDraft(req, author, id)
+    const draft = await authorizedCopyDraft(req, author, preview.id, preview.lease)
     if (typeof draft === 'number') return { status: draft === 410 ? 'ended' : 'denied' } as const
 
-    const latest = await latestCopySave(req, id)
+    const latest = await latestCopySave(req, preview.id)
+    const artifact = latest ? { draft: preview.id, commit: latest.commit } : { commit: draft.baseCommit }
+    if (await expiredCopyArtifact(req, artifact)) return { status: 'ended' } as const
     return latest
-      ? ({ status: 'draft', commit: latest.commit } as const)
+      ? ({ status: 'draft', id: preview.id, commit: latest.commit } as const)
       : ({ status: 'base', commit: draft.baseCommit } as const)
   } catch (error) {
     return { status: error instanceof APIError && error.status === 403 ? 'denied' : 'unavailable' } as const

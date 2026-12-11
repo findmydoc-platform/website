@@ -1,3 +1,4 @@
+import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { blogArchiveLocaleFromPath } from '@/i18n/blogArchivePath'
 import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
@@ -6,7 +7,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
 import {
   copyEditorOrigin,
-  personalCopyPreviewId,
+  personalCopyPreviewRequest,
   PERSONAL_COPY_PREVIEW_HEADER,
 } from '@/features/uiCopy/author/contract'
 import {
@@ -166,16 +167,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   if (isPathFamily(pathname, '/api')) return nextWithRequestHeaders(request, {})
 
-  const previewDraft = personalCopyPreviewId(pathname)
+  const previewDraft = personalCopyPreviewRequest(pathname)
   const teamPreview = isPathFamily(pathname, TEAM_COPY_REVIEW_ROOT)
   if (previewDraft || teamPreview) {
-    const identity = pathname.split('/').slice(2, 4).join('/')
+    const segments = pathname.split('/').filter(Boolean)
+    const identity = segments.slice(1, 3).join('/')
     const teamReview = teamPreview && teamCopyReviewIdentity(identity) ? identity : null
     const response = nextWithRequestHeaders(request, {
-      [PERSONAL_COPY_PREVIEW_HEADER]: previewDraft,
+      [PERSONAL_COPY_PREVIEW_HEADER]: previewDraft?.identity ?? null,
       [TEAM_COPY_REVIEW_HEADER]: teamReview,
       [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full',
-      [UI_COPY_LOCALE_HEADER]: 'de',
+      [UI_COPY_LOCALE_HEADER]: copyPreviewTarget(previewDraft?.page ?? segments.slice(3))?.locale ?? 'de',
       [SEARCH_INDEXING_REQUEST_HEADER]: 'noindex',
     })
     const editor = previewDraft ? copyEditorOrigin() : null

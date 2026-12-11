@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { copyCommitPattern } from './contract'
+import { COPY_EDITOR_LEASE_HEADER, copyCommitPattern, copyLocales, draftIdPattern } from './contract'
 import type { CopyAuthor } from './session'
 
 const lifetime = 8 * 60 * 60 * 1000
@@ -13,12 +13,22 @@ const draftSchema = z.object({
   session: z.uuid(),
   baseCommit: commitSchema,
   expires: z.number(),
+  lease: z.uuid().optional(),
+  locale: z.enum(copyLocales).default('de'),
+  ended: z.boolean().default(false),
+  changedAt: z.number().optional(),
 })
 
-const saveSchema = z.object({ commit: commitSchema, label: z.string() })
+export const pilotLabelPair = z.object({ de: z.string(), en: z.string() })
+const saveSchema = z.object({
+  commit: commitSchema,
+  label: z.string(),
+  labels: pilotLabelPair.optional(),
+})
 type Save = z.infer<typeof saveSchema>
 
-const draftKey = (id: string) => 'ui-copy-author-draft:' + id
+const draftPrefix = 'ui-copy-author-draft:'
+const draftKey = (id: string) => draftPrefix + id
 
 export async function findCopyRecord(req: PayloadRequest, key: string, match: 'equals' | 'like' = 'equals') {
   const result = await req.payload.find({
@@ -47,24 +57,130 @@ export async function appendCopyRecordOnce(req: PayloadRequest, key: string, dat
   }
 }
 
-export async function startCopyDraft(req: PayloadRequest, author: CopyAuthor, baseCommit: string) {
-  const id = randomUUID()
-  await append(req, draftKey(id), { ...author, baseCommit, expires: Date.now() + lifetime })
-  return id
+function openLease(author: CopyAuthor) {
+  const now = Date.now()
+  return { ...author, lease: randomUUID(), expires: now + lifetime, ended: false, changedAt: now }
 }
 
-export async function authorizedCopyDraft(req: PayloadRequest, author: CopyAuthor, id: string) {
+export async function startCopyDraft(req: PayloadRequest, author: CopyAuthor, baseCommit: string) {
+  const id = randomUUID()
+  const opened = openLease(author)
+  await append(req, draftKey(id), { ...opened, baseCommit, locale: 'de' })
+  return { id, lease: opened.lease }
+}
+
+export async function readCopyDraft(req: PayloadRequest, id: string) {
   const key = draftKey(id)
   const record = await findCopyRecord(req, key)
-  if (!record) return 404
+  if (!record) return null
   const draft = draftSchema.parse(record.data)
-  if (draft.subject !== author.subject || draft.session !== author.session) return 403
-  if (draft.expires <= Date.now() || (await findCopyRecord(req, key + ':ended'))) return 410
+  const ended = draft.ended || (!draft.lease && Boolean(await findCopyRecord(req, key + ':ended')))
+  return { ...draft, ended, recordId: record.id }
+}
+
+export async function authorizedCopyDraft(
+  req: PayloadRequest,
+  author: CopyAuthor,
+  id: string,
+  lease = req.headers.get(COPY_EDITOR_LEASE_HEADER),
+) {
+  const draft = await readCopyDraft(req, id)
+  if (!draft) return 404
+  if (draft.subject !== author.subject || draft.session !== author.session || (draft.lease ?? null) !== lease)
+    return 403
+  if (draft.expires <= Date.now() || draft.ended) return 410
   return draft
 }
 
-export async function endCopyDraft(req: PayloadRequest, id: string) {
-  await appendCopyRecordOnce(req, draftKey(id) + ':ended', {})
+function updateCopyDraft(
+  req: PayloadRequest,
+  { recordId, ...draft }: NonNullable<Awaited<ReturnType<typeof readCopyDraft>>>,
+) {
+  return req.payload.update({
+    collection: 'payload-kv',
+    req,
+    overrideAccess: true,
+    depth: 0,
+    id: recordId,
+    data: { data: draft },
+  })
+}
+
+export async function reopenCopyDraft(
+  req: PayloadRequest,
+  draft: NonNullable<Awaited<ReturnType<typeof readCopyDraft>>>,
+  author: CopyAuthor,
+) {
+  const opened = openLease(author)
+  await updateCopyDraft(req, { ...draft, ...opened })
+  return opened.lease
+}
+
+export function setCopyDraftLanguage(
+  req: PayloadRequest,
+  draft: NonNullable<Awaited<ReturnType<typeof readCopyDraft>>>,
+  locale: (typeof copyLocales)[number],
+) {
+  return updateCopyDraft(req, { ...draft, locale, changedAt: Date.now() })
+}
+
+export function endCopyDraft(req: PayloadRequest, draft: NonNullable<Awaited<ReturnType<typeof readCopyDraft>>>) {
+  return updateCopyDraft(req, { ...draft, ended: true, changedAt: Date.now() })
+}
+
+async function allCopyDrafts(req: PayloadRequest) {
+  const drafts = []
+  for (let page = 1; ; page += 1) {
+    const result = await req.payload.find({
+      collection: 'payload-kv',
+      req,
+      overrideAccess: true,
+      depth: 0,
+      limit: 100,
+      page,
+      where: { key: { like: draftPrefix } },
+      sort: 'id',
+    })
+    for (const { key, data } of result.docs) {
+      const id = key.slice(draftPrefix.length)
+      if (!key.startsWith(draftPrefix) || !draftIdPattern.test(id)) continue
+      const draft = draftSchema.safeParse(data)
+      if (draft.success) drafts.push({ id, ...draft.data })
+    }
+    if (!result.hasNextPage) return drafts
+  }
+}
+
+export async function listCopyDrafts(req: PayloadRequest, author: CopyAuthor) {
+  const owned = (await allCopyDrafts(req)).filter(({ subject }) => subject === author.subject)
+  return Promise.all(
+    owned
+      .sort((a, b) => (b.changedAt ?? b.expires - lifetime) - (a.changedAt ?? a.expires - lifetime))
+      .map(async ({ id, baseCommit, locale, changedAt, expires }) => {
+        const saved = await latestCopySave(req, id)
+        return {
+          id,
+          baseCommit,
+          commit: saved?.commit ?? null,
+          label: saved?.label ?? null,
+          locale,
+          changedAt: changedAt ?? expires - lifetime,
+        }
+      }),
+  )
+}
+
+export async function listOpenCopyDraftReferences(req: PayloadRequest) {
+  const references = []
+  for (const draft of await allCopyDrafts(req)) {
+    if (draft.ended || (!draft.lease && (await findCopyRecord(req, draftKey(draft.id) + ':ended')))) continue
+    references.push({
+      draft: draft.id,
+      baseCommit: draft.baseCommit,
+      preparedCommit: (await latestCopySave(req, draft.id))?.commit ?? null,
+    })
+  }
+  return references
 }
 
 export async function latestCopySave(req: PayloadRequest, id: string, expectedCommit?: string) {

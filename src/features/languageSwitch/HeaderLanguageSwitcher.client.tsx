@@ -14,9 +14,11 @@ const languages: UiCopyLocale[] = ['de', 'en']
 
 export function HeaderLanguageSwitcher({
   copyByLocale,
+  fallbackLocale,
   hideWithoutRoute = false,
 }: {
   copyByLocale: Awaited<ReturnType<typeof getLanguageSwitcherCopy>>
+  fallbackLocale?: UiCopyLocale
   hideWithoutRoute?: boolean
 }) {
   const pathname = usePathname()
@@ -30,7 +32,7 @@ export function HeaderLanguageSwitcher({
     return null
   }
 
-  const locale = route?.locale ?? publicPageLocaleFromPath(pathname)
+  const locale = route?.locale ?? fallbackLocale ?? publicPageLocaleFromPath(pathname)
   const copy = copyByLocale[locale]
 
   return (

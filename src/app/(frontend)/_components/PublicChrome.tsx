@@ -176,6 +176,7 @@ const getFrontendChrome = cache(async () => {
     home,
     isHoldingPublicView,
     locale,
+    previewLocale: personal || review ? locale : undefined,
     showPreviewBadge,
   }
 })
@@ -194,6 +195,7 @@ export async function SiteHeader() {
     home,
     isHoldingPublicView,
     locale,
+    previewLocale,
     showPreviewBadge,
   } = chrome
   const languageSwitcherCopy = await getLanguageSwitcherCopy()
@@ -201,7 +203,7 @@ export async function SiteHeader() {
 
   return (
     <FrontendChrome holdingMode={isHoldingPublicView}>
-      <PublicErrorCopySnapshot copy={boundaryCopy} />
+      <PublicErrorCopySnapshot copy={boundaryCopy} previewLocale={previewLocale} />
       <div className="full-width" lang={locale}>
         <Header
           navItems={headerNavItems}
@@ -209,7 +211,11 @@ export async function SiteHeader() {
           homeHref={home.href}
           homeHrefLang={home.hrefLang}
           languageSwitcher={
-            <HeaderLanguageSwitcher copyByLocale={languageSwitcherCopy} hideWithoutRoute={isHoldingPublicView} />
+            <HeaderLanguageSwitcher
+              copyByLocale={languageSwitcherCopy}
+              fallbackLocale={previewLocale}
+              hideWithoutRoute={isHoldingPublicView}
+            />
           }
           logoSrc={headerLogoSrc}
           rightActions={

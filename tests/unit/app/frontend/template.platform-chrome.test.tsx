@@ -4,6 +4,8 @@ import '@testing-library/jest-dom'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PublicErrorCopyProvider } from '@/app/(frontend)/_components/PublicErrorCopyProvider.client'
+import FrontendError from '@/app/(frontend)/error'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { LanguageSwitchRouteProvider } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { HOLDING_VIEW_REQUEST_HEADER, PUBLIC_SITE_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
@@ -81,6 +83,10 @@ vi.mock('next-intl/server', async () => {
     getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'website.chrome' }) => {
       const messages = structuredClone(packagedMessages(locale))
       messages.website.chrome.footer.legal = 'Fixture legal shortcuts'
+      if (locale === 'en') {
+        messages.website.languageSwitch.label = 'Fixture language menu'
+        messages.website.errors.retry = 'Retry publication fixture'
+      }
       if (mocks.partnersLabel) messages.website.chrome.navigation.clinicPartners = mocks.partnersLabel
       return createTranslator({ locale, namespace, messages })
     },
@@ -326,6 +332,31 @@ describe('platform navigation during Holding mode', () => {
       }),
     ).toHaveAttribute('href', root + '/en/imprint')
     expect(mocks.extractSupabaseUserData).not.toHaveBeenCalled()
+  })
+
+  it('uses the selected preview locale for the menu and the error boundary', async () => {
+    const identity = '11111111-1111-1111-1111-111111111111/' + 'a'.repeat(40)
+    mocks.pathname = '/ui-copy-review/' + identity + '/en/auth/password/reset'
+    mocks.headers.mockResolvedValue(
+      new Headers({
+        [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full',
+        [TEAM_COPY_REVIEW_HEADER]: identity,
+        'x-findmydoc-ui-copy-locale': 'en',
+      }),
+    )
+    const old = { unexpected: 'Old fixture error', retry: 'Old fixture retry' }
+    render(
+      <PublicErrorCopyProvider copy={{ en: old, de: old }}>
+        {await routeWithChrome(<FrontendError retry={() => null} />)}
+      </PublicErrorCopyProvider>,
+    )
+
+    const localeControl = within(screen.getByRole('banner')).getByRole('button', { name: 'Fixture language menu, EN' })
+    expect(localeControl).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Retry publication fixture' }).closest('[lang]')).toHaveAttribute(
+      'lang',
+      'en',
+    )
   })
 
   it('updates navigation across login and logout renders while the host stays in Holding mode', async () => {

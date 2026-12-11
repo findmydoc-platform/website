@@ -3,7 +3,7 @@ import React from 'react'
 import { headers } from 'next/headers'
 
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
-import { FRONTEND_PATH_HEADER } from '@/i18n/requestLocale'
+import { FRONTEND_PATH_HEADER, UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
 import { getPublishedNavigationPageSlugs } from './_data/holdingLegalLinks'
 import { isTemporaryLandingModeRequest } from '@/features/temporaryLandingMode'
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
@@ -15,7 +15,8 @@ import { Container } from '@/components/molecules/Container'
 export default async function NotFound() {
   const requestHeaders = await headers()
   const pathname = requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/'
-  const locale = publicPageLocaleFromPath(pathname)
+  const requestLocale = requestHeaders.get(UI_COPY_LOCALE_HEADER)
+  const locale = requestLocale === 'de' || requestLocale === 'en' ? requestLocale : publicPageLocaleFromPath(pathname)
   const copy = await getPublicErrorCopy(locale)
   const englishHomeAvailable =
     locale === 'en' &&

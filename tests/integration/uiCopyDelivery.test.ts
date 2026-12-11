@@ -225,16 +225,30 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     context: { trustedPlatformStaffOps: true },
     data: { email, role: 'content-manager', firstName: 'Copy', lastName: 'Author', supabaseUserId: id },
   })
+  const outsiderId = randomUUID()
+  const outsiderEmail = `copy-other-${outsiderId}@findmydoc.eu`
+  const outsider = await payload.create({
+    collection: 'platformStaff',
+    overrideAccess: true,
+    context: { trustedPlatformStaffOps: true },
+    data: {
+      email: outsiderEmail,
+      role: 'content-manager',
+      firstName: 'Copy',
+      lastName: 'Outsider',
+      supabaseUserId: outsiderId,
+    },
+  })
   const exp = Math.floor(Date.now() / 1000) + 86400
   const user = { id, email, app_metadata: { user_type: 'platform' }, user_metadata: {} }
-  const accessTokens = new Set<string>()
-  async function signIn() {
-    const token = await new SignJWT({ sub: id, session_id: randomUUID(), role: 'authenticated' })
+  const accessTokens = new Map<string, typeof user>()
+  async function signIn(account = user) {
+    const token = await new SignJWT({ sub: account.id, session_id: randomUUID(), role: 'authenticated' })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime(exp)
       .sign(signKey)
-    accessTokens.add(token)
+    accessTokens.set(token, account)
     return [
       {
         name: 'sb-localhost-auth-token',
@@ -245,7 +259,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
               access_token: token,
               refresh_token: randomUUID(),
               expires_at: exp,
-              user,
+              user: account,
             }),
           ).toString('base64url'),
       },
@@ -253,6 +267,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   }
   const cookie = await signIn()
   const otherSession = await signIn()
+  const outsiderSession = await signIn({ ...user, id: outsiderId, email: outsiderEmail })
   let preparations = 0
   const reviewRequests: unknown[] = []
   let rejectPreparation = false
@@ -261,32 +276,66 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   let held: ReturnType<typeof signal> | undefined
   const firstCommit = 'f'.repeat(40)
   const secondCommit = 'e'.repeat(40)
+  const englishCommit = 'd'.repeat(40)
   await stubWorkflowIssuer()
   const fetchFixture = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input)
     if (url.pathname === '/auth/v1/user' && url.origin === process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      return accessTokens.has(new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? '')
-        ? Response.json(user)
-        : new Response(null, { status: 401 })
+      const match = accessTokens.get(new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? '')
+      return match ? Response.json(match) : new Response(null, { status: 401 })
     }
     if (url.href === editorOrigin + '/internal/review') {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
       reviewRequests.push(JSON.parse(String(init?.body)))
       return Response.json({ pull: 13 })
     }
+    if (url.href === editorOrigin + '/internal/catalog') {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
+      const { commit } = JSON.parse(String(init?.body))
+      return Response.json({
+        commit,
+        entries: [
+          {
+            key: 'auth.passwordRecovery.request.submit',
+            values: { de: 'Zweite Fassung', en: 'Ask for a reset' },
+            description: 'Fixture context',
+            placeholders: [],
+          },
+          {
+            key: 'website.test.withoutPreview',
+            values: { de: 'Test ohne Ziel', en: 'Text without a target' },
+            description: 'Fixture placeholder',
+            placeholders: [{ name: 'id', type: 'String' }],
+          },
+        ],
+      })
+    }
     if (url.href === editorOrigin + '/internal/prepare') {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
       preparations++
       if (rejectPreparation) return new Response(null, { status: 503 })
-      const { label, expectedCommit } = JSON.parse(String(init?.body))
-      const catalog = candidate(label)
+      const { label, expectedCommit, labels } = JSON.parse(String(init?.body))
+      const catalog = candidate(labels?.de ?? label)
+      if (labels) {
+        const en = JSON.parse(catalog.files.en)
+        en.auth.passwordRecovery.request.submit = labels.en
+        catalog.files.en = JSON.stringify(en)
+      }
       if (tamperPreparation) catalog.files.en = JSON.stringify({ auth: {} })
       if (held) {
         release.resolve()
         await held.promise
       }
-      return Response.json({ ...catalog, commit: expectedCommit === active.commit ? firstCommit : secondCommit })
+      return Response.json({
+        ...catalog,
+        commit:
+          expectedCommit === active.commit
+            ? firstCommit
+            : expectedCommit === firstCommit
+              ? secondCommit
+              : englishCommit,
+      })
     }
     return fetchFixture(input, init)
   })
@@ -462,7 +511,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect((await drafts.json()).drafts).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: draft.id, commit: secondCommit, locale: 'de' })]),
     )
+    expect(await (await editorRequest('drafts', { cookie: outsiderSession })).json()).toEqual({ drafts: [] })
     const reopenPath = `drafts/${draft.id}/open`
+    expect((await editorRequest(reopenPath, { cookie: outsiderSession, body: {} })).status).toBe(404)
     const reopened = await editorRequest(reopenPath, { cookie: otherSession, body: {} })
     expect(reopened.status).toBe(200)
     const reopenedDraft = await reopened.json()
@@ -483,6 +534,48 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(label(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en'))).toBe(
       JSON.parse(fixture.files.en).auth.passwordRecovery.request.submit,
     )
+    const readLibrary = await editorRequest(`drafts/${draft.id}/library`, { cookie, lease: reopenedAgain.lease })
+    expect(readLibrary.status).toBe(200)
+    const catalog = await readLibrary.json()
+    expect(catalog.commit).toBe(secondCommit)
+    expect(catalog.entries).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'website.test.withoutPreview' })]),
+    )
+    expect(catalog.usage).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'auth.passwordRecovery.request.submit',
+          states: expect.arrayContaining([
+            expect.objectContaining({
+              paths: { de: '/auth/password/reset/expired', en: '/en/auth/password/reset/expired' },
+            }),
+          ]),
+        }),
+      ]),
+    )
+    expect(
+      (await editorRequest(`drafts/${draft.id}/library`, { cookie: outsiderSession, lease: reopenedAgain.lease }))
+        .status,
+    ).toBe(403)
+    const english = await editorRequest(`drafts/${draft.id}/save`, {
+      cookie,
+      lease: reopenedAgain.lease,
+      body: {
+        expectedCommit: secondCommit,
+        locale: 'en',
+        key: 'auth.passwordRecovery.request.submit',
+        label: 'Ask for a reset',
+      },
+    })
+    expect(await english.json()).toEqual({
+      commit: englishCommit,
+      label: 'Ask for a reset',
+      labels: { de: 'Zweite Fassung', en: 'Ask for a reset' },
+    })
+    expect(label(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en'))).toBe(
+      'Ask for a reset',
+    )
+    expect(label(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`))).toBe('Zweite Fassung')
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
 
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()
@@ -510,6 +603,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     }
   } finally {
     await payload.delete({ collection: 'platformStaff', id: actor.id, overrideAccess: true })
+    await payload.delete({ collection: 'platformStaff', id: outsider.id, overrideAccess: true })
     await storage.close()
   }
 })

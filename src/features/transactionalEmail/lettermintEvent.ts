@@ -22,15 +22,15 @@ export function requireVerifiedLettermintEvent(event: VerifiedLettermintEvent) {
 
 const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 export const lettermintEventMapping = {
-  'message.created': 'provider.created',
-  'message.sent': 'provider.sent',
-  'message.delivered': 'delivery.delivered',
-  'message.hard_bounced': 'delivery.bounced',
-  'message.soft_bounced': 'provider.soft-bounced',
-  'message.spam_complaint': 'delivery.complained',
-  'message.failed': 'provider.failed',
-  'message.suppressed': 'provider.suppressed',
-  'message.policy_rejected': 'provider.policy-rejected',
+  'message.created': 'accepted',
+  'message.sent': 'accepted',
+  'message.delivered': 'delivered',
+  'message.hard_bounced': 'bounced',
+  'message.soft_bounced': 'accepted',
+  'message.spam_complaint': 'complained',
+  'message.failed': 'accepted',
+  'message.suppressed': 'failed',
+  'message.policy_rejected': 'failed',
 } as const
 
 // Zod projects every object level; no provider content crosses this private seam.

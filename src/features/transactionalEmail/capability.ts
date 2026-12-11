@@ -287,9 +287,9 @@ export function consumeSuppressedAcceptanceEvent(req: PayloadRequest, event: Rec
   if (
     !identity ||
     event.source !== 'command' ||
-    ['providerEventId', 'providerEventType', 'providerMessageId', 'sourceOccurredAt', 'attemptNumber'].some(
-      (field) => event[field] != null,
-    ) ||
+    event.providerEventId != null ||
+    event.providerReplayFingerprint != null ||
+    event.attemptNumber != null ||
     !capabilityBroker.consumeSuppressedEvent(
       identity,
       Number(event.outbox),

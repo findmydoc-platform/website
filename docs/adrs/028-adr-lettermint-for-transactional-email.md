@@ -126,8 +126,9 @@ decide legal wording.
 
 ## Suppression ownership follow-up
 
-Lettermint owns address suppressions. The worker submits eligible mail, and the webhook records verified provider
-outcomes on individual operations. Lettermint can miss a new block when feedback arrives after it has deleted
+Lettermint owns address suppressions and detailed provider diagnostics. The worker submits eligible mail. The webhook
+stores the latest relevant verified provider observation on the operation, and private replay receipts distinguish
+retries from conflicting callbacks. Internal events document acceptance and scrubbing. Lettermint can miss a new block when feedback arrives after it has deleted
 the original email. See the [provider retention limits](https://lettermint.co/docs/platform/emails/data-retention#what-a-shorter-period-changes) and
 [application suppression behavior](../engineering/transactional-email-suppression.md).
 

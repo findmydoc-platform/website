@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, createWriteStream, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { Transform } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from '@playwright/test'
@@ -44,7 +45,7 @@ export function registerInquiryPreparationRuntime({
   const confirmationLinks = new Map<string, string>()
   const providerRequests: string[] = []
   let auth: Server
-  let next: ChildProcess
+  let stopNext: (() => Promise<void>) | undefined
   const clinics: Array<{ id: number; slug: string; name: string; doctorId: number | string }> = []
   let identityPause: { entered: () => void; released: Promise<void> } | undefined
   const tokenHash = 'b'.repeat(56)
@@ -219,15 +220,54 @@ export function registerInquiryPreparationRuntime({
     process.env.NEXT_PUBLIC_SUPABASE_URL = `http://localhost:${address.port}`
     mkdirSync(artifacts, { recursive: true })
     const log = createWriteStream(`${artifacts}/runtime.log`)
-    next = spawn('pnpm', ['dev', '--hostname', 'localhost', '--port', new URL(origin).port], {
+    const nextCli = createRequire(import.meta.url).resolve('next/dist/bin/next')
+    const ownsProcessGroup = process.platform !== 'win32'
+    // The Next CLI forwards SIGTERM to its server and waits for it to release the dev lock.
+    const next = spawn(process.execPath, [nextCli, 'dev', '--hostname', 'localhost', '--port', new URL(origin).port], {
       cwd: process.cwd(),
-      env: { ...process.env, NODE_ENV: 'development' },
+      env: {
+        ...process.env,
+        NODE_ENV: 'development',
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --no-deprecation`.trim(),
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: ownsProcessGroup,
     })
-    next.stdout!.pipe(sanitizedLog()).pipe(log)
-    next.stderr!.pipe(sanitizedLog()).pipe(log)
+    const logOutput = sanitizedLog()
+    next.stdout.pipe(logOutput, { end: false })
+    next.stderr.pipe(logOutput, { end: false })
+    logOutput.pipe(log)
+    let spawnError: Error | undefined
+    next.once('error', (error) => {
+      spawnError = error
+    })
+    const closed = new Promise<true>((resolve) => {
+      next.once('close', () => {
+        logOutput.end()
+        resolve(true)
+      })
+    })
+    const waitForClose = (timeoutMs: number) => Promise.race([closed, delay(timeoutMs, false, { ref: false })])
+    stopNext = async () => {
+      next.kill('SIGTERM')
+      if (await waitForClose(10_000)) return
+
+      if (ownsProcessGroup && next.pid) {
+        try {
+          process.kill(-next.pid, 'SIGKILL')
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+        }
+      } else {
+        next.kill('SIGKILL')
+      }
+
+      if (!(await waitForClose(5_000))) throw new Error('Isolated Next server did not stop.')
+    }
+
     for (let attempt = 0; attempt < 180; attempt++) {
-      if (next.exitCode !== null) throw new Error('Isolated Next server exited.')
+      if (spawnError) throw new Error('Could not start the isolated Next server.', { cause: spawnError })
+      if (next.exitCode !== null || next.signalCode !== null) throw new Error('Isolated Next server exited.')
       try {
         if ((await fetch(`${origin}${readinessPath}`)).status < 500) return
       } catch {}
@@ -237,8 +277,7 @@ export function registerInquiryPreparationRuntime({
   })
 
   test.afterAll(async () => {
-    next?.kill('SIGTERM')
-    if (next) await Promise.race([new Promise<void>((resolve) => next.once('exit', () => resolve())), delay(10_000)])
+    await stopNext?.()
     if (auth) await new Promise<void>((resolve) => auth.close(() => resolve()))
     await teardownTestDatabase()
   })

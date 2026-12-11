@@ -60,7 +60,7 @@ export async function renderPatientInquiriesIndex(locale: UiCopyLocale) {
     <PatientInquiriesController
       locale={locale}
       loginHref={loginHref}
-      messages={selectInquiryMessages(await getMessages({ locale }), true)}
+      messages={selectInquiryMessages(await getMessages({ locale }), 'index')}
       mode="index"
       initialPreparations={initialItems}
       preparationError={initialError}
@@ -96,7 +96,7 @@ export async function renderPatientInquiryDetail(locale: UiCopyLocale, { params 
       initialInquiryId={inquiryId}
       locale={locale}
       loginHref={loginHref}
-      messages={selectInquiryMessages(await getMessages({ locale }), false)}
+      messages={selectInquiryMessages(await getMessages({ locale }), 'detail')}
       mode="detail"
     />
   )

@@ -43,7 +43,11 @@ describe('patient inquiries routes', () => {
       website: {
         inquiry: {
           inbox: {
-            account: { title: `Fixture account ${locale}` },
+            account: `Fixture account ${locale}`,
+            conversation: { composer: `Fixture conversation composer ${locale}` },
+            moderation: {
+              status: { restricted: 'Fixture restricted', messageRestricted: 'Fixture message restricted' },
+            },
             metadata: {
               index: { title: `Fixture list title ${locale}`, description: 'Fixture list description' },
               detail: { title: `Fixture detail title ${locale}`, description: 'Fixture detail description' },
@@ -97,6 +101,20 @@ describe('patient inquiries routes', () => {
       loginHref: '/login/patient?next=%2Fpatient%2Finquiries%2Finquiry_opaque-1',
       mode: 'detail',
     })
+  })
+
+  it('ships only list copy and active-locale handoff text for the authenticated index', async () => {
+    const page = await import('@/app/(frontend)/en/patient/inquiries/page')
+    const result = (await page.default()) as React.ReactElement<{ messages: unknown }>
+
+    const messages = JSON.stringify(result.props.messages)
+    expect(messages).toContain('Fixture list title en')
+    expect(messages).toContain('Fixture handoff failure en')
+    expect(messages).toContain('Fixture restricted')
+    expect(messages).not.toContain('Fixture detail title')
+    expect(messages).not.toContain('Fixture conversation composer')
+    expect(messages).not.toContain('Fixture message restricted')
+    expect(messages).not.toContain('Unrelated private render fixture')
   })
 
   it('uses the selected English revision for detail metadata', async () => {

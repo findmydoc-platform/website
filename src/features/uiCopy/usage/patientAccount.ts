@@ -78,7 +78,7 @@ function placements(
   return fields.map((field) => ({
     key: namespace + '.' + field,
     page,
-    component: { id: page.id + '.' + namespace, label },
+    component: { id: page.id + '.' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label },
     states: previewStates.map((id) => ({ id, ...patientAccountPreviewStates[id] })),
     editable: true,
   }))
@@ -306,6 +306,7 @@ export const patientAccountUsage = [
       'queue.group.open',
       'queue.group.closed',
       'queue.list',
+      'queue.select',
       'queue.unread',
       'status.all',
       'status.open',

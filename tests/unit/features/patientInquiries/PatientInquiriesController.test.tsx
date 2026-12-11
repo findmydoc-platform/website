@@ -160,7 +160,9 @@ describe('PatientInquiriesController', () => {
     const listMessages = structuredClone(patientInquiryStoryMessages.de)
     const detailMessages = structuredClone(patientInquiryStoryMessages.en)
     listMessages.website.inquiry.inbox.queue.loading = 'Fixture list loading DE A'
-    detailMessages.website.inquiry.inbox.conversation.composer = 'Fixture composer EN B'
+    const { inbox } = detailMessages.website.inquiry
+    if (!('conversation' in inbox)) throw new Error('Expected the detail fixture to provide conversation copy')
+    inbox.conversation.composer = 'Fixture composer EN B'
     detailMessages.website.inquiry.inbox.error.attachment = 'Fixture invalid attachment EN B'
 
     const api = createApi()

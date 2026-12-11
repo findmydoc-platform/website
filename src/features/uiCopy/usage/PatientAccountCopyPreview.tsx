@@ -44,7 +44,7 @@ export async function PatientAccountCopyPreview({
     case 'patient-inquiry-index':
     case 'patient-inquiry-detail': {
       const detail = kind === 'patient-inquiry-detail'
-      const messages = selectInquiryMessages(await getMessages({ locale }), !detail)
+      const messages = selectInquiryMessages(await getMessages({ locale }), detail ? 'detail' : 'index')
       return <PatientInquiriesCopyPreview locale={locale} messages={messages} detail={detail} root={root} />
     }
     case 'patient-login':

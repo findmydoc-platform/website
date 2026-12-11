@@ -23,9 +23,9 @@ beforeAll(async () => {
 
 afterAll(() => vi.unstubAllGlobals())
 
-function candidate() {
+function candidate(label = 'Testversand') {
   const german = structuredClone(de)
-  german.auth.passwordRecovery.request.submit = 'Testversand'
+  german.auth.passwordRecovery.request.submit = label
   return { commit: 'a'.repeat(40), files: { de: JSON.stringify(german, null, 2) + '\n', en: JSON.stringify(en) } }
 }
 
@@ -63,6 +63,9 @@ describe('Website Preview catalog initialization request', () => {
 
   it('authorizes the trusted workflow and preserves both reviewed files byte for byte', async () => {
     const body = candidate()
+    const english = structuredClone(en)
+    english.blog.archive.count = '{count, plural, one {single} other {# entries}}'
+    body.files.en = JSON.stringify(english)
 
     await expect(authorizeUiCopyPreview(await workflowRequest(body))).resolves.toEqual(body)
   })
@@ -103,5 +106,56 @@ describe('Website Preview catalog initialization request', () => {
     req.json = async () => ({ commit: 'a'.repeat(40), files: { de: '{}' } })
 
     await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 400 })
+  })
+
+  it.each([
+    '',
+    '  ',
+    de.auth.passwordRecovery.request.submit,
+    '  ' + de.auth.passwordRecovery.request.submit + '\u200B',
+  ])('rejects a missing or visibly unchanged German reset label (case %#)', async (label) => {
+    const req = await workflowRequest(candidate(label))
+
+    await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 422 })
+  })
+
+  it.each([
+    { locale: 'de', blog: undefined },
+    { locale: 'de', blog: 'missing namespace' },
+    { locale: 'en', blog: { ...en.blog, unsupported: 'extra key' } },
+    { locale: 'en', blog: { ...en.blog, archive: { ...en.blog.archive, count: null } } },
+  ] as const)('rejects a $locale catalog with the wrong message structure (case %#)', async ({ locale, blog }) => {
+    const body = candidate()
+    body.files[locale] = JSON.stringify({ ...JSON.parse(body.files[locale]), blog })
+
+    await expect(authorizeUiCopyPreview(await workflowRequest(body))).resolves.toMatchObject({ status: 422 })
+  })
+
+  it('rejects invalid English JSON even when the German catalog is compatible', async () => {
+    const body = candidate()
+    body.files.en = '{'
+
+    await expect(authorizeUiCopyPreview(await workflowRequest(body))).resolves.toMatchObject({ status: 422 })
+  })
+
+  it.each([
+    '{count, plural, one {single}}',
+    '{total, plural, other {# entries}}',
+    '{count, number}',
+    '{count, plural, other {{extra} entries}}',
+    '{count, plural, other {<link># entries</link>}}',
+  ])('rejects invalid or incompatible English ICU arguments (case %#)', async (message) => {
+    const english = structuredClone(en)
+    english.blog.archive.count = message
+    const body = candidate()
+    body.files.en = JSON.stringify(english)
+
+    await expect(authorizeUiCopyPreview(await workflowRequest(body))).resolves.toMatchObject({ status: 422 })
+  })
+
+  it('rejects a German label requiring a new formatter argument', async () => {
+    const req = await workflowRequest(candidate('Test {recipient}'))
+
+    await expect(authorizeUiCopyPreview(req)).resolves.toMatchObject({ status: 422 })
   })
 })

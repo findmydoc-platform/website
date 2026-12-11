@@ -724,6 +724,11 @@ it('activates verified exact review bytes, serializes competing requests, and re
       submit(activate(competing, '102', afterFirst), 'activate', '102'),
     ])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
+    // A replay of a completed run cannot use a newer snapshot to write again.
+    const reissued = await state('100')
+    expect(reissued.completed).toBe(true)
+    expect((await submit(activate(first, '100', reissued), 'activate', '100')).status).toBe(409)
+
     const afterSecond = await state('103')
     const rollback = {
       action: 'rollback',

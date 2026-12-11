@@ -48,6 +48,7 @@ const journalSchema = z.object({
 type References = z.infer<typeof references>
 type DeliveryInput = z.infer<typeof deliveryInput>
 const journalKey = 'ui-copy-delivery:transition'
+const operationReceiptKey = (id: string) => 'ui-copy-delivery:completed:' + id
 const abortInput = z.strictObject({
   abandonedOperationId: operationId,
   expectedActive: commitSha,
@@ -68,6 +69,11 @@ async function readJournal(req: PayloadRequest) {
   return row ? journalSchema.parse(row.data) : null
 }
 
+async function completedOperation(req: PayloadRequest, id: string) {
+  const receipt = await findCopyRecord(req, operationReceiptKey(id))
+  return receipt ? journalSchema.parse(receipt.data) : null
+}
+
 async function state(req: PayloadRequest) {
   const authorized = await authorizeCopyOperation(req, 'release', stateInput, () => 'state')
   if (authorized instanceof Response) return authorized
@@ -78,12 +84,14 @@ async function state(req: PayloadRequest) {
     const journal = await readJournal(req)
     if (journal?.state === 'pending' && journal.request.operationId !== authorized.runId) return privateResponse(409)
     const ownOperation = journal?.request.operationId === authorized.runId
+    const completed =
+      Boolean(await completedOperation(req, authorized.runId)) && !(ownOperation && journal.state === 'pending')
     return privateResponse(200, {
       ...current,
       version,
       pending:
         ownOperation && journal.state === 'pending' ? { expectedVersion: journal.request.expectedVersion } : null,
-      completed: ownOperation && journal.state === 'completed',
+      completed,
     })
   } catch {
     return privateResponse(503)
@@ -114,13 +122,20 @@ function nextReferences(current: References, candidate: string): References {
 
 async function deliver(req: PayloadRequest, input: DeliveryInput) {
   const { current, version } = await currentDelivery(req)
+  const completed = await completedOperation(req, input.operationId)
   const journal = await readJournal(req)
+  if (completed) {
+    if (!isDeepStrictEqual(completed.request, input) || !isDeepStrictEqual(current, completed.next)) {
+      return privateResponse(409)
+    }
+    if (journal?.state === 'pending' && journal.request.operationId === input.operationId) {
+      await setCopyRecord(req, journalKey, completed)
+    }
+    return privateResponse(200, current)
+  }
   const retry = journal?.request.operationId === input.operationId
   if (retry && !isDeepStrictEqual(journal.request, input)) return privateResponse(409)
   if (!retry && journal?.state === 'pending') return privateResponse(409)
-  if (retry && journal.state === 'completed') {
-    return isDeepStrictEqual(current, journal.next) ? privateResponse(200, current) : privateResponse(409)
-  }
 
   const verify = await verifyCandidate(req, input)
   if (verify !== 200) return privateResponse(verify)
@@ -168,7 +183,9 @@ async function deliver(req: PayloadRequest, input: DeliveryInput) {
   if (result.failures.length) return privateResponse(500, { ...next, error: 'revalidation_failed' })
 
   await recordActivatedCopy(req, input.commit, { pull: input.pull, draft: input.draft })
-  await setCopyRecord(req, journalKey, { state: 'completed', request: input, next })
+  const completedTransition = { state: 'completed', request: input, next }
+  await setCopyRecord(req, operationReceiptKey(input.operationId), completedTransition)
+  await setCopyRecord(req, journalKey, completedTransition)
   return privateResponse(200, next)
 }
 

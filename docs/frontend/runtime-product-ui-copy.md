@@ -19,7 +19,7 @@ The [Payload Global `uiCopyDelivery`](../../src/globals/UiCopyDelivery/config.ts
 
 The [personal editor](https://github.com/findmydoc-platform/ui-copy#personal-editor-pilot) displays the active Production catalog and its commit in Published Copy. It shows the Preview commit separately. If Production uses packaged copy, the editor distinguishes disabled delivery from an uninitialized Global and can open a draft based on Preview. Preview-only installations without a Production reader also label Preview as the draft source. If a configured Production read fails, authors can reopen retained drafts while the editor reports the failed read and pauses creation of new drafts.
 
-The Preview server reads status through a fixed Production-only Payload operation. Set a dedicated `UI_COPY_PRODUCTION_READ_TOKEN` on both Website environments. The operation has no delivery write access and serves exact catalog bytes only for the current active Production commit. Do not reuse the editor service token. When an author starts from Production, Preview verifies the requested commit, the two locale digests, and compatibility with its build before storing the immutable base under the new draft's private object keys. Retention protects that base while the draft is open. An existing draft keeps its original source and base commit after activation or rollback.
+The Preview server reads status through a fixed Production-only Payload operation. Set a dedicated `UI_COPY_PRODUCTION_READ_TOKEN` on both Website environments. The operation has no delivery write access and serves exact catalog bytes only for the current active Production commit. The Production read token and the editor service token grant different access and use separate credentials. When an author starts from Production, Preview verifies the requested commit, the two locale digests, and compatibility with its build before storing the immutable base under the new draft's private object keys. Retention protects that base while the draft is open. An existing draft keeps its original source and base commit after activation or rollback.
 
  Drafts start in German and restore the last selected language when the author reopens them. The `admin` and `content-manager` roles can list their own drafts across sign-in sessions. Opening or reopening issues a new eight-hour personal preview lease for the current Supabase session. Ending the draft revokes its lease. The author can reopen it while its artifacts are retained.
 
@@ -59,19 +59,19 @@ The [review operation](../../src/endpoints/uiCopyStoreReview.ts) uses a separate
 
 ## One-time initialization
 
-The designated release operator starts **Initialize Website Preview** on ui-copy `main`. Set `pull_request` to the catalog PR number and `reviewed_commit` to the full lowercase SHA of its approved head. The [workflow](https://github.com/findmydoc-platform/ui-copy/blob/0b58ae4f143f25b87d97a525718c4c4dc63323bd/.github/workflows/initialize-preview.yml) checks the dispatcher and the person who merged the PR against `PREVIEW_OPERATOR_IDS`. It verifies the head and merge history, checks the exporter inputs and compares the prepared locale files with the merged result.
+The designated release operator starts **Initialize Website Preview** on ui-copy `main`. Set `pull_request` to the catalog PR number and `reviewed_commit` to the full lowercase SHA of its approved head. The [workflow](https://github.com/findmydoc-platform/ui-copy/blob/main/.github/workflows/initialize-preview.yml) checks the dispatcher and the person who merged the PR against `PREVIEW_OPERATOR_IDS`. It verifies the head and merge history, checks the exporter inputs and compares the prepared locale files with the merged result.
 
 If Vercel protects Website Preview, create a temporary Vercel automation bypass credential and store it as the dedicated `PREVIEW_INIT_BYPASS` repository secret in `findmydoc-platform/ui-copy` before dispatch. Keep the secret available while the authorized job is queued and running. Remove the secret as soon as that job finishes. Revoke the temporary Vercel credential when verification ends, including on failure or cancellation. If dispatch fails before GitHub schedules the job, remove the repository secret and revoke the Vercel credential immediately.
 
-The workflow sends `POST /api/ui-copy/initialize-preview` to Website Preview. Its JSON body contains the approved catalog `commit` and `files`, with the prepared JSON strings under `de` and `en`. The [Payload contract](../../src/endpoints/uiCopyPreviewContract.ts) verifies the signed GitHub Actions OIDC token in `Authorization: GitHubOIDC <token>` before it accepts a catalog.
+The workflow sends `POST /api/ui-copy/initialize-preview` to Website Preview. Its JSON body contains the approved catalog `commit`, `files` with prepared JSON strings under `de` and `en`, and the originating PR number in `pull`. The Website also accepts the body from an older trusted initializer and records the exact signed commit and file digests. The [Payload contract](../../src/endpoints/uiCopyPreviewContract.ts) verifies the signed GitHub Actions OIDC token in `Authorization: GitHubOIDC <token>` before it accepts a catalog.
 
 - The issuer, repository and owner IDs, [immutable branch subject](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims), workflow path and `main` ref must match. Only a fresh `workflow_dispatch` with `run_attempt` equal to `1` and no GitHub environment qualifies.
 - Both `sha` and `workflow_sha` must match the independently inspected `main` commit. The `actor_id` must match the operator configured on the Website server. Missing or invalid settings deny initialization.
-- The audience `findmydoc:ui-copy:initialize-preview:<sha256>` binds the token to the digest of the approved catalog commit and both files.
+- The audience `findmydoc:ui-copy:initialize-preview:<sha256>` binds the token to the exact parsed request body, including `pull` when the trusted workflow supplies it.
 
 Payload checks both catalogs against the running build's packaged keys and ICU inputs, then checks the German label. The [server adapter](../../src/globals/UiCopyDelivery/catalog.ts) verifies that the bucket is private before uploading. It uses the Supabase Storage client with `upsert: false` to create only `catalogs/<commit>/de.json` and `catalogs/<commit>/en.json`. The [Payload S3 plugin](../integrations/storage.md) handles media upload collections. The pilot adds no upload collection.
 
-The Website reads each object back and checks the exact bytes. Only a duplicate key allows it to reuse an existing file after a partial upload. Any byte difference stops initialization. After both files pass, Payload sets `activeCommit` and `rollbackCommits: []` in one Global update. The Global rejects updates to an existing record. A unique database key lets only one concurrent initialization succeed.
+The Website reads each object back and checks the exact bytes. Only a duplicate key allows it to reuse an existing file after a partial upload. Any byte difference stops initialization. The Website records uncompleted uploads in retention. After both files pass, Payload saves the exact bootstrap proof and sets `activeCommit` and `rollbackCommits: []` in one Global update. The Global rejects updates to an existing record. A unique database key lets only one concurrent initialization succeed.
 
 | HTTP result | Meaning |
 | --- | --- |
@@ -79,6 +79,7 @@ The Website reads each object back and checks the exact bytes. Only a duplicate 
 | `400` | The request body has the wrong shape. |
 | `403` | The target or caller is unauthorized. |
 | `409` | A commit is already active or the stored bytes conflict. Do not overwrite the record or objects. |
+| `410` | A tracked artifact of this commit has expired. Use a fresh approved catalog. |
 | `422` | The keys or ICU inputs are incompatible, the German reset label fails the pilot check, or consent wording differs from the package. |
 | `503` | Check storage and database access. A failed upload leaves the Global empty. An earlier successful file write can remain. Confirm the Global is still empty before a fresh dispatch. |
 | `500` with `revalidation_failed` | The commit is active but revalidation failed. Check the [revalidation logs](../engineering/cache-revalidation-runtime.md#operational-visibility) before recovery. Repeating initialization cannot repair this state. |
@@ -90,7 +91,7 @@ The pinned reusable job verifies a current authorized human approval of the fixe
 `main` and matching ARB blobs. The job runs the exporter from its inspected checkout. It sends a request bound to that
 workflow, operation, commit, receipt digests and expected active revision. Payload verifies the stored files against the
 review receipt and the running build. Rollback repeats the same checks and requires the target in the retained rollback
-list. The one-time initializer cannot run again once the Global is populated.
+list. Rolling back to the initial Preview catalog uses its [bootstrap proof](#restore-the-initial-preview-catalog).
 
 Activation and rollback update `activeCommit` and `rollbackCommits` in one Global mutation. The Website serializes both
 operations with artifact retirement. It then uses the existing planner and executor for `global:uiCopyDelivery`.

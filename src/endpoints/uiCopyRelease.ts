@@ -11,6 +11,11 @@ import {
   operationId,
   privateResponse,
 } from '@/features/uiCopy/delivery/authorization'
+import {
+  preservePreviewBootstrap,
+  previewBootstrapProof,
+  readPreviewBootstrap,
+} from '@/features/uiCopy/delivery/bootstrap'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { recordActivatedCopy, setCopyRecord } from '@/features/uiCopy/delivery/records'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
@@ -31,13 +36,15 @@ const reviewInput = reviewIdentity.extend({
 const stageInput = reviewInput.extend({
   files: z.strictObject({ de: z.string(), en: z.string() }),
 })
-const deliveryInput = z.strictObject({
-  action: z.enum(['activate', 'rollback']),
+const transitionInput = z.strictObject({
   operationId,
   expectedActive: commitSha.nullable(),
   expectedVersion: digestHex,
-  ...reviewInput.shape,
 })
+const deliveryInput = z.union([
+  z.strictObject({ action: z.enum(['activate', 'rollback']), ...transitionInput.shape, ...reviewInput.shape }),
+  z.strictObject({ action: z.literal('rollback'), ...transitionInput.shape, ...previewBootstrapProof.shape }),
+])
 const stateInput = z.strictObject({ operationId })
 const references = z
   .object({
@@ -95,8 +102,14 @@ async function state(req: PayloadRequest) {
     const ownOperation = journal?.request.operationId === authorized.runId
     const completed =
       Boolean(await completedOperation(req, authorized.runId)) && !(ownOperation && journal.state === 'pending')
+    const bootstrap = authorized.target === 'preview' ? await readPreviewBootstrap(req) : null
+    const bootstrapRetained =
+      bootstrap &&
+      (current.rollbackCommits.includes(bootstrap.commit) ||
+        (ownOperation && journal.state === 'pending' && journal.request.commit === bootstrap.commit))
     return privateResponse(200, {
       ...current,
+      ...(bootstrapRetained && { bootstrap }),
       version,
       pending:
         ownOperation && journal.state === 'pending' ? { expectedVersion: journal.request.expectedVersion } : null,
@@ -116,9 +129,26 @@ async function reviewStatus(req: PayloadRequest, input: z.infer<typeof reviewInp
     !isDeepStrictEqual(review.digests, input.digests)
   )
     return 409
-  const files = await readApprovedCatalogFiles(input.commit)
-  if (contentDigest(files.de) !== review.digests.de || contentDigest(files.en) !== review.digests.en) return 409
-  return { files }
+  return exactApprovedFiles(input.commit, review.digests)
+}
+
+async function exactApprovedFiles(commit: string, digests: { de: string; en: string }) {
+  const files = await readApprovedCatalogFiles(commit)
+  return contentDigest(files.de) === digests.de && contentDigest(files.en) === digests.en ? { files } : 409
+}
+
+async function bootstrapStatus(req: PayloadRequest, input: z.infer<typeof previewBootstrapProof>) {
+  const { commit, digests, pull } = input
+  const proof = await readPreviewBootstrap(req)
+  if (
+    proof.commit !== commit ||
+    (proof.pull !== null && proof.pull !== pull) ||
+    !isDeepStrictEqual(proof.digests, digests)
+  ) {
+    return 409
+  }
+  if (await expiredCopyArtifact(req, { commit })) return 410
+  return exactApprovedFiles(commit, proof.digests)
 }
 
 async function promotionProof(req: PayloadRequest) {
@@ -166,9 +196,11 @@ async function stage(req: PayloadRequest) {
         if (await expiredCopyArtifact(req, { commit })) return privateResponse(410)
         const review = await readCopyReview(req, draft, commit)
         if (review && (review.pull !== pull || !isDeepStrictEqual(review.digests, digests))) return privateResponse(409)
+        // An interrupted upload must remain discoverable without protecting it as a completed review.
+        await registerCopyArtifact(req, { commit })
         if ((await storeApprovedCatalog(commit, files)) === 'conflict') return privateResponse(409)
-        await registerCopyArtifact(req, { commit, review: { draft, pull } })
         await recordCopyReview(req, draft, { commit, pull, digests })
+        await registerCopyArtifact(req, { commit, review: { draft, pull } })
         return privateResponse(200, { commit })
       })) ?? privateResponse(409)
     )
@@ -189,6 +221,7 @@ function nextReferences(
 }
 
 async function deliver(req: PayloadRequest, input: DeliveryInput, target: 'preview' | 'production') {
+  if (!('draft' in input) && target !== 'preview') return privateResponse(403)
   const { current, version } = await currentDelivery(req)
   const completed = await completedOperation(req, input.operationId)
   const journal = await readJournal(req)
@@ -207,9 +240,6 @@ async function deliver(req: PayloadRequest, input: DeliveryInput, target: 'previ
 
   if (input.expectedActive === null && (target !== 'production' || input.action !== 'activate'))
     return privateResponse(409)
-  const review = await reviewStatus(req, input)
-  if (typeof review === 'number') return privateResponse(review)
-  if (!compatibleWithPreviewBuild(review.files)) return privateResponse(422)
   const before = current.activeCommit === input.expectedActive && version === input.expectedVersion
   const saved = retry && isDeepStrictEqual(current, journal.next)
   if (!before && !saved) return privateResponse(409)
@@ -220,11 +250,19 @@ async function deliver(req: PayloadRequest, input: DeliveryInput, target: 'previ
   )
     return privateResponse(409)
 
+  const proof = 'draft' in input ? await reviewStatus(req, input) : await bootstrapStatus(req, input)
+  if (typeof proof === 'number') return privateResponse(proof)
+  if (!compatibleWithPreviewBuild(proof.files)) return privateResponse(422)
+
   const next = saved ? journal.next : nextReferences(current, input.commit)
   if (current.activeCommit) await registerCopyArtifact(req, { commit: current.activeCommit })
   for (const commit of current.rollbackCommits) await registerCopyArtifact(req, { commit })
-  await registerCopyArtifact(req, { commit: input.commit, review: { draft: input.draft, pull: input.pull } })
+  const review = 'draft' in input ? { draft: input.draft, pull: input.pull } : undefined
+  await registerCopyArtifact(req, { commit: input.commit, review })
   if (before) {
+    if (target === 'preview' && current.activeCommit && current.rollbackCommits.length === 0) {
+      await preservePreviewBootstrap(req, current.activeCommit)
+    }
     await setCopyRecord(req, journalKey, { state: 'pending', request: input, next })
     try {
       if (input.expectedActive === null) await establishProductionBaseline(req, next.activeCommit)
@@ -253,7 +291,7 @@ async function deliver(req: PayloadRequest, input: DeliveryInput, target: 'previ
   )
   if (result.failures.length) return privateResponse(500, { ...next, error: 'revalidation_failed' })
 
-  await recordActivatedCopy(req, input.commit, { pull: input.pull, draft: input.draft })
+  await recordActivatedCopy(req, input.commit, { pull: input.pull, draft: review?.draft })
   const completedTransition = { state: 'completed', request: input, next }
   await setCopyRecord(req, operationReceiptKey(input.operationId), completedTransition)
   await setCopyRecord(req, journalKey, completedTransition)

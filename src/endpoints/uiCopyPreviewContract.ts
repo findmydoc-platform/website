@@ -29,6 +29,7 @@ const workflow = z.object({
 const catalog = z.strictObject({
   commit: z.string().regex(commitPattern),
   files: z.strictObject({ de: z.string(), en: z.string() }),
+  pull: z.int().positive().optional(),
 })
 
 function compatible<T extends AbstractIntlMessages | string>(value: unknown, packaged: T): value is T {
@@ -85,13 +86,8 @@ export async function authorizeUiCopyPreview(req: PayloadRequest): Promise<Respo
   const parsed = catalog.safeParse(await req.json?.().catch(() => undefined))
   if (!parsed.success) return new Response(null, { status: 400 })
 
-  const {
-    commit,
-    files: { de, en },
-  } = parsed.data
-  const digest = createHash('sha256')
-    .update(JSON.stringify({ commit, files: { de, en } }))
-    .digest('hex')
+  const { de, en } = parsed.data.files
+  const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex')
   if (verified.payload.aud !== 'findmydoc:ui-copy:initialize-preview:' + digest) {
     return new Response(null, { status: 403 })
   }

@@ -93,7 +93,7 @@ export async function storeUiCopyReview(req: PayloadRequest) {
       ) {
         return failure(409)
       }
-      const changes = await reviewCopyChanges(handoff, files)
+      const changes = await reviewCopyChanges(draft, handoff, files)
       if (!changes) return failure(422)
       const review = {
         commit,

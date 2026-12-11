@@ -116,7 +116,7 @@ export function evidencePulls(artifacts: Registered[]) {
   ].sort((a, b) => a - b)
 }
 
-type OpenDraft = { draft: string; baseCommit: string; preparedCommit: string | null }
+type OpenDraft = { draft: string; baseCommit: string; baseArtifact?: Artifact; preparedCommit: string | null }
 
 export async function collectCopyArtifacts(
   req: PayloadRequest,
@@ -125,7 +125,11 @@ export async function collectCopyArtifacts(
   now = Date.now(),
 ) {
   const delivery = await req.payload.findGlobal({ slug: 'uiCopyDelivery', req, overrideAccess: true, depth: 0 })
-  const live = new Set(z.array(commitSha).parse([delivery.activeCommit, ...(delivery.rollbackCommits ?? [])]))
+  const live = new Set(
+    delivery.id == null && delivery.activeCommit == null
+      ? []
+      : z.array(commitSha).parse([delivery.activeCommit, ...(delivery.rollbackCommits ?? [])]),
+  )
   const artifacts = await copyArtifacts(req)
   const reviewByPull = new Map(evidence.map((entry) => [entry.pull, entry]))
   const pulls = evidencePulls(artifacts)
@@ -145,7 +149,7 @@ export async function collectCopyArtifacts(
 
   const protectedKeys = new Set([
     ...[...live].map((commit) => artifactKey({ commit })),
-    ...openDrafts.map(({ baseCommit }) => artifactKey({ commit: baseCommit })),
+    ...openDrafts.map(({ baseArtifact, baseCommit }) => artifactKey(baseArtifact ?? { commit: baseCommit })),
     ...openDrafts.flatMap(({ draft, preparedCommit }) =>
       preparedCommit ? [artifactKey({ draft, commit: preparedCommit })] : [],
     ),

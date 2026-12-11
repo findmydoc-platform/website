@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
 import { COPY_EDITOR_LEASE_HEADER, copyCommitPattern, copyLocales, draftIdPattern } from './contract'
+import { copyDraftBaseArtifact, type CopyDraftBase } from './base'
 import type { CopyAuthor } from './session'
 
 const lifetime = 8 * 60 * 60 * 1000
@@ -12,6 +13,7 @@ const draftSchema = z.object({
   subject: z.string(),
   session: z.uuid(),
   baseCommit: commitSchema,
+  baseSource: z.enum(['preview', 'production']).optional(),
   expires: z.number(),
   lease: z.uuid().optional(),
   locale: z.enum(copyLocales).default('de'),
@@ -66,10 +68,9 @@ function openLease(author: CopyAuthor) {
   return { ...author, lease: randomUUID(), expires: now + lifetime, ended: false, changedAt: now }
 }
 
-export async function startCopyDraft(req: PayloadRequest, author: CopyAuthor, baseCommit: string) {
-  const id = randomUUID()
+export async function startCopyDraft(req: PayloadRequest, author: CopyAuthor, base: CopyDraftBase, id = randomUUID()) {
   const opened = openLease(author)
-  await append(req, draftKey(id), { ...opened, baseCommit, locale: 'de' })
+  await append(req, draftKey(id), { ...opened, ...base, locale: 'de' })
   return { id, lease: opened.lease }
 }
 
@@ -160,11 +161,12 @@ export async function listCopyDrafts(req: PayloadRequest, author: CopyAuthor) {
   return Promise.all(
     owned
       .sort((a, b) => (b.changedAt ?? b.expires - lifetime) - (a.changedAt ?? a.expires - lifetime))
-      .map(async ({ id, baseCommit, locale, changedAt, expires }) => {
+      .map(async ({ id, baseCommit, baseSource, locale, changedAt, expires }) => {
         const saved = await latestCopySave(req, id)
         return {
           id,
           baseCommit,
+          baseSource,
           commit: saved?.commit ?? null,
           label: saved?.label ?? null,
           locale,
@@ -181,6 +183,7 @@ export async function listOpenCopyDraftReferences(req: PayloadRequest) {
     references.push({
       draft: draft.id,
       baseCommit: draft.baseCommit,
+      baseArtifact: copyDraftBaseArtifact(draft.id, draft),
       preparedCommit: (await latestCopySave(req, draft.id))?.commit ?? null,
     })
   }

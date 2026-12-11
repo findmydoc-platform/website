@@ -39,6 +39,6 @@ export async function wasCopyActive(req: PayloadRequest, commit: string) {
   return Boolean(await findCopyRecord(req, activatedKey(commit)))
 }
 
-export function recordActivatedCopy(req: PayloadRequest, commit: string, origin: { pull: number; draft: string }) {
+export function recordActivatedCopy(req: PayloadRequest, commit: string, origin: { pull: number; draft?: string }) {
   return setCopyRecord(req, activatedKey(commit), origin)
 }

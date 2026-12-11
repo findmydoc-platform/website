@@ -1,13 +1,13 @@
-import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
+import { clinicInquirySectionId, clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 const routes = { de: '/clinics', en: '/en/clinics' }
 const page = { id: 'clinic-profile', label: 'Clinic profile', routes }
 const profile = { id: 'clinic-profile', label: 'Clinic profile', paths: routes }
 const inquiry = {
-  id: 'clinic-inquiry',
+  id: clinicInquirySectionId,
   label: 'Inquiry form',
-  paths: { de: routes.de + '#clinic-inquiry', en: routes.en + '#clinic-inquiry' },
+  paths: { de: `${routes.de}#${clinicInquirySectionId}`, en: `${routes.en}#${clinicInquirySectionId}` },
 }
 
 function placements(prefix: string, keys: readonly string[], id: string, label: string, states = [profile]) {

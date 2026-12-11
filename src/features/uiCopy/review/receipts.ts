@@ -6,13 +6,14 @@ import { copyCommitPattern, copyLocales } from '@/features/uiCopy/author/contrac
 import { findCopyRecord, appendCopyRecordOnce, pilotLabelPair } from '@/features/uiCopy/author/drafts'
 import { catalogDigests, originalLabelsForCopyEdit } from '@/features/uiCopy/author/prepare'
 import { resetSubmitKey } from '@/features/uiCopy/usage/passwordRecovery'
-import { readApprovedCatalog } from '@/globals/UiCopyDelivery/catalog'
+import { readCopyDraftBase } from '@/features/uiCopy/author/base'
 import { teamCopyReviewPath } from './contract'
 
 const commit = z.string().regex(copyCommitPattern)
 const digests = z.object({ de: z.string(), en: z.string() })
 const handoffSchema = z.object({
   baseCommit: commit,
+  baseSource: z.enum(['preview', 'production']).optional(),
   label: z.string(),
   labels: pilotLabelPair.optional(),
   digests: digests.optional(),
@@ -73,20 +74,24 @@ export function reviewResponse(draft: string, review: Review) {
   }
 }
 
-export async function reviewCopyChanges(handoff: z.infer<typeof handoffSchema>, files: { de: string; en: string }) {
+export async function reviewCopyChanges(
+  draft: string,
+  handoff: z.infer<typeof handoffSchema>,
+  files: { de: string; en: string },
+) {
   if (handoff.digests) {
     const actual = catalogDigests(files)
     if (handoff.digests.de !== actual.de || handoff.digests.en !== actual.en) return null
     const changes = []
     for (const locale of copyLocales) {
-      const base = await readApprovedCatalog(handoff.baseCommit, locale)
+      const base = await readCopyDraftBase(draft, handoff, locale)
       const reviewed: unknown = JSON.parse(files[locale])
       changes.push(...messageChanges(base, reviewed, locale))
     }
     return { changes }
   }
 
-  const original = await originalLabelsForCopyEdit(handoff.baseCommit, handoff.label, files, handoff.labels)
+  const original = await originalLabelsForCopyEdit(draft, handoff, handoff.label, files, handoff.labels)
   if (!original) return null
   if (!handoff.labels) return { before: original.de, after: handoff.label }
   const labels = handoff.labels

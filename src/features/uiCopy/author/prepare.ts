@@ -3,8 +3,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { z } from 'zod'
 
-import { readApprovedCatalog, readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
+import { readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { messageArguments } from '@/features/uiCopy/messageArguments'
+import { readCopyDraftBase, type CopyDraftBase } from './base'
 import { copyCommitPattern, copyLocales } from './contract'
 import type { pilotLabelPair } from './drafts'
 
@@ -47,7 +48,7 @@ const legacyEdit = z.strictObject({
 export const copyEdit = z.union([mappedEdit, legacyEdit])
 
 type PreparedFiles = { de: string; en: string }
-type DraftEdit = { id: string; baseCommit: string }
+type DraftEdit = CopyDraftBase & { id: string }
 export function catalogDigests(files: PreparedFiles) {
   return {
     de: createHash('sha256').update(files.de).digest('hex'),
@@ -79,7 +80,7 @@ async function requestPreparation(
   const result = await fetch(new URL('/internal/prepare', origin), {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(edit),
+    body: JSON.stringify({ ...edit, baseSource: undefined }),
     cache: 'no-store',
     redirect: 'error',
     signal: AbortSignal.timeout(30_000),
@@ -95,7 +96,7 @@ export async function prepareCopyDraft(
 ) {
   const bundle = await requestPreparation(origin, edit)
   if (typeof bundle === 'number') return bundle
-  return (await originalLabelsForCopyEdit(edit.baseCommit, edit.label, bundle.files, edit.labels)) ? bundle : 422
+  return (await originalLabelsForCopyEdit(edit.id, edit, edit.label, bundle.files, edit.labels)) ? bundle : 422
 }
 
 function messageSlot(data: unknown, key: string) {
@@ -115,7 +116,7 @@ export async function prepareMappedCopyDraft(origin: string, edit: DraftEdit & z
   const { id, expectedCommit, baseCommit, key, locale, label } = edit
   const read = (language: (typeof copyLocales)[number]) =>
     expectedCommit === baseCommit
-      ? readApprovedCatalog(baseCommit, language)
+      ? readCopyDraftBase(id, edit, language)
       : readDraftCatalog(id, expectedCommit, language)
   const [de, en, entries] = await Promise.all([
     read('de'),
@@ -152,13 +153,14 @@ export async function prepareMappedCopyDraft(origin: string, edit: DraftEdit & z
 }
 
 export async function originalLabelsForCopyEdit(
-  baseCommit: string,
+  id: string,
+  base: CopyDraftBase,
   label: string,
   files: { de: string; en: string },
   labels?: z.infer<typeof pilotLabelPair>,
 ) {
-  const [de, en] = await Promise.all([readApprovedCatalog(baseCommit, 'de'), readApprovedCatalog(baseCommit, 'en')])
-  const base = { de, en }
+  const [de, en] = await Promise.all([readCopyDraftBase(id, base, 'de'), readCopyDraftBase(id, base, 'en')])
+  const catalogs = { de, en }
   const original = { de: activeResetLabel(de), en: activeResetLabel(en) }
   const expected = labels ?? { de: label, en: original.en }
   try {
@@ -168,7 +170,7 @@ export async function originalLabelsForCopyEdit(
       // Only the pilot's mapped field may differ, in either of the two prepared files.
       const candidate = comparable as z.infer<typeof recoveryCatalog>
       candidate.auth.passwordRecovery.request.submit = original[locale]
-      if (!isDeepStrictEqual(candidate, base[locale])) return null
+      if (!isDeepStrictEqual(candidate, catalogs[locale])) return null
     }
     return original
   } catch {

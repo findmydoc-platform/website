@@ -5,7 +5,7 @@ import { authorizedCopyDraft, latestCopySave } from '@/features/uiCopy/author/dr
 import type { CopyAuthor } from '@/features/uiCopy/author/session'
 import { readCopyReview } from '@/features/uiCopy/review/receipts'
 import { activeUiCopyCommit } from '@/globals/UiCopyDelivery/preview'
-import { wasCopyActive } from './records'
+import { readProductionCopy } from './published'
 import { privateResponse } from './authorization'
 
 const readiness = z.object({ awaitingActivation: z.boolean() })
@@ -15,15 +15,16 @@ export async function copyDraftDeliveryStatus(req: PayloadRequest, author: CopyA
   if (typeof id !== 'string' || !draftIdPattern.test(id)) return privateResponse(404)
   const draft = await authorizedCopyDraft(req, author, id)
   if (typeof draft === 'number') return privateResponse(draft)
-  const [activeCommit, save] = await Promise.all([activeUiCopyCommit(req.payload, req), latestCopySave(req, id)])
-  if (!activeCommit) return privateResponse(503)
-
+  const [previewCommit, save] = await Promise.all([activeUiCopyCommit(req.payload, req), latestCopySave(req, id)])
   const commit = save?.commit ?? null
+  const published = await readProductionCopy(commit ? { historicalCommit: commit } : {})
+  const productionState = published.state === 'changed' ? 'unavailable' : published.state
+  const productionCommit = published.state === 'active' ? published.commit : null
   const result = (status: 'draft' | 'in-review' | 'awaiting-activation' | 'active' | 'previously-active') =>
-    privateResponse(200, { activeCommit, commit, status })
+    privateResponse(200, { previewCommit, productionCommit, productionState, commit, status })
   if (!commit) return result('draft')
-  if (commit === activeCommit) return result('active')
-  if (await wasCopyActive(req, commit)) return result('previously-active')
+  if (commit === productionCommit) return result('active')
+  if (published.state === 'active' && published.previouslyActive) return result('previously-active')
   const review = await readCopyReview(req, id, commit)
   if (!review) return result('draft')
 

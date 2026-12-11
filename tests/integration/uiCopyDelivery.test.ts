@@ -98,7 +98,8 @@ it('activates only a complete immutable catalog and rejects a second initializat
   const payload = await getPayload({ config })
   const storage = await previewStorage()
   const body = candidate()
-  const submit = async (input = body) => initialize(input, await workflowHeaders(input))
+  const submit = async (input: typeof body & { pull?: number } = body) =>
+    initialize(input, await workflowHeaders(input))
   const read = () => payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
   const german = `/private-copy/catalogs/${body.commit}/de.json`
   const english = `/private-copy/catalogs/${body.commit}/en.json`
@@ -114,10 +115,8 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect(storage.files.get(german) === body.files.de).toBe(true)
     expect((await read()).activeCommit).toBeUndefined()
 
-    const competitor = { ...candidate('Parallelversand'), commit: 'b'.repeat(40) }
-    // Both requests must reach the final object read before either can initialize the Global.
-    storage.pending.add(english)
-    storage.pending.add(`/private-copy/catalogs/${competitor.commit}/en.json`)
+    const competitor = { ...candidate('Parallelversand'), commit: 'b'.repeat(40), pull: 92 }
+    // The competing initialization cannot replace the first immutable catalog.
     vi.mocked(revalidateTag).mockClear()
     const attempts = await Promise.all([submit(), submit(competitor)])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
@@ -129,7 +128,7 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect(await read()).toMatchObject(delivery)
 
     storage.requests.length = 0
-    const next = { ...candidate('Nächster Versuch'), commit: 'c'.repeat(40) }
+    const next = { ...candidate('Nächster Versuch'), commit: 'c'.repeat(40), pull: 93 }
     expect((await submit(next)).status).toBe(409)
     expect(storage.requests).toEqual([])
     expect(await read()).toMatchObject(delivery)
@@ -303,6 +302,15 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     return bundle
   }
   const preparedCatalogs = new Map<string, ReturnType<typeof candidate>['files']>()
+  const productionReader = randomUUID()
+  const published = {
+    ...copyCandidate('Produktionsfassung fuer den gespeicherten Testentwurf'),
+    commit: 'e'.repeat(40),
+  }
+  let productionState: 'active' | 'disabled' | 'uninitialized' | 'unavailable' = 'active'
+  let changeDuringOpen = false
+  let invalidProductionBytes = false
+
   await stubWorkflowIssuer()
   const fetchFixture = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -310,6 +318,26 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     if (url.pathname === '/auth/v1/user' && url.origin === process.env.NEXT_PUBLIC_SUPABASE_URL) {
       const match = accessTokens.get(new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? '')
       return match ? Response.json(match) : new Response(null, { status: 401 })
+    }
+    if (url.href === 'https://findmydoc.eu/api/ui-copy/published-state') {
+      expect(new Headers(init?.headers).get('authorization')).toBe('CopyRead ' + productionReader)
+      expect(init?.redirect).toBe('error')
+      if (productionState === 'unavailable') return new Response(null, { status: 503 })
+      if (productionState !== 'active') return Response.json({ state: productionState })
+      const { catalogCommit } = JSON.parse(String(init?.body))
+      if (catalogCommit && (catalogCommit !== published.commit || changeDuringOpen)) {
+        return new Response(null, { status: 409 })
+      }
+      return Response.json({
+        state: productionState,
+        commit: published.commit,
+        ...(catalogCommit && {
+          catalog: {
+            files: invalidProductionBytes ? { ...published.files, en: published.files.en + '\n' } : published.files,
+            digests: { de: contentDigest(published.files.de), en: contentDigest(published.files.en) },
+          },
+        }),
+      })
     }
     if (url.href === editorOrigin + '/internal/review') {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
@@ -421,6 +449,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(draft).toEqual({
       id: expect.any(String),
       baseCommit: active.commit,
+      baseSource: 'preview',
       label: 'Aktiver Reset-Text',
       commit: null,
       locale: 'de',
@@ -685,6 +714,64 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     )
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
 
+    preparedCatalogs.set(published.commit, published.files)
+    vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', productionReader)
+    const editorLibrary = async () => (await editorRequest('library', { cookie })).json()
+    const productionBase = { source: 'production', commit: published.commit }
+    expect(await editorLibrary()).toMatchObject({
+      source: 'production',
+      commit: published.commit,
+      previewCommit: active.commit,
+      draftBase: productionBase,
+      entries: expect.arrayContaining([
+        expect.objectContaining({
+          key: resetKey,
+          values: { de: JSON.parse(published.files.de).auth.passwordRecovery.request.submit, en: expect.any(String) },
+        }),
+      ]),
+    })
+    const startPublished = () => editorRequest('drafts', { cookie, body: productionBase })
+    changeDuringOpen = true
+    expect((await startPublished()).status).toBe(409)
+    changeDuringOpen = false
+    invalidProductionBytes = true
+    expect((await startPublished()).status).toBe(503)
+    invalidProductionBytes = false
+    const openedPublished = await startPublished()
+    expect(openedPublished.status).toBe(201)
+    const productionDraft = await openedPublished.json()
+    expect(productionDraft).toMatchObject({ baseCommit: published.commit, baseSource: 'production' })
+    const productionIdentity = `${productionDraft.id}/session/${productionDraft.lease}`
+    expect(label(await draftMessages(cookie, productionIdentity))).toBe(
+      JSON.parse(published.files.de).auth.passwordRecovery.request.submit,
+    )
+    const productionBasePath = '/private-copy/drafts/' + productionDraft.id + '/catalogs/' + published.commit
+    expect(storage.files.get(productionBasePath + '/en.json')).toBe(published.files.en)
+    expect(storage.files.get(productionBasePath + '/de.json')).toBe(published.files.de)
+    expect(
+      await (
+        await editorRequest(`drafts/${productionDraft.id}/delivery-status`, { cookie, lease: productionDraft.lease })
+      ).json(),
+    ).toMatchObject({
+      productionCommit: published.commit,
+      previewCommit: active.commit,
+      productionState: 'active',
+      status: 'draft',
+    })
+    for (const next of ['disabled', 'uninitialized', 'unavailable'] as const) {
+      productionState = next
+      expect(await editorLibrary()).toMatchObject({
+        source: 'preview',
+        commit: active.commit,
+        productionState: next,
+        draftBase: next === 'unavailable' ? null : { source: 'preview', commit: active.commit },
+      })
+    }
+    expect(label(await draftMessages(cookie, productionIdentity))).toBe(
+      JSON.parse(published.files.de).auth.passwordRecovery.request.submit,
+    )
+    vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', undefined)
+
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()
     const time = Date.now()
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => time + 9 * 60 * 60 * 1000)
@@ -755,7 +842,8 @@ it('activates verified exact review bytes, serializes competing requests, and re
   const payload = await getPayload({ config })
   const req = await createLocalReq({}, payload)
   const global = await payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
-  const bootstrap = { ...candidate('Text aus dem Pakettest'), commit: global.activeCommit }
+  const initialized = global.activeCommit === candidate().commit ? candidate() : candidate('Parallelversand')
+  const bootstrap = { ...initialized, commit: global.activeCommit }
   const alpha = { ...candidate('Text aus Testprüfung A'), commit: fullSha('1') }
   const beta = { ...candidate('Text aus Testprüfung B'), commit: fullSha('2') }
   const rival = { ...candidate('Text aus Testprüfung C'), commit: fullSha('3') }
@@ -850,6 +938,28 @@ it('activates verified exact review bytes, serializes competing requests, and re
       rollbackCommits: [afterSecond.activeCommit, bootstrap.commit],
     })
     expect((await state('103')).completed).toBe(true)
+
+    const beforeBootstrap = await state('105')
+    const proof = beforeBootstrap.bootstrap
+    const initialPull = bootstrap.commit === candidate().commit ? null : 92
+    expect(proof).toMatchObject({ commit: bootstrap.commit, pull: initialPull })
+    const rollbackBootstrap = {
+      action: 'rollback',
+      operationId: '105',
+      expectedActive: beforeBootstrap.activeCommit,
+      expectedVersion: beforeBootstrap.version,
+      ...proof,
+      pull: initialPull ?? 91,
+    }
+    if (initialPull !== null)
+      expect((await submit({ ...rollbackBootstrap, pull: 999 }, 'rollback', '105')).status).toBe(409)
+    const english = `/private-copy/catalogs/${bootstrap.commit}/en.json`
+    storage.files.set(english, bootstrap.files.en + '\n')
+    expect((await submit(rollbackBootstrap, 'rollback', '105')).status).toBe(409)
+    storage.files.set(english, bootstrap.files.en)
+    expect((await submit(rollbackBootstrap, 'rollback', '105')).status).toBe(200)
+    const restored = await runtimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de')
+    expect(restored).toMatchObject(JSON.parse(bootstrap.files.de))
   } finally {
     await storage.close()
     vi.unstubAllEnvs()
@@ -864,6 +974,8 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
   vi.stubEnv('UI_COPY_PRODUCTION_RELEASE_OPERATOR_IDS', operatorId)
   const payload = await getPayload({ config })
   const req = await createLocalReq({}, payload)
+  const copyReadToken = randomUUID()
+  vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', copyReadToken)
   const label = 'Produktionsfreigabe aus der Prüfung'
   const original = 'Ursprüngliche Produktionsfassung'
   const first = { ...candidate(original), commit: fullSha('6') }
@@ -919,11 +1031,14 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
       id,
     )
   }
+  const readPublished = (body: object, provided = copyReadToken) =>
+    post('published-state', body, new Headers({ authorization: 'CopyRead ' + provided }))
   const publicCopy = () => runtimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: '/a-published-cms-page' }), 'de')
   const stage = (meta: typeof review, files: typeof second.files, id: string) =>
     productionRequest('release-stage', 'stage', { ...meta, files }, id)
 
   try {
+    expect((await readPublished({})).status).toBe(404)
     await storeApprovedCatalog(second.commit, second.files)
     await recordCopyReview(req, review.draft, review)
     const proof = await productionRequest('promotion-proof', 'promotion-proof', review, '511')
@@ -947,6 +1062,8 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
     vi.stubEnv('VERCEL_ENV', 'production')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
     vi.stubEnv('UI_COPY_RUNTIME_PRODUCTION', 'false')
+    expect((await readPublished({}, 'wrong-reader')).status).toBe(403)
+    expect(await (await readPublished({})).json()).toEqual({ state: 'disabled' })
     expect((await productionRequest('promotion-proof', 'promotion-proof', review, '511')).status).toBe(403)
     expect(
       (
@@ -960,6 +1077,17 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
     expect((await stage(invalid, incompatible.files, '512')).status).toBe(422)
     expect((await stage(base, second.files, '510')).status).toBe(409)
 
+    const beforeStage = (await snapshot('510')).activeCommit
+    const blockedProductionEnglish = `/private-copy/production/catalogs/${first.commit}/en.json`
+    storage.blocked.add(blockedProductionEnglish)
+    expect((await stage(base, first.files, '510')).status).toBe(503)
+    expect((await copyArtifacts(req)).find(({ commit }) => commit === first.commit)).toMatchObject({
+      commit: first.commit,
+      state: 'ready',
+      unprotectedSince: null,
+    })
+    expect((await snapshot('510')).activeCommit).toBe(beforeStage)
+    storage.blocked.clear()
     expect((await stage(base, first.files, '510')).status).toBe(200)
     expect((await transition(base, 'activate', '510')).status).toBe(200)
     expect(await publicCopy()).toBeNull()
@@ -968,6 +1096,15 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
     expect((await publicCopy())?.auth).toMatchObject({ passwordRecovery: { request: { submit: original } } })
     expect((await stage(review, second.files, '511')).status).toBe(200)
     expect((await transition(review, 'activate', '511')).status).toBe(200)
+    expect((await readPublished({ catalogCommit: first.commit })).status).toBe(409)
+    const publishedStatus = await readPublished({ historicalCommit: first.commit })
+    expect(publishedStatus.headers.get('cache-control')).toBe('private, no-store')
+    expect(await publishedStatus.json()).toEqual({ state: 'active', commit: second.commit, previouslyActive: true })
+    expect(await (await readPublished({ catalogCommit: second.commit })).json()).toEqual({
+      state: 'active',
+      commit: second.commit,
+      catalog: { files: second.files, digests: review.digests },
+    })
     expect((await publicCopy())?.auth).toMatchObject({ passwordRecovery: { request: { submit: label } } })
     const { digests, ...baseIdentity } = base
     const receipt = await productionRequest('release-receipt', 'receipt', baseIdentity, '512')

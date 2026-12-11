@@ -125,6 +125,15 @@ describe('Website Preview catalog initialization request', () => {
     await expect(authorizeUiCopyPreview(await workflowRequest(body))).resolves.toMatchObject({ status: 422 })
   })
 
+  it.each(['de', 'en'] as const)('rejects changes to shared %s consent controls in the reset pilot', async (locale) => {
+    const body = candidate()
+    const messages = JSON.parse(body.files[locale]) as typeof de | typeof en
+    messages.cookieConsent.settings.title = 'Test-only consent title'
+    body.files[locale] = JSON.stringify(messages)
+
+    await expect(authorizeUiCopyPreview(await workflowRequest(body))).resolves.toMatchObject({ status: 422 })
+  })
+
   it('rejects invalid English JSON even when the German catalog is compatible', async () => {
     const body = candidate()
     body.files.en = '{'

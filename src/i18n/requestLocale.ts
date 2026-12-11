@@ -25,7 +25,7 @@ const ENGLISH_PATIENT_LOGOUT_PATH = localizedPatientAuthPath(PATIENT_LOGOUT_PATH
 const ENGLISH_RECOVERY_COMPLETION_PATH = localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, 'en')
 const PATIENT_REGISTRATION_PATH = '/register/patient'
 const ENGLISH_PATIENT_REGISTRATION_PATH = localizedPatientAuthPath(PATIENT_REGISTRATION_PATH, 'en')
-const RECOVERY_REQUEST_PATH = '/auth/password/reset'
+export const RECOVERY_REQUEST_PATH = '/auth/password/reset'
 const ENGLISH_RECOVERY_REQUEST_PATH = localizedPatientAuthPath(RECOVERY_REQUEST_PATH, 'en')
 
 export type UiCopyLocale = 'de' | 'en'

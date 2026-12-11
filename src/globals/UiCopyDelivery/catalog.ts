@@ -9,7 +9,7 @@ type CatalogStore = {
   secretAccessKey: string
 }
 
-export function catalogStore(): CatalogStore {
+function catalogStore(): CatalogStore {
   const bucket = process.env.UI_COPY_S3_BUCKET
   const endpoint = process.env.UI_COPY_S3_ENDPOINT
   const region = process.env.UI_COPY_S3_REGION
@@ -18,7 +18,20 @@ export function catalogStore(): CatalogStore {
   if (!bucket || !endpoint || !region || !accessKeyId || !secretAccessKey) {
     throw new Error('Runtime Product UI Copy storage configuration is incomplete')
   }
-  return { bucket, endpoint, region, accessKeyId, secretAccessKey }
+  const url = URL.parse(endpoint)
+  const testLoopback =
+    process.env.NODE_ENV === 'test' &&
+    url?.protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (!url || (url.protocol !== 'https:' && !testLoopback) || url.username || url.password || url.search || url.hash) {
+    throw new Error('Invalid runtime Product UI Copy storage endpoint')
+  }
+  return { bucket, endpoint: url.href, region, accessKeyId, secretAccessKey }
+}
+
+export function catalogSource() {
+  const { bucket, endpoint } = catalogStore()
+  return { bucket, endpoint }
 }
 
 function catalogClient(store: CatalogStore) {

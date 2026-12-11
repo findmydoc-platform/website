@@ -9,8 +9,11 @@ import { mockUsers } from '../unit/helpers/mockUsers'
 
 vi.mock('next/headers.js', () => ({ cookies: async () => ({ getAll: () => [] }) }))
 
-it('reserves delivery references for the trusted operation even for platform admins', async () => {
+it('reserves delivery references for the trusted operation even for platform admins in enabled Preview', async () => {
   const payload = await getPayload({ config })
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('VERCEL_ENV', 'preview')
+  vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
   const slug = 'uiCopyDelivery'
   const user = mockUsers.platform()
   const data = { activeCommit: 'a'.repeat(40), rollbackCommits: [] }

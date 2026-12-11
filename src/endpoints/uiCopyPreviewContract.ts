@@ -104,6 +104,13 @@ export async function authorizeUiCopyPreview(req: PayloadRequest): Promise<Respo
     if (!compatible(german, packagedGerman) || !compatible(english, packagedEnglish)) {
       return new Response(null, { status: 422 })
     }
+    // The shared layout keeps the consent controls mounted when visitors leave the reset route.
+    if (
+      !isDeepStrictEqual(german.cookieConsent, packagedGerman.cookieConsent) ||
+      !isDeepStrictEqual(english.cookieConsent, packagedEnglish.cookieConsent)
+    ) {
+      return new Response(null, { status: 422 })
+    }
     const label = visibleLabel(german.auth.passwordRecovery.request.submit)
     if (!label || label === visibleLabel(packagedGerman.auth.passwordRecovery.request.submit)) {
       return new Response(null, { status: 422 })

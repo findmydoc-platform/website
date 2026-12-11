@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
-import packagedGerman from '@findmydoc-platform/ui-copy/de.json'
-import packagedEnglish from '@findmydoc-platform/ui-copy/en.json'
+import packagedGerman from '@findmydoc-platform/ui-copy/de.json' with { type: 'json' }
+import packagedEnglish from '@findmydoc-platform/ui-copy/en.json' with { type: 'json' }
 import { type MessageFormatElement, parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { AbstractIntlMessages } from 'next-intl'

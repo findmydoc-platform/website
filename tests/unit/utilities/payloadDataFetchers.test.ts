@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { getGlobal, getCachedGlobal } from '@/utilities/getGlobals'
 import { getRedirects, getCachedRedirects } from '@/utilities/getRedirects'
-import type { GlobalSlug } from 'payload'
 
 const { getPayloadMock, unstableCacheMock } = vi.hoisted(() => ({
   getPayloadMock: vi.fn(),
@@ -35,7 +34,7 @@ describe('Payload-backed utilities', () => {
       }))
       getPayloadMock.mockResolvedValue({ findGlobal: findGlobalMock })
 
-      const globalDoc = await getGlobal('header' as GlobalSlug, 1)
+      const globalDoc = await getGlobal('header', 1)
 
       expect(findGlobalMock).toHaveBeenCalledWith({
         slug: 'header',
@@ -65,7 +64,7 @@ describe('Payload-backed utilities', () => {
       const findGlobalMock = vi.fn().mockResolvedValue({ footer: 'data' })
       getPayloadMock.mockResolvedValue({ findGlobal: findGlobalMock })
 
-      const cachedGlobal = getCachedGlobal('footer' as GlobalSlug, 3)
+      const cachedGlobal = getCachedGlobal('footer', 3)
 
       expect(unstableCacheMock).toHaveBeenCalledWith(expect.any(Function), [expect.any(String), 'footer', '3'], {
         tags: ['global:footer', 'collection:pages', 'collection:posts'],

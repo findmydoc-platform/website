@@ -6,7 +6,7 @@ import { unstable_cache } from 'next/cache'
 import { buildCollectionTag, buildGlobalTag } from '@/utilities/cachePolicy'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
-type Global = keyof Config['globals']
+type Global = Exclude<keyof Config['globals'], 'uiCopyDelivery'>
 
 // Bump this namespace when a schema or access change can leave unsafe cached documents after deploy.
 const GLOBAL_CACHE_NAMESPACE_VERSION = '2026-11-23'

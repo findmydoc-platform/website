@@ -46,6 +46,28 @@ describe('cache revalidation planner', () => {
     resetNextCacheMocks()
   })
 
+  it('refreshes only shared Copy output when Website Preview selects its first approved commit', () => {
+    const activeCommit = 'a'.repeat(40)
+    const plan = planRevalidation({
+      kind: 'global',
+      global: 'uiCopyDelivery',
+      operation: 'global-update',
+      source: { kind: 'global-hook', id: 'uiCopyDelivery' },
+      previousCommit: null,
+      activeCommit,
+    })
+
+    expect(plan).toMatchObject({
+      subject: { kind: 'global', global: 'uiCopyDelivery', previousCommit: null, activeCommit },
+      cacheClasses: ['shared-public'],
+      tags: ['global:uiCopyDelivery'],
+      paths: [],
+    })
+    expect(executeRevalidationPlan(plan).failures).toEqual([])
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('global:uiCopyDelivery', { expire: 0 })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
   it('maps page hook events into serializable canonical tags and paths', () => {
     const plan = planRevalidation(pageEvent)
 

@@ -1,11 +1,12 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
 import { COPY_PREVIEW_READY, COPY_PREVIEW_REFRESH } from '@/features/uiCopy/author/contract'
 
 export function CopyPreviewRefresh({ editor }: { editor: string }) {
+  const pathname = usePathname()
   const router = useRouter()
   useEffect(() => {
     function refresh(event: MessageEvent) {
@@ -14,8 +15,8 @@ export function CopyPreviewRefresh({ editor }: { editor: string }) {
       }
     }
     window.addEventListener('message', refresh)
-    if (window.parent !== window) window.parent.postMessage({ type: COPY_PREVIEW_READY }, editor)
+    if (window.parent !== window) window.parent.postMessage({ type: COPY_PREVIEW_READY, pathname }, editor)
     return () => window.removeEventListener('message', refresh)
-  }, [editor, router])
+  }, [editor, pathname, router])
   return null
 }

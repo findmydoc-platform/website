@@ -50,7 +50,9 @@ const personalRuntimeCatalogs = cache(async (identity: string) => {
   return readPreviewCatalogs((locale) =>
     personal.status === 'draft'
       ? readDraftCatalog(personal.id, personal.commit, locale)
-      : readApprovedCatalog(personal.commit, locale),
+      : personal.draft
+        ? readDraftCatalog(personal.draft, personal.commit, locale)
+        : readApprovedCatalog(personal.commit, locale),
   )
 })
 

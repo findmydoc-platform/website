@@ -1,29 +1,33 @@
-# Runtime Product UI Copy pilot
+# Runtime Product UI Copy
 
-Website Preview can serve the German `/auth/password/reset` page with an approved ui-copy catalog. The default submit button uses `auth.passwordRecovery.request.submit`. The [server adapter](../../src/features/uiCopy/passwordRecovery.ts) resolves the label once and passes it to the interactive form. The browser never selects a revision or fetches a catalog.
+Website requests resolve approved Product UI Copy from the environment's active catalog when runtime delivery is enabled. The [request configuration](../../src/i18n/request.ts) and [runtime loader](../../src/i18n/runtimeCatalog.ts) select one commit per render for both languages. Server adapters pass formatted text or the messages needed by interactive controls to the browser. The [German password-reset form](../../src/features/uiCopy/passwordRecovery.ts) was the first path verified against runtime delivery. See [Website coverage](#website-coverage) for the routes and shared controls that use it today.
 
 ## Catalog selection
 
-The [request configuration](../../src/i18n/request.ts) uses the [runtime loader](../../src/i18n/runtimeCatalog.ts) for `next-intl` lookups on this route. The [Payload Global `uiCopyDelivery`](../../src/globals/UiCopyDelivery/config.ts) is the sole source of `activeCommit` for each environment. The Website stores the locale files in the existing private Supabase Storage bucket alongside media.
+The [Payload Global `uiCopyDelivery`](../../src/globals/UiCopyDelivery/config.ts) owns the active commit in each environment. The Website stores the two prepared locale files in the private Supabase Storage bucket. Preview and Production have independent delivery state and object paths.
 
 | Request or state | Result |
 | --- | --- |
-| Pilot disabled, another route or Production | The Website uses packaged messages. |
-| Pilot enabled, no Global record yet | The Website uses packaged messages without reading the bucket. |
-| Pilot enabled, valid `activeCommit` | All locale lookups in the render use the same commit. The Website reads the approved file for each requested locale. |
-| The Global read fails, the stored reference is invalid or the loader cannot read a valid catalog | The request fails. The Website cannot substitute packaged messages for an active catalog. |
+| Ordinary request with runtime delivery disabled or an uninitialized Global | The Website uses packaged messages. |
+| Ordinary request with runtime delivery enabled and a valid `activeCommit` | All locale lookups use that commit. The Website loads the approved locale files. |
+| A Global read fails, its active reference is invalid, or the approved catalog is missing or invalid | The runtime request fails closed. |
+| Authorized personal or team preview | The Website uses the draft's latest prepared save or base, or the team's fixed review revision. Both previews read published CMS content. |
 
-[ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) defines the requirements for personal previews, fixed team reviews and runtime activation.
+[ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) defines the selection, access, and cache contracts.
 
 ## Personal Copy preview
 
-The [personal editor](https://github.com/findmydoc-platform/ui-copy#personal-editor-pilot) opens the active catalog read-only and shows its commit. Drafts start in German and restore the last selected language when the author reopens them. The `admin` and `content-manager` roles can list their own drafts across sign-in sessions. Opening or reopening issues a new eight-hour personal preview lease for the current Supabase session. Ending the draft revokes its lease. The author can reopen it while its artifacts are retained.
+The [personal editor](https://github.com/findmydoc-platform/ui-copy#personal-editor-pilot) displays the active Production catalog and its commit in Published Copy. It shows the Preview commit separately. If Production uses packaged copy, the editor distinguishes disabled delivery from an uninitialized Global and can open a draft based on Preview. Preview-only installations without a Production reader also label Preview as the draft source. If a configured Production read fails, authors can reopen retained drafts while the editor reports the failed read and pauses creation of new drafts.
+
+The Preview server reads status through a fixed Production-only Payload operation. Set a dedicated `UI_COPY_PRODUCTION_READ_TOKEN` on both Website environments. The operation has no delivery write access and serves exact catalog bytes only for the current active Production commit. Do not reuse the editor service token. When an author starts from Production, Preview verifies the requested commit, the two locale digests, and compatibility with its build before storing the immutable base under the new draft's private object keys. Retention protects that base while the draft is open. An existing draft keeps its original source and base commit after activation or rollback.
+
+ Drafts start in German and restore the last selected language when the author reopens them. The `admin` and `content-manager` roles can list their own drafts across sign-in sessions. Opening or reopening issues a new eight-hour personal preview lease for the current Supabase session. Ending the draft revokes its lease. The author can reopen it while its artifacts are retained.
 
 Configure `UI_COPY_EDITOR_ORIGIN` on Website Preview with the editor's exact HTTPS origin. Use separate origins on the same site so the Website can receive its own sign-in cookie inside the iframe and on editor API requests. Configure the same `UI_COPY_EDITOR_SERVICE_TOKEN` on the Website and editor servers. The browser never receives this token. The editor owns GitHub access. The Website owns storage and the Platform session. [Platform architecture #49](https://github.com/findmydoc-platform/platform-architecture/issues/49) tracks these cross-application boundaries.
 
 The [Payload operations](../../src/endpoints/uiCopyAuthorEditor.ts) check the current author and draft before asking the editor server to save a message in the current draft language. Each save uses the latest prepared revision, or the approved base for the first save. Payload accepts both prepared files only when their messages match that revision with the requested change. A German edit also updates the English runtime fallback when the English ARB has no original translation. Edits preserve the message's ICU arguments. The Website writes them under `drafts/<draft-id>/catalogs/<commit>/`. Storage policies must deny direct access to `drafts/` as well as `catalogs/` for anonymous and signed-in users. The Website records a save only after both files are available. If preparation or storage fails, the preview keeps showing the last successful save, or the base if there is none. Git may already contain the failed or interrupted attempt.
 
-The [preview page](<../../src/app/(frontend)/ui-copy-preview/[draft]/[[...page]]/page.tsx>) renders the request form and its expired-link state in German or English without sending a reset email. The open iframe refreshes after a successful save. Each render checks the current author, Supabase session and draft lease before reading draft artifacts. An earlier lease stays revoked after reopening. An expired or ended draft displays an access notice. The route uses published Payload data even if the browser has a Draft Mode cookie.
+The [preview route](<../../src/app/(frontend)/ui-copy-preview/[draft]/[[...page]]/page.tsx>) renders states registered by the running build, including the reset form and its expired-link state without sending a reset email. The open iframe refreshes after a successful save. Each render checks the current author, Supabase session and draft lease before reading draft artifacts. An earlier lease stays revoked after reopening. An expired or ended draft displays an access notice. The route uses published Payload data even if the browser has a Draft Mode cookie.
 
 The Website composes [feature-owned usage mappings](../../src/features/uiCopy/usage/registry.ts) for the running build. The editor uses ARB messages and metadata for search and details. Authors can edit the messages marked editable by the running Website build in one draft across pages, components and languages. A shared key has one text field per language and lists each mapped placement. Messages remain searchable when they have no direct preview state. Cookie consent copy and the protected wording for inquiry consent, account authorization and privacy disclosures are read-only in the editor.
 
@@ -33,7 +37,7 @@ The change has `no-public-impact` on the existing `public-cached` contract. The 
 
 The author sends the last successfully prepared PR head from the editor. The editor marks the open PR ready and dispatches the review workflow on `main`. The Website holds the exact handoff while the workflow fetches the two ARB blobs. The reusable job runs its pinned exporter, submits the files to Payload, and adds the fixed preview link to the PR after Payload confirms both files. The editor shows the same link and every changed runtime message by key and language, with text from the draft base and the fixed review. Another autosave changes the personal preview and marks the earlier review as stale. Sending the newer commit creates a new review link.
 
-The [team preview](<../../src/app/(frontend)/ui-copy-review/[draft]/[commit]/[[...page]]/page.tsx>) checks the current Payload staff role on every render. Content managers and admins can open the link in the full Website. The pilot navigation keeps the same review commit on the password reset form and the published imprint. Reviewers can switch between German and English on a password reset preview state without leaving that commit or state. Both personal and team previews use the published Page rendition even when the browser has a Draft Mode cookie.
+The [team preview](<../../src/app/(frontend)/ui-copy-review/[draft]/[commit]/[[...page]]/page.tsx>) checks the current Payload staff role on every render. Content managers and admins can open the link in the full Website. Supported navigation, including the locale-specific home link, keeps the same fixed review commit. Reviewers can switch between German and English on a password reset preview state without leaving that commit or state. Both personal and team previews use the published Page rendition even when the browser has a Draft Mode cookie.
 
 The [review operation](../../src/endpoints/uiCopyStoreReview.ts) uses a separate GitHub Actions OIDC identity. The token must bind the draft, PR number, commit and both files to the store-review action. For each current editor save, Payload records a SHA-256 digest of both locale files. The review operation checks both digests before storing the exact prepared files under the immutable `catalogs/<commit>/` keys. The receipt is written only after both files are confirmed, with a SHA-256 digest for each locale. Editor draft writes use `drafts/<draft-id>/` keys and cannot create review receipts. Review handoffs, receipts, and rendered previews stay private and outside persistent public caches.
 
@@ -163,6 +167,10 @@ Payload database. [Platform architecture boundary](https://github.com/findmydoc-
 The Website package supplies the fallback for an environment without an enabled active reference and the format
 contract for activation. Storybook fixtures and compile-time message types also import the package.
 [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md) · [Rollout verification](https://github.com/findmydoc-platform/website/issues/2543)
+
+## Restore the initial Preview catalog
+
+To roll back to the original pilot, dispatch Preview rollback with ui-copy PR 20 and head `6e08cba67609c2ebbd6db108f372369ac12904c2`. The merge-only pilot approval covers this Preview rollback while that commit is retained and compatible. The workflow rechecks the exact merged catalog input. Payload verifies the pinned SHA-256 digests of both approved file bytes and performs the usual authorized update and cache invalidation. The pinned evidence comes from the successful [initialization run](https://github.com/findmydoc-platform/ui-copy/actions/runs/48852330343) and its [locked exporter](https://github.com/findmydoc-platform/ui-copy/tree/f6ffabe964e1448696a51c04d2bc5c9db00e2402). For subsequent initializations the signed request records the originating PR and digests before activating the first catalog. Preview preserves that proof at the first replacement. Production activation and rollback use exact team review receipts.
 
 ## Verify ordinary requests
 

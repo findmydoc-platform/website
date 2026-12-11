@@ -177,7 +177,10 @@ const getFrontendChrome = cache(async () => {
       href: previewHref(item.href),
       subItems: item.subItems?.map((link) => ({ ...link, href: previewHref(link.href) ?? link.href })),
     })),
-    home,
+    home: {
+      ...home,
+      href: personal || review ? (previewHref(home.href === '/' ? '/home' : home.href) ?? home.href) : home.href,
+    },
     isHoldingPublicView,
     locale,
     previewLocale: personal || review ? locale : undefined,

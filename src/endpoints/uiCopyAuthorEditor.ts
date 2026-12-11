@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 
@@ -31,13 +32,16 @@ import {
   prepareMappedCopyDraft,
   readAuthorCopyEntries,
 } from '@/features/uiCopy/author/prepare'
+import { copyDraftBaseArtifact, readCopyDraftBase } from '@/features/uiCopy/author/base'
 import { currentCopyAuthor, type CopyAuthor } from '@/features/uiCopy/author/session'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
+import { readProductionCopy } from '@/features/uiCopy/delivery/published'
 import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
 import { resetSubmitKey } from '@/features/uiCopy/usage/passwordRecovery'
 import { copyUsage } from '@/features/uiCopy/usage/registry'
 import { readCopyReview, requestReviewHandoff, reviewResponse } from '@/features/uiCopy/review/receipts'
+import { compatibleWithPreviewBuild } from './uiCopyPreviewContract'
 
 const activePath = '/ui-copy/editor/active'
 const draftsPath = '/ui-copy/editor/drafts'
@@ -49,6 +53,10 @@ const draftLibraryPath = draftsPath + '/:id/library'
 const openPath = draftsPath + '/:id/open'
 const languagePath = draftsPath + '/:id/language'
 const languageChoice = z.strictObject({ locale: z.enum(copyLocales) })
+const baseRequest = z.strictObject({
+  source: z.enum(['preview', 'production']),
+  commit: z.string().regex(copyCommitPattern),
+})
 const reviewRequest = z.strictObject({ commit: z.string().regex(copyCommitPattern) })
 
 const protectedCopyKeys = new Set([
@@ -176,6 +184,7 @@ async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: st
     if (!token || token.length < 32) return failure(503)
     await requestReviewHandoff(req, id, saved.commit, {
       baseCommit: draft.baseCommit,
+      baseSource: draft.baseSource,
       label: saved.label,
       labels: saved.labels,
       digests: saved.digests,
@@ -227,14 +236,14 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
           : prior.label === label
       return sameEdit ? Response.json({ commit: prior.commit, label: prior.label, labels: prior.labels }) : failure(409)
     }
-    const input = { id, baseCommit: draft.baseCommit, expectedCommit, label }
+    const input = { id, baseCommit: draft.baseCommit, baseSource: draft.baseSource, expectedCommit, label }
     let labels = saved?.labels
     if (!mappedKey && locale) {
       const [de, en] = labels
         ? [labels.de, labels.en]
         : await Promise.all([
-            saved?.label ?? readApprovedCatalog(draft.baseCommit, 'de').then(activeResetLabel),
-            readApprovedCatalog(draft.baseCommit, 'en').then(activeResetLabel),
+            saved?.label ?? readCopyDraftBase(id, draft, 'de').then(activeResetLabel),
+            readCopyDraftBase(id, draft, 'en').then(activeResetLabel),
           ])
       labels = { de, en, [locale]: label }
     } else if (!mappedKey && labels) {
@@ -275,8 +284,72 @@ function editableCopyKey(key: string) {
 }
 
 async function library(origin: string, commit: string) {
-  const entries = await readAuthorCopyEntries(origin, commit)
-  return Response.json({ commit, entries, usage: authoringUsage })
+  return { commit, entries: await readAuthorCopyEntries(origin, commit), usage: authoringUsage }
+}
+
+async function editorLibrary(req: PayloadRequest, origin: string) {
+  const [production, previewCommit] = await Promise.all([readProductionCopy(), activeUiCopyCommit(req.payload, req)])
+  const productionState = production.state === 'changed' ? 'unavailable' : production.state
+  const previewDraftAllowed =
+    production.state === 'disabled' ||
+    production.state === 'uninitialized' ||
+    (production.state === 'unavailable' && !production.configured)
+  const source = production.state === 'active' ? 'production' : 'preview'
+  const commit = production.state === 'active' ? production.commit : previewCommit
+  const visible = commit ? await library(origin, commit) : {}
+  return Response.json({
+    ...visible,
+    source: commit ? source : null,
+    productionState,
+    previewCommit,
+    draftBase: commit && (source === 'production' || previewDraftAllowed) ? { source, commit } : null,
+  })
+}
+
+async function createDraft(req: PayloadRequest, author: CopyAuthor) {
+  const body = await req.json?.().catch(() => undefined)
+  const choice = baseRequest.safeParse(body)
+  // Older editor clients had no base field and only supported the isolated Preview pilot.
+  const legacy = body === undefined || (body && typeof body === 'object' && Object.keys(body).length === 0)
+  if (!choice.success && !legacy) return failure(400)
+  const selected = choice.success ? choice.data : undefined
+  const production = await readProductionCopy(
+    selected?.source === 'production' ? { catalogCommit: selected.commit } : {},
+  )
+  if (production.state === 'changed') return failure(409)
+  if (production.state === 'unavailable' && production.configured) return failure(503)
+  const source = production.state === 'active' ? 'production' : 'preview'
+  if ((selected && selected.source !== source) || (legacy && source === 'production')) return failure(409)
+  const files = production.state === 'active' ? production.catalog?.files : undefined
+  if (source === 'production' && (!files || !compatibleWithPreviewBuild(files))) return failure(503)
+
+  return (
+    (await withUiCopyDeliveryGuard(req, async () => {
+      const copy =
+        production.state === 'active' && files
+          ? { commit: production.commit, label: activeResetLabel(JSON.parse(files.de)) }
+          : await active(req)
+      if (!copy) return failure(503)
+      if (selected && copy.commit !== selected.commit) return failure(409)
+      const id = randomUUID()
+      const base = { baseCommit: copy.commit, baseSource: source } as const
+      await registerCopyArtifact(req, copyDraftBaseArtifact(id, base))
+      if (files && (await storeDraftCatalog(id, copy.commit, files)) === 'conflict') return failure(409)
+      const { lease } = await startCopyDraft(req, author, base, id)
+      return Response.json(
+        {
+          id,
+          lease,
+          ...base,
+          commit: null,
+          locale: 'de',
+          label: copy.label,
+          previewPath: personalCopyPreviewPath(id, lease),
+        },
+        { status: 201 },
+      )
+    })) ?? failure(503)
+  )
 }
 
 async function openDraft(req: PayloadRequest, author: CopyAuthor) {
@@ -292,22 +365,24 @@ async function openDraft(req: PayloadRequest, author: CopyAuthor) {
         const current = await readCopyDraft(req, id)
         if (!current || current.subject !== author.subject) return failure(404)
         const saved = await latestCopySave(req, id)
-        if (await expiredCopyArtifact(req, { commit: current.baseCommit })) return failure(410)
+        const baseArtifact = copyDraftBaseArtifact(id, current)
+        if (await expiredCopyArtifact(req, baseArtifact)) return failure(410)
         if (saved && (await expiredCopyArtifact(req, { draft: id, commit: saved.commit }))) return failure(410)
         const [base] = await Promise.all(
           copyLocales.flatMap((locale) => [
-            readApprovedCatalog(current.baseCommit, locale),
+            readCopyDraftBase(id, current, locale),
             ...(saved ? [readDraftCatalog(id, saved.commit, locale)] : []),
           ]),
         )
         const baseLabel = activeResetLabel(base)
-        await registerCopyArtifact(req, { commit: current.baseCommit })
+        await registerCopyArtifact(req, baseArtifact)
         if (saved) await registerCopyArtifact(req, { draft: id, commit: saved.commit })
         const lease = await reopenCopyDraft(req, current, author)
         return Response.json({
           id,
           lease,
           baseCommit: current.baseCommit,
+          baseSource: current.baseSource,
           commit: saved?.commit ?? null,
           locale: current.locale,
           label: saved?.label ?? baseLabel,
@@ -348,17 +423,14 @@ export const uiCopyAuthorEditorEndpoints: Endpoint[] = [
     const copy = await active(req)
     return copy ? Response.json(copy) : failure(503)
   }),
-  ...endpoint(libraryPath, 'get', async (req, _author, origin) => {
-    const commit = await activeUiCopyCommit(req.payload, req)
-    return commit ? library(origin, commit) : failure(503)
-  }),
+  ...endpoint(libraryPath, 'get', (req, _author, origin) => editorLibrary(req, origin)),
   ...endpoint(draftLibraryPath, 'get', async (req, author, origin) => {
     const id = requestDraftId(req)
     if (!id) return failure(404)
     const draft = await authorizedCopyDraft(req, author, id)
     if (typeof draft === 'number') return failure(draft)
     const saved = await latestCopySave(req, id)
-    return library(origin, saved?.commit ?? draft.baseCommit)
+    return Response.json(await library(origin, saved?.commit ?? draft.baseCommit))
   }),
   ...endpoint(
     draftsPath,
@@ -366,33 +438,7 @@ export const uiCopyAuthorEditorEndpoints: Endpoint[] = [
     async (req, author) => Response.json({ drafts: await listCopyDrafts(req, author) }),
     false,
   ),
-  ...endpoint(
-    draftsPath,
-    'post',
-    async (req, author) => {
-      return (
-        (await withUiCopyDeliveryGuard(req, async () => {
-          const copy = await active(req)
-          if (!copy) return failure(503)
-          await registerCopyArtifact(req, { commit: copy.commit })
-          const { id, lease } = await startCopyDraft(req, author, copy.commit)
-          return Response.json(
-            {
-              id,
-              lease,
-              baseCommit: copy.commit,
-              commit: null,
-              locale: 'de',
-              label: copy.label,
-              previewPath: personalCopyPreviewPath(id, lease),
-            },
-            { status: 201 },
-          )
-        })) ?? failure(503)
-      )
-    },
-    'GET, POST',
-  ),
+  ...endpoint(draftsPath, 'post', createDraft, 'GET, POST'),
   ...endpoint(openPath, 'post', openDraft),
   ...endpoint(languagePath, 'post', (req, author) => changeDraft(req, author, 'language')),
   ...endpoint(savePath, 'post', save),

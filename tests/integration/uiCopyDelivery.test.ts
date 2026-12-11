@@ -97,7 +97,7 @@ it('denies a signed dispatch when both the server pins and their claims are miss
 it('activates only a complete immutable catalog and rejects a second initialization', async () => {
   const payload = await getPayload({ config })
   const storage = await previewStorage()
-  const body = candidate()
+  const body = { ...candidate(), pull: 91 }
   const submit = async (input = body) => initialize(input, await workflowHeaders(input))
   const read = () => payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
   const german = `/private-copy/catalogs/${body.commit}/de.json`
@@ -114,10 +114,8 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect(storage.files.get(german) === body.files.de).toBe(true)
     expect((await read()).activeCommit).toBeUndefined()
 
-    const competitor = { ...candidate('Parallelversand'), commit: 'b'.repeat(40) }
-    // Both requests must reach the final object read before either can initialize the Global.
-    storage.pending.add(english)
-    storage.pending.add(`/private-copy/catalogs/${competitor.commit}/en.json`)
+    const competitor = { ...candidate('Parallelversand'), commit: 'b'.repeat(40), pull: 92 }
+    // The competing initialization cannot replace the first immutable catalog.
     vi.mocked(revalidateTag).mockClear()
     const attempts = await Promise.all([submit(), submit(competitor)])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
@@ -129,7 +127,7 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect(await read()).toMatchObject(delivery)
 
     storage.requests.length = 0
-    const next = { ...candidate('Nächster Versuch'), commit: 'c'.repeat(40) }
+    const next = { ...candidate('Nächster Versuch'), commit: 'c'.repeat(40), pull: 93 }
     expect((await submit(next)).status).toBe(409)
     expect(storage.requests).toEqual([])
     expect(await read()).toMatchObject(delivery)
@@ -421,6 +419,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect(draft).toEqual({
       id: expect.any(String),
       baseCommit: active.commit,
+      baseSource: 'preview',
       label: 'Aktiver Reset-Text',
       commit: null,
       locale: 'de',
@@ -755,7 +754,8 @@ it('activates verified exact review bytes, serializes competing requests, and re
   const payload = await getPayload({ config })
   const req = await createLocalReq({}, payload)
   const global = await payload.findGlobal({ slug: 'uiCopyDelivery', overrideAccess: true })
-  const bootstrap = { ...candidate('Text aus dem Pakettest'), commit: global.activeCommit }
+  const initialized = global.activeCommit === candidate().commit ? candidate() : candidate('Parallelversand')
+  const bootstrap = { ...initialized, commit: global.activeCommit }
   const alpha = { ...candidate('Text aus Testprüfung A'), commit: fullSha('1') }
   const beta = { ...candidate('Text aus Testprüfung B'), commit: fullSha('2') }
   const rival = { ...candidate('Text aus Testprüfung C'), commit: fullSha('3') }
@@ -850,6 +850,25 @@ it('activates verified exact review bytes, serializes competing requests, and re
       rollbackCommits: [afterSecond.activeCommit, bootstrap.commit],
     })
     expect((await state('103')).completed).toBe(true)
+
+    const beforeBootstrap = await state('105')
+    const proof = beforeBootstrap.bootstrap
+    expect(proof).toMatchObject({ commit: bootstrap.commit })
+    const rollbackBootstrap = {
+      action: 'rollback',
+      operationId: '105',
+      expectedActive: beforeBootstrap.activeCommit,
+      expectedVersion: beforeBootstrap.version,
+      ...proof,
+    }
+    expect((await submit({ ...rollbackBootstrap, pull: 999 }, 'rollback', '105')).status).toBe(409)
+    const english = `/private-copy/catalogs/${bootstrap.commit}/en.json`
+    storage.files.set(english, bootstrap.files.en + '\n')
+    expect((await submit(rollbackBootstrap, 'rollback', '105')).status).toBe(409)
+    storage.files.set(english, bootstrap.files.en)
+    expect((await submit(rollbackBootstrap, 'rollback', '105')).status).toBe(200)
+    const restored = await runtimeMessages(new Headers({ [FRONTEND_PATH_HEADER]: RECOVERY_REQUEST_PATH }), 'de')
+    expect(restored).toMatchObject(JSON.parse(bootstrap.files.de))
   } finally {
     await storage.close()
     vi.unstubAllEnvs()
@@ -960,6 +979,17 @@ it('promotes only exact reviewed bytes into Production and rolls back from Produ
     expect((await stage(invalid, incompatible.files, '512')).status).toBe(422)
     expect((await stage(base, second.files, '510')).status).toBe(409)
 
+    const beforeStage = (await snapshot('510')).activeCommit
+    const blockedProductionEnglish = `/private-copy/production/catalogs/${first.commit}/en.json`
+    storage.blocked.add(blockedProductionEnglish)
+    expect((await stage(base, first.files, '510')).status).toBe(503)
+    expect((await copyArtifacts(req)).find(({ commit }) => commit === first.commit)).toMatchObject({
+      commit: first.commit,
+      state: 'ready',
+      unprotectedSince: null,
+    })
+    expect((await snapshot('510')).activeCommit).toBe(beforeStage)
+    storage.blocked.clear()
     expect((await stage(base, first.files, '510')).status).toBe(200)
     expect((await transition(base, 'activate', '510')).status).toBe(200)
     expect(await publicCopy()).toBeNull()

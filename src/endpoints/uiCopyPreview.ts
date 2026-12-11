@@ -1,5 +1,8 @@
 import type { PayloadRequest } from 'payload'
 
+import { recordPreviewBootstrap } from '@/features/uiCopy/delivery/bootstrap'
+import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
+import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { storeApprovedCatalog } from '@/globals/UiCopyDelivery/catalog'
 import { initializeDelivery } from '@/globals/UiCopyDelivery/config'
 import { activeUiCopyCommit, runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
@@ -15,18 +18,18 @@ export async function initializeUiCopyPreview(req: PayloadRequest): Promise<Resp
   if (req.transactionID != null || req.context.disableRevalidate) return new Response(null, { status: 503 })
 
   try {
-    const previousCommit = await activeUiCopyCommit(req.payload, req)
-    if (previousCommit !== null) return new Response(null, { status: 409 })
-    if ((await storeApprovedCatalog(candidate.commit, candidate.files)) === 'conflict') {
-      return new Response(null, { status: 409 })
-    }
-    try {
+    const status = await withUiCopyDeliveryGuard(req, async () => {
+      if (await activeUiCopyCommit(req.payload, req)) return 409
+      if (await expiredCopyArtifact(req, { commit: candidate.commit })) return 410
+      await registerCopyArtifact(req, { commit: candidate.commit })
+      if ((await storeApprovedCatalog(candidate.commit, candidate.files)) === 'conflict') return 409
+      if (candidate.pull !== undefined) {
+        if (!(await recordPreviewBootstrap(req, { ...candidate, pull: candidate.pull }))) return 409
+      }
       await initializeDelivery(req, candidate.commit)
-    } catch (error) {
-      // A concurrent first insert can win after our initial read. Never retry the update.
-      if (await activeUiCopyCommit(req.payload, req)) return new Response(null, { status: 409 })
-      throw error
-    }
+      return 200
+    })
+    if (status !== 200) return new Response(null, { status: status ?? 409 })
   } catch {
     return new Response(null, { status: 503 })
   }

@@ -3,7 +3,11 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
 
-export async function previewStorage({ publicBucket = false, duplicateCode = 'KeyAlreadyExists' } = {}) {
+export async function previewStorage({
+  publicBucket = false,
+  duplicateCode = 'KeyAlreadyExists',
+  beforeRemove,
+}: { publicBucket?: boolean; duplicateCode?: string; beforeRemove?: (paths: string[]) => Promise<void> } = {}) {
   let serviceRole = randomUUID()
   const files = new Map<string, string>()
   const blocked = new Set<string>()
@@ -56,6 +60,7 @@ export async function previewStorage({ publicBucket = false, duplicateCode = 'Ke
         response.writeHead(400).end()
         return
       }
+      await beforeRemove?.(prefixes)
       const removed = prefixes.filter((key) => files.delete('/private-copy/' + key))
       response
         .writeHead(200, { 'Content-Type': 'application/json' })

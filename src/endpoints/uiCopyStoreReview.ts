@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { claimCopyDraftSave, latestCopySave } from '@/features/uiCopy/author/drafts'
 import { copyCommitPattern, draftIdPattern } from '@/features/uiCopy/author/contract'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
-import { registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
+import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import {
   contentDigest,
   pilotReviewCopyChanges,
@@ -102,6 +102,7 @@ export async function storeUiCopyReview(req: PayloadRequest) {
       }
       return (
         (await withUiCopyDeliveryGuard(req, async () => {
+          if (await expiredCopyArtifact(req, { commit })) return failure(410)
           const existing = await readCopyReview(req, draft, commit)
           if (existing && !isDeepStrictEqual(existing, review)) return failure(409)
           await registerCopyArtifact(req, { commit, review: { draft, pull } })

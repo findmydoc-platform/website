@@ -235,6 +235,7 @@ export interface Config {
     landingPages: LandingPage;
     aboutLanding: AboutLanding;
     partnerLanding: PartnerLanding;
+    uiCopyDelivery: UiCopyDelivery;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
@@ -243,6 +244,7 @@ export interface Config {
     landingPages: LandingPagesSelect<false> | LandingPagesSelect<true>;
     aboutLanding: AboutLandingSelect<false> | AboutLandingSelect<true>;
     partnerLanding: PartnerLandingSelect<false> | PartnerLandingSelect<true>;
+    uiCopyDelivery: UiCopyDeliverySelect<false> | UiCopyDeliverySelect<true>;
   };
   locale: 'en' | 'de';
   widgets: {
@@ -7855,6 +7857,20 @@ export interface PartnerLanding {
   createdAt?: string | null;
 }
 /**
+ * Active and previous approved Website Copy revisions.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "uiCopyDelivery".
+ */
+export interface UiCopyDelivery {
+  id: number;
+  singleton: string;
+  activeCommit: string;
+  rollbackCommits?: string[] | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
@@ -8523,6 +8539,18 @@ export interface PartnerLandingSelect<T extends boolean = true> {
         description?: T;
       };
   _status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "uiCopyDelivery_select".
+ */
+export interface UiCopyDeliverySelect<T extends boolean = true> {
+  singleton?: T;
+  activeCommit?: T;
+  rollbackCommits?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

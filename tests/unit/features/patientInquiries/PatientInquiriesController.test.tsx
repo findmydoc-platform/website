@@ -162,6 +162,28 @@ describe('PatientInquiriesController', () => {
     await waitFor(() => expect(screen.getAllByText(item.interest.label, { exact: true })).toHaveLength(2))
   })
 
+  it('keeps surrounding punctuation outside chat links and preserves the message text', async () => {
+    const appointment = 'https://example.test/appointment'
+    const hours = 'https://example.test/guide/Hours_(clinic)'
+    const estimate = 'https://example.test/fees%2E?currency=EUR%2CGBP&year=2026#estimate%21'
+    const message = `See ${appointment}. Hours (${hours}). Estimate: <${estimate}>`
+    const api = createApi({
+      readDetail: vi.fn().mockResolvedValue({
+        changeCursor: 'detail-1',
+        inquiry: { ...detail, timeline: [{ ...clinicReply, text: message }] },
+        unchanged: false,
+      }),
+    })
+
+    render(<PatientInquiriesController api={api} initialInquiryId={item.id} loginHref="/login/patient" mode="detail" />)
+
+    const appointmentLink = await screen.findByRole('link', { name: appointment })
+    expect(appointmentLink.getAttribute('href')).toBe(appointment)
+    expect(screen.getByRole('link', { name: hours }).getAttribute('href')).toBe(hours)
+    expect(screen.getByRole('link', { name: estimate }).getAttribute('href')).toBe(estimate)
+    expect(appointmentLink.closest('p')?.textContent).toBe(message)
+  })
+
   it('marks an explicit deep link read once and never repeats the write during polling', async () => {
     const api = createApi()
 

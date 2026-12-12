@@ -1,7 +1,13 @@
 import { APIError, type PayloadRequest } from 'payload'
+import type { PlatformStaff } from '@/payload-types'
 import { classifyDatabaseAvailabilityError } from '@/features/databaseAvailability'
 
-export type PlatformStaffLookupOptions = { propagateDatabaseFailure?: boolean }
+export type PlatformStaffLookupOptions = {
+  propagateDatabaseFailure?: boolean
+  allowedRoles?: readonly PlatformStaff['role'][]
+}
+
+const platformRoles = ['admin', 'support', 'content-manager'] as const
 
 export async function requireCurrentPlatformStaff(
   req: PayloadRequest,
@@ -21,7 +27,7 @@ export async function requireCurrentPlatformStaff(
       if (options?.propagateDatabaseFailure && classifyDatabaseAvailabilityError(error)) throw error
       return null
     })
-  if (!staff || !['admin', 'support', 'content-manager'].includes(staff.role)) {
+  if (!staff || !(options?.allowedRoles ?? platformRoles).includes(staff.role)) {
     throw new APIError('Platform staff access is required.', 403)
   }
 }

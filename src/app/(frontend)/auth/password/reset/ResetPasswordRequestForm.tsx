@@ -51,6 +51,7 @@ export function ResetPasswordRequestForm({
   preparationNotice,
   languageSwitch,
   signInOptions,
+  preview = false,
 }: {
   copy: RecoveryRequestFormCopy
   reason?: ResetPasswordReason | null
@@ -59,6 +60,7 @@ export function ResetPasswordRequestForm({
   preparationNotice?: string
   languageSwitch?: { locale: UiCopyLocale; targets: LanguageSwitchTargets }
   signInOptions?: ReactNode
+  preview?: boolean
 }) {
   const [formState, setFormState] = useState<FormState>({ status: 'idle' })
   const formRef = useRef<HTMLFormElement>(null)
@@ -99,7 +101,7 @@ export function ResetPasswordRequestForm({
 
     const form = event.currentTarget
     setFormState({ status: 'idle' })
-    if (!formValidation.validateForm(form)) return
+    if (!formValidation.validateForm(form) || preview) return
 
     setFormState({ status: 'submitting' })
 
@@ -146,7 +148,7 @@ export function ResetPasswordRequestForm({
         <form
           ref={formRef}
           method="post"
-          action="/api/auth/password/reset"
+          action={preview ? undefined : '/api/auth/password/reset'}
           onSubmit={handleSubmit}
           onInvalid={formValidation.handleInvalid}
           className="space-y-4"

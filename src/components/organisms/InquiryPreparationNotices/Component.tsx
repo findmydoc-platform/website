@@ -1,7 +1,7 @@
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/atoms/button'
 import { UiLink } from '@/components/molecules/Link'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
-import { getInquiryHandoffTranslator } from '@/features/inquiryPreparations/copy'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { Fragment, type ReactNode } from 'react'
@@ -18,6 +18,7 @@ export type InquiryPreparationNoticesProps = {
   onRetry: (reference: string) => void
   onCheckStatus?: (reference: string) => void
   signInHref?: string
+  inquiryHref?: (inquiryId?: string) => string
   renderSubmitted?: (item: PreparationReceipt) => ReactNode
 }
 
@@ -32,9 +33,10 @@ export function InquiryPreparationNotices({
   onCheckStatus,
   renderSubmitted,
   signInHref,
+  inquiryHref,
 }: InquiryPreparationNoticesProps) {
+  const t = useTranslations('website.inquiry')
   if (!items.length && !error) return null
-  const t = getInquiryHandoffTranslator(locale)
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   return (
     <section aria-label={t('handoff.name')} className="min-w-0">
@@ -99,7 +101,7 @@ export function InquiryPreparationNotices({
                   <UiLink
                     appearance="inline"
                     className={actionLinkClassName}
-                    href={patientInquiriesPath(locale, item.inquiryId)}
+                    href={inquiryHref?.(item.inquiryId) ?? patientInquiriesPath(locale, item.inquiryId)}
                   >
                     {t('handoff.view')}
                   </UiLink>

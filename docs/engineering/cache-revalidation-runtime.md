@@ -50,17 +50,20 @@ Private, draft, preview, admin, auth, patient-specific, cookie-bound, and reques
 
 ### Product UI Copy
 
-The [Website Preview pilot](../frontend/runtime-product-ui-copy.md) has a `public-cached` dependency because the active commit selects shared wording. The [cache policy](../../src/utilities/cachePolicy/index.ts) assigns both the delivery Global and the immutable catalog to `ui-copy-owner` in the `shared-public` class.
+The [Website runtime](../frontend/runtime-product-ui-copy.md) has a `public-cached` dependency because the active commit selects shared wording. The [cache policy](../../src/utilities/cachePolicy/index.ts) assigns both the delivery Global and the immutable catalog to `ui-copy-owner` in the `shared-public` class.
 
 | Dependency | Read and invalidation |
 | --- | --- |
 | `global:uiCopyDelivery` | The [runtime loader](../../src/i18n/runtimeCatalog.ts) reads the active commit once per server render, independently of locale. The reference stays outside `getCachedGlobal` and the persistent Data Cache. |
-| `surface:product-ui-copy-catalog` | The loader caches only approved immutable files by commit, locale, bucket and endpoint. A different commit selects a different key. |
-| `/auth/password/reset` | The Website renders the German reset page on each request. Its response stays outside the persistent public cache. |
+| `surface:product-ui-copy-catalog` | The loader caches only approved immutable files by commit, locale, environment, bucket and endpoint. A different commit selects a different key. |
+| Frontend HTML, RSC and metadata | Responses that read Copy use request headers and render dynamically. Public reads behind Clinic Detail, Listing Comparison and shared chrome cache raw published data. Copy formatting runs after those reads. |
 
-After the first Global write commits, the Website sends `previousCommit: null` and the new `activeCommit` to the [planner](../../src/utilities/cacheRevalidation/planner.ts). The [executor](../../src/utilities/cacheRevalidation/executor.ts) invalidates only `global:uiCopyDelivery`. The plan has no paths. It leaves immutable artifacts, published Payload data, sitemaps and discovery output intact. If invalidation fails, the endpoint reports failure and the new reference remains active.
+After activation or rollback commits, the Website sends the previous and new commits (a first activation has `previousCommit: null`) to the [planner](../../src/utilities/cacheRevalidation/planner.ts). The [executor](../../src/utilities/cacheRevalidation/executor.ts) invalidates only `global:uiCopyDelivery`. The plan has no paths. It leaves immutable artifacts, published Payload data, sitemaps and discovery output intact. If invalidation fails, the endpoint reports failure and the new reference remains active.
 
-Deleting an object leaves cached bytes available. Before enabling the pilot, the Copy owner must provide a way to deny a revoked artifact before the cache read or evict it. The one-time initialization endpoint cannot revoke or replace a catalog. [ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md#public-cache-contract) defines the dependencies to verify as further routes adopt runtime Copy.
+An object can remain in the Data Cache after storage deletion. The active reference never selects objects eligible for
+retirement. Team review checks expiry before reading its request-bound copy. For an active revision that must stop
+being served, run a verified rollback first. Treat removal of cached bytes as a separate storage and cache operation.
+[ADR 044](../adrs/044-adr-website-runtime-product-ui-copy.md#public-cache-contract)
 
 ## Revalidation Flow
 

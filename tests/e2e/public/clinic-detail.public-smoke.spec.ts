@@ -290,7 +290,11 @@ test.describe('published clinic overview languages', () => {
     await expect(viewLocation).toBeVisible()
     await expect(location.getByRole('link', { name: 'Directions' })).toHaveCount(0)
     await expect(location.getByRole('link', { name: 'View map in OpenStreetMap' })).toHaveCount(0)
-    await location.screenshot({ path: testInfo.outputPath('clinic-location-address-only-en-mobile.png') })
+    await location.screenshot({
+      // Preserve form styles outside the screenshot while the page hydrates.
+      caret: 'initial',
+      path: testInfo.outputPath('clinic-location-address-only-en-mobile.png'),
+    })
     await viewLocation.click()
 
     const dialog = page.getByRole('dialog', { name: /^Location of/ })

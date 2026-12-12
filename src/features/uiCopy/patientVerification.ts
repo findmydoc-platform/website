@@ -2,8 +2,8 @@ import { getTranslations } from 'next-intl/server'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-export async function patientVerificationResendCopy() {
-  const translate = await getTranslations('auth.patientVerification.resend')
+export async function patientVerificationResendCopy(locale: UiCopyLocale) {
+  const translate = await getTranslations({ locale, namespace: 'auth.patientVerification.resend' })
 
   return {
     title: translate('title'),
@@ -24,7 +24,7 @@ export async function patientVerificationResendCopy() {
 export type PatientVerificationResendCopy = Awaited<ReturnType<typeof patientVerificationResendCopy>>
 
 export async function patientVerificationCopy(locale: UiCopyLocale) {
-  const translate = await getTranslations('auth.patientVerification.confirmation')
+  const translate = await getTranslations({ locale, namespace: 'auth.patientVerification.confirmation' })
   const registrationPath = localizedPatientAuthPath('/register/patient', locale)
 
   return {
@@ -46,7 +46,7 @@ export async function patientVerificationCopy(locale: UiCopyLocale) {
 
 export type PatientVerificationCopy = Awaited<ReturnType<typeof patientVerificationCopy>>
 
-export async function patientVerificationMetadataTitle() {
-  const translate = await getTranslations('auth.patientVerification.confirmation')
+export async function patientVerificationMetadataTitle(locale: UiCopyLocale) {
+  const translate = await getTranslations({ locale, namespace: 'auth.patientVerification.confirmation' })
   return translate('pageTitle')
 }

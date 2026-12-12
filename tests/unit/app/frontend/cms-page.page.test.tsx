@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Where } from 'payload'
 
 import { TEMPORARY_LANDING_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
-import { FRONTEND_PATH_HEADER } from '@/i18n/requestLocale'
+import { FRONTEND_PATH_HEADER, type UiCopyLocale } from '@/i18n/requestLocale'
 import { cloneBaselineLandingPages } from '../../helpers/landingPagesBaseline'
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +14,19 @@ const mocks = vi.hoisted(() => ({
   headers: vi.fn(),
 }))
 
+vi.mock('next-intl/server', async () => {
+  const { createTranslator } = await import('next-intl')
+  const { packagedMessages } = await import('@/i18n/packagedMessages')
+  return {
+    getTranslations: async ({
+      locale,
+      namespace,
+    }: {
+      locale: UiCopyLocale
+      namespace: 'website.errors' | 'website.home' | 'blog'
+    }) => createTranslator({ locale, namespace, messages: packagedMessages(locale) }),
+  }
+})
 vi.mock('next/headers', () => ({ draftMode: mocks.draftMode, headers: mocks.headers }))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),

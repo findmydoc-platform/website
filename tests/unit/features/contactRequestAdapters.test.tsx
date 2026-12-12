@@ -21,6 +21,24 @@ const fillAndSubmitContactForm = () => {
 }
 
 describe('FormBridgePublicContactSectionAdapter', () => {
+  it('lets Copy reviewers see the confirmation without sending the message to the bridge', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
+    global.fetch = fetchMock
+
+    render(
+      <FormBridgePublicContactSectionAdapter
+        copyPreview
+        title="Contact preview"
+        description="Preview form"
+        contactFormLabels={{ ...DEFAULT_CONTACT_FORM_LABELS, successMessage: 'Test preview confirmation' }}
+      />,
+    )
+    fillAndSubmitContactForm()
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Test preview confirmation')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('submits the normalized contact payload through the form-bridge endpoint', async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
     global.fetch = fetchMock

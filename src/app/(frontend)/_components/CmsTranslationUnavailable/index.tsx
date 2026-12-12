@@ -7,22 +7,25 @@ import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwi
 import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 
-const copy = getPublicErrorCopy('en')
-export const cmsTranslationNoticeTitle = copy.germanAvailable
+export async function cmsTranslationNoticeTitle() {
+  return (await getPublicErrorCopy('en')).germanAvailable
+}
 
 export function CmsTranslationUnavailable({
   germanPath,
   breadcrumbs,
+  copy,
 }: {
   germanPath: string
   breadcrumbs?: BreadcrumbItem[]
+  copy: Pick<Awaited<ReturnType<typeof getPublicErrorCopy>>, 'germanAvailable' | 'readGerman'>
 }) {
   return (
     <div lang="en">
       <CmsDocumentLanguage locale="en" />
       <CmsLanguageSwitchRoute locale="en" targets={{ de: germanPath }} />
       <BlogHero
-        title={cmsTranslationNoticeTitle}
+        title={copy.germanAvailable}
         subtitle={null}
         breadcrumbs={breadcrumbs}
         action={

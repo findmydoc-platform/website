@@ -16,8 +16,7 @@ import { clinicProfileLocaleFromPath } from '@/i18n/clinicProfilePath'
 import { SAVED_CLINICS_PATHS } from '@/i18n/savedClinicsPath'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import { PATIENT_LOGIN_PATH, localizedPatientAuthPath } from '@/i18n/patientAuthPath'
-import { ENGLISH_PATIENT_LOGIN_PATH } from '@/i18n/requestLocale'
-import type { UiCopyLocale } from '@/i18n/requestLocale'
+import { ENGLISH_PATIENT_LOGIN_PATH, uiCopyLocaleFromHeaders, type UiCopyLocale } from '@/i18n/requestLocale'
 import Link from 'next/link'
 import { headers } from 'next/headers'
 import { createLocalReq, getPayload } from 'payload'
@@ -58,7 +57,11 @@ export default async function LoginPage({
       )
     : null
   const afterRegistration = resolvedSearchParams?.message === 'patient-check-email'
-  const copy = await patientLoginCopy(preparation?.expiresAt, afterRegistration)
+  const copy = await patientLoginCopy(
+    uiCopyLocaleFromHeaders(requestHeaders),
+    preparation?.expiresAt,
+    afterRegistration,
+  )
   const showCheckEmailStatus = afterRegistration && !copy.inquirySaved
   const registrationHref = localizedPatientAuthPath('/register/patient', copy.locale)
   const recoveryHref = localizedPatientAuthPath('/auth/password/reset', copy.locale)

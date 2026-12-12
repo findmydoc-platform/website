@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { AlertCircle, ChevronRight, Inbox, LoaderCircle, LockKeyhole } from 'lucide-react'
@@ -17,13 +18,14 @@ import {
   patientInquiryPreview,
 } from '@/features/patientInquiries/copy'
 import type { PatientInquiryFilter } from '@/features/patientInquiries/model'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import type { InquiryTranslator } from '@/features/uiCopy/inquiry'
 import { cn } from '@/utilities/ui'
 
 type PatientInquiryQueueProps = {
   data?: PatientInquiryQueueDTO
   error?: string
   filter: PatientInquiryFilter
+  inquiryHref?: (inquiryId?: string) => string
   onFilterChange: (filter: PatientInquiryFilter) => void
   onLoadMore: () => void
   onRetry: () => void
@@ -46,7 +48,7 @@ const getInitials = (name: string): string =>
     .map((part) => part[0]?.toUpperCase())
     .join('') || 'CL'
 
-const formatActivityTime = (value: string, now: Date, locale: UiCopyLocale): string => {
+const formatActivityTime = (value: string, now: Date, locale: UiCopyLocale, t: InquiryTranslator): string => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   const day = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
@@ -60,7 +62,7 @@ const formatActivityTime = (value: string, now: Date, locale: UiCopyLocale): str
   const previous = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(
     yesterday,
   )
-  if (day === previous) return getInquiryTranslator(locale)('inbox.date.yesterday')
+  if (day === previous) return t('inbox.date.yesterday')
   return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' }).format(date)
 }
 
@@ -78,23 +80,25 @@ const StatusBadge = ({ lifecycle, label }: Pick<PatientInquiryListItemDTO, 'life
 
 const InquiryRow = ({
   locale,
+  inquiryHref,
   item,
   now,
   onSelect,
   selected,
 }: {
   locale: UiCopyLocale
+  inquiryHref?: (inquiryId?: string) => string
   item: PatientInquiryListItemDTO
   now: Date
   onSelect: (inquiryId: string) => void
   selected: boolean
 }) => {
-  const t = getInquiryTranslator(locale)
-  const clinicName = patientInquiryClinicName(locale, item)
+  const t = useTranslations('website.inquiry')
+  const clinicName = patientInquiryClinicName(t, item)
   return (
     <li>
       <Link
-        href={patientInquiriesPath(locale, item.id)}
+        href={inquiryHref?.(item.id) ?? patientInquiriesPath(locale, item.id)}
         aria-current={selected ? 'page' : undefined}
         data-inquiry-id={item.id}
         className={cn(
@@ -123,10 +127,10 @@ const InquiryRow = ({
         <span className="col-start-2 min-w-0 space-y-1.5">
           <span className="block leading-5 font-semibold wrap-anywhere text-foreground">{clinicName}</span>
           <span className="block text-sm leading-5 wrap-anywhere text-muted-foreground">
-            {patientInquiryInterestLabel(locale, item)}
+            {patientInquiryInterestLabel(t, locale, item)}
           </span>
           <span className="line-clamp-2 text-sm leading-6 text-foreground lg:hidden">
-            {patientInquiryPreview(locale, item)}
+            {patientInquiryPreview(t, item)}
           </span>
         </span>
         <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:gap-2">
@@ -136,7 +140,7 @@ const InquiryRow = ({
               <LockKeyhole className="size-3.5" aria-hidden="true" /> {t('inbox.moderation.status.restricted')}
             </span>
           ) : null}
-          <time dateTime={item.lastActivityAt}>{formatActivityTime(item.lastActivityAt, now, locale)}</time>
+          <time dateTime={item.lastActivityAt}>{formatActivityTime(item.lastActivityAt, now, locale, t)}</time>
           {item.unread.count > 0 ? (
             <span
               aria-label={t('inbox.queue.unread', { count: item.unread.count })}
@@ -168,6 +172,7 @@ export function PatientInquiryQueue({
   data,
   error,
   filter,
+  inquiryHref,
   loadMoreError,
   loadingMore,
   locale = 'en',
@@ -181,7 +186,7 @@ export function PatientInquiryQueue({
   status,
   preparations,
 }: PatientInquiryQueueProps) {
-  const t = getInquiryTranslator(locale)
+  const t = useTranslations('website.inquiry')
   const queueErrorTitle = t('inbox.queue.error')
   const emptyQueueTitle = t('inbox.queue.emptyTitle')
   const selectedFilterRef = React.useRef<HTMLButtonElement>(null)
@@ -254,12 +259,14 @@ export function PatientInquiryQueue({
       ) : null}
       {filter === 'all' && preparations ? (
         <InquiryPreparationNotices
+          inquiryHref={inquiryHref}
           {...preparations}
           items={preparedItems}
           renderSubmitted={(prepared) => {
             const item = data?.items.find((entry) => entry.id === prepared.inquiryId)
             return item ? (
               <InquiryRow
+                inquiryHref={inquiryHref}
                 item={item}
                 locale={locale}
                 now={now}
@@ -331,6 +338,7 @@ export function PatientInquiryQueue({
                 <ul aria-label={t(`inbox.queue.group.${label ?? 'all'}`)}>
                   {group.map((entry) => (
                     <InquiryRow
+                      inquiryHref={inquiryHref}
                       key={entry.id}
                       item={entry}
                       locale={locale}

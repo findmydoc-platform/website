@@ -1,3 +1,5 @@
+import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
+import { patientInquiryStoryMessages } from '@/stories/fixtures/patientInquiryCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { PatientInquiryQueue } from './Component'
@@ -6,6 +8,13 @@ import { patientInquiryQueue } from '@/stories/fixtures/patientInquiries'
 const meta = {
   title: 'Domain/Inquiry/Organisms/PatientInquiryQueue',
   component: PatientInquiryQueue,
+  decorators: [
+    (Story, { args }) => (
+      <InquiryCopyProvider locale={args.locale ?? 'en'} messages={patientInquiryStoryMessages[args.locale ?? 'en']}>
+        <Story />
+      </InquiryCopyProvider>
+    ),
+  ],
   tags: ['autodocs', 'domain:inquiry', 'layer:organism', 'status:stable', 'used-in:route:patient-inquiries'],
   args: {
     data: { ...patientInquiryQueue, items: [], counts: { all: 0, open: 0, closed: 0 }, nextCursor: undefined },

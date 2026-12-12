@@ -38,11 +38,16 @@ export function candidate(label = 'Testversand') {
   return { commit: 'a'.repeat(40), files: { de: JSON.stringify(german, null, 2) + '\n', en: JSON.stringify(en) } }
 }
 
-export async function workflowHeaders(body = candidate(), claims: Record<string, unknown> = {}, key = signingKey) {
+export async function workflowHeaders(
+  body: object = candidate(),
+  claims: Record<string, unknown> = {},
+  key = signingKey,
+  audience = 'findmydoc:ui-copy:initialize-preview:',
+) {
   const digest = createHash('sha256').update(JSON.stringify(body)).digest('hex')
   const token = await new SignJWT({
     iss: issuer,
-    aud: 'findmydoc:ui-copy:initialize-preview:' + digest,
+    aud: audience + digest,
     sub: 'repo:findmydoc-platform@182466520/ui-copy@1463808616:ref:refs/heads/main',
     repository: 'findmydoc-platform/ui-copy',
     repository_id: '1463808616',

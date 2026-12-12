@@ -30,8 +30,24 @@ async function workflowRequest(
 
 async function initializationRequest(body = candidate()) {
   const req = await workflowRequest(body)
+  type CopyRecord = { key: string; data: unknown }
+  const records = new Map<string, CopyRecord & { id: string }>()
   const updateGlobal = vi.fn()
-  Object.assign(req.payload, { findGlobal: async () => ({}), updateGlobal })
+  Object.assign(req.payload, {
+    findGlobal: async () => ({}),
+    updateGlobal,
+    find: async ({ where }: { where: { key: { equals: string } } }) => {
+      const row = records.get(where.key.equals)
+      return { docs: row ? [row] : [] }
+    },
+    create: async ({ data }: { data: CopyRecord }) => {
+      if (records.has(data.key)) throw new Error('Duplicate test record')
+      const row = { ...data, id: data.key }
+      records.set(data.key, row)
+      return row
+    },
+    delete: async ({ id }: { id: string }) => records.delete(id),
+  })
   return { req, updateGlobal }
 }
 
@@ -97,12 +113,9 @@ describe('Website Preview catalog initialization request', () => {
 
   it('reports the committed revision when cache revalidation fails', async () => {
     const body = candidate()
-    const req = await workflowRequest(body)
+    const { req, updateGlobal } = await initializationRequest(body)
     const delivery = { activeCommit: body.commit, rollbackCommits: [] }
-    Object.assign(req.payload, {
-      findGlobal: async () => ({}),
-      updateGlobal: async () => delivery,
-    })
+    updateGlobal.mockResolvedValue(delivery)
     const storage = await previewStorage()
     vi.mocked(revalidateTag).mockImplementationOnce(() => {
       throw new Error('Temporary cache failure')

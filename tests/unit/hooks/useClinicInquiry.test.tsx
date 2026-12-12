@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ContactFormFields } from '@/features/clinicDetail/inquiryForm'
+import { getInquiryFormFeedback } from '@/stories/fixtures/clinicProfileCopy'
 import { useClinicInquiry } from '@/features/clinicDetail/useClinicInquiry'
 import {
   ClinicContactRequestError,
@@ -46,6 +47,7 @@ function renderInquiry(inquiryCreation: Parameters<typeof useClinicInquiry>[0]['
   return renderHook(() =>
     useClinicInquiry({
       clinicId: 1,
+      feedback: getInquiryFormFeedback('en'),
       clinicSlug: 'berlin-health',
       doctors,
       treatments,

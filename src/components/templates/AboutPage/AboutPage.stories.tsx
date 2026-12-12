@@ -1,4 +1,6 @@
-import { getAboutPageCopy } from '@/features/uiCopy/aboutPage'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import { createTranslator } from 'next-intl'
+import { buildAboutPageCopy } from '@/features/uiCopy/aboutPage'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
@@ -8,7 +10,10 @@ import { withMockRouter } from '@/stories/utils/routerDecorator'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const aboutPageArgs: AboutPageProps = {
-  copy: getAboutPageCopy('en'),
+  copy: buildAboutPageCopy(
+    createTranslator({ locale: 'en', messages: englishMessages, namespace: 'website.aboutPage' }),
+    'en',
+  ),
   hero: {
     title: 'About findmydoc',
     description:

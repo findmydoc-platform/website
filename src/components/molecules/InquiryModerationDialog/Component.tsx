@@ -1,5 +1,6 @@
 'use client'
 
+import { useLocale, useTranslations } from 'next-intl'
 import * as React from 'react'
 
 import { Button } from '@/components/atoms/button'
@@ -19,8 +20,7 @@ import type {
   InquiryModerationReportCategory,
   InquiryModerationReportInput,
 } from '@/features/inquiryModeration/contracts'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
-import type { UiCopyLocale } from '@/i18n/requestLocale'
+import type { InquiryTranslator } from '@/features/uiCopy/inquiry'
 
 export type InquiryReportTarget = Pick<InquiryModerationReportInput, 'inquiryId' | 'targetId' | 'targetType'> & {
   preview: string
@@ -43,9 +43,9 @@ const categories = [
   'other',
 ] as const satisfies readonly InquiryModerationReportCategory[]
 
-export function inquiryModerationCategoryLabel(locale: UiCopyLocale, value?: string) {
+export function inquiryModerationCategoryLabel(t: InquiryTranslator, value?: string) {
   const category = categories.find((item) => item === value)
-  return getInquiryTranslator(locale)(`inbox.moderation.category.${category ?? 'unknown'}`)
+  return t(`inbox.moderation.category.${category ?? 'unknown'}`)
 }
 
 const reportTitles = {
@@ -55,7 +55,6 @@ const reportTitles = {
 } as const
 
 export function InquiryReportDialog({
-  locale,
   onFallbackFocus,
   onOpenChange,
   onSubmit,
@@ -63,7 +62,6 @@ export function InquiryReportDialog({
   returnFocusElement,
   target,
 }: {
-  locale: UiCopyLocale
   onFallbackFocus?: () => void
   onOpenChange: (open: boolean) => void
   onSubmit: (values: InquiryReportFormValues) => Promise<MutationResult>
@@ -79,7 +77,8 @@ export function InquiryReportDialog({
   const descriptionRef = React.useRef<HTMLTextAreaElement>(null)
   const returnFocusRef = React.useRef<HTMLElement>(null)
   const submittedHeadingRef = React.useRef<HTMLHeadingElement>(null)
-  const t = getInquiryTranslator(locale)
+  const locale = useLocale()
+  const t = useTranslations('website.inquiry')
   const formValidation = usePublicFormValidation({
     messages: {
       category: { valueMissing: t('inbox.moderation.report.reasonRequired') },
@@ -260,14 +259,12 @@ export function InquiryReportDialog({
 }
 
 export function InquiryAppealDialog({
-  locale,
   caseId,
   onFallbackFocus,
   onOpenChange,
   onSubmit,
   open,
 }: {
-  locale: UiCopyLocale
   caseId?: string
   onFallbackFocus?: () => void
   onOpenChange: (open: boolean) => void
@@ -281,7 +278,8 @@ export function InquiryAppealDialog({
   const returnFocusRef = React.useRef<HTMLElement>(null)
   const submittedHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const submittedOnCloseRef = React.useRef(false)
-  const t = getInquiryTranslator(locale)
+  const locale = useLocale()
+  const t = useTranslations('website.inquiry')
   const formValidation = usePublicFormValidation({
     messages: {
       appeal: {

@@ -33,6 +33,9 @@ An Admin entry describes expected administrative access or authority. It does no
   publication and ownership rules. [Media access and storage](../integrations/storage.md)
 - Editorial image uploads through MCP require the key's image upload grant and the current staff member's
   `platformContentMedia` create permission. [Editorial image upload](../integrations/mcp.md#editorial-image-upload)
+- The personal Product UI Copy preview checks the current administrator or content manager role and the author’s
+  draft and session. The team preview checks the administrator or content manager role on each render. Only the pinned
+  GitHub Actions job can submit a fixed review. [Team Copy review](../frontend/runtime-product-ui-copy.md#team-copy-review)
 - `POST /api/internal/transactional-email/preview-recipients` requires the dedicated `PREVIEW_EMAIL_STATUS_SECRET`
   bearer credential on each Preview request. Patient, clinic staff and platform staff sessions grant no access.
   This private, read-only operation checks membership or compares sets. It cannot change approvals or start delivery.

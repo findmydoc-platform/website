@@ -1,5 +1,5 @@
 import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
-import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
+import { getClinicProfileCopy } from '@/stories/fixtures/clinicProfileCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ClinicProfile } from '@/components/organisms/ClinicProfile/ClinicProfile'

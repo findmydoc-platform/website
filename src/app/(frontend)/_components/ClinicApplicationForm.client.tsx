@@ -6,6 +6,9 @@ import {
   type ClinicRegistrationFunnelProps,
 } from '@/components/templates/ClinicRegistrationFunnel'
 
-export function ClinicApplicationForm(props: Omit<ClinicRegistrationFunnelProps, 'onSubmit'>) {
-  return <ClinicRegistrationFunnel {...props} onSubmit={submitClinicRegistration} />
+export function ClinicApplicationForm({
+  copyPreview,
+  ...props
+}: Omit<ClinicRegistrationFunnelProps, 'onSubmit'> & { copyPreview?: boolean }) {
+  return <ClinicRegistrationFunnel {...props} onSubmit={copyPreview ? async () => {} : submitClinicRegistration} />
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import * as React from 'react'
 
@@ -14,7 +15,7 @@ import type {
 } from '@/components/molecules/InquiryModerationDialog/Component'
 import type { PatientInquiriesState } from '@/features/patientInquiries/model'
 import type { PatientInquiryDetailView } from '@/features/patientInquiries/viewModel'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { cn } from '@/utilities/ui'
 
@@ -44,6 +45,7 @@ type PatientInquiriesPageProps = {
   detailView?: PatientInquiryDetailView
   locale?: UiCopyLocale
   loginHref: string
+  inquiryHref?: (inquiryId?: string) => string
   mode: 'detail' | 'index'
   now?: Date
   state: PatientInquiriesState
@@ -55,12 +57,13 @@ export function PatientInquiriesPage({
   detailView,
   locale = 'en',
   loginHref,
+  inquiryHref,
   mode,
   now,
   state,
   preparations,
 }: PatientInquiriesPageProps) {
-  const t = getInquiryTranslator(locale)
+  const t = useTranslations('website.inquiry')
   const accessibleFeatureColors = '[--destructive:#b91c1c] [--muted-foreground:#666666] [--success:196_70%_28%]'
   const sessionHeadingRef = React.useRef<HTMLHeadingElement>(null)
 
@@ -119,6 +122,7 @@ export function PatientInquiriesPage({
         >
           <div className={cn(mode === 'detail' && 'hidden lg:block')}>
             <PatientInquiryQueue
+              inquiryHref={inquiryHref}
               locale={locale}
               data={state.queue.data}
               error={state.queue.error}
@@ -141,6 +145,7 @@ export function PatientInquiriesPage({
             <div className={cn(mode === 'index' && 'hidden lg:block')}>
               {hasDetail ? (
                 <PatientInquiryConversation
+                  inquiryHref={inquiryHref}
                   locale={locale}
                   composer={state.composer}
                   detail={detailView}

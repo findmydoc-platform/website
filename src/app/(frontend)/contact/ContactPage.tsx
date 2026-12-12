@@ -7,6 +7,7 @@ import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRou
 import { isTemporaryLandingModeRequest } from '@/features/temporaryLandingMode'
 import { publicContactCopy } from '@/features/uiCopy/publicContact'
 import { CONTACT_PATHS } from '@/i18n/contactPath'
+import { informationalLanguageTargets } from '@/i18n/informationalCopyPaths'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 
@@ -54,15 +55,29 @@ function buildSubmissionMetadata(searchParams: ContactSearchParams): Partial<Rec
 
 export type ContactPageArgs = { searchParams?: Promise<ContactSearchParams> }
 
-export async function renderContactPage(locale: UiCopyLocale, { searchParams }: ContactPageArgs) {
+export async function renderContactPage(
+  locale: UiCopyLocale,
+  { searchParams, previewRoot }: ContactPageArgs & { previewRoot?: string },
+) {
   const submissionMetadata = buildSubmissionMetadata((await searchParams) ?? {})
   const tracking = new URLSearchParams(submissionMetadata).toString()
   const query = tracking ? `?${tracking}` : ''
 
   return (
     <main>
-      <LanguageSwitchRoute locale={locale} targets={{ de: CONTACT_PATHS.de + query, en: CONTACT_PATHS.en + query }} />
-      <LocalizedPublicContactSection locale={locale} headingAs="h1" submissionMetadata={submissionMetadata} />
+      <LanguageSwitchRoute
+        locale={locale}
+        targets={informationalLanguageTargets(
+          { de: CONTACT_PATHS.de + query, en: CONTACT_PATHS.en + query },
+          previewRoot,
+        )}
+      />
+      <LocalizedPublicContactSection
+        copyPreview={Boolean(previewRoot)}
+        locale={locale}
+        headingAs="h1"
+        submissionMetadata={submissionMetadata}
+      />
     </main>
   )
 }

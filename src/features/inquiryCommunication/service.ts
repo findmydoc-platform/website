@@ -53,7 +53,7 @@ import {
   patientInquiryQueueInputSchema,
   verifiedInquiryCreateInputSchema,
 } from './contracts'
-import { inquiryConsentText } from './consent'
+import { legacyInquiryConsentText, readInquiryConsentEvidence } from './consent'
 import {
   createS3InquiryAttachmentStorage,
   INQUIRY_ATTACHMENT_UPLOAD_LIFETIME_MS,
@@ -167,8 +167,8 @@ const patientId = (req: PayloadRequest): RelationId => {
 const requestHash = (input: unknown): string => createHash('sha256').update(JSON.stringify(input)).digest('hex')
 
 const verifiedInquiryRequestHash = (input: VerifiedInquiryCreateInput) => {
-  // Locale is captured on the first commit. It does not change what counts as a replay.
-  const { journeyLocale: _locale, ...request } = input
+  // The first creation owns the locale and consent text, including when a retry crosses a deployment.
+  const { journeyLocale: _locale, consentEvidence: _evidence, ...request } = input
   return requestHash(request)
 }
 
@@ -3221,6 +3221,16 @@ export const readPatientInquiryDetailResult = async (
   }
 }
 
+function resolveCreationConsentText(input: VerifiedInquiryCreateInput, kind: 'direct' | 'preparation'): string {
+  const locale = input.journeyLocale ?? 'en'
+  if (input.consentEvidence === undefined) return legacyInquiryConsentText(locale)
+  const displayedText = readInquiryConsentEvidence({ clinicId: input.clinicId, locale, kind }, input.consentEvidence)
+  if (displayedText === null) {
+    throw new InquiryCommunicationServiceError('invalid-input', 'The inquiry consent evidence is invalid.')
+  }
+  return displayedText
+}
+
 const createPatientInquiryInCommand = async (
   req: PayloadRequest,
   input: VerifiedInquiryCreateInput,
@@ -3233,6 +3243,7 @@ const createPatientInquiryInCommand = async (
   await prepareClinicNotificationCapture(req)
   const replay = await findCreationReplay(req, ownerId, input)
   if (replay) return replay
+  const consentText = consent?.text ?? resolveCreationConsentText(input, 'direct')
   await validateInquiryTarget(req, input)
 
   const patient = await readPatient(req, ownerId)
@@ -3274,7 +3285,7 @@ const createPatientInquiryInCommand = async (
         consent: {
           accepted: true,
           acceptedAt: consent?.acceptedAt ?? now,
-          text: consent?.text ?? inquiryConsentText(input.journeyLocale),
+          text: consentText,
         },
         creationActorKey: ownerActorKey,
         creationIdempotencyKey: input.idempotencyKey,
@@ -3488,7 +3499,7 @@ export const submitGuestClinicInquiry = async (
           clinicNotificationSequence: 1,
           clinicUnreadEpoch: 0,
           clinicUnreadFloor: 0,
-          consent: { accepted: true, acceptedAt: now, text: inquiryConsentText() },
+          consent: { accepted: true, acceptedAt: now, text: legacyInquiryConsentText() },
           creationActorKey: guestActorKey,
           creationRequestHash: hash,
           doctor: input.doctorId ?? null,
@@ -3624,6 +3635,7 @@ export async function preparePatientInquiry(
     runRetryableCommand(req, async () => {
       const replay = await findOne(req, 'inquiryPreparations', { originAttemptKey: { equals: originAttemptKey } })
       if (replay) return preparationReceipt(req, replay)
+      const consentText = resolveCreationConsentText(input, 'preparation')
       await validateInquiryTarget(req, input)
       const authorizedAt = new Date().toISOString()
       const [accountContext] = await findMany(
@@ -3676,7 +3688,7 @@ export async function preparePatientInquiry(
             preferredContactWindow: input.preferredContactWindow,
             treatmentTimeline: input.treatmentTimeline,
             journeyLocale: input.journeyLocale,
-            consentText: inquiryConsentText(input.journeyLocale),
+            consentText,
           },
         } as never),
       )

@@ -7,7 +7,7 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getManagedLegalPageSlugFromPath } from '@/utilities/legalPages'
 import type { FooterNavGroup, HeaderNavItem } from '@/utilities/normalizeNavItems'
 
-type ChromeCopy = ReturnType<typeof getPublicChromeCopy>
+type ChromeCopy = Awaited<ReturnType<typeof getPublicChromeCopy>>
 type EditorialNavigation = Partial<Record<'about' | 'clinicPartners', Record<UiCopyLocale, boolean>>>
 
 function resolveFixedDestination(

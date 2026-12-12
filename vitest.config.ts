@@ -21,6 +21,7 @@ const baseExclude = [
 
 const unitExclude = [
   ...baseExclude,
+  'src/**/*.stories.{js,jsx,mjs,ts,tsx}',
   'src/app/**/page.tsx',
   'src/app/**/page.client.tsx',
   'src/app/**/layout.tsx',

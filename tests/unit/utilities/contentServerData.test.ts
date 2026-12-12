@@ -260,9 +260,13 @@ describe('content server data helpers', () => {
       expect.objectContaining({
         collection: 'posts',
         depth: 0,
-        limit: 1000,
+        draft: false,
+        locale: 'de',
+        fallbackLocale: false,
+        limit: 0,
         pagination: false,
         overrideAccess: false,
+        where: { _status: { equals: 'published' } },
         select: POST_SITEMAP_SELECT,
       }),
     )

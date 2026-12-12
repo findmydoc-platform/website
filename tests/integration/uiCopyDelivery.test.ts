@@ -174,7 +174,7 @@ const submitReview = (body: ReturnType<typeof candidate> & { draft: string; pull
     }),
   })
 
-const editorOrigin = 'https://editor.example.test'
+const editorOrigin = 'https://editor-fixture.findmydoc.eu'
 const websiteOrigin = 'https://website.example.test'
 
 function editorRequest(
@@ -184,11 +184,13 @@ function editorRequest(
     body,
     origin = editorOrigin,
     lease,
+    oidcToken,
   }: {
     cookie?: { name: string; value: string }[]
     body?: Record<string, unknown>
     origin?: string
     lease?: string
+    oidcToken?: string
   } = {},
 ) {
   return sessions.run(cookie, () =>
@@ -196,7 +198,14 @@ function editorRequest(
       config,
       request: new Request(websiteOrigin + '/api/ui-copy/editor/' + path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { origin, 'content-type': 'application/json', ...(lease && { 'x-findmydoc-editor-lease': lease }) },
+        headers: {
+          origin,
+          'content-type': 'application/json',
+          ...(lease && { 'x-findmydoc-editor-lease': lease }),
+          ...(oidcToken && { 'x-vercel-oidc-token': oidcToken }),
+          'x-vercel-trusted-oidc-idp-token': 'caller-trusted-source-fixture',
+          'x-vercel-protection-bypass': 'caller-bypass-fixture',
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     }),
@@ -226,6 +235,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const storage = await previewStorage()
   stubPreviewWorkflow()
   stubReviewWorkflow()
+  vi.stubEnv('VERCEL', '1')
   vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', randomUUID())
   const serviceToken = randomUUID()
@@ -284,6 +294,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const outsiderSession = await signIn({ ...user, id: outsiderId, email: outsiderEmail })
   let preparations = 0
   const reviewRequests: unknown[] = []
+  const editorRequests: { path: string; token: string | null }[] = []
+  const localEditor = 'http://localhost:3000'
+  const foreignEditor = 'https://editor.example.test'
   let rejectPreparation = false
   let tamperPreparation = false
   const release = signal()
@@ -344,13 +357,20 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         }),
       })
     }
+    if ([editorOrigin, localEditor, foreignEditor].includes(url.origin)) {
+      const outgoing = new Headers(init?.headers)
+      expect(outgoing.get('authorization')).toBe('Bearer ' + serviceToken)
+      expect(outgoing.has('x-vercel-oidc-token')).toBe(false)
+      expect(outgoing.has('x-vercel-protection-bypass')).toBe(false)
+      expect(init).toMatchObject({ method: 'POST', cache: 'no-store', redirect: 'error' })
+      editorRequests.push({ path: url.pathname, token: outgoing.get('x-vercel-trusted-oidc-idp-token') })
+      if (url.pathname === '/internal/delivery-status') return Response.json({ awaitingActivation: true })
+    }
     if (url.href === editorOrigin + '/internal/review') {
-      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
       reviewRequests.push(JSON.parse(String(init?.body)))
       return Response.json({ pull: 13 })
     }
-    if (url.href === editorOrigin + '/internal/catalog') {
-      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
+    if (url.pathname === '/internal/catalog' && [editorOrigin, localEditor, foreignEditor].includes(url.origin)) {
       const { commit } = JSON.parse(String(init?.body))
       const source = preparedCatalogs.get(commit) ?? active.files
       return Response.json({
@@ -384,7 +404,6 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       })
     }
     if (url.href === editorOrigin + '/internal/prepare') {
-      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + serviceToken)
       preparations++
       if (rejectPreparation) return new Response(null, { status: 503 })
       const { label, expectedCommit, key, locale } = JSON.parse(String(init?.body))
@@ -473,10 +492,11 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       const copy = messages as { auth?: { passwordRecovery: { request: { submit: string } } } } | null
       return copy?.auth?.passwordRecovery.request.submit
     }
-    const save = (label: string, expectedCommit: string, login = cookie) =>
+    const save = (label: string, expectedCommit: string, login = cookie, oidcToken?: string) =>
       editorRequest(`drafts/${draft.id}/save`, {
         cookie: login,
         lease: draft.lease,
+        oidcToken,
         body: { expectedCommit, label },
       })
     expect(label(await draftMessages())).toBe('Aktiver Reset-Text')
@@ -484,8 +504,12 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     expect((await save('Entfremdeter Text', active.commit, otherSession)).status).toBe(403)
     expect(preparations).toBe(0)
 
+    const catalogFetch = await editorRequest('library', { cookie, oidcToken: 'website-catalog-invocation' })
+    expect(catalogFetch.status).toBe(200)
+    expect(editorRequests.at(-1)).toEqual({ path: '/internal/catalog', token: 'website-catalog-invocation' })
+
     held = signal()
-    const one = save('Erste Fassung', active.commit)
+    const one = save('Erste Fassung', active.commit, cookie, 'website-prepare-invocation')
     await release.promise
     try {
       expect((await save('Konkurrierende Fassung', active.commit)).status).toBe(409)
@@ -494,6 +518,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       held = undefined
     }
     expect(await (await one).json()).toEqual({ commit: firstCommit, label: 'Erste Fassung' })
+    expect(editorRequests.at(-1)).toEqual({ path: '/internal/prepare', token: 'website-prepare-invocation' })
     expect(label(await draftMessages())).toBe('Erste Fassung')
     expect(await (await save('Erste Fassung', active.commit)).json()).toEqual({
       commit: firstCommit,
@@ -519,8 +544,16 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         .status,
     ).toBe(403)
     expect(
-      (await editorRequest(reviewPath, { cookie, lease: draft.lease, body: { commit: firstCommit } })).status,
+      (
+        await editorRequest(reviewPath, {
+          cookie,
+          lease: draft.lease,
+          oidcToken: 'website-review-invocation',
+          body: { commit: firstCommit },
+        })
+      ).status,
     ).toBe(202)
+    expect(editorRequests.at(-1)).toEqual({ path: '/internal/review', token: 'website-review-invocation' })
     expect(reviewRequests).toEqual([{ draft: draft.id, commit: firstCommit }])
     expect(await (await editorRequest(reviewPath, { cookie, lease: draft.lease })).json()).toEqual({ review: null })
     expect(await teamMessages()).toBeNull()
@@ -537,6 +570,14 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     storage.blocked.clear()
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
+    const delivery = await editorRequest(`drafts/${draft.id}/delivery-status`, {
+      cookie,
+      lease: draft.lease,
+      oidcToken: 'website-delivery-invocation',
+    })
+    expect(delivery.status).toBe(200)
+    expect(await delivery.json()).toMatchObject({ status: 'awaiting-activation' })
+    expect(editorRequests.at(-1)).toEqual({ path: '/internal/delivery-status', token: 'website-delivery-invocation' })
     const replacement = { ...review, files: { ...review.files, de: review.files.de + '\n' } }
     expect((await submitReview(replacement, await reviewHeaders(replacement))).status).toBe(409)
     expect(await (await editorRequest(reviewPath, { cookie, lease: draft.lease })).json()).toEqual({
@@ -776,6 +817,24 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       JSON.parse(published.files.de).auth.passwordRecovery.request.submit,
     )
     vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', undefined)
+
+    const callsBeforeDeniedRequests = editorRequests.length
+    expect((await editorRequest('library', { cookie, origin: foreignEditor })).status).toBe(403)
+    vi.stubEnv('UI_COPY_EDITOR_ORIGIN', foreignEditor)
+    expect(
+      (await editorRequest('library', { cookie, origin: foreignEditor, oidcToken: 'outside-invocation' })).status,
+    ).toBe(503)
+    vi.stubEnv('UI_COPY_EDITOR_ORIGIN', `${editorOrigin}/internal`)
+    expect((await editorRequest('library', { cookie, oidcToken: 'invalid-origin-invocation' })).status).toBe(403)
+    expect(editorRequests).toHaveLength(callsBeforeDeniedRequests)
+
+    vi.stubEnv('VERCEL', undefined)
+    vi.stubEnv('UI_COPY_EDITOR_ORIGIN', localEditor)
+    expect(
+      (await editorRequest('library', { cookie, origin: localEditor, oidcToken: 'local-header-fixture' })).status,
+    ).toBe(200)
+    expect(editorRequests.at(-1)).toEqual({ path: '/internal/catalog', token: null })
+    vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
 
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()
     const time = Date.now()

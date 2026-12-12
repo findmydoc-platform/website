@@ -4,6 +4,7 @@ import { parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { z } from 'zod'
 
 import { readDraftCatalog } from '@/globals/UiCopyDelivery/catalog'
+import type { CopyEditorService } from '@/features/uiCopy/editorService'
 import { messageArguments } from '@/features/uiCopy/messageArguments'
 import { readCopyDraftBase, type CopyDraftBase } from './base'
 import { copyCommitPattern, copyLocales } from './contract'
@@ -69,32 +70,23 @@ export function activeResetLabel(catalog: unknown) {
 }
 
 async function requestPreparation(
-  origin: string,
+  editor: CopyEditorService,
   edit: DraftEdit &
     z.infer<typeof copyEdit> & {
       labels?: z.infer<typeof pilotLabelPair>
     },
 ) {
-  const token = process.env.UI_COPY_EDITOR_SERVICE_TOKEN
-  if (!token || token.length < 32) throw new Error('Product UI Copy editor service unavailable')
-  const result = await fetch(new URL('/internal/prepare', origin), {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ ...edit, baseSource: undefined }),
-    cache: 'no-store',
-    redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
-  })
+  const result = await editor.post('prepare', { ...edit, baseSource: undefined })
   if (result.status === 409 || result.status === 422) return result.status
   if (!result.ok) throw new Error('Could not prepare Product UI Copy')
   return prepared.parse(await result.json())
 }
 
 export async function prepareCopyDraft(
-  origin: string,
+  editor: CopyEditorService,
   edit: DraftEdit & z.infer<typeof legacyEdit> & { labels?: z.infer<typeof pilotLabelPair> },
 ) {
-  const bundle = await requestPreparation(origin, edit)
+  const bundle = await requestPreparation(editor, edit)
   if (typeof bundle === 'number') return bundle
   return (await originalLabelsForCopyEdit(edit.id, edit, edit.label, bundle.files, edit.labels)) ? bundle : 422
 }
@@ -112,7 +104,7 @@ function messageSlot(data: unknown, key: string) {
   return { owner, property, value: owner[property] }
 }
 
-export async function prepareMappedCopyDraft(origin: string, edit: DraftEdit & z.infer<typeof mappedEdit>) {
+export async function prepareMappedCopyDraft(editor: CopyEditorService, edit: DraftEdit & z.infer<typeof mappedEdit>) {
   const { id, expectedCommit, baseCommit, key, locale, label } = edit
   const read = (language: (typeof copyLocales)[number]) =>
     expectedCommit === baseCommit
@@ -121,7 +113,7 @@ export async function prepareMappedCopyDraft(origin: string, edit: DraftEdit & z
   const [de, en, entries] = await Promise.all([
     read('de'),
     read('en'),
-    readAuthorCopyEntries(origin, expectedCommit, key),
+    readAuthorCopyEntries(editor, expectedCommit, key),
   ])
   const { values } = entries.find((entry) => entry.key === key) ?? {}
   const german = messageSlot(de, key)
@@ -140,7 +132,7 @@ export async function prepareMappedCopyDraft(origin: string, edit: DraftEdit & z
   selected.owner[selected.property] = label
   if (locale === 'de' && values.en === null) english.owner[english.property] = label
 
-  const result = await requestPreparation(origin, edit)
+  const result = await requestPreparation(editor, edit)
   if (typeof result === 'number') return result
   if (result.commit === expectedCommit && values[locale] !== label) return 422
   try {
@@ -178,17 +170,8 @@ export async function originalLabelsForCopyEdit(
   }
 }
 
-export async function readAuthorCopyEntries(origin: string, commit: string, key?: string) {
-  const token = process.env.UI_COPY_EDITOR_SERVICE_TOKEN
-  if (!token || token.length < 32) throw new Error('Product UI Copy editor service unavailable')
-  const response = await fetch(new URL('/internal/catalog', origin), {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ commit, key }),
-    cache: 'no-store',
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
-  })
+export async function readAuthorCopyEntries(editor: CopyEditorService, commit: string, key?: string) {
+  const response = await editor.post('catalog', { commit, key })
   const entries = z.object({
     commit: z.literal(commit),
     entries: z

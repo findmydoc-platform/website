@@ -38,6 +38,7 @@ import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { readProductionCopy } from '@/features/uiCopy/delivery/published'
 import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
+import { copyEditorService } from '@/features/uiCopy/editorService'
 import { resetSubmitKey } from '@/features/uiCopy/usage/passwordRecovery'
 import { copyUsage } from '@/features/uiCopy/usage/registry'
 import { readCopyReview, requestReviewHandoff, reviewResponse } from '@/features/uiCopy/review/receipts'
@@ -94,7 +95,7 @@ function failure(status: number) {
 function endpoint(
   path: string,
   method: 'get' | 'post',
-  run: (req: PayloadRequest, author: CopyAuthor, origin: string) => Promise<Response>,
+  run: (req: PayloadRequest, author: CopyAuthor) => Promise<Response>,
   preflight: boolean | string = true,
 ): Endpoint[] {
   return [
@@ -113,7 +114,7 @@ function endpoint(
           headers.set('Access-Control-Allow-Credentials', 'true')
           try {
             const author = await currentCopyAuthor(req)
-            response = typeof author === 'number' ? failure(author) : await run(req, author, origin)
+            response = typeof author === 'number' ? failure(author) : await run(req, author)
           } catch (error) {
             response = failure(error instanceof APIError && error.status === 403 ? 403 : 503)
           }
@@ -162,7 +163,7 @@ function requestDraftId(req: PayloadRequest) {
   return typeof id === 'string' && draftIdPattern.test(id) ? id : null
 }
 
-async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: string) {
+async function sendForReview(req: PayloadRequest, author: CopyAuthor) {
   const id = requestDraftId(req)
   if (!id) return failure(404)
   const draft = await authorizedCopyDraft(req, author, id)
@@ -180,8 +181,8 @@ async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: st
     const existing = await readCopyReview(req, id, saved.commit)
     if (existing) return Response.json({ review: reviewResponse(id, existing) })
 
-    const token = process.env.UI_COPY_EDITOR_SERVICE_TOKEN
-    if (!token || token.length < 32) return failure(503)
+    const editor = copyEditorService(req.headers)
+    if (!editor) return failure(503)
     await requestReviewHandoff(req, id, saved.commit, {
       baseCommit: draft.baseCommit,
       baseSource: draft.baseSource,
@@ -189,14 +190,7 @@ async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: st
       labels: saved.labels,
       digests: saved.digests,
     })
-    const response = await fetch(new URL('/internal/review', origin), {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ draft: id, commit: saved.commit }),
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-    })
+    const response = await editor.post('review', { draft: id, commit: saved.commit })
     if (!response.ok) return failure(response.status === 409 ? 409 : 503)
     return Response.json({ review: null }, { status: 202 })
   } finally {
@@ -204,7 +198,7 @@ async function sendForReview(req: PayloadRequest, author: CopyAuthor, origin: st
   }
 }
 
-async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
+async function save(req: PayloadRequest, author: CopyAuthor) {
   const id = requestDraftId(req)
   if (!id) return failure(404)
   const draft = await authorizedCopyDraft(req, author, id)
@@ -249,10 +243,12 @@ async function save(req: PayloadRequest, author: CopyAuthor, origin: string) {
     } else if (!mappedKey && labels) {
       return failure(409)
     }
+    const editor = copyEditorService(req.headers)
+    if (!editor) return failure(503)
     const prepared =
       mappedKey && editLocale
-        ? await prepareMappedCopyDraft(origin, { ...input, key: mappedKey, locale: editLocale })
-        : await prepareCopyDraft(origin, { ...input, locale, labels })
+        ? await prepareMappedCopyDraft(editor, { ...input, key: mappedKey, locale: editLocale })
+        : await prepareCopyDraft(editor, { ...input, locale, labels })
     if (typeof prepared === 'number') return failure(prepared)
     const result = { commit: prepared.commit, label, ...(!mappedKey && labels && { labels }) }
     const receipt = mappedKey
@@ -283,11 +279,13 @@ function editableCopyKey(key: string) {
   return authoringUsage.some((placement) => placement.key === key && placement.editable)
 }
 
-async function library(origin: string, commit: string) {
-  return { commit, entries: await readAuthorCopyEntries(origin, commit), usage: authoringUsage }
+async function library(req: PayloadRequest, commit: string) {
+  const editor = copyEditorService(req.headers)
+  if (!editor) throw new Error('Product UI Copy editor service unavailable')
+  return { commit, entries: await readAuthorCopyEntries(editor, commit), usage: authoringUsage }
 }
 
-async function editorLibrary(req: PayloadRequest, origin: string) {
+async function editorLibrary(req: PayloadRequest) {
   const [production, previewCommit] = await Promise.all([readProductionCopy(), activeUiCopyCommit(req.payload, req)])
   const productionState = production.state === 'changed' ? 'unavailable' : production.state
   const previewDraftAllowed =
@@ -296,7 +294,7 @@ async function editorLibrary(req: PayloadRequest, origin: string) {
     (production.state === 'unavailable' && !production.configured)
   const source = production.state === 'active' ? 'production' : 'preview'
   const commit = production.state === 'active' ? production.commit : previewCommit
-  const visible = commit ? await library(origin, commit) : {}
+  const visible = commit ? await library(req, commit) : {}
   return Response.json({
     ...visible,
     source: commit ? source : null,
@@ -423,14 +421,14 @@ export const uiCopyAuthorEditorEndpoints: Endpoint[] = [
     const copy = await active(req)
     return copy ? Response.json(copy) : failure(503)
   }),
-  ...endpoint(libraryPath, 'get', (req, _author, origin) => editorLibrary(req, origin)),
-  ...endpoint(draftLibraryPath, 'get', async (req, author, origin) => {
+  ...endpoint(libraryPath, 'get', editorLibrary),
+  ...endpoint(draftLibraryPath, 'get', async (req, author) => {
     const id = requestDraftId(req)
     if (!id) return failure(404)
     const draft = await authorizedCopyDraft(req, author, id)
     if (typeof draft === 'number') return failure(draft)
     const saved = await latestCopySave(req, id)
-    return Response.json(await library(origin, saved?.commit ?? draft.baseCommit))
+    return Response.json(await library(req, saved?.commit ?? draft.baseCommit))
   }),
   ...endpoint(
     draftsPath,

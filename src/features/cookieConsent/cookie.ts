@@ -30,10 +30,39 @@ function encodeCookieValue(value: CookieConsentPayload): string {
   return encodeURIComponent(JSON.stringify(value))
 }
 
+function openCookieConsentChannel(): BroadcastChannel | undefined {
+  if (typeof window.BroadcastChannel === 'function') {
+    return new window.BroadcastChannel(COOKIE_CONSENT_CHANGE_EVENT)
+  }
+}
+
 function emitCookieConsentChange(): void {
   if (typeof window === 'undefined') return
 
   window.dispatchEvent(new Event(COOKIE_CONSENT_CHANGE_EVENT))
+
+  const channel = openCookieConsentChannel()
+  channel?.postMessage(null)
+  channel?.close()
+}
+
+export function subscribeToCookieConsentChanges(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined
+
+  const channel = openCookieConsentChannel()
+  const refreshVisibleTab = () => {
+    if (document.visibilityState === 'visible') onStoreChange()
+  }
+
+  window.addEventListener(COOKIE_CONSENT_CHANGE_EVENT, onStoreChange)
+  channel?.addEventListener('message', onStoreChange)
+  document.addEventListener('visibilitychange', refreshVisibleTab)
+
+  return () => {
+    window.removeEventListener(COOKIE_CONSENT_CHANGE_EVENT, onStoreChange)
+    channel?.close()
+    document.removeEventListener('visibilitychange', refreshVisibleTab)
+  }
 }
 
 function decodeCookieValue(value: string): CookieConsentPayload | null {

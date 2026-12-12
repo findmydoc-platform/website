@@ -188,7 +188,7 @@ export const patientInquiriesReducer = (
         action.inquiry.id === state.detail.data.id &&
         state.composer.sendStatus !== 'ambiguous'
       ) {
-        return state
+        return state.detail.error ? { ...state, detail: { ...state.detail, error: undefined } } : state
       }
       return {
         ...state,

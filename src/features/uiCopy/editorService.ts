@@ -1,4 +1,4 @@
-import { copyEditorOrigin } from './author/contract'
+import { copyEditorDeploymentToken, copyEditorOrigin, vercelCopyEditor } from './editorOrigins'
 
 const timeouts = {
   catalog: 10_000,
@@ -8,20 +8,21 @@ const timeouts = {
 }
 
 export function copyEditorService(requestHeaders: Headers) {
-  const origin = copyEditorOrigin()
+  const deployment = vercelCopyEditor()
+  const origin = deployment?.serviceOrigin ?? copyEditorOrigin()
   const serviceToken = process.env.UI_COPY_EDITOR_SERVICE_TOKEN
   if (!origin || !serviceToken || serviceToken.length < 32) return null
 
   const destination = new URL(origin)
-  const onVercel = process.env.VERCEL === '1'
   if (
-    onVercel &&
+    !deployment &&
+    process.env.VERCEL === '1' &&
     (destination.protocol !== 'https:' || !destination.hostname.endsWith('.findmydoc.eu') || destination.port)
   ) {
     return null
   }
-  // Vercel provides this invocation's identity separately from any incoming Trusted Sources credential.
-  const deploymentToken = onVercel && process.env.VERCEL_ENV === 'preview' && requestHeaders.get('x-vercel-oidc-token')
+  const deploymentToken = copyEditorDeploymentToken(requestHeaders)
+  if (deployment && !deploymentToken) return null
 
   return {
     post(operation: keyof typeof timeouts, body: object) {

@@ -27,12 +27,3 @@ export function personalCopyPreviewRequest(path: string) {
     .filter(Boolean)
   return personalCopyPreviewIdentity(id, page)
 }
-export function copyEditorOrigin() {
-  const configured = process.env.UI_COPY_EDITOR_ORIGIN
-  if (!configured) return null
-  const url = URL.parse(configured)
-  if (url?.origin !== configured) return null
-  if (url.protocol === 'https:') return url.origin
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  return process.env.NODE_ENV !== 'production' && url.protocol === 'http:' && loopback ? url.origin : null
-}

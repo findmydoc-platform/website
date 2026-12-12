@@ -7,7 +7,8 @@ import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import { copyDraftBaseArtifact } from './base'
 import { authorizedCopyDraft, latestCopySave } from './drafts'
 import { currentCopyAuthor } from './session'
-import { copyEditorOrigin, personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from './contract'
+import { copyEditorOrigin } from '../editorOrigins'
+import { personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from './contract'
 
 export const resolvePersonalCopyCatalog = cache(async (identity: string) => {
   const preview = personalCopyPreviewRequest('/ui-copy-preview/' + identity)

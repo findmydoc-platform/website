@@ -23,14 +23,27 @@ The Preview server reads status through a fixed Production-only Payload operatio
 
 Drafts start in German and restore the last selected language when the author reopens them. The `admin` and `content-manager` roles can list their own drafts across sign-in sessions. Opening or reopening issues a new eight-hour personal preview lease for the current Supabase session. Ending the draft revokes its lease. The author can reopen it while its artifacts are retained.
 
-Set `UI_COPY_EDITOR_ORIGIN` on Website Preview to the editor's exact HTTPS origin. The hosted editor uses a separate `findmydoc.eu` subdomain on the default HTTPS port. Set `UI_COPY_WEBSITE_ORIGIN` on the editor server to `https://preview.findmydoc.eu`. Sign in as Platform staff on Website Preview in the same browser session before opening the editor. The browser sends the Website's own session cookie on requests to Website Preview and inside the same-site iframe. Open both origins directly first if Vercel Authentication requires sign-in.
-
 Configure the same server-only `UI_COPY_EDITOR_SERVICE_TOKEN` on the Website and editor servers. The editor owns GitHub access. The Website owns storage and the Platform session. [Editor settings](https://github.com/findmydoc-platform/ui-copy#personal-editor-pilot) · [Platform architecture #49](https://github.com/findmydoc-platform/platform-architecture/issues/49)
 
-Before testing the hosted editor, verify that Vercel Authentication is set to **All Deployments** on the dedicated editor project. This setting protects its custom domain. Configure both projects to keep browser preflights and server calls working with deployment protection enabled. [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)
+Enable Secure Backend Access with OIDC Federation and expose Vercel system environment variables on `findmydoc-portal`. On the editor project, add `findmydoc-portal` under Deployment Protection > Trusted Sources > Vercel Projects. Allow calls from Website Preview to the editor deployment environment used by the Website. Protect the editor deployment with Vercel Authentication. [Vercel Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#add-another-vercel-project) · [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication)
 
-1. On the Website project, add `/api/ui-copy/editor` to Deployment Protection's OPTIONS Allowlist. Vercel matches path prefixes for preflight requests. Website Payload still checks the exact editor origin for CORS and authenticates authoring requests. [Vercel OPTIONS Allowlist](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/options-allowlist)
-2. Enable Secure Backend Access with OIDC Federation and expose Vercel system environment variables on `findmydoc-portal`. On the editor project, add `findmydoc-portal` under Deployment Protection > Trusted Sources > Vercel Projects. Allow calls only from Website Preview to the editor deployment environment that serves `UI_COPY_EDITOR_ORIGIN`. [Vercel Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#add-another-vercel-project)
+### Generated Vercel Preview URL
+
+Set `UI_COPY_EDITOR_SERVICE_ORIGIN` on Website Vercel Preview to the exact HTTPS origin of the reviewed editor deployment. Use the generated `findmydoc-ui-copy-editor-<deployment-id>-findmydoc.vercel.app` hostname with its nine-character deployment ID. The editor deployment must support relative asset and configuration URLs. This setting opts into the same-origin Website shell only when the Website Preview runtime is enabled. [Vercel generated deployment URLs](https://vercel.com/docs/deployments/generated-urls)
+
+Use the Website deployment URL listed for that deployment, which the Website identifies from `VERCEL_URL`. On that exact origin, open `/admin/login` and sign in as Platform staff. Then open `/copy-editor/index.html` in the same browser session. Vercel Authentication grants access to the deployment. The Platform staff session grants access to authoring and the personal preview.
+
+The Website serves the shell, its fixed list of static files, and browser configuration under `/copy-editor`. It reads the static files from the pinned editor deployment using its Vercel invocation token. The browser keeps the editor API and the personal iframe on the Website origin. The authoring API checks the request origin and browser fetch metadata for reads, and requires the Website's exact `Origin` header for writes. Payload still checks the current staff role and draft access.
+
+Keep `UI_COPY_WEBSITE_ORIGIN=https://preview.findmydoc.eu` on the editor server to preserve its direct-mode configuration. The signed review and activation workflows keep their existing Website Preview alias. The browser shell opt-in applies only to the generated Website Preview deployment.
+
+### Separate editor origin
+
+Without `UI_COPY_EDITOR_SERVICE_ORIGIN`, set `UI_COPY_EDITOR_ORIGIN` on Website Preview to the editor's exact HTTPS origin. The hosted editor uses a separate `findmydoc.eu` subdomain on the default HTTPS port. Set `UI_COPY_WEBSITE_ORIGIN` on the editor server to `https://preview.findmydoc.eu`. Sign in as Platform staff on Website Preview before opening the editor in the same browser session. Open both origins directly first if Vercel Authentication requires sign-in.
+
+Set Vercel Authentication to **All Deployments** on the editor project to protect its custom domain. On the Website project, add `/api/ui-copy/editor` to Deployment Protection's OPTIONS Allowlist. Vercel matches path prefixes for preflight requests. Website Payload checks the exact editor origin for CORS and authenticates authoring requests. [Vercel OPTIONS Allowlist](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/options-allowlist)
+
+### Draft preparation and personal preview
 
 For catalog reads, preparation, review handoffs, and delivery status, the Website sends its invocation token in `x-vercel-trusted-oidc-idp-token` to the configured editor origin. The editor still requires the separate service bearer. Local runs use the service bearer. [Website editor transport](../../src/features/uiCopy/editorService.ts)
 
@@ -40,7 +53,7 @@ The [preview route](<../../src/app/(frontend)/ui-copy-preview/[draft]/[[...page]
 
 The Website composes [feature-owned usage mappings](../../src/features/uiCopy/usage/registry.ts) for the running build. The editor uses ARB messages and metadata for search and details. Authors can edit the messages marked editable by the running Website build in one draft across pages, components and languages. A shared key has one text field per language and lists each mapped placement. Messages remain searchable when they have no direct preview state. Cookie consent copy and the protected wording for inquiry consent, account authorization and privacy disclosures are read-only in the editor.
 
-The change has `no-public-impact` on the existing `public-cached` contract. The draft operations and preview responses are private and uncached. They do not update the delivery Global, emit invalidation events or use the approved catalog cache for draft files. [Public cache dependencies](../engineering/cache-revalidation-runtime.md#product-ui-copy)
+The editor shell, draft operations, and preview responses are private and uncached. They do not update the delivery Global, emit invalidation events, or use the approved catalog cache for draft files. Their cache classification is `no-public-impact`. [Public cache dependencies](../engineering/cache-revalidation-runtime.md#product-ui-copy)
 
 ## Team Copy review
 

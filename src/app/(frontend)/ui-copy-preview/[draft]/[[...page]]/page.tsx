@@ -2,12 +2,9 @@ import { notFound } from 'next/navigation'
 
 import { CopyPreviewNotice, ProductCopyPreview } from '@/app/(frontend)/_components/ProductCopyPreview'
 import type { ListingComparisonPageArgs } from '@/app/(frontend)/listing-comparison/ListingComparisonPage'
-import {
-  copyEditorOrigin,
-  personalCopyPreviewIdentity,
-  personalCopyPreviewPath,
-} from '@/features/uiCopy/author/contract'
+import { personalCopyPreviewIdentity, personalCopyPreviewPath } from '@/features/uiCopy/author/contract'
 import { resolvePersonalCopyCatalog } from '@/features/uiCopy/author/preview'
+import { copyEditorOrigin } from '@/features/uiCopy/editorOrigins'
 import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { runtimePilotEnabled } from '@/globals/UiCopyDelivery/preview'
 import { personalRuntimeMessages } from '@/i18n/runtimeCatalog'

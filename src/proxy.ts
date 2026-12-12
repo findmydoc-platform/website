@@ -5,11 +5,8 @@ import type { User } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
-import {
-  copyEditorOrigin,
-  personalCopyPreviewRequest,
-  PERSONAL_COPY_PREVIEW_HEADER,
-} from '@/features/uiCopy/author/contract'
+import { personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { COPY_EDITOR_SHELL_ROOT, copyEditorBrowserMode, vercelCopyEditor } from '@/features/uiCopy/editorOrigins'
 import {
   teamCopyReviewIdentity,
   TEAM_COPY_REVIEW_HEADER,
@@ -167,9 +164,22 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   if (isPathFamily(pathname, '/api')) return nextWithRequestHeaders(request, {})
 
+  if (isPathFamily(pathname, COPY_EDITOR_SHELL_ROOT) && request.nextUrl.origin === vercelCopyEditor()?.websiteOrigin) {
+    return nextWithRequestHeaders(request, {})
+  }
+
   const previewDraft = personalCopyPreviewRequest(pathname)
   const teamPreview = isPathFamily(pathname, TEAM_COPY_REVIEW_ROOT)
   if (previewDraft || teamPreview) {
+    const editor = previewDraft ? copyEditorBrowserMode() : null
+    if (editor?.mode === 'same-origin' && request.nextUrl.origin !== editor.origin) {
+      return withSearchRobotsHeader(
+        new NextResponse(null, {
+          status: 404,
+          headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' },
+        }),
+      )
+    }
     const segments = pathname.split('/').filter(Boolean)
     const identity = segments.slice(1, 3).join('/')
     const teamReview = teamPreview && teamCopyReviewIdentity(identity) ? identity : null
@@ -180,10 +190,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       [UI_COPY_LOCALE_HEADER]: copyPreviewTarget(previewDraft?.page ?? segments.slice(3))?.locale ?? 'de',
       [SEARCH_INDEXING_REQUEST_HEADER]: 'noindex',
     })
-    const editor = previewDraft ? copyEditorOrigin() : null
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('Referrer-Policy', 'no-referrer')
-    response.headers.set('Content-Security-Policy', `frame-ancestors ${editor ?? "'none'"}; form-action 'none'`)
+    response.headers.set('Content-Security-Policy', `frame-ancestors ${editor?.origin ?? "'none'"}; form-action 'none'`)
     return withSearchRobotsHeader(response)
   }
 

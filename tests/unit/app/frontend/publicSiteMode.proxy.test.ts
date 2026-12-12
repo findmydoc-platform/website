@@ -239,6 +239,45 @@ describe('public site mode proxy', () => {
     expect(response.headers.get(SEARCH_ROBOTS_HEADER)).toBe(SEARCH_ROBOTS_HEADER_VALUE)
   })
 
+  it('lets the editor shell bypass Holding only on the configured Website deployment', async () => {
+    const host = 'findmydoc-portal-abcde1234-findmydoc.vercel.app'
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    vi.stubEnv('VERCEL_URL', host)
+    vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+    vi.stubEnv('UI_COPY_EDITOR_SERVICE_ORIGIN', 'https://findmydoc-ui-copy-editor-edcba4321-findmydoc.vercel.app')
+    mockHoldingMode('holding')
+
+    const generated = await proxy(new NextRequest(`https://${host}/copy-editor/index.html`))
+    expect(generated.headers.get('x-middleware-next')).toBe('1')
+    expect(mocks.resolveHoldingMode).not.toHaveBeenCalled()
+
+    const alias = await proxy(new NextRequest('https://preview.findmydoc.eu/copy-editor/index.html'))
+    expect(alias.status).toBe(404)
+    expect(mocks.resolveHoldingMode).toHaveBeenCalledOnce()
+  })
+
+  it('allows only the same Website deployment to frame personal Copy preview and denies team-review framing', async () => {
+    const host = 'findmydoc-portal-abcde1234-findmydoc.vercel.app'
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    vi.stubEnv('VERCEL_URL', host)
+    vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+    vi.stubEnv('UI_COPY_EDITOR_SERVICE_ORIGIN', 'https://findmydoc-ui-copy-editor-edcba4321-findmydoc.vercel.app')
+    const draft = 'f5372bc6-afcc-48ce-afd5-c5272a45a30c'
+    const personalPath = '/ui-copy-preview/' + draft
+    const personal = await proxy(new NextRequest(`https://${host}${personalPath}`))
+    expect(personal.headers.get('content-security-policy')).toBe(`frame-ancestors https://${host}; form-action 'none'`)
+    expect(personal.headers.get('cache-control')).toBe('private, no-store')
+
+    const alias = await proxy(new NextRequest('https://preview.findmydoc.eu' + personalPath))
+    expect(alias.status).toBe(404)
+    expect(alias.headers.get('cache-control')).toBe('private, no-store')
+
+    const review = await proxy(new NextRequest(`https://${host}/ui-copy-review/${draft}/${'a'.repeat(40)}`))
+    expect(review.headers.get('content-security-policy')).toBe("frame-ancestors 'none'; form-action 'none'")
+  })
+
   it.each(['/campaign.png', '/clinics/example.png', '/images/campaign.png', '/stories/campaign.mp4'])(
     'keeps extension-like content on %s governed by the public site mode',
     async (pathname) => {

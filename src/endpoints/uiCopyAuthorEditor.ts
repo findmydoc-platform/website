@@ -8,7 +8,6 @@ import {
   COPY_EDITOR_LEASE_HEADER,
   copyCommitPattern,
   copyLocales,
-  copyEditorOrigin,
   draftIdPattern,
   personalCopyPreviewPath,
 } from '@/features/uiCopy/author/contract'
@@ -38,6 +37,7 @@ import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
 import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
 import { readProductionCopy } from '@/features/uiCopy/delivery/published'
 import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
+import { copyEditorBrowserMode } from '@/features/uiCopy/editorOrigins'
 import { copyEditorService } from '@/features/uiCopy/editorService'
 import { resetSubmitKey } from '@/features/uiCopy/usage/passwordRecovery'
 import { copyUsage } from '@/features/uiCopy/usage/registry'
@@ -92,6 +92,13 @@ function failure(status: number) {
   return Response.json({ error: errors[status] ?? 'editor_unavailable' }, { status })
 }
 
+function sameOriginAuthoringRequest(req: PayloadRequest, method: 'get' | 'post', origin: string) {
+  if (req.origin !== origin) return false
+  const browserOrigin = req.headers.get('origin')
+  if (method === 'post') return browserOrigin === origin
+  return req.headers.get('sec-fetch-site') === 'same-origin' && (browserOrigin === null || browserOrigin === origin)
+}
+
 function endpoint(
   path: string,
   method: 'get' | 'post',
@@ -103,15 +110,24 @@ function endpoint(
       path,
       method,
       handler: async (req) => {
-        const headers = new Headers({ 'Cache-Control': 'private, no-store', Vary: 'Origin' })
-        const origin = copyEditorOrigin()
-        const allowed = origin && req.headers.get('origin') === origin && runtimePilotEnabled()
+        const editor = copyEditorBrowserMode()
+        const headers = new Headers({
+          'Cache-Control': 'private, no-store',
+          Vary: editor?.mode === 'same-origin' ? 'Origin, Sec-Fetch-Site' : 'Origin',
+        })
+        const allowed =
+          editor?.mode === 'same-origin'
+            ? sameOriginAuthoringRequest(req, method, editor.origin)
+            : req.headers.get('origin') === editor?.origin
+        const enabled = runtimePilotEnabled()
         let response: Response
-        if (!allowed) {
-          response = failure(runtimePilotEnabled() ? 403 : 404)
+        if (!editor || !allowed || !enabled) {
+          response = failure(enabled ? 403 : 404)
         } else {
-          headers.set('Access-Control-Allow-Origin', origin)
-          headers.set('Access-Control-Allow-Credentials', 'true')
+          if (editor.mode === 'cross-origin') {
+            headers.set('Access-Control-Allow-Origin', editor.origin)
+            headers.set('Access-Control-Allow-Credentials', 'true')
+          }
           try {
             const author = await currentCopyAuthor(req)
             response = typeof author === 'number' ? failure(author) : await run(req, author)
@@ -133,11 +149,15 @@ function endpoint(
                 'Cache-Control': 'private, no-store',
                 Vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
               })
-              const origin = copyEditorOrigin()
-              if (!origin || req.headers.get('origin') !== origin || !runtimePilotEnabled()) {
+              const editor = copyEditorBrowserMode()
+              if (
+                editor?.mode !== 'cross-origin' ||
+                req.headers.get('origin') !== editor.origin ||
+                !runtimePilotEnabled()
+              ) {
                 return new Response(null, { status: 403, headers })
               }
-              headers.set('Access-Control-Allow-Origin', origin)
+              headers.set('Access-Control-Allow-Origin', editor.origin)
               headers.set('Access-Control-Allow-Credentials', 'true')
               headers.set(
                 'Access-Control-Allow-Methods',

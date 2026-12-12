@@ -1,4 +1,5 @@
-import { getListingFilterMessages } from '@/features/listingComparison/copy'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import { getListingFilterMessages } from '@/features/listingComparison/filterCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import * as React from 'react'
@@ -169,7 +170,7 @@ const FilterHarness: React.FC<TemplateArgs> = ({ hero, trust, results = [], empt
       hero={hero}
       filters={
         <ListingComparisonFilters
-          messages={getListingFilterMessages('en')}
+          messages={getListingFilterMessages(englishMessages.website.listingComparison)}
           cityOptions={clinicFilterOptions.cities}
           specialtyOptions={storySpecialtyOptions.map((option) => ({ ...option }))}
           waitTimeOptions={clinicFilterOptions.waitTimes}

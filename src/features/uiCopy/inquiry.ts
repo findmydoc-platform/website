@@ -1,26 +1,39 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import type { Messages, useTranslations } from 'next-intl'
 
-import type { UiCopyLocale } from '@/i18n/requestLocale'
+type InquiryCatalog = Messages['website']['inquiry']
+type Inbox = InquiryCatalog['inbox']
+type SharedInbox = Omit<Inbox, 'metadata' | 'attachment' | 'conversation' | 'moderation' | 'options'> & {
+  metadata: { index: Pick<Inbox['metadata']['index'], 'title'> }
+}
+type BrowserInbox = SharedInbox &
+  (
+    | Pick<Inbox, 'attachment' | 'conversation' | 'moderation' | 'options'>
+    | { moderation: { status: Pick<Inbox['moderation']['status'], 'restricted'> } }
+  )
 
-function createInquiryTranslator(locale: UiCopyLocale) {
-  return createTranslator({
-    locale,
-    messages: {
-      inquiry: {
-        inbox: locale === 'de' ? germanMessages.website.inquiry.inbox : englishMessages.website.inquiry.inbox,
-      },
+export type InquiryMessages = {
+  website: {
+    inquiry: {
+      inbox: BrowserInbox
+      handoff?: InquiryCatalog['handoff']
+    }
+  }
+}
+
+export type InquiryTranslator = ReturnType<typeof useTranslations<'website.inquiry'>>
+
+export function selectInquiryMessages(messages: Messages, mode: 'index' | 'detail'): InquiryMessages {
+  const {
+    inbox: { metadata, attachment, conversation, moderation, options, ...shared },
+    handoff,
+  } = messages.website.inquiry
+  const inbox = { ...shared, metadata: { index: { title: metadata.index.title } } }
+  return {
+    website: {
+      inquiry:
+        mode === 'detail'
+          ? { inbox: { ...inbox, attachment, conversation, moderation, options } }
+          : { inbox: { ...inbox, moderation: { status: { restricted: moderation.status.restricted } } }, handoff },
     },
-    namespace: 'inquiry',
-  })
-}
-
-const translators = {
-  de: createInquiryTranslator('de'),
-  en: createInquiryTranslator('en'),
-}
-
-export function getInquiryTranslator(locale: UiCopyLocale) {
-  return translators[locale]
+  }
 }

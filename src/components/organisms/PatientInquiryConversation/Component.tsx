@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import {
   AlertCircle,
   ArrowLeft,
@@ -36,7 +37,7 @@ import {
   type InquiryReportFormValues,
   type InquiryReportTarget,
 } from '@/components/molecules/InquiryModerationDialog/Component'
-import { getInquiryTranslator } from '@/features/uiCopy/inquiry'
+import type { InquiryTranslator } from '@/features/uiCopy/inquiry'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import {
   patientInquiryClinicName,
@@ -52,6 +53,7 @@ type PatientInquiryConversationProps = {
   composer: PatientInquiryComposerState
   detail?: PatientInquiryDetailView
   error?: string
+  inquiryHref?: (inquiryId?: string) => string
   locale?: UiCopyLocale
   now?: Date
   onBack: () => void
@@ -82,9 +84,9 @@ const formatTime = (value: string, locale: UiCopyLocale): string =>
     new Date(value),
   )
 
-const formatDay = (value: string, now: Date, locale: UiCopyLocale): string => {
+const formatDay = (value: string, now: Date, locale: UiCopyLocale, t: InquiryTranslator): string => {
   const date = new Date(value)
-  if (date.toDateString() === now.toDateString()) return getInquiryTranslator(locale)('inbox.date.today')
+  if (date.toDateString() === now.toDateString()) return t('inbox.date.today')
   return new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long' }).format(date)
 }
 
@@ -128,7 +130,7 @@ const Attachment = ({
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
   reportTarget?: InquiryReportTarget
 }) => {
-  const t = getInquiryTranslator(locale)
+  const t = useTranslations('website.inquiry')
   const reportTriggerRef = React.useRef<HTMLButtonElement>(null)
   if (item.kind !== 'external-message') return null
   if (item.attachmentState === 'hard-deleted') {
@@ -156,7 +158,7 @@ const Attachment = ({
           <div className="mt-2 text-xs leading-5 text-muted-foreground">
             <p>
               {t('inbox.moderation.status.attachmentRestricted', {
-                category: inquiryModerationCategoryLabel(locale, item.attachmentModeration.category),
+                category: inquiryModerationCategoryLabel(t, item.attachmentModeration.category),
               })}
             </p>
             {item.attachmentModeration.appeal?.state === 'available' ? (
@@ -237,7 +239,7 @@ const MessageActions = ({
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
   target: InquiryReportTarget
 }) => {
-  const t = getInquiryTranslator(locale)
+  const t = useTranslations('website.inquiry')
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu>
@@ -277,8 +279,8 @@ const Timeline = ({
   onAppeal: (caseId: string) => void
   onReport: (target: InquiryReportTarget, returnFocusElement?: HTMLElement | null) => void
 }) => {
-  const t = getInquiryTranslator(locale)
-  const clinicName = patientInquiryClinicName(locale, detail)
+  const t = useTranslations('website.inquiry')
+  const clinicName = patientInquiryClinicName(t, detail)
   const visibleTimeline = detail.timeline.filter((item) => item.kind !== 'internal-note')
   let lastDay = ''
   return (
@@ -293,7 +295,7 @@ const Timeline = ({
               {showDay ? (
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
                   <span className="h-px flex-1 bg-border" />
-                  {formatDay(item.createdAt, now, locale)}
+                  {formatDay(item.createdAt, now, locale, t)}
                   <span className="h-px flex-1 bg-border" />
                 </div>
               ) : null}
@@ -317,7 +319,7 @@ const Timeline = ({
             {showDay ? (
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
-                {formatDay(item.createdAt, now, locale)}
+                {formatDay(item.createdAt, now, locale, t)}
                 <span className="h-px flex-1 bg-border" />
               </div>
             ) : null}
@@ -397,7 +399,7 @@ const Timeline = ({
                         <div className="mt-2 text-xs leading-5">
                           <p>
                             {t('inbox.moderation.status.messageRestricted', {
-                              category: inquiryModerationCategoryLabel(locale, item.moderation.category),
+                              category: inquiryModerationCategoryLabel(t, item.moderation.category),
                             })}
                           </p>
                           {item.moderation.appeal?.state === 'available' ? (
@@ -446,6 +448,7 @@ const Timeline = ({
 }
 
 export function PatientInquiryConversation({
+  inquiryHref,
   composer,
   detail,
   error,
@@ -462,7 +465,7 @@ export function PatientInquiryConversation({
   onTextChange,
   status,
 }: PatientInquiryConversationProps) {
-  const t = getInquiryTranslator(locale)
+  const t = useTranslations('website.inquiry')
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const messageInputRef = React.useRef<HTMLTextAreaElement>(null)
   const restoreMessageFocusRef = React.useRef(false)
@@ -593,7 +596,7 @@ export function PatientInquiryConversation({
     )
   }
 
-  const clinicName = patientInquiryClinicName(locale, detail)
+  const clinicName = patientInquiryClinicName(t, detail)
   const conversationLabel =
     detail.clinic.id === null ? clinicName : t('inbox.conversation.withClinic', { name: clinicName })
   const closed = detail.lifecycle === 'closed'
@@ -652,7 +655,7 @@ export function PatientInquiryConversation({
       </p>
       <header className="grid shrink-0 grid-cols-[2rem_minmax(0,1fr)_2.75rem] items-start gap-x-2 border-b border-border px-4 py-2 sm:grid-cols-[2.75rem_2rem_minmax(0,1fr)_2.75rem] sm:gap-x-3 sm:px-6 sm:py-3 lg:grid-cols-[2rem_minmax(0,1fr)_2.75rem]">
         <Link
-          href={patientInquiriesPath(locale)}
+          href={inquiryHref?.() ?? patientInquiriesPath(locale)}
           className="col-start-1 row-start-1 inline-flex size-11 items-center justify-center rounded-lg text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden lg:hidden"
           onClick={onBack}
           aria-label={t('inbox.conversation.back')}
@@ -679,7 +682,7 @@ export function PatientInquiryConversation({
           </Heading>
           {detail.originalRequest.contentState !== 'hard-deleted' ? (
             <p className="mt-0.5 text-sm leading-5 wrap-anywhere text-muted-foreground">
-              {patientInquiryInterestLabel(locale, detail)}
+              {patientInquiryInterestLabel(t, locale, detail)}
             </p>
           ) : null}
           <span className="mt-1 flex flex-wrap items-center gap-2">
@@ -744,7 +747,7 @@ export function PatientInquiryConversation({
               <p className="text-muted-foreground">
                 {restriction.isCurrentActorAffected
                   ? t('inbox.moderation.status.currentActorRestricted', {
-                      category: inquiryModerationCategoryLabel(locale, restriction.category),
+                      category: inquiryModerationCategoryLabel(t, restriction.category),
                     })
                   : t('inbox.moderation.status.otherActorRestricted')}
               </p>
@@ -814,13 +817,13 @@ export function PatientInquiryConversation({
               {detail.originalRequest.preferredContactWindow ? (
                 <div>
                   <dt className="font-medium text-foreground">{t('inbox.conversation.contactWindow')}</dt>
-                  <dd>{requestOptionLabel(locale, detail.originalRequest.preferredContactWindow)}</dd>
+                  <dd>{requestOptionLabel(t, detail.originalRequest.preferredContactWindow)}</dd>
                 </div>
               ) : null}
               {detail.originalRequest.treatmentTimeline ? (
                 <div>
                   <dt className="font-medium text-foreground">{t('inbox.conversation.treatmentTimeline')}</dt>
-                  <dd>{requestOptionLabel(locale, detail.originalRequest.treatmentTimeline)}</dd>
+                  <dd>{requestOptionLabel(t, detail.originalRequest.treatmentTimeline)}</dd>
                 </div>
               ) : null}
             </dl>
@@ -1023,7 +1026,6 @@ export function PatientInquiryConversation({
         </div>
       )}
       <InquiryReportDialog
-        locale={locale}
         open={Boolean(reportTarget)}
         returnFocusElement={reportReturnFocusRef.current}
         target={reportTarget}
@@ -1038,7 +1040,6 @@ export function PatientInquiryConversation({
         }
       />
       <InquiryAppealDialog
-        locale={locale}
         caseId={appealCaseId}
         open={Boolean(appealCaseId)}
         onFallbackFocus={() => {

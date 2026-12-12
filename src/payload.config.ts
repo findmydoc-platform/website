@@ -11,6 +11,11 @@ import sharp from 'sharp'
 import path from 'path'
 import { buildConfig, PayloadHandler, type EmailAdapter } from 'payload'
 import { initializeUiCopyPreview } from './endpoints/uiCopyPreview'
+import { uiCopyAuthorEditorEndpoints } from './endpoints/uiCopyAuthorEditor'
+import { storeUiCopyReview } from './endpoints/uiCopyStoreReview'
+import { uiCopyPublishedState } from './features/uiCopy/delivery/published'
+import { uiCopyReleaseEndpoints } from './endpoints/uiCopyRelease'
+import { uiCopyRetentionEndpoints } from './endpoints/uiCopyRetention'
 import { cacheRevalidationVisibilityGetHandler } from './endpoints/cacheRevalidationVisibility'
 import {
   clinicNotificationCaptureGetHandler,
@@ -221,6 +226,11 @@ export default buildConfig({
     preserveExtension: true,
   },
   endpoints: [
+    ...uiCopyAuthorEditorEndpoints,
+    ...uiCopyReleaseEndpoints,
+    uiCopyPublishedState,
+    ...uiCopyRetentionEndpoints,
+    { path: '/ui-copy/store-review', method: 'post', handler: storeUiCopyReview },
     { path: '/ui-copy/initialize-preview', method: 'post', handler: initializeUiCopyPreview },
     { path: '/patient/inquiry-preparations', method: 'get', handler: preparationGetHandler },
     { path: '/patient/inquiry-preparations', method: 'post', handler: preparationPostHandler },

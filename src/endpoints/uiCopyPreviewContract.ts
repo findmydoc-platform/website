@@ -3,11 +3,12 @@ import { isDeepStrictEqual } from 'node:util'
 
 import packagedGerman from '@findmydoc-platform/ui-copy/de.json' with { type: 'json' }
 import packagedEnglish from '@findmydoc-platform/ui-copy/en.json' with { type: 'json' }
-import { type MessageFormatElement, parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { AbstractIntlMessages } from 'next-intl'
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
+
+import { messageArguments } from '@/features/uiCopy/messageArguments'
 
 const issuer = 'https://token.actions.githubusercontent.com'
 const githubKeys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'))
@@ -28,31 +29,15 @@ const workflow = z.object({
 const catalog = z.strictObject({
   commit: z.string().regex(commitPattern),
   files: z.strictObject({ de: z.string(), en: z.string() }),
+  pull: z.int().positive().optional(),
 })
-
-function placeholders(message: string): Set<string> {
-  const inputs = new Set<string>()
-  function visit(elements: MessageFormatElement[]) {
-    for (const element of elements) {
-      if (element.type === TYPE.literal || element.type === TYPE.pound) continue
-      const kind = element.type === TYPE.plural ? element.pluralType : element.type
-      inputs.add(`${kind}:${element.value}`)
-      if (element.type === TYPE.tag) visit(element.children)
-      if (element.type === TYPE.plural || element.type === TYPE.select) {
-        for (const option of Object.values(element.options)) visit(option.value)
-      }
-    }
-  }
-  visit(parse(message, { requiresOtherClause: true }))
-  return inputs
-}
 
 function compatible<T extends AbstractIntlMessages | string>(value: unknown, packaged: T): value is T {
   if (typeof packaged === 'string') {
     return (
       typeof value === 'string' &&
       value.trim().length > 0 &&
-      (value === packaged || isDeepStrictEqual(placeholders(value), placeholders(packaged)))
+      (value === packaged || isDeepStrictEqual(messageArguments(value), messageArguments(packaged)))
     )
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
@@ -101,37 +86,34 @@ export async function authorizeUiCopyPreview(req: PayloadRequest): Promise<Respo
   const parsed = catalog.safeParse(await req.json?.().catch(() => undefined))
   if (!parsed.success) return new Response(null, { status: 400 })
 
-  const {
-    commit,
-    files: { de, en },
-  } = parsed.data
-  const digest = createHash('sha256')
-    .update(JSON.stringify({ commit, files: { de, en } }))
-    .digest('hex')
+  const { de, en } = parsed.data.files
+  const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex')
   if (verified.payload.aud !== 'findmydoc:ui-copy:initialize-preview:' + digest) {
     return new Response(null, { status: 403 })
   }
 
-  try {
-    const german: unknown = JSON.parse(de)
-    const english: unknown = JSON.parse(en)
-    if (!compatible(german, packagedGerman) || !compatible(english, packagedEnglish)) {
-      return new Response(null, { status: 422 })
-    }
-    // The shared layout keeps the consent controls mounted when visitors leave the reset route.
-    if (
-      !isDeepStrictEqual(german.cookieConsent, packagedGerman.cookieConsent) ||
-      !isDeepStrictEqual(english.cookieConsent, packagedEnglish.cookieConsent)
-    ) {
-      return new Response(null, { status: 422 })
-    }
-    const label = visibleLabel(german.auth.passwordRecovery.request.submit)
-    if (!label || label === visibleLabel(packagedGerman.auth.passwordRecovery.request.submit)) {
-      return new Response(null, { status: 422 })
-    }
-  } catch {
+  if (!compatibleWithPreviewBuild({ de, en })) return new Response(null, { status: 422 })
+  const german: typeof packagedGerman = JSON.parse(de)
+  const label = visibleLabel(german.auth.passwordRecovery.request.submit)
+  if (!label || label === visibleLabel(packagedGerman.auth.passwordRecovery.request.submit)) {
     return new Response(null, { status: 422 })
   }
 
   return parsed.data
+}
+
+export function compatibleWithPreviewBuild({ de, en }: { de: string; en: string }) {
+  try {
+    const german: unknown = JSON.parse(de)
+    const english: unknown = JSON.parse(en)
+    // The shared layout keeps the consent controls mounted when visitors leave the reset route.
+    return (
+      compatible(german, packagedGerman) &&
+      compatible(english, packagedEnglish) &&
+      isDeepStrictEqual(german.cookieConsent, packagedGerman.cookieConsent) &&
+      isDeepStrictEqual(english.cookieConsent, packagedEnglish.cookieConsent)
+    )
+  } catch {
+    return false
+  }
 }

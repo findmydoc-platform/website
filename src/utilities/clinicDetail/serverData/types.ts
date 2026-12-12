@@ -12,7 +12,7 @@ import type {
   Review,
   ReviewResponse,
 } from '@/payload-types'
-import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
+import type { ClinicDetailData, ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 import type { MediaDescriptor } from '@/utilities/media/relationMedia'
 
 export type ClinicDetailServerDataOptions = {
@@ -31,9 +31,9 @@ export type ClinicDetailMappingArgs = {
   locale: UiCopyLocale
   heroImage: {
     src: string
-    alt: string
+    alt?: string
   }
-  galleryImages: ClinicDetailData['galleryImages']
+  galleryImages: Array<Omit<ClinicDetailData['galleryImages'][number], 'alt'> & { alt?: string }>
   doctorMediaByDoctorId?: ReadonlyMap<number, MediaDescriptor>
   clinicTreatments: Clinictreatment[]
   doctors: Doctor[]
@@ -48,3 +48,35 @@ export type ClinicDetailMappingArgs = {
 }
 
 export type ClinicDetailServerDataResult = ClinicDetailData | null
+
+export type ClinicDoctorTitleKey =
+  | 'doctors.titleDr'
+  | 'doctors.titleSpecialist'
+  | 'doctors.titleSpecialistFemale'
+  | 'doctors.titleSpecialistMale'
+  | 'doctors.titleSurgeon'
+  | 'doctors.titleSurgeonFemale'
+  | 'doctors.titleSurgeonMale'
+  | 'doctors.titleAssocProf'
+  | 'doctors.titleProfDr'
+
+export type ClinicDoctorData = Omit<ClinicDetailDoctor, 'name'> & {
+  name?: string
+  titleKey?: ClinicDoctorTitleKey
+  hasPortrait: boolean
+}
+
+export type ClinicTreatmentData = Omit<ClinicDetailTreatment, 'name' | 'comparisonLink'> & {
+  name?: string
+  comparisonHref?: string
+}
+
+/** Published data cache shape. Missing CMS labels are resolved with the request's Copy after the read. */
+export type ClinicDetailSourceData = Omit<
+  ClinicDetailData,
+  'breadcrumbs' | 'heroImage' | 'galleryImages' | 'doctors' | 'treatments'
+> &
+  Pick<ClinicDetailMappingArgs, 'heroImage' | 'galleryImages'> & {
+    doctors: ClinicDoctorData[]
+    treatments: ClinicTreatmentData[]
+  }

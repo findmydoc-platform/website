@@ -1,4 +1,4 @@
-import { isPreviewRuntime } from '@/features/runtimePolicy'
+import { isPreviewRuntime, resolveServerRuntimeEnvironment } from '@/features/runtimePolicy'
 import type { Payload, PayloadRequest } from 'payload'
 
 export function runtimePilotEnabled(): boolean {
@@ -7,6 +7,15 @@ export function runtimePilotEnabled(): boolean {
     isPreviewRuntime() &&
     process.env.DEPLOYMENT_ENVIRONMENT?.trim().toLowerCase() !== 'production'
   )
+}
+
+export function isProductionCopyRuntime(): boolean {
+  const marker = process.env.DEPLOYMENT_ENVIRONMENT?.trim().toLowerCase()
+  return resolveServerRuntimeEnvironment() === 'production' && (!marker || marker === 'production')
+}
+
+export function runtimeCopyEnabled(): boolean {
+  return runtimePilotEnabled() || (isProductionCopyRuntime() && process.env.UI_COPY_RUNTIME_PRODUCTION === 'true')
 }
 
 export async function activeUiCopyCommit(payload: Payload, req?: PayloadRequest): Promise<string | null> {

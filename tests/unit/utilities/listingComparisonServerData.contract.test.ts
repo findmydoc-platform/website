@@ -358,12 +358,7 @@ describe('getListingComparisonServerData (contract)', () => {
     expect(result.filterOptions.treatments.map((group) => group.specialty.label)).toEqual(['Facial Surgery'])
     expect(result.filterOptions.treatments[0]?.options.map((option) => option.label)).toEqual(['Nose job (2)'])
     expect(result.filterOptions.treatments[0]?.options.map((option) => option.plainLabel)).toEqual(['Nose job'])
-    expect(result.specialtyContext.breadcrumbs.map((item) => item.label)).toEqual([
-      'Home',
-      'Clinics',
-      'Plastic Surgery',
-      'Facial Surgery',
-    ])
+    expect(result.specialtyContext.breadcrumbs.map((item) => item.label)).toEqual(['Plastic Surgery', 'Facial Surgery'])
   })
 
   it('keeps selected zero-count facets while counting each facet against the proper dimension', async () => {
@@ -414,7 +409,7 @@ describe('getListingComparisonServerData (contract)', () => {
 
     expect(result.metrics.priceEntries).toBe(5)
     expect(result.metrics.cities).toBe(2)
-    expect(result.specialtyContext.breadcrumbs.map((item) => item.label)).toEqual(['Home', 'Clinics'])
+    expect(result.specialtyContext.breadcrumbs).toEqual([])
   })
 
   it('counts placeholders but excludes removed and withdrawn reviews from listing totals and freshness', async () => {

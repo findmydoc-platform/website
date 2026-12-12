@@ -15,6 +15,10 @@ const queryPage = cache(async (slug: string, locale: ContentLocale, draft: boole
   return page ? { page, locale, canonicalPath: buildPagePath(slug, locale), languagePaths: undefined } : null
 })
 
+export function loadPublishedPageRoute(slug: string, locale: ContentLocale) {
+  return queryPage(slug, locale, false)
+}
+
 export async function loadPageRoute(pathSegments: string[], previewLocale?: string | string[]) {
   const { isEnabled: draft } = await draftMode()
   const isEnglishPath = pathSegments[0] === 'en'

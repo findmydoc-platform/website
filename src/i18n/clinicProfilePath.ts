@@ -1,5 +1,7 @@
 import type { UiCopyLocale } from './requestLocale'
 
+export const clinicInquirySectionId = 'clinic-inquiry'
+
 export function clinicProfilePath(slug: string, locale: UiCopyLocale): string {
   return `${locale === 'en' ? '/en' : ''}/clinics/${encodeURIComponent(slug)}`
 }

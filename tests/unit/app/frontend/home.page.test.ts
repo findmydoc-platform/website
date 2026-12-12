@@ -16,6 +16,26 @@ const mocks = vi.hoisted(() => ({
   getLandingMedicalSpecialtyCategoriesMock: vi.fn(),
   normalizePostMock: vi.fn((post: unknown) => post),
   temporaryLandingPageComponent: vi.fn(() => null),
+  copyRevision: 'one',
+}))
+
+vi.mock('next-intl/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next-intl/server')>()),
+  getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'blog' | 'website.home' }) => {
+    const { default: messages } =
+      locale === 'de'
+        ? await import('@findmydoc-platform/ui-copy/de.json')
+        : await import('@findmydoc-platform/ui-copy/en.json')
+    const { createTranslator } = await import('next-intl')
+    return createTranslator({
+      locale,
+      namespace,
+      messages: {
+        ...messages,
+        blog: { ...messages.blog, author: { editorial: 'Test editorial byline ' + locale + ' ' + mocks.copyRevision } },
+      },
+    })
+  },
 }))
 
 vi.mock('next/headers', () => ({
@@ -86,6 +106,7 @@ describe('frontend home page route', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
+    mocks.copyRevision = 'one'
 
     mocks.headersMock.mockResolvedValue(new Headers())
     mocks.payloadFindMock.mockResolvedValue({ docs: [] })
@@ -297,6 +318,36 @@ describe('frontend home page route', () => {
     expect(markup).toMatch(/<article[^>]+lang="de"/)
     expect(markup).toMatch(/<h1[^>]*>German CMS hero fixture<\/h1>/)
     expect(markup).toMatch(/href="\/listing-comparison"/)
+  })
+
+  it('updates both languages of the editorial byline when the selected revision changes over warm teaser data', async () => {
+    const landingPages = cloneBaselineLandingPages()
+    landingPages.home.blogTeaser = { title: 'Published teaser section fixture' }
+    mocks.payloadFindGlobalMock.mockResolvedValue(landingPages)
+    mocks.getCachedLandingPostTeasersMock.mockResolvedValue([
+      {
+        post: { id: 1, title: 'Published German title', slug: 'fixture-de' },
+        locale: 'de',
+        canonicalPath: '/posts/fixture-de',
+      },
+      {
+        post: { id: 2, title: 'Published English title', slug: 'fixture-en' },
+        locale: 'en',
+        canonicalPath: '/posts/fixture-en',
+      },
+    ])
+    const page = await import('@/app/(frontend)/page')
+
+    const first = renderToStaticMarkup(await page.default({}))
+    expect(first).toContain('Test editorial byline de one')
+    expect(first).toContain('Test editorial byline en one')
+
+    mocks.copyRevision = 'two'
+    const second = renderToStaticMarkup(await page.default({}))
+    expect(second).toContain('Test editorial byline de two')
+    expect(second).toContain('Test editorial byline en two')
+    expect(second).toContain('Published German title')
+    expect(second).toContain('Published English title')
   })
 
   it('fails fast when regular landing content global is missing', async () => {

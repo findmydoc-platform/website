@@ -36,8 +36,8 @@ async function confirmationType({ searchParams }: ConfirmPageProps, locale: UiCo
 export async function confirmMetadata(props: ConfirmPageProps, locale: UiCopyLocale): Promise<Metadata> {
   const type = await confirmationType(props, locale)
   let title = 'Confirm secure email link'
-  if (type === 'recovery') title = await recoveryMetadataTitle('confirmation')
-  if (type === 'patient-verification') title = await patientVerificationMetadataTitle()
+  if (type === 'recovery') title = await recoveryMetadataTitle('confirmation', locale)
+  if (type === 'patient-verification') title = await patientVerificationMetadataTitle(locale)
   return {
     ...createSiteMetadata({ title, path: localizedPatientAuthPath(AUTH_CONFIRMATION_PATH, locale) }),
     robots: { index: false, follow: false },
@@ -79,7 +79,7 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
     } catch {
       /* Missing authority shares the safe invalid-link state. */
     }
-    const copy = await recoveryConfirmationCopy()
+    const copy = await recoveryConfirmationCopy(locale)
     return (
       <LocalizedConfirmation locale={locale} type={type}>
         <RecoveryConfirmationForm copy={copy} csrf={csrf} locale={locale} />

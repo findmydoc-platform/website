@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getClinicProfileCopy } from '@/features/clinicDetail/profileCopy'
+import { getClinicProfileCopy } from '@/stories/fixtures/clinicProfileCopy'
 
 describe('clinic treatment price formatting', () => {
   it.each([

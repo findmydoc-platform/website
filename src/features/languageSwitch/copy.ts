@@ -1,21 +1,17 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import { getTranslations } from 'next-intl/server'
 
-import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-function getLanguageSwitcherCopy(locale: UiCopyLocale) {
-  const translate = createTranslator({
-    locale,
-    messages: locale === 'de' ? germanMessages : englishMessages,
-    namespace: 'website.languageSwitch',
-  })
+async function getLocaleCopy(locale: UiCopyLocale) {
+  const [translate, errors] = await Promise.all([
+    getTranslations({ locale, namespace: 'website.languageSwitch' }),
+    getTranslations({ locale, namespace: 'website.errors' }),
+  ])
 
   return {
     label: translate('label'),
     name: translate(locale === 'de' ? 'german' : 'english'),
-    unavailable: getPublicErrorCopy(locale).languageUnavailable,
+    unavailable: errors('languageUnavailable'),
     confirmTitle: translate('confirmTitle'),
     confirmDescription: translate('confirmDescription'),
     stay: translate('stay'),
@@ -24,7 +20,7 @@ function getLanguageSwitcherCopy(locale: UiCopyLocale) {
   }
 }
 
-export const languageSwitcherCopy = {
-  de: getLanguageSwitcherCopy('de'),
-  en: getLanguageSwitcherCopy('en'),
+export async function getLanguageSwitcherCopy() {
+  const [de, en] = await Promise.all([getLocaleCopy('de'), getLocaleCopy('en')])
+  return { de, en }
 }

@@ -1,10 +1,21 @@
+import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { blogArchiveLocaleFromPath } from '@/i18n/blogArchivePath'
 import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
-import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
+import {
+  copyEditorOrigin,
+  personalCopyPreviewRequest,
+  PERSONAL_COPY_PREVIEW_HEADER,
+} from '@/features/uiCopy/author/contract'
+import {
+  teamCopyReviewIdentity,
+  TEAM_COPY_REVIEW_HEADER,
+  TEAM_COPY_REVIEW_ROOT,
+} from '@/features/uiCopy/review/contract'
+import { packagedPublicErrors } from '@/features/uiCopy/packagedPublicErrors'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isPreviewRuntime } from '@/features/runtimePolicy'
 import {
@@ -93,6 +104,8 @@ const nextWithRequestHeaders = (request: NextRequest, headersToSet: Record<strin
   requestHeaders.delete(HOLDING_VIEW_REQUEST_HEADER)
   requestHeaders.delete(SEARCH_INDEXING_REQUEST_HEADER)
   requestHeaders.delete(CMS_TRANSLATION_SOURCE_HEADER)
+  requestHeaders.delete(PERSONAL_COPY_PREVIEW_HEADER)
+  requestHeaders.delete(TEAM_COPY_REVIEW_HEADER)
   Object.entries(headersToSet).forEach(([key, value]) => {
     if (value === null) {
       requestHeaders.delete(key)
@@ -153,6 +166,26 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (isPathFamily(pathname, '/api')) return nextWithRequestHeaders(request, {})
+
+  const previewDraft = personalCopyPreviewRequest(pathname)
+  const teamPreview = isPathFamily(pathname, TEAM_COPY_REVIEW_ROOT)
+  if (previewDraft || teamPreview) {
+    const segments = pathname.split('/').filter(Boolean)
+    const identity = segments.slice(1, 3).join('/')
+    const teamReview = teamPreview && teamCopyReviewIdentity(identity) ? identity : null
+    const response = nextWithRequestHeaders(request, {
+      [PERSONAL_COPY_PREVIEW_HEADER]: previewDraft?.identity ?? null,
+      [TEAM_COPY_REVIEW_HEADER]: teamReview,
+      [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'full',
+      [UI_COPY_LOCALE_HEADER]: copyPreviewTarget(previewDraft?.page ?? segments.slice(3))?.locale ?? 'de',
+      [SEARCH_INDEXING_REQUEST_HEADER]: 'noindex',
+    })
+    const editor = previewDraft ? copyEditorOrigin() : null
+    response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    response.headers.set('Content-Security-Policy', `frame-ancestors ${editor ?? "'none'"}; form-action 'none'`)
+    return withSearchRobotsHeader(response)
+  }
 
   logCrawlerRequest(request)
 
@@ -232,7 +265,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
 
     const locale = publicPageLocaleFromPath(pathname)
-    const response = new NextResponse(getPublicErrorCopy(locale).notFound, {
+    // Holding rejects these paths before an authorized frontend render can select a catalog.
+    const response = new NextResponse(packagedPublicErrors(locale)('notFound'), {
       status: 404,
       headers: { 'Content-Language': locale },
     })

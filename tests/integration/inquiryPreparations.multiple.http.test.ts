@@ -17,6 +17,9 @@ import { testSlug } from '../fixtures/testSlug'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
 import { runInquiryPreparationCleanup } from '@/features/inquiryPreparations/cleanup'
+import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
+import { selectInquiryMessages } from '@/features/uiCopy/inquiry'
+import { packagedMessages } from '@/i18n/packagedMessages'
 
 const provider = vi.hoisted(() => ({ user: null as User | null, session: false, create: true, callback: '' }))
 vi.mock('next/server.js', async (importOriginal) => ({
@@ -243,7 +246,11 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       const receipt = (await readAll(cookie)).find((item) => item.reference === saved.receipt.reference)!
       expect(receipt).toMatchObject({ status: 'outcome-unknown', firstAttemptAt: expect.any(String) })
       const markup = renderToStaticMarkup(
-        createElement(InquiryPreparationNotices, { items: [receipt], loading: [], onRetry: () => {} }),
+        createElement(InquiryCopyProvider, {
+          locale: 'en',
+          messages: selectInquiryMessages(packagedMessages('en'), 'index'),
+          children: createElement(InquiryPreparationNotices, { items: [receipt], loading: [], onRetry: () => {} }),
+        }),
       )
       expect(markup).toMatch(/role="(?:alert|status)"/)
       expect(markup.match(/<button\b/g)).toHaveLength(1)

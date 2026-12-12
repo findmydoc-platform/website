@@ -196,8 +196,7 @@ describe('browser consent with the installed PostHog SDK', () => {
 
   it('captures the current profile once after consent without capturing retired CTA actions', async () => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const { ClinicDetailClientAdapter } =
-      await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+    const { ClinicDetailClientAdapter } = await import('../../fixtures/ClinicDetailCopyFixture')
     const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
     const { clinicDetailFixture } = await import('@/stories/fixtures/clinicDetail')
     const api = await import('@/posthog/client-api')
@@ -238,8 +237,7 @@ describe('browser consent with the installed PostHog SDK', () => {
 
   it('accepts one profile per SPA mount and keeps the session through rerenders', async () => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const { ClinicDetailClientAdapter } =
-      await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+    const { ClinicDetailClientAdapter } = await import('../../fixtures/ClinicDetailCopyFixture')
     const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
     const { clinicDetailFixture } = await import('@/stories/fixtures/clinicDetail')
     const { default: sdk } = await import('posthog-js')
@@ -267,8 +265,7 @@ describe('browser consent with the installed PostHog SDK', () => {
   it('retains consent after the real patient login form requests navigation and refresh', async () => {
     const Login = await import('@/components/organisms/Auth/LoginForm')
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const { ClinicDetailClientAdapter } =
-      await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+    const { ClinicDetailClientAdapter } = await import('../../fixtures/ClinicDetailCopyFixture')
     const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
     const { clinicDetailFixture } = await import('@/stories/fixtures/clinicDetail')
 
@@ -442,8 +439,7 @@ describe('browser consent with the installed PostHog SDK', () => {
 
   it('keeps consent through a refreshed authenticated profile and submits a direct doctor choice with a required phone', async () => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const { ClinicDetailClientAdapter } =
-      await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+    const { ClinicDetailClientAdapter } = await import('../../fixtures/ClinicDetailCopyFixture')
     const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
     const { clinicDetailFixture } = await import('@/stories/fixtures/clinicDetail')
 

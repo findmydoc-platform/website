@@ -1,3 +1,4 @@
+import { issueInquiryConsentEvidence } from '@/features/inquiryCommunication/consent'
 import { activateClinicNotificationsForTest } from '@/features/clinicNotifications/service'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -222,6 +223,11 @@ describe('authorized inquiry preparation HTTP boundary', () => {
   })
   it('resumes a new patient on another device and sends once through the normal patient inquiry flow', async () => {
     provider.session = false
+    const displayedConsent = 'Synthetic consent from the original clinic visit.\nSynthetic account authorization.'
+    const consentEvidence = issueInquiryConsentEvidence(
+      { clinicId: String(clinicId), locale: 'en', kind: 'preparation' },
+      displayedConsent,
+    )
     const prepared = await request('/api/patient/inquiry-preparations', {
       clinicId: String(clinicId),
       doctorId: String(doctorId),
@@ -233,6 +239,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
       phoneNumber: '+493000000098',
       message: 'Synthetic activation inquiry.',
       consent: true,
+      consentEvidence,
       accountAuthorization: true,
     })
     expect(prepared.status).toBe(201)
@@ -428,7 +435,11 @@ describe('authorized inquiry preparation HTTP boundary', () => {
       depth: 0,
       overrideAccess: true,
     })
-    expect(inquiry).toMatchObject({ journeyLocale: 'en', doctor: doctorId })
+    expect(inquiry).toMatchObject({
+      journeyLocale: 'en',
+      doctor: doctorId,
+      consent: { text: displayedConsent, acceptedAt: saved.authorizedAt },
+    })
   })
 
   it('does not authorize a reconciled identity with uncertain password setup through email verification alone', async () => {

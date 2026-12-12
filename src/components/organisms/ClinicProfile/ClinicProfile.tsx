@@ -24,7 +24,11 @@ const evidenceChevronClass = 'hidden size-[15px] shrink-0 min-[1200px]:block'
 export type ClinicProfileProps = {
   data: ClinicDetailData
   favorite: ClinicProfileFavorite
-  share: { url: string; onCopy: () => Promise<void> }
+  share: {
+    url: string
+    onCopy: () => Promise<void>
+    native?: { isAvailable: () => boolean; onShare: () => Promise<void> }
+  }
   map:
     | { allowed: false; Component?: React.ComponentType<ClinicLocationMapPlacementProps> }
     | { allowed: true; Component: React.ComponentType<ClinicLocationMapPlacementProps> }
@@ -69,8 +73,11 @@ export function ClinicProfile({
   const copy = useClinicProfileCopy()
   const locationCity = data.location.city?.trim()
   const LocationMap = map.allowed ? map.Component : null
-  const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle')
-  const copyRequest = React.useRef(0)
+  const [shareStatus, setShareStatus] = React.useState<'idle' | 'copied' | 'failed' | 'native-failed'>('idle')
+  const [showNativeShare, setShowNativeShare] = React.useState(false)
+  const nativeShare = share.native
+  const showManualLink = shareStatus === 'failed' || shareStatus === 'native-failed'
+  const shareRequest = React.useRef(0)
   const copyFeedbackRequest = React.useRef<number | null>(null)
   const [copyFeedback, setCopyFeedback] = React.useState<number | null>(null)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
@@ -231,10 +238,11 @@ export function ClinicProfile({
         </div>
         <div className="flex items-center gap-5 self-end">
           <Popover
-            onOpenChange={() => {
-              copyRequest.current += 1
+            onOpenChange={(open) => {
+              shareRequest.current += 1
               setShareStatus('idle')
               setCopyFeedback(null)
+              setShowNativeShare(open && (nativeShare?.isAvailable() ?? false))
             }}
           >
             <PopoverTrigger asChild>
@@ -253,18 +261,18 @@ export function ClinicProfile({
                 variant="secondary"
                 className="min-h-11 w-full"
                 onClick={() => {
-                  const request = ++copyRequest.current
+                  const request = ++shareRequest.current
                   copyFeedbackRequest.current = clinicMotionPreference().matches ? null : request
                   void share.onCopy().then(
                     () => {
-                      if (request !== copyRequest.current) return
+                      if (request !== shareRequest.current) return
                       setShareStatus('copied')
                       if (copyFeedbackRequest.current === request && !clinicMotionPreference().matches) {
                         setCopyFeedback(request)
                       }
                     },
                     () => {
-                      if (request === copyRequest.current) setShareStatus('failed')
+                      if (request === shareRequest.current) setShareStatus('failed')
                     },
                   )
                 }}
@@ -278,7 +286,23 @@ export function ClinicProfile({
                   copy.share.copy
                 )}
               </Button>
-              {shareStatus === 'failed' ? (
+              {showNativeShare && nativeShare ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="mt-2 min-h-11 w-full"
+                  onClick={() => {
+                    const request = ++shareRequest.current
+                    setShareStatus('idle')
+                    void nativeShare.onShare().catch(() => {
+                      if (request === shareRequest.current) setShareStatus('native-failed')
+                    })
+                  }}
+                >
+                  {copy.share.action}
+                </Button>
+              ) : null}
+              {showManualLink ? (
                 <label className="mt-3 block text-sm">
                   {copy.share.manual}
                   <input
@@ -290,7 +314,8 @@ export function ClinicProfile({
                 </label>
               ) : null}
               <p role="status" className={shareStatus === 'failed' ? 'mt-2 text-sm' : 'sr-only'}>
-                {shareStatus === 'copied' ? copy.share.success : shareStatus === 'failed' ? copy.share.failure : ''}
+                {shareStatus === 'copied' ? copy.share.success : shareStatus === 'failed' ? copy.share.failure : null}
+                {shareStatus === 'native-failed' ? copy.share.manual : null}
               </p>
             </PopoverContent>
           </Popover>

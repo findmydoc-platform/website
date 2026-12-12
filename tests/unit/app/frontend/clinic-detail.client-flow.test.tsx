@@ -46,9 +46,115 @@ afterEach(() => {
   global.fetch = originalFetch
   vi.clearAllMocks()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  Reflect.deleteProperty(navigator, 'share')
+  Reflect.deleteProperty(navigator, 'canShare')
+  Reflect.deleteProperty(navigator, 'clipboard')
 })
 
 describe('ClinicDetailClientAdapter flow', () => {
+  it.each([
+    { locale: 'de', action: 'Teilen', title: 'Klinik teilen', path: '/clinics/berlin-health-clinic' },
+    { locale: 'en', action: 'Share', title: 'Share clinic', path: '/en/clinics/berlin-health-clinic' },
+  ] as const)('shares only the localized public clinic profile in $locale', async ({ locale, action, title, path }) => {
+    const share = vi.fn(async () => {})
+    const canShare = vi.fn(() => true)
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: canShare })
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://findmydoc.eu')
+    const clinicName = 'Example Share Clinic'
+    const copyInput = getClinicProfileCopyInput(locale)
+    render(
+      <ClinicDetailClientAdapter
+        data={{ ...clinicDetailFixture, clinicName }}
+        locale={locale}
+        copyInput={{
+          ...copyInput,
+          overview: {
+            ...copyInput.overview,
+            overview: { ...copyInput.overview.overview, aboutFor: `${locale} runtime profile for {clinic}` },
+          },
+        }}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: action }))
+    const menu = within(await screen.findByRole('dialog', { name: title }))
+    fireEvent.click(menu.getByRole('button', { name: action }))
+
+    const payload = { url: `https://findmydoc.eu${path}`, text: `${locale} runtime profile for ${clinicName}` }
+    expect(canShare).toHaveBeenCalledWith(payload)
+    expect(share).toHaveBeenCalledExactlyOnceWith(payload)
+  })
+
+  it('keeps both share and clipboard side effects out of the copy preview', async () => {
+    const share = vi.fn(async () => {})
+    const canShare = vi.fn(() => true)
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: canShare })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<ClinicDetailClientAdapter data={clinicDetailFixture} preview />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    const menu = within(await screen.findByRole('dialog', { name: 'Share clinic' }))
+    expect(menu.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    await act(async () => fireEvent.click(menu.getByRole('button', { name: 'Copy link' })))
+
+    expect(canShare).not.toHaveBeenCalled()
+    expect(share).not.toHaveBeenCalled()
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it.each(['missing', 'unsupported'])('keeps copying when native sharing is %s', async (support) => {
+    if (support === 'unsupported') {
+      Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn() })
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: vi.fn(() => false) })
+    }
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://findmydoc.eu')
+    render(<ClinicDetailClientAdapter data={clinicDetailFixture} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    const menu = within(await screen.findByRole('dialog', { name: 'Share clinic' }))
+    expect(menu.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    await act(async () => fireEvent.click(menu.getByRole('button', { name: 'Copy link' })))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('https://findmydoc.eu/en/clinics/berlin-health-clinic')
+    expect(menu.getByRole('status')).not.toBeEmptyDOMElement()
+  })
+
+  it.each([
+    { errorName: 'AbortError', showManualLink: false },
+    { errorName: 'DataError', showManualLink: true },
+  ])('handles native share rejection with $errorName', async ({ errorName, showManualLink }) => {
+    const share = vi.fn(async () => {
+      throw new DOMException('Native share result', errorName)
+    })
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+    const writeText = vi.fn(async () => {
+      throw new DOMException('Clipboard blocked', 'NotAllowedError')
+    })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://findmydoc.eu')
+    render(<ClinicDetailClientAdapter data={clinicDetailFixture} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    const menu = within(await screen.findByRole('dialog', { name: 'Share clinic' }))
+    await act(async () => fireEvent.click(menu.getByRole('button', { name: 'Share' })))
+    expect(share).toHaveBeenCalledTimes(1)
+    expect(writeText).not.toHaveBeenCalled()
+    if (showManualLink) {
+      expect(menu.getByRole('textbox')).toHaveValue('https://findmydoc.eu/en/clinics/berlin-health-clinic')
+    } else {
+      expect(menu.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(menu.getByRole('status')).toBeEmptyDOMElement()
+    }
+
+    await act(async () => fireEvent.click(menu.getByRole('button', { name: 'Copy link' })))
+    expect(menu.getByRole('textbox')).toHaveValue('https://findmydoc.eu/en/clinics/berlin-health-clinic')
+  })
+
   it('keeps the directory tabs available on a sparse public profile without offering inquiry submission', () => {
     render(
       <ClinicDetailClientAdapter

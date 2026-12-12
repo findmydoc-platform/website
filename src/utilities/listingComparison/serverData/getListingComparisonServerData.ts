@@ -17,6 +17,7 @@ import {
   parseListingComparisonQueryState,
   type ListingComparisonRawSearchParams,
   type ListingComparisonQueryState,
+  type ParsedListingComparisonQuery,
 } from '@/utilities/listingComparison/queryState'
 import {
   buildCityFacetOptions,
@@ -88,7 +89,7 @@ export const buildListingComparisonDataCacheTags = (): string[] => [
   buildSitemapTag('pages'),
 ]
 
-export function buildListingComparisonDataCacheKey(state: ListingComparisonQueryState): string {
+export function buildListingComparisonDataCacheKey(state: ParsedListingComparisonQuery['state']): string {
   return JSON.stringify({
     version: LISTING_COMPARISON_CACHE_KEY_VERSION,
     page: state.page,
@@ -446,7 +447,7 @@ export async function getListingComparisonServerData(
   }
 
   const effectivePriceMin = clamp(initialQueryState.priceMin, LISTING_COMPARISON_PRICE_MIN_DEFAULT, priceBounds.max)
-  const requestedPriceMax = Number.isFinite(initialQueryState.priceMax) ? initialQueryState.priceMax : priceBounds.max
+  const requestedPriceMax = initialQueryState.priceMax ?? priceBounds.max
   const effectivePriceMax = clamp(Math.max(requestedPriceMax, effectivePriceMin), effectivePriceMin, priceBounds.max)
 
   const scopedRows = applyPriceWindow(rowsBeforePrice, effectivePriceMin, effectivePriceMax, priceBounds.max)

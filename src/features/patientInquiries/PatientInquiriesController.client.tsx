@@ -264,11 +264,13 @@ function PatientInquiriesInteraction({
       if (document.visibilityState === 'visible') refreshVisibleData()
     }
     window.addEventListener('focus', refreshVisibleData)
+    window.addEventListener('online', refreshVisibleData)
     window.addEventListener('patient-inquiries-updated', refreshVisibleData)
     document.addEventListener('visibilitychange', handleVisibility)
     return () => {
       window.clearInterval(interval)
       window.removeEventListener('focus', refreshVisibleData)
+      window.removeEventListener('online', refreshVisibleData)
       window.removeEventListener('patient-inquiries-updated', refreshVisibleData)
       document.removeEventListener('visibilitychange', handleVisibility)
     }

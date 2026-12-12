@@ -654,7 +654,9 @@ export const GuestInquiry: Story = {
     await expect(consent).toHaveAttribute('aria-invalid', 'true')
     await userEvent.click(consent)
     await userEvent.click(submit)
-    await expect(canvas.getByRole('combobox', { name: 'Treatment' })).toHaveAttribute('aria-invalid', 'true')
+    const treatmentPicker = canvas.getByRole('combobox', { name: 'Treatment' })
+    await expect(treatmentPicker).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(treatmentPicker).toHaveFocus())
     await expect(args.observeSubmit).not.toHaveBeenCalled()
     const treatment = args.data.treatments[0]!
     await choose(canvas, 'Treatment', treatment.name)

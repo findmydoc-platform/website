@@ -84,6 +84,26 @@ export const SaveAndShare: Story = {
   },
 }
 
+export const NativeShare: Story = {
+  args: {
+    share: {
+      url: 'https://example.test/clinic',
+      onCopy: async () => {},
+      native: { isAvailable: () => true, onShare: fn(async () => {}) },
+    },
+  },
+  play: async ({ args, canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('button', { name: 'Share' })
+    await userEvent.click(trigger)
+    const dialog = await within(document.body).findByRole('dialog', { name: 'Share clinic' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Share' }))
+    await expect(args.share.native!.onShare).toHaveBeenCalledTimes(1)
+    await expect(within(dialog).getByRole('button', { name: 'Copy link' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(trigger).toHaveFocus()
+  },
+}
+
 export const GuestSave: Story = {
   args: { favorite: { isPatient: false, saved: false, onToggle: fn(), onSignIn: fn() } },
   play: async ({ args, canvasElement }) => {

@@ -2,6 +2,8 @@
 
 import '@testing-library/jest-dom'
 
+import { BroadcastChannel } from 'node:worker_threads'
+
 import * as React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -145,6 +147,40 @@ describe('cookie consent helpers', () => {
     expect(listener).toHaveBeenCalledTimes(2)
 
     window.removeEventListener(COOKIE_CONSENT_CHANGE_EVENT, listener)
+  })
+
+  it('blocks an open map after another tab withdraws consent', async () => {
+    vi.stubGlobal('BroadcastChannel', BroadcastChannel)
+    const otherTab = new window.BroadcastChannel(COOKIE_CONSENT_CHANGE_EVENT)
+    const version = DEFAULT_COOKIE_CONSENT_CONFIG.consentVersion
+    const accepted = createCookieConsentState({
+      choice: 'customized',
+      categories: { functional: true, analytics: false, marketing: false },
+      version,
+    })
+    const rejected = createCookieConsentState({
+      choice: 'rejected',
+      categories: { functional: false, analytics: false, marketing: false },
+      version,
+    })
+
+    try {
+      writeCookieConsentToDocument(accepted)
+      const view = render(React.createElement(CookieConsentToolProbe))
+      try {
+        expect(screen.getByText('allowed')).toBeInTheDocument()
+
+        document.cookie = `${COOKIE_CONSENT_COOKIE_NAME}=${serializeCookieConsentState(rejected)}; Path=/`
+        otherTab.postMessage(null)
+
+        expect(await screen.findByText('blocked')).toBeInTheDocument()
+      } finally {
+        view.unmount()
+      }
+    } finally {
+      otherTab.close()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('tracks tool consent updates without triggering unstable snapshot warnings', async () => {

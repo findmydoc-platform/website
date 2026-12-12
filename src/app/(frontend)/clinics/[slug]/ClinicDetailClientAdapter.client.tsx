@@ -136,11 +136,12 @@ export function ClinicDetailClientAdapter({
   cookieConsentConfig,
   cookieConsentInitialConsent,
 }: ClinicDetailClientAdapterProps) {
-  const { clinicId, clinicSlug, doctors, treatments, trust } = data
+  const { clinicId, clinicName, clinicSlug, doctors, treatments, trust } = data
   const pagePath = clinicProfilePath(clinicSlug, locale)
   const shareUrl = new URL(pagePath, getServerSideURL()).href
   const loginHref = favorite?.loginHref ?? buildPatientLoginHref(pagePath, locale)
   const profileCopy = createClinicProfileCopy(locale, copyInput)
+  const shareData = { url: shareUrl, text: profileCopy.overview.aboutFor(clinicName) }
   const isAnalyticsReady = usePostHogAnalyticsReady()
   const trackedProfile = useRef<string | null>(null)
   const hasDoctors = doctors.length > 0
@@ -209,6 +210,20 @@ export function ClinicDetailClientAdapter({
         onCopy: async () => {
           if (!preview) await navigator.clipboard.writeText(shareUrl)
         },
+        native: preview
+          ? undefined
+          : {
+              isAvailable: () =>
+                typeof navigator.share === 'function' &&
+                (typeof navigator.canShare !== 'function' || navigator.canShare(shareData)),
+              onShare: async () => {
+                try {
+                  await navigator.share(shareData)
+                } catch (error) {
+                  if (!(error instanceof DOMException && error.name === 'AbortError')) throw error
+                }
+              },
+            },
       }}
       map={
         preview

@@ -164,9 +164,12 @@ export function ClinicProfileInquiry({
 
   React.useEffect(() => {
     if (!message) return
+    if (selectionError === 'selection') {
+      return focusInquiryFeedback(treatmentSelectRef.current || doctorSelectRef.current)
+    }
 
     const target =
-      selectionError === 'selection' || selectionError === 'doctor'
+      selectionError === 'doctor'
         ? doctorSelectRef.current || treatmentSelectRef.current
         : selectionError === 'treatment'
           ? treatmentSelectRef.current

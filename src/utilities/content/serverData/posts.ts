@@ -716,7 +716,7 @@ export async function findPostSitemapDocs(payload: Payload, locale: ContentLocal
   const result = await queryPosts<PostSitemapDoc>(payload, {
     contentLocale: { locale },
     depth: 0,
-    limit: 1000,
+    limit: 0,
     pagination: false,
     select: POST_SITEMAP_SELECT,
   })

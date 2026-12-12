@@ -62,7 +62,7 @@ const getPostsSitemap = unstable_cache(
       }),
     )
   },
-  ['posts-sitemap', 'reachable-legacy-canonical'],
+  ['posts-sitemap', 'reachable-legacy-canonical', 'complete-published-posts'],
   {
     tags: [buildSitemapTag('posts')],
   },

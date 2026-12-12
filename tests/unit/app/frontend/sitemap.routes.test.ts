@@ -281,11 +281,35 @@ describe('frontend sitemap routes', () => {
     expect(body.entries[0]).toMatchObject({ lastmod: '2026-01-01T00:00:00.000Z' })
     expect(routeMocks.unstableCache).toHaveBeenCalledWith(
       expect.any(Function),
-      ['posts-sitemap', 'reachable-legacy-canonical'],
+      ['posts-sitemap', 'reachable-legacy-canonical', 'complete-published-posts'],
       {
         tags: ['surface:sitemap:posts'],
       },
     )
+  })
+
+  it('includes all published post URLs when both locales have more than 1,000 posts', async () => {
+    const { findPostSitemapDocs } = await import('@/utilities/content/serverData/posts')
+    const docsByLocale = {
+      de: Array.from({ length: 1_001 }, (_, index) => ({ id: index + 1, slug: `de-post-${index + 1}` })),
+      en: Array.from({ length: 1_001 }, (_, index) => ({ id: index + 1, slug: `en-post-${index + 1}` })),
+    }
+    const find = vi.fn(async ({ locale, limit }: { locale: keyof typeof docsByLocale; limit: number }) => {
+      const docs = docsByLocale[locale]
+      return { docs: limit === 0 ? docs : docs.slice(0, limit) }
+    })
+    routeMocks.getPayload.mockResolvedValueOnce({ find })
+    routeMocks.findPostSitemapDocs
+      .mockImplementationOnce(findPostSitemapDocs)
+      .mockImplementationOnce(findPostSitemapDocs)
+    const { GET } = await import('@/app/(frontend)/(sitemaps)/posts-sitemap.xml/route')
+
+    const response = await GET(new Request('https://findmydoc.eu/posts-sitemap.xml'))
+    const locations = getEntryLocations((await readSitemap(response)).entries)
+
+    expect(locations).toHaveLength(2_002)
+    expect(locations[1_000]).toBe('https://findmydoc.eu/posts/de-post-1001')
+    expect(locations[2_001]).toBe('https://findmydoc.eu/en/posts/en-post-1001')
   })
 
   it('keeps the migrated article’s existing URL in the sitemap until German is published', async () => {

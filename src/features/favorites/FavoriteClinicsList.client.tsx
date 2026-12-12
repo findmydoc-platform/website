@@ -14,13 +14,13 @@ import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { SAVED_CLINICS_PATHS } from '@/i18n/savedClinicsPath'
 import { cn } from '@/utilities/ui'
 
-import { getSavedClinicsTranslator } from './copy'
+import { createSavedClinicsListTranslator, type SavedClinicsListMessages } from './copy'
 import { FavoriteClinicAction } from './FavoriteClinicAction.client'
 import type { FavoriteClinicButtonApi } from './FavoriteClinicButton'
 import { buildPatientLoginHref } from './redirects'
 import type { FavoriteClinicListItem } from './server'
 
-type SavedClinicsTranslator = ReturnType<typeof getSavedClinicsTranslator>
+type SavedClinicsTranslator = ReturnType<typeof createSavedClinicsListTranslator>
 
 function SavedClinicsHeader({
   count,
@@ -131,6 +131,7 @@ function SavedClinicCard({
   locale,
   translate,
   loginHref,
+  messages,
   mediaPriority,
   favoriteApi,
   onRemove,
@@ -140,6 +141,7 @@ function SavedClinicCard({
   locale: UiCopyLocale
   translate: SavedClinicsTranslator
   loginHref: string
+  messages: SavedClinicsListMessages
   mediaPriority?: boolean
   onRemove: (favoriteId: number, clinicName: string) => void
 }) {
@@ -212,6 +214,7 @@ function SavedClinicCard({
             clinicId={item.clinicId}
             clinicName={item.name}
             locale={locale}
+            messages={messages}
             initialFavoriteId={item.favoriteId}
             isPatient={true}
             loginHref={loginHref}
@@ -233,14 +236,16 @@ export function FavoriteClinicsList({
   favoriteApi,
   initialItems,
   locale = 'en',
+  messages,
 }: {
   favoriteApi?: FavoriteClinicButtonApi
   initialItems: FavoriteClinicListItem[]
   locale?: UiCopyLocale
+  messages: SavedClinicsListMessages
 }) {
   const [items, setItems] = React.useState(initialItems)
   const [removedClinicName, setRemovedClinicName] = React.useState<string | null>(null)
-  const translate = getSavedClinicsTranslator(locale)
+  const translate = React.useMemo(() => createSavedClinicsListTranslator(locale, messages), [locale, messages])
   const browseHref = LISTING_COMPARISON_PATHS[locale]
   const loginHref = buildPatientLoginHref(SAVED_CLINICS_PATHS[locale], locale)
   const emptyBrowseRef = React.useRef<HTMLAnchorElement>(null)
@@ -309,6 +314,7 @@ export function FavoriteClinicsList({
                   locale={locale}
                   translate={translate}
                   loginHref={loginHref}
+                  messages={messages}
                   onRemove={handleRemove}
                   mediaPriority={index === 0}
                 />

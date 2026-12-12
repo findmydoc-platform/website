@@ -6,6 +6,7 @@ import { BadgeCheck, FileText, Hospital, MapPin } from 'lucide-react'
 
 import type { ListingCardData } from '@/components/organisms/Listing'
 import { ListingComparison } from '@/components/templates/ListingComparison/Component'
+import type { FavoriteClinicActionMessages } from '@/features/favorites/copy'
 import { FavoriteClinicAction } from '@/features/favorites/FavoriteClinicAction.client'
 import { buildPatientLoginHref } from '@/features/favorites/redirects'
 import { useLanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
@@ -94,6 +95,7 @@ export type ListingComparisonTrust = {
 export type ListingComparisonPageClientProps = {
   copy: ReturnType<typeof getListingComparisonPageCopy>
   locale: UiCopyLocale
+  previewRoot?: string
   hero: {
     title: string
     subtitle: string
@@ -105,6 +107,7 @@ export type ListingComparisonPageClientProps = {
   favorites: {
     isPatient: boolean
     favoriteStateByClinicId: Record<string, number>
+    messages: FavoriteClinicActionMessages
   }
   filterOptions: {
     cities: ListingFilterOption[]
@@ -128,6 +131,7 @@ const iconMap = {
 export function ListingComparisonPageClient({
   copy,
   locale,
+  previewRoot,
   hero,
   trust,
   results,
@@ -145,7 +149,9 @@ export function ListingComparisonPageClient({
     const query = searchParams.toString()
     return `${pathname}${query ? `?${query}` : ''}`
   }, [pathname, searchParams])
-  const loginHref = React.useMemo(() => buildPatientLoginHref(currentPath, locale), [currentPath, locale])
+  const publicPath =
+    previewRoot && currentPath.startsWith(previewRoot) ? currentPath.slice(previewRoot.length) : currentPath
+  const loginHref = React.useMemo(() => buildPatientLoginHref(publicPath, locale), [publicPath, locale])
   const normalizedPriceBounds = React.useMemo(
     () =>
       normalizePriceBounds(priceBounds, {
@@ -166,6 +172,7 @@ export function ListingComparisonPageClient({
     cancelPendingFilterUpdate,
   } = useListingComparisonUrlState({
     locale,
+    previewRoot,
     queryState,
     priceBounds: normalizedPriceBounds,
   })
@@ -235,7 +242,7 @@ export function ListingComparisonPageClient({
       }
       totalResultsCount={pagination.totalResults}
       results={results}
-      onResultElement={onResultElement}
+      onResultElement={previewRoot ? undefined : onResultElement}
       renderResultCornerAction={(data) => {
         const clinicId = Number(data.id)
         if (!Number.isFinite(clinicId)) return null
@@ -245,6 +252,7 @@ export function ListingComparisonPageClient({
             clinicId={clinicId}
             clinicName={data.name}
             locale={locale}
+            messages={favorites.messages}
             initialFavoriteId={favorites.favoriteStateByClinicId[String(clinicId)] ?? null}
             isPatient={favorites.isPatient}
             loginHref={loginHref}

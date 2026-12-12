@@ -8,6 +8,7 @@ import { FormBlock } from './Component'
 type Props = Omit<CmsFormBlock, 'blockType'> & {
   background?: 'primary' | 'secondary' | 'accent' | 'accent-2'
   contentLocale?: ContentLocaleContext
+  copyPreview?: boolean
 }
 
 function formRedirect(url?: string) {
@@ -21,7 +22,15 @@ function formRedirect(url?: string) {
   }
 }
 
-export async function FormBlockAdapter({ enableIntro, form, introContent, background, contentLocale, id }: Props) {
+export async function FormBlockAdapter({
+  enableIntro,
+  form,
+  introContent,
+  background,
+  contentLocale,
+  id,
+  copyPreview,
+}: Props) {
   if (!form || typeof form !== 'object') return null
 
   const locale = contentLocale?.locale ?? DEFAULT_CONTENT_LOCALE
@@ -55,6 +64,7 @@ export async function FormBlockAdapter({ enableIntro, form, introContent, backgr
         )
       }
       copy={copy}
+      copyPreview={copyPreview}
       locale={locale}
     />
   )

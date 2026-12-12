@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { getListingFilterMessages } from '@/features/listingComparison/copy'
+import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import { getListingFilterMessages } from '@/features/listingComparison/filterCopy'
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,8 @@ const specialtyOptions = [
   { value: 'facial', label: 'Facial Surgery', depth: 1, parentValue: 'surgery' },
   { value: 'dental', label: 'Dental', depth: 0, parentValue: null },
 ]
+
+const filterMessages = getListingFilterMessages(englishMessages.website.listingComparison)
 
 const treatmentGroups = [
   {
@@ -68,7 +71,7 @@ describe('ListingComparisonFilters', () => {
   it('renders all treatment groups when no specialty is selected and the treatment section is open', () => {
     render(
       <ListingComparisonFilters
-        messages={getListingFilterMessages('en')}
+        messages={filterMessages}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -87,7 +90,7 @@ describe('ListingComparisonFilters', () => {
 
     render(
       <ListingComparisonFilters
-        messages={getListingFilterMessages('en')}
+        messages={filterMessages}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -110,7 +113,7 @@ describe('ListingComparisonFilters', () => {
 
     render(
       <ListingComparisonFilters
-        messages={getListingFilterMessages('en')}
+        messages={filterMessages}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={{
@@ -142,7 +145,7 @@ describe('ListingComparisonFilters', () => {
   it('shows treatment summary with concrete names when collapsed', async () => {
     render(
       <ListingComparisonFilters
-        messages={getListingFilterMessages('en')}
+        messages={filterMessages}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -158,12 +161,35 @@ describe('ListingComparisonFilters', () => {
     expect(screen.getByText('Rhinoplasty +1')).toBeInTheDocument()
   })
 
+  it('updates interactive search wording when the comparison receives a new catalog', () => {
+    const filters = {
+      specialtyOptions,
+      treatmentGroups,
+      initialValues: defaultFilterValues,
+      defaultOpenSections: openTreatmentSection,
+    }
+    const { rerender } = render(
+      <ListingComparisonFilters {...filters} messages={{ ...filterMessages, searchTreatments: 'Find by treatment' }} />,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find by treatment' }), { target: { value: 'rhino' } })
+
+    rerender(
+      <ListingComparisonFilters
+        {...filters}
+        messages={{ ...filterMessages, searchTreatments: 'Narrow by treatment' }}
+      />,
+    )
+    expect(screen.getByRole('textbox', { name: 'Narrow by treatment' })).toHaveValue('rhino')
+    expect(screen.getByRole('checkbox', { name: 'Rhinoplasty' })).toBeVisible()
+    expect(screen.queryByRole('checkbox', { name: 'Dental implant' })).not.toBeInTheDocument()
+  })
+
   it('filters treatments by search text and sets specialty from searched treatment selection', async () => {
     const onChange = vi.fn()
 
     render(
       <ListingComparisonFilters
-        messages={getListingFilterMessages('en')}
+        messages={filterMessages}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={defaultFilterValues}
@@ -189,7 +215,7 @@ describe('ListingComparisonFilters', () => {
   it('keeps selected treatments visible even when search text does not match them', () => {
     render(
       <ListingComparisonFilters
-        messages={getListingFilterMessages('en')}
+        messages={filterMessages}
         specialtyOptions={specialtyOptions}
         treatmentGroups={treatmentGroups}
         initialValues={{

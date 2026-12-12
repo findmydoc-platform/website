@@ -1,4 +1,4 @@
-import type { ListingCardData } from '@/components/organisms/Listing'
+import type { VerificationBadgeVariant } from '@/components/atoms/verification-badge'
 import type { FreshnessSignals } from '@/utilities/freshness'
 import type { Clinic } from '@/payload-types'
 import type { ListingComparisonQueryState } from '@/utilities/listingComparison/queryState'
@@ -37,8 +37,21 @@ export type PaginationMeta = {
   totalAvailableResults: number
 }
 
+export type ListingComparisonResult = {
+  id: number
+  name: string
+  location: string
+  locationHref?: string
+  media: { src: string; alt?: string }
+  verification: { variant: VerificationBadgeVariant }
+  rating: { value: number; count: number }
+  tags: string[]
+  priceFrom?: { value: number; currency: 'EUR' }
+  actions: { details: { href: string } }
+}
+
 export type ListingComparisonServerData = {
-  results: ListingCardData[]
+  results: ListingComparisonResult[]
   filterOptions: {
     cities: FilterOption[]
     specialties: SpecialtyFilterOption[]

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('next-intl/server', () => ({ getTranslations: async () => () => 'Published translation fixture' }))
+
 const mocks = vi.hoisted(() => {
   const aboutContent = {
     metadata: {

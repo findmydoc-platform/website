@@ -47,7 +47,7 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
         )
       : null
   const locale = uiCopyLocaleFromHeaders(requestHeaders)
-  const copy = await recoveryRequestCopy(preparation?.expiresAt)
+  const copy = await recoveryRequestCopy(preparation?.expiresAt, locale)
   const patientSignInHref =
     preparation && inquiry
       ? `${copy.patientSignInHref}?inquiry=${encodeURIComponent(inquiry)}&next=${patientInquiriesPath(locale)}`

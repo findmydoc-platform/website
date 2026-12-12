@@ -6,7 +6,7 @@ import {
   type ClinicProfileCompleteProps,
 } from '@/components/templates/ClinicProfileComplete/ClinicProfileComplete'
 import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
-import { getClinicProfileCopy } from './profileCopy'
+import type { ClinicProfileCopy } from './profileCopy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { ClinicContactRequestSubmitter, PatientInquiryCreationContext } from './contracts'
 import type { ContactFormFields } from './inquiryForm'
@@ -14,6 +14,9 @@ import { useClinicInquiry } from './useClinicInquiry'
 
 type ClinicProfileAdapterProps = Omit<ClinicProfileCompleteProps, 'inquiry'> & {
   locale?: UiCopyLocale
+  copy: ClinicProfileCopy
+  consentEvidence?: string
+  preview?: boolean
   onInquiryEdit?: () => void
   inquiryCreation: PatientInquiryCreationContext
   onSubmitContactRequest: ClinicContactRequestSubmitter
@@ -22,6 +25,9 @@ type ClinicProfileAdapterProps = Omit<ClinicProfileCompleteProps, 'inquiry'> & {
 export function ClinicProfileAdapter({
   data,
   locale = 'en',
+  copy,
+  consentEvidence,
+  preview,
   onInquiryEdit,
   inquiryCreation,
   onSubmitContactRequest,
@@ -60,6 +66,9 @@ export function ClinicProfileAdapter({
   )
   const state = useClinicInquiry({
     locale,
+    feedback: copy.feedback,
+    consentEvidence,
+    preview,
     clinicId: data.clinicId,
     clinicSlug: data.clinicSlug,
     doctors: data.doctors,
@@ -69,7 +78,7 @@ export function ClinicProfileAdapter({
     onSubmitContactRequest,
   })
   return (
-    <ClinicProfileCopyContext.Provider value={getClinicProfileCopy(locale)}>
+    <ClinicProfileCopyContext.Provider value={copy}>
       <ClinicProfileComplete
         {...profile}
         data={data}

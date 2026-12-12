@@ -12,6 +12,7 @@ import {
 import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/ClinicProfileReviews/ClinicProfileReviews'
 import type { ReviewReporting } from '@/components/organisms/ClinicProfileReviews/ReviewReportForm'
 import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
+import { clinicInquirySectionId } from '@/i18n/clinicProfilePath'
 import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
 import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
@@ -365,7 +366,7 @@ export function ClinicProfileComplete({
                   onDoctorChange={selectDoctor}
                   onTreatmentChange={selectTreatment}
                   clinicName={data.clinicName}
-                  sectionId="clinic-inquiry"
+                  sectionId={clinicInquirySectionId}
                   sectionRef={inquirySection}
                   headingRef={inquiryHeading}
                   doctors={data.doctors}
@@ -376,7 +377,7 @@ export function ClinicProfileComplete({
               </div>
             )
           ) : (
-            <section className="mt-16 border-t pt-12">
+            <section id={clinicInquirySectionId} className="mt-16 scroll-mt-20 border-t pt-12" tabIndex={-1}>
               <Heading
                 as="h2"
                 size="h4"

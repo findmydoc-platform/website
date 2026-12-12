@@ -1,36 +1,13 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import type { getTranslations } from 'next-intl/server'
+
+import type { ListingCardData } from '@/components/organisms/Listing'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
+import type { ListingComparisonResult } from '@/utilities/listingComparison/serverData/types'
 import { SORT_OPTIONS, type SortOption } from '@/utilities/listingComparison/sort'
 
-import { listingFilterMessageKeys, type ListingFilterMessages } from './filterCopy'
-import type { UiCopyLocale } from '@/i18n/requestLocale'
+import { getListingFilterMessages, type ListingComparisonMessages } from './filterCopy'
 
-function createListingComparisonTranslator(locale: UiCopyLocale) {
-  return createTranslator({
-    locale,
-    messages: {
-      listingComparison:
-        locale === 'de' ? germanMessages.website.listingComparison : englishMessages.website.listingComparison,
-    },
-    namespace: 'listingComparison',
-  })
-}
-
-const translators = {
-  de: createListingComparisonTranslator('de'),
-  en: createListingComparisonTranslator('en'),
-}
-
-export function getListingComparisonTranslator(locale: UiCopyLocale) {
-  return translators[locale]
-}
-
-export function getListingFilterMessages(locale: UiCopyLocale): ListingFilterMessages {
-  const messages =
-    locale === 'de' ? germanMessages.website.listingComparison : englishMessages.website.listingComparison
-  return Object.fromEntries(listingFilterMessageKeys.map((key) => [key, messages[key]])) as ListingFilterMessages
-}
+type ListingComparisonTranslator = Awaited<ReturnType<typeof getTranslations<'website.listingComparison'>>>
 
 const sortLabelKeys = {
   rank: 'sortRank',
@@ -41,10 +18,10 @@ const sortLabelKeys = {
 } as const satisfies Record<SortOption, string>
 
 export function getListingComparisonPageCopy(
-  locale: UiCopyLocale,
+  t: ListingComparisonTranslator,
+  messages: ListingComparisonMessages,
   values: { visible: number; total: number; specialty?: string },
 ) {
-  const t = getListingComparisonTranslator(locale)
   return {
     results: {
       skipToResults: t('skipToResults'),
@@ -54,7 +31,7 @@ export function getListingComparisonPageCopy(
       resultCount: t('resultCount', { visible: values.visible, total: values.total }),
       jumpToFilters: t('jumpToFilters'),
     },
-    filters: getListingFilterMessages(locale),
+    filters: getListingFilterMessages(messages),
     sort: {
       title: t('sort'),
       options: SORT_OPTIONS.map(({ value }) => ({ value, label: t(sortLabelKeys[value]) })),
@@ -76,4 +53,34 @@ export function getListingComparisonPageCopy(
       : null,
     empty: t('noClinics'),
   }
+}
+
+export function formatListingComparisonResults(
+  results: ListingComparisonResult[],
+  locale: UiCopyLocale,
+  t: ListingComparisonTranslator,
+): ListingCardData[] {
+  const formatRating = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const verificationLabels = {
+    unverified: t('badgeUnverified'),
+    bronze: t('badgeBronze'),
+    silver: t('badgeSilver'),
+    gold: t('badgeGold'),
+  }
+
+  return results.map((result) => ({
+    ...result,
+    location: result.location || t('unknownLocation'),
+    media: { ...result.media, alt: result.media.alt ?? t('clinicImage', { clinic: result.name }) },
+    verification: { ...result.verification, label: verificationLabels[result.verification.variant] },
+    rating: { ...result.rating, ariaLabel: t('ratingOutOfFive', { rating: formatRating.format(result.rating.value) }) },
+    priceFrom: result.priceFrom ? { ...result.priceFrom, label: t('priceFrom') } : undefined,
+    actions: {
+      details: {
+        href: result.actions.details.href,
+        label: t('details'),
+        ariaLabel: t('detailsFor', { clinic: result.name }),
+      },
+    },
+  }))
 }

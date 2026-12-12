@@ -12,21 +12,15 @@ import type {
 } from '@/payload-types'
 import { clinicDetailWeekdays } from '@/features/clinicDetail/contracts'
 import type {
-  ClinicDetailData,
-  ClinicDetailDoctor,
   ClinicDetailLocation,
   ClinicDetailOpeningHours,
   ClinicDetailReview,
   ClinicDetailReviewReference,
   ClinicDetailReviews,
-  ClinicDetailTreatment,
   ClinicDetailTrust,
   ClinicVerificationTier,
 } from '@/features/clinicDetail/contracts'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
-import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import { CONTACT_PATHS } from '@/i18n/contactPath'
-import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { resolveDoctorProfileImage } from '@/utilities/media/doctorProfileImage'
 import type { MediaDescriptor } from '@/utilities/media/relationMedia'
@@ -45,7 +39,13 @@ import {
   projectVisiblePublicReviewText,
 } from '@/collections/reviews/publicProjection'
 
-import type { ClinicDetailMappingArgs, DoctorTreatmentAssignment } from './types'
+import type {
+  ClinicDetailMappingArgs,
+  ClinicDetailSourceData,
+  ClinicDoctorData,
+  ClinicTreatmentData,
+  DoctorTreatmentAssignment,
+} from './types'
 const LANGUAGE_CODES: Record<string, string> = {
   german: 'de',
   english: 'en',
@@ -153,27 +153,20 @@ function resolveTreatmentCategory(value: unknown): string | undefined {
   return resolveMedicalSpecialtyName(treatment.medicalSpecialty) ?? undefined
 }
 
-function buildTreatmentComparisonLink(
-  treatmentId: number,
-  treatmentName: string,
-  locale: UiCopyLocale,
-): NonNullable<ClinicDetailTreatment['comparisonLink']> {
-  return {
-    href: buildListingComparisonHref(
-      {
-        page: 1,
-        sort: 'rank',
-        cities: [],
-        treatments: [String(treatmentId)],
-        specialties: [],
-        ratingMin: null,
-        priceMin: LISTING_COMPARISON_PRICE_MIN_DEFAULT,
-        priceMax: LISTING_COMPARISON_PRICE_MAX_DEFAULT,
-      },
-      { locale },
-    ),
-    label: getClinicProfileTranslator(locale)('treatments.compare', { treatment: treatmentName }),
-  }
+function buildTreatmentComparisonHref(treatmentId: number, locale: UiCopyLocale): string {
+  return buildListingComparisonHref(
+    {
+      page: 1,
+      sort: 'rank',
+      cities: [],
+      treatments: [String(treatmentId)],
+      specialties: [],
+      ratingMin: null,
+      priceMin: LISTING_COMPARISON_PRICE_MIN_DEFAULT,
+      priceMax: LISTING_COMPARISON_PRICE_MAX_DEFAULT,
+    },
+    { locale },
+  )
 }
 
 const doctorTitleKeys = {
@@ -184,19 +177,16 @@ const doctorTitleKeys = {
   prof_dr: 'doctors.titleProfDr',
 } as const
 
-function resolveDoctorName(doctor: Doctor, locale: UiCopyLocale): string {
-  const t = getClinicProfileTranslator(locale)
+function resolveDoctorName(doctor: Doctor): Pick<ClinicDoctorData, 'name' | 'titleKey'> {
   const baseName = normalizeWhitespace([doctor.firstName, doctor.lastName].filter(Boolean).join(' '))
-  if (!baseName) return doctor.fullName?.trim() || t('doctors.unnamed', { id: String(doctor.id) })
-  if (!doctor.title) return doctor.fullName?.trim() || baseName
+  if (!baseName || !doctor.title) return { name: doctor.fullName?.trim() || baseName || undefined }
 
   if (doctor.title === 'specialist' || doctor.title === 'surgeon') {
     const genderSuffix = doctor.gender === 'female' ? 'Female' : doctor.gender === 'male' ? 'Male' : ''
-    const title = t(`${doctorTitleKeys[doctor.title]}${genderSuffix}`)
-    return `${title} ${baseName}`
+    return { name: baseName, titleKey: `${doctorTitleKeys[doctor.title]}${genderSuffix}` }
   }
 
-  return `${t(doctorTitleKeys[doctor.title])} ${baseName}`
+  return { name: baseName, titleKey: doctorTitleKeys[doctor.title] }
 }
 
 function buildFullAddress(
@@ -263,8 +253,7 @@ function mapTreatments(
   treatments: Clinictreatment[],
   assignments: DoctorTreatmentAssignment[],
   locale: UiCopyLocale,
-): ClinicDetailTreatment[] {
-  const t = getClinicProfileTranslator(locale)
+): ClinicTreatmentData[] {
   const doctorIdsByTreatment = new Map<number, string[]>()
 
   for (const assignment of assignments) {
@@ -283,20 +272,16 @@ function mapTreatments(
     const treatmentId = treatmentRelationId ?? entry.id
     const doctorIds = treatmentRelationId === null ? undefined : doctorIdsByTreatment.get(treatmentRelationId)
 
-    const treatmentName =
-      (typeof treatment === 'object' && (treatment?.displayName?.trim() || treatment?.name?.trim())) ||
-      t('treatments.unnamed', { id: String(treatmentId) })
+    const name = typeof treatment === 'object' ? treatment?.displayName?.trim() || treatment?.name?.trim() : undefined
 
     return {
       id: String(treatmentId),
-      name: treatmentName,
+      name: name || undefined,
       priceFrom: Number.isFinite(entry.price) ? entry.price : undefined,
       category: resolveTreatmentCategory(treatment),
       ...(doctorIds ? { doctorIds } : {}),
-      comparisonLink:
-        typeof treatmentRelationId === 'number'
-          ? buildTreatmentComparisonLink(treatmentRelationId, treatmentName, locale)
-          : undefined,
+      comparisonHref:
+        typeof treatmentRelationId === 'number' ? buildTreatmentComparisonHref(treatmentRelationId, locale) : undefined,
     }
   })
 }
@@ -336,13 +321,12 @@ function mapDoctors({
   doctorReviewCounts: Map<number, number>
   contactHref: string
   doctorMediaByDoctorId?: ReadonlyMap<number, MediaDescriptor>
-}): ClinicDetailDoctor[] {
-  const t = getClinicProfileTranslator(locale)
+}): ClinicDoctorData[] {
   const specialtyByDoctorId = buildDoctorSpecialtyMap(doctorSpecialties)
 
   return doctors.map((doctor) => {
     const doctorId = String(doctor.id)
-    const name = resolveDoctorName(doctor, locale)
+    const name = resolveDoctorName(doctor)
     const reviewCount = doctorReviewCounts.get(doctor.id)
 
     const languages = doctor.languages
@@ -351,7 +335,7 @@ function mapDoctors({
 
     return {
       id: doctorId,
-      name,
+      ...name,
       specialty: specialtyByDoctorId.get(doctor.id),
       ratingValue: typeof doctor.averageRating === 'number' ? doctor.averageRating : undefined,
       reviewCount: typeof reviewCount === 'number' ? reviewCount : undefined,
@@ -359,10 +343,11 @@ function mapDoctors({
       yearsExperience: typeof doctor.experienceYears === 'number' ? doctor.experienceYears : undefined,
       languages,
       description: doctor.localizedBiography?.trim() || (locale === 'en' ? doctor.biography?.trim() : undefined),
+      hasPortrait: Boolean(doctorMediaByDoctorId?.get(doctor.id)?.url),
       image: resolveDoctorProfileImage({
         doctor,
         descriptorsByDoctorId: doctorMediaByDoctorId,
-        fallbackAlt: t('doctors.portrait', { doctor: name }),
+        fallbackAlt: '',
       }),
       contactHref,
     }
@@ -585,7 +570,7 @@ function mapClinicFreshness({
   })
 }
 
-export function mapClinicToClinicDetailData({
+export function mapClinicToClinicDetailSourceData({
   clinic,
   locale,
   heroImage,
@@ -601,9 +586,8 @@ export function mapClinicToClinicDetailData({
   doctorReviewCounts,
   accreditations,
   cities,
-}: ClinicDetailMappingArgs): ClinicDetailData {
+}: ClinicDetailMappingArgs): ClinicDetailSourceData {
   const contactHref = buildContactHref(clinic.slug, locale)
-  const t = getClinicProfileTranslator(locale)
   const description = clinic.localizedDescription ?? (locale === 'en' ? clinic.description : undefined)
   const cityNameById = mapCitiesToNameMap(cities)
   const openingHours = mapOpeningHours(clinic.openingHours)
@@ -623,11 +607,6 @@ export function mapClinicToClinicDetailData({
     clinicId: clinic.id,
     clinicSlug: clinic.slug,
     clinicName: clinic.name,
-    breadcrumbs: [
-      { label: t('navigation.home'), href: locale === 'en' ? '/en' : '/' },
-      { label: t('navigation.comparison'), href: LISTING_COMPARISON_PATHS[locale] },
-      { label: clinic.name, href: clinicProfilePath(clinic.slug, locale) },
-    ],
     heroImage,
     galleryImages,
     description: extractLexicalPlainText(description),

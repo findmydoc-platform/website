@@ -1,15 +1,9 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import { getTranslations } from 'next-intl/server'
 
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-export function getPublicChromeCopy(locale: UiCopyLocale) {
-  const t = createTranslator({
-    locale,
-    messages: locale === 'de' ? germanMessages : englishMessages,
-    namespace: 'website.chrome',
-  })
+export async function getPublicChromeCopy(locale: UiCopyLocale) {
+  const t = await getTranslations({ locale, namespace: 'website.chrome' })
 
   return {
     nav: {

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
-import { getClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
+import { getClinicReviewsCopy } from '@/stories/fixtures/clinicProfileCopy'
 import type { ClinicReviewSubmissionResult } from '@/features/clinicDetail/reviewSubmission'
 
 it('validates required review fields inline and shows success only after an accepted submission', async () => {

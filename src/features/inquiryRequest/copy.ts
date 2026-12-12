@@ -1,30 +1,27 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import { createTranslator, type Messages } from 'next-intl'
 
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-function createInquiryTranslator(locale: UiCopyLocale) {
-  return createTranslator({
-    locale,
-    messages: {
-      inquiry: {
-        options: locale === 'de' ? germanMessages.website.inquiry.options : englishMessages.website.inquiry.options,
-        form: locale === 'de' ? germanMessages.website.inquiry.form : englishMessages.website.inquiry.form,
-        feedback: locale === 'de' ? germanMessages.website.inquiry.feedback : englishMessages.website.inquiry.feedback,
-        validation:
-          locale === 'de' ? germanMessages.website.inquiry.validation : englishMessages.website.inquiry.validation,
-      },
-    },
-    namespace: 'inquiry',
-  })
+export type InquiryFormMessages = Pick<Messages['website']['inquiry'], 'options' | 'form' | 'feedback' | 'validation'>
+
+export function createInquiryFormTranslator(locale: UiCopyLocale, inquiry: InquiryFormMessages) {
+  return createTranslator({ locale, messages: { inquiry }, namespace: 'inquiry' })
 }
 
-const translators = {
-  de: createInquiryTranslator('de'),
-  en: createInquiryTranslator('en'),
+export function createInquiryFormFeedback(locale: UiCopyLocale, messages: InquiryFormMessages) {
+  const t = createInquiryFormTranslator(locale, messages)
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'medium', timeZone: 'UTC' })
+  return {
+    selection: t('validation.selection'),
+    doctorUnavailable: t('validation.doctorUnavailable'),
+    treatmentUnavailable: t('validation.treatmentUnavailable'),
+    saved: (expiresAt: string) => t('feedback.saved', { expiresAt: date.format(new Date(expiresAt)) }),
+    sent: t('feedback.sent'),
+    unsupportedBrowser: t('feedback.unsupportedBrowser'),
+    unconfirmedSave: t('feedback.unconfirmedSave'),
+    unconfirmedSend: t('feedback.unconfirmedSend'),
+    failed: t('feedback.failed'),
+  }
 }
 
-export function getInquiryFormTranslator(locale: UiCopyLocale) {
-  return translators[locale]
-}
+export type InquiryFormFeedback = ReturnType<typeof createInquiryFormFeedback>

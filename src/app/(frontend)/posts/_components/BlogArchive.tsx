@@ -12,6 +12,7 @@ import { BlogCard } from '@/components/organisms/Blog/BlogCard'
 import { BlogHero } from '@/components/organisms/Blog/BlogHero'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { hasRouteSearchParams, NOINDEX_FOLLOW_ROBOTS } from '@/features/searchIndexing'
+import { informationalCopyHref, informationalLanguageTargets } from '@/i18n/informationalCopyPaths'
 import { readPublicSiteModeRequestHeader } from '@/features/temporaryLandingMode'
 import { buildPostsPagePath } from '@/utilities/content/postPaths'
 import { getCachedPostArchivePage } from '@/utilities/content/serverData'
@@ -19,7 +20,7 @@ import type { ContentLocale } from '@/utilities/contentLocalization'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import { JsonLdScript, buildPostsIndexJsonLd } from '@/utilities/structuredData'
 
-import { normalizeArchiveCard } from '../archiveCards'
+import { localizeArchiveCards } from '../localizeArchiveCards'
 import { PostsPagination } from './PostsPagination'
 
 export type BlogArchiveArgs = { searchParams?: Promise<Record<string, string | string[] | undefined>> }
@@ -44,21 +45,14 @@ export async function generatePaginatedArchiveMetadata(args: BlogPaginationArgs,
   return generateBlogArchiveMetadata(locale, args, await readPageNumber(args))
 }
 
-export async function renderBlogArchive(locale: ContentLocale, page = 1) {
+export async function renderBlogArchive(locale: ContentLocale, page = 1, previewRoot?: string) {
   const [posts, t] = await Promise.all([
     getCachedPostArchivePage({ preferredLocale: locale, page }),
     getTranslations({ locale, namespace: 'blog' }),
   ])
   if (page > 1 && (page > posts.totalPages || posts.docs.length === 0)) notFound()
 
-  const alternate = locale === 'de' ? 'en' : 'de'
-  const tAlternate = posts.docs.some((post) => post.locale === alternate)
-    ? await getTranslations({ locale: alternate, namespace: 'blog' })
-    : t
-  const normalizedPosts = posts.docs.map((entry) => {
-    const articleCopy = entry.locale === locale ? t : tAlternate
-    return normalizeArchiveCard(entry, articleCopy('author.editorial'))
-  })
+  const normalizedPosts = await localizeArchiveCards(posts.docs, locale, t, previewRoot)
   const featuredPost = page === 1 ? normalizedPosts[0] : undefined
   const gridPosts = page === 1 ? normalizedPosts.slice(1) : normalizedPosts
   const breadcrumbs: BreadcrumbItem[] = [
@@ -72,28 +66,40 @@ export async function renderBlogArchive(locale: ContentLocale, page = 1) {
     breadcrumbs.push({ label: t('archive.pagination.page', { page }), href: buildPostsPagePath(page, { locale }) })
   }
   const breadcrumbLabel = t('navigation.breadcrumb')
+  const navigationBreadcrumbs = breadcrumbs.map((item) => ({
+    ...item,
+    href: item.href && informationalCopyHref(item.href, previewRoot),
+  }))
 
   return (
     <div className={page === 1 ? 'pb-20 sm:pb-24' : 'pt-16 pb-20 sm:pt-24 sm:pb-24'} lang={locale}>
       <LanguageSwitchRoute
         locale={locale}
-        targets={{ de: buildPostsPagePath(page, { locale: 'de' }), en: buildPostsPagePath(page, { locale: 'en' }) }}
+        targets={informationalLanguageTargets(
+          {
+            de: buildPostsPagePath(page, { locale: 'de' }),
+            en: buildPostsPagePath(page, { locale: 'en' }),
+          },
+          previewRoot,
+        )}
       />
-      <JsonLdScript
-        data={buildPostsIndexJsonLd({ breadcrumbs, posts: normalizedPosts, listName: t('archive.listName') })}
-      />
+      {!previewRoot && (
+        <JsonLdScript
+          data={buildPostsIndexJsonLd({ breadcrumbs, posts: normalizedPosts, listName: t('archive.listName') })}
+        />
+      )}
 
       {page === 1 ? (
         <BlogHero
           title={t('archive.title')}
           subtitle={t('archive.subtitle')}
-          breadcrumbs={breadcrumbs}
+          breadcrumbs={navigationBreadcrumbs}
           breadcrumbLabel={breadcrumbLabel}
         />
       ) : (
         <Container className="mb-12 sm:mb-16">
           <div className="prose max-w-none">
-            <Breadcrumb items={breadcrumbs} label={breadcrumbLabel} className="mb-6 [&_ol]:justify-center" />
+            <Breadcrumb items={navigationBreadcrumbs} label={breadcrumbLabel} className="mb-6 [&_ol]:justify-center" />
             <Heading as="h1" align="center">
               {t('archive.pagination.title')}
             </Heading>
@@ -122,12 +128,7 @@ export async function renderBlogArchive(locale: ContentLocale, page = 1) {
           <Heading as="h2" size="h3" align="left" className="mb-6">
             {t('archive.latest')}
           </Heading>
-          <BlogCard.Overlay
-            {...featuredPost}
-            lang={featuredPost.locale}
-            languageLabelLang={locale}
-            languageLabel={featuredPost.locale !== locale ? t(`archive.language.${featuredPost.locale}`) : undefined}
-          />
+          <BlogCard.Overlay {...featuredPost} />
         </Container>
       )}
 
@@ -143,13 +144,7 @@ export async function renderBlogArchive(locale: ContentLocale, page = 1) {
           </div>
           <div className="grid gap-6 sm:grid-cols-2 md:gap-8 xl:grid-cols-3">
             {gridPosts.map((post) => (
-              <BlogCard.Simple
-                key={post.href}
-                {...post}
-                lang={post.locale}
-                languageLabelLang={locale}
-                languageLabel={post.locale !== locale ? t(`archive.language.${post.locale}`) : undefined}
-              />
+              <BlogCard.Simple key={post.href} {...post} />
             ))}
           </div>
         </Container>
@@ -161,6 +156,7 @@ export async function renderBlogArchive(locale: ContentLocale, page = 1) {
             locale={locale}
             page={page}
             totalPages={posts.totalPages}
+            previewRoot={previewRoot}
             copy={{
               label: t('archive.pagination.navigation'),
               previous: { text: t('archive.pagination.previous'), label: t('archive.pagination.previousLabel') },

@@ -1,11 +1,37 @@
 import type { Payload } from 'payload'
-import { describe, expect, it } from 'vitest'
+import messages from '@findmydoc-platform/ui-copy/en.json'
+import { describe, expect, it, vi } from 'vitest'
+import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { getClinicProfileTranslator } from '@/stories/fixtures/clinicProfileCopy'
+import type { ClinicDetailServerDataOptions } from '@/utilities/clinicDetail/serverData'
 
 import {
   buildClinicDetailDataCacheTags,
   buildClinicDetailIdentityCacheTags,
-  getClinicDetailServerData,
+  getClinicDetailServerData as readClinicDetail,
+  getCachedPublicClinicDetailServerData,
 } from '@/utilities/clinicDetail/serverData'
+
+const { getPayload, cachedResults } = vi.hoisted(() => ({
+  getPayload: vi.fn(),
+  cachedResults: new Map<string, string>(),
+}))
+
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('payload')>()),
+  getPayload,
+}))
+vi.mock('next/cache', () => ({
+  unstable_cache: (read: () => Promise<unknown>, parts: string[]) => async () => {
+    const key = JSON.stringify(parts)
+    if (!cachedResults.has(key)) cachedResults.set(key, JSON.stringify(await read()))
+    return JSON.parse(cachedResults.get(key)!)
+  },
+}))
+
+const getClinicDetailServerData = (payload: Payload, slug: string, options: ClinicDetailServerDataOptions) =>
+  readClinicDetail(payload, slug, options, getClinicProfileTranslator(options.locale))
 
 type MockData = {
   clinics: Array<Record<string, unknown>>
@@ -412,6 +438,36 @@ function createMockPayload(data: MockData, findCalls: FindCall[] = []): Payload 
     },
   } as unknown as Payload
 }
+
+it('formats catalog-dependent clinic details anew after reading the same warmed public source', async () => {
+  const calls: FindCall[] = []
+  const published = structuredClone(mockData)
+  published.clinicMedia[0]!.alt = '  '
+  getPayload.mockResolvedValue(createMockPayload(published, calls))
+  const original = messages.website.clinicProfile
+  const render = (wording: string) =>
+    getCachedPublicClinicDetailServerData(
+      'berlin-health-clinic',
+      'en',
+      createClinicProfileTranslator('en', {
+        ...original,
+        navigation: { ...original.navigation, home: wording },
+        overview: { ...original.overview, mediaAlt: `${wording} {clinic}` },
+      }),
+    )
+
+  const first = await render('First catalog')
+  expect(first?.heroImage.alt).toBe('First catalog Berlin Health Clinic')
+  expect(first?.breadcrumbs[0]?.label).toBe('First catalog')
+  const callsAfterWarmup = calls.length
+
+  const second = await render('Second catalog')
+  expect(second?.heroImage.alt).toBe('Second catalog Berlin Health Clinic')
+  expect(second?.breadcrumbs[0]?.label).toBe('Second catalog')
+  expect(second?.description).toBe(first?.description)
+  expect(callsAfterWarmup).toBeGreaterThan(0)
+  expect(calls).toHaveLength(callsAfterWarmup)
+})
 
 describe('getClinicDetailServerData (contract)', () => {
   it('associates active clinic offers with their own public doctors', async () => {

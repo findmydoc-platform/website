@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
-import { createTranslator } from 'next-intl'
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
+import { getTranslations } from 'next-intl/server'
 
 import { resolveEditorialLandingRoute } from '../../_data/editorialLandingRoute'
 import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 import { ABOUT_PATHS, CLINIC_PARTNER_PATHS, localizeEditorialHref } from '@/i18n/editorialLandingPaths'
+import { informationalCopyHref } from '@/i18n/informationalCopyPaths'
 import { getEditorialLandingLanguages } from '@/utilities/landing/editorialLandingAvailability'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
@@ -25,7 +24,7 @@ import { FAQSection } from '@/components/organisms/FAQ'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
 import { ClinicRegistrationLandingSection } from '../../_components/ClinicRegistrationLandingSection'
 import { getCachedLandingPostTeasers } from '@/utilities/content/serverData'
-import { normalizeArchiveCard } from '../../posts/archiveCards'
+import { localizeArchiveCards } from '../../posts/localizeArchiveCards'
 import { clinicApplicationCopy } from '@/features/uiCopy/clinicApplication.server'
 import { getClinicRegistrationTreatmentCategories } from '@/utilities/clinicRegistration/treatmentCategories'
 import { getClinicPartnerLandingContent } from '@/utilities/landing/landingPageContent'
@@ -33,10 +32,8 @@ import { getLandingMedicalSpecialtyCategories } from '@/utilities/landing/medica
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 
-const catalogs = { de: germanMessages, en: englishMessages }
-
-export async function renderClinicPartnerPage(locale: ContentLocale) {
-  const route = await resolveEditorialLandingRoute('clinicPartners', CLINIC_PARTNER_PATHS, locale)
+export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot?: string) {
+  const route = await resolveEditorialLandingRoute('clinicPartners', CLINIC_PARTNER_PATHS, locale, previewRoot)
   if (!route.available) return route.renderUnavailable()
 
   const payload = await getPayload({ config: configPromise })
@@ -47,6 +44,8 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
     clinicRegistrationTreatmentCategories,
     applicationCopy,
     publishedAbout,
+    t,
+    blog,
   ] = await Promise.all([
     getClinicPartnerLandingContent(locale),
     getCachedLandingPostTeasers(locale),
@@ -54,24 +53,17 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
     getClinicRegistrationTreatmentCategories(payload, locale),
     clinicApplicationCopy(locale),
     getEditorialLandingLanguages('about'),
+    getTranslations({ locale, namespace: 'website.home' }),
+    getTranslations({ locale, namespace: 'blog' }),
   ])
 
-  const t = createTranslator({ locale, messages: catalogs[locale], namespace: 'website.home' })
-  const blog = createTranslator({ locale, messages: catalogs[locale], namespace: 'blog' })
   const testimonials = landingContent.testimonials.filter(({ quote, role }) => Boolean(quote && role))
   const testimonialPosition = (index: number) => ({ index: index + 1, total: testimonials.length })
-  const normalizedPosts = posts.map((entry) => {
-    const postCopy = createTranslator({ locale: entry.locale, messages: catalogs[entry.locale], namespace: 'blog' })
-    return {
-      ...normalizeArchiveCard(entry, postCopy('author.editorial')),
-      lang: entry.locale,
-      languageLabel: entry.locale === locale ? undefined : blog(`archive.language.${entry.locale}`),
-      languageLabelLang: locale,
-    }
-  })
+  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, previewRoot)
   const partnerContactHref = '#contact'
   const teamHref = landingContent.teamCta.buttonLink
   const teamLink = teamHref ? localizeEditorialHref(teamHref, ABOUT_PATHS, locale, publishedAbout) : undefined
+  const teamDestination = teamLink === null ? undefined : (teamLink?.href ?? teamHref)
 
   return (
     <article className="flex min-h-screen flex-col">
@@ -148,7 +140,7 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
           team={landingContent.team}
           title={landingContent.teamIntro.title}
           description={landingContent.teamIntro.description}
-          ctaHref={teamLink === null ? undefined : (teamLink?.href ?? teamHref)}
+          ctaHref={teamDestination && informationalCopyHref(teamDestination, previewRoot)}
           ctaHrefLang={teamLink?.hrefLang}
           ctaLabel={landingContent.teamCta.buttonText}
         />
@@ -179,7 +171,7 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
             title={landingContent.blogTeaser.title}
             intro={landingContent.blogTeaser.description}
             posts={normalizedPosts}
-            moreLink={{ href: BLOG_ARCHIVE_PATHS[locale], label: t('blog.more') }}
+            moreLink={{ href: informationalCopyHref(BLOG_ARCHIVE_PATHS[locale], previewRoot), label: t('blog.more') }}
           />
         </ScrollReveal>
       ) : null}
@@ -187,6 +179,7 @@ export async function renderClinicPartnerPage(locale: ContentLocale) {
         <ClinicRegistrationLandingSection
           className="border-t border-site-divider/60"
           copy={applicationCopy}
+          copyPreview={Boolean(previewRoot)}
           locale={locale}
           title={landingContent.registrationIntro.title || applicationCopy.title}
           description={landingContent.registrationIntro.description}

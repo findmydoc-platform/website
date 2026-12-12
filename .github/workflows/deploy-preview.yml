@@ -7,6 +7,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      copy_editor_service_origin:
+        description: Immutable HTTPS origin for the protected Copy Editor deployment
+        required: false
+        type: string
+      enable_copy_release_test:
+        description: Allow the initiating GitHub account to test Copy activation and rollback on this deployment
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -132,6 +142,8 @@ jobs:
       - name: Deploy to Vercel (Preview)
         id: vercel_preview
         env:
+          COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.copy_editor_service_origin || '' }}
+          COPY_RELEASE_TEST_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_copy_release_test }}
           DATABASE_DIRECT_URI: ${{ secrets.DATABASE_DIRECT_URI }}
           DATABASE_URI: ${{ secrets.DATABASE_URI }}
           DEPLOYMENT_COMMIT_SHA: ${{ steps.deployment_metadata.outputs.commit_sha }}

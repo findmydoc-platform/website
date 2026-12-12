@@ -1,20 +1,20 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server'
+import { getFormatter, getTranslations } from 'next-intl/server'
 
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { authCopySentences } from './patientAuthPresentation'
 
-export async function patientLoginCopy(inquiryExpiresAt?: string, afterRegistration = false) {
-  const [translate, locale, formatter, verificationCopy] = await Promise.all([
-    getTranslations('auth.patientLogin'),
-    getLocale(),
-    inquiryExpiresAt ? getFormatter() : undefined,
-    afterRegistration && inquiryExpiresAt ? getTranslations('auth.patientVerification.confirmation') : undefined,
+export async function patientLoginCopy(locale: UiCopyLocale, inquiryExpiresAt?: string, afterRegistration = false) {
+  const [translate, formatter, verificationCopy] = await Promise.all([
+    getTranslations({ locale, namespace: 'auth.patientLogin' }),
+    inquiryExpiresAt ? getFormatter({ locale }) : undefined,
+    afterRegistration && inquiryExpiresAt
+      ? getTranslations({ locale, namespace: 'auth.patientVerification.confirmation' })
+      : undefined,
   ])
   const required = translate('validation.required')
-  const routeLocale: UiCopyLocale = locale === 'de' ? 'de' : 'en'
 
   const checkEmail = translate('status.checkEmail')
-  const [intro, ...details] = authCopySentences(checkEmail, routeLocale)
+  const [intro, ...details] = authCopySentences(checkEmail, locale)
   const registrationConfirmation = {
     title: details.length ? (intro ?? translate('title')) : translate('title'),
     message: details.join(' ') || checkEmail,
@@ -31,7 +31,7 @@ export async function patientLoginCopy(inquiryExpiresAt?: string, afterRegistrat
       : undefined
 
   // The shared catalog supplies the saved state, sign-in instruction, and deadline as one message.
-  const [savedStatus, , ...deadline] = inquirySaved ? authCopySentences(inquirySaved, routeLocale) : []
+  const [savedStatus, , ...deadline] = inquirySaved ? authCopySentences(inquirySaved, locale) : []
   const inquiryConfirmation =
     verificationCopy && inquiryExpiresAt && savedStatus && deadline.length
       ? {
@@ -44,7 +44,7 @@ export async function patientLoginCopy(inquiryExpiresAt?: string, afterRegistrat
       : undefined
 
   return {
-    locale: routeLocale,
+    locale,
     title: translate('title'),
     description: translate('description'),
     emailLabel: translate('email.label'),

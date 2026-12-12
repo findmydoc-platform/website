@@ -62,7 +62,7 @@ export type HeaderNavItem = {
 
 export type FooterNavGroup = {
   title: string
-  items: UiLinkProps[]
+  items: (UiLinkProps & { legal?: boolean })[]
 }
 
 function normalizeLinkRecord(

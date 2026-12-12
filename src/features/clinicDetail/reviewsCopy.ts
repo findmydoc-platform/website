@@ -1,24 +1,22 @@
-import germanMessages from '@findmydoc-platform/ui-copy/de.json'
-import englishMessages from '@findmydoc-platform/ui-copy/en.json'
-import { createTranslator } from 'next-intl'
+import { createTranslator, type Messages } from 'next-intl'
 
 import type { UiCopyLocale } from '@/i18n/requestLocale'
+import type { ClinicProfileTranslator, ClinicOverviewMessages } from './overviewCopy'
 
-import { getClinicProfileTranslator } from './overviewCopy'
+type InboxMessages = Messages['website']['inquiry']['inbox']
+export type ClinicReviewReportMessages = {
+  moderation: Pick<InboxMessages['moderation'], 'report'>
+  error: Pick<InboxMessages['error'], 'rateLimit'>
+}
 
-function createClinicReviewsCopy(locale: UiCopyLocale) {
-  const messages = locale === 'de' ? germanMessages : englishMessages
-  const t = createTranslator({
-    locale,
-    messages,
-    namespace: 'website.clinicProfile.reviews',
-  })
-  const inbox = createTranslator({
-    locale,
-    messages,
-    namespace: 'website.inquiry.inbox',
-  })
-  const profile = getClinicProfileTranslator(locale)
+export function createClinicReviewsCopy(
+  locale: UiCopyLocale,
+  reviews: ClinicOverviewMessages['reviews'],
+  reportMessages: ClinicReviewReportMessages,
+  profile: ClinicProfileTranslator,
+) {
+  const t = createTranslator({ locale, messages: { reviews }, namespace: 'reviews' })
+  const inbox = createTranslator({ locale, messages: { inbox: reportMessages }, namespace: 'inbox' })
   const dates = new Intl.DateTimeFormat(locale, {
     day: '2-digit',
     month: 'short',
@@ -106,11 +104,3 @@ function createClinicReviewsCopy(locale: UiCopyLocale) {
 }
 
 export type ClinicReviewsCopy = ReturnType<typeof createClinicReviewsCopy>
-
-const copy = {
-  de: createClinicReviewsCopy('de'),
-  en: createClinicReviewsCopy('en'),
-}
-export function getClinicReviewsCopy(locale: UiCopyLocale): ClinicReviewsCopy {
-  return copy[locale]
-}

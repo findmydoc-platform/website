@@ -1,12 +1,17 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getLocale } = vi.hoisted(() => ({ getLocale: vi.fn<() => Promise<'de' | 'en'>>() }))
+import { UI_COPY_LOCALE_HEADER, type UiCopyLocale } from '@/i18n/requestLocale'
+
+const headers = vi.hoisted(() => vi.fn<() => Promise<Headers>>())
+
+function mockLoginRequest(locale: UiCopyLocale) {
+  headers.mockResolvedValue(new Headers({ [UI_COPY_LOCALE_HEADER]: locale }))
+}
 
 ;(globalThis as unknown as { React: typeof React }).React = React
-vi.mock('next/headers', () => ({ headers: async () => new Headers() }))
+vi.mock('next/headers', () => ({ headers }))
 vi.mock('next-intl/server', () => ({
-  getLocale,
   getTranslations: async () => (key: string) => key,
 }))
 
@@ -14,7 +19,7 @@ describe('Patient LoginPage', () => {
   const originalEnv = process.env
 
   beforeEach(() => {
-    getLocale.mockResolvedValue('de')
+    mockLoginRequest('de')
     process.env = {
       ...originalEnv,
       DEPLOYMENT_ENVIRONMENT: undefined,
@@ -77,7 +82,7 @@ describe('Patient LoginPage', () => {
     ['en', '/patient/favorites?from=login', '/en/patient/favorites?from=login'],
     ['en', '/en/login/patient?next=/', '/en'],
   ] as const)('opens the %s destination after a successful sign-in with next=%s', async (locale, next, target) => {
-    getLocale.mockResolvedValue(locale)
+    mockLoginRequest(locale)
     const LoginPage = await getLoginPage()
 
     const result = await LoginPage({ searchParams: Promise.resolve({ next }) })

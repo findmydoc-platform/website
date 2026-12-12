@@ -173,6 +173,27 @@ describe('mapListingCardResults media resolution', () => {
     expect(result[0]?.media.src).toBe('/images/placeholders/clinic-placeholder.webp')
   })
 
+  it('leaves the image alt and other catalog fallbacks to the comparison render', () => {
+    const clinic = buildClinic({ id: 8, name: 'Example Clinic', thumbnail: null })
+
+    const [result] = mapListingCardResults([{ ...buildRow(clinic), location: '' }], new Map())
+
+    expect(result).toMatchObject({
+      name: 'Example Clinic',
+      location: '',
+      media: { src: '/images/placeholders/clinic-placeholder.webp' },
+      verification: { variant: 'unverified' },
+      rating: { count: 0, value: 4.2 },
+      priceFrom: { currency: 'EUR', value: 1200 },
+      actions: { details: { href: '/en/clinics/example-clinic-8' } },
+    })
+    expect(result?.media.alt).toBeUndefined()
+    expect(result?.verification).not.toHaveProperty('label')
+    expect(result?.rating).not.toHaveProperty('ariaLabel')
+    expect(result?.priceFrom).not.toHaveProperty('label')
+    expect(result?.actions.details).not.toHaveProperty('label')
+  })
+
   it('preserves full query content on clinic media URLs', () => {
     const clinic = buildClinic({
       id: 4,

@@ -11,8 +11,12 @@ export async function recoveryMetadataTitle(page: 'request' | 'confirmation' | '
   return translate('pageTitle')
 }
 
-export async function recoveryRequestCopy(preparationExpiresAt?: string) {
-  const [translate, locale] = await Promise.all([getTranslations('auth.passwordRecovery.request'), getLocale()])
+export async function recoveryRequestCopy(preparationExpiresAt?: string, routeLocale?: UiCopyLocale) {
+  const namespace = 'auth.passwordRecovery.request'
+  const [translate, locale] = await Promise.all([
+    routeLocale ? getTranslations({ locale: routeLocale, namespace }) : getTranslations(namespace),
+    routeLocale ?? getLocale(),
+  ])
   const preparationNotice = preparationExpiresAt
     ? translate('savedInquiry', {
         expiresAt: new Date(preparationExpiresAt).toLocaleString(locale === 'de' ? 'de-DE' : 'en-GB', {
@@ -47,25 +51,25 @@ export async function recoveryRequestCopy(preparationExpiresAt?: string) {
 
 export type RecoveryRequestFormCopy = Awaited<ReturnType<typeof recoveryRequestCopy>>['form']
 
-async function sharedRecoveryCopy() {
-  const [translate, locale] = await Promise.all([getTranslations('auth.passwordRecovery.shared'), getLocale()])
+async function sharedRecoveryCopy(locale: UiCopyLocale) {
+  const translate = await getTranslations({ locale, namespace: 'auth.passwordRecovery.shared' })
   const copy = translate('invalidLink')
-  const [title, ...details] = authCopySentences(copy, locale === 'de' ? 'de' : 'en')
+  const [title, ...details] = authCopySentences(copy, locale)
   return {
     invalidTitle: title ?? copy,
     invalidLink: details.join(' ') || copy,
     retry: translate('retry'),
     requestLink: {
       label: translate('requestLink'),
-      href: localizedPatientAuthPath('/auth/password/reset', locale === 'de' ? 'de' : 'en'),
+      href: localizedPatientAuthPath('/auth/password/reset', locale),
     },
   }
 }
 
-export async function recoveryConfirmationCopy() {
+export async function recoveryConfirmationCopy(locale: UiCopyLocale) {
   const [translate, shared] = await Promise.all([
-    getTranslations('auth.passwordRecovery.confirmation'),
-    sharedRecoveryCopy(),
+    getTranslations({ locale, namespace: 'auth.passwordRecovery.confirmation' }),
+    sharedRecoveryCopy(locale),
   ])
   return {
     shared,
@@ -81,11 +85,11 @@ export async function recoveryConfirmationCopy() {
 
 export type RecoveryConfirmationCopy = Awaited<ReturnType<typeof recoveryConfirmationCopy>>
 
-export async function recoveryCompletionCopy() {
+export async function recoveryCompletionCopy(locale: UiCopyLocale) {
   const [translate, shared, registration] = await Promise.all([
-    getTranslations('auth.passwordRecovery.completion'),
-    sharedRecoveryCopy(),
-    getTranslations('auth.patientRegistration'),
+    getTranslations({ locale, namespace: 'auth.passwordRecovery.completion' }),
+    sharedRecoveryCopy(locale),
+    getTranslations({ locale, namespace: 'auth.patientRegistration' }),
   ])
   const passwordHint = registration('passwordTooShort', { minimum: RECOVERY_PASSWORD_MIN_LENGTH })
   return {

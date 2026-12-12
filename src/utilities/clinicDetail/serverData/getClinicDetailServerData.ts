@@ -5,7 +5,8 @@ import { getPayload } from 'payload'
 import { unstable_cache } from 'next/cache'
 import type { Accreditation, City, Clinic } from '@/payload-types'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import { getClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import type { ClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { formatClinicDetail } from './presentation'
 
 import {
   buildCollectionTag,
@@ -18,7 +19,7 @@ import { CLINIC_THUMBNAIL_PLACEHOLDER } from '@/utilities/media/clinicThumbnail'
 import { buildDoctorProfileDescriptorsByDoctorId } from '@/utilities/media/doctorProfileImage'
 import { resolveMediaDescriptorFromLoadedRelation } from '@/utilities/media/relationMedia'
 import { richTextToPlainText } from '@/features/clinicDashboard/profile/richText'
-import { mapClinicToClinicDetailData } from './mappers'
+import { mapClinicToClinicDetailSourceData } from './mappers'
 import {
   countApprovedClinicReviews,
   countApprovedDoctorReviews,
@@ -32,7 +33,7 @@ import {
   findDoctorTreatmentAssignments,
   findPublicReviewResponsesByReviewIds,
 } from './repositories'
-import type { ClinicDetailServerDataOptions, ClinicDetailServerDataResult } from './types'
+import type { ClinicDetailServerDataOptions, ClinicDetailServerDataResult, ClinicDetailSourceData } from './types'
 
 type PublicClinicIdentity = {
   id: string | number
@@ -126,9 +127,9 @@ const getCachedPublicClinicDetailServerDataByIdentity = ({ id, slug }: PublicCli
     async () => {
       const payload = await getPayload({ config: configPromise })
 
-      return getClinicDetailServerData(payload, slug, { draft: false, locale })
+      return readClinicDetailSourceData(payload, slug, { draft: false, locale })
     },
-    ['clinic-detail-server-data-v7', String(id), slug, locale],
+    ['clinic-detail-server-data-v8', String(id), slug, locale],
     {
       tags: buildClinicDetailDataCacheTags({ id, slug }),
     },
@@ -137,11 +138,13 @@ const getCachedPublicClinicDetailServerDataByIdentity = ({ id, slug }: PublicCli
 export async function getCachedPublicClinicDetailServerData(
   slug: string,
   locale: UiCopyLocale,
+  translate: ClinicProfileTranslator,
 ): Promise<ClinicDetailServerDataResult> {
   const identity = await getCachedPublicClinicIdentity(slug)()
   if (!identity) return null
 
-  return getCachedPublicClinicDetailServerDataByIdentity(identity, locale)()
+  const source = await getCachedPublicClinicDetailServerDataByIdentity(identity, locale)()
+  return source ? formatClinicDetail(source, locale, translate) : null
 }
 
 function extractRelationId(value: unknown): number | null {
@@ -218,12 +221,11 @@ async function buildPublicProfileImages(payload: Payload, clinic: Clinic, locale
       and: [{ id: { in: ids } }, { clinic: { equals: clinic.id } }, { status: { equals: 'published' } }],
     },
   })
-  const fallbackAlt = getClinicProfileTranslator(locale)('overview.mediaAlt', { clinic: clinic.name })
   const byId = new Map(
     result.docs.flatMap((media) => {
       const descriptor = resolveMediaDescriptorFromLoadedRelation(media, 'clinicMedia')
       if (!descriptor?.url) return []
-      const alt = media.localizedAlt?.trim() || (locale === 'en' ? descriptor.alt?.trim() : undefined) || fallbackAlt
+      const alt = media.localizedAlt?.trim() || (locale === 'en' ? descriptor.alt?.trim() : undefined) || undefined
       const caption = richTextToPlainText(media.localizedCaption ?? (locale === 'en' ? media.caption : undefined))
       return [[media.id, { id: String(media.id), src: descriptor.url, alt, ...(caption ? { caption } : {}) }]] as const
     }),
@@ -242,7 +244,17 @@ export async function getClinicDetailServerData(
   payload: Payload,
   slug: string,
   options: ClinicDetailServerDataOptions,
+  translate: ClinicProfileTranslator,
 ): Promise<ClinicDetailServerDataResult> {
+  const source = await readClinicDetailSourceData(payload, slug, options)
+  return source ? formatClinicDetail(source, options.locale, translate) : null
+}
+
+async function readClinicDetailSourceData(
+  payload: Payload,
+  slug: string,
+  options: ClinicDetailServerDataOptions,
+): Promise<ClinicDetailSourceData | null> {
   const { draft, locale } = options
   const clinic = await findClinicBySlug(payload, slug, draft, locale)
   if (!clinic) return null
@@ -281,7 +293,7 @@ export async function getClinicDetailServerData(
 
   const { galleryImages, heroImage } = await profileImages
 
-  return mapClinicToClinicDetailData({
+  return mapClinicToClinicDetailSourceData({
     clinic,
     locale,
     heroImage,

@@ -1,8 +1,6 @@
 import type { VerificationBadgeVariant } from '@/components/atoms/verification-badge'
-import { getListingComparisonTranslator } from '@/features/listingComparison/copy'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { ListingCardData } from '@/components/organisms/Listing'
 import type { Clinic } from '@/payload-types'
 import { resolveMediaImage } from '@/utilities/media/resolveMediaImage'
 import { resolveMediaDescriptorFromLoadedRelation, type MediaDescriptor } from '@/utilities/media/relationMedia'
@@ -11,7 +9,7 @@ import { slugify } from '@/utilities/slugify'
 import { splitUrlQuery } from '@/utilities/urlParts'
 import { resolveScopedPriceFrom } from './pricing'
 import { extractRelationId } from './relations'
-import type { CityMeta, ClinicPresentationMeta, ClinicRow } from './types'
+import type { CityMeta, ClinicPresentationMeta, ClinicRow, ListingComparisonResult } from './types'
 
 const PLACEHOLDER_MEDIA = {
   src: '/images/placeholders/clinic-placeholder.webp',
@@ -145,25 +143,15 @@ export function mapListingCardResults(
   pageRows: ClinicRow[],
   reviewCounts: Map<number, number>,
   options: ListingCardPresentationOptions = {},
-): ListingCardData[] {
+): ListingComparisonResult[] {
   const locale = options.locale ?? 'en'
-  const t = getListingComparisonTranslator(locale)
-  const formatRating = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-  const verificationLabels = {
-    unverified: t('badgeUnverified'),
-    bronze: t('badgeBronze'),
-    silver: t('badgeSilver'),
-    gold: t('badgeGold'),
-  }
   return pageRows.map(({ clinic, location, locationHref, priceFrom }) => {
     const ratingValue = typeof clinic.averageRating === 'number' ? clinic.averageRating : 0
     const ratingCount = reviewCounts.get(clinic.id) ?? 0
-    const fallbackMediaAlt = t('clinicImage', { clinic: clinic.name })
     const descriptorFromLookup = options.mediaByClinicId?.get(clinic.id)
     const resolvedImage =
       typeof clinic.thumbnail === 'object' && clinic.thumbnail !== null
         ? resolveMediaImage(clinic.thumbnail, {
-            fallbackAlt: fallbackMediaAlt,
             usage: 'listingCard',
           })
         : undefined
@@ -175,9 +163,7 @@ export function mapListingCardResults(
     )
     const mediaAltCandidate = resolvedImage?.alt ?? resolvedMedia?.alt
     const mediaAlt =
-      typeof mediaAltCandidate === 'string' && mediaAltCandidate.trim().length > 0
-        ? mediaAltCandidate
-        : fallbackMediaAlt
+      typeof mediaAltCandidate === 'string' && mediaAltCandidate.trim().length > 0 ? mediaAltCandidate : undefined
     const tags =
       clinic.tags?.flatMap((tag) => {
         if (typeof tag === 'object' && tag !== null && 'name' in tag && typeof tag.name === 'string') {
@@ -192,37 +178,17 @@ export function mapListingCardResults(
     return {
       id: clinic.id,
       name: clinic.name,
-      location: location || t('unknownLocation'),
+      location,
       locationHref,
       media: {
         src: mediaSrc,
         alt: mediaAlt,
       },
-      verification: {
-        variant: verification,
-        label: verificationLabels[verification],
-      },
-      rating: {
-        value: ratingValue,
-        count: ratingCount,
-        ariaLabel: t('ratingOutOfFive', { rating: formatRating.format(ratingValue) }),
-      },
+      verification: { variant: verification },
+      rating: { value: ratingValue, count: ratingCount },
       tags,
-      priceFrom:
-        priceFrom !== null
-          ? {
-              value: priceFrom,
-              currency: 'EUR',
-              label: t('priceFrom'),
-            }
-          : undefined,
-      actions: {
-        details: {
-          href: clinicProfilePath(slug, locale),
-          label: t('details'),
-          ariaLabel: t('detailsFor', { clinic: clinic.name }),
-        },
-      },
+      priceFrom: priceFrom !== null ? { value: priceFrom, currency: 'EUR' } : undefined,
+      actions: { details: { href: clinicProfilePath(slug, locale) } },
     }
   })
 }

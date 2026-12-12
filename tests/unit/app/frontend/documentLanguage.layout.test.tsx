@@ -44,7 +44,9 @@ const cmsRouteDirectories = new Set(['(pages)/[...slug]', 'posts/[slug]', 'en/po
 const dedicatedPagePaths = readdirSync(frontendRoutes, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name === 'page.tsx')
   .map((entry) => relative(frontendRoutes, entry.parentPath).split(sep))
-  .filter((segments) => !cmsRouteDirectories.has(segments.join('/')))
+  .filter(
+    (segments) => !segments.some((segment) => segment.startsWith('@')) && !cmsRouteDirectories.has(segments.join('/')),
+  )
   .map(
     (segments) =>
       '/' +
@@ -67,6 +69,17 @@ describe('frontend document language', () => {
     expect(layout.props.lang).toBe('de')
     expect(mocks.findPublicPageRoute).toHaveBeenCalledWith(expect.anything(), 'pflege/deutschland', 'de')
   })
+
+  it.each(['/ui-copy-preview-guide/personal', '/ui-copy-review-guide/team'])(
+    'looks up the CMS document for %s',
+    async (path) => {
+      mocks.findPublicPageRoute.mockResolvedValue({ locale: 'de' })
+
+      await renderLayout(path)
+
+      expect(mocks.findPublicPageRoute).toHaveBeenCalledWith(expect.anything(), path.slice(1), 'de')
+    },
+  )
 
   it('uses the resolved content language for the canonical and legacy Post paths', async () => {
     mocks.getCachedPublicPostRoute

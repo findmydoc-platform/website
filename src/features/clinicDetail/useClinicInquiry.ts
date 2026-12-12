@@ -3,18 +3,22 @@ import * as React from 'react'
 import type { ContactFormFields, ContactFormSelectionError } from './inquiryForm'
 import {
   ClinicContactRequestError,
+  type ClinicContactRequestFailure,
   type ClinicContactRequestSubmitter,
   type ClinicDetailDoctor,
   type ClinicDetailTreatment,
   type PatientInquiryCreationContext,
 } from './contracts'
-import { getInquiryFormTranslator } from '@/features/inquiryRequest/copy'
+import type { InquiryFormFeedback } from '@/features/inquiryRequest/copy'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 export type UseClinicInquiryArgs = {
   locale?: UiCopyLocale
+  feedback: InquiryFormFeedback
+  consentEvidence?: string
+  preview?: boolean
   clinicId: number
   clinicSlug: string
   doctors: ClinicDetailDoctor[]
@@ -25,6 +29,9 @@ export type UseClinicInquiryArgs = {
 }
 
 type ContactFormMessageTone = 'success' | 'error'
+type InquiryNotice =
+  | { kind: 'saved'; expiresAt: string }
+  | { kind: Exclude<ClinicContactRequestFailure, 'sessionExpired'> | 'selection' | 'sent' }
 
 function createContactRequestKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
@@ -33,6 +40,9 @@ function createContactRequestKey(): string {
 
 export function useClinicInquiry({
   locale = 'en',
+  feedback,
+  consentEvidence,
+  preview,
   clinicId,
   clinicSlug,
   doctors,
@@ -41,11 +51,20 @@ export function useClinicInquiry({
   inquiryCreation,
   onSubmitContactRequest,
 }: UseClinicInquiryArgs) {
-  const t = getInquiryFormTranslator(locale)
   const [selectedDoctorId, setSelectedDoctorId] = React.useState('')
   const [selectedTreatmentId, setSelectedTreatmentId] = React.useState('')
-  const [contactFormFields, setContactFormFields] = React.useState<ContactFormFields>(initialContactFormFields)
-  const [contactFormMessage, setContactFormMessage] = React.useState<string | null>(null)
+  const [fields, setContactFormFields] = React.useState<ContactFormFields>(initialContactFormFields)
+  const [acceptedEvidence, setAcceptedEvidence] = React.useState(consentEvidence)
+  const [notice, setNotice] = React.useState<InquiryNotice | null>(null)
+  const contactFormFields = React.useMemo(
+    () =>
+      acceptedEvidence === consentEvidence
+        ? fields
+        : { ...fields, consentAccepted: false, accountAuthorization: false },
+    [acceptedEvidence, consentEvidence, fields],
+  )
+  const contactFormMessage =
+    notice?.kind === 'saved' ? feedback.saved(notice.expiresAt) : notice ? feedback[notice.kind] : null
   const [contactFormMessageTone, setContactFormMessageTone] = React.useState<ContactFormMessageTone>('success')
   const [contactFormSelectionError, setContactFormSelectionError] = React.useState<ContactFormSelectionError>(null)
   const [isSubmittingContact, setIsSubmittingContact] = React.useState(false)
@@ -64,7 +83,7 @@ export function useClinicInquiry({
     setSelectedDoctorId('')
     setSelectedTreatmentId('')
     setContactFormFields(initialContactFormFields)
-    setContactFormMessage(null)
+    setNotice(null)
     setContactFormMessageTone('success')
     setContactFormSelectionError(null)
     setIsSubmittingContact(false)
@@ -89,6 +108,7 @@ export function useClinicInquiry({
 
   const handleContactFieldChange = React.useCallback(
     <K extends keyof ContactFormFields>(field: K, value: ContactFormFields[K]) => {
+      if (field === 'consentAccepted') setAcceptedEvidence(value ? consentEvidence : undefined)
       setContactFormFields(
         (current) =>
           ({
@@ -100,11 +120,11 @@ export function useClinicInquiry({
       contactSubmitLockedRef.current = false
       contactIdempotencyKeyRef.current = null
       if (!contactFormSelectionError) {
-        setContactFormMessage(null)
+        setNotice(null)
         setContactFormMessageTone('success')
       }
     },
-    [contactFormSelectionError],
+    [consentEvidence, contactFormSelectionError],
   )
 
   const handleContactSubmit = React.useCallback(
@@ -118,14 +138,14 @@ export function useClinicInquiry({
       if (!selectedDoctorId && !selectedTreatmentId) {
         setContactFormMessageTone('error')
         setContactFormSelectionError('selection')
-        setContactFormMessage(t('validation.selection'))
+        setNotice({ kind: 'selection' })
         return
       }
 
       setIsSubmittingContact(true)
       setRequiresReauthentication(false)
       contactSubmitLockedRef.current = true
-      setContactFormMessage(null)
+      setNotice(null)
       setContactFormMessageTone('success')
       setContactFormSelectionError(null)
 
@@ -156,30 +176,21 @@ export function useClinicInquiry({
             preferredContactWindow: contactFormFields.preferredContactWindow || undefined,
             message: contactFormFields.note,
             consent: contactFormFields.consentAccepted,
+            ...(consentEvidence ? { consentEvidence } : {}),
           },
           authenticated,
         )
 
         setContactFormMessageTone('success')
-        setContactFormMessage(
-          result.preparation
-            ? t('feedback.saved', {
-                expiresAt: new Intl.DateTimeFormat(locale, {
-                  dateStyle: 'short',
-                  timeStyle: 'medium',
-                  timeZone: 'UTC',
-                }).format(new Date(result.preparation.expiresAt)),
-              })
-            : t('feedback.sent'),
-        )
+        setNotice(result.preparation ? { kind: 'saved', expiresAt: result.preparation.expiresAt } : { kind: 'sent' })
         setPreparationRegistrationHref(
-          result.preparation
+          result.preparation && !preview
             ? `${localizedPatientAuthPath('/register/patient', locale)}?inquiry=${encodeURIComponent(result.preparation.reference)}`
             : null,
         )
         setHasSubmittedContact(true)
         setIsPhoneLocked(authenticated)
-        setSubmittedInquiryHref(authenticated ? patientInquiriesPath(locale, result.id) : null)
+        setSubmittedInquiryHref(authenticated && !preview ? patientInquiriesPath(locale, result.id) : null)
       } catch (error: unknown) {
         setContactFormMessageTone('error')
         setHasSubmittedContact(false)
@@ -187,11 +198,11 @@ export function useClinicInquiry({
         const reason = error instanceof ClinicContactRequestError ? error.reason : 'failed'
         if (reason === 'sessionExpired') {
           setRequiresReauthentication(true)
-        } else if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
-          setContactFormSelectionError(reason === 'doctorUnavailable' ? 'doctor' : 'treatment')
-          setContactFormMessage(t(`validation.${reason}`))
         } else {
-          setContactFormMessage(t(`feedback.${reason}`))
+          if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
+            setContactFormSelectionError(reason === 'doctorUnavailable' ? 'doctor' : 'treatment')
+          }
+          setNotice({ kind: reason })
         }
       } finally {
         setIsSubmittingContact(false)
@@ -199,22 +210,23 @@ export function useClinicInquiry({
     },
     [
       clinicId,
+      consentEvidence,
       contactFormFields,
       hasSubmittedContact,
       inquiryCreation,
       isSubmittingContact,
       locale,
       onSubmitContactRequest,
+      preview,
       selectedDoctorId,
       selectedTreatmentId,
-      t,
     ],
   )
 
   const resetContactFeedback = React.useCallback(() => {
     setHasSubmittedContact(false)
     contactSubmitLockedRef.current = false
-    setContactFormMessage(null)
+    setNotice(null)
     setContactFormMessageTone('success')
     setContactFormSelectionError(null)
     contactIdempotencyKeyRef.current = null

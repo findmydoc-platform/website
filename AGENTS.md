@@ -68,6 +68,7 @@ For review outputs:
   - `pnpm build` runs when build-relevant sources (Next.js/Storybook entry points, Payload config, routing, or tooling that affects the output) change; skip it for pure docs/content edits.
   - CI-critical only changes (`.github/workflows/**`, `.github/scripts/**`, `scripts/**`) still need `pnpm check`.
   - Light-only docs/instruction changes that do not touch runtime code can omit build/check.
+- Use the [Testing Strategy](docs/testing/strategy.md#testing-method-vocabulary) to select local regression checks and clarify ambiguous acceptance criteria.
 - The pre-commit hook formats staged files. Do not run `pnpm format` manually; it rewrites the whole repository.
 - If required `check` or `build` fails, fix the cause and rerun the failed check.
 - `pnpm build` requires `PAYLOAD_SECRET` and network access to the Postgres Docker DB.

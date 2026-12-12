@@ -28,6 +28,8 @@ The [evaluation guidance](https://llm-coding.github.io/Semantic-Anchors/evaluati
 | Hexagonal Architecture | [Alistair Cockburn's Hexagonal Architecture](https://alistair.cockburn.us/hexagonal-architecture) | Keeping outside dependencies behind ports and adapters | Payload directories, prop shapes, or Next.js Server–Client transfer rules | Keep Payload as source of truth, route and block adapters for Payload, route, block, and feature-boundary adapters for application APIs, normalized props, callback ports, import bans, and the local Server–Client boundary contract. |
 | Atomic Design | [Atomic Design Methodology](https://atomicdesign.bradfrost.com/chapter-2/) | Hierarchical component composition | Repository directories, aliases, Payload boundaries, or story tags | Keep the local layer folders, responsibilities, aliases, and metadata mapping. |
 
+The [Testing Strategy](../testing/strategy.md#testing-method-vocabulary) records the sources and Website scope for manual Test Impact Analysis, Example Mapping, and the Testing Trophy.
+
 ## Local Contracts That Remain Explicit
 
 - Mobile viewports `320`, `375`, `640`, `768`, and `1024`, with conditional `1280` coverage.

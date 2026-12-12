@@ -29,7 +29,14 @@ Enable Secure Backend Access with OIDC Federation and expose Vercel system envir
 
 ### Generated Vercel Preview URL
 
-Set `UI_COPY_EDITOR_SERVICE_ORIGIN` on Website Vercel Preview to the exact HTTPS origin of the reviewed editor deployment. Use the generated `findmydoc-ui-copy-editor-<deployment-id>-findmydoc.vercel.app` hostname with its nine-character deployment ID. The editor deployment must support relative asset and configuration URLs. This setting opts into the same-origin Website shell only when the Website Preview runtime is enabled. [Vercel generated deployment URLs](https://vercel.com/docs/deployments/generated-urls)
+Run [Deploy Preview](../../.github/workflows/deploy-preview.yml) on the reviewed Website branch. Set `WEBSITE_PREVIEW_REF` to that branch and `EDITOR_DEPLOYMENT_ORIGIN` to the exact HTTPS origin of the reviewed editor deployment. Use the generated `findmydoc-ui-copy-editor-<deployment-id>-findmydoc.vercel.app` hostname with its nine-character deployment ID. The editor deployment must support relative asset and configuration URLs. [Vercel generated deployment URLs](https://vercel.com/docs/deployments/generated-urls)
+
+```bash
+gh workflow run deploy-preview.yml --ref "$WEBSITE_PREVIEW_REF" \
+  --raw-field "copy_editor_service_origin=$EDITOR_DEPLOYMENT_ORIGIN"
+```
+
+The optional `copy_editor_service_origin` input sets `UI_COPY_EDITOR_SERVICE_ORIGIN` and `UI_COPY_RUNTIME_PREVIEW=true` only for the resulting deployment.
 
 Use the Website deployment URL listed for that deployment, which the Website identifies from `VERCEL_URL`. On that exact origin, open `/admin/login` and sign in as Platform staff. Then open `/copy-editor/index.html` in the same browser session. Vercel Authentication grants access to the deployment. The Platform staff session grants access to authoring and the personal preview.
 

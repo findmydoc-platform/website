@@ -2,6 +2,7 @@
 set -euo pipefail
 
 target="${1:-}"
+copy_editor_service_origin="${COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE:-}"
 max_attempts="${VERCEL_DEPLOY_MAX_ATTEMPTS:-3}"
 retry_delay_seconds="${VERCEL_DEPLOY_RETRY_DELAY_SECONDS:-10}"
 
@@ -113,6 +114,17 @@ esac
 
 validate_deployment_metadata
 
+if [[ -n "$copy_editor_service_origin" ]]; then
+  if [[ "$target" != preview || "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]]; then
+    echo "The Copy Editor origin override requires a manually dispatched Preview deployment." >&2
+    exit 1
+  fi
+  if ! [[ "$copy_editor_service_origin" =~ ^https://findmydoc-ui-copy-editor-[a-z0-9]{9}-findmydoc\.vercel\.app$ ]]; then
+    echo "The Copy Editor origin override must be an immutable findmydoc editor deployment URL." >&2
+    exit 1
+  fi
+fi
+
 case "${target}" in
   preview)
     validate_pulled_preview_environment
@@ -144,6 +156,13 @@ deploy_command+=(
   --env "DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT}"
   --env "DEPLOYMENT_COMMIT_SHA=${DEPLOYMENT_COMMIT_SHA}"
 )
+
+if [[ -n "$copy_editor_service_origin" ]]; then
+  deploy_command+=(
+    --env "UI_COPY_RUNTIME_PREVIEW=true"
+    --env "UI_COPY_EDITOR_SERVICE_ORIGIN=$copy_editor_service_origin"
+  )
+fi
 
 if [[ "${target}" == "production" ]]; then
   deploy_command+=(

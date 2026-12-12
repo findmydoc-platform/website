@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      copy_editor_service_origin:
+        description: Immutable HTTPS origin for the protected Copy Editor deployment
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -132,6 +137,7 @@ jobs:
       - name: Deploy to Vercel (Preview)
         id: vercel_preview
         env:
+          COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.copy_editor_service_origin || '' }}
           DATABASE_DIRECT_URI: ${{ secrets.DATABASE_DIRECT_URI }}
           DATABASE_URI: ${{ secrets.DATABASE_URI }}
           DEPLOYMENT_COMMIT_SHA: ${{ steps.deployment_metadata.outputs.commit_sha }}

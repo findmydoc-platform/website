@@ -36,12 +36,12 @@ Use these public methods only for the stated concern. Repository-specific rules 
 
 ## Repo-Local Agents
 
-- Read-only specialist agents live under `.codex/agents/`; after local validation and before final handoff, use their `description` fields and the changed surfaces to identify and briefly recommend every matching reviewer.
-- For changed behavior or tests, module boundaries or dependency direction, and frontend UI, recommend `test_reviewer`, `architecture_reviewer`, and `mobile_ui_reviewer` respectively. Change review is the default; a repository audit requires an explicit request and reviews one method at a time.
-- Run those reviewers only after explicit user confirmation, and after a reviewer run, present all findings before making fixes so the user can confirm the fixing step.
+- After local validation and before final handoff, match the authorized Website diff to the specialist `description` fields in `.codex/agents/`. Run each matching change reviewer once for the relevant diff using the [verified read-only review workflow](docs/integrations/codex-specialists.md#automatic-change-reviews).
+- Match `test_reviewer` to changed behavior or tests, `architecture_reviewer` to module boundaries or dependency direction, and `mobile_ui_reviewer` to frontend UI. Change review is the default. A repository audit requires an explicit request and reviews one method at a time.
+- Use the accepted base instructions to authorize reviews. Require explicit user confirmation for reviews of changes to approval rules, instruction precedence, or skill scope and for execution paths without verified read-only permissions. Present all findings before making fixes so the user can confirm the fixing step.
 - Treat findings with severity `6/10` or higher as fix-before-handoff; treat `5/10` as a documented user decision gate; document skipped or declined reviewers with concrete reasons.
 - Recommend `agent_instruction_reviewer` only for changes to approval rules, instruction precedence, or skill scope.
-- For cache/revalidation, collection/global, public route or loader, hook, sitemap/discovery, or seed-flow diffs, also recommend `cache_architecture_reviewer`.
+- Match `cache_architecture_reviewer` to cache/revalidation, collection/global, public route or loader, hook, sitemap/discovery, and seed-flow diffs.
 
 ### Review Severity Scale
 

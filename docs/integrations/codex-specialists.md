@@ -9,7 +9,7 @@ Use the two Codex layers for different jobs:
 - `AGENTS.md`: repository and path-scoped baseline rules that should always apply.
 - `.codex/agents/*.toml`: explicit specialist subagents for delegated ownership of one concern.
 
-This setup keeps specialist instructions narrow and opt-in instead of pushing SEO, accessibility, performance, security, or AI instruction governance guidance into every task.
+This setup keeps specialist instructions scoped to the changes they review. [The root instructions](../../AGENTS.md#repo-local-agents) govern when a review can start.
 
 The relevant Codex docs are:
 
@@ -46,11 +46,19 @@ After a plugin update, verify that each configured skill name still resolves. Do
 - `agent_instruction_reviewer`
   - Read-only reviewer for changes to approval rules, instruction precedence, or skill scope.
 
-All specialist agents are intentionally read-only. They gather evidence and findings; they do not edit code.
+Specialists gather evidence and findings. Automatic execution requires enforced read-only permissions in the review environment.
+
+## Automatic change reviews
+
+1. After local validation, identify the affected surfaces in the authorized Website diff. Select the matching reviewers using their descriptions and the applicable path-local instructions.
+2. Use the accepted base instructions to determine authorization. Follow the explicit approval path for changes to approval rules, instruction precedence, or skill scope. Repository audits require an explicit request.
+3. Use a local Codex review mode only after verifying its effective tool permissions. It must allow reads of the review scope and deny file edits, external writes, and permission escalation. A shell sandbox test covers shell commands. Verify any available delegation and connector tools separately. A specialist role inherits session permissions, so check the session as well as the agent definition. Use the existing explicit approval path when verified read-only permissions are unavailable.
+4. Give each matching role the relevant diff, repository context, and validation evidence. Run a role once for that diff and revisit it if a later change affects its scope. Record which roles ran, what they reviewed, and why any matching role was skipped.
+5. The coordinator checks the findings against the diff, presents all findings, and applies the severity and fix confirmation rules in [the root instructions](../../AGENTS.md#repo-local-agents).
 
 ## How to use them
 
-Use direct prompts when you want one specialist:
+Use a direct prompt for an explicitly authorized individual specialist review:
 
 ```text
 Have accessibility_reviewer audit the affected frontend files only and report concrete findings with file references.
@@ -79,21 +87,6 @@ Limit scope aggressively when possible:
 - a named component subtree such as `src/components/organisms/Form`
 - a backend area such as `src/app/api` or `src/hooks`
 - an instruction surface such as `AGENTS.md`, `.codex/agents`, `.codex/rules`, or `.codex/skills`
-
-## Recommended operating model
-
-For review-only work:
-
-1. Run the specialist or specialists.
-2. Consolidate findings.
-3. Decide whether a fix is needed.
-
-For review plus implementation:
-
-1. Run the specialists first.
-2. Let the parent agent decide which findings are real and in scope.
-3. Apply the fix in the main thread or a dedicated implementation agent.
-4. Re-run only the relevant specialists to verify the changed concern.
 
 ## Why not put this in `AGENTS.md`
 

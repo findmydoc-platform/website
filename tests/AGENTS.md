@@ -14,7 +14,7 @@
 - Do not test TypeScript interfaces, JavaScript language facts, local validators, local fixtures, or test-only helpers unless the helper is complex shared tooling with its own failure risk.
 - Side-code tests are valid when the code makes decisions such as release versioning, PR gates, path relevance, deployment/session/database harness behavior, or data integrity rules.
 - Every new test should be able to name the production, delivery, or data change that would make it fail.
-- When running unit, integration, or Storybook suites locally, exercise only the tests that cover the files you changed (e.g., `pnpm vitest tests/unit/foo.spec.ts`); rely on the pipeline for the remaining coverage.
+- Select focused local tests using [manual Test Impact Analysis](../docs/testing/strategy.md#testing-method-vocabulary). Follow the required validation and CI rules for the remaining coverage.
 
 ## Test Quality Playbook
 

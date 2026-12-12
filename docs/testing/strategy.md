@@ -10,6 +10,12 @@ This page explains what we expect from the test suite and how it mirrors the per
 - **Keep tests focused.** Mock Payload internals only at the edges; we do not re-test the platform, Supabase SDKs, or generated types.
 - **Partial Mocking (Stubbing) over Full Implementation.** When mocking complex objects (like Payload's `user` or `req`), prefer stubbing only the properties required for the specific test case. We do not aim to preserve the full implementation behavior of external dependencies in unit tests. This reduces coupling and brittleness.
 
+## Testing Method Vocabulary
+
+- **Manual Test Impact Analysis.** Trace the change to affected behavior, dependencies, and test consumers. Select and explain the local regression checks that cover that impact. Follow the [required validation policy](../../AGENTS.md#execution-requirements-repository-specific) and [CI routing rules](#ci-results-and-full-integration). [ISTQB Test Analyst syllabus, section 2.2.1](https://istqb.org/?download_id=5745&sdm_process_download=1#page=27)
+- **Example Mapping.** When acceptance criteria have more than one plausible interpretation, consider a time-boxed discussion to capture the rule, concrete examples, and open questions before a test commits to an interpretation. [Cucumber's Example Mapping guide](https://cucumber.io/docs/bdd/example-mapping/)
+- **Testing Trophy.** Use Kent C. Dodds's heuristic to guide the test mix for the Website JavaScript application under one ownership boundary. It supports the emphasis on integration tests for workflows that cross Payload collections. The test levels and validation rules on this page govern the required checks. [Kent C. Dodds's Testing Trophy](https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications)
+
 ## What To Cover
 
 | Priority | Area | Notes |
@@ -28,6 +34,8 @@ This page explains what we expect from the test suite and how it mirrors the per
 - **E2E** (`tests/e2e`): Keep this intentionally small and deterministic. Use it for true user journeys (admin login, dashboard smoke, key CRUD path), not for collection-internal contract depth.
 
 ## Collection Contract Model (Integration-first)
+
+The Collection Contract Model is the Website's Payload integration registry and sync test. Reserve the term Contract Testing for consumer/provider interface compatibility.
 
 We use a two-tier model for collection coverage:
 

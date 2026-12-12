@@ -38,6 +38,8 @@ gh workflow run deploy-preview.yml --ref "$WEBSITE_PREVIEW_REF" \
 
 The optional `copy_editor_service_origin` input sets `UI_COPY_EDITOR_SERVICE_ORIGIN` and `UI_COPY_RUNTIME_PREVIEW=true` only for the resulting deployment.
 
+For an approved Preview [activation and rollback test](#activate-or-roll-back-a-reviewed-revision), the authorized release operator dispatches the same command with `--raw-field enable_copy_release_test=true` and the editor origin. The workflow sets `UI_COPY_RELEASE_OPERATOR_IDS` for that deployment to the initiating GitHub account's numeric ID. The release workflow still verifies the approved revision and signed request. Leave the input unset for an authoring-only deployment.
+
 Use the Website deployment URL listed for that deployment, which the Website identifies from `VERCEL_URL`. On that exact origin, open `/admin/login` and sign in as Platform staff. Then open `/copy-editor/index.html` in the same browser session. Vercel Authentication grants access to the deployment. The Platform staff session grants access to authoring and the personal preview.
 
 The Website serves the shell, its fixed list of static files, and browser configuration under `/copy-editor`. It reads the static files from the pinned editor deployment using its Vercel invocation token. The browser keeps the editor API and the personal iframe on the Website origin. The authoring API checks the request origin and browser fetch metadata for reads, and requires the Website's exact `Origin` header for writes. Payload still checks the current staff role and draft access.

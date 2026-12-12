@@ -62,6 +62,8 @@ fi
     env: {
       ...environmentWithoutReleaseVersion,
       COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: undefined,
+      COPY_RELEASE_TEST_ENABLED: undefined,
+      GITHUB_ACTOR_ID: undefined,
       GITHUB_EVENT_NAME: undefined,
       BUILD_ENVIRONMENT_LOG: buildEnvironmentLog,
       COMMAND_LOG: commandLog,
@@ -131,6 +133,7 @@ describe('Vercel deployment boundary', () => {
   it('uses the editor override only at runtime in the requested Preview deployment', () => {
     const preview = runDeployHelper('preview', {
       COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: editorDeploymentOrigin,
+      GITHUB_ACTOR_ID: '1234567',
       GITHUB_EVENT_NAME: 'workflow_dispatch',
     })
 
@@ -139,6 +142,7 @@ describe('Vercel deployment boundary', () => {
     expect(preview.commands[1]).toContain(`--env UI_COPY_EDITOR_SERVICE_ORIGIN=${editorDeploymentOrigin}`)
     expect(preview.commands[1]).toContain('--env UI_COPY_RUNTIME_PREVIEW=true')
     expect(preview.commands[1]).not.toContain('--build-env UI_COPY_')
+    expect(preview.commands[1]).not.toContain('UI_COPY_RELEASE_OPERATOR_IDS')
 
     const standardPreview = runDeployHelper('preview', { GITHUB_EVENT_NAME: 'workflow_dispatch' })
     expect(standardPreview.result.status).toBe(0)
@@ -174,6 +178,56 @@ describe('Vercel deployment boundary', () => {
 
     expect(preview.result.status).toBe(1)
     expect(preview.commands).toEqual([])
+  })
+
+  it('grants the initiating GitHub account release access only at runtime in the opted-in Preview', () => {
+    const preview = runDeployHelper('preview', {
+      COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: editorDeploymentOrigin,
+      COPY_RELEASE_TEST_ENABLED: 'true',
+      GITHUB_ACTOR_ID: '1234567',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+    })
+
+    expect(preview.result.status).toBe(0)
+    expect(preview.commands[0]).toBe('dlx vercel@canary build --target preview --yes')
+    expect(preview.commands[1]).toMatch(/ --env UI_COPY_RELEASE_OPERATOR_IDS=1234567(?: |$)/)
+    expect(preview.commands[1]).not.toContain('--build-env UI_COPY_RELEASE_OPERATOR_IDS')
+  })
+
+  it.each([
+    { name: 'missing editor origin', overrides: { COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: undefined } },
+    { name: 'invalid editor origin', overrides: { COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: 'https://other.example.test' } },
+    { name: 'missing actor ID', overrides: { GITHUB_ACTOR_ID: undefined } },
+    { name: 'zero actor ID', overrides: { GITHUB_ACTOR_ID: '0' } },
+    { name: 'multiple actor IDs', overrides: { GITHUB_ACTOR_ID: '1234567,2345678' } },
+    { name: 'nondecimal actor ID', overrides: { GITHUB_ACTOR_ID: '1e6' } },
+    {
+      name: 'nonmanual event',
+      overrides: { COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: undefined, GITHUB_EVENT_NAME: 'push' },
+    },
+    { name: 'unknown opt-in value', overrides: { COPY_RELEASE_TEST_ENABLED: 'yes' } },
+  ])('refuses release test setup with $name before calling Vercel', ({ overrides }) => {
+    const preview = runDeployHelper('preview', {
+      COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE: editorDeploymentOrigin,
+      COPY_RELEASE_TEST_ENABLED: 'true',
+      GITHUB_ACTOR_ID: '1234567',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      ...overrides,
+    })
+
+    expect(preview.result.status).toBe(1)
+    expect(preview.commands).toEqual([])
+  })
+
+  it('refuses release test setup in production before calling Vercel', () => {
+    const production = runDeployHelper('production', {
+      COPY_RELEASE_TEST_ENABLED: 'true',
+      GITHUB_ACTOR_ID: '1234567',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+    })
+
+    expect(production.result.status).toBe(1)
+    expect(production.commands).toEqual([])
   })
 
   it('packages Preview without root environment files and restores the checkout after success', () => {

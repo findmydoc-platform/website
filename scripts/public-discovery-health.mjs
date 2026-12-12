@@ -17,6 +17,7 @@ export const PUBLIC_DISCOVERY_HEALTH_PATHS = [
 
 const SITEMAP_PATHS = new Set(['/pages-sitemap.xml', '/posts-sitemap.xml'])
 const SITEMAP_NAMESPACE = 'http://www.sitemaps.org/schemas/sitemap/0.9'
+const HOLDING_PAGE_PATHS = ['/', '/en', '/tr', '/posts']
 
 export function parseArgs(argv = process.argv.slice(2)) {
   const options = {
@@ -103,6 +104,7 @@ export async function runPublicDiscoveryHealthCheck({
 
   const checked = []
   const failures = []
+  let hasHoldingPagesSitemap = false
 
   for (const path of PUBLIC_DISCOVERY_HEALTH_PATHS) {
     const url = buildAbsoluteUrl(baseUrl, path)
@@ -134,6 +136,12 @@ export async function runPublicDiscoveryHealthCheck({
       continue
     }
 
+    if (path === '/pages-sitemap.xml') {
+      hasHoldingPagesSitemap =
+        locations.length === HOLDING_PAGE_PATHS.length &&
+        HOLDING_PAGE_PATHS.every((pagePath) => locations.includes(buildAbsoluteUrl(baseUrl, pagePath)))
+    }
+
     for (const location of locations) {
       const sitemapUrl = new URL(location, baseUrl)
       const base = new URL(baseUrl)
@@ -162,10 +170,17 @@ export async function runPublicDiscoveryHealthCheck({
     }
   }
 
+  // The documented Holding sitemap lists exactly these pages and intentionally omits the index.
+  const unexpectedFailures = hasHoldingPagesSitemap
+    ? failures.filter(
+        ({ kind, path, status }) => kind !== 'discovery-surface' || path !== '/sitemap.xml' || status !== 404,
+      )
+    : failures
+
   return {
     checked,
-    failures,
-    ok: failures.length === 0,
+    failures: unexpectedFailures,
+    ok: unexpectedFailures.length === 0,
   }
 }
 

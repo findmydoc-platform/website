@@ -27,7 +27,7 @@ export type ListingComparisonLegacyQuery = {
 export type ListingComparisonRawSearchParams = Record<string, string | string[] | undefined>
 
 export type ParsedListingComparisonQuery = {
-  state: ListingComparisonQueryState
+  state: Omit<ListingComparisonQueryState, 'priceMax'> & { priceMax: number | null }
   legacy: ListingComparisonLegacyQuery
 }
 
@@ -120,12 +120,10 @@ export function parseListingComparisonQueryState(
       ? LISTING_COMPARISON_PRICE_MIN_DEFAULT
       : Math.max(priceMinInput, LISTING_COMPARISON_PRICE_MIN_DEFAULT)
 
-  const fallbackPriceMax =
-    budgetInput !== null && budgetInput >= LISTING_COMPARISON_PRICE_MIN_DEFAULT
-      ? budgetInput
-      : LISTING_COMPARISON_PRICE_MAX_DEFAULT
-  const rawPriceMax = priceMaxInput === null ? fallbackPriceMax : priceMaxInput
-  const priceMax = Math.max(rawPriceMax, priceMin)
+  const legacyPriceMax =
+    budgetInput !== null && budgetInput >= LISTING_COMPARISON_PRICE_MIN_DEFAULT ? budgetInput : null
+  const requestedPriceMax = priceMaxInput ?? legacyPriceMax
+  const priceMax = requestedPriceMax === null ? null : Math.max(requestedPriceMax, priceMin)
 
   const legacy: ListingComparisonLegacyQuery = {
     service: parseSingleParam(params, 'service'),

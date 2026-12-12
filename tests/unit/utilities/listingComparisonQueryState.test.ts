@@ -20,7 +20,7 @@ describe('parseListingComparisonQueryState', () => {
       specialties: [],
       ratingMin: null,
       priceMin: LISTING_COMPARISON_PRICE_MIN_DEFAULT,
-      priceMax: LISTING_COMPARISON_PRICE_MAX_DEFAULT,
+      priceMax: null,
     })
     expect(parsed.legacy).toEqual({
       service: null,

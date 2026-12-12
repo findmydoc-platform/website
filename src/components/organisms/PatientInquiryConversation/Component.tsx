@@ -93,27 +93,66 @@ const formatBytes = (bytes: number, locale: UiCopyLocale): string =>
     ? `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-const plainTextWithLinks = (text: string): React.ReactNode[] =>
-  text.split(/(https?:\/\/[^\s]+)/gu).map((part, index) => {
+const openingDelimiters = new Map([
+  [')', '('],
+  [']', '['],
+  ['}', '{'],
+])
+
+const trimLinkPunctuation = (candidate: string): string => {
+  const delimiters = new Map<string, number>()
+  for (const delimiter of candidate.match(/[()[\]{}]/gu) ?? []) {
+    delimiters.set(delimiter, (delimiters.get(delimiter) ?? 0) + 1)
+  }
+
+  let end = candidate.length
+  while (end > 0) {
+    const last = candidate.charAt(end - 1)
+    const opening = openingDelimiters.get(last)
+    if (opening) {
+      const closingCount = delimiters.get(last) ?? 0
+      if (closingCount <= (delimiters.get(opening) ?? 0)) break
+      delimiters.set(last, closingCount - 1)
+    } else if (!'.,;:!?»”’'.includes(last)) {
+      break
+    }
+    end -= 1
+  }
+  return candidate.slice(0, end)
+}
+
+const plainTextLineWithLinks = (line: string, lineIndex: number): React.ReactNode[] => {
+  const parts = line.split(/(https?:\/\/[^\s<>"]+)/gu)
+  const isStandaloneLink = parts.length === 3 && !parts[0]?.trim() && !parts[2]?.trim()
+
+  return parts.map((part, index) => {
     if (!part.startsWith('http://') && !part.startsWith('https://')) return part
+    const isAngleDelimited = parts[index - 1]?.endsWith('<') && parts[index + 1]?.startsWith('>')
+    const linkText = isStandaloneLink || isAngleDelimited ? part : trimLinkPunctuation(part)
     try {
-      const url = new URL(part)
+      const url = new URL(linkText)
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return part
       return (
-        <a
-          key={`${part}-${index}`}
-          className="font-medium text-primary underline decoration-primary/40 underline-offset-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden"
-          href={url.href}
-          rel="noreferrer noopener"
-          target="_blank"
-        >
-          {part}
-        </a>
+        <React.Fragment key={`${lineIndex}-${index}`}>
+          <a
+            className="font-medium text-primary underline decoration-primary/40 underline-offset-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden"
+            href={url.href}
+            rel="noreferrer noopener"
+            target="_blank"
+          >
+            {linkText}
+          </a>
+          {part.slice(linkText.length)}
+        </React.Fragment>
       )
     } catch {
       return part
     }
   })
+}
+
+const plainTextWithLinks = (text: string): React.ReactNode[] =>
+  text.split(/(\r\n|[\r\n\u2028\u2029])/u).flatMap(plainTextLineWithLinks)
 
 const Attachment = ({
   locale,

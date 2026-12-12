@@ -125,6 +125,7 @@ export function ClinicDetailClientAdapter({
   const shareUrl = new URL(pagePath, getServerSideURL()).href
   const loginHref = favorite?.loginHref ?? buildPatientLoginHref(pagePath, locale)
   const profileCopy = getClinicProfileTranslator(locale)
+  const shareData = { url: shareUrl, text: profileCopy('overview.aboutFor', { clinic: clinicName }) }
   const favoriteCopy = getSavedClinicsTranslator(locale)
   const isAnalyticsReady = usePostHogAnalyticsReady()
   const trackedProfile = useRef<string | null>(null)
@@ -186,6 +187,18 @@ export function ClinicDetailClientAdapter({
       share={{
         url: shareUrl,
         onCopy: async () => navigator.clipboard.writeText(shareUrl),
+        native: {
+          isAvailable: () =>
+            typeof navigator.share === 'function' &&
+            (typeof navigator.canShare !== 'function' || navigator.canShare(shareData)),
+          onShare: async () => {
+            try {
+              await navigator.share(shareData)
+            } catch (error) {
+              if (!(error instanceof DOMException && error.name === 'AbortError')) throw error
+            }
+          },
+        },
       }}
       map={isMapAllowed ? { allowed: true, Component: ClinicProfileOpenStreetMap } : { allowed: false }}
       locationActions={

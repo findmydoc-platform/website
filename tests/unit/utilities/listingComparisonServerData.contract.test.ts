@@ -284,7 +284,7 @@ describe('getListingComparisonServerData (contract)', () => {
         specialties: ['2'],
         ratingMin: null,
         priceMin: 0,
-        priceMax: 20000,
+        priceMax: null,
       }),
     ).toBe(
       buildListingComparisonResolvedDataCacheKey(
@@ -296,6 +296,9 @@ describe('getListingComparisonServerData (contract)', () => {
         cacheFacets,
       ),
     )
+    const explicitPriceLimitKey = buildListingComparisonResolvedDataCacheKey({ priceMax: '20000' }, cacheFacets)
+    expect(explicitPriceLimitKey).not.toBe(buildListingComparisonResolvedDataCacheKey({}, cacheFacets))
+    expect(explicitPriceLimitKey).toBe(buildListingComparisonResolvedDataCacheKey({ budget: '20000' }, cacheFacets))
     expect(buildListingComparisonDataCacheTags()).toEqual([
       'surface:listing-comparison',
       'collection:clinics',
@@ -307,6 +310,26 @@ describe('getListingComparisonServerData (contract)', () => {
       'collection:countries',
       'surface:sitemap:pages',
     ])
+  })
+
+  it.each(['de', 'en'] as const)('leaves the upper price open unless it is requested (%s)', async (locale) => {
+    const payload = createMockPayload({
+      ...baseData,
+      clinictreatments: [
+        { id: 301, active: true, clinic: 201, treatment: 101, price: 15000 },
+        { id: 303, active: true, clinic: 202, treatment: 101, price: 25000 },
+      ],
+    })
+
+    const comparison = await getListingComparisonServerData(payload, {}, locale)
+    expect(comparison.results.map(({ id }) => id)).toEqual([201, 202, 203])
+    expect(comparison.queryState.priceMax).toBe(25000)
+
+    for (const searchParams of [{ priceMax: '20000' }, { budget: '20000' }]) {
+      const limited = await getListingComparisonServerData(payload, searchParams, locale)
+      expect(limited.results.map(({ id }) => id)).toEqual([201])
+      expect(limited.queryState.priceMax).toBe(20000)
+    }
   })
 
   it('computes specialty-scoped prices, global pagination totals, and clinic review counts', async () => {

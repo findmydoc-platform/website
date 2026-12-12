@@ -187,6 +187,51 @@ describe('PatientInquiriesController', () => {
     })
   })
 
+  it('refreshes the visible inbox and conversation on reconnect without marking new replies read', async () => {
+    const receivedReply = { ...clinicReply, id: 'message:2', text: 'Thursday is now available.' }
+    const updatedPreview = 'New reply after reconnect'
+    const api = createApi({
+      readQueue: vi
+        .fn()
+        .mockResolvedValueOnce(queue)
+        .mockResolvedValue({ ...queue, changeCursor: 'queue-2', items: [{ ...item, preview: updatedPreview }] }),
+      readDetail: vi
+        .fn()
+        .mockResolvedValueOnce({ changeCursor: 'detail-1', inquiry: detail, unchanged: false })
+        .mockResolvedValue({
+          changeCursor: 'detail-2',
+          inquiry: { ...detail, revision: 3, timeline: [clinicReply, receivedReply] },
+          unchanged: false,
+        }),
+    })
+
+    render(
+      <PatientInquiriesController
+        api={api}
+        initialInquiryId="inquiry-1"
+        loginHref="/login/patient"
+        mode="detail"
+        pollIntervalMs={60_000}
+      />,
+    )
+
+    await screen.findAllByText('Would Tuesday work?')
+    await waitFor(() => expect(api.updateReadPosition).toHaveBeenCalledTimes(1))
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    fireEvent(window, new Event('online'))
+    expect(api.readQueue).toHaveBeenCalledTimes(1)
+    expect(api.readDetail).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    fireEvent(window, new Event('online'))
+
+    expect(await screen.findByText(updatedPreview)).toBeTruthy()
+    expect(await screen.findByText(receivedReply.text)).toBeTruthy()
+    expect(api.updateReadPosition).toHaveBeenCalledTimes(1)
+    expect(api.sendMessage).not.toHaveBeenCalled()
+  })
+
   it('does not let a late queue poll overwrite a newer queue snapshot', async () => {
     const firstQueue = deferred<PatientInquiryQueueDTO>()
     const newerItem = { ...item, clinic: { displayName: 'Newer Synthetic Clinic', id: 'clinic-2' } }

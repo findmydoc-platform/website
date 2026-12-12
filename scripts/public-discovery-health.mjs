@@ -61,8 +61,13 @@ export function buildAbsoluteUrl(baseUrl, path) {
 
 export function extractSitemapLocations(xml) {
   const document = new JSDOM(xml, { contentType: 'text/xml' }).window.document
+  const root = document.documentElement
 
-  return Array.from(document.getElementsByTagNameNS(SITEMAP_NAMESPACE, 'loc'))
+  if (root.localName !== 'urlset' || root.namespaceURI !== SITEMAP_NAMESPACE) {
+    throw new Error('Expected a URL sitemap in the sitemap namespace.')
+  }
+
+  return Array.from(root.getElementsByTagNameNS(SITEMAP_NAMESPACE, 'loc'))
     .map((element) => element.textContent?.trim())
     .filter((location) => typeof location === 'string' && location.length > 0)
 }

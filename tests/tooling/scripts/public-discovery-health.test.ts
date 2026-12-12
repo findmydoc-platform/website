@@ -38,11 +38,16 @@ describe('public discovery health script', () => {
     expect(() => extractSitemapLocations('<urlset><url><loc>https://findmydoc.eu/</url></urlset>')).toThrow()
   })
 
-  it('reports malformed sitemap XML and continues checking discovery endpoints', async () => {
+  it.each([
+    ['malformed XML', '<urlset><url><loc>https://findmydoc.eu/</url></urlset>'],
+    ['an HTML document', '<html/>'],
+    ['an incorrectly namespaced URL set', '<urlset/>'],
+    ['a sitemap index', `<sitemapindex xmlns="${SITEMAP_NAMESPACE}"/>`],
+  ])('reports %s in a URL sitemap and continues checking discovery endpoints', async (_description, body) => {
     const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)
       if (init?.method === 'GET' && url.endsWith('/pages-sitemap.xml')) {
-        return createResponse('<urlset><url><loc>https://findmydoc.eu/</url></urlset>')
+        return createResponse(body)
       }
       if (init?.method === 'GET' && url.endsWith('/posts-sitemap.xml')) {
         return createResponse(EMPTY_SITEMAP_XML)

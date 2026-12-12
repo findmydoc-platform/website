@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CollectionArchive } from '@/components/organisms/CollectionArchive'
-import { collectionPosts } from './fixtures'
-import { withMockRouter } from '../utils/routerDecorator'
+import { collectionPosts } from '@/stories/fixtures/cms'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
 
 const meta = {
   title: 'Domain/Cms/Organisms/CollectionArchive',

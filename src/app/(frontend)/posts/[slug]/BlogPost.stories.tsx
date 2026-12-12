@@ -3,10 +3,10 @@ import { Container } from '@/components/molecules/Container'
 import { PostHero } from '@/components/organisms/Heroes/PostHero'
 import { PostActionBar } from '@/components/molecules/PostActionBar'
 import { BlogCard } from '@/components/organisms/Blog/BlogCard'
-import { collectionPosts } from '@/stories/organisms/fixtures'
+import { collectionPosts } from '@/stories/fixtures/cms'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
-import { getStoryImageSrc, storyClinicImages, storyPortraits } from '../fixtures/assets'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { getStoryImageSrc, storyClinicImages, storyPortraits } from '@/stories/fixtures/assets'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const meta: Meta = {
   title: 'Domain/Blog/Templates/BlogPost',

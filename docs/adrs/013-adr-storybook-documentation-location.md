@@ -35,7 +35,7 @@ Keeping component documentation in repository markdown files makes it harder to 
 
 We treat **Storybook story files as the primary source of component documentation**. Component stories live beside the source component they document. Autodocs and short component descriptions inside story metadata cover most component documentation needs.
 
-Shared fixtures, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`. Story-only prototypes use a `prototypes/` directory. Untouched legacy component stories remain central during the migration tracked in [#1759](https://github.com/findmydoc-platform/website/issues/1759); new or changed component stories use the colocated structure immediately.
+Shared fixtures, Storybook helpers, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`. Story-only prototypes use a `prototypes/` directory.
 
 Additional documentation is required only when:
 
@@ -48,7 +48,6 @@ In those cases, use **Storybook MDX docs pages** under `src/stories/pages/storyb
 ## Technical Debt
 
 - Existing stories may lack short descriptive metadata. Update descriptions incrementally when touching stories, but do not backfill all stories in one sweep.
-- The central component-story backlog is tracked in [#1759](https://github.com/findmydoc-platform/website/issues/1759).
 
 ## Risks (Optional)
 

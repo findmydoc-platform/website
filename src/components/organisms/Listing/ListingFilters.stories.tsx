@@ -4,7 +4,7 @@ import { expect, userEvent, within } from 'storybook/test'
 
 import { ListingFilters } from '@/components/organisms/Listing'
 import { clinicFilterOptions } from '@/stories/fixtures'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const defaultCities = clinicFilterOptions.cities
 const defaultWaitTimes = clinicFilterOptions.waitTimes.map((option) => option.label)

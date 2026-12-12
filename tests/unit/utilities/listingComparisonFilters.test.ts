@@ -4,7 +4,7 @@ import type { ListingCardData } from '@/components/organisms/Listing'
 import {
   applyListingComparisonLocalFilters,
   type ListingComparisonFilterState,
-} from '@/stories/templates/helpers/listingComparisonLocalFilters'
+} from '@/stories/utils/listingComparisonLocalFilters'
 
 const baseClinic: ListingCardData = {
   id: 'test-clinic-base',

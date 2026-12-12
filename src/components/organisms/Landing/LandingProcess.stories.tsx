@@ -3,7 +3,7 @@ import { expect, within } from 'storybook/test'
 
 import { LandingProcess } from '@/components/organisms/Landing'
 import { clinicProcessData } from '@/stories/fixtures/listings'
-import { withViewportStory } from '../../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import {
   landingProcessPlaceholderStepImages,
   landingProcessPlaceholderSubtitle,

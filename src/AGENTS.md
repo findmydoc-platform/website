@@ -69,10 +69,9 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 
 - Prefer RSC by default; use client components only at interaction leaves.
 - Use Tailwind + shadcn atoms in `src/components/atoms`.
-- New or changed component stories must live beside their documented source component under `src/**`.
-- Shared fixtures, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`.
+- Component stories must live beside the source they document under `src/**`.
+- Shared fixtures, Storybook helpers, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`.
 - Story-only prototypes must live under a `prototypes/` directory so the exception is machine-checkable.
-- Untouched legacy component stories under `src/stories/**` remain valid until the dedicated component-story colocation refactor is complete.
 - Story metadata must comply with `docs/frontend/story-governance.md`.
 - Use `docs/frontend/mobile-ai-playbook.md` for the canonical viewport matrix, interaction checks, runtime evidence, and QA note.
 

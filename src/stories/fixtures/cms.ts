@@ -1,7 +1,7 @@
 import type { PlatformContentMedia, Category, Post } from '@/payload-types'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
 
-import { getStoryImageSrc, storyAssetStoragePaths, storyClinicImages, storyPortraits } from '../fixtures/assets'
+import { getStoryImageSrc, storyAssetStoragePaths, storyClinicImages, storyPortraits } from './assets'
 
 type RichTextPayload = NonNullable<Post['content']>
 

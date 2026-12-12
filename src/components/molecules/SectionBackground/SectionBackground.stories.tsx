@@ -5,7 +5,7 @@ import { Heading } from '@/components/atoms/Heading'
 import { Container } from '@/components/molecules/Container'
 import { SectionBackground } from '@/components/molecules/SectionBackground'
 
-import { storyClinicImages } from '../fixtures/assets'
+import { storyClinicImages } from '@/stories/fixtures/assets'
 
 const meta = {
   title: 'Shared/Molecules/SectionBackground',

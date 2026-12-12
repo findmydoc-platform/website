@@ -4,7 +4,7 @@ import { expect, within } from 'storybook/test'
 import { LandingFeatures } from '@/components/organisms/Landing'
 import { storyClinicImages } from '@/stories/fixtures/assets'
 import { clinicFeaturesData } from '@/stories/fixtures/listings'
-import { withViewportStory } from '../../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const meta = {
   title: 'Domain/Landing/Organisms/LandingFeatures',

@@ -6,10 +6,10 @@ import { Heading } from '@/components/atoms/Heading'
 import { Content } from '@/components/organisms/Content'
 import type { ContentColumn } from '@/components/organisms/Content'
 import { Container } from '@/components/molecules/Container'
-import { getStoryImageSrc, storyClinicImages } from '../fixtures/assets'
-import { sampleRichText } from '../organisms/fixtures'
-import { withMockRouter } from '../utils/routerDecorator'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { getStoryImageSrc, storyClinicImages } from '@/stories/fixtures/assets'
+import { sampleRichText } from '@/stories/fixtures/cms'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const pageColumns: ContentColumn[] = [
   {

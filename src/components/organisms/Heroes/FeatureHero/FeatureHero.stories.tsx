@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FeatureHero } from '@/components/organisms/Heroes/FeatureHero'
 
-import { storyClinicImages } from '../fixtures/assets'
+import { storyClinicImages } from '@/stories/fixtures/assets'
 
 const meta = {
   title: 'Domain/Listing/Organisms/Heroes/FeatureHero',

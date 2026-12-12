@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Footer } from '@/components/templates/Footer/Component'
-import { footerData } from './fixtures'
-import { withMockRouter } from '../utils/routerDecorator'
+import { footerData } from '@/stories/fixtures/siteNavigation'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
 import { normalizeFooterNavGroups } from '@/utilities/normalizeNavItems'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const normalizedFooterGroups = normalizeFooterNavGroups(footerData)
 const denseFooterGroups = normalizedFooterGroups.map((group, index) => ({

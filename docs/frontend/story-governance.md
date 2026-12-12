@@ -8,10 +8,9 @@ Story metadata must stay searchable by domain and lifecycle stage while keeping 
 
 ## Location Contract
 
-- New or changed component stories live beside their documented source component under `src/**`.
-- Shared fixtures, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`.
+- Component stories live beside the source they document under `src/**`. A story that documents a route composition lives beside that route.
+- Shared fixtures, Storybook helpers, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`.
 - Story-only prototypes live under a `prototypes/` directory.
-- Untouched legacy component stories under `src/stories/**` remain valid until the component-story colocation refactor is complete.
 - An `Internal/...` title does not grant a central-location exception by itself.
 
 ## Title Contract
@@ -65,9 +64,7 @@ For `layer:organism`, `layer:template`, and `layer:page`, add at least one usage
 
 ## Validation
 
-Use `pnpm stories:governance:check` to validate every story under `src/**`, central MDX documentation page titles, and forbidden Storybook test or mock imports.
-
-Use `pnpm stories:governance:check -- --base-ref origin/main` to apply the migration-on-touch rule to commits after a Git base reference and to staged, unstaged, or untracked files in the local working tree. Pull request CI passes its target branch as the base reference. A new or changed story under `src/stories/**` fails unless its path contains `prototypes/`.
+Use `pnpm stories:governance:check` locally and in CI. It checks story metadata, Storybook test and mock imports, and central MDX page titles. Every story under `src/stories/**` must be inside a `prototypes/` directory.
 
 ## Canonical References
 

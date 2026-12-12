@@ -1,2 +1,2 @@
 export * from './listings'
-export * from '../organisms/fixtures'
+export * from './cms'

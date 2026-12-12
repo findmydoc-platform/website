@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { MediaBlock } from '@/components/organisms/MediaBlock'
-import { sampleMedia } from './fixtures'
+import { sampleMedia } from '@/stories/fixtures/cms'
 
 const meta = {
   title: 'Domain/Cms/Organisms/MediaBlock',

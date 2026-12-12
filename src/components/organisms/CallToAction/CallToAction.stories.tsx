@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CallToAction } from '@/components/organisms/CallToAction'
-import { withMockRouter } from '../utils/routerDecorator'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
 
 const meta = {
   title: 'Shared/Organisms/CallToAction',

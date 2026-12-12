@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, waitFor, within } from 'storybook/test'
 import { PostHero } from '@/components/organisms/Heroes/PostHero'
 import { getStoryImageSrc, storyClinicImages, storyPortraits } from '../../../../stories/fixtures/assets'
-import { samplePost } from '../../../../stories/organisms/fixtures'
+import { samplePost } from '@/stories/fixtures/cms'
 import { withViewportStory } from '../../../../stories/utils/viewportMatrix'
 
 const meta = {

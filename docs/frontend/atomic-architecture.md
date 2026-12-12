@@ -77,7 +77,7 @@ Work in small slices (one feature area per PR) to keep diffs reviewable.
 
 - [ ] Decide the correct layer.
 - [ ] Create the component under that folder using PascalCase filenames.
-- [ ] **Strictly follow the Compound Component pattern** for multi-part UIs (see `src/components/AGENTS.md`).
+- [ ] Consider Compound Components when callers need to compose the parts. Fixed compositions can use props. Follow [ADR 011](../adrs/011-adr-parent-controlled-components.md) for interactive control values.
 - [ ] Import lower layers only (no cycles up the hierarchy).
 - [ ] Apply the canonical adapter ownership from `src/AGENTS.md`; UI files use normalized props, callback ports, and local interaction state.
 - [ ] Update or add tests as needed.

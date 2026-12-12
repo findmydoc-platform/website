@@ -759,6 +759,26 @@ export function PatientInquiryConversation({
         </Button>
       </header>
 
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-destructive/5 px-5 py-3 text-sm text-destructive sm:px-7">
+          <p role="alert" className="min-w-0 wrap-anywhere">
+            {error}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={(event) => {
+              if (event.detail === 0) conversationHeadingRef.current?.focus()
+              onRetry()
+            }}
+          >
+            {t('inbox.retry')}
+          </Button>
+        </div>
+      ) : null}
+
       {restriction ? (
         <div
           data-restriction-notice={restriction.isCurrentActorAffected ? 'self' : 'other'}

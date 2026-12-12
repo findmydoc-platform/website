@@ -231,6 +231,51 @@ describe('PatientInquiriesController', () => {
     })
   })
 
+  it('refreshes the visible inbox and conversation on reconnect without marking new replies read', async () => {
+    const receivedReply = { ...clinicReply, id: 'message:2', text: 'Thursday is now available.' }
+    const updatedPreview = 'New reply after reconnect'
+    const api = createApi({
+      readQueue: vi
+        .fn()
+        .mockResolvedValueOnce(queue)
+        .mockResolvedValue({ ...queue, changeCursor: 'queue-2', items: [{ ...item, preview: updatedPreview }] }),
+      readDetail: vi
+        .fn()
+        .mockResolvedValueOnce({ changeCursor: 'detail-1', inquiry: detail, unchanged: false })
+        .mockResolvedValue({
+          changeCursor: 'detail-2',
+          inquiry: { ...detail, revision: 3, timeline: [clinicReply, receivedReply] },
+          unchanged: false,
+        }),
+    })
+
+    render(
+      <PatientInquiriesController
+        api={api}
+        initialInquiryId="inquiry-1"
+        loginHref="/login/patient"
+        mode="detail"
+        pollIntervalMs={60_000}
+      />,
+    )
+
+    await screen.findAllByText('Would Tuesday work?')
+    await waitFor(() => expect(api.updateReadPosition).toHaveBeenCalledTimes(1))
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    fireEvent(window, new Event('online'))
+    expect(api.readQueue).toHaveBeenCalledTimes(1)
+    expect(api.readDetail).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    fireEvent(window, new Event('online'))
+
+    expect(await screen.findByText(updatedPreview)).toBeTruthy()
+    expect(await screen.findByText(receivedReply.text)).toBeTruthy()
+    expect(api.updateReadPosition).toHaveBeenCalledTimes(1)
+    expect(api.sendMessage).not.toHaveBeenCalled()
+  })
+
   it('does not let a late queue poll overwrite a newer queue snapshot', async () => {
     const firstQueue = deferred<PatientInquiryQueueDTO>()
     const newerItem = { ...item, clinic: { displayName: 'Newer Synthetic Clinic', id: 'clinic-2' } }
@@ -320,6 +365,56 @@ describe('PatientInquiriesController', () => {
 
     expect(screen.queryByText('Older synthetic reply.')).toBeNull()
     expect(screen.getByText('Newer synthetic reply.')).toBeTruthy()
+  })
+
+  it('keeps the conversation and draft visible after a refresh fails, then clears the error after retry', async () => {
+    const readDetail = vi
+      .fn<PatientInquiriesApi['readDetail']>()
+      .mockResolvedValueOnce({ changeCursor: 'detail-1', inquiry: detail, unchanged: false })
+      .mockRejectedValueOnce(new Error('Synthetic conversation connection failure'))
+      .mockResolvedValueOnce({ changeCursor: 'detail-1', inquiry: detail, unchanged: true })
+    const api = createApi({ readDetail })
+
+    render(
+      <PatientInquiriesController
+        api={api}
+        initialInquiryId={detail.id}
+        loginHref="/login"
+        mode="detail"
+        pollIntervalMs={60_000}
+      />,
+    )
+
+    const message = (await screen.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+    const conversation = screen.getByRole('region', { name: /Izmir Coast Dental/u })
+    const heading = screen.getByRole('heading', { name: 'Izmir Coast Dental' })
+    fireEvent.change(message, { target: { value: 'A draft to keep.' } })
+    message.focus()
+
+    fireEvent(window, new Event('focus'))
+
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.getByRole('alert').textContent).toBeTruthy()
+    expect(conversation.textContent).toContain(clinicReply.text)
+    expect(document.activeElement).toBe(message)
+    expect(message.value).toBe('A draft to keep.')
+
+    retry.focus()
+    fireEvent.click(retry, { detail: 0 })
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(document.activeElement).toBe(heading)
+    expect(conversation.textContent).toContain(clinicReply.text)
+    expect(message.value).toBe('A draft to keep.')
+    expect(readDetail).toHaveBeenLastCalledWith({
+      inquiryId: detail.id,
+      knownChangeCursor: 'detail-1',
+      knownRevision: detail.revision,
+    })
+    expect(readDetail).toHaveBeenCalledTimes(3)
+    expect(api.updateReadPosition).toHaveBeenCalledTimes(1)
+    expect(api.sendMessage).not.toHaveBeenCalled()
   })
 
   it('purges private state and shows the exact login return target after session loss', async () => {

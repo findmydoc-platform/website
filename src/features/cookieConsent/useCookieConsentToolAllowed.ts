@@ -2,21 +2,9 @@
 
 import * as React from 'react'
 
-import { COOKIE_CONSENT_CHANGE_EVENT } from './constants'
-import { readCookieConsentFromDocument } from './cookie'
+import { readCookieConsentFromDocument, subscribeToCookieConsentChanges } from './cookie'
 import { isCookieConsentToolAllowed, type CookieConsentToolKey } from './toolConsent'
 import type { CookieConsentConfig, CookieConsentState } from './types'
-
-function subscribeToCookieConsentChanges(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') {
-    return () => undefined
-  }
-
-  window.addEventListener(COOKIE_CONSENT_CHANGE_EVENT, onStoreChange)
-  return () => {
-    window.removeEventListener(COOKIE_CONSENT_CHANGE_EVENT, onStoreChange)
-  }
-}
 
 export function useCookieConsentToolAllowed(
   tool: CookieConsentToolKey,

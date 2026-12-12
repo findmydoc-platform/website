@@ -38,11 +38,16 @@ describe('public discovery health script', () => {
     expect(() => extractSitemapLocations('<urlset><url><loc>https://findmydoc.eu/</url></urlset>')).toThrow()
   })
 
-  it('reports malformed sitemap XML and continues checking discovery endpoints', async () => {
+  it.each([
+    ['malformed XML', '<urlset><url><loc>https://findmydoc.eu/</url></urlset>'],
+    ['an HTML document', '<html/>'],
+    ['an incorrectly namespaced URL set', '<urlset/>'],
+    ['a sitemap index', `<sitemapindex xmlns="${SITEMAP_NAMESPACE}"/>`],
+  ])('reports %s in a URL sitemap and continues checking discovery endpoints', async (_description, body) => {
     const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)
       if (init?.method === 'GET' && url.endsWith('/pages-sitemap.xml')) {
-        return createResponse('<urlset><url><loc>https://findmydoc.eu/</url></urlset>')
+        return createResponse(body)
       }
       if (init?.method === 'GET' && url.endsWith('/posts-sitemap.xml')) {
         return createResponse(EMPTY_SITEMAP_XML)
@@ -189,5 +194,68 @@ describe('public discovery health script', () => {
       url: 'https://other.example.com/private',
     })
     expect(fetchImpl).not.toHaveBeenCalledWith('https://other.example.com/private', expect.anything())
+  })
+
+  describe('sitemap index status', () => {
+    const baseUrl = 'https://findmydoc.eu'
+    const holdingLocations = ['/posts', '/tr', '/', '/en'].map((path) => new URL(path, baseUrl).href)
+    const holdingSitemapXml = `<urlset xmlns="${SITEMAP_NAMESPACE}">${holdingLocations.map((location) => `<url><loc>${location}</loc></url>`).join('')}</urlset>`
+
+    async function checkIndex(indexStatus: number, pagesSitemapXml = holdingSitemapXml, postsSitemapStatus = 200) {
+      return runPublicDiscoveryHealthCheck({
+        baseUrl,
+        fetchImpl: async (input) => {
+          switch (new URL(String(input)).pathname) {
+            case '/sitemap.xml':
+              return createResponse('', indexStatus)
+            case '/pages-sitemap.xml':
+              return createResponse(pagesSitemapXml)
+            case '/posts-sitemap.xml':
+              return createResponse(EMPTY_SITEMAP_XML, postsSitemapStatus)
+            default:
+              return createResponse('')
+          }
+        },
+      })
+    }
+
+    it('passes when the sitemap index is absent in Holding mode', async () => {
+      const result = await checkIndex(404)
+
+      expect(result.checked).toContainEqual({ path: '/sitemap.xml', url: `${baseUrl}/sitemap.xml`, status: 404 })
+      expect(result.failures).toEqual([])
+      expect(result.ok).toBe(true)
+    })
+
+    it.each([
+      ['Full mode', 404, `<urlset xmlns="${SITEMAP_NAMESPACE}"><url><loc>${baseUrl}/about</loc></url></urlset>`],
+      ['a server error in Holding mode', 500, holdingSitemapXml],
+      ['unparseable Holding evidence', 404, '<urlset>'],
+      ['a foreign Holding URL', 404, holdingSitemapXml.replace(`${baseUrl}/tr`, 'https://example.org/tr')],
+    ])('reports a sitemap index failure for %s', async (_scenario, status, pagesSitemapXml) => {
+      const result = await checkIndex(status, pagesSitemapXml)
+
+      expect(result.ok).toBe(false)
+      expect(result.failures).toContainEqual({
+        kind: 'discovery-surface',
+        path: '/sitemap.xml',
+        status,
+        url: `${baseUrl}/sitemap.xml`,
+      })
+    })
+
+    it('reports an unavailable direct sitemap in Holding mode', async () => {
+      const result = await checkIndex(404, holdingSitemapXml, 503)
+
+      expect(result.ok).toBe(false)
+      expect(result.failures).toEqual([
+        {
+          kind: 'discovery-surface',
+          path: '/posts-sitemap.xml',
+          status: 503,
+          url: `${baseUrl}/posts-sitemap.xml`,
+        },
+      ])
+    })
   })
 })

@@ -121,15 +121,19 @@ const trimLinkPunctuation = (candidate: string): string => {
   return candidate.slice(0, end)
 }
 
-const plainTextWithLinks = (text: string): React.ReactNode[] =>
-  text.split(/(https?:\/\/[^\s<>"]+)/gu).map((part, index) => {
+const plainTextLineWithLinks = (line: string, lineIndex: number): React.ReactNode[] => {
+  const parts = line.split(/(https?:\/\/[^\s<>"]+)/gu)
+  const isStandaloneLink = parts.length === 3 && !parts[0]?.trim() && !parts[2]?.trim()
+
+  return parts.map((part, index) => {
     if (!part.startsWith('http://') && !part.startsWith('https://')) return part
-    const linkText = trimLinkPunctuation(part)
+    const isAngleDelimited = parts[index - 1]?.endsWith('<') && parts[index + 1]?.startsWith('>')
+    const linkText = isStandaloneLink || isAngleDelimited ? part : trimLinkPunctuation(part)
     try {
       const url = new URL(linkText)
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return part
       return (
-        <React.Fragment key={`${part}-${index}`}>
+        <React.Fragment key={`${lineIndex}-${index}`}>
           <a
             className="font-medium text-primary underline decoration-primary/40 underline-offset-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden"
             href={url.href}
@@ -145,6 +149,10 @@ const plainTextWithLinks = (text: string): React.ReactNode[] =>
       return part
     }
   })
+}
+
+const plainTextWithLinks = (text: string): React.ReactNode[] =>
+  text.split(/(\r\n|[\r\n\u2028\u2029])/u).flatMap(plainTextLineWithLinks)
 
 const Attachment = ({
   locale,

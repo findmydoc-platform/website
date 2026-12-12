@@ -184,6 +184,28 @@ describe('PatientInquiriesController', () => {
     expect(appointmentLink.closest('p')?.textContent).toBe(message)
   })
 
+  const download = 'https://example.test/download?token=abc!'
+
+  it.each([
+    ['a URL-only message', download],
+    ['a URL-only line', `Download your results\r\n  ${download}\r\nContact us if you need help.`],
+    ['an angle-delimited URL', `Download your results at <${download}>.`],
+  ])('preserves terminal URL punctuation in %s', async (_context, message) => {
+    const api = createApi({
+      readDetail: vi.fn().mockResolvedValue({
+        changeCursor: 'detail-1',
+        inquiry: { ...detail, timeline: [{ ...clinicReply, text: message }] },
+        unchanged: false,
+      }),
+    })
+
+    render(<PatientInquiriesController api={api} initialInquiryId={item.id} loginHref="/login/patient" mode="detail" />)
+
+    const link = await screen.findByRole('link', { name: download })
+    expect(link.getAttribute('href')).toBe(download)
+    expect(link.closest('p')?.textContent).toBe(message)
+  })
+
   it('marks an explicit deep link read once and never repeats the write during polling', async () => {
     const api = createApi()
 

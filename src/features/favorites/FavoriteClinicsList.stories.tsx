@@ -16,7 +16,7 @@ import type { FavoriteClinicButtonApi } from '@/features/favorites/FavoriteClini
 import { getStoryImageSrc, storyPortraits } from '@/stories/fixtures/assets'
 import { clinicMedia } from '@/stories/fixtures/listings'
 import { normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'
-import { headerDataWithSubmenus } from '@/stories/templates/fixtures'
+import { headerDataWithSubmenus } from '@/stories/fixtures/siteNavigation'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const navItems = normalizeHeaderNavItems(headerDataWithSubmenus)

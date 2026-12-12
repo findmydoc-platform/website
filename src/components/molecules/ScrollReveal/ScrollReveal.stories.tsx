@@ -5,7 +5,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { Heading } from '@/components/atoms/Heading'
 import { Container } from '@/components/molecules/Container'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const createMatchMedia = (prefersReducedMotion: boolean): typeof window.matchMedia => {
   return ((query: string) => ({

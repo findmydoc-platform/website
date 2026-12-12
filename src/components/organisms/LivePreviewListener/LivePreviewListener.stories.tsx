@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 
 import { LivePreviewListener } from '@/components/organisms/LivePreviewListener'
-import { withMockRouter } from '../utils/routerDecorator'
+import { withMockRouter } from '@/stories/utils/routerDecorator'
 
 const meta = {
   title: 'Domain/Cms/Organisms/LivePreviewListener',

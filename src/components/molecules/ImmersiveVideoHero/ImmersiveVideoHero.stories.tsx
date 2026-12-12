@@ -3,7 +3,7 @@ import { expect, within } from 'storybook/test'
 
 import { ImmersiveVideoHero } from '@/components/molecules/ImmersiveVideoHero'
 import { storyClinicImages } from '@/stories/fixtures/assets'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const meta = {
   title: 'Shared/Molecules/ImmersiveVideoHero',

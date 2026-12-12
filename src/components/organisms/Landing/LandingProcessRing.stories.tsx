@@ -6,7 +6,7 @@ import {
   landingProcessRingDefaultSteps,
   type LandingProcessRingProps,
 } from '@/components/organisms/Landing'
-import { withViewportStory } from '../../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const screenshotMatchArgs = {
   title: 'How It Works for Patients',

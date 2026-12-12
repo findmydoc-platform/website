@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import React from 'react'
 import { Pagination } from '@/components/molecules/Pagination'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const meta = {
   title: 'Shared/Molecules/Pagination',

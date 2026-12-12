@@ -14,7 +14,7 @@ import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import {
   applyListingComparisonLocalFilters,
   type ListingComparisonFilterState,
-} from '@/stories/templates/helpers/listingComparisonLocalFilters'
+} from '@/stories/utils/listingComparisonLocalFilters'
 import { storyClinicImages } from '@/stories/fixtures/assets'
 
 import { clinicFilterOptions, clinicResults, clinicTrust, makeClinicList } from '@/stories/fixtures/listings'

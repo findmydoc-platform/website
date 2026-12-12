@@ -3,8 +3,8 @@ import { expect, within } from 'storybook/test'
 
 import { BlogCardCollection } from '@/components/organisms/Blog/BlogCardCollection'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
-import { getStoryImageSrc, storyClinicImages, storyPortraits } from '../fixtures/assets'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { getStoryImageSrc, storyClinicImages, storyPortraits } from '@/stories/fixtures/assets'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 /**
  * BlogCardCollection Component

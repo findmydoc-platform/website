@@ -11,7 +11,7 @@ import {
   type PublicAccountMenuState,
 } from '@/components/templates/Header/PublicAccountMenu'
 import { getStoryImageSrc, storyPortraits } from '@/stories/fixtures/assets'
-import { headerDataWithSubmenus } from '@/stories/templates/fixtures'
+import { headerDataWithSubmenus } from '@/stories/fixtures/siteNavigation'
 import { withMockRouter } from '@/stories/utils/routerDecorator'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 import { normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'

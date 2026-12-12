@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import RichText from '@/blocks/_shared/RichText'
-import { sampleRichText } from './fixtures'
-import { withViewportStory } from '../utils/viewportMatrix'
+import { sampleRichText } from '@/stories/fixtures/cms'
+import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const meta = {
   title: 'Domain/Cms/Organisms/RichText',

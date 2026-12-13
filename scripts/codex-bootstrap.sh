@@ -52,26 +52,18 @@ ensure_clean_for_sync() {
 seed_worktree_env() {
   local destination="$ROOT_DIR/.env"
   local primary_source="$MAIN_REPO_ROOT/.env"
-  local fallback_source="$ROOT_DIR/.env.example"
 
   if [ -f "$destination" ]; then
     return
   fi
 
   if [ -f "$primary_source" ]; then
-    cp "$primary_source" "$destination"
+    (umask 077; set -o noclobber; cat "$primary_source" > "$destination")
     echo "Seeded worktree .env from main repository."
     return
   fi
 
-  if [ -f "$fallback_source" ]; then
-    cp "$fallback_source" "$destination"
-    echo "Seeded worktree .env from .env.example."
-    return
-  fi
-
-  echo "No .env source found. Expected $primary_source or $fallback_source." >&2
-  exit 1
+  echo "No environment file in the main checkout. Provision the worktree environment before running the app." >&2
 }
 
 GIT_DIR="$(resolve_dir "$(git_cmd rev-parse --git-dir)")"

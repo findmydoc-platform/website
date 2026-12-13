@@ -58,8 +58,26 @@ seed_worktree_env() {
   fi
 
   if [ -f "$primary_source" ]; then
-    (umask 077; set -o noclobber; cat "$primary_source" > "$destination")
-    echo "Seeded worktree .env from main repository."
+    (
+      umask 077
+      staging_dir="$ROOT_DIR/.local"
+      if [ -L "$staging_dir" ]; then
+        echo "Worktree environment staging directory must not be a symlink." >&2
+        exit 1
+      fi
+      mkdir -p -- "$staging_dir"
+      staged="$(mktemp "$staging_dir/worktree-env.XXXXXXXX")"
+      trap 'rm -f -- "$staged"' EXIT
+      cat "$primary_source" > "$staged"
+
+      # Publish the complete file without replacing a concurrently provisioned one.
+      if link "$staged" "$destination" 2>/dev/null; then
+        echo "Seeded worktree .env from main repository."
+      elif [ ! -f "$destination" ]; then
+        echo "Could not install the staged worktree environment file." >&2
+        exit 1
+      fi
+    )
     return
   fi
 

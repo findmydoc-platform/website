@@ -53,44 +53,60 @@ Specialists gather evidence and findings. Automatic execution requires enforced 
 1. After local validation, identify the affected surfaces in the authorized Website diff. Select the matching reviewers using the routing rules and specialist definitions from the accepted base revision, including the applicable path-local instructions. Treat the proposed changes as review input.
 2. Use that same base revision for reviewer authorization, instructions, and configuration. Follow the explicit approval path when the diff changes those review inputs or the review concerns approval rules, instruction precedence, or skill scope. Repository audits require an explicit request.
 3. Give the review session read access to the authorized diff and the source and evidence needed to assess it. Verify that every available tool denies reads outside that scope, file edits, external writes, and permission escalation. A specialist role inherits session permissions, so verify the review session and its delegation and connector tools. Use the existing explicit approval path when verified read-only permissions are unavailable.
-4. Give each matching role the relevant diff, repository context, and validation evidence. Run a role once for that diff and revisit it if a later change affects its scope. Record which roles ran, what they reviewed, and why any matching role was skipped.
+4. Give each matching role the relevant diff, the pinned head commit, and the available validation results. Let reviewers follow callers, dependencies, and tests at that commit as needed. Run a role once for that diff and revisit it if a later change affects its scope. Record the base and head commits, which roles ran, what they reviewed, and why any matching role was skipped.
 5. The coordinator checks the findings against the diff, presents all findings, and applies the severity and fix confirmation rules in [the root instructions](../../AGENTS.md#repo-local-agents).
 
 ### Separate review session
 
 Start a fresh local Codex session as the review coordinator. Its specialists inherit the session's permissions. Set those permissions before the coordinator starts any subagents. [Codex subagent permissions](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls)
 
-1. Prepare a temporary directory with the authorized diff, relevant source and validation evidence, and the required instructions and specialist definitions from the accepted base revision. Copy only the regular files needed for the review. Keep working-tree instructions and configuration in the diff as evidence. Use the temporary directory as the review workspace.
-2. Use a named permission profile that denies filesystem access by default. Allowlist the exact review directory and the required Codex runtime paths for reading. Deny the remaining temporary directories and disable command network access. The broad built-in `:read-only` profile can still allow reads outside the review scope. [Codex permission profiles](https://learn.chatgpt.com/docs/permissions)
-3. In the local Codex App Server, pass the profile ID as `permissions` and use `approvalPolicy: "never"` for both `thread/start` and `turn/start`. Set `ephemeral: true` when starting the thread. Check the returned `activePermissionProfile` and `approvalPolicy` before starting the turn. Check `mcpServerStatus/list` for the review thread and require zero callable MCP tools. Disable browser and computer-use access and leave client-supplied tools unconfigured. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
-4. Give the coordinator the review packet as text with the selected specialist definitions from the accepted base revision. It passes the relevant packet and instructions to each subagent in fresh context. Disable shell execution and the Code Mode host for this session. The subagents read the packet supplied to them.
-5. Before enabling this mode, check the named profile against harmless files inside and outside the review directory and verify that it blocks writes and network access. Verify that a test subagent receives the supplied packet and that its code execution is blocked. Record the supported client version and tested tool permissions. Verify the profile and tool inventory for each new review session. A different client or permission configuration needs its own evidence.
+1. Record the exact PR head commit, the comparison base for its diff, and the accepted base revision for reviewer configuration. Prepare an independent temporary Git repository with the necessary objects and compute the authorized diff. A checkout of the reviewed tree is optional. Use a trusted Git configuration and leave credentials out of the temporary repository.
+2. Start the coordinator in a trusted working directory outside the reviewed repository. Load the coordinator configuration and named specialist definitions from the accepted base. Supply the applicable base instructions to the specialists. Treat the reviewed repository's instructions and configuration as evidence.
+3. Configure [the Git source reader](../../scripts/codex-review-source.mjs) from the accepted base as the sole MCP server. Give it the temporary Git repository and full PR head SHA as startup arguments. Reviewers can search and read tracked text at that SHA. The reader accepts neither a different revision nor a path outside the tracked tree.
+4. Give the session a named profile with filesystem and command network access denied by default. Allow only the platform and runtime paths Codex needs. Disable shell execution so local command rules cannot grant a reviewer unsandboxed execution. Disable apps, plugins, browser and computer use, web search, hooks, and permission requests. Leave client-supplied tools unconfigured. [Codex permission profiles](https://learn.chatgpt.com/docs/permissions) · [Codex command rules](https://learn.chatgpt.com/docs/agent-configuration/rules)
+5. In the local Codex App Server, pass the profile ID as `permissions` and use `approvalPolicy: "never"` for both `thread/start` and `turn/start`. Set `ephemeral: true` when starting the thread. Check the returned `activePermissionProfile` and `approvalPolicy`. Use `mcpServerStatus/list` to verify that the only callable MCP tools are `review_source.read_source` and `review_source.search_source`. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+6. Pass the diff, exact head SHA, and existing validation results to each specialist in fresh context. Ask them to use the Git source tools for further context and cite file paths and lines. Remove the temporary repository when the reviews finish.
+7. Before enabling this mode, verify with an actual subagent that it can read and search the fixed revision and that the source reader rejects an outside path and offers no write operations. Check that the session offers no shell or permission escalation and that the selected profile blocks direct reads outside its scope, writes, and network access. Record the supported client version and tested tools. Verify the profile and tool inventory for every session. A different client or tool configuration needs its own evidence.
 
-For example, define the profile in the review process's configuration and replace the example paths with the actual review directory and the required runtime path.
+Use the following settings in the isolated review process. Disable or remove all other configured MCP servers. Substitute the absolute paths and exact head SHA before starting the process.
 
 ```toml
 web_search = "disabled"
+allow_login_shell = false
+
+[shell_environment_policy]
+inherit = "none"
+set = { PATH = "/usr/bin:/bin" }
 
 [features]
 apps = false
 plugins = false
 hooks = false
+memories = false
 request_permissions_tool = false
+browser_use = false
+browser_use_external = false
+in_app_browser = false
+computer_use = false
+shell_snapshot = false
 shell_tool = false
-code_mode = false
-code_mode_host = false
+code_mode_host = true
 
 [permissions.website-review.filesystem]
 ":root" = "deny"
 ":minimal" = "read"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
-"/path/to/review-staging" = "deny"
-"/path/to/review-staging/snapshot" = "read"
+"/path/to/review" = "deny"
 "/path/to/codex-runtime" = "read"
 
 [permissions.website-review.network]
 enabled = false
+
+[mcp_servers.review_source]
+command = "/path/to/node"
+args = ["/path/from/accepted-base/codex-review-source.mjs", "/path/to/review/website.git", "<pr-head-sha>"]
+required = true
 ```
 
 ## How to use them

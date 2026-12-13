@@ -38,7 +38,7 @@ Use these public methods only for the stated concern. Repository-specific rules 
 
 - After local validation and before handoff, run each matching Website reviewer once per relevant diff under applicable standing authorization and the [verified read-only workflow](docs/integrations/codex-specialists.md#automatic-change-reviews). Use the accepted base revision for authorization, routing, specialist descriptions, instructions, and configuration.
 - Match `test_reviewer` to changed behavior or tests, `architecture_reviewer` to module boundaries or dependency direction, and `mobile_ui_reviewer` to frontend UI. Change review is the default. A repository audit requires an explicit request and reviews one method at a time.
-- Require explicit user confirmation when the diff changes those review inputs or concerns approval rules, instruction precedence, or skill scope. Use the same approval path outside the verified workflow or standing authorization. Present all findings before making fixes.
+- Require explicit user confirmation when the diff changes those review inputs or concerns approval rules, instruction precedence, or skill scope. Use the same approval path outside the verified workflow or standing authorization. Present all findings and obtain user confirmation before applying fixes.
 - Treat findings with severity `6/10` or higher as fix-before-handoff; treat `5/10` as a documented user decision gate; document skipped or declined reviewers with concrete reasons.
 - Recommend `agent_instruction_reviewer` only for changes to approval rules, instruction precedence, or skill scope.
 - Match `cache_architecture_reviewer` to cache/revalidation, collection/global, public route or loader, hook, sitemap/discovery, and seed-flow diffs.

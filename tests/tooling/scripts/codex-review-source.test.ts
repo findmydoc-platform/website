@@ -18,6 +18,18 @@ it('serves tracked source from the nominated commit and rejects local files and 
     git('add', 'caller.ts', 'matches.ts')
     git('-c', 'user.name=Review Test', '-c', 'user.email=review@example.test', 'commit', '--quiet', '-m', 'fixture')
     const revision = git('rev-parse', 'HEAD')
+    writeFileSync(path.join(repository, 'caller.ts'), 'headCaller()\n')
+    git('add', 'caller.ts')
+    git(
+      '-c',
+      'user.name=Review Test',
+      '-c',
+      'user.email=review@example.test',
+      'commit',
+      '--quiet',
+      '-m',
+      'advance fixture',
+    )
     writeFileSync(path.join(repository, 'caller.ts'), 'worktreeCaller()\n')
     writeFileSync(path.join(repository, 'local.txt'), 'privateFixture\n')
 
@@ -29,6 +41,7 @@ it('serves tracked source from the nominated commit and rejects local files and 
       { name: 'read_source', arguments: { path: '.git/config' } },
       { name: 'write_source', arguments: { path: 'caller.ts', text: 'unexpected change' } },
       { name: 'search_source', arguments: { text: 'searchFixture' } },
+      { name: 'search_source', arguments: { text: 'headCaller' } },
     ]
     const input = requests.map((params, id) => JSON.stringify({ id, method: 'tools/call', params })).join('\n')
     const responses = execFileSync(
@@ -56,6 +69,7 @@ it('serves tracked source from the nominated commit and rejects local files and 
       ...Array.from({ length: 65 }, (_, index) => 'matches.ts:' + (index + 1) + ':searchFixture'),
       'Search output truncated (70 total matches).',
     ])
+    expect(responses[7]).toMatchObject({ isError: false, content: [{ text: revision + '\nNo matches' }] })
   } finally {
     rmSync(repository, { recursive: true, force: true })
   }

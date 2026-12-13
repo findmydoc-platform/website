@@ -36,9 +36,9 @@ Use these public methods only for the stated concern. Repository-specific rules 
 
 ## Repo-Local Agents
 
-- After local validation and before final handoff, match the authorized Website diff to the specialist `description` fields in `.codex/agents/`. Run each matching change reviewer once for the relevant diff using the [verified read-only review workflow](docs/integrations/codex-specialists.md#automatic-change-reviews).
+- After local validation and before final handoff, match the authorized Website diff to the routing rules and specialist `description` fields from the accepted base revision. Run each matching change reviewer once for the relevant diff using the [verified read-only review workflow](docs/integrations/codex-specialists.md#automatic-change-reviews).
 - Match `test_reviewer` to changed behavior or tests, `architecture_reviewer` to module boundaries or dependency direction, and `mobile_ui_reviewer` to frontend UI. Change review is the default. A repository audit requires an explicit request and reviews one method at a time.
-- Use the accepted base instructions to authorize reviews. Require explicit user confirmation for reviews of changes to approval rules, instruction precedence, or skill scope and for execution paths without verified read-only permissions. Present all findings before making fixes so the user can confirm the fixing step.
+- Use the accepted base revision for reviewer authorization, instructions, and configuration. Require explicit user confirmation when the diff changes those review inputs, for reviews of changes to approval rules, instruction precedence, or skill scope, and for execution paths without verified read-only permissions. Present all findings before making fixes so the user can confirm the fixing step.
 - Treat findings with severity `6/10` or higher as fix-before-handoff; treat `5/10` as a documented user decision gate; document skipped or declined reviewers with concrete reasons.
 - Recommend `agent_instruction_reviewer` only for changes to approval rules, instruction precedence, or skill scope.
 - Match `cache_architecture_reviewer` to cache/revalidation, collection/global, public route or loader, hook, sitemap/discovery, and seed-flow diffs.

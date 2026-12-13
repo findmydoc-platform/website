@@ -14,7 +14,8 @@ it('serves tracked source from the nominated commit and rejects local files and 
   try {
     git('init', '--quiet')
     writeFileSync(path.join(repository, 'caller.ts'), 'pinnedCaller()\n')
-    git('add', 'caller.ts')
+    writeFileSync(path.join(repository, 'matches.ts'), 'searchFixture\n'.repeat(70))
+    git('add', 'caller.ts', 'matches.ts')
     git('-c', 'user.name=Review Test', '-c', 'user.email=review@example.test', 'commit', '--quiet', '-m', 'fixture')
     const revision = git('rev-parse', 'HEAD')
     writeFileSync(path.join(repository, 'caller.ts'), 'worktreeCaller()\n')
@@ -27,6 +28,7 @@ it('serves tracked source from the nominated commit and rejects local files and 
       { name: 'read_source', arguments: { path: 'local.txt' } },
       { name: 'read_source', arguments: { path: '.git/config' } },
       { name: 'write_source', arguments: { path: 'caller.ts', text: 'unexpected change' } },
+      { name: 'search_source', arguments: { text: 'searchFixture' } },
     ]
     const input = requests.map((params, id) => JSON.stringify({ id, method: 'tools/call', params })).join('\n')
     const responses = execFileSync(
@@ -44,10 +46,16 @@ it('serves tracked source from the nominated commit and rejects local files and 
     })
     expect(responses[1]).toMatchObject({
       isError: false,
-      content: [{ text: expect.stringContaining(revision + ':caller.ts:1:pinnedCaller()') }],
+      content: [{ text: revision + '\ncaller.ts:1:pinnedCaller()' }],
     })
-    expect(responses[2]).toMatchObject({ isError: false, content: [{ text: 'No matches' }] })
-    expect(responses.slice(3).map((response) => response.isError)).toEqual([true, true, true])
+    expect(responses[2]).toMatchObject({ isError: false, content: [{ text: revision + '\nNo matches' }] })
+    expect(responses.slice(3, 6).map((response) => response.isError)).toEqual([true, true, true])
+    expect(responses[6].isError).toBe(false)
+    expect(responses[6].content[0].text.split('\n')).toEqual([
+      revision,
+      ...Array.from({ length: 65 }, (_, index) => 'matches.ts:' + (index + 1) + ':searchFixture'),
+      'Search output truncated (70 total matches).',
+    ])
   } finally {
     rmSync(repository, { recursive: true, force: true })
   }

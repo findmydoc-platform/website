@@ -97,9 +97,16 @@ function searchSource({ text, folder = '' }) {
   try {
     const args = ['grep', '-I', '-n', '--no-textconv', '--fixed-strings', '-e', text, commit, '--']
     if (folder) args.push(folder)
-    return git(args).split('\n').slice(0, 65).join('\n').slice(0, 30000)
+    const matches = git(args).replace(/\n$/, '').split('\n')
+    const excerpt = matches
+      .slice(0, 65)
+      .map((match) => match.replace(commit + ':', ''))
+      .join('\n')
+    const truncated = matches.length > 65 || excerpt.length > 30000
+    const notice = truncated ? '\nSearch output truncated (' + matches.length + ' total matches).' : ''
+    return commit + '\n' + excerpt.slice(0, 30000) + notice
   } catch (error) {
-    if (error.status === 1) return 'No matches'
+    if (error.status === 1) return commit + '\nNo matches'
     throw new Error('Source search failed. Try a more specific query.')
   }
 }

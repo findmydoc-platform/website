@@ -120,7 +120,7 @@ Example prompt: `Review this UI for mobile-first issues at 320/375/640/768/1024.
 
 ## Reviewer Routing
 
-Use specialist reviewers in this order when the task is primarily mobile UI quality work:
+Follow the [repository review authorization](../../AGENTS.md#repo-local-agents) and consider specialists in this order when the task is primarily mobile UI quality work:
 
 1. `.codex/agents/mobile-ui-reviewer.toml`
 2. `.codex/agents/accessibility-reviewer.toml`

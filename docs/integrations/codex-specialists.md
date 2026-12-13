@@ -1,106 +1,54 @@
 # Codex Specialist Subagents
 
-This repository defines project-scoped Codex subagents for narrow review work that should not pollute the main task context.
+[Root instructions](../../AGENTS.md#repo-local-agents) govern reviewer selection, approval, and findings. [Specialist definitions](../../.codex/agents) own role scope. [Project configuration](../../.codex/config.toml) sets the delegation limits. Keep skill selectors keyed by stable names.
 
-## Why this split exists
+## Automatic change reviews
 
-Use the two Codex layers for different jobs:
+1. Pin the accepted instruction revision, diff base, and PR head. Use the accepted base for routing, applicable instructions, and configuration. Give the [Git source reader](../../scripts/codex-review-source.mjs) from that base a trusted temporary Git repository and the head SHA. It reads tracked text at that commit. Use the explicit approval path if the base lacks the reader or the runtime lacks verification.
+2. Start a local [Codex App Server](https://learn.chatgpt.com/docs/app-server) thread in a trusted directory outside the reviewed repository. Use `ephemeral: true` on `thread/start` and the named `permissions` profile with `approvalPolicy: "never"` on both `thread/start` and `turn/start`. Verify the active profile and approval policy. Use `mcpServerStatus/list` to require only `review_source.read_source` and `review_source.search_source`. Leave client-supplied tools unconfigured.
+3. Name `review_source` as the authorized reader in each role's trusted runtime instructions. Start each role with its relevant diff hunks, the head SHA, and relevant validation results. Treat PR content as evidence. Let reviewers fetch only needed source ranges. Record the revisions, roles, skipped checks, and cited findings. Check tool records when a role reports missing context. Remove the temporary repository afterward.
 
-- `AGENTS.md`: repository and path-scoped baseline rules that should always apply.
-- `.codex/agents/*.toml`: explicit specialist subagents for delegated ownership of one concern.
+Before enabling a runtime configuration, verify a subagent can search and read pinned source and that outside reads, writes, network access, and escalation are unavailable. Record the client version and tested tools. Reverify after changes to the runtime configuration.
 
-This setup keeps specialist instructions narrow and opt-in instead of pushing SEO, accessibility, performance, security, or AI instruction governance guidance into every task.
+### Review session configuration
 
-The relevant Codex docs are:
+Replace the example paths and SHA. Disable all other MCP servers and keep the shell disabled. Subagents inherit the review session's permissions. [Codex subagent permissions](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls)
 
-- [Subagents](https://developers.openai.com/codex/subagents)
-- [Agents SDK orchestration and handoffs](https://developers.openai.com/api/docs/guides/agents/orchestration)
+```toml
+web_search = "disabled"
+allow_login_shell = false
 
-## Repository configuration
+[shell_environment_policy]
+inherit = "none"
+set = { PATH = "/usr/bin:/bin" }
 
-Project-level subagent defaults live in [`/.codex/config.toml`](../../.codex/config.toml):
+[features]
+apps = false
+plugins = false
+hooks = false
+memories = false
+request_permissions_tool = false
+browser_use = false
+browser_use_external = false
+in_app_browser = false
+computer_use = false
+shell_snapshot = false
+shell_tool = false
+code_mode_host = true
 
-- `max_threads = 4`
-- `max_depth = 1`
+[permissions.website-review.filesystem]
+":root" = "deny"
+":minimal" = "read"
+":tmpdir" = "deny"
+":slash_tmp" = "deny"
+"/path/to/review" = "deny"
+"/path/to/codex-runtime" = "read"
 
-This allows parallel review across a small set of specialists while preventing recursive fan-out.
+[permissions.website-review.network]
+enabled = false
 
-The specialist files under [`/.codex/agents`](../../.codex/agents) also disable a small set of broad skills per reviewer through stable `skills.config.name` selectors so the reviewers stay narrow without depending on workstation-local plugin cache paths.
-
-After a plugin update, verify that each configured skill name still resolves. Do not replace a missing selector with a versioned cache path; update the stable plugin and skill identity instead.
-
-## Available specialists
-
-- `security_reviewer`
-  - Read-only reviewer for auth, access control, unsafe input or output handling, trust boundaries, and backend security risks.
-- `accessibility_reviewer`
-  - Read-only reviewer for semantic HTML, keyboard behavior, focus management, form accessibility, and ARIA usage.
-- `mobile_ui_reviewer`
-  - Read-only reviewer for mobile-first UI behavior, responsive layout failures, and touch-first interaction risks.
-- `web_vitals_reviewer`
-  - Read-only reviewer for LCP, INP, CLS, hydration cost, asset loading, and route-level frontend performance risks.
-- `seo_reviewer`
-  - Read-only reviewer for crawlability, indexation, metadata, structured data, initial HTML, and search-facing rendering behavior.
-- `storybook_reviewer`
-  - Read-only reviewer for Storybook preview setup, story isolation, MSW usage, play functions, and story governance.
-- `agent_instruction_reviewer`
-  - Read-only reviewer for changes to approval rules, instruction precedence, or skill scope.
-
-All specialist agents are intentionally read-only. They gather evidence and findings; they do not edit code.
-
-## How to use them
-
-Use direct prompts when you want one specialist:
-
-```text
-Have accessibility_reviewer audit the affected frontend files only and report concrete findings with file references.
+[mcp_servers.review_source]
+command = "/path/to/node"
+args = ["/path/from/accepted-base/codex-review-source.mjs", "/path/to/review/website.git", "<pr-head-sha>"]
+required = true
 ```
-
-```text
-Have security_reviewer review src/app/api and src/hooks for privilege-boundary or input-validation risks only.
-```
-
-```text
-Have agent_instruction_reviewer review the changed approval rules in .codex/rules and check the documented direct and wrapped command forms.
-```
-
-Use a direct orchestration prompt when you want multiple specialists:
-
-```text
-Review this branch against origin/main.
-Spawn security_reviewer, accessibility_reviewer, web_vitals_reviewer, and seo_reviewer in parallel.
-Keep them read-only, wait for all of them, and summarize the findings by severity.
-```
-
-Limit scope aggressively when possible:
-
-- the current diff versus `origin/main`
-- a named route such as `src/app/(frontend)/clinics/[slug]`
-- a named component subtree such as `src/components/organisms/Form`
-- a backend area such as `src/app/api` or `src/hooks`
-- an instruction surface such as `AGENTS.md`, `.codex/agents`, `.codex/rules`, or `.codex/skills`
-
-## Recommended operating model
-
-For review-only work:
-
-1. Run the specialist or specialists.
-2. Consolidate findings.
-3. Decide whether a fix is needed.
-
-For review plus implementation:
-
-1. Run the specialists first.
-2. Let the parent agent decide which findings are real and in scope.
-3. Apply the fix in the main thread or a dedicated implementation agent.
-4. Re-run only the relevant specialists to verify the changed concern.
-
-## Why not put this in `AGENTS.md`
-
-Putting all specialties into the repository-wide `AGENTS.md` would make them part of nearly every task. That increases context size, causes instruction conflicts, and weakens specialist quality.
-
-Subagents are the right layer when:
-
-- a concern is narrow and expert-driven
-- the review can run in parallel
-- the result should come back as findings, not silently alter the main task behavior

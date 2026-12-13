@@ -10,13 +10,15 @@ All rights are reserved by findmydoc. See [LICENSE.md](./LICENSE.md) for the ful
 
 ## Quick Start
 
-1. git clone https://github.com/findmydoc-platform/website.git
-2. cp .env.example .env
-3. pnpm install
-4. start development:
-   a. `docker compose up` or
-   b. `docker compose run --rm postgres` & `pnpm run dev`
-5. Open http://localhost:3000
+1. Clone the repository with `git clone https://github.com/findmydoc-platform/website.git` and run `cd website`.
+2. Ask the findmydoc team for access to the private GitHub Packages and the approved local development values.
+   Set `NODE_AUTH_TOKEN` for dependency installation using your own classic GitHub token with only
+   `read:packages`. See [private package installation](docs/engineering/transactional-email-platform-foundation.md#private-package-installation).
+3. Run `cp .env.example .env` in the fresh checkout and fill `.env` with the approved development values.
+   Keep the token and `.env` out of Git.
+4. Run `pnpm install --frozen-lockfile`.
+5. Start development with `docker compose up`, or run `docker compose run --rm postgres` and `pnpm run dev` in separate terminals.
+6. Open [http://localhost:3000](http://localhost:3000).
 
 ## Environment variables
 

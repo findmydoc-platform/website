@@ -90,10 +90,6 @@ const eslintConfig = [
               message: 'Use @/posthog/client-api outside src/posthog/**.',
             },
             {
-              name: '@/posthog/identify',
-              message: 'Use @/posthog/api outside src/posthog/**.',
-            },
-            {
               name: '@/posthog/telemetry',
               message: 'Use @/posthog/api outside src/posthog/**.',
             },

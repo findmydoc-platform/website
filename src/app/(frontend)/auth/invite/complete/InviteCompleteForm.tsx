@@ -29,7 +29,7 @@ const passwordSchema = z
 
 type PasswordState = z.infer<typeof passwordSchema>
 
-export function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: string; error?: string }) {
+function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: string; error?: string }) {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const [isSessionReady, setSessionReady] = useState(false)

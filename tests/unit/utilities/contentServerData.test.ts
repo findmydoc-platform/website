@@ -2,7 +2,6 @@ import type { Payload } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
-  countPublishedPosts,
   findLatestPosts,
   findPageBySlug,
   findPublicPageRoute,
@@ -20,15 +19,12 @@ import {
 
 function createPayloadMock() {
   const findMock = vi.fn()
-  const countMock = vi.fn()
 
   return {
     payload: {
       find: findMock,
-      count: countMock,
     } as unknown as Payload,
     findMock,
-    countMock,
   }
 }
 
@@ -245,16 +241,13 @@ describe('content server data helpers', () => {
     )
   })
 
-  it('exposes the dedicated post sitemap query and published count', async () => {
-    const { payload, findMock, countMock } = createPayloadMock()
+  it('exposes the dedicated post sitemap query', async () => {
+    const { payload, findMock } = createPayloadMock()
     findMock.mockResolvedValueOnce({ docs: [{ id: 5, slug: 'sitemap-post', updatedAt: '2026-01-01T00:00:00.000Z' }] })
-    countMock.mockResolvedValue({ totalDocs: 17 })
 
     const sitemapDocs = await findPostSitemapDocs(payload)
-    const totalDocs = await countPublishedPosts(payload)
 
     expect(sitemapDocs).toEqual([{ id: 5, slug: 'sitemap-post', updatedAt: '2026-01-01T00:00:00.000Z' }])
-    expect(totalDocs).toBe(17)
     expect(findMock).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
@@ -270,12 +263,6 @@ describe('content server data helpers', () => {
         select: POST_SITEMAP_SELECT,
       }),
     )
-    expect(countMock).toHaveBeenCalledWith({
-      collection: 'posts',
-      locale: 'en',
-      overrideAccess: false,
-      where: { _status: { equals: 'published' } },
-    })
   })
 
   it('supports page detail reads and sitemap docs', async () => {

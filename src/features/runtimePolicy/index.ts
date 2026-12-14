@@ -2,7 +2,6 @@ import { resolveServerRuntimeEnvironment, type ServerRuntimeEnvInput } from './c
 import type { RuntimeClass, RuntimeEnvironment } from './core'
 export type { ClientRuntimeEnvInput, RuntimeClass, RuntimeEnvironment, ServerRuntimeEnvInput } from './core'
 export {
-  isClientPreviewRuntime,
   isPreviewRuntime,
   resolveClientRuntimeClass,
   resolveClientRuntimeEnvironment,

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildClinicPath,
   buildCollectionTag,
-  buildDiscoveryPath,
   buildDiscoveryTag,
   buildEntityTag,
   buildFixedPublicPath,
@@ -178,7 +177,7 @@ describe('cache policy contract', () => {
     }
   })
 
-  it('builds known public route, sitemap, and discovery paths', () => {
+  it('builds known public route and sitemap paths', () => {
     expect(buildPagePath('home')).toBe('/')
     expect(buildPagePath('medical-tourism/checklist')).toBe('/medical-tourism/checklist')
     expect(buildPostPath('clinic-checklist')).toBe('/posts/clinic-checklist')
@@ -191,10 +190,6 @@ describe('cache policy contract', () => {
     expect(buildFixedPublicPath('listing-comparison')).toBe('/listing-comparison')
     expect(buildSitemapPath('pages')).toBe('/pages-sitemap.xml')
     expect(buildSitemapPath('posts')).toBe('/posts-sitemap.xml')
-    expect(buildDiscoveryPath('robots')).toBe('/robots.txt')
-    expect(buildDiscoveryPath('sitemap-index')).toBe('/sitemap.xml')
-    expect(buildDiscoveryPath('llms')).toBe('/llms.txt')
-    expect(buildDiscoveryPath('well-known-llms')).toBe('/.well-known/llms.txt')
   })
 
   it('fails fast for invalid ids, slugs, paths, and surface ids', () => {
@@ -212,7 +207,6 @@ describe('cache policy contract', () => {
     expect(() => buildSurfaceTag('unknown')).toThrow(/Unknown surface/)
     expect(() => buildSitemapTag('unknown')).toThrow(/Unknown sitemap/)
     expect(() => buildDiscoveryTag('unknown')).toThrow(/Unknown discovery surface/)
-    expect(() => buildDiscoveryPath('canonical-noindex')).toThrow(/does not have a standalone path/)
   })
 
   it('keeps operations as vocabulary without planner output', () => {

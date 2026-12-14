@@ -68,7 +68,3 @@ export const resolveClientRuntimeClass = (env: ClientRuntimeEnvInput = process.e
 export const isPreviewRuntime = (env: ServerRuntimeEnvInput = process.env): boolean => {
   return resolveRuntimeClass(env) === 'preview'
 }
-
-export const isClientPreviewRuntime = (env: ClientRuntimeEnvInput = process.env): boolean => {
-  return resolveClientRuntimeClass(env) === 'preview'
-}

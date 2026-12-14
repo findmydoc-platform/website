@@ -80,7 +80,8 @@ describe('browser consent with the installed PostHog SDK', () => {
     ['customized', { analytics: false, functional: true, marketing: false }],
   ] as const)('stores a new %s choice for 90 days from saving', async (choice, categories) => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const { DEFAULT_COOKIE_CONSENT_CONFIG, readCookieConsentFromDocument } = await import('@/features/cookieConsent')
+    const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
+    const { readCookieConsentFromDocument } = await import('@/features/cookieConsent/cookie')
     const api = await import('@/posthog/client-api')
     const cookieWrite = vi.spyOn(document, 'cookie', 'set')
     vi.setSystemTime(new Date('2026-11-11T12:00:00.000Z'))
@@ -107,13 +108,10 @@ describe('browser consent with the installed PostHog SDK', () => {
 
   it('preserves a compatible 180-day decision older than 90 days until the visitor saves again', async () => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const {
-      COOKIE_CONSENT_COOKIE_NAME,
-      DEFAULT_COOKIE_CONSENT_CONFIG,
-      createCookieConsentState,
-      readCookieConsentFromDocument,
-      serializeCookieConsentState,
-    } = await import('@/features/cookieConsent')
+    const { COOKIE_CONSENT_COOKIE_NAME, DEFAULT_COOKIE_CONSENT_CONFIG, createCookieConsentState } =
+      await import('@/features/cookieConsent')
+    const { readCookieConsentFromDocument, serializeCookieConsentState } =
+      await import('@/features/cookieConsent/cookie')
     const api = await import('@/posthog/client-api')
     vi.setSystemTime(new Date('2026-11-11T12:00:00.000Z'))
     const legacyConsent = createCookieConsentState({
@@ -166,12 +164,9 @@ describe('browser consent with the installed PostHog SDK', () => {
     'keeps optional analytics closed on a fresh mount with %s consent',
     async (condition) => {
       const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-      const {
-        COOKIE_CONSENT_COOKIE_NAME,
-        DEFAULT_COOKIE_CONSENT_CONFIG,
-        createCookieConsentState,
-        serializeCookieConsentState,
-      } = await import('@/features/cookieConsent')
+      const { COOKIE_CONSENT_COOKIE_NAME, DEFAULT_COOKIE_CONSENT_CONFIG, createCookieConsentState } =
+        await import('@/features/cookieConsent')
+      const { serializeCookieConsentState } = await import('@/features/cookieConsent/cookie')
       const api = await import('@/posthog/client-api')
       vi.setSystemTime(new Date('2026-11-11T12:00:00.000Z'))
       const oldConsent = createCookieConsentState({
@@ -519,8 +514,8 @@ describe('browser consent with the installed PostHog SDK', () => {
 
   it('restores accepted consent through the real consent controller', async () => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
-    const { DEFAULT_COOKIE_CONSENT_CONFIG, createCookieConsentState, writeCookieConsentToDocument } =
-      await import('@/features/cookieConsent')
+    const { DEFAULT_COOKIE_CONSENT_CONFIG, createCookieConsentState } = await import('@/features/cookieConsent')
+    const { writeCookieConsentToDocument } = await import('@/features/cookieConsent/cookie')
     const api = await import('@/posthog/client-api')
     const acceptedConsent = createCookieConsentState({
       choice: 'accepted',

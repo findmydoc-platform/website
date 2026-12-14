@@ -6,7 +6,6 @@ import {
   isTemporaryLandingModeRequest,
   isTemporaryLandingPublicDiscoveryPath,
   isTemporaryLandingPublicExemptPath,
-  isTemporaryLandingRootPath,
   TEMPORARY_LANDING_MODE_REQUEST_HEADER,
 } from '@/features/temporaryLandingMode'
 
@@ -61,12 +60,6 @@ describe('temporaryLandingMode feature', () => {
     expect(isTemporaryLandingPublicDiscoveryPath('/.well-known/llms.txt')).toBe(true)
     expect(isTemporaryLandingPublicDiscoveryPath('/.well-known/private')).toBe(false)
     expect(isTemporaryLandingPublicDiscoveryPath('/llms.txt/private')).toBe(false)
-  })
-
-  it('recognizes temporary landing root paths', () => {
-    expect(isTemporaryLandingRootPath('/')).toBe(true)
-    expect(isTemporaryLandingRootPath('')).toBe(true)
-    expect(isTemporaryLandingRootPath('/posts')).toBe(false)
   })
 
   it('detects temporary landing request header', () => {

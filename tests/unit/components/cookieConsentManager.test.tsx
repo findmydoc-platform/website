@@ -8,11 +8,11 @@ import {
   COOKIE_CONSENT_COOKIE_NAME,
   DEFAULT_COOKIE_CONSENT_CONFIG,
   createCookieConsentState,
-  normalizeCookieConsentGlobal,
   parseCookieConsentState,
-  serializeCookieConsentState,
   type CookieConsentConfig,
 } from '@/features/cookieConsent'
+import { normalizeCookieConsentGlobal } from '@/features/cookieConsent/normalizeGlobal'
+import { serializeCookieConsentState } from '@/features/cookieConsent/cookie'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 

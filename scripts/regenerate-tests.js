@@ -20,11 +20,6 @@ const ACCESS_PATTERNS = {
     platform: true,
     others: { _status: { equals: 'published' } },
   },
-  platformOnlyOrApproved: {
-    type: 'mixed',
-    platform: true,
-    others: { status: { equals: 'approved' } },
-  },
   platformOrOwnClinicResource: {
     type: 'async_mixed',
     platform: true,
@@ -35,17 +30,6 @@ const ACCESS_PATTERNS = {
     type: 'async_mixed',
     platform: true,
     patient: { patient: { equals: 'USER_ID' } },
-    others: false,
-  },
-  platformOrOwnClinicProfile: {
-    type: 'async_mixed',
-    platform: true,
-    clinic: { id: { equals: 'CLINIC_ID' } },
-    others: false,
-  },
-  ownResourceOnly: {
-    type: 'scope',
-    authenticated: { user: { equals: 'USER_ID' } },
     others: false,
   },
 }

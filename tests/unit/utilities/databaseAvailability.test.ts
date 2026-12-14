@@ -16,8 +16,8 @@ vi.mock('@/posthog/api', () => ({
   sendPostHogException: telemetryMocks.sendPostHogException,
 }))
 
+import { DATABASE_TEMPORARILY_UNAVAILABLE_CODE } from '@/features/databaseAvailability/availability'
 import {
-  DATABASE_TEMPORARILY_UNAVAILABLE_CODE,
   classifyDatabaseAvailabilityError,
   payloadDatabaseAvailabilityAfterError,
 } from '@/features/databaseAvailability'

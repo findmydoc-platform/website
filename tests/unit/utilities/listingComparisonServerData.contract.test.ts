@@ -13,8 +13,8 @@ import {
   buildListingComparisonDataCacheKey,
   buildListingComparisonResolvedDataCacheKey,
   buildListingComparisonDataCacheTags,
-  getListingComparisonServerData,
-} from '@/utilities/listingComparison/serverData'
+} from '@/utilities/listingComparison/serverData/getListingComparisonServerData'
+import { getListingComparisonServerData } from '@/utilities/listingComparison/serverData'
 
 type MockCollectionData = {
   cities: Array<Record<string, unknown>>

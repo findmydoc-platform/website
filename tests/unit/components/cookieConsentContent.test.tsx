@@ -4,13 +4,9 @@ import '@testing-library/jest-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
-import {
-  clearCookieConsentFromDocument,
-  DEFAULT_COOKIE_CONSENT_CONFIG,
-  isCookieConsentToolAllowed,
-  normalizeCookieConsentGlobal,
-  readCookieConsentFromDocument,
-} from '@/features/cookieConsent'
+import { clearCookieConsentFromDocument, readCookieConsentFromDocument } from '@/features/cookieConsent/cookie'
+import { DEFAULT_COOKIE_CONSENT_CONFIG, isCookieConsentToolAllowed } from '@/features/cookieConsent'
+import { normalizeCookieConsentGlobal } from '@/features/cookieConsent/normalizeGlobal'
 import { CookieConsentClientAdapter } from '@/features/cookieConsent/CookieConsentClientAdapter.client'
 
 vi.mock('@/posthog/client-api', () => ({

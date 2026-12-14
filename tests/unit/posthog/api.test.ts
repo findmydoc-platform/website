@@ -333,13 +333,14 @@ describe('PostHog API facade', () => {
   })
 
   it('registers business events with static snake_case names', async () => {
-    const { POSTHOG_EVENT_REGISTRY } = await import('@/posthog/api')
+    const { POSTHOG_EVENT_REGISTRY } = await import('@/posthog/events')
 
     expect(Object.keys(POSTHOG_EVENT_REGISTRY).every((eventName) => /^[a-z0-9_]+$/.test(eventName))).toBe(true)
   })
 
   it('derives the clinic reporting query catalog from the registered event taxonomy', async () => {
-    const { CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG, POSTHOG_EVENT_REGISTRY } = await import('@/posthog/api')
+    const { CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG } = await import('@/posthog/api')
+    const { POSTHOG_EVENT_REGISTRY } = await import('@/posthog/events')
 
     expect(
       Object.values(CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG.events).every((eventName) =>
@@ -356,8 +357,8 @@ describe('PostHog API facade', () => {
       featureFlags: { 'temporary-landing-mode': true },
     })
 
-    const { POSTHOG_EVENT_REGISTRY, evaluatePostHogFlags, postHogServerEvents, resolvePostHogActor } =
-      await import('@/posthog/api')
+    const { evaluatePostHogFlags, postHogServerEvents, resolvePostHogActor } = await import('@/posthog/api')
+    const { POSTHOG_EVENT_REGISTRY } = await import('@/posthog/events')
     const actor = await resolvePostHogActor({ authData })
     const flags = await evaluatePostHogFlags(actor, ['temporary-landing-mode'])
     const onboardingEvent = Object.entries(POSTHOG_EVENT_REGISTRY).find(([, definition]) =>

@@ -4,7 +4,7 @@ import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_CONTACT_FORM_LABELS } from '@/components/organisms/Contact'
+import { DEFAULT_CONTACT_FORM_LABELS } from '@/components/organisms/Contact/contactRequestForm.shared'
 import { FormBridgePublicContactSectionAdapter } from '@/features/contactRequests/FormBridgePublicContactSectionAdapter.client'
 
 const originalFetch = global.fetch

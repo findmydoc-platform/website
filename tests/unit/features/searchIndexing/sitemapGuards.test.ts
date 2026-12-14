@@ -27,14 +27,14 @@ describe('sitemap indexing guards', () => {
   })
 
   it('blocks sitemaps in preview without evaluating PostHog', async () => {
-    const { shouldBlockSitemapIndexingForRequest } = await import('@/features/searchIndexing/sitemapGuards')
+    const { resolveSitemapIndexingAccessForRequest } = await import('@/features/searchIndexing/sitemapGuards')
 
     await expect(
-      shouldBlockSitemapIndexingForRequest(new Request('https://preview.findmydoc.eu/pages-sitemap.xml'), {
+      resolveSitemapIndexingAccessForRequest(new Request('https://preview.findmydoc.eu/pages-sitemap.xml'), {
         NODE_ENV: 'production',
         VERCEL_ENV: 'preview',
       }),
-    ).resolves.toBe(true)
+    ).resolves.toMatchObject({ allowed: false })
 
     expect(posthogMocks.evaluatePostHogFlags).not.toHaveBeenCalled()
   })
@@ -45,14 +45,14 @@ describe('sitemap indexing guards', () => {
       getEvaluation,
     })
     const request = new Request('https://findmydoc.eu/posts-sitemap.xml')
-    const { shouldBlockSitemapIndexingForRequest } = await import('@/features/searchIndexing/sitemapGuards')
+    const { resolveSitemapIndexingAccessForRequest } = await import('@/features/searchIndexing/sitemapGuards')
 
     await expect(
-      shouldBlockSitemapIndexingForRequest(request, {
+      resolveSitemapIndexingAccessForRequest(request, {
         NODE_ENV: 'production',
         VERCEL_ENV: 'production',
       }),
-    ).resolves.toBe(false)
+    ).resolves.toMatchObject({ allowed: true })
 
     expect(posthogMocks.createPostHogHoldingEvaluationContext).toHaveBeenCalledWith({
       url: new URL('https://findmydoc.eu/posts-sitemap.xml'),
@@ -73,13 +73,13 @@ describe('sitemap indexing guards', () => {
       getEvaluation: vi.fn(() => ({ status: 'evaluated', value: false })),
     })
     const request = new Request('https://findmydoc.eu/pages-sitemap.xml')
-    const { shouldBlockSitemapIndexingForRequest } = await import('@/features/searchIndexing/sitemapGuards')
+    const { resolveSitemapIndexingAccessForRequest } = await import('@/features/searchIndexing/sitemapGuards')
 
     await expect(
-      shouldBlockSitemapIndexingForRequest(request, {
+      resolveSitemapIndexingAccessForRequest(request, {
         NODE_ENV: 'production',
         VERCEL_ENV: 'production',
       }),
-    ).resolves.toBe(false)
+    ).resolves.toMatchObject({ allowed: true })
   })
 })

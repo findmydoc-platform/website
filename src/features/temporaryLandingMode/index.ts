@@ -97,9 +97,5 @@ export const isTemporaryLandingIndexablePath = (pathname: string): boolean => {
 export const isTemporaryLandingPublicDiscoveryPath = (pathname: string): boolean =>
   TEMPORARY_LANDING_PUBLIC_DISCOVERY_PATHS.has(normalizePathname(pathname))
 
-export const isTemporaryLandingRootPath = (pathname: string): boolean => {
-  return normalizePathname(pathname) === '/'
-}
-
 export * from './content'
 export * from './i18n'

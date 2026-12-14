@@ -33,7 +33,7 @@ vi.mock('@payloadcms/ui/elements/Button', () => ({
 }))
 
 import { CacheRevalidationVisibilityCardView } from '@/components/organisms/CacheRevalidationVisibility/CacheRevalidationVisibilityCardView'
-import { CacheRevalidationVisibilityWidget } from '@/dashboard/adminDashboard/CacheRevalidationVisibilityWidget.client'
+import CacheRevalidationVisibilityWidget from '@/dashboard/adminDashboard/CacheRevalidationVisibilityWidget.client'
 
 const originalFetch = global.fetch
 

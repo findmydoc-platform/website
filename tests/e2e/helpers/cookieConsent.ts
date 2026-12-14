@@ -1,11 +1,8 @@
 import type { BrowserContext } from '@playwright/test'
 
-import {
-  COOKIE_CONSENT_COOKIE_NAME,
-  COOKIE_CONSENT_DEFAULT_VERSION,
-  createCookieConsentState,
-  serializeCookieConsentState,
-} from '../../../src/features/cookieConsent'
+import { COOKIE_CONSENT_COOKIE_NAME, createCookieConsentState } from '../../../src/features/cookieConsent'
+import { serializeCookieConsentState } from '../../../src/features/cookieConsent/cookie'
+import { COOKIE_CONSENT_DEFAULT_VERSION } from '../../../src/features/cookieConsent/constants'
 
 const resolveBaseUrl = () => process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3100'
 

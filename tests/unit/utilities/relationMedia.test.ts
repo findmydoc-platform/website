@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   buildMediaDescriptorsByOwnerId,
   resolveMediaDescriptorFromLoadedRelation,
-  resolveMediaImageDescriptorForOwner,
 } from '@/utilities/media/relationMedia'
 
 describe('resolveMediaDescriptorFromLoadedRelation', () => {
@@ -130,53 +129,5 @@ describe('resolveMediaDescriptorFromLoadedRelation', () => {
     )
     expect(descriptorsByOwnerId.has(3)).toBe(false)
     expect(descriptorsByOwnerId.has(4)).toBe(false)
-  })
-
-  it('resolves owner descriptors with loaded relations taking precedence over lookup maps', () => {
-    const descriptorsByOwnerId = new Map([
-      [
-        1,
-        {
-          url: '/api/clinicMedia/file/lookup.jpg',
-          alt: 'Lookup image',
-        },
-      ],
-      [
-        2,
-        {
-          url: '/api/clinicMedia/file/lookup-loaded.jpg',
-          alt: 'Lookup loaded image',
-        },
-      ],
-    ])
-
-    expect(
-      resolveMediaImageDescriptorForOwner({
-        ownerId: 1,
-        relation: 10,
-        collection: 'clinicMedia',
-        descriptorsByOwnerId,
-      }),
-    ).toEqual({
-      url: '/api/clinicMedia/file/lookup.jpg',
-      alt: 'Lookup image',
-    })
-
-    expect(
-      resolveMediaImageDescriptorForOwner({
-        ownerId: 2,
-        relation: {
-          id: 20,
-          url: '/api/clinicMedia/file/loaded.jpg',
-          filename: 'ignored.jpg',
-          alt: 'Loaded image',
-        },
-        collection: 'clinicMedia',
-        descriptorsByOwnerId,
-      }),
-    ).toEqual({
-      url: '/api/clinicMedia/file/loaded.jpg',
-      alt: 'Loaded image',
-    })
   })
 })

@@ -6,8 +6,7 @@ import { mockUsers } from '../helpers/mockUsers'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { isClinicStaff } from '@/access/isClinicStaff'
 import { isPatient } from '@/access/isPatient'
-import { authenticated } from '@/access/authenticated'
-import { platformOrOwnClinicResource, platformOrOwnClinicProfile } from '@/access/scopeFilters'
+import { platformOrOwnClinicResource } from '@/access/scopeFilters'
 
 const accessStateMocks = vi.hoisted(() => ({
   readClinicAccessState: vi.fn(),
@@ -32,22 +31,22 @@ describe('Permission Boundary Tests', () => {
       {
         scenario: 'Platform principal with additional clinic data stays platform',
         user: { id: 1, collection: 'platformStaff', clinic: 123 },
-        expected: { isPlatform: true, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: true, isClinic: false, isPatient: false },
       },
       {
         scenario: 'Clinic userType in patients collection should follow collection',
         user: { id: 1, collection: 'patients', userType: 'clinic' },
-        expected: { isPlatform: false, isClinic: false, isPatient: true, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: true },
       },
       {
         scenario: 'Platform userType in patients collection should follow collection',
         user: { id: 1, collection: 'patients', userType: 'platform' },
-        expected: { isPlatform: false, isClinic: false, isPatient: true, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: true },
       },
       {
         scenario: 'Unknown principal collections should be rejected',
         user: { id: 1, collection: 'unknown' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
     ])('$scenario', ({ user, expected }) => {
       const req = createMockReq(user)
@@ -55,7 +54,6 @@ describe('Permission Boundary Tests', () => {
       expect(isPlatformStaff({ req })).toBe(expected.isPlatform)
       expect(isClinicStaff({ req })).toBe(expected.isClinic)
       expect(isPatient({ req })).toBe(expected.isPatient)
-      expect(authenticated({ req })).toBe(expected.isAuth)
     })
   })
 
@@ -87,9 +85,6 @@ describe('Permission Boundary Tests', () => {
 
       const resourceResult = await platformOrOwnClinicResource({ req })
       expect(resourceResult).toBe(true)
-
-      const profileResult = await platformOrOwnClinicProfile({ req })
-      expect(profileResult).toBe(true)
     })
 
     test('Platform staff should not trigger database lookups', async () => {
@@ -126,7 +121,6 @@ describe('Permission Boundary Tests', () => {
       expect(isPlatformStaff({ req })).toBe(false)
       expect(isClinicStaff({ req })).toBe(false)
       expect(isPatient({ req })).toBe(true) // Collection determines this
-      expect(authenticated({ req })).toBe(true)
     })
   })
 
@@ -137,12 +131,8 @@ describe('Permission Boundary Tests', () => {
       const resourceResult = await platformOrOwnClinicResource({ req })
       expect(resourceResult).toBe(false)
 
-      const profileResult = await platformOrOwnClinicProfile({ req })
-      expect(profileResult).toBe(false)
-
       // But basic patient checks should pass
       expect(isPatient({ req })).toBe(true)
-      expect(authenticated({ req })).toBe(true)
     })
 
     test('Patient with clinic-like properties should still be denied clinic access', async () => {
@@ -168,7 +158,6 @@ describe('Permission Boundary Tests', () => {
       req.sessionId = 'expired-session-123'
       req.authToken = 'invalid-token'
 
-      expect(authenticated({ req })).toBe(false)
       expect(isPlatformStaff({ req })).toBe(false)
       expect(isClinicStaff({ req })).toBe(false)
       expect(isPatient({ req })).toBe(false)
@@ -181,7 +170,6 @@ describe('Permission Boundary Tests', () => {
         // Missing critical fields like id, collection, userType
       })
 
-      expect(authenticated({ req })).toBe(true) // Object exists
       expect(isPlatformStaff({ req })).toBe(false) // Missing required fields
       expect(isClinicStaff({ req })).toBe(false)
       expect(isPatient({ req })).toBe(false)

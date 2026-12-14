@@ -24,13 +24,12 @@ import {
 } from './telemetry'
 import {
   CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG,
-  POSTHOG_EVENT_REGISTRY,
   type PostHogEventName,
   type PostHogEventPropertiesByName,
   type PostHogScalarProperty,
 } from './events'
 
-export { CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG, POSTHOG_EVENT_REGISTRY }
+export { CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG }
 export type { PostHogEventDefinition, PostHogEventName, PostHogScalarProperty } from './events'
 
 export type PostHogActorType = 'anonymous' | 'patient' | 'clinic' | 'platform'

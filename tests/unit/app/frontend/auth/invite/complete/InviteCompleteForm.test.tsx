@@ -3,7 +3,7 @@ import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { InviteCompleteForm } from '@/app/(frontend)/auth/invite/complete/InviteCompleteForm'
+import InviteCompleteForm from '@/app/(frontend)/auth/invite/complete/InviteCompleteForm'
 
 const expiredRecoveryHref = '/auth/password/reset?reason=expired'
 

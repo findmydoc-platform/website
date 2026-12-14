@@ -60,12 +60,6 @@ export const normalizeSeedingWidgetControls = (value: unknown): SeedingWidgetCon
 
 export type SeedRunSummary = SeedRunViewModel
 
-export const modeFromNodeEnv = (nodeEnv: string | undefined): SeedingCardMode => {
-  if (nodeEnv === 'production') return 'production'
-  if (nodeEnv === 'test') return 'test'
-  return 'development'
-}
-
 export const modeFromRuntimeEnv = (args: {
   publicDeploymentEnv: string | undefined
   nodeEnv: string | undefined

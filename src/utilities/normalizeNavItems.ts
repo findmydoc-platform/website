@@ -17,32 +17,6 @@ function resolveLinkType(value: unknown): SupportedLinkType | null {
   return null
 }
 
-export function normalizeNavItems(
-  data: { navItems?: Array<{ link?: unknown }> | null } | null | undefined,
-): UiLinkProps[] {
-  return (data?.navItems ?? [])
-    .map((item) => {
-      const link = item?.link
-
-      const href = isRecord(link)
-        ? resolveHrefFromCMSLink({
-            type: resolveLinkType(link.type),
-            url: typeof link.url === 'string' ? link.url : null,
-            reference: link.reference,
-          })
-        : undefined
-      if (!href) return null
-
-      return {
-        href,
-        label: isRecord(link) && typeof link.label === 'string' ? link.label : null,
-        newTab: isRecord(link) && typeof link.newTab === 'boolean' ? link.newTab : false,
-        appearance: 'inline',
-      } satisfies UiLinkProps
-    })
-    .filter(isNotNull)
-}
-
 /** A single submenu link inside a header nav item. */
 export type HeaderSubItem = {
   href: string

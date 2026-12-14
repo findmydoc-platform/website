@@ -268,18 +268,3 @@ export async function buildMediaDescriptorsByOwnerId<TItem>({
 
   return descriptorsByOwnerId
 }
-
-export function resolveMediaImageDescriptorForOwner({
-  ownerId,
-  relation,
-  collection,
-  descriptorsByOwnerId,
-}: {
-  ownerId: number
-  relation: unknown
-  collection: MediaCollectionSlug
-  descriptorsByOwnerId?: ReadonlyMap<number, MediaDescriptor>
-}): MediaDescriptor | undefined {
-  const loadedDescriptor = resolveMediaDescriptorFromLoadedRelation(relation, collection)
-  return loadedDescriptor?.url ? loadedDescriptor : descriptorsByOwnerId?.get(ownerId)
-}

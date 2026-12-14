@@ -8,21 +8,23 @@ import * as React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APIError } from 'payload'
+import { COOKIE_CONSENT_CHANGE_EVENT } from '@/features/cookieConsent/constants'
 import {
-  COOKIE_CONSENT_CHANGE_EVENT,
   COOKIE_CONSENT_COOKIE_NAME,
-  clearCookieConsentFromDocument,
   createCookieConsentState,
   DEFAULT_COOKIE_CONSENT_CONFIG,
   isCookieConsentToolAllowed,
-  normalizeCookieConsentGlobal,
   parseCookieConsentState,
-  readCookieConsentFromDocument,
   resolveCookieConsentContext,
-  serializeCookieConsentState,
-  useCookieConsentToolAllowed,
-  writeCookieConsentToDocument,
 } from '@/features/cookieConsent'
+import {
+  clearCookieConsentFromDocument,
+  readCookieConsentFromDocument,
+  serializeCookieConsentState,
+  writeCookieConsentToDocument,
+} from '@/features/cookieConsent/cookie'
+import { normalizeCookieConsentGlobal } from '@/features/cookieConsent/normalizeGlobal'
+import { useCookieConsentToolAllowed } from '@/features/cookieConsent/useCookieConsentToolAllowed'
 import { validateCookieConsentToolAssignments } from '@/globals/CookieConsent/validateCookieConsent'
 
 function clearConsentCookie() {

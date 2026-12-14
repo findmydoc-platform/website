@@ -1,6 +1,5 @@
 import { createHash } from 'crypto'
 import fs from 'fs/promises'
-import fsSync from 'fs'
 import path from 'path'
 import type { CollectionBeforeOperationHook, PayloadRequest } from 'payload'
 
@@ -118,25 +117,6 @@ function buildPreparedUploadFilename({ filename, hash }: { filename: string; has
 
   const { stem, extension } = splitFilename(normalized)
   return `${hash}-${stem}${extension}`
-}
-
-function prepareUploadFilenameFromBuffer({ filename, buffer }: { filename: string; buffer: Buffer }): string | null {
-  return buildPreparedUploadFilename({
-    filename,
-    hash: shortHash(buffer),
-  })
-}
-
-export function prepareUploadFilenameFromFilePathSync(filePath: string): string | null {
-  try {
-    const buffer = fsSync.readFileSync(filePath)
-    return prepareUploadFilenameFromBuffer({
-      filename: path.basename(filePath),
-      buffer,
-    })
-  } catch {
-    return null
-  }
 }
 
 async function prepareUploadFile(file: UploadFileLike, fallbackFilename: string | null): Promise<string | null> {

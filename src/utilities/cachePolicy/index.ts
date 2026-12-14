@@ -958,21 +958,3 @@ export const buildSitemapPath = (sitemapId: string): string => {
 
   return `/${normalizedSitemapId}-sitemap.xml`
 }
-
-export const buildDiscoveryPath = (discoveryId: string): string => {
-  const normalizedDiscoveryId = assertKnownDiscoveryId(discoveryId)
-
-  switch (normalizedDiscoveryId) {
-    case 'robots':
-      return '/robots.txt'
-    case 'sitemap-index':
-      return '/sitemap.xml'
-    case 'llms':
-      return '/llms.txt'
-    case 'well-known-llms':
-      return '/.well-known/llms.txt'
-    case 'canonical-noindex':
-    case 'structured-data':
-      throw new Error(`Discovery surface does not have a standalone path: ${normalizedDiscoveryId}`)
-  }
-}

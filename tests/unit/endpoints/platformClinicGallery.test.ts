@@ -3,10 +3,8 @@ import { platformClinicGalleryAppendHandler } from '@/endpoints/platformClinicGa
 import { clinicGalleryConstraints } from '@/features/clinicDashboard/gallery/contracts'
 import { appendPlatformClinicGalleryMedia } from '@/features/clinicDashboard/gallery/platformGallery'
 import { canonicalizeDescriptionText } from '@/features/clinicDashboard/profile/richText'
-import {
-  DATABASE_TEMPORARILY_UNAVAILABLE_CODE,
-  recordPlatformPrincipalLookupFailure,
-} from '@/features/databaseAvailability'
+import { DATABASE_TEMPORARILY_UNAVAILABLE_CODE } from '@/features/databaseAvailability/availability'
+import { recordPlatformPrincipalLookupFailure } from '@/features/databaseAvailability'
 import { mockUsers } from '../helpers/mockUsers'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 

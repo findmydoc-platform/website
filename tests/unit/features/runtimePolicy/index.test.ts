@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isClientPreviewRuntime,
   isPreviewRuntime,
   resolveClientRuntimeClass,
   resolveClientRuntimeEnvironment,
@@ -91,13 +90,6 @@ describe('runtimePolicy', () => {
 
     expect(runtimeEnvironment).toBe('preview')
     expect(runtimeClass).toBe('preview')
-    expect(
-      isClientPreviewRuntime({
-        NEXT_PUBLIC_VERCEL_ENV: undefined,
-        NEXT_PUBLIC_DEPLOYMENT_ENV: 'preview',
-        NODE_ENV: 'development',
-      }),
-    ).toBe(true)
   })
 
   it('uses NODE_ENV only for client development and test fallback', () => {

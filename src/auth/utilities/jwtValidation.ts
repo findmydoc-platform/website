@@ -16,7 +16,7 @@ import { getSupabaseLogger } from './supabaseLogger'
 import type { User } from '@supabase/supabase-js'
 import { hashLogValue, toLoggedError, type ServerLogger } from '@/utilities/logging/shared'
 
-export { extractTokenFromHeader, validateSupabaseUser } from '@/auth/utilities/supabaseAuthPolicy'
+export { extractTokenFromHeader } from '@/auth/utilities/supabaseAuthPolicy'
 
 export type SupabaseBearerValidationResult =
   { status: 'authenticated'; authData: AuthData } | { status: 'invalid' } | { status: 'unavailable' }

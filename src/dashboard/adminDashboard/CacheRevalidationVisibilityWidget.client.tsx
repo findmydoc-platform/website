@@ -139,7 +139,7 @@ const toVisibilityViewModel = (value: unknown): CacheRevalidationVisibilityViewM
   }
 }
 
-export const CacheRevalidationVisibilityWidget: React.FC = () => {
+const CacheRevalidationVisibilityWidget: React.FC = () => {
   const [snapshot, setSnapshot] = React.useState<CacheRevalidationVisibilityViewModel | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [accessDenied, setAccessDenied] = React.useState(false)

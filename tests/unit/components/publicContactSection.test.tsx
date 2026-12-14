@@ -4,7 +4,8 @@ import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_CONTACT_FORM_LABELS, PublicContactSection } from '@/components/organisms/Contact'
+import { DEFAULT_CONTACT_FORM_LABELS } from '@/components/organisms/Contact/contactRequestForm.shared'
+import { PublicContactSection } from '@/components/organisms/Contact'
 
 describe('PublicContactSection', () => {
   it('can render as the page h1 and submit submission metadata with the contact payload', async () => {

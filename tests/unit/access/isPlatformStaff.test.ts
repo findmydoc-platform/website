@@ -9,7 +9,7 @@
 import { describe, it, beforeEach, afterEach, vi } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
-import { isPlatformStaff, isPlatformStaffOrSelf } from '@/access/isPlatformStaff'
+import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { canRunPayloadJobs } from '@/access/payloadJobs'
 
 describe('isPlatformStaff', () => {
@@ -40,21 +40,6 @@ describe('isPlatformStaff', () => {
 
   it('returns false for null user', () => {
     const result = isPlatformStaff(createAccessArgs(null))
-    expectAccess.none(result)
-  })
-
-  it('allows platform staff to access any user in self-or-admin mode', () => {
-    const result = isPlatformStaffOrSelf(createAccessArgs(mockUsers.platform(), { extra: { id: 99 } }))
-    expectAccess.full(result)
-  })
-
-  it('denies clinic staff access to platform principals', () => {
-    const result = isPlatformStaffOrSelf(createAccessArgs(mockUsers.clinic(42), { extra: { id: 99 } }))
-    expectAccess.none(result)
-  })
-
-  it('denies anonymous access', () => {
-    const result = isPlatformStaffOrSelf(createAccessArgs(mockUsers.anonymous(), { extra: { id: 99 } }))
     expectAccess.none(result)
   })
 })

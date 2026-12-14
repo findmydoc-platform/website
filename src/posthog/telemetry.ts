@@ -1,8 +1,6 @@
 import { getCurrentIsoTimestampString } from '@/utilities/timestamps'
 import { sanitizePostHogRequestUrl } from './exception-context'
 
-export { sanitizePostHogRequestUrl } from './exception-context'
-
 type HeaderRecord = Record<string, string | string[] | undefined>
 
 type RequestHeaderCarrier = {

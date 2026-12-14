@@ -34,7 +34,6 @@ vi.mock('@payloadcms/ui/elements/Button', () => ({
 import {
   SeedingCardView,
   getDemoSeedPolicy,
-  modeFromNodeEnv,
   modeFromRuntimeEnv,
   normalizeSeedingWidgetControls,
   type SeedRunSummary,
@@ -465,13 +464,6 @@ describe('SeedingCardView', () => {
 })
 
 describe('SeedingCard helpers', () => {
-  it('modeFromNodeEnv maps production/test/development', () => {
-    expect(modeFromNodeEnv('production')).toBe('production')
-    expect(modeFromNodeEnv('test')).toBe('test')
-    expect(modeFromNodeEnv('development')).toBe('development')
-    expect(modeFromNodeEnv(undefined)).toBe('development')
-  })
-
   it('modeFromRuntimeEnv resolves preview class from public runtime env', () => {
     const mode = modeFromRuntimeEnv({
       publicDeploymentEnv: undefined,

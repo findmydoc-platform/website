@@ -724,15 +724,4 @@ export async function findPostSitemapDocs(payload: Payload, locale: ContentLocal
   return result.docs
 }
 
-export async function countPublishedPosts(payload: Payload, where?: Where): Promise<number> {
-  const result = await payload.count({
-    collection: 'posts',
-    locale: 'en',
-    overrideAccess: false,
-    where: mergePublishedWhere(where),
-  })
-
-  return result.totalDocs
-}
-
 export { POST_DETAIL_SELECT, POST_LATEST_SELECT, POST_LIST_SELECT, POST_SITEMAP_SELECT }

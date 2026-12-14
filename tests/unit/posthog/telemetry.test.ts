@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  extractPostHogDistinctIdFromCookieHeader,
-  sanitizePostHogRequestUrl,
-  sendRequestErrorToPostHog,
-} from '../../../src/posthog/telemetry'
+import { extractPostHogDistinctIdFromCookieHeader, sendRequestErrorToPostHog } from '../../../src/posthog/telemetry'
+import { sanitizePostHogRequestUrl } from '../../../src/posthog/exception-context'
 
 const sendExceptionToPostHog = vi.hoisted(() => vi.fn())
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildListingComparisonResolvedDataCacheKey } from '@/utilities/listingComparison/serverData'
+import { buildListingComparisonResolvedDataCacheKey } from '@/utilities/listingComparison/serverData/getListingComparisonServerData'
 
 const collidingServiceFacets = {
   cityDocs: [],

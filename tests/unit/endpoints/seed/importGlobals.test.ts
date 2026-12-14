@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Payload } from 'payload'
-import { seedGlobalsBaseline } from '@/endpoints/seed/globals/globals-seed'
+import { importGlobals } from '@/endpoints/seed/utils/import-globals'
 
-describe('seedGlobalsBaseline', () => {
+describe('importGlobals', () => {
   it('seeds all baseline globals', async () => {
     const updateGlobal = vi.fn().mockResolvedValue(undefined)
     const find = vi.fn().mockResolvedValue({
@@ -17,7 +17,7 @@ describe('seedGlobalsBaseline', () => {
       },
     } as unknown as Payload
 
-    const result = await seedGlobalsBaseline(payload)
+    const result = await importGlobals(payload)
 
     expect(updateGlobal).toHaveBeenCalledTimes(6)
     expect(updateGlobal).toHaveBeenCalledWith(
@@ -134,6 +134,6 @@ describe('seedGlobalsBaseline', () => {
         }),
       )
     }
-    expect(result).toEqual({ created: 0, updated: 4 })
+    expect(result).toEqual({ created: 0, updated: 4, warnings: [], failures: [] })
   })
 })

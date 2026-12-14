@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { extractTokenFromHeader, validateSupabaseUser, transformSupabaseUser } from '@/auth/utilities/jwtValidation'
+import { extractTokenFromHeader, transformSupabaseUser } from '@/auth/utilities/jwtValidation'
+import { validateSupabaseUser } from '@/auth/utilities/supabaseAuthPolicy'
 import type { User } from '@supabase/supabase-js'
 
 const makeSupabaseUser = (overrides: Partial<User> = {}): User => ({

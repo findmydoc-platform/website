@@ -1,10 +1,7 @@
 import { expect, test, type BrowserContext } from '@playwright/test'
 
-import {
-  COOKIE_CONSENT_COOKIE_NAME,
-  COOKIE_CONSENT_DEFAULT_VERSION,
-  parseCookieConsentState,
-} from '../../../src/features/cookieConsent'
+import { COOKIE_CONSENT_COOKIE_NAME, parseCookieConsentState } from '../../../src/features/cookieConsent'
+import { COOKIE_CONSENT_DEFAULT_VERSION } from '../../../src/features/cookieConsent/constants'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { setCookieConsent } from '../helpers/cookieConsent'
 

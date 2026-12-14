@@ -5,7 +5,6 @@ import { createMockReq, createMockPayload } from '../helpers/testHelpers'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { isClinicStaff } from '@/access/isClinicStaff'
 import { isPatient } from '@/access/isPatient'
-import { authenticated } from '@/access/authenticated'
 import { platformOrOwnClinicResource } from '@/access/scopeFilters'
 import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 
@@ -21,42 +20,42 @@ describe('Access Function Error Handling', () => {
       {
         scenario: 'null user',
         user: null,
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: false },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'undefined user',
         user: undefined,
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: false },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'empty user object',
         user: {},
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'user with invalid collection and userType',
         user: { id: 1, collection: 'unknown', userType: 'invalid' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'user with unknown collection',
         user: { id: 1, collection: 'unknown' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'user with invalid collection',
         user: { id: 1, collection: 'invalid', userType: 'platform' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'user with missing collection',
         user: { id: 1, userType: 'platform' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
         scenario: 'user with wrong collection for userType',
         user: { id: 1, collection: 'patients', userType: 'platform' },
-        expected: { isPlatform: false, isClinic: false, isPatient: true, isAuth: true },
+        expected: { isPlatform: false, isClinic: false, isPatient: true },
       },
     ])('Access functions handle $scenario correctly', ({ user, expected }) => {
       const req = createMockReq(user)
@@ -64,7 +63,6 @@ describe('Access Function Error Handling', () => {
       expect(isPlatformStaff({ req })).toBe(expected.isPlatform)
       expect(isClinicStaff({ req })).toBe(expected.isClinic)
       expect(isPatient({ req })).toBe(expected.isPatient)
-      expect(authenticated({ req })).toBe(expected.isAuth)
     })
   })
 
@@ -149,15 +147,13 @@ describe('Access Function Error Handling', () => {
       expect(isClinicStaff({ req })).toBe(false)
       // @ts-expect-error - Intentionally testing invalid input
       expect(isPatient({ req })).toBe(false)
-      // @ts-expect-error - Intentionally testing invalid input
-      expect(authenticated({ req })).toBe(false)
     })
 
     test('Functions handle completely invalid request structure', () => {
       const invalidReq = { someRandomProperty: 'value' }
 
       // These may throw due to destructuring - that's acceptable behavior
-      const functions = [isPlatformStaff, isClinicStaff, isPatient, authenticated]
+      const functions = [isPlatformStaff, isClinicStaff, isPatient]
 
       functions.forEach((fn) => {
         try {

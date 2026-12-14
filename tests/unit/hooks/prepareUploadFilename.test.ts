@@ -10,10 +10,7 @@ import { ClinicMedia } from '@/collections/ClinicMedia'
 import { DoctorMedia } from '@/collections/DoctorMedia'
 import { PlatformContentMedia } from '@/collections/PlatformContentMedia'
 import { UserProfileMedia } from '@/collections/UserProfileMedia'
-import {
-  beforeOperationPrepareUploadFilename,
-  prepareUploadFilenameFromFilePathSync,
-} from '@/hooks/media/prepareUploadFilename'
+import { beforeOperationPrepareUploadFilename } from '@/hooks/media/prepareUploadFilename'
 import { beforeOperationNormalizeClinicMediaUpload } from '@/hooks/media/normalizeClinicMediaUpload'
 import { beforeOperationValidateMediaUpload } from '@/hooks/media/validateMediaUpload'
 
@@ -93,7 +90,6 @@ describe('beforeOperationPrepareUploadFilename', () => {
     } as never)
 
     expect((req.file as { name?: string }).name).toBe(`${shortHash(buffer)}-portrait.webp`)
-    expect(prepareUploadFilenameFromFilePathSync(filePath)).toBe(`${shortHash(buffer)}-portrait.webp`)
   })
 
   it('leaves metadata-only updates unchanged', async () => {

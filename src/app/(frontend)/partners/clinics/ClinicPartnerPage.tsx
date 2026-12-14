@@ -98,7 +98,7 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
             linkLabel: t('categories.explore', { specialty: item.title }),
           }))}
           featuredIds={landingSpecialtyCategories.featuredIds}
-          moreCategoriesLink={{ href: LISTING_COMPARISON_PATHS[locale] }}
+          moreCategoriesLink={{ href: (previewRoot ?? '') + LISTING_COMPARISON_PATHS[locale] }}
           copy={{
             all: t('categories.all'),
             filters: t('categories.label'),

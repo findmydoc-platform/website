@@ -11,6 +11,7 @@ import { COOKIE_CONSENT_COOKIE_NAME, parseCookieConsentState } from '@/features/
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { Heading } from '@/components/atoms/Heading'
 import { clinicInquirySectionId, clinicProfilePath } from '@/i18n/clinicProfilePath'
+import { informationalCopyHref } from '@/i18n/informationalCopyPaths'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getCookieConsentConfigs } from '@/app/(frontend)/_data/cookieConsent'
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
@@ -32,7 +33,11 @@ export type ClinicDetailPageArgs = {
   }>
 }
 
-export async function renderClinicProfile({ params }: ClinicDetailPageArgs, locale: UiCopyLocale) {
+export async function renderClinicProfile(
+  { params }: ClinicDetailPageArgs,
+  locale: UiCopyLocale,
+  previewRoot?: string,
+) {
   const { slug } = await params
   const [{ isEnabled: draftEnabled }, payload, requestHeaders, requestCookies, { website }] = await Promise.all([
     draftMode(),
@@ -106,7 +111,18 @@ export async function renderClinicProfile({ params }: ClinicDetailPageArgs, loca
 
   const data = {
     ...clinicDetailData,
-    breadcrumbs: clinicDetailData.breadcrumbs.map((item, index) => (index === 0 ? { ...item, ...home } : item)),
+    treatments: previewRoot
+      ? clinicDetailData.treatments.map((treatment) => {
+          const { comparisonLink } = treatment
+          if (!comparisonLink) return treatment
+          return { ...treatment, comparisonLink: { ...comparisonLink, href: previewRoot + comparisonLink.href } }
+        })
+      : clinicDetailData.treatments,
+    breadcrumbs: clinicDetailData.breadcrumbs.map((item, index) => {
+      if (index === 0) return { ...item, ...home, href: informationalCopyHref(home.href, previewRoot) }
+      if (index === 1 && previewRoot) return { ...item, href: previewRoot + item.href }
+      return item
+    }),
   }
   return (
     <>
@@ -168,7 +184,7 @@ function isClinicCopyPreview(requestHeaders: Headers): boolean {
 }
 
 /** Called by the protected Copy preview after its catalog has been authorized. */
-export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string | null) {
+export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string | null, root: string) {
   if (!isClinicCopyPreview(await headers())) notFound()
   if (!slug) {
     const payload = await getPayload({ config: configPromise })
@@ -197,7 +213,7 @@ export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string
       </section>
     )
   }
-  return renderClinicProfile({ params: Promise.resolve({ slug }) }, locale)
+  return renderClinicProfile({ params: Promise.resolve({ slug }) }, locale, root)
 }
 
 function clinicLanguagePaths(slug: string) {

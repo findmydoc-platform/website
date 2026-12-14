@@ -1,9 +1,9 @@
 import { getMessages } from 'next-intl/server'
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { PatientLoginFormContent } from '@/app/(frontend)/_components/PatientLoginFormContent'
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
+import { PasswordResetSignInOptions } from '@/app/(frontend)/auth/password/reset/PasswordResetSignInOptions'
 import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/ResetPasswordRequestForm'
 import { selectInquiryMessages } from '@/features/uiCopy/inquiry'
 import {
@@ -11,7 +11,6 @@ import {
   recoveryConfirmationCopy,
   recoveryRequestCopy,
 } from '@/features/uiCopy/passwordRecovery'
-import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import { patientLoginCopy } from '@/features/uiCopy/patientLogin'
 import { patientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
 import { patientVerificationCopy, patientVerificationResendCopy } from '@/features/uiCopy/patientVerification'
@@ -87,11 +86,10 @@ export async function PatientAccountCopyPreview({
     }
     case 'patient-verification':
     case 'patient-verification-invalid': {
-      const copy = await patientVerificationCopy(locale)
-      const [invalidTitle, ...invalidDetails] = authCopySentences(copy.invalid, locale)
+      const { copy, invalidTitle } = await patientVerificationCopy(locale)
       view = (
         <PatientVerificationPreview
-          copy={{ ...copy, invalid: invalidDetails.join(' ') || copy.invalid, resendHref: root + copy.resendHref }}
+          copy={{ ...copy, resendHref: root + copy.resendHref }}
           invalid={kind === 'patient-verification-invalid'}
           invalidTitle={invalidTitle}
         />
@@ -131,15 +129,11 @@ export async function PatientAccountCopyPreview({
           copy={copy.form}
           preparationNotice={copy.preparationNotice}
           signInOptions={
-            <nav
-              aria-label={copy.signInOptions}
-              className="mt-4 flex flex-wrap gap-x-4 border-t border-site-divider pt-1 text-sm text-primary"
-            >
-              <Link href={loginHref} className="inline-flex min-h-11 items-center underline">
-                {copy.patientSignIn}
-              </Link>
-              <span className="inline-flex min-h-11 items-center">{copy.staffSignIn}</span>
-            </nav>
+            <PasswordResetSignInOptions
+              label={copy.signInOptions}
+              patient={{ href: loginHref, label: copy.patientSignIn }}
+              staff={{ label: copy.staffSignIn }}
+            />
           }
           preview
         />

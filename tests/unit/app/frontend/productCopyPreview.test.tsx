@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom'
 import { renderToReadableStream } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -10,6 +11,10 @@ const commit = 'a'.repeat(40)
 const published = 'Published imprint fixture'
 const unpublished = 'Draft imprint fixture'
 const unavailableInquiry = 'No published clinic offers inquiries in this fixture'
+const loginCopy = {
+  de: { saved: 'Die Beispielanfrage wurde gespeichert.', submit: 'Zur Beispielanfrage anmelden' },
+  en: { saved: 'The example inquiry was saved.', submit: 'Sign in for the example inquiry' },
+}
 
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
@@ -29,7 +34,16 @@ vi.mock('next/headers', () => ({
 }))
 vi.mock('next-intl/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next-intl/server')>()),
-  getTranslations: async () => (key: string) => (key === 'unavailable' ? unavailableInquiry : 'Inquiry fixture'),
+  getFormatter: async () => ({ dateTime: () => '10 January 2030' }),
+  getTranslations:
+    async ({ locale, namespace }: { locale: keyof typeof loginCopy; namespace: string }) =>
+    (key: string) => {
+      if (namespace === 'auth.patientLogin') {
+        if (key === 'status.inquirySaved') return loginCopy[locale].saved
+        if (key === 'submit') return loginCopy[locale].submit
+      }
+      return key === 'unavailable' ? unavailableInquiry : 'Inquiry fixture'
+    },
 }))
 vi.mock('@/features/uiCopy/author/preview', () => ({
   resolvePersonalCopyCatalog: async () => ({ status: 'draft', commit }),
@@ -71,11 +85,17 @@ vi.mock('@/app/(frontend)/listing-comparison/ListingComparisonPage', () => ({
     <a href={`${root}/en/listing-comparison?page=${(await searchParams)?.page}`}>{`Comparison fixture: ${locale}`}</a>
   ),
 }))
-vi.mock('@/features/uiCopy/usage/PatientAccountCopyPreview', () => ({
-  PatientAccountCopyPreview: ({ target }: { target: { kind: string; locale: string } }) => (
-    <p>{`Patient preview fixture: ${target.kind}/${target.locale}`}</p>
-  ),
-}))
+vi.mock('@/features/uiCopy/usage/PatientAccountCopyPreview', async (importOriginal) => {
+  const { PatientAccountCopyPreview } =
+    await importOriginal<typeof import('@/features/uiCopy/usage/PatientAccountCopyPreview')>()
+  return {
+    PatientAccountCopyPreview: async (props: Parameters<typeof PatientAccountCopyPreview>[0]) => {
+      const { kind, locale } = props.target
+      if (kind === 'patient-login-saved-inquiry') return PatientAccountCopyPreview(props)
+      return <p>{`Patient preview fixture: ${kind}/${locale}`}</p>
+    },
+  }
+})
 vi.mock('@/i18n/runtimeCatalog', () => ({
   personalRuntimeMessages: async () => ({}),
   teamRuntimeMessages: async () => ({}),
@@ -206,6 +226,37 @@ it('does not open a real inquiry ID as an account preview', async () => {
   const page = ['patient', 'inquiries', 'e163ead8-cc70-4157-b1df-e246d2b312f8']
   await expect(TeamCopyReview({ params: Promise.resolve({ draft, commit, page }) })).rejects.toThrow('404')
 })
+
+it.each([
+  {
+    render: PersonalCopyPreview,
+    root: '/ui-copy-preview/' + draft,
+    prefix: [],
+    locale: 'de',
+  },
+  {
+    render: TeamCopyReview,
+    root: '/ui-copy-review/' + draft + '/' + commit,
+    prefix: ['en'],
+    locale: 'en',
+  },
+] as const)(
+  'shows the saved inquiry status with a disabled login in $root',
+  async ({ render, root, prefix, locale }) => {
+    const page = await render({
+      params: Promise.resolve({ draft, commit, page: [...prefix, 'login', 'patient', 'saved-inquiry'] }),
+    })
+    const html = await new Response(await renderToReadableStream(page)).text()
+    const { document } = new JSDOM(html).window
+    const form = document.querySelector('fieldset[disabled] form')
+
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(loginCopy[locale].saved)
+    expect(form?.querySelector('button[type="submit"]')?.textContent).toBe(loginCopy[locale].submit)
+    expect(form?.querySelector('a')?.getAttribute('href')).toBe(
+      `${root}${locale === 'en' ? '/en' : ''}/auth/password/reset`,
+    )
+  },
+)
 
 it('provides an anchored unavailable inquiry state when there is no published clinic to preview', async () => {
   const page = await PersonalCopyPreview({ params: Promise.resolve({ draft, page: ['clinics'] }) })

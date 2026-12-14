@@ -14,7 +14,7 @@ import type {
 } from '@/payload-types'
 import { BannerBlock } from '@/blocks/Banner/Component'
 import { CallToActionBlock } from '@/blocks/CallToAction/Component'
-import { resolveHrefFromReference } from '@/blocks/_shared/utils'
+import { resolveHrefFromReference, type MapCmsLinkHref } from '@/blocks/_shared/utils'
 import { cn } from '@/utilities/ui'
 import { containerVariants } from '@/components/molecules/Container'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
@@ -24,7 +24,7 @@ const linkConverters = LinkJSXConverter({})
 type NodeTypes = DefaultNodeTypes | SerializedBlockNode<CTABlockProps | MediaBlockProps | BannerBlockProps>
 
 const createJsxConverters =
-  (contentLocale?: ContentLocaleContext): JSXConvertersFunction<NodeTypes> =>
+  (contentLocale?: ContentLocaleContext, mapLinkHref?: MapCmsLinkHref): JSXConvertersFunction<NodeTypes> =>
   ({ defaultConverters }) => ({
     ...defaultConverters,
     ...linkConverters,
@@ -37,10 +37,11 @@ const createJsxConverters =
       if (isInternal && !href) return <>{children}</>
 
       const newTab = node.fields.newTab
+      const linkHref = mapLinkHref && href ? mapLinkHref(href) : href
       return (
         <a
           className="text-link"
-          href={href ?? undefined}
+          href={linkHref ?? undefined}
           rel={newTab ? 'noopener noreferrer' : undefined}
           target={newTab ? '_blank' : undefined}
         >
@@ -49,7 +50,14 @@ const createJsxConverters =
       )
     },
     blocks: {
-      banner: ({ node }) => <BannerBlock className="col-start-2 mb-4" contentLocale={contentLocale} {...node.fields} />,
+      banner: ({ node }) => (
+        <BannerBlock
+          {...node.fields}
+          className="col-start-2 mb-4"
+          contentLocale={contentLocale}
+          mapLinkHref={mapLinkHref}
+        />
+      ),
       mediaBlock: ({ node }) => (
         <MediaBlock
           className="col-span-3 col-start-1"
@@ -57,27 +65,29 @@ const createJsxConverters =
           {...node.fields}
           captionClassName="mx-auto max-w-3xl"
           contentLocale={contentLocale}
+          mapLinkHref={mapLinkHref}
           enableGutter={false}
           disableInnerContainer={true}
         />
       ),
-      cta: ({ node }) => <CallToActionBlock contentLocale={contentLocale} {...node.fields} />,
+      cta: ({ node }) => <CallToActionBlock {...node.fields} contentLocale={contentLocale} mapLinkHref={mapLinkHref} />,
     },
   })
 
 type Props = {
   data: SerializedEditorState
   contentLocale?: ContentLocaleContext
+  mapLinkHref?: MapCmsLinkHref
   enableGutter?: boolean
   enableProse?: boolean
 } & React.HTMLAttributes<HTMLDivElement>
 
 export default function RichText(props: Props) {
-  const { className, contentLocale, enableProse = true, enableGutter = true, ...rest } = props
+  const { className, contentLocale, mapLinkHref, enableProse = true, enableGutter = true, ...rest } = props
 
   return (
     <RichTextWithoutBlocks
-      converters={createJsxConverters(contentLocale)}
+      converters={createJsxConverters(contentLocale, mapLinkHref)}
       className={cn(
         {
           [containerVariants({ variant: 'default' })]: enableGutter,

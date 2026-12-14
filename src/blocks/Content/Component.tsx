@@ -3,7 +3,7 @@ import type { ContentBlock as ContentBlockProps, PlatformContentMedia } from '@/
 import { Content } from '@/components/organisms/Content'
 import type { ContentColumn, ContentImage } from '@/components/organisms/Content'
 import RichText from '@/blocks/_shared/RichText'
-import { isRecord, resolveHrefFromCMSLink } from '@/blocks/_shared/utils'
+import { isRecord, resolveHrefFromCMSLink, type MapCmsLinkHref } from '@/blocks/_shared/utils'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 import { versionPayloadMediaFileUrl } from '@/utilities/media/fileUrls'
 
@@ -40,6 +40,7 @@ function resolvePresentLink(
   enableLink: boolean,
   link: unknown,
   contentLocale?: ContentLocaleContext,
+  mapLinkHref?: MapCmsLinkHref,
 ): ContentColumn['link'] | undefined {
   if (!enableLink) return undefined
   if (!isRecord(link)) return undefined
@@ -51,7 +52,7 @@ function resolvePresentLink(
   if (!href) return undefined
 
   return {
-    href,
+    href: mapLinkHref?.(href) ?? href,
     label: l.label ?? null,
     newTab: !!l.newTab,
   }
@@ -59,10 +60,11 @@ function resolvePresentLink(
 
 type Props = ContentBlockProps & {
   contentLocale?: ContentLocaleContext
+  mapLinkHref?: MapCmsLinkHref
 }
 
 export const ContentBlock: React.FC<Props> = (props) => {
-  const { columns, contentLocale } = props
+  const { columns, contentLocale, mapLinkHref } = props
 
   const presentColumns: ContentColumn[] | undefined = React.useMemo(() => {
     if (!columns) return undefined
@@ -78,9 +80,9 @@ export const ContentBlock: React.FC<Props> = (props) => {
       const normalizedImageSize = (imageSize ?? 'content') as ContentColumn['imageSize']
 
       const richTextNode = richText ? (
-        <RichText contentLocale={contentLocale} data={richText} enableGutter={false} />
+        <RichText contentLocale={contentLocale} data={richText} enableGutter={false} mapLinkHref={mapLinkHref} />
       ) : undefined
-      const presentLink = resolvePresentLink(!!enableLink, link, contentLocale)
+      const presentLink = resolvePresentLink(!!enableLink, link, contentLocale, mapLinkHref)
 
       return {
         link: presentLink,
@@ -92,7 +94,7 @@ export const ContentBlock: React.FC<Props> = (props) => {
         caption: caption ?? null,
       }
     })
-  }, [columns, contentLocale])
+  }, [columns, contentLocale, mapLinkHref])
 
   return <Content columns={presentColumns} />
 }

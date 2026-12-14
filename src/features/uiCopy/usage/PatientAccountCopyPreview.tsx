@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 
 import { PatientLoginFormContent } from '@/app/(frontend)/_components/PatientLoginFormContent'
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
-import { PasswordResetSignInOptions } from '@/app/(frontend)/auth/password/reset/PasswordResetSignInOptions'
 import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/ResetPasswordRequestForm'
+import { PasswordResetSignInOptions } from '@/components/organisms/Auth/PasswordResetSignInOptions'
 import { selectInquiryMessages } from '@/features/uiCopy/inquiry'
 import {
   recoveryCompletionCopy,

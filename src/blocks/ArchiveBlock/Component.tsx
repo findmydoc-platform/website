@@ -6,6 +6,7 @@ import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import React from 'react'
 import RichText from '@/blocks/_shared/RichText'
+import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
 
 import { CollectionArchive } from '@/components/organisms/CollectionArchive'
 import { Container } from '@/components/molecules/Container'
@@ -17,10 +18,20 @@ type ArchivePost = Partial<Post> & Pick<PostSummaryDoc, 'title' | 'slug' | 'cate
 export const ArchiveBlock: React.FC<
   ArchiveBlockProps & {
     contentLocale?: ContentLocaleContext
+    mapLinkHref?: MapCmsLinkHref
     id?: string
   }
 > = async (props) => {
-  const { categories, contentLocale, id, introContent, limit: limitFromProps, populateBy, selectedDocs } = props
+  const {
+    categories,
+    contentLocale,
+    id,
+    introContent,
+    limit: limitFromProps,
+    mapLinkHref,
+    populateBy,
+    selectedDocs,
+  } = props
 
   const limit = limitFromProps ?? 10
 
@@ -88,13 +99,22 @@ export const ArchiveBlock: React.FC<
   }
 
   // Normalize posts to presentational props
-  const formattedPosts = posts.map((post) => normalizePost(post, { contentLocale }))
+  const formattedPosts = posts.map((post) => {
+    const formatted = normalizePost(post, { contentLocale })
+    return mapLinkHref ? { ...formatted, href: mapLinkHref(formatted.href) } : formatted
+  })
 
   return (
     <div className="my-16" id={`block-${id}`}>
       {introContent && (
         <Container className="mb-16">
-          <RichText className="ml-0 max-w-3xl" contentLocale={contentLocale} data={introContent} enableGutter={false} />
+          <RichText
+            className="ml-0 max-w-3xl"
+            contentLocale={contentLocale}
+            data={introContent}
+            enableGutter={false}
+            mapLinkHref={mapLinkHref}
+          />
         </Container>
       )}
       <CollectionArchive posts={formattedPosts} />

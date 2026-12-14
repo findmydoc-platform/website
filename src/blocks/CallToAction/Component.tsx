@@ -6,13 +6,14 @@ import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 import { CallToAction } from '@/components/organisms/CallToAction'
 import RichText from '@/blocks/_shared/RichText'
 import type { UiLinkProps } from '@/components/molecules/Link'
-import { isNotNull, resolveHrefFromCMSLink } from '@/blocks/_shared/utils'
+import { isNotNull, resolveHrefFromCMSLink, type MapCmsLinkHref } from '@/blocks/_shared/utils'
 
 type Props = CTABlockProps & {
   contentLocale?: ContentLocaleContext
+  mapLinkHref?: MapCmsLinkHref
 }
 
-export const CallToActionBlock: React.FC<Props> = ({ contentLocale, links, richText }) => {
+export const CallToActionBlock: React.FC<Props> = ({ contentLocale, links, mapLinkHref, richText }) => {
   const normalizedLinks = (links ?? [])
     .map((item) => {
       const link = item?.link
@@ -23,7 +24,7 @@ export const CallToActionBlock: React.FC<Props> = ({ contentLocale, links, richT
         link?.appearance === 'default' || link?.appearance === 'outline' ? link.appearance : ('inline' as const)
 
       return {
-        href,
+        href: mapLinkHref?.(href) ?? href,
         label: link?.label ?? null,
         newTab: !!link?.newTab,
         appearance,
@@ -31,7 +32,9 @@ export const CallToActionBlock: React.FC<Props> = ({ contentLocale, links, richT
     })
     .filter(isNotNull)
 
-  const richTextNode = richText ? <RichText contentLocale={contentLocale} data={richText} enableGutter={false} /> : null
+  const richTextNode = richText ? (
+    <RichText contentLocale={contentLocale} data={richText} enableGutter={false} mapLinkHref={mapLinkHref} />
+  ) : null
 
   return <CallToAction links={normalizedLinks} richText={richTextNode} />
 }

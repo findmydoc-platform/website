@@ -4,31 +4,43 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import PersonalCopyPreview from '@/app/(frontend)/ui-copy-preview/[draft]/[[...page]]/page'
 import TeamCopyReview from '@/app/(frontend)/ui-copy-review/[draft]/[commit]/[[...page]]/page'
+import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
 import type { Page } from '@/payload-types'
 
 const draft = 'f5372bc6-afcc-48ce-afd5-c5272a45a30c'
 const commit = 'a'.repeat(40)
-const published = 'Published imprint fixture'
+const published = { de: 'Veröffentlichtes Impressum als Testinhalt', en: 'Published legal notice fixture' }
 const unpublished = 'Draft imprint fixture'
 const unavailableInquiry = 'No published clinic offers inquiries in this fixture'
 const loginCopy = {
   de: { saved: 'Die Beispielanfrage wurde gespeichert.', submit: 'Zur Beispielanfrage anmelden' },
   en: { saved: 'The example inquiry was saved.', submit: 'Sign in for the example inquiry' },
 }
-const invalidVerification = { title: 'The fixture link has expired.', detail: 'Request another fixture link.' }
+const invalidVerification = {
+  personal: {
+    de: { title: 'Der persönliche Testlink ist abgelaufen.', detail: 'Fordere einen persönlichen Testlink an.' },
+    en: { title: 'The personal fixture link has expired.', detail: 'Request another personal fixture link.' },
+  },
+  team: {
+    de: { title: 'Der feste Testlink ist abgelaufen.', detail: 'Fordere einen festen Testlink an.' },
+    en: { title: 'The reviewed fixture link has expired.', detail: 'Request another reviewed fixture link.' },
+  },
+}
+const request = vi.hoisted(() => ({ headers: new Headers() }))
 
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
   getPayload: async () => ({
-    find: async (request: { collection: string; draft?: boolean }) => ({
-      docs: request.collection === 'pages' ? [imprint(request.draft ? unpublished : published)] : [],
+    find: async (query: { collection: string; draft?: boolean; locale: keyof typeof published }) => ({
+      docs: query.collection === 'pages' ? [imprint(query.draft ? unpublished : published[query.locale])] : [],
     }),
   }),
 }))
 vi.mock('next/headers', () => ({
   draftMode: async () => ({ isEnabled: true }),
-  headers: async () => new Headers({ 'x-findmydoc-personal-copy-preview': draft }),
+  headers: async () => request.headers,
 }))
 vi.mock('next-intl/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next-intl/server')>()),
@@ -41,7 +53,9 @@ vi.mock('next-intl/server', async (importOriginal) => ({
         if (key === 'submit') return loginCopy[locale].submit
       }
       if (namespace === 'auth.patientVerification.confirmation' && key === 'invalid') {
-        return `${invalidVerification.title} ${invalidVerification.detail}`
+        const mode = request.headers.has(TEAM_COPY_REVIEW_HEADER) ? 'team' : 'personal'
+        const { title, detail } = invalidVerification[mode][locale]
+        return `${title} ${detail}`
       }
       return key === 'unavailable' ? unavailableInquiry : 'Inquiry fixture'
     },
@@ -149,11 +163,20 @@ function imprint(text: string): Pick<Page, 'id' | 'slug' | 'layout'> {
           },
         ],
       },
+      {
+        blockType: 'cta',
+        links: [
+          { link: { type: 'custom', url: '/en/imprint?source=cms#proof', label: 'Preview an existing page' } },
+          { link: { type: 'custom', url: '/unsupported-cms-fixture', label: 'Open a public-only page' } },
+          { link: { type: 'custom', url: 'https://example.test/info', label: 'Open an external page' } },
+        ],
+      },
     ],
   }
 }
 
 beforeEach(() => {
+  request.headers = new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: draft })
   vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
   vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
   vi.stubEnv('UI_COPY_EDITOR_ORIGIN', 'https://editor.example.test')
@@ -170,7 +193,12 @@ it.each([
     const html = await new Response(await renderToReadableStream(component)).text()
     const { document } = new JSDOM(html).window
 
-    expect(document.querySelector(`article[lang="${locale}"]`)?.textContent).toContain(published)
+    const article = document.querySelector(`article[lang="${locale}"]`)
+    expect(article?.textContent).toContain(published[locale])
+    const hrefs = [...(article?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href'))
+    expect(hrefs).toContain(`${root}/en/imprint?source=cms${locale === 'de' ? '&locale=de' : ''}#proof`)
+    expect(hrefs).toContain(locale === 'de' ? '/unsupported-cms-fixture?locale=de' : '/unsupported-cms-fixture')
+    expect(hrefs).toContain('https://example.test/info')
     expect(html).not.toContain(unpublished)
     expect(html).toContain(`href="${root}${locale === 'en' ? '/en/auth/password/reset' : ''}"`)
     expect(html).toContain(`href="${root}/${path.join('/')}"`)
@@ -243,43 +271,55 @@ it('does not open a real inquiry ID as an account preview', async () => {
 })
 
 it.each([
-  { render: PersonalCopyPreview, root: '/ui-copy-preview/' + draft, prefix: [], confirmation: ['auth', 'confirm'] },
+  {
+    render: PersonalCopyPreview,
+    root: '/ui-copy-preview/' + draft,
+    mode: 'personal',
+    header: PERSONAL_COPY_PREVIEW_HEADER,
+    identity: draft,
+  },
   {
     render: TeamCopyReview,
     root: '/ui-copy-review/' + draft + '/' + commit,
-    prefix: ['en'],
-    confirmation: ['auth', 'en', 'confirm'],
+    mode: 'team',
+    header: TEAM_COPY_REVIEW_HEADER,
+    identity: `${draft}/${commit}`,
   },
 ] as const)(
   'keeps account navigation and form destinations inside $root',
-  async ({ render, root, prefix, confirmation }) => {
+  async ({ render, root, mode, header, identity }) => {
+    request.headers = new Headers({ [header]: identity })
     const documentAt = async (page: string[]) => {
       const component = await render({ params: Promise.resolve({ draft, commit, page }) })
       const html = await new Response(await renderToReadableStream(component)).text()
       return new JSDOM(html).window.document
     }
-    const localePath = prefix.length ? '/en' : ''
-    const login = `${root}${localePath}/login/patient`
-    const registration = await documentAt([...prefix, 'register', 'patient', 'saved-inquiry'])
-    const registrationForms = [...registration.querySelectorAll('fieldset[disabled] form')]
+    for (const locale of ['de', 'en'] as const) {
+      const prefix = locale === 'en' ? ['en'] : []
+      const confirmation = locale === 'en' ? ['auth', 'en', 'confirm'] : ['auth', 'confirm']
+      const localePath = locale === 'en' ? '/en' : ''
+      const login = `${root}${localePath}/login/patient`
+      const registration = await documentAt([...prefix, 'register', 'patient', 'saved-inquiry'])
+      const registrationForms = [...registration.querySelectorAll('fieldset[disabled] form')]
 
-    expect(registrationForms).toHaveLength(2)
-    expect(registrationForms.every((form) => form.querySelector('button[type="submit"]:disabled'))).toBe(true)
-    expect(registration.querySelector(`a[href="${login}"]`)).not.toBeNull()
+      expect(registrationForms).toHaveLength(2)
+      expect(registrationForms.every((form) => form.querySelector('button[type="submit"]:disabled'))).toBe(true)
+      expect(registration.querySelector(`a[href="${login}"]`)).not.toBeNull()
 
-    const reset = await documentAt([...prefix, 'auth', 'password', 'reset', 'saved-inquiry'])
-    const signIn = reset.querySelector('nav[aria-label="Fixture sign-in options"]')
-    expect(reset.querySelector('form')?.getAttribute('action')).toBeNull()
-    expect(reset.querySelector('[role="status"]')?.textContent).toBe('Fixture inquiry is saved')
-    expect(signIn?.querySelector('a')?.getAttribute('href')).toBe(login)
-    expect(signIn?.querySelectorAll('a')).toHaveLength(1)
-    expect(signIn?.querySelector('span')?.textContent).toBe('Fixture staff sign-in')
+      const reset = await documentAt([...prefix, 'auth', 'password', 'reset', 'saved-inquiry'])
+      const signIn = reset.querySelector('nav[aria-label="Fixture sign-in options"]')
+      expect(reset.querySelector('form')?.getAttribute('action')).toBeNull()
+      expect(reset.querySelector('[role="status"]')?.textContent).toBe('Fixture inquiry is saved')
+      expect(signIn?.querySelector('a')?.getAttribute('href')).toBe(login)
+      expect(signIn?.querySelectorAll('a')).toHaveLength(1)
+      expect(signIn?.querySelector('span')?.textContent).toBe('Fixture staff sign-in')
 
-    const invalid = await documentAt([...confirmation, 'patient-verification', 'invalid'])
-    expect(invalid.querySelector('h1')?.textContent).toBe(invalidVerification.title)
-    expect(invalid.querySelector('[role="alert"]')?.textContent).toBe(invalidVerification.detail)
-    const resend = `${root}${localePath}/register/patient#patient-verification-resend`
-    expect(invalid.querySelector(`a[href="${resend}"]`)).not.toBeNull()
+      const invalid = await documentAt([...confirmation, 'patient-verification', 'invalid'])
+      expect(invalid.querySelector('h1')?.textContent).toBe(invalidVerification[mode][locale].title)
+      expect(invalid.querySelector('[role="alert"]')?.textContent).toBe(invalidVerification[mode][locale].detail)
+      const resend = `${root}${localePath}/register/patient#patient-verification-resend`
+      expect(invalid.querySelector(`a[href="${resend}"]`)).not.toBeNull()
+    }
   },
 )
 

@@ -15,7 +15,7 @@ import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRou
 import { recoveryRequestCopy } from '@/features/uiCopy/passwordRecovery'
 import { PatientAccountCopyPreview } from '@/features/uiCopy/usage/PatientAccountCopyPreview'
 import { patientAccountPreviewStates } from '@/features/uiCopy/usage/patientAccount'
-import type { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
+import { copyPreviewHref, type copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { HOME_COPY_PREVIEW_PATHS } from '@/i18n/informationalCopyPaths'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 
@@ -75,7 +75,11 @@ export async function ProductCopyPreview({
     case 'imprint': {
       const route = await loadPublishedPageRoute(cmsSlug, target.locale)
       content = route ? (
-        <CmsPageArticle layout={route.page.layout} locale={route.locale} copyPreview />
+        <CmsPageArticle
+          layout={route.page.layout}
+          locale={route.locale}
+          copyPreview={{ mapLinkHref: (href) => copyPreviewHref(href, root) }}
+        />
       ) : (
         <CopyPreviewNotice>
           {en

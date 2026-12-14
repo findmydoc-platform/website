@@ -1,4 +1,4 @@
-import { PasswordResetSignInOptions } from './PasswordResetSignInOptions'
+import { PasswordResetSignInOptions } from '@/components/organisms/Auth/PasswordResetSignInOptions'
 import { ResetPasswordRequestForm, type ResetPasswordReason } from './ResetPasswordRequestForm'
 import { recoveryRequestMetadata } from './recoveryRequestMetadata'
 import { headers } from 'next/headers'

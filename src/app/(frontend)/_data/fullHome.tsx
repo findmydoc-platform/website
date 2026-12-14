@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { getTranslations } from 'next-intl/server'
 import configPromise from '@payload-config'
 
-import { RenderBlocks } from '@/blocks/RenderBlocks'
+import { RenderBlocks, type CmsBlockCopyPreview } from '@/blocks/RenderBlocks'
 import { BlogCardCollection } from '@/components/organisms/Blog/BlogCardCollection'
 import { FAQSection } from '@/components/organisms/FAQ'
 import { LandingHero } from '@/components/organisms/Heroes/LandingHero'
@@ -33,8 +33,14 @@ export async function renderFullHome(
   {
     page,
     beforeAdditionalBlocks,
+    copyPreview,
     previewRoot,
-  }: { page?: PublicPageRoute['page']; beforeAdditionalBlocks?: React.ReactNode; previewRoot?: string } = {},
+  }: {
+    page?: PublicPageRoute['page']
+    beforeAdditionalBlocks?: React.ReactNode
+    copyPreview?: CmsBlockCopyPreview
+    previewRoot?: string
+  } = {},
 ) {
   const payload = await getPayload({ config: configPromise })
   const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog] = await Promise.all([
@@ -223,7 +229,7 @@ export async function renderFullHome(
         <RenderBlocks
           blocks={additionalBlocks}
           contentLocale={{ locale, fallbackLocale: false }}
-          copyPreview={Boolean(previewRoot)}
+          copyPreview={copyPreview}
         />
       )}
 

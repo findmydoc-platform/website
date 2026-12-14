@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { RenderBlocks } from '@/blocks/RenderBlocks'
+import { RenderBlocks, type CmsBlockCopyPreview } from '@/blocks/RenderBlocks'
 import type { Page } from '@/payload-types'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
@@ -12,7 +12,7 @@ export function CmsPageArticle({
 }: {
   layout: Page['layout']
   locale: ContentLocale
-  copyPreview?: boolean
+  copyPreview?: CmsBlockCopyPreview
   children?: ReactNode
 }) {
   return (

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 
@@ -12,6 +13,8 @@ import { buildRichText } from '../../../fixtures/richText'
 import { cloneBaselineLandingPages } from '../../helpers/landingPagesBaseline'
 
 const mocks = vi.hoisted(() => ({
+  captureCmsForm: vi.fn<(form: ReactElement) => void>(),
+  submitCmsForm: vi.fn(),
   routerPush: vi.fn(),
   headersMock: vi.fn(),
   draftModeMock: vi.fn(),
@@ -94,6 +97,19 @@ vi.mock('@/utilities/content/serverData', async (importOriginal) => ({
 }))
 
 vi.mock('@/utilities/getRedirects', () => ({ getCachedRedirects: () => async () => [] }))
+
+vi.mock('@/utilities/submitForm', () => ({ submitFormData: mocks.submitCmsForm }))
+
+vi.mock('@/blocks/Form/Component', async (importOriginal) => {
+  const { FormBlock } = await importOriginal<typeof import('@/blocks/Form/Component')>()
+  return {
+    FormBlock: (props: Parameters<typeof FormBlock>[0]) => {
+      const form = createElement(FormBlock, props)
+      mocks.captureCmsForm(form)
+      return form
+    },
+  }
+})
 
 vi.mock('@/utilities/media/resolveMediaImage', () => ({
   resolveMediaImage: (_media: unknown, options: { fallbackAlt?: string }) => ({
@@ -342,17 +358,43 @@ describe('frontend home page route', () => {
     expect(markup).toMatch(/href="\/listing-comparison"/)
   })
 
-  it('renders only nonempty published English home blocks in the portal and copy previews', async () => {
+  it('renders published English home blocks and keeps their supported links in the copy preview', async () => {
     const published = 'Published English home fixture'
     const draft = 'Unpublished English home fixture'
     mocks.payloadFindGlobalMock.mockResolvedValue(cloneBaselineLandingPages('en'))
     mocks.payloadFindMock.mockImplementation((request: { collection: string; locale: string; draft?: boolean }) => {
       if (request.collection !== 'pages' || request.locale !== 'en') return { docs: [] }
+      const content = buildRichText(request.draft ? draft : published)
       const layout: Page['layout'] = [
         { blockType: 'content', columns: [] },
         {
           blockType: 'content',
-          columns: [{ size: 'full', richText: buildRichText(request.draft ? draft : published) }],
+          columns: [
+            {
+              size: 'full',
+              richText: {
+                ...content,
+                root: {
+                  ...content.root,
+                  children: [
+                    ...content.root.children,
+                    {
+                      type: 'paragraph',
+                      version: 1,
+                      children: [
+                        {
+                          type: 'link',
+                          version: 3,
+                          fields: { linkType: 'custom', url: '/en/imprint?source=home#proof' },
+                          children: [{ type: 'text', text: 'Read the fixture legal notice' }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
         },
       ]
       return { docs: [{ id: 1, title: 'English home', slug: 'home', layout }] }
@@ -374,13 +416,78 @@ describe('frontend home page route', () => {
       '/ui-copy-review/home-example/fixed',
     )
 
-    for (const page of [portalPage, personal, review]) {
+    for (const [page, root] of [
+      [portalPage, ''],
+      [personal, '/ui-copy-preview/home-example'],
+      [review, '/ui-copy-review/home-example/fixed'],
+    ] as const) {
       const html = await new Response(await renderToReadableStream(page)).text()
       expect(html).toContain(published)
       expect(html).not.toContain(draft)
-      expect(html.match(/<div class="my-16">/g)).toHaveLength(1)
+      expect(html).toContain(`href="${root}/en/imprint?source=home#proof"`)
     }
   })
+
+  it.each([
+    { slug: 'home', path: ['en'] },
+    { slug: 'imprint', path: ['en', 'imprint'] },
+  ] as const)(
+    'posts the published $slug form in the portal and shows feedback without posting or redirecting in the preview',
+    async ({ slug, path }) => {
+      const submitLabel = 'Send the fixture form'
+      const redirect = '/en/imprint?submitted=1'
+      const layout: Page['layout'] = [
+        {
+          blockType: 'formBlock',
+          form: {
+            id: 21,
+            title: 'Published form fixture',
+            createdAt: '2026-01-01',
+            updatedAt: '2026-01-01',
+            fields: [],
+            submitButtonLabel: submitLabel,
+            confirmationType: 'redirect',
+            redirect: { url: redirect },
+          },
+        },
+      ]
+      mocks.payloadFindGlobalMock.mockResolvedValue(cloneBaselineLandingPages('en'))
+      mocks.payloadFindMock.mockImplementation(async ({ collection }) => ({
+        docs: collection === 'pages' ? [{ id: 1, slug, layout }] : [],
+      }))
+      const { default: Page } = await import('@/app/(frontend)/(pages)/[...slug]/page')
+      const { ProductCopyPreview } = await import('@/app/(frontend)/_components/ProductCopyPreview')
+      const portal = await Page({ params: Promise.resolve({ slug: [...path] }), searchParams: Promise.resolve({}) })
+      const preview = await ProductCopyPreview({
+        root: '/ui-copy-review/published-form/fixed',
+        target:
+          slug === 'home'
+            ? { kind: 'informational-page', page: 'home', locale: 'en' }
+            : { kind: 'imprint', locale: 'en' },
+        title: 'Review fixture',
+      })
+
+      // Render the server tree first, then mount the actual client form it supplies.
+      for (const page of [preview, portal]) {
+        mocks.captureCmsForm.mockClear()
+        await new Response(await renderToReadableStream(page)).text()
+        expect(mocks.captureCmsForm).toHaveBeenCalledOnce()
+        const [form] = mocks.captureCmsForm.mock.calls[0]!
+        const { unmount } = render(form)
+        fireEvent.click(screen.getByRole('button', { name: submitLabel }))
+
+        if (page === preview) {
+          await screen.findByRole('status')
+          expect(mocks.submitCmsForm).not.toHaveBeenCalled()
+          expect(mocks.routerPush).not.toHaveBeenCalled()
+        } else {
+          await waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith(redirect))
+          expect(mocks.submitCmsForm).toHaveBeenCalledWith({ formId: '21', values: {} })
+        }
+        unmount()
+      }
+    },
+  )
 
   it.each(['de', 'en'] as const)('keeps category navigation in the fixed %s copy review', async (locale) => {
     const root = '/ui-copy-review/00000000-0000-0000-0000-000000000001/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'

@@ -3,6 +3,7 @@ import React from 'react'
 import type { MediaBlock as MediaBlockPayload, PlatformContentMedia } from '@/payload-types'
 import { MediaBlock as MediaBlockOrganism } from '@/components/organisms/MediaBlock'
 import RichText from '@/blocks/_shared/RichText'
+import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 import { versionPayloadMediaFileUrl } from '@/utilities/media/fileUrls'
 import { resolveMediaImage } from '@/utilities/media/resolveMediaImage'
@@ -14,6 +15,7 @@ type Props = MediaBlockPayload & {
   contentLocale?: ContentLocaleContext
   enableGutter?: boolean
   imgClassName?: string
+  mapLinkHref?: MapCmsLinkHref
   staticImage?: StaticImageData
   disableInnerContainer?: boolean
 }
@@ -25,6 +27,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
     contentLocale,
     enableGutter,
     imgClassName,
+    mapLinkHref,
     media,
     staticImage,
     disableInnerContainer,
@@ -67,6 +70,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
           data={m.caption}
           enableGutter={false}
           enableProse={false}
+          mapLinkHref={mapLinkHref}
         />
       )
     }

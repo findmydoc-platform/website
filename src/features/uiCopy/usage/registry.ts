@@ -1,4 +1,6 @@
+import { HOME_COPY_PREVIEW_PATHS } from '@/i18n/informationalCopyPaths'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
+import { sanitizeInternalRedirectPathOrNull } from '@/utilities/routing/sanitizeInternalRedirectPath'
 import { clinicProfilePreviewTarget, clinicUsage } from './clinic'
 import { informationalCopyPreviewTarget, informationalCopyUsage } from './informationalPages'
 import { listingComparisonPreviewTarget, listingComparisonUsage, savedClinicsUsage } from './listingComparison'
@@ -39,4 +41,15 @@ export function copyPreviewTarget(page: string[] = []) {
     informationalCopyPreviewTarget(path) ??
     patientAccountPreviewTarget(path)
   )
+}
+
+export function copyPreviewHref(href: string, root: string): string {
+  if (sanitizeInternalRedirectPathOrNull({ nextPath: href }) !== href) return href
+
+  const [pathname] = href.split(/[?#]/, 1)
+  if (!pathname) return href
+  const previewPath = pathname === '/' ? HOME_COPY_PREVIEW_PATHS.de : pathname.replace(/\/$/, '')
+  if (!copyPreviewTarget(previewPath.slice(1).split('/'))) return href
+
+  return root + previewPath + href.slice(pathname.length)
 }

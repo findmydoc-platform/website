@@ -24,6 +24,8 @@ export type CMSLinkShape = {
   reference?: unknown
 }
 
+export type MapCmsLinkHref = (href: string) => string
+
 type CMSReferenceShape = {
   relationTo?: unknown
   value?: unknown

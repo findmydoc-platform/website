@@ -2,10 +2,12 @@
 
 import { startTransition, type Ref } from 'react'
 import { useRouter } from 'next/navigation'
-import { RegistrationForm, type RegistrationSubmitHandler } from '@/components/organisms/Auth/RegistrationForm'
+import type { RegistrationSubmitHandler } from '@/components/organisms/Auth/RegistrationForm'
 import { submitPatientRegistration } from '@/auth/utilities/registrationSubmissions'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
+
+import { PatientRegistrationFormContent } from './PatientRegistrationFormContent'
 
 type PatientRegistrationFormProps = Readonly<{
   copy: PatientRegistrationCopy
@@ -36,19 +38,12 @@ export function PatientRegistrationForm({
   }
 
   return (
-    <RegistrationForm
+    <PatientRegistrationFormContent
+      copy={copy}
       formRef={formRef}
-      title={copy.title}
-      description={copy.description}
-      fields={copy.fields}
       initialValues={initialValues}
-      submitButtonText={copy.submitButtonText}
-      successMessage={copy.successMessage}
-      formMessages={copy.formMessages}
-      links={{
-        login: { href: loginHref, text: copy.signInLink },
-        home: { href: '/', text: copy.homeLink },
-      }}
+      loginHref={loginHref}
+      homeHref="/"
       containerClassName={containerClassName}
       onSubmit={onSubmit ?? submit}
       onSuccess={() => {

@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
-import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import { ConfirmTokenHashForm } from './ConfirmTokenHashForm'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import { cookies } from 'next/headers'
@@ -87,8 +86,7 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
     )
   }
   if (type === 'patient-verification') {
-    const copy = await patientVerificationCopy(locale)
-    const [invalidTitle, ...invalidDetails] = authCopySentences(copy.invalid, locale)
+    const { copy, invalidTitle } = await patientVerificationCopy(locale)
     let csrf: string | null = null
     let inquiryContinuationPending = false
     try {
@@ -111,7 +109,7 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
       <LocalizedConfirmation locale={locale} type={type}>
         <PatientVerificationForm
           locale={locale}
-          copy={{ ...copy, invalid: invalidDetails.join(' ') || copy.invalid }}
+          copy={copy}
           csrf={csrf}
           invalidTitle={invalidTitle}
           inquiryContinuationPending={inquiryContinuationPending}

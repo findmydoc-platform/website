@@ -8,7 +8,7 @@ import { PatientVerificationView } from '@/app/(frontend)/auth/confirm/PatientVe
 import { RecoveryPasswordView } from '@/app/(frontend)/auth/password/reset/complete/ResetPasswordCompleteForm'
 import { PatientVerificationResendForm } from '@/app/(frontend)/register/patient/PatientVerificationResendForm'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
-import { RegistrationForm } from '@/components/organisms/Auth/RegistrationForm'
+import { PatientRegistrationFormContent } from '@/features/patientRegistration/PatientRegistrationFormContent'
 import type { PatientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
 import type { PatientVerificationCopy, PatientVerificationResendCopy } from '@/features/uiCopy/patientVerification'
 import type { RecoveryCompletionCopy, RecoveryConfirmationCopy } from '@/features/uiCopy/passwordRecovery'
@@ -52,10 +52,11 @@ export function PatientRegistrationPreview({
 }) {
   return (
     <fieldset disabled className="flex w-full max-w-md flex-col gap-6">
-      <RegistrationForm
-        {...copy}
+      <PatientRegistrationFormContent
+        copy={copy}
+        loginHref={loginHref}
+        homeHref={homeHref}
         containerClassName={PUBLIC_AUTH_FORM_CONTAINER_CLASSNAME}
-        links={{ login: { href: loginHref, text: copy.signInLink }, home: { href: homeHref, text: copy.homeLink } }}
         onSubmit={noSubmission}
       />
       <PatientVerificationResendForm copy={resend} onRequest={noSubmission} />

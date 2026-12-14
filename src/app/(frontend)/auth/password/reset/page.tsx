@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PasswordResetSignInOptions } from '@/components/organisms/Auth/PasswordResetSignInOptions'
 import { ResetPasswordRequestForm, type ResetPasswordReason } from './ResetPasswordRequestForm'
 import { recoveryRequestMetadata } from './recoveryRequestMetadata'
 import { headers } from 'next/headers'
@@ -15,9 +15,6 @@ import { uiCopyLocaleFromHeaders } from '@/i18n/requestLocale'
 export function generateMetadata() {
   return recoveryRequestMetadata('de')
 }
-
-const signInOptionLinkClassName =
-  'inline-flex min-h-11 items-center rounded-sm text-sm text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 type ResetPasswordPageProps = {
   searchParams?: Promise<{
@@ -62,17 +59,11 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
     <PublicAuthRouteShell>
       <ResetPasswordRequestForm
         signInOptions={
-          <nav
-            aria-label={copy.signInOptions}
-            className="mt-4 flex flex-wrap gap-x-4 border-t border-site-divider pt-1"
-          >
-            <Link href={patientSignInHref} className={signInOptionLinkClassName}>
-              {copy.patientSignIn}
-            </Link>
-            <Link href="/admin/login" className={signInOptionLinkClassName}>
-              {copy.staffSignIn}
-            </Link>
-          </nav>
+          <PasswordResetSignInOptions
+            label={copy.signInOptions}
+            patient={{ href: patientSignInHref, label: copy.patientSignIn }}
+            staff={{ href: '/admin/login', label: copy.staffSignIn }}
+          />
         }
         copy={copy.form}
         reason={reason}

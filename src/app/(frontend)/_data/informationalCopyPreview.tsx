@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 
-import { RenderBlocks } from '@/blocks/RenderBlocks'
 import type { informationalCopyPreviewTarget } from '@/features/uiCopy/usage/informationalPages'
 
 import { renderAboutPage } from '../about/AboutRoute'
@@ -23,16 +22,7 @@ export async function renderInformationalCopyPreview(
 
       const route = await loadPublishedPageRoute('home', locale)
       if (!route) notFound()
-      const blocks = route.page.layout?.filter(
-        (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
-      )
-      return renderFullHome(locale, {
-        previewRoot,
-        page: route.page,
-        extraContent: (
-          <RenderBlocks blocks={blocks ?? []} contentLocale={{ locale, fallbackLocale: false }} copyPreview />
-        ),
-      })
+      return renderFullHome(locale, { page: route.page, previewRoot })
     }
     case 'about':
       return renderAboutPage(locale, previewRoot)

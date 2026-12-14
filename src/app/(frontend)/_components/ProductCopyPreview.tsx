@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { CmsPageArticle } from '@/app/(frontend)/_components/CmsPageArticle'
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
 import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/ResetPasswordRequestForm'
 import { loadPublishedPageRoute } from '@/app/(frontend)/_data/loadPageRoute'
@@ -9,7 +10,6 @@ import {
   renderListingComparisonPreview,
   type ListingComparisonPageArgs,
 } from '@/app/(frontend)/listing-comparison/ListingComparisonPage'
-import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Heading } from '@/components/atoms/Heading'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { recoveryRequestCopy } from '@/features/uiCopy/passwordRecovery'
@@ -75,13 +75,7 @@ export async function ProductCopyPreview({
     case 'imprint': {
       const route = await loadPublishedPageRoute(cmsSlug, target.locale)
       content = route ? (
-        <article className="pt-12 pb-20 sm:pt-16 sm:pb-24" lang={route.locale}>
-          <RenderBlocks
-            blocks={route.page.layout}
-            contentLocale={{ locale: route.locale, fallbackLocale: false }}
-            copyPreview
-          />
-        </article>
+        <CmsPageArticle layout={route.page.layout} locale={route.locale} copyPreview />
       ) : (
         <CopyPreviewNotice>
           {en

@@ -9,7 +9,7 @@ import {
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PayloadRedirects } from '@/app/(frontend)/_components/PayloadRedirects'
 
-import { RenderBlocks } from '@/blocks/RenderBlocks'
+import { CmsPageArticle } from '@/app/(frontend)/_components/CmsPageArticle'
 import { generateMeta } from '@/utilities/generateMeta'
 import { findPublicCmsCanonicalBySlug } from '@/app/(frontend)/_data/resolveRedirectTargetPath'
 import { parseCmsRedirectPath } from '@/utilities/content/cmsRedirectPaths'
@@ -85,22 +85,14 @@ export default async function Page(args: Args) {
   }
 
   if (url === '/en' && route.locale === 'en' && !draft) {
-    const additionalBlocks = route.page.layout?.filter(
-      (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
-    )
     return renderFullHome('en', {
       page: route.page,
-      extraContent: (
-        <>
-          <PayloadRedirects disableNotFound url={url} />
-          <RenderBlocks blocks={additionalBlocks ?? []} contentLocale={{ locale: 'en', fallbackLocale: false }} />
-        </>
-      ),
+      beforeAdditionalBlocks: <PayloadRedirects disableNotFound url={url} />,
     })
   }
 
   return (
-    <article className="pt-12 pb-20 sm:pt-16 sm:pb-24" lang={route.locale}>
+    <CmsPageArticle layout={route.page.layout} locale={route.locale}>
       <CmsDocumentLanguage locale={route.locale} />
       {!draft && (
         <CmsLanguageSwitchRoute
@@ -110,8 +102,7 @@ export default async function Page(args: Args) {
       )}
       <PayloadRedirects disableNotFound url={url} />
       {draft && <LivePreviewListener />}
-      <RenderBlocks blocks={route.page.layout} contentLocale={{ locale: route.locale, fallbackLocale: false }} />
-    </article>
+    </CmsPageArticle>
   )
 }
 

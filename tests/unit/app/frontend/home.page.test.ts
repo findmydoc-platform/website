@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 
 import { HOLDING_VIEW_REQUEST_HEADER, TEMPORARY_LANDING_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import { FRONTEND_PATH_HEADER } from '@/i18n/requestLocale'
+import type { Page } from '@/payload-types'
 
+import { buildRichText } from '../../../fixtures/richText'
 import { cloneBaselineLandingPages } from '../../helpers/landingPagesBaseline'
 
 const mocks = vi.hoisted(() => ({
   headersMock: vi.fn(),
+  draftModeMock: vi.fn(),
   getPayloadMock: vi.fn(),
   payloadFindMock: vi.fn(),
   payloadFindGlobalMock: vi.fn(),
@@ -41,7 +44,7 @@ vi.mock('next-intl/server', async (importOriginal) => ({
 vi.mock('next/headers', () => ({
   headers: mocks.headersMock,
   cookies: vi.fn(async () => new Map()),
-  draftMode: vi.fn(async () => ({ isEnabled: false })),
+  draftMode: mocks.draftModeMock,
 }))
 
 vi.mock('@/app/(frontend)/AdminBarClientAdapter.client', () => ({ AdminBarClientAdapter: () => null }))
@@ -80,10 +83,13 @@ vi.mock('@/utilities/blog/normalizePost', () => ({
   normalizePost: mocks.normalizePostMock,
 }))
 
-vi.mock('@/utilities/content/serverData', () => ({
+vi.mock('@/utilities/content/serverData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utilities/content/serverData')>()),
   getCachedLatestPosts: mocks.getCachedLatestPostsMock,
   getCachedLandingPostTeasers: mocks.getCachedLandingPostTeasersMock,
 }))
+
+vi.mock('@/utilities/getRedirects', () => ({ getCachedRedirects: () => async () => [] }))
 
 vi.mock('@/utilities/media/resolveMediaImage', () => ({
   resolveMediaImage: (_media: unknown, options: { fallbackAlt?: string }) => ({
@@ -109,6 +115,7 @@ describe('frontend home page route', () => {
     mocks.copyRevision = 'one'
 
     mocks.headersMock.mockResolvedValue(new Headers())
+    mocks.draftModeMock.mockResolvedValue({ isEnabled: false })
     mocks.payloadFindMock.mockResolvedValue({ docs: [] })
     mocks.payloadFindGlobalMock.mockResolvedValue(cloneBaselineLandingPages())
     mocks.getCachedLatestPostsMock.mockResolvedValue([])
@@ -318,6 +325,46 @@ describe('frontend home page route', () => {
     expect(markup).toMatch(/<article[^>]+lang="de"/)
     expect(markup).toMatch(/<h1[^>]*>German CMS hero fixture<\/h1>/)
     expect(markup).toMatch(/href="\/listing-comparison"/)
+  })
+
+  it('renders only nonempty published English home blocks in the portal and copy previews', async () => {
+    const published = 'Published English home fixture'
+    const draft = 'Unpublished English home fixture'
+    mocks.payloadFindGlobalMock.mockResolvedValue(cloneBaselineLandingPages('en'))
+    mocks.payloadFindMock.mockImplementation((request: { collection: string; locale: string; draft?: boolean }) => {
+      if (request.collection !== 'pages' || request.locale !== 'en') return { docs: [] }
+      const layout: Page['layout'] = [
+        { blockType: 'content', columns: [] },
+        {
+          blockType: 'content',
+          columns: [{ size: 'full', richText: buildRichText(request.draft ? draft : published) }],
+        },
+      ]
+      return { docs: [{ id: 1, title: 'English home', slug: 'home', layout }] }
+    })
+    const portal = await import('@/app/(frontend)/(pages)/[...slug]/page')
+    const { renderInformationalCopyPreview } = await import('@/app/(frontend)/_data/informationalCopyPreview')
+    const portalPage = await portal.default({
+      params: Promise.resolve({ slug: ['en'] }),
+      searchParams: Promise.resolve({}),
+    })
+
+    mocks.draftModeMock.mockResolvedValue({ isEnabled: true })
+    const personal = await renderInformationalCopyPreview(
+      { kind: 'informational-page', page: 'home', locale: 'en' },
+      '/ui-copy-preview/home-example',
+    )
+    const review = await renderInformationalCopyPreview(
+      { kind: 'informational-page', page: 'home', locale: 'en' },
+      '/ui-copy-review/home-example/fixed',
+    )
+
+    for (const page of [portalPage, personal, review]) {
+      const html = await new Response(await renderToReadableStream(page)).text()
+      expect(html).toContain(published)
+      expect(html).not.toContain(draft)
+      expect(html.match(/<div class="my-16">/g)).toHaveLength(1)
+    }
   })
 
   it('updates both languages of the editorial byline when the selected revision changes over warm teaser data', async () => {

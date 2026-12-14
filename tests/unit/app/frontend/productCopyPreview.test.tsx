@@ -20,11 +20,8 @@ vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
   getPayload: async () => ({
-    find: async (request: { collection: string; draft?: boolean; locale: string }) => ({
-      docs:
-        request.collection === 'pages' && request.locale === 'de'
-          ? [imprint(request.draft ? unpublished : published)]
-          : [],
+    find: async (request: { collection: string; draft?: boolean }) => ({
+      docs: request.collection === 'pages' ? [imprint(request.draft ? unpublished : published)] : [],
     }),
   }),
 }))
@@ -152,14 +149,17 @@ it.each([
   { render: PersonalCopyPreview, root: '/ui-copy-preview/' + draft },
   { render: TeamCopyReview, root: '/ui-copy-review/' + draft + '/' + commit },
 ])('renders only the published imprint with Draft Mode enabled in $root', async ({ render, root }) => {
-  const component = await render({ params: Promise.resolve({ draft, commit, page: ['imprint'] }) })
-  const stream = await renderToReadableStream(component)
-  const html = await new Response(stream).text()
+  for (const locale of ['de', 'en'] as const) {
+    const path = locale === 'en' ? ['en', 'imprint'] : ['imprint']
+    const component = await render({ params: Promise.resolve({ draft, commit, page: path }) })
+    const html = await new Response(await renderToReadableStream(component)).text()
+    const { document } = new JSDOM(html).window
 
-  expect(html).toContain(published)
-  expect(html).not.toContain(unpublished)
-  expect(html).toContain(`href="${root}"`)
-  expect(html).toContain(`href="${root}/imprint"`)
+    expect(document.querySelector(`article[lang="${locale}"]`)?.textContent).toContain(published)
+    expect(html).not.toContain(unpublished)
+    expect(html).toContain(`href="${root}${locale === 'en' ? '/en/auth/password/reset' : ''}"`)
+    expect(html).toContain(`href="${root}/${path.join('/')}"`)
+  }
 })
 
 it('switches language within the same fixed team preview and the same expired-link state', async () => {

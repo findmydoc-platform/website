@@ -1,16 +1,24 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import germanMessages from '@findmydoc-platform/ui-copy/de.json'
 import { createTranslator } from 'next-intl'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ClinicDetailClientAdapter } from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
 import type { ClinicProfileCopyInput } from '@/features/clinicDetail/profileCopy'
 import { readInquiryConsentEvidence } from '@/features/inquiryCommunication/consent'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { TEAM_COPY_REVIEW_HEADER } from '@/features/uiCopy/review/contract'
+import { clinicDetailFixture } from '@/stories/fixtures/clinicDetail'
 import { DEFAULT_SITE_DESCRIPTION } from '@/utilities/socialPreview'
 
 const routeMocks = vi.hoisted(() => ({
-  clinicDetailComponent: vi.fn(() => null),
+  clinicDetailComponent: vi.fn<(props: React.ComponentProps<typeof ClinicDetailClientAdapter>) => React.ReactNode>(
+    () => null,
+  ),
   cookies: vi.fn(),
   draftMode: vi.fn(),
   findFavoriteClinicStateRecord: vi.fn(),
@@ -146,6 +154,7 @@ describe('frontend clinic detail route', () => {
     vi.resetModules()
     vi.clearAllMocks()
 
+    routeMocks.clinicDetailComponent.mockReset()
     routeMocks.cookies.mockResolvedValue({ get: vi.fn(() => null), getAll: vi.fn(() => []) })
     routeMocks.draftMode.mockResolvedValue({ isEnabled: false })
     routeMocks.getCachedPublicClinicDetailServerData.mockResolvedValue(clinicDetailData)
@@ -157,6 +166,65 @@ describe('frontend clinic detail route', () => {
       isPatient: false,
       patient: null,
     })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps clinic breadcrumbs and the treatment comparison link on the reviewed revision', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } })
+    vi.stubGlobal('scrollBy', vi.fn())
+    const draft = '00000000-0000-0000-0000-000000000001'
+    const revision = 'a'.repeat(40)
+    const root = '/ui-copy-review/' + draft + '/' + revision
+    routeMocks.headers.mockResolvedValue(new Headers({ [TEAM_COPY_REVIEW_HEADER]: draft + '/' + revision }))
+    routeMocks.getPayload.mockResolvedValue({ find: async () => ({ docs: [{ slug: 'home' }] }) })
+    const [treatment] = clinicDetailFixture.treatments
+    if (!treatment) throw new Error('Expected a treatment fixture')
+    routeMocks.getCachedPublicClinicDetailServerData.mockResolvedValue({
+      ...clinicDetailFixture,
+      breadcrumbs: [
+        { label: 'Home', href: '/en' },
+        { label: 'Clinics', href: '/en/listing-comparison' },
+        { label: clinicDetailFixture.clinicName, href: '/en/clinics/berlin-health-clinic' },
+      ],
+      treatments: [{ ...treatment, comparisonLink: { href: '/en/listing-comparison?treatment=42', label: 'Compare' } }],
+    })
+    const { ClinicDetailClientAdapter } = await vi.importActual<
+      typeof import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+    >('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+    routeMocks.clinicDetailComponent.mockImplementation((props) => <ClinicDetailClientAdapter {...props} />)
+    const { ProductCopyPreview } = await import('@/app/(frontend)/_components/ProductCopyPreview')
+    render(
+      await ProductCopyPreview({
+        root,
+        title: 'Review fixture',
+        target: { kind: 'clinic-profile', locale: 'en', slug: clinicDetailFixture.clinicSlug },
+      }),
+    )
+
+    const [home, comparison] = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getAllByRole('link')
+    expect(home?.getAttribute('href')).toBe(root + '/en')
+    expect(comparison?.getAttribute('href')).toBe(root + '/en/listing-comparison')
+
+    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(treatment.name) })[0]!)
+    const dialog = await screen.findByRole('dialog', { name: treatment.name })
+    expect(
+      within(dialog)
+        .getByRole('link', { name: /compare clinics/i })
+        .getAttribute('href'),
+    ).toBe(root + '/en/listing-comparison?treatment=42')
   })
 
   it('renders clinic detail JSON-LD from clinic detail server data', async () => {

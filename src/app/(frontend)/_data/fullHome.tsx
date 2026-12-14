@@ -60,7 +60,7 @@ export async function renderFullHome(
   const additionalBlocks = page?.layout?.filter(
     (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
   )
-  const comparisonPath = LISTING_COMPARISON_PATHS[locale]
+  const comparisonPath = (previewRoot ?? '') + LISTING_COMPARISON_PATHS[locale]
   const heroServiceOptions = specialtyCategories.items
     .map(({ title: label, id: value }) => ({ label, value }))
     .sort((a, b) => a.label.localeCompare(b.label, locale))

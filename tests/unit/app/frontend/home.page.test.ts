@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 
@@ -9,6 +12,7 @@ import { buildRichText } from '../../../fixtures/richText'
 import { cloneBaselineLandingPages } from '../../helpers/landingPagesBaseline'
 
 const mocks = vi.hoisted(() => ({
+  routerPush: vi.fn(),
   headersMock: vi.fn(),
   draftModeMock: vi.fn(),
   getPayloadMock: vi.fn(),
@@ -61,7 +65,7 @@ vi.mock('@vercel/toolbar/next', () => ({ VercelToolbar: () => null }))
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: mocks.routerPush }),
 }))
 vi.mock('@payload-config', () => ({
   default: {},
@@ -113,6 +117,15 @@ describe('frontend home page route', () => {
     vi.resetModules()
     vi.clearAllMocks()
     mocks.copyRevision = 'one'
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
 
     mocks.headersMock.mockResolvedValue(new Headers())
     mocks.draftModeMock.mockResolvedValue({ isEnabled: false })
@@ -133,9 +146,11 @@ describe('frontend home page route', () => {
   })
 
   afterEach(() => {
+    cleanup()
     vi.restoreAllMocks()
     vi.clearAllMocks()
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   })
 
   it('renders the standalone Production Holding document without blocking robots or Googlebot metadata', async () => {
@@ -365,6 +380,51 @@ describe('frontend home page route', () => {
       expect(html).not.toContain(draft)
       expect(html.match(/<div class="my-16">/g)).toHaveLength(1)
     }
+  })
+
+  it.each(['de', 'en'] as const)('keeps category navigation in the fixed %s copy review', async (locale) => {
+    const root = '/ui-copy-review/00000000-0000-0000-0000-000000000001/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const { renderFullHome } = await import('@/app/(frontend)/_data/fullHome')
+    const markup = renderToStaticMarkup(await renderFullHome(locale, { previewRoot: root }))
+
+    expect(markup).toContain(`href="${root}${locale === 'en' ? '/en' : ''}/listing-comparison"`)
+  })
+
+  it('submits the English preview search with its review revision and budget', async () => {
+    const root = '/ui-copy-review/00000000-0000-0000-0000-000000000001/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const landing = cloneBaselineLandingPages('en')
+    landing.home.testimonials = []
+    mocks.payloadFindGlobalMock.mockResolvedValue(landing)
+    mocks.payloadFindMock.mockImplementation(async ({ collection }) => ({
+      docs: collection === 'pages' ? [{ id: 1, slug: 'home', layout: [] }] : [],
+    }))
+    const { ProductCopyPreview } = await import('@/app/(frontend)/_components/ProductCopyPreview')
+    render(
+      await ProductCopyPreview({
+        root,
+        title: 'Review fixture',
+        target: { kind: 'informational-page', page: 'home', locale: 'en' },
+      }),
+    )
+
+    const budget = screen.getByRole('spinbutton')
+    fireEvent.change(budget, { target: { value: '5000' } })
+    fireEvent.submit(budget.closest('form')!)
+
+    expect(mocks.routerPush).toHaveBeenCalledWith(root + '/en/listing-comparison?budget=5000')
+  })
+
+  it('keeps clinic partner category links in the review', async () => {
+    const root = '/ui-copy-review/00000000-0000-0000-0000-000000000001/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const landing = cloneBaselineLandingPages()
+    mocks.payloadFindGlobalMock.mockImplementation(async ({ slug }) => ({
+      ...(slug === 'partnerLanding' ? landing.clinicPartners : landing.about),
+      _status: 'published',
+    }))
+    const { renderClinicPartnerPage } = await import('@/app/(frontend)/partners/clinics/ClinicPartnerPage')
+    const markup = renderToStaticMarkup(await renderClinicPartnerPage('de', root))
+
+    expect(markup).toContain('href="' + root + '/listing-comparison"')
   })
 
   it('updates both languages of the editorial byline when the selected revision changes over warm teaser data', async () => {

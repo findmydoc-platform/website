@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom'
+import { createTranslator } from 'next-intl'
 import { renderToReadableStream } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -29,6 +30,16 @@ const invalidVerification = {
 }
 const request = vi.hoisted(() => ({ headers: new Headers() }))
 
+function previewCatalog(mode: keyof typeof invalidVerification, locale: keyof typeof published) {
+  const { title, detail } = invalidVerification[mode][locale]
+  return {
+    auth: {
+      passwordRecovery: { request: { submit: 'Reset button fixture' } },
+      patientVerification: { confirmation: { invalid: `${title} ${detail}` } },
+    },
+  }
+}
+
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
@@ -45,23 +56,27 @@ vi.mock('next/headers', () => ({
 vi.mock('next-intl/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next-intl/server')>()),
   getFormatter: async () => ({ dateTime: () => '10 January 2030' }),
-  getTranslations:
-    async ({ locale, namespace }: { locale: keyof typeof loginCopy; namespace: string }) =>
-    (key: string) => {
+  getRequestConfig: (configure: typeof import('@/i18n/request').default) => configure,
+  getTranslations: async ({ locale, namespace }: { locale: keyof typeof loginCopy; namespace: string }) => {
+    if (namespace === 'auth.patientVerification.confirmation') {
+      const { default: getRequestConfig } = await import('@/i18n/request')
+      const config = await getRequestConfig({ locale, requestLocale: Promise.resolve(locale) })
+      const invalid = config.messages?.auth?.patientVerification?.confirmation?.invalid
+      if (typeof invalid !== 'string') throw new Error('Missing fixture verification message')
+      const translate = createTranslator({ locale, messages: { invalid } })
+      return (key: string) => (key === 'invalid' ? translate('invalid') : 'Inquiry fixture')
+    }
+    return (key: string) => {
       if (namespace === 'auth.patientLogin') {
         if (key === 'status.inquirySaved') return loginCopy[locale].saved
         if (key === 'submit') return loginCopy[locale].submit
       }
-      if (namespace === 'auth.patientVerification.confirmation' && key === 'invalid') {
-        const mode = request.headers.has(TEAM_COPY_REVIEW_HEADER) ? 'team' : 'personal'
-        const { title, detail } = invalidVerification[mode][locale]
-        return `${title} ${detail}`
-      }
       return key === 'unavailable' ? unavailableInquiry : 'Inquiry fixture'
-    },
+    }
+  },
 }))
 vi.mock('@/features/uiCopy/author/preview', () => ({
-  resolvePersonalCopyCatalog: async () => ({ status: 'draft', commit }),
+  resolvePersonalCopyCatalog: async () => ({ status: 'draft', id: draft, commit }),
 }))
 vi.mock('@/features/uiCopy/review/preview', () => ({ resolveTeamCopyCatalog: async () => 'authorized' }))
 vi.mock('@/features/uiCopy/passwordRecovery', () => ({
@@ -122,9 +137,11 @@ vi.mock('@/features/uiCopy/usage/PatientAccountCopyPreview', async (importOrigin
     },
   }
 })
-vi.mock('@/i18n/runtimeCatalog', () => ({
-  personalRuntimeMessages: async () => ({}),
-  teamRuntimeMessages: async () => ({}),
+vi.mock('@/globals/UiCopyDelivery/catalog', () => ({
+  readApprovedCatalog: async (_revision: string, locale: keyof typeof published) => previewCatalog('team', locale),
+  readDraftCatalog: async (_draft: string, _revision: string, locale: keyof typeof published) =>
+    previewCatalog('personal', locale),
+  catalogSource: vi.fn(),
 }))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),

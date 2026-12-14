@@ -111,6 +111,13 @@ export async function renderClinicProfile(
 
   const data = {
     ...clinicDetailData,
+    treatments: previewRoot
+      ? clinicDetailData.treatments.map((treatment) => {
+          const { comparisonLink } = treatment
+          if (!comparisonLink) return treatment
+          return { ...treatment, comparisonLink: { ...comparisonLink, href: previewRoot + comparisonLink.href } }
+        })
+      : clinicDetailData.treatments,
     breadcrumbs: clinicDetailData.breadcrumbs.map((item, index) => {
       if (index === 0) return { ...item, ...home, href: informationalCopyHref(home.href, previewRoot) }
       if (index === 1 && previewRoot) return { ...item, href: previewRoot + item.href }

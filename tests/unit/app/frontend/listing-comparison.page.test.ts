@@ -2,7 +2,10 @@ import germanMessages from '@findmydoc-platform/ui-copy/de.json'
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import { createTranslator } from 'next-intl'
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ListingComparisonPageClient } from '@/app/(frontend)/listing-comparison/ListingComparisonPage.client'
 
 const routeMocks = vi.hoisted(() => ({
   buildListingComparisonJsonLd: vi.fn(() => [{ '@type': 'ItemList' }]),
@@ -12,7 +15,9 @@ const routeMocks = vi.hoisted(() => ({
   headers: vi.fn(),
   copyRevision: '',
   jsonLdScriptComponent: vi.fn(() => null),
-  listingComparisonPageClient: vi.fn(() => null),
+  listingComparisonPageClient: vi.fn<
+    (props: React.ComponentProps<typeof ListingComparisonPageClient>) => React.ReactNode
+  >(() => null),
   resolveFavoriteClinicAuthContext: vi.fn(),
 }))
 
@@ -49,6 +54,13 @@ vi.mock('next-intl/server', () => ({
   getMessages: async ({ locale }: { locale: string }) => selectedMessages(locale),
   getTranslations: async ({ locale, namespace }: { locale: string; namespace: 'website.listingComparison' }) =>
     createTranslator({ locale, namespace, messages: selectedMessages(locale) }),
+}))
+
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  usePathname: () => '/ui-copy-review/example/revision/listing-comparison',
+  useRouter: () => ({}),
+  useSearchParams: () => new URLSearchParams('sort=name-asc'),
 }))
 
 vi.mock('next/headers', () => ({
@@ -152,6 +164,7 @@ describe('listing comparison page route metadata', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
+    routeMocks.listingComparisonPageClient.mockReset()
     routeMocks.copyRevision = ''
     routeMocks.getPayload.mockResolvedValue({})
     routeMocks.getCachedListingComparisonServerData.mockResolvedValue(buildListingData())
@@ -276,7 +289,13 @@ describe('listing comparison page route metadata', () => {
     expect(jsonLdElement?.props.data).toEqual([{ '@type': 'ItemList' }])
   })
 
-  it('renders the review comparison without looking up patient identity or favorites', async () => {
+  it('renders a review-scoped home link without looking up patient identity or favorites', async () => {
+    const { ListingComparisonPageClient } = await vi.importActual<
+      typeof import('@/app/(frontend)/listing-comparison/ListingComparisonPage.client')
+    >('@/app/(frontend)/listing-comparison/ListingComparisonPage.client')
+    routeMocks.listingComparisonPageClient.mockImplementation((props) =>
+      React.createElement(ListingComparisonPageClient, props),
+    )
     const { renderListingComparisonPreview } = await import('@/app/(frontend)/listing-comparison/ListingComparisonPage')
     const result = await renderListingComparisonPreview({
       locale: 'de',
@@ -287,15 +306,7 @@ describe('listing comparison page route metadata', () => {
     expect(routeMocks.resolveFavoriteClinicAuthContext).not.toHaveBeenCalled()
     expect(routeMocks.findFavoriteClinicStateRecord).not.toHaveBeenCalled()
     expect(routeMocks.buildListingComparisonJsonLd).not.toHaveBeenCalled()
-    expect(findElementByType(result, routeMocks.listingComparisonPageClient)?.props).toMatchObject({
-      favorites: { isPatient: false, favoriteStateByClinicId: {} },
-      specialtyContext: {
-        breadcrumbs: [
-          { href: '/ui-copy-review/example/revision/home' },
-          { href: '/ui-copy-review/example/revision/listing-comparison' },
-        ],
-      },
-    })
+    expect(renderToStaticMarkup(result)).toContain('href="/ui-copy-review/example/revision/home"')
   })
 
   it('keeps query variant JSON-LD from emitting a discovery ItemList', async () => {

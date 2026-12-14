@@ -64,7 +64,7 @@ export async function ProductCopyPreview({
   let content: ReactNode
   switch (target.kind) {
     case 'clinic-profile':
-      content = await renderClinicCopyPreview(target.locale, target.slug)
+      content = await renderClinicCopyPreview(target.locale, target.slug, root)
       break
     case 'listing-comparison':
       content = await renderListingComparisonPreview({ locale: target.locale, root, searchParams })

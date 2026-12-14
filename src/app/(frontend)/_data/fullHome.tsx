@@ -56,7 +56,7 @@ export async function renderFullHome(
     getTranslations({ locale, namespace: 'blog' }),
   ])
 
-  const comparisonPath = LISTING_COMPARISON_PATHS[locale]
+  const comparisonPath = (previewRoot ?? '') + LISTING_COMPARISON_PATHS[locale]
   const heroServiceOptions = specialtyCategories.items
     .map(({ title: label, id: value }) => ({ label, value }))
     .sort((a, b) => a.label.localeCompare(b.label, locale))

@@ -320,6 +320,14 @@ describe('frontend home page route', () => {
     expect(markup).toMatch(/href="\/listing-comparison"/)
   })
 
+  it.each(['de', 'en'] as const)('keeps category navigation in the fixed %s copy review', async (locale) => {
+    const root = '/ui-copy-review/00000000-0000-0000-0000-000000000001/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const { renderFullHome } = await import('@/app/(frontend)/_data/fullHome')
+    const markup = renderToStaticMarkup(await renderFullHome(locale, { previewRoot: root }))
+
+    expect(markup).toContain(`href="${root}${locale === 'en' ? '/en' : ''}/listing-comparison"`)
+  })
+
   it('updates both languages of the editorial byline when the selected revision changes over warm teaser data', async () => {
     const landingPages = cloneBaselineLandingPages()
     landingPages.home.blogTeaser = { title: 'Published teaser section fixture' }

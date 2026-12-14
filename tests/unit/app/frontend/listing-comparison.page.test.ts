@@ -290,7 +290,10 @@ describe('listing comparison page route metadata', () => {
     expect(findElementByType(result, routeMocks.listingComparisonPageClient)?.props).toMatchObject({
       favorites: { isPatient: false, favoriteStateByClinicId: {} },
       specialtyContext: {
-        breadcrumbs: [{ href: '/' }, { href: '/ui-copy-review/example/revision/listing-comparison' }],
+        breadcrumbs: [
+          { href: '/ui-copy-review/example/revision/home' },
+          { href: '/ui-copy-review/example/revision/listing-comparison' },
+        ],
       },
     })
   })

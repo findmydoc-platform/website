@@ -2,6 +2,7 @@ import { getMessages } from 'next-intl/server'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
+import { PatientLoginFormContent } from '@/app/(frontend)/_components/PatientLoginFormContent'
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
 import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/ResetPasswordRequestForm'
 import { selectInquiryMessages } from '@/features/uiCopy/inquiry'
@@ -52,20 +53,26 @@ export async function PatientAccountCopyPreview({
     case 'patient-login':
     case 'patient-login-check-email':
     case 'patient-login-saved-inquiry': {
-      const checkEmail = kind !== 'patient-login'
+      const afterRegistration = kind !== 'patient-login'
       const copy = await patientLoginCopy(
         locale,
         kind === 'patient-login-saved-inquiry' ? savedInquiryExpiresAt : undefined,
-        checkEmail,
+        afterRegistration,
       )
       view = (
         <PatientLoginPreview
-          copy={copy}
-          checkEmail={checkEmail}
-          homeHref={homeHref}
-          registrationHref={registrationHref}
-          recoveryHref={recoveryHref}
-        />
+          invalidCredentials={copy.errors.invalidCredentials}
+          validationMessages={copy.validationMessages}
+        >
+          <PatientLoginFormContent
+            copy={copy}
+            afterRegistration={afterRegistration}
+            homeHref={homeHref}
+            registrationHref={registrationHref}
+            recoveryHref={recoveryHref}
+            resendHref={registrationHref + '#patient-verification-resend'}
+          />
+        </PatientLoginPreview>
       )
       break
     }

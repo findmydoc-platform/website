@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { UI_COPY_LOCALE_HEADER, type UiCopyLocale } from '@/i18n/requestLocale'
@@ -13,6 +14,10 @@ function mockLoginRequest(locale: UiCopyLocale) {
 vi.mock('next/headers', () => ({ headers }))
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
+}))
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({}),
 }))
 
 describe('Patient LoginPage', () => {
@@ -48,14 +53,6 @@ describe('Patient LoginPage', () => {
     }
 
     return null
-  }
-
-  const containsHref = (node: React.ReactNode, href: string): boolean => {
-    if (!React.isValidElement(node)) return false
-    if (isObjectRecord(node.props) && node.props.href === href) return true
-
-    const children = isObjectRecord(node.props) ? node.props.children : undefined
-    return React.Children.toArray(children as React.ReactNode).some((child) => containsHref(child, href))
   }
 
   const getLoginPage = async () => {
@@ -116,6 +113,6 @@ describe('Patient LoginPage', () => {
     const loginRoot = findLoginRootElement(result)
 
     expect(loginRoot?.props.redirectPath).toBe('/')
-    expect(containsHref(result, '/register/patient')).toBe(true)
+    expect(renderToStaticMarkup(result)).toContain('href="/register/patient"')
   })
 })

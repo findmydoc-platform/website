@@ -1,4 +1,5 @@
 import RichText from '@/blocks/_shared/RichText'
+import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
 import { cmsFormCopy } from '@/features/uiCopy/cmsForm'
 import type { FormBlock as CmsFormBlock } from '@/payload-types'
 import { DEFAULT_CONTENT_LOCALE, type ContentLocaleContext } from '@/utilities/contentLocalization'
@@ -9,6 +10,7 @@ type Props = Omit<CmsFormBlock, 'blockType'> & {
   background?: 'primary' | 'secondary' | 'accent' | 'accent-2'
   contentLocale?: ContentLocaleContext
   copyPreview?: boolean
+  mapLinkHref?: MapCmsLinkHref
 }
 
 function formRedirect(url?: string) {
@@ -30,6 +32,7 @@ export async function FormBlockAdapter({
   contentLocale,
   id,
   copyPreview,
+  mapLinkHref,
 }: Props) {
   if (!form || typeof form !== 'object') return null
 
@@ -49,7 +52,9 @@ export async function FormBlockAdapter({
             ? {
                 blockType: field.blockType,
                 id: field.id,
-                content: field.message && <RichText contentLocale={contentLocale} data={field.message} />,
+                content: field.message && (
+                  <RichText contentLocale={contentLocale} data={field.message} mapLinkHref={mapLinkHref} />
+                ),
               }
             : field,
         ),
@@ -57,10 +62,19 @@ export async function FormBlockAdapter({
         redirect: formRedirect(form.redirect?.url),
         submitButtonLabel: form.submitButtonLabel?.trim() || undefined,
       }}
-      introContent={introContent && <RichText contentLocale={contentLocale} data={introContent} enableGutter={false} />}
+      introContent={
+        introContent && (
+          <RichText contentLocale={contentLocale} data={introContent} enableGutter={false} mapLinkHref={mapLinkHref} />
+        )
+      }
       confirmationMessage={
         form.confirmationMessage && (
-          <RichText contentLocale={contentLocale} data={form.confirmationMessage} enableGutter={false} />
+          <RichText
+            contentLocale={contentLocale}
+            data={form.confirmationMessage}
+            enableGutter={false}
+            mapLinkHref={mapLinkHref}
+          />
         )
       }
       copy={copy}

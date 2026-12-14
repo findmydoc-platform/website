@@ -2,6 +2,8 @@ import { getTranslations } from 'next-intl/server'
 import { localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
+import { authCopySentences } from './patientAuthPresentation'
+
 export async function patientVerificationResendCopy(locale: UiCopyLocale) {
   const translate = await getTranslations({ locale, namespace: 'auth.patientVerification.resend' })
 
@@ -26,25 +28,30 @@ export type PatientVerificationResendCopy = Awaited<ReturnType<typeof patientVer
 export async function patientVerificationCopy(locale: UiCopyLocale) {
   const translate = await getTranslations({ locale, namespace: 'auth.patientVerification.confirmation' })
   const registrationPath = localizedPatientAuthPath('/register/patient', locale)
+  const invalidMessage = translate('invalid')
+  const [invalidTitle, ...invalidDetails] = authCopySentences(invalidMessage, locale)
 
   return {
-    title: translate('title'),
-    description: translate('description'),
-    announcementPending: translate('announcementPending'),
-    invalid: translate('invalid'),
-    retry: translate('retry'),
-    inquiryContinuation: translate('inquiryContinuation'),
-    completed: translate('completed'),
-    confirming: translate('confirming'),
-    retryAction: translate('retryAction'),
-    continueAction: translate('continueAction'),
-    confirm: translate('confirm'),
-    resendLink: translate('resendLink'),
-    resendHref: `${registrationPath}#patient-verification-resend`,
+    invalidTitle,
+    copy: {
+      title: translate('title'),
+      description: translate('description'),
+      announcementPending: translate('announcementPending'),
+      invalid: invalidDetails.join(' ') || invalidMessage,
+      retry: translate('retry'),
+      inquiryContinuation: translate('inquiryContinuation'),
+      completed: translate('completed'),
+      confirming: translate('confirming'),
+      retryAction: translate('retryAction'),
+      continueAction: translate('continueAction'),
+      confirm: translate('confirm'),
+      resendLink: translate('resendLink'),
+      resendHref: `${registrationPath}#patient-verification-resend`,
+    },
   }
 }
 
-export type PatientVerificationCopy = Awaited<ReturnType<typeof patientVerificationCopy>>
+export type PatientVerificationCopy = Awaited<ReturnType<typeof patientVerificationCopy>>['copy']
 
 export async function patientVerificationMetadataTitle(locale: UiCopyLocale) {
   const translate = await getTranslations({ locale, namespace: 'auth.patientVerification.confirmation' })

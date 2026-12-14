@@ -9,6 +9,7 @@ import { CallToActionBlock } from '@/blocks/CallToAction/Component'
 import { ContentBlock } from '@/blocks/Content/Component'
 import { FormBlockAdapter } from '@/blocks/Form/FormBlockAdapter'
 import { MediaBlock } from '@/blocks/MediaBlock/Component'
+import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
 
 const blockComponents = {
   archive: ArchiveBlock,
@@ -19,10 +20,12 @@ const blockComponents = {
   mediaBlock: MediaBlock,
 }
 
+export type CmsBlockCopyPreview = { mapLinkHref: MapCmsLinkHref }
+
 export const RenderBlocks: React.FC<{
   blocks: Page['layout'][0][]
   contentLocale?: ContentLocaleContext
-  copyPreview?: boolean
+  copyPreview?: CmsBlockCopyPreview
 }> = (props) => {
   const { blocks, contentLocale, copyPreview } = props
 
@@ -43,7 +46,8 @@ export const RenderBlocks: React.FC<{
                   <Block
                     {...(block as unknown as Record<string, unknown>)}
                     contentLocale={contentLocale}
-                    {...(blockType === 'formBlock' && { copyPreview })}
+                    mapLinkHref={copyPreview?.mapLinkHref}
+                    {...(blockType === 'formBlock' && { copyPreview: Boolean(copyPreview) })}
                     disableInnerContainer
                   />
                 </div>

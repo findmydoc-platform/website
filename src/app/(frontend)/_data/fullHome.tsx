@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { getTranslations } from 'next-intl/server'
 import configPromise from '@payload-config'
 
+import { RenderBlocks, type CmsBlockCopyPreview } from '@/blocks/RenderBlocks'
 import { BlogCardCollection } from '@/components/organisms/Blog/BlogCardCollection'
 import { FAQSection } from '@/components/organisms/FAQ'
 import { LandingHero } from '@/components/organisms/Heroes/LandingHero'
@@ -31,9 +32,15 @@ export async function renderFullHome(
   locale: ContentLocale,
   {
     page,
-    extraContent,
+    beforeAdditionalBlocks,
+    copyPreview,
     previewRoot,
-  }: { page?: PublicPageRoute['page']; extraContent?: React.ReactNode; previewRoot?: string } = {},
+  }: {
+    page?: PublicPageRoute['page']
+    beforeAdditionalBlocks?: React.ReactNode
+    copyPreview?: CmsBlockCopyPreview
+    previewRoot?: string
+  } = {},
 ) {
   const payload = await getPayload({ config: configPromise })
   const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog] = await Promise.all([
@@ -56,6 +63,9 @@ export async function renderFullHome(
     getTranslations({ locale, namespace: 'blog' }),
   ])
 
+  const additionalBlocks = page?.layout?.filter(
+    (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
+  )
   const comparisonPath = (previewRoot ?? '') + LISTING_COMPARISON_PATHS[locale]
   const heroServiceOptions = specialtyCategories.items
     .map(({ title: label, id: value }) => ({ label, value }))
@@ -214,7 +224,14 @@ export async function renderFullHome(
         </ScrollReveal>
       )}
 
-      {extraContent}
+      {beforeAdditionalBlocks}
+      {additionalBlocks && (
+        <RenderBlocks
+          blocks={additionalBlocks}
+          contentLocale={{ locale, fallbackLocale: false }}
+          copyPreview={copyPreview}
+        />
+      )}
 
       {landingContent.contact.title && (
         <ScrollReveal>

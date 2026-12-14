@@ -12,6 +12,7 @@ import { formatListingComparisonResults, getListingComparisonPageCopy } from '@/
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
 import { buildIndexingMetadata, resolveListingComparisonIndexing } from '@/features/searchIndexing'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
+import { informationalCopyHref } from '@/i18n/informationalCopyPaths'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { buildFreshnessMetadata } from '@/utilities/freshness'
 import { getCachedListingComparisonServerData } from '@/utilities/listingComparison/serverData'
@@ -92,7 +93,7 @@ async function renderComparison({
   const { selected } = listingData.specialtyContext
   const home = await getPublicHomeDestination(locale, Boolean(readHoldingViewRequestHeader(requestHeaders)))
   const breadcrumbs = [
-    { ...home, label: t('home') },
+    { ...home, href: informationalCopyHref(home.href, previewRoot), label: t('home') },
     { href: (previewRoot ?? '') + LISTING_COMPARISON_PATHS[locale], label: t('clinics') },
     ...listingData.specialtyContext.breadcrumbs.map((item) => ({
       ...item,

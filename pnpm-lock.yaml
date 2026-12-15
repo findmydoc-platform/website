@@ -48,8 +48,8 @@ importers:
         specifier: 0.4.0
         version: 0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/payload-ai-image-disclosure':
-        specifier: 0.2.0
-        version: 0.2.0(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))
+        specifier: 0.2.1
+        version: 0.2.1(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))
       '@findmydoc-platform/ui-copy':
         specifier: 1.5.0
         version: 1.5.0
@@ -1081,8 +1081,8 @@ packages:
       react-dom: ^18.0.0 || ^19.0.0
       react-email: ^6.0.0
 
-  '@findmydoc-platform/payload-ai-image-disclosure@0.2.0':
-    resolution: {integrity: sha512-M5xTbItLMVutTnh47imVvxB+IY9kf/6SuamPm4tB+fYjSgNdbmGRLmSg4fmP+YsA0SvkJsuY6Jv1UWgy7XLs/g==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/payload-ai-image-disclosure/0.2.0/a73278177cce431e80277b974cb60524c9a2072d}
+  '@findmydoc-platform/payload-ai-image-disclosure@0.2.1':
+    resolution: {integrity: sha512-HVBH5RE53mtrZtsZuPfEfx5kDduElp+sUwW6qv8PwxgEIvYK0xqbzyoUw6oXpAGVg0cAsxGqfJnsVJatW+8aFw==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/payload-ai-image-disclosure/0.2.1/b0832ba86fea1aebf50b5de87e91c99f999b3bf0}
     peerDependencies:
       payload: ^3.94.2
 
@@ -9018,7 +9018,7 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       react-email: 6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@findmydoc-platform/payload-ai-image-disclosure@0.2.0(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))':
+  '@findmydoc-platform/payload-ai-image-disclosure@0.2.1(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))':
     dependencies:
       '@contentauth/c2pa-node': 0.12.3
       payload: 3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2)

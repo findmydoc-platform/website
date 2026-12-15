@@ -118,7 +118,8 @@ test('labels stay on their images across responsive crops and keep card navigati
     expect(response.ok(), 'Save the central disclosure explanation').toBe(true)
   }
   const issues = createBrowserIssueCollector(page)
-  const archiveLink = () => page.getByRole('link', { name: articleTitle, exact: true })
+  const archiveLink = () =>
+    page.getByRole('link', { name: articleTitle, exact: true }).and(page.locator(`[href="${fixture.path}"]`))
   const views = [
     {
       name: 'article-body',

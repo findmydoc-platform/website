@@ -204,6 +204,7 @@
       "unrs-resolver"
     ],
     "overrides": {
+      "@contentauth/c2pa-node@0.12.3>unzipper": "0.12.5",
       "@modelcontextprotocol/sdk": "1.32.2",
       "@payloadcms/plugin-mcp>zod": "4.6.7",
       "@tailwindcss/typography@0.5.20>postcss-selector-parser": "7.1.6",

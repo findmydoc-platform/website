@@ -24,6 +24,10 @@ vi.mock('@/utilities/content/serverData', () => ({
   findPublishedPostsPage: mocks.findPublishedPostsPageMock,
 }))
 
+vi.mock('@/features/aiImageDisclosure/loadAiImageDisclosureSettings', () => ({
+  loadAiImageDisclosureSettings: async () => ({}),
+}))
+
 vi.mock('@/utilities/blog/normalizePost', () => ({
   normalizePost: mocks.normalizePostMock,
 }))
@@ -106,6 +110,7 @@ describe('ArchiveBlock', () => {
     expect(mocks.normalizePostMock).toHaveBeenCalledWith(
       { id: 11, slug: 'hello-world', title: 'Hallo Welt' },
       {
+        aiImageDisclosureSettings: {},
         contentLocale: {
           locale: 'de',
           fallbackLocale: 'en',

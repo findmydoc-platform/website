@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 
 import { resolvePost } from '@/app/(frontend)/_data/resolvePost'
+import type { ResolveImageDisclosure } from '@/blocks/MediaBlock/Component'
 import { RelatedPosts } from '@/blocks/RelatedPosts/Component'
 import {
   CmsTranslationUnavailable,
@@ -16,6 +17,7 @@ import { PayloadRedirects } from '@/app/(frontend)/_components/PayloadRedirects'
 import RichText from '@/blocks/_shared/RichText'
 
 import { getAiImageDisclosureDisplay } from '@/features/aiImageDisclosure/display'
+import { loadAiImageDisclosureSettings } from '@/features/aiImageDisclosure/loadAiImageDisclosureSettings'
 import { PostHero } from '@/components/organisms/Heroes/PostHero'
 import { generateMeta } from '@/utilities/generateMeta'
 import PageClient from './page.client'
@@ -76,8 +78,13 @@ export async function renderPublishedPostPreview(slug: string, locale: ContentLo
 
 async function renderPostArticle(route: PublicPostRoute, draft: boolean, requestPath?: string, previewRoot?: string) {
   const { post, locale, canonicalPath } = route
-  const t = await getTranslations({ locale, namespace: 'blog' })
+  const [t, aiImageDisclosureSettings] = await Promise.all([
+    getTranslations({ locale, namespace: 'blog' }),
+    loadAiImageDisclosureSettings(locale, { live: draft || Boolean(previewRoot) }),
+  ])
   const contentLocale: ContentLocaleContext = { locale, fallbackLocale: false }
+  const resolveImageDisclosure: ResolveImageDisclosure = (choice) =>
+    getAiImageDisclosureDisplay(choice, locale, aiImageDisclosureSettings)
 
   const firstAuthor = post.populatedAuthors?.[0]
   const authorData = firstAuthor?.name
@@ -152,7 +159,7 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
         breadcrumbLabel={t('navigation.breadcrumb')}
         breadcrumbs={navigationBreadcrumbs}
         image={heroImage}
-        aiDisclosure={getAiImageDisclosureDisplay(heroMedia?.aiDisclosure, locale)}
+        aiDisclosure={resolveImageDisclosure(heroMedia?.aiDisclosure)}
       />
 
       {/* Action Bar - Back Link & Share Button */}
@@ -177,6 +184,7 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
                   contentLocale={contentLocale}
                   data={post.content}
                   enableGutter={false}
+                  resolveImageDisclosure={resolveImageDisclosure}
                 />
               ) : null}
               <DisclaimerNotice
@@ -188,6 +196,7 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
               />
               {relatedPosts && relatedPosts.length > 0 && (
                 <RelatedPosts
+                  aiImageDisclosureSettings={aiImageDisclosureSettings}
                   className="mt-10 sm:mt-12"
                   contentLocale={contentLocale}
                   docs={relatedPosts}

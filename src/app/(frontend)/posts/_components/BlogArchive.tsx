@@ -52,7 +52,7 @@ export async function renderBlogArchive(locale: ContentLocale, page = 1, preview
   ])
   if (page > 1 && (page > posts.totalPages || posts.docs.length === 0)) notFound()
 
-  const normalizedPosts = await localizeArchiveCards(posts.docs, locale, t, previewRoot)
+  const normalizedPosts = await localizeArchiveCards(posts.docs, locale, t, { previewRoot })
   const featuredPost = page === 1 ? normalizedPosts[0] : undefined
   const gridPosts = page === 1 ? normalizedPosts.slice(1) : normalizedPosts
   const breadcrumbs: BreadcrumbItem[] = [

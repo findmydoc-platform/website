@@ -36,6 +36,7 @@ export const CollectionArchive: React.FC<Props> = (props) => {
                     category={result.category}
                     categoryLang={result.categoryLang}
                     image={result.image}
+                    aiDisclosure={result.aiDisclosure}
                     author={result.author}
                   />
                 </div>

@@ -1,6 +1,7 @@
 import React, { useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
 import { Heading } from '@/components/atoms/Heading'
 import { cn } from '@/utilities/ui'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
@@ -21,6 +22,7 @@ export const Simple: React.FC<
   category,
   categoryLang,
   image,
+  aiDisclosure,
   author,
   className,
   lang,
@@ -39,18 +41,18 @@ export const Simple: React.FC<
   const authorName = author?.name || 'findmydoc Editorial Team'
 
   return (
-    <Link
-      href={href}
-      aria-label={title}
-      aria-describedby={languageLabel ? languageLabelId : undefined}
-      hrefLang={lang}
-      lang={lang}
-      className={cn(
-        'group block rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
-        className,
-      )}
-    >
-      <article className="flex h-full flex-col">
+    <article className="relative h-full">
+      <Link
+        href={href}
+        aria-label={title}
+        aria-describedby={languageLabel ? languageLabelId : undefined}
+        hrefLang={lang}
+        lang={lang}
+        className={cn(
+          'group flex h-full flex-col rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
+          className,
+        )}
+      >
         {/* Image with Category Overlay */}
         <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-3xl">
           <Image
@@ -62,9 +64,14 @@ export const Simple: React.FC<
             quality={imageQuality}
           />
 
-          {/* Category Badge - Top Right */}
+          {/* Category badge */}
           {category && (
-            <div className="absolute top-3 right-3 left-3 flex justify-end sm:top-4 sm:right-4 sm:left-4">
+            <div
+              className={cn(
+                'absolute inset-x-3 flex justify-end sm:inset-x-4',
+                image && aiDisclosure ? 'bottom-3 sm:bottom-4' : 'top-3 sm:top-4',
+              )}
+            >
               <span
                 title={category}
                 lang={categoryLang}
@@ -127,7 +134,8 @@ export const Simple: React.FC<
             {dateLabel || '\u00A0'}
           </span>
         </div>
-      </article>
-    </Link>
+      </Link>
+      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+    </article>
   )
 }

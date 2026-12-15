@@ -24,6 +24,8 @@ import { FAQSection } from '@/components/organisms/FAQ'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
 import { ClinicRegistrationLandingSection } from '../../_components/ClinicRegistrationLandingSection'
 import { getCachedLandingPostTeasers } from '@/utilities/content/serverData'
+import { getAiImageDisclosureDisplay } from '@/features/aiImageDisclosure/display'
+import { loadAiImageDisclosureSettings } from '@/features/aiImageDisclosure/loadAiImageDisclosureSettings'
 import { localizeArchiveCards } from '../../posts/localizeArchiveCards'
 import { clinicApplicationCopy } from '@/features/uiCopy/clinicApplication.server'
 import { getClinicRegistrationTreatmentCategories } from '@/utilities/clinicRegistration/treatmentCategories'
@@ -46,6 +48,7 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
     publishedAbout,
     t,
     blog,
+    aiImageDisclosureSettings,
   ] = await Promise.all([
     getClinicPartnerLandingContent(locale),
     getCachedLandingPostTeasers(locale),
@@ -55,11 +58,12 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
     getEditorialLandingLanguages('about'),
     getTranslations({ locale, namespace: 'website.home' }),
     getTranslations({ locale, namespace: 'blog' }),
+    loadAiImageDisclosureSettings(locale, { live: Boolean(previewRoot) }),
   ])
 
   const testimonials = landingContent.testimonials.filter(({ quote, role }) => Boolean(quote && role))
   const testimonialPosition = (index: number) => ({ index: index + 1, total: testimonials.length })
-  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, previewRoot)
+  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, { previewRoot, aiImageDisclosureSettings })
   const partnerContactHref = '#contact'
   const teamHref = landingContent.teamCta.buttonLink
   const teamLink = teamHref ? localizeEditorialHref(teamHref, ABOUT_PATHS, locale, publishedAbout) : undefined
@@ -72,6 +76,7 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
         title={landingContent.hero.title}
         description={landingContent.hero.description}
         image={landingContent.hero.image}
+        aiDisclosure={getAiImageDisclosureDisplay(landingContent.hero.aiDisclosure, locale, aiImageDisclosureSettings)}
       />
       <ScrollReveal>
         <LandingFeatures

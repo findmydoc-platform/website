@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
@@ -35,6 +36,7 @@ export const Enhanced: React.FC<EnhancedProps> = ({
   category,
   categoryLang,
   image,
+  aiDisclosure,
   author,
   variant = 'dark',
   className,
@@ -56,8 +58,13 @@ export const Enhanced: React.FC<EnhancedProps> = ({
   const authorName = author?.name || 'findmydoc Editorial Team'
 
   return (
-    <Link href={href} hrefLang={lang} aria-labelledby={titleId} className={cn('group block', className)}>
-      <article lang={lang} className="flex h-full flex-col">
+    <article lang={lang} className="relative h-full">
+      <Link
+        href={href}
+        hrefLang={lang}
+        aria-labelledby={titleId}
+        className={cn('group flex h-full flex-col', className)}
+      >
         {/* Image with Category Overlay */}
         <div className="relative mb-5 aspect-[4/3] overflow-hidden rounded-3xl">
           <Image
@@ -69,9 +76,9 @@ export const Enhanced: React.FC<EnhancedProps> = ({
             quality={imageQuality}
           />
 
-          {/* Category Badge - Top Right */}
+          {/* Category badge */}
           {category && (
-            <div className="absolute inset-x-4 top-4 flex justify-end">
+            <div className={cn('absolute inset-x-4 flex justify-end', image && aiDisclosure ? 'bottom-4' : 'top-4')}>
               <span
                 lang={categoryLang}
                 className="inline-block max-w-full rounded-full bg-white px-4 py-1.5 text-xs font-semibold wrap-anywhere text-foreground shadow-md"
@@ -164,7 +171,8 @@ export const Enhanced: React.FC<EnhancedProps> = ({
             )}
           />
         </div>
-      </article>
-    </Link>
+      </Link>
+      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+    </article>
   )
 }

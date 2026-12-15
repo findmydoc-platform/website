@@ -42,6 +42,7 @@ type LandingButtonCta = {
 
 type LandingHeroContent = SectionIntro & {
   image: ResolvedMediaImage
+  aiDisclosure?: PlatformContentMedia['aiDisclosure']
 }
 
 type LandingFaqContent = SectionIntro & {
@@ -435,6 +436,7 @@ export const normalizeHomeLandingContent = (landingPages: LandingPage) => {
       title: hero.title ?? '',
       description: hero.description ?? '',
       image: { ...image, alt: hero.imageAlt?.trim() ?? '' },
+      aiDisclosure: asLoadedMedia(hero.image)?.aiDisclosure,
     },
     testimonials: normalizeTestimonials(home.testimonials, 'home.testimonials', true).filter(({ quote, role }) =>
       Boolean(quote && role),
@@ -475,6 +477,7 @@ export const normalizeAboutLandingContent = (landingPages: Partial<Pick<LandingP
         resolveRequiredLandingImage(hero.image, 'about.hero.image', '', 'hero'),
         hero.imageAlt,
       ),
+      aiDisclosure: asLoadedMedia(hero.image)?.aiDisclosure,
     },
     why: normalizeAboutTextSection(about.why, 'about.why'),
     team: normalizeAboutTeam(about.team, landingPages.clinicPartners?.team),
@@ -518,6 +521,7 @@ export const normalizeClinicPartnerLandingContent = (
         resolveRequiredLandingImage(hero.image, 'clinicPartners.hero.image', ''),
         hero.imageAlt,
       ),
+      aiDisclosure: asLoadedMedia(hero.image)?.aiDisclosure,
     },
     features: {
       ...normalizeSectionIntro(features),

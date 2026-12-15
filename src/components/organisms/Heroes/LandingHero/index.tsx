@@ -3,6 +3,7 @@ import Image, { type StaticImageData } from 'next/image'
 
 import type { ComboboxOption } from '@/components/atoms/combobox'
 import type { ClinicSearchBarCopy } from '@/components/molecules/ClinicSearchBar'
+import { AiImageDisclosureBadge, type AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Container } from '@/components/molecules/Container'
 import { UiLink, type UiLinkProps } from '@/components/molecules/Link'
 import { SectionHeading } from '@/components/molecules/SectionHeading'
@@ -30,6 +31,7 @@ export type LandingHeroProps = {
   title: string
   description: string
   image?: ResolvedMediaImage | LandingHeroImageObject | string | StaticImageData
+  aiDisclosure?: AiImageDisclosureDisplay
   variant?: 'clinic-landing' | 'homepage' | 'image-backdrop'
   actions?: LandingHeroAction[]
   socialLinks?: {
@@ -49,6 +51,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
   title,
   description,
   image,
+  aiDisclosure,
   variant = 'clinic-landing',
   actions,
   socialLinks,
@@ -61,6 +64,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
   const isImageBackdrop = variant === 'image-backdrop'
   const hasImageObject = typeof image === 'object' && image !== null && 'src' in image
   const imageSrc = hasImageObject ? image.src : image
+  const disclosure = imageSrc && aiDisclosure
   const imageAlt = hasImageObject && 'alt' in image ? (image.alt ?? '') : 'Hero Background'
   const imageSizes = hasImageObject && 'sizes' in image ? image.sizes : undefined
   const imageQuality = hasImageObject && 'quality' in image ? image.quality : undefined
@@ -94,7 +98,12 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
 
   if (isImageBackdrop) {
     return (
-      <section className="relative isolate flex min-h-[34rem] items-center overflow-hidden bg-site-canvas py-14 sm:min-h-[40rem] sm:py-20 lg:min-h-[44rem]">
+      <section
+        className={cn(
+          'relative isolate flex min-h-[34rem] items-center overflow-hidden bg-site-canvas py-14 sm:min-h-[40rem] sm:py-20 lg:min-h-[44rem]',
+          disclosure && 'pt-20',
+        )}
+      >
         {imageSrc ? (
           <div className="absolute inset-0 -z-10 overflow-hidden">
             <Image
@@ -111,6 +120,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             <div className="absolute inset-0 bg-linear-to-r from-site-canvas via-site-canvas/82 to-site-canvas/18" />
           </div>
         ) : null}
+        {disclosure && <AiImageDisclosureBadge display={disclosure} />}
         <Container className="relative z-10">
           <div className="max-w-2xl">
             <SectionHeading
@@ -137,6 +147,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         isClinicLanding
           ? 'min-h-[34rem] overflow-hidden sm:min-h-[48rem]'
           : 'min-h-[32rem] flex-col py-9 sm:py-16 md:min-h-[39rem] lg:py-20 lg:pb-28',
+        disclosure && 'pt-20 sm:pt-20',
       )}
     >
       {imageSrc ? (
@@ -155,6 +166,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         </div>
       ) : null}
 
+      {disclosure && <AiImageDisclosureBadge display={disclosure} />}
       <Container className="relative z-10 flex flex-col items-center gap-8 text-center md:gap-10">
         <SectionHeading
           className="w-full"

@@ -1,12 +1,17 @@
 import type { StaticImageData } from 'next/image'
 import React from 'react'
 import type { MediaBlock as MediaBlockPayload, PlatformContentMedia } from '@/payload-types'
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { MediaBlock as MediaBlockOrganism } from '@/components/organisms/MediaBlock'
 import RichText from '@/blocks/_shared/RichText'
 import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 import { versionPayloadMediaFileUrl } from '@/utilities/media/fileUrls'
 import { resolveMediaImage } from '@/utilities/media/resolveMediaImage'
+
+export type ResolveImageDisclosure = (
+  choice: PlatformContentMedia['aiDisclosure'],
+) => AiImageDisclosureDisplay | undefined
 
 type Props = MediaBlockPayload & {
   breakout?: boolean
@@ -16,6 +21,7 @@ type Props = MediaBlockPayload & {
   enableGutter?: boolean
   imgClassName?: string
   mapLinkHref?: MapCmsLinkHref
+  resolveImageDisclosure?: ResolveImageDisclosure
   staticImage?: StaticImageData
   disableInnerContainer?: boolean
 }
@@ -29,6 +35,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
     imgClassName,
     mapLinkHref,
     media,
+    resolveImageDisclosure,
     staticImage,
     disableInnerContainer,
   } = props
@@ -41,6 +48,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
   let quality: number | undefined
   let type: 'video' | 'image' | undefined
   let captionNode: React.ReactNode
+  let aiDisclosure: AiImageDisclosureDisplay | undefined
 
   if (media && typeof media === 'object') {
     const m = media as PlatformContentMedia
@@ -61,6 +69,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
       alt = image?.alt
       size = image?.sizes
       quality = image?.quality
+      if (image && !staticImage) aiDisclosure = resolveImageDisclosure?.(m.aiDisclosure)
     }
     if (m.caption) {
       captionNode = (
@@ -92,6 +101,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
       quality={quality}
       type={type}
       caption={captionNode}
+      aiDisclosure={aiDisclosure}
     />
   )
 }

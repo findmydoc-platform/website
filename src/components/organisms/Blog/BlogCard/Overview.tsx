@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, Calendar, Clock } from 'lucide-react'
+import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
@@ -24,6 +25,7 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
   category,
   categoryLang,
   image,
+  aiDisclosure,
   author,
   className,
 }) => {
@@ -42,8 +44,8 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
   const authorAvatar = author?.avatar || avatarFallback
 
   return (
-    <Link href={href} aria-labelledby={titleId} className={cn('group block', className)}>
-      <article className="flex h-full flex-col">
+    <article className="relative h-full">
+      <Link href={href} aria-labelledby={titleId} className={cn('group flex h-full flex-col', className)}>
         {/* Image */}
         <div className="relative mb-5 aspect-[16/10] overflow-hidden rounded-xl">
           <Image
@@ -117,7 +119,8 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
             <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted-foreground transition-all group-hover:translate-x-1 group-hover:text-primary" />
           </div>
         )}
-      </article>
-    </Link>
+      </Link>
+      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+    </article>
   )
 }

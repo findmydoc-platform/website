@@ -1,10 +1,12 @@
 import type { PostCategoryLabel } from '@/utilities/content/postCategoryLabel'
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
+import { getAiImageDisclosureDisplay, type AiImageDisclosureSettings } from '@/features/aiImageDisclosure/display'
 import type { Post } from '@/payload-types'
 import { formatDate } from './formatDate'
 import { calculateReadTime } from './calculateReadTime'
 import { resolveMediaImage, type ResolvedMediaImage } from '@/utilities/media/resolveMediaImage'
 import { buildPostPath } from '@/utilities/content/postPaths'
-import type { ContentLocaleContext } from '@/utilities/contentLocalization'
+import { DEFAULT_CONTENT_LOCALE, type ContentLocaleContext } from '@/utilities/contentLocalization'
 
 export type BlogCardImageProps = Pick<ResolvedMediaImage, 'alt' | 'height' | 'src' | 'width'> &
   Partial<Pick<ResolvedMediaImage, 'quality' | 'sizes'>>
@@ -25,11 +27,13 @@ export type BlogCardBaseProps = {
   category?: string
   categoryLang?: string
   image?: BlogCardImageProps
+  aiDisclosure?: AiImageDisclosureDisplay
   author?: BlogCardAuthorProps
   className?: string
 }
 
 export type NormalizePostOptions = {
+  aiImageDisclosureSettings?: AiImageDisclosureSettings
   contentLocale?: ContentLocaleContext
 }
 
@@ -43,7 +47,7 @@ export function normalizePost(
   post: Partial<Post> & Pick<Post, 'title' | 'slug'> & { categoryLabel?: PostCategoryLabel },
   options: NormalizePostOptions = {},
 ): BlogCardBaseProps {
-  const { contentLocale } = options
+  const { contentLocale, aiImageDisclosureSettings } = options
 
   // Normalize hero image
   const heroImage = typeof post.heroImage === 'object' && post.heroImage !== null ? post.heroImage : null
@@ -92,6 +96,13 @@ export function normalizePost(
     category: post.categoryLabel?.title ?? categoryName,
     categoryLang: post.categoryLabel?.lang,
     image: imageProps,
+    aiDisclosure: imageProps
+      ? getAiImageDisclosureDisplay(
+          heroImage?.aiDisclosure,
+          contentLocale?.locale ?? DEFAULT_CONTENT_LOCALE,
+          aiImageDisclosureSettings,
+        )
+      : undefined,
     author: authorProps,
   }
 }

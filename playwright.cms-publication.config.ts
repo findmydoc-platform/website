@@ -6,6 +6,7 @@ export default defineConfig({
     'tests/e2e/public/cms-publication-cache.spec.ts',
     'tests/e2e/public/clinic-assignment-cache.spec.ts',
     'tests/e2e/public/editorial-media-cache.spec.ts',
+    'tests/e2e/public/editorial-image-disclosure.spec.ts',
   ],
   workers: 1,
   timeout: 180_000,

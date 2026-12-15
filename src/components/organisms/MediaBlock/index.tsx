@@ -3,6 +3,7 @@ import type { StaticImageData } from 'next/image'
 import { cn } from '@/utilities/ui'
 import React from 'react'
 
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Media } from '@/components/molecules/Media'
 import { containerVariants } from '@/components/molecules/Container'
 
@@ -22,10 +23,12 @@ export type MediaBlockProps = {
   quality?: number
   type?: 'video' | 'image'
   caption?: React.ReactNode
+  aiDisclosure?: AiImageDisclosureDisplay
 }
 
 export const MediaBlock: React.FC<MediaBlockProps> = (props) => {
   const {
+    aiDisclosure,
     captionClassName,
     className,
     enableGutter = true,
@@ -56,6 +59,7 @@ export const MediaBlock: React.FC<MediaBlockProps> = (props) => {
           size={size}
           quality={quality}
           type={type}
+          aiDisclosure={aiDisclosure}
         />
       )}
       {caption && (

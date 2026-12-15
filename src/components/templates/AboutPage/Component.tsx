@@ -19,6 +19,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ hero, why, team, transpare
         title={hero.title}
         description={hero.description}
         image={hero.image}
+        aiDisclosure={hero.aiDisclosure}
         variant="image-backdrop"
         actions={copy.heroActions}
       />

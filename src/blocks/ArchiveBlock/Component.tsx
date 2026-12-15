@@ -1,6 +1,7 @@
 import type { PostSummaryDoc } from '@/utilities/content/serverData/posts'
 import type { Post, ArchiveBlock as ArchiveBlockProps } from '@/payload-types'
-import type { ContentLocaleContext } from '@/utilities/contentLocalization'
+import { DEFAULT_CONTENT_LOCALE, type ContentLocaleContext } from '@/utilities/contentLocalization'
+import { loadAiImageDisclosureSettings } from '@/features/aiImageDisclosure/loadAiImageDisclosureSettings'
 
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
@@ -98,9 +99,16 @@ export const ArchiveBlock: React.FC<
     }
   }
 
+  const aiImageDisclosureSettings = await loadAiImageDisclosureSettings(
+    contentLocale?.locale ?? DEFAULT_CONTENT_LOCALE,
+    {
+      live: Boolean(mapLinkHref),
+    },
+  )
+
   // Normalize posts to presentational props
   const formattedPosts = posts.map((post) => {
-    const formatted = normalizePost(post, { contentLocale })
+    const formatted = normalizePost(post, { contentLocale, aiImageDisclosureSettings })
     return mapLinkHref ? { ...formatted, href: mapLinkHref(formatted.href) } : formatted
   })
 

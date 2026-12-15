@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import React from 'react'
 import RichText from '@/blocks/_shared/RichText'
 
+import type { AiImageDisclosureSettings } from '@/features/aiImageDisclosure/display'
 import type { Post } from '@/payload-types'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 
@@ -14,6 +15,7 @@ import { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 type RelatedPostDoc = Partial<Post> & Pick<Post, 'title' | 'slug'>
 
 export type RelatedPostsProps = {
+  aiImageDisclosureSettings?: AiImageDisclosureSettings
   className?: string
   contentLocale?: ContentLocaleContext
   docs?: RelatedPostDoc[]
@@ -34,7 +36,7 @@ export type RelatedPostsProps = {
  * - Normalized post data from Payload
  */
 export const RelatedPosts: React.FC<RelatedPostsProps> = (props) => {
-  const { className, contentLocale, dateLocale, docs, introContent } = props
+  const { aiImageDisclosureSettings, className, contentLocale, dateLocale, docs, introContent } = props
 
   return (
     <div className={clsx(className)}>
@@ -45,7 +47,7 @@ export const RelatedPosts: React.FC<RelatedPostsProps> = (props) => {
           if (typeof doc === 'string') return null
 
           // Normalize Payload Post to presentational props
-          const postProps = normalizePost(doc, { contentLocale })
+          const postProps = normalizePost(doc, { aiImageDisclosureSettings, contentLocale })
 
           return (
             <BlogCard.Overview

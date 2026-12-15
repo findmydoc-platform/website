@@ -23,6 +23,8 @@ import type { ContentLocale } from '@/utilities/contentLocalization'
 import { createSiteMetadata, generateMeta } from '@/utilities/generateMeta'
 import { getHomeLandingContent } from '@/utilities/landing/landingPageContent'
 import { getLandingMedicalSpecialtyCategories } from '@/utilities/landing/medicalSpecialtyCategories'
+import { getAiImageDisclosureDisplay } from '@/features/aiImageDisclosure/display'
+import { loadAiImageDisclosureSettings } from '@/features/aiImageDisclosure/loadAiImageDisclosureSettings'
 import { localizeArchiveCards } from '../posts/localizeArchiveCards'
 import { getPublishedNavigationPageSlugs } from './holdingLegalLinks'
 
@@ -43,25 +45,27 @@ export async function renderFullHome(
   } = {},
 ) {
   const payload = await getPayload({ config: configPromise })
-  const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog] = await Promise.all([
-    getHomeLandingContent(locale),
-    getCachedLandingPostTeasers(locale),
-    getLandingMedicalSpecialtyCategories(payload, locale),
-    payload.find({
-      collection: 'cities',
-      locale,
-      fallbackLocale: false,
-      depth: 0,
-      limit: 250,
-      overrideAccess: false,
-      pagination: false,
-      sort: 'name',
-      select: { id: true, name: true, displayName: true },
-    }),
-    isEnglishFullHomeAvailable(locale),
-    getTranslations({ locale, namespace: 'website.home' }),
-    getTranslations({ locale, namespace: 'blog' }),
-  ])
+  const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog, aiImageDisclosureSettings] =
+    await Promise.all([
+      getHomeLandingContent(locale),
+      getCachedLandingPostTeasers(locale),
+      getLandingMedicalSpecialtyCategories(payload, locale),
+      payload.find({
+        collection: 'cities',
+        locale,
+        fallbackLocale: false,
+        depth: 0,
+        limit: 250,
+        overrideAccess: false,
+        pagination: false,
+        sort: 'name',
+        select: { id: true, name: true, displayName: true },
+      }),
+      isEnglishFullHomeAvailable(locale),
+      getTranslations({ locale, namespace: 'website.home' }),
+      getTranslations({ locale, namespace: 'blog' }),
+      loadAiImageDisclosureSettings(locale, { live: Boolean(previewRoot) }),
+    ])
 
   const additionalBlocks = page?.layout?.filter(
     (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
@@ -75,7 +79,7 @@ export async function renderFullHome(
     .filter(({ label }) => Boolean(label))
     .sort((a, b) => a.label.localeCompare(b.label, locale))
   const testimonialIndex = (index: number) => ({ index: index + 1, total: landingContent.testimonials.length })
-  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, previewRoot)
+  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, { previewRoot, aiImageDisclosureSettings })
 
   return (
     <article lang={locale}>
@@ -91,6 +95,7 @@ export async function renderFullHome(
         title={landingContent.hero.title || page?.title || blog('navigation.home')}
         description={landingContent.hero.description}
         image={landingContent.hero.image}
+        aiDisclosure={getAiImageDisclosureDisplay(landingContent.hero.aiDisclosure, locale, aiImageDisclosureSettings)}
         variant="homepage"
         searchDestination={comparisonPath}
         searchCopy={{

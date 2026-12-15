@@ -1,3 +1,4 @@
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import type { AboutPageCopy } from '@/features/uiCopy/aboutPage'
 import type { SocialPlatform } from '@/components/molecules/SocialLink'
 
@@ -39,6 +40,7 @@ export type AboutPageProps = {
     title: string
     description: string
     image: AboutImage
+    aiDisclosure?: AiImageDisclosureDisplay
   }
   why: AboutTextSection
   team: AboutTeamMember[]

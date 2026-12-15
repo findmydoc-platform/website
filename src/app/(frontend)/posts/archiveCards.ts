@@ -1,9 +1,14 @@
+import type { AiImageDisclosureSettings } from '@/features/aiImageDisclosure/display'
 import { formatDate } from '@/utilities/blog/formatDate'
 import { normalizePost } from '@/utilities/blog/normalizePost'
 import type { PostArchiveEntry } from '@/utilities/content/serverData'
 
-export function normalizeArchiveCard({ post, locale, canonicalPath }: PostArchiveEntry, editorialAuthor: string) {
-  const card = normalizePost(post, { contentLocale: { locale, fallbackLocale: false } })
+export function normalizeArchiveCard(
+  { post, locale, canonicalPath }: PostArchiveEntry,
+  editorialAuthor: string,
+  aiImageDisclosureSettings?: AiImageDisclosureSettings,
+) {
+  const card = normalizePost(post, { contentLocale: { locale, fallbackLocale: false }, aiImageDisclosureSettings })
 
   return {
     ...card,

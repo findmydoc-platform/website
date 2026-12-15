@@ -1,4 +1,6 @@
+import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { slugField } from '@/fields/slugField'
+import { payloadAiImageDisclosure } from '@findmydoc-platform/payload-ai-image-disclosure'
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { nestedDocsPlugin } from '@payloadcms/plugin-nested-docs'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
@@ -196,6 +198,10 @@ export const plugins: Plugin[] = [
         group: 'Platform Management',
       },
     },
+  }),
+  payloadAiImageDisclosure({
+    collections: ['platformContentMedia'],
+    canReadEditorialFields: async ({ req }) => (await isPlatformStaff({ req })) === true,
   }),
   createMcpPlugin(),
   importExport,

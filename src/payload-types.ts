@@ -1202,6 +1202,11 @@ export interface PlatformContentMedia {
    * File path
    */
   storagePath: string;
+  aiOrigin?: ('generated' | 'modified') | null;
+  /**
+   * Choose a label for a deepfake that viewers could mistake for authentic content in its intended use. Leave this blank when no label is needed.
+   */
+  aiDisclosure?: ('generated' | 'modified') | null;
   /**
    * Storage folder
    */
@@ -4816,6 +4821,8 @@ export interface PlatformContentMediaSelect<T extends boolean = true> {
   caption?: T;
   createdBy?: T;
   storagePath?: T;
+  aiOrigin?: T;
+  aiDisclosure?: T;
   prefix?: T;
   _objectKey?: T;
   updatedAt?: T;

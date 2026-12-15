@@ -1,5 +1,8 @@
 import React, { Fragment } from 'react'
 
+import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
+import { cn } from '@/utilities/ui'
+
 import type { Props } from './types'
 
 import { ImageMedia } from './ImageMedia'
@@ -10,16 +13,18 @@ export const Media: React.FC<Props> = (props) => {
 
   const isVideo = type === 'video'
   const Tag = htmlElement || Fragment
+  const aiDisclosure = isVideo ? undefined : props.aiDisclosure
 
   return (
     <Tag
       {...(htmlElement !== null
         ? {
-            className,
+            className: aiDisclosure ? cn('relative', className) : className,
           }
         : {})}
     >
       {isVideo ? <VideoMedia {...props} /> : <ImageMedia {...props} />}
+      {aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
     </Tag>
   )
 }

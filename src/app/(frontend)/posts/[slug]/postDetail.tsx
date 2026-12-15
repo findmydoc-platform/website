@@ -15,6 +15,7 @@ import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PayloadRedirects } from '@/app/(frontend)/_components/PayloadRedirects'
 import RichText from '@/blocks/_shared/RichText'
 
+import { getAiImageDisclosureDisplay } from '@/features/aiImageDisclosure/display'
 import { PostHero } from '@/components/organisms/Heroes/PostHero'
 import { generateMeta } from '@/utilities/generateMeta'
 import PageClient from './page.client'
@@ -83,13 +84,8 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
     ? { name: firstAuthor.name, avatar: firstAuthor.avatar || undefined, role: t('article.authorRole') }
     : { name: t('author.editorial'), role: t('article.editorialRole') }
 
-  const heroImage =
-    post.heroImage && typeof post.heroImage === 'object'
-      ? resolveMediaImage(post.heroImage, {
-          fallbackAlt: post.title,
-          usage: 'hero',
-        })
-      : undefined
+  const heroMedia = typeof post.heroImage === 'object' ? post.heroImage : undefined
+  const heroImage = heroMedia ? resolveMediaImage(heroMedia, { fallbackAlt: post.title, usage: 'hero' }) : undefined
 
   const breadcrumbs = [
     {
@@ -156,6 +152,7 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
         breadcrumbLabel={t('navigation.breadcrumb')}
         breadcrumbs={navigationBreadcrumbs}
         image={heroImage}
+        aiDisclosure={getAiImageDisclosureDisplay(heroMedia?.aiDisclosure, locale)}
       />
 
       {/* Action Bar - Back Link & Share Button */}

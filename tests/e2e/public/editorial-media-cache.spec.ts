@@ -137,3 +137,153 @@ test('a warmed public Post serves current image bytes after a same-name replacem
     expect(mediaDeletion.ok(), 'Clean up the synthetic media').toBe(true)
   }
 })
+
+test('the published Post hero follows the editor’s disclosure choice', async ({ browser, request, page }, testInfo) => {
+  const headers = { ...(await runtime.platformHeaders()), Origin: origin }
+  const slug = `image-disclosure-${randomUUID()}`
+  const path = `/posts/${slug}`
+  const title = 'Wie bereite ich mich auf einen Klinikaufenthalt vor?'
+  const uploaded = await request.post('/api/platformContentMedia', {
+    headers,
+    multipart: {
+      _payload: JSON.stringify({ alt: 'Heller Empfangsbereich einer Klinik' }),
+      file: {
+        name: `${slug}.webp`,
+        mimeType: 'image/webp',
+        buffer: await sharp('public/images/blog-header-clinic-reception.webp').toBuffer(),
+      },
+    },
+  })
+  await expectStatus(uploaded, 201, 'Upload unlabelled editorial image')
+  const { doc: media } = (await uploaded.json()) as { doc: { id: number } }
+  const mediaPath = `/api/platformContentMedia/${media.id}`
+
+  let postPath: string | undefined
+  try {
+    const published = await request.post('/api/posts?locale=de&draft=false', {
+      headers,
+      data: {
+        title,
+        slug,
+        generateSlug: false,
+        excerpt: 'Was Sie vor der Anreise klären und für Ihren Aufenthalt mitnehmen können.',
+        content: buildRichText('Klären Sie vorab, welche Unterlagen die Klinik benötigt.'),
+        heroImage: media.id,
+        _status: 'published',
+      },
+    })
+    await expectStatus(published, 201, 'Publish Post with editorial image')
+    const { doc } = (await published.json()) as { doc: { id: number } }
+    postPath = `/api/posts/${doc.id}`
+
+    const article = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) })
+    const disclosureButton = article.getByRole('button', { name: /Bildkennzeichnung/ })
+    const visit = async () => {
+      const response = await page.goto(path)
+      expect(response?.status()).toBe(200)
+      await expect(article).toBeVisible()
+    }
+    const setDisclosure = async (value: 'generated' | 'modified' | null) => {
+      const response = await request.patch(mediaPath, {
+        headers,
+        data: { aiOrigin: 'generated', aiDisclosure: value },
+      })
+      await expectStatus(response, 200, 'Save the editorial disclosure')
+    }
+
+    await page.goto(path)
+    await page.getByRole('button', { name: 'Alle ablehnen' }).click()
+    await expect(article).toBeVisible()
+    await expect(disclosureButton).toHaveCount(0)
+
+    await setDisclosure('generated')
+    await visit()
+    await expect(article.getByText('KI-generiert', { exact: true })).toBeVisible()
+    await disclosureButton.click()
+    const explanation = page.getByRole('dialog', { name: /Bildkennzeichnung/ })
+    await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz erstellt.')
+    await page.keyboard.press('Escape')
+    await expect(explanation).toBeHidden()
+    await expect(disclosureButton).toBeFocused()
+
+    const mobile = await browser.newContext({ baseURL: origin, viewport: { width: 320, height: 812 }, hasTouch: true })
+    try {
+      const touchPage = await mobile.newPage()
+      await touchPage.goto(path)
+      await touchPage.getByRole('button', { name: 'Alle ablehnen' }).tap()
+      const trigger = touchPage.getByRole('button', { name: /Bildkennzeichnung/ })
+      const dialog = touchPage.getByRole('dialog', { name: /Bildkennzeichnung/ })
+      for (const width of [320, 375, 640, 768]) {
+        await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
+        await expect(trigger).toBeInViewport({ ratio: 1 })
+        await trigger.tap()
+        await expect(dialog).toBeInViewport({ ratio: 1 })
+        await expect(dialog).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz erstellt.')
+        if (width === 375) {
+          await touchPage.screenshot({ path: testInfo.outputPath('ai-disclosure-mobile.png'), animations: 'disabled' })
+        }
+        await trigger.tap()
+        await expect(dialog).toBeHidden()
+      }
+    } finally {
+      await mobile.close()
+    }
+
+    await setDisclosure('modified')
+    const editorialMedia = await request.get(mediaPath, { headers })
+    await expectStatus(editorialMedia, 200, 'Read editorial media as platform staff')
+    expect(await editorialMedia.json()).toMatchObject({ aiOrigin: 'generated', aiDisclosure: 'modified' })
+    const publicMedia = await request.get(mediaPath)
+    await expectStatus(publicMedia, 200, 'Read editorial media without authentication')
+    const publicMediaData = await publicMedia.json()
+    expect(publicMediaData).toMatchObject({ aiDisclosure: 'modified' })
+    expect(publicMediaData).not.toHaveProperty('aiOrigin')
+
+    await page.setViewportSize({ width: 1024, height: 850 })
+    await visit()
+    await expect(article.getByText('Mit KI verändert', { exact: true })).toBeVisible()
+    await expect(disclosureButton).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await article.getByRole('navigation').getByRole('link').first().focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(disclosureButton).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz verändert.')
+    await page.screenshot({ path: testInfo.outputPath('ai-disclosure-desktop.png'), animations: 'disabled' })
+    await page.keyboard.press('Escape')
+    await expect(disclosureButton).toBeFocused()
+
+    const englishSlug = `${slug}-en`
+    const english = await request.patch(`${postPath}?locale=en&draft=false&publishSpecificLocale=en`, {
+      headers,
+      data: {
+        title: 'How do I prepare for a clinic stay?',
+        slug: englishSlug,
+        generateSlug: false,
+        excerpt: 'Learn what to arrange before your stay and what to bring.',
+        content: buildRichText('Ask the clinic which documents you need.'),
+        _status: 'published',
+      },
+    })
+    await expectStatus(english, 200, 'Publish the English translation')
+    const englishPost = await page.goto(`/en/posts/${englishSlug}`)
+    expect(englishPost?.status()).toBe(200)
+    await expect(page.getByText('Modified with AI', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /image label/i }).click()
+    const englishExplanation = page.getByRole('dialog', { name: /image label/i })
+    await expect(englishExplanation).toHaveAttribute('lang', 'en')
+    await expect(englishExplanation).toHaveAccessibleDescription(
+      'This image was modified using artificial intelligence.',
+    )
+
+    await setDisclosure(null)
+    await visit()
+    await expect(disclosureButton).toHaveCount(0)
+    await expect(article.getByText('Mit KI verändert', { exact: true })).toHaveCount(0)
+  } finally {
+    const post = postPath ? await request.delete(postPath, { headers }) : undefined
+    const mediaDeletion = await request.delete(mediaPath, { headers })
+    if (post) expect(post.ok(), 'Clean up the synthetic Post').toBe(true)
+    expect(mediaDeletion.ok(), 'Clean up the synthetic media').toBe(true)
+  }
+})

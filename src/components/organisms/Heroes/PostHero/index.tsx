@@ -2,6 +2,7 @@ import { formatDateTime } from '@/utilities/formatDateTime'
 import React from 'react'
 import { Calendar, Clock } from 'lucide-react'
 
+import { AiImageDisclosureBadge, type AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Container } from '@/components/molecules/Container'
 import { Breadcrumb, type BreadcrumbItem } from '@/components/molecules/Breadcrumb'
 import { Heading } from '@/components/atoms/Heading'
@@ -38,6 +39,7 @@ export type PostHeroProps = {
     sizes?: string
     quality?: number
   }
+  aiDisclosure?: AiImageDisclosureDisplay
   overlayOpacity?: number
 }
 
@@ -55,6 +57,7 @@ export const PostHero: React.FC<PostHeroProps> = ({
   readTimeLang,
   breadcrumbs,
   image,
+  aiDisclosure,
   overlayOpacity = 72,
 }) => {
   // Backward compatibility: use authors if author not provided.
@@ -101,6 +104,8 @@ export const PostHero: React.FC<PostHeroProps> = ({
           }}
         />
       </div>
+
+      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
 
       <Container className="relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32">
         <div className="grid w-full grid-cols-1 lg:grid-cols-12">

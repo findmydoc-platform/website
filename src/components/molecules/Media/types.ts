@@ -1,7 +1,10 @@
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import type { StaticImageData } from 'next/image'
 import type { ElementType, Ref } from 'react'
 
 export interface Props {
+  /** When htmlElement is null, the caller positions the image and badge container. */
+  aiDisclosure?: AiImageDisclosureDisplay
   alt?: string
   className?: string
   fill?: boolean // for NextImage only

@@ -93,7 +93,7 @@
 - **MedicalSpecialties**: Master data - platform write, everyone read
 - **Countries**: Geographic data - platform write, everyone read
 - **Cities**: Geographic data - platform write, everyone read
-- **PlatformContentMedia**: Platform marketing assets - platform write, public read
+- **PlatformContentMedia**: Public media includes the selected AI disclosure. Only platform staff can read the editorial AI origin or edit the media.
 - **ClinicMedia**: Clinic-owned gallery files - clinic writes use the revision-protected dashboard gallery endpoints; direct collection writes are platform-only
 - **ClinicGalleryMedia**: Retained gallery assets are unavailable through regular application and admin access
 - **ClinicGalleryEntries**: Retained gallery stories are unavailable through regular application and admin access

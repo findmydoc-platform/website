@@ -74,6 +74,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1172.0",
     "@aws-sdk/s3-request-presigner": "3.1172.0",
+    "@contentauth/c2pa-node": "0.12.3",
     "@findmydoc-platform/email-templates": "0.4.0",
     "@findmydoc-platform/payload-ai-image-disclosure": "0.1.0",
     "@findmydoc-platform/ui-copy": "1.5.0",
@@ -194,6 +195,7 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
+      "@contentauth/c2pa-node",
       "core-js",
       "esbuild",
       "msw",

@@ -8,6 +8,7 @@ import { Breadcrumb, type BreadcrumbItem } from '@/components/molecules/Breadcru
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
+import { cn } from '@/utilities/ui'
 import type { StaticImageData } from 'next/image'
 
 const BLOG_PLACEHOLDER_SRC = '/images/blog-placeholder-1600-900.svg'
@@ -70,6 +71,7 @@ export const PostHero: React.FC<PostHeroProps> = ({
   const authorAvatar = displayAuthor?.avatar || avatarFallback
   const authorRole = displayAuthor?.role || (author ? 'Author' : 'Editorial Team')
   const resolvedImage = image ?? { src: BLOG_PLACEHOLDER_SRC, alt: '' }
+  const disclosure = image ? aiDisclosure : undefined
   const clampedOverlayOpacity = Math.max(0, Math.min(100, overlayOpacity))
   const strongOverlay = clampedOverlayOpacity / 100
   const softOverlay = Math.max(strongOverlay * 0.55, 0)
@@ -105,14 +107,14 @@ export const PostHero: React.FC<PostHeroProps> = ({
         />
       </div>
 
-      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} placement="overlay" />}
-
-      <Container className="relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32">
+      <Container
+        className={cn(
+          'relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32',
+          disclosure && 'max-md:pb-1 md:max-lg:pb-36',
+        )}
+      >
         <div className="grid w-full grid-cols-1 lg:grid-cols-12">
           <div className="text-left lg:col-span-7 lg:col-start-3">
-            {image && aiDisclosure && (
-              <AiImageDisclosureBadge display={aiDisclosure} placement="inline" className="mb-2" />
-            )}
             {/* Breadcrumb Navigation */}
             {breadcrumbs && breadcrumbs.length > 0 && (
               <Breadcrumb items={breadcrumbs} label={breadcrumbLabel} variant="light" className="mb-4 sm:mb-6" />
@@ -194,6 +196,13 @@ export const PostHero: React.FC<PostHeroProps> = ({
           </div>
         </div>
       </Container>
+      {disclosure && (
+        <AiImageDisclosureBadge
+          display={disclosure}
+          placement="bottom-end"
+          className="[body:has([data-floating-cookie-settings])_&]:me-16 sm:[body:has([data-floating-cookie-settings])_&]:me-20 md:[body:has([data-floating-cookie-settings])_&]:end-20 md:[body:has([data-floating-cookie-settings])_&]:me-0"
+        />
+      )}
     </div>
   )
 }

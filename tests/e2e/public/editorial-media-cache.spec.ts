@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type APIResponse } from '@playwright/test'
+import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test'
 import { JSDOM } from 'jsdom'
 import sharp from 'sharp'
 
@@ -34,6 +34,29 @@ async function expectStatus(response: APIResponse, status: number, operation: st
   }
 
   expect(response.status(), `${operation} failed (${diagnostic})`).toBe(status)
+}
+
+async function expectDisclosureAtImageEnd(page: Page, trigger: Locator) {
+  const image = page.getByRole('img', { name: 'Heller Empfangsbereich einer Klinik' })
+  await expect(image).toBeVisible()
+  await expect(trigger).toBeVisible()
+  const imageBox = (await image.boundingBox())!
+  const triggerBox = (await trigger.boundingBox())!
+  const rightInset = imageBox.x + imageBox.width - (triggerBox.x + triggerBox.width)
+  const bottomInset = imageBox.y + imageBox.height - (triggerBox.y + triggerBox.height)
+  expect(rightInset).toBeGreaterThanOrEqual(0)
+  expect(rightInset).toBeLessThanOrEqual(80)
+  expect(bottomInset).toBeGreaterThanOrEqual(0)
+  expect(bottomInset).toBeLessThanOrEqual(24)
+  const cookieLauncher = await page.locator('[data-floating-cookie-settings]').boundingBox()
+  if (cookieLauncher) expect(triggerBox.x + triggerBox.width).toBeLessThan(cookieLauncher.x)
+}
+
+async function expectExplanationAboveTrigger(panel: Locator, trigger: Locator) {
+  await expect(panel).toBeVisible()
+  const panelBox = (await panel.boundingBox())!
+  const triggerBox = (await trigger.boundingBox())!
+  expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(triggerBox.y + 1)
 }
 
 test('a warmed public Post serves current image bytes after a same-name replacement', async ({ request }) => {
@@ -199,6 +222,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     await setDisclosure('generated')
     await visit()
     await expect(disclosureButton).toHaveText('KI-generiert')
+    await expectDisclosureAtImageEnd(page, disclosureButton)
     await disclosureButton.click()
     const explanation = page.getByRole('dialog', { name: /Bildkennzeichnung/ })
     await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz erstellt.')
@@ -216,11 +240,14 @@ test('the published Post hero follows the editor’s disclosure choice', async (
         const inline = width < 768
         const panel = touchPage.getByRole(inline ? 'region' : 'dialog', { name: /Bildkennzeichnung/ })
         await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
+        await expectDisclosureAtImageEnd(touchPage, trigger)
+        await trigger.scrollIntoViewIfNeeded()
         await expect(trigger).toBeInViewport({ ratio: 1 })
         await trigger.tap()
-        await expect(panel).toBeInViewport({ ratio: 1 })
+        await expectExplanationAboveTrigger(panel, trigger)
         await expect(panel).toContainText(/\S/)
         if (width === 375) {
+          await touchPage.evaluate(() => window.scrollTo(0, 0))
           await touchPage.screenshot({ path: testInfo.outputPath('ai-disclosure-mobile.png'), animations: 'disabled' })
         }
         await trigger.tap()
@@ -243,12 +270,16 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     await page.setViewportSize({ width: 1024, height: 850 })
     await visit()
     await expect(disclosureButton).toHaveText('Mit KI verändert')
+    await expectDisclosureAtImageEnd(page, disclosureButton)
+    await disclosureButton.scrollIntoViewIfNeeded()
     await expect(disclosureButton).toBeInViewport({ ratio: 1 })
     await page.setViewportSize({ width: 1280, height: 850 })
-    await article.getByRole('navigation').getByRole('link').first().focus()
-    await page.keyboard.press('Shift+Tab')
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await article.getByRole('navigation').getByRole('link').last().focus()
+    await page.keyboard.press('Tab')
     await expect(disclosureButton).toBeFocused()
     await page.keyboard.press('Enter')
+    await expectExplanationAboveTrigger(explanation, disclosureButton)
     await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz verändert.')
     await page.screenshot({ path: testInfo.outputPath('ai-disclosure-desktop.png'), animations: 'disabled' })
     await page.keyboard.press('Escape')
@@ -349,10 +380,10 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
   }
   const openWithKeyboard = async (locale: Locale, disclosure: Disclosure) => {
     await expect(infoButton(locale)).toHaveText(labels[locale][disclosure])
-    await expect(infoButton(locale)).toBeInViewport({ ratio: 1 })
-    await page.getByRole('article').getByRole('navigation').first().getByRole('link').first().focus()
-    await page.keyboard.press('Shift+Tab')
+    await page.getByRole('article').getByRole('navigation').first().getByRole('link').last().focus()
+    await page.keyboard.press('Tab')
     await expect(infoButton(locale)).toBeFocused()
+    await expect(infoButton(locale)).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Enter')
     await expect(panel(locale)).toBeVisible()
     await expect(panel(locale)).toHaveAttribute('lang', locale)
@@ -456,8 +487,10 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
         const inline = width < 768
         const panel = touchPage.getByRole(inline ? 'region' : 'dialog', { name: /Bildkennzeichnung/ })
         await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
+        await button.scrollIntoViewIfNeeded()
         await expect(button).toBeInViewport({ ratio: 1 })
         await button.tap()
+        await panel.scrollIntoViewIfNeeded()
         await expect(panel).toBeInViewport({ ratio: 1 })
         if (inline) await expect(panel).toContainText(texts.de.modified.explanation)
         else await expect(panel).toHaveAccessibleDescription(texts.de.modified.explanation)

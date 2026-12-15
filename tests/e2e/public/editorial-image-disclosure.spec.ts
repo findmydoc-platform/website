@@ -210,7 +210,11 @@ test('labels stay on their images across responsive crops and keep card navigati
                   .first()
                 const headingBounds = await heading.boundingBox()
                 if (!panelBounds || !headingBounds) throw new Error('Expected explanation and heading bounds')
-                expect(panelBounds.y + panelBounds.height).toBeLessThanOrEqual(headingBounds.y + 1)
+                if (name === 'blog-hero') {
+                  expect(panelBounds.y).toBeGreaterThanOrEqual(headingBounds.y + headingBounds.height - 1)
+                } else {
+                  expect(panelBounds.y + panelBounds.height).toBeLessThanOrEqual(headingBounds.y + 1)
+                }
               }
               await expect(explanation).toContainText(choice === 'modified' ? customExplanation : /\S/)
               if (choice === 'modified') await expect(explanation).toContainText(customContext)

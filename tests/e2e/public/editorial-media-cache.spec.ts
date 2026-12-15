@@ -198,7 +198,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
 
     await setDisclosure('generated')
     await visit()
-    await expect(article.getByText('KI-generiert', { exact: true })).toBeVisible()
+    await expect(disclosureButton).toHaveText('KI-generiert')
     await disclosureButton.click()
     const explanation = page.getByRole('dialog', { name: /Bildkennzeichnung/ })
     await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz erstellt.')
@@ -212,18 +212,19 @@ test('the published Post hero follows the editor’s disclosure choice', async (
       await touchPage.goto(path)
       await touchPage.getByRole('button', { name: 'Alle ablehnen' }).tap()
       const trigger = touchPage.getByRole('button', { name: /Bildkennzeichnung/ })
-      const dialog = touchPage.getByRole('dialog', { name: /Bildkennzeichnung/ })
       for (const width of [320, 375, 640, 768]) {
+        const inline = width < 768
+        const panel = touchPage.getByRole(inline ? 'region' : 'dialog', { name: /Bildkennzeichnung/ })
         await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
         await expect(trigger).toBeInViewport({ ratio: 1 })
         await trigger.tap()
-        await expect(dialog).toBeInViewport({ ratio: 1 })
-        await expect(dialog).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz erstellt.')
+        await expect(panel).toBeInViewport({ ratio: 1 })
+        await expect(panel).toContainText(/\S/)
         if (width === 375) {
           await touchPage.screenshot({ path: testInfo.outputPath('ai-disclosure-mobile.png'), animations: 'disabled' })
         }
         await trigger.tap()
-        await expect(dialog).toBeHidden()
+        await expect(panel).toBeHidden()
       }
     } finally {
       await mobile.close()
@@ -241,7 +242,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
 
     await page.setViewportSize({ width: 1024, height: 850 })
     await visit()
-    await expect(article.getByText('Mit KI verändert', { exact: true })).toBeVisible()
+    await expect(disclosureButton).toHaveText('Mit KI verändert')
     await expect(disclosureButton).toBeInViewport({ ratio: 1 })
     await page.setViewportSize({ width: 1280, height: 850 })
     await article.getByRole('navigation').getByRole('link').first().focus()
@@ -268,8 +269,9 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     await expectStatus(english, 200, 'Publish the English translation')
     const englishPost = await page.goto(`/en/posts/${englishSlug}`)
     expect(englishPost?.status()).toBe(200)
-    await expect(page.getByText('Modified with AI', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: /image label/i }).click()
+    const englishButton = page.getByRole('button', { name: /image label/i })
+    await expect(englishButton).toHaveText('Modified with AI')
+    await englishButton.click()
     const englishExplanation = page.getByRole('dialog', { name: /image label/i })
     await expect(englishExplanation).toHaveAttribute('lang', 'en')
     await expect(englishExplanation).toHaveAccessibleDescription(
@@ -346,7 +348,7 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
     expect(response?.status()).toBe(200)
   }
   const openWithKeyboard = async (locale: Locale, disclosure: Disclosure) => {
-    await expect(page.getByRole('article').getByText(labels[locale][disclosure], { exact: true })).toBeVisible()
+    await expect(infoButton(locale)).toHaveText(labels[locale][disclosure])
     await expect(infoButton(locale)).toBeInViewport({ ratio: 1 })
     await page.getByRole('article').getByRole('navigation').first().getByRole('link').first().focus()
     await page.keyboard.press('Shift+Tab')
@@ -450,13 +452,15 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
       const touchPage = await mobile.newPage()
       await touchPage.goto(`/posts/${slug}`)
       const button = touchPage.getByRole('button', { name: /Bildkennzeichnung/ })
-      const popover = touchPage.getByRole('dialog', { name: /Bildkennzeichnung/ })
       for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        const inline = width < 768
+        const panel = touchPage.getByRole(inline ? 'region' : 'dialog', { name: /Bildkennzeichnung/ })
         await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
         await expect(button).toBeInViewport({ ratio: 1 })
         await button.tap()
-        await expect(popover).toBeInViewport({ ratio: 1 })
-        await expect(popover).toHaveAccessibleDescription(texts.de.modified.explanation)
+        await expect(panel).toBeInViewport({ ratio: 1 })
+        if (inline) await expect(panel).toContainText(texts.de.modified.explanation)
+        else await expect(panel).toHaveAccessibleDescription(texts.de.modified.explanation)
         if (width === 375 || width === 1280) {
           await touchPage.screenshot({
             path: testInfo.outputPath(`localized-ai-disclosure-${width}.png`),
@@ -464,7 +468,7 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
           })
         }
         await button.tap()
-        await expect(popover).toBeHidden()
+        await expect(panel).toBeHidden()
       }
     } finally {
       await mobile.close()

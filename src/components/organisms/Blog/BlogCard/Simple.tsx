@@ -39,22 +39,21 @@ export const Simple: React.FC<
   const imageSizes = resolvedImage.sizes ?? '(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw'
   const imageQuality = resolvedImage.quality ?? 70
   const authorName = author?.name || 'findmydoc Editorial Team'
+  const disclosure = image && aiDisclosure
 
   return (
-    <article className="relative h-full">
-      <Link
-        href={href}
-        aria-label={title}
-        aria-describedby={languageLabel ? languageLabelId : undefined}
-        hrefLang={lang}
-        lang={lang}
-        className={cn(
-          'group flex h-full flex-col rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
-          className,
-        )}
-      >
+    <article lang={lang} className="relative isolate h-full">
+      <div className={cn('group flex h-full flex-col rounded-3xl', className)}>
+        <Link
+          href={href}
+          aria-label={title}
+          aria-describedby={languageLabel ? languageLabelId : undefined}
+          hrefLang={lang}
+          lang={lang}
+          className="absolute inset-0 z-10 rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        />
         {/* Image with Category Overlay */}
-        <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-3xl">
+        <div className={cn('relative aspect-[4/3] overflow-hidden rounded-3xl', disclosure ? 'md:mb-4' : 'mb-4')}>
           <Image
             src={resolvedImage.src}
             alt=""
@@ -68,8 +67,8 @@ export const Simple: React.FC<
           {category && (
             <div
               className={cn(
-                'absolute inset-x-3 flex justify-end sm:inset-x-4',
-                image && aiDisclosure ? 'bottom-3 sm:bottom-4' : 'top-3 sm:top-4',
+                'absolute inset-x-3 top-3 flex justify-end sm:inset-x-4 sm:top-4',
+                disclosure && 'md:top-auto md:bottom-4',
               )}
             >
               <span
@@ -82,6 +81,7 @@ export const Simple: React.FC<
             </div>
           )}
         </div>
+        {disclosure && <AiImageDisclosureBadge display={disclosure} className="mb-2 md:mb-0" />}
 
         <div className="mb-3 flex min-h-[6.8rem] flex-col">
           {languageLabel && (
@@ -134,8 +134,7 @@ export const Simple: React.FC<
             {dateLabel || '\u00A0'}
           </span>
         </div>
-      </Link>
-      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+      </div>
     </article>
   )
 }

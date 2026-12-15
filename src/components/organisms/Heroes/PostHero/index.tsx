@@ -105,11 +105,14 @@ export const PostHero: React.FC<PostHeroProps> = ({
         />
       </div>
 
-      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} placement="overlay" />}
 
       <Container className="relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32">
         <div className="grid w-full grid-cols-1 lg:grid-cols-12">
           <div className="text-left lg:col-span-7 lg:col-start-3">
+            {image && aiDisclosure && (
+              <AiImageDisclosureBadge display={aiDisclosure} placement="inline" className="mb-2" />
+            )}
             {/* Breadcrumb Navigation */}
             {breadcrumbs && breadcrumbs.length > 0 && (
               <Breadcrumb items={breadcrumbs} label={breadcrumbLabel} variant="light" className="mb-4 sm:mb-6" />

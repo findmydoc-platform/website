@@ -56,17 +56,19 @@ export const Enhanced: React.FC<EnhancedProps> = ({
   })
   const authorAvatar = author?.avatar || avatarFallback
   const authorName = author?.name || 'findmydoc Editorial Team'
+  const disclosure = image && aiDisclosure
 
   return (
-    <article lang={lang} className="relative h-full">
-      <Link
-        href={href}
-        hrefLang={lang}
-        aria-labelledby={titleId}
-        className={cn('group flex h-full flex-col', className)}
-      >
+    <article lang={lang} className="relative isolate h-full">
+      <div className={cn('group flex h-full flex-col', className)}>
+        <Link
+          href={href}
+          hrefLang={lang}
+          aria-labelledby={titleId}
+          className="absolute inset-0 z-10 rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        />
         {/* Image with Category Overlay */}
-        <div className="relative mb-5 aspect-[4/3] overflow-hidden rounded-3xl">
+        <div className={cn('relative aspect-[4/3] overflow-hidden rounded-3xl', disclosure ? 'md:mb-5' : 'mb-5')}>
           <Image
             src={resolvedImage.src}
             alt={resolvedImage.alt}
@@ -78,7 +80,7 @@ export const Enhanced: React.FC<EnhancedProps> = ({
 
           {/* Category badge */}
           {category && (
-            <div className={cn('absolute inset-x-4 flex justify-end', image && aiDisclosure ? 'bottom-4' : 'top-4')}>
+            <div className={cn('absolute inset-x-4 top-4 flex justify-end', disclosure && 'md:top-auto md:bottom-4')}>
               <span
                 lang={categoryLang}
                 className="inline-block max-w-full rounded-full bg-white px-4 py-1.5 text-xs font-semibold wrap-anywhere text-foreground shadow-md"
@@ -88,6 +90,7 @@ export const Enhanced: React.FC<EnhancedProps> = ({
             </div>
           )}
         </div>
+        {disclosure && <AiImageDisclosureBadge display={disclosure} className="mb-2 md:mb-0" />}
 
         <div className="mb-4 flex min-h-[7.25rem] flex-col">
           {languageLabel && (
@@ -171,8 +174,7 @@ export const Enhanced: React.FC<EnhancedProps> = ({
             )}
           />
         </div>
-      </Link>
-      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+      </div>
     </article>
   )
 }

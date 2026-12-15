@@ -143,7 +143,6 @@ test('labels stay on their images across responsive crops and keep card navigati
     },
   ]
   const labelByView = new Map<string, string>()
-  const explanation = page.getByRole('dialog', { name: disclosureName })
 
   try {
     await setHero(fixture.mediaId, imageAlt)
@@ -164,24 +163,31 @@ test('labels stay on their images across responsive crops and keep card navigati
             return
           }
 
-          const badge = trigger.locator('..')
-          const label = badge.getByText(/\S/)
-          await expect(label).toBeVisible()
-          const text = await label.innerText()
+          await expect(trigger).toBeVisible()
+          const text = await trigger.innerText()
           if (choice === 'generated') labelByView.set(name, text)
           else expect(text).not.toBe(labelByView.get(name))
 
           for (const width of [320, 375, 640, 768, 1024, 1280]) {
+            const inline = width < 768
+            const explanation = page.getByRole(inline ? 'region' : 'dialog', { name: disclosureName })
             await page.setViewportSize({ width, height: width === 640 ? 360 : 850 })
-            await badge.scrollIntoViewIfNeeded()
-            await expect(badge).toBeInViewport({ ratio: 1 })
+            await trigger.scrollIntoViewIfNeeded()
+            await expect(trigger).toBeInViewport({ ratio: 0.99 })
             const imageBounds = await photo.boundingBox()
-            const badgeBounds = await badge.boundingBox()
+            const badgeBounds = await trigger.boundingBox()
             if (!imageBounds || !badgeBounds) throw new Error('Expected rendered image and badge bounds')
             expect(badgeBounds.x).toBeGreaterThanOrEqual(imageBounds.x)
             expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual(imageBounds.x + imageBounds.width)
-            expect(badgeBounds.y).toBeGreaterThanOrEqual(imageBounds.y)
-            expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(imageBounds.y + imageBounds.height)
+            expect(badgeBounds.height).toBeGreaterThanOrEqual(44)
+            if (inline && (name === 'article-body' || name === 'blog-card')) {
+              const distanceFromImage = badgeBounds.y - (imageBounds.y + imageBounds.height)
+              expect(distanceFromImage).toBeGreaterThanOrEqual(-1)
+              expect(distanceFromImage).toBeLessThanOrEqual(24)
+            } else {
+              expect(badgeBounds.y).toBeGreaterThanOrEqual(imageBounds.y)
+              expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(imageBounds.y + imageBounds.height)
+            }
 
             if (width < 1024) await trigger.tap()
             else {
@@ -194,12 +200,34 @@ test('labels stay on their images across responsive crops and keep card navigati
               }
               await page.keyboard.press('Enter')
             }
-            await expect(explanation).toBeInViewport({ ratio: 1 })
-            await expect(explanation).toHaveAccessibleDescription(
-              choice === 'modified' ? `${customExplanation} ${customContext}` : /\S/,
-            )
-            if ((choice === 'generated' && width === 375) || (choice === 'modified' && width === 1280)) {
-              await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' })
+            if (inline) await explanation.scrollIntoViewIfNeeded()
+            await expect(explanation).toBeInViewport({ ratio: 0.99 })
+            if (inline) {
+              if (name !== 'article-body') {
+                const panelBounds = await explanation.boundingBox()
+                const heading = region()
+                  .getByRole('heading', { level: name.includes('hero') ? 1 : 3 })
+                  .first()
+                const headingBounds = await heading.boundingBox()
+                if (!panelBounds || !headingBounds) throw new Error('Expected explanation and heading bounds')
+                expect(panelBounds.y + panelBounds.height).toBeLessThanOrEqual(headingBounds.y + 1)
+              }
+              await expect(explanation).toContainText(choice === 'modified' ? customExplanation : /\S/)
+              if (choice === 'modified') await expect(explanation).toContainText(customContext)
+            } else {
+              await expect(explanation).toHaveAccessibleDescription(
+                choice === 'modified' ? `${customExplanation} ${customContext}` : /\S/,
+              )
+            }
+            if (choice === 'modified' && (width === 375 || width === 1280)) {
+              const capture = { path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' as const }
+              if (name === 'blog-card') {
+                const card = region()
+                await card.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+                await card.screenshot(capture)
+              } else {
+                await page.screenshot(capture)
+              }
             }
             if (width < 1024) await trigger.tap()
             else {

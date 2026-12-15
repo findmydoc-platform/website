@@ -42,12 +42,18 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
     persona: 'author',
   })
   const authorAvatar = author?.avatar || avatarFallback
+  const disclosure = image && aiDisclosure
 
   return (
-    <article className="relative h-full">
-      <Link href={href} aria-labelledby={titleId} className={cn('group flex h-full flex-col', className)}>
+    <article className="relative isolate h-full">
+      <div className={cn('group flex h-full flex-col', className)}>
+        <Link
+          href={href}
+          aria-labelledby={titleId}
+          className="absolute inset-0 z-10 rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        />
         {/* Image */}
-        <div className="relative mb-5 aspect-[16/10] overflow-hidden rounded-xl">
+        <div className={cn('relative aspect-[16/10] overflow-hidden rounded-xl', disclosure ? 'md:mb-5' : 'mb-5')}>
           <Image
             src={resolvedImage.src}
             alt={resolvedImage.alt}
@@ -57,6 +63,7 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
             quality={imageQuality}
           />
         </div>
+        {disclosure && <AiImageDisclosureBadge display={disclosure} className="mb-2 md:mb-0" />}
 
         {/* Category Pill */}
         {category && (
@@ -119,8 +126,7 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
             <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted-foreground transition-all group-hover:translate-x-1 group-hover:text-primary" />
           </div>
         )}
-      </Link>
-      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+      </div>
     </article>
   )
 }

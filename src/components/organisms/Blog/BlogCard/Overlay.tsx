@@ -54,22 +54,21 @@ export const Overlay: React.FC<OverlayProps> = ({
   const clampedOpacity = Math.max(0, Math.min(100, overlayOpacity))
   const fromOpacity = clampedOpacity / 100
   const viaOpacity = Math.max(fromOpacity - 0.4, 0)
+  const disclosure = image && aiDisclosure
 
   return (
-    <article className="relative h-full">
-      <Link
-        href={href}
-        aria-label={title}
-        aria-describedby={languageLabel ? languageLabelId : undefined}
-        hrefLang={lang}
-        lang={lang}
-        className={cn(
-          'group block h-full rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none sm:rounded-4xl',
-          className,
-        )}
-      >
-        <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-card shadow-sm ring-1 ring-black/5 sm:aspect-[21/9] sm:rounded-4xl sm:border-0 sm:bg-transparent sm:shadow-none sm:ring-0">
-          <div className="relative aspect-[16/10] overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
+    <article lang={lang} className="relative isolate h-full">
+      <div className={cn('group block h-full rounded-3xl md:rounded-4xl', className)}>
+        <Link
+          href={href}
+          aria-label={title}
+          aria-describedby={languageLabel ? languageLabelId : undefined}
+          hrefLang={lang}
+          lang={lang}
+          className="absolute inset-0 z-10 rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none md:rounded-4xl"
+        />
+        <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-card shadow-sm ring-1 ring-black/5 md:aspect-[21/9] md:rounded-4xl md:border-0 md:bg-transparent md:shadow-none md:ring-0">
+          <div className="relative aspect-[16/10] overflow-hidden md:absolute md:inset-0 md:aspect-auto">
             <Image
               src={resolvedImage.src}
               alt=""
@@ -81,7 +80,7 @@ export const Overlay: React.FC<OverlayProps> = ({
             />
 
             <div
-              className="absolute inset-0 hidden sm:block"
+              className="absolute inset-0 hidden md:block"
               style={{
                 backgroundImage: `linear-gradient(to top, rgba(0,0,0,${fromOpacity}), rgba(0,0,0,${viaOpacity}), rgba(0,0,0,0))`,
               }}
@@ -90,27 +89,28 @@ export const Overlay: React.FC<OverlayProps> = ({
             {category && (
               <div
                 className={cn(
-                  'absolute inset-x-3 sm:right-auto sm:left-6',
-                  image && aiDisclosure ? 'top-16' : 'top-3 sm:top-6',
+                  'absolute inset-x-3 top-3 md:top-6',
+                  disclosure ? 'md:right-6 md:left-auto' : 'md:right-auto md:left-6',
                 )}
               >
                 <span
                   title={category}
                   lang={categoryLang}
-                  className="line-clamp-2 max-w-full rounded-full bg-white px-3 py-1 text-[11px] leading-tight font-semibold break-words text-foreground shadow-md sm:px-4 sm:py-1.5 sm:text-xs"
+                  className="line-clamp-2 w-fit max-w-full rounded-full bg-white px-3 py-1 text-[11px] leading-tight font-semibold break-words text-foreground shadow-md sm:px-4 sm:py-1.5 sm:text-xs"
                 >
                   {category}
                 </span>
               </div>
             )}
           </div>
+          {disclosure && <AiImageDisclosureBadge display={disclosure} className="px-4 md:px-0" />}
 
-          <div className="p-4 sm:absolute sm:right-0 sm:bottom-0 sm:left-0 sm:px-6 sm:pt-6 sm:pb-4 md:p-8">
+          <div className={cn('p-4 md:absolute md:inset-x-0 md:bottom-0 md:p-8', disclosure && 'pt-0')}>
             {languageLabel && (
               <span
                 id={languageLabelId}
                 lang={languageLabelLang}
-                className="mb-1 block text-xs font-medium text-foreground/75 sm:text-white/90"
+                className="mb-1 block text-xs font-medium text-foreground/75 md:text-white/90"
               >
                 {languageLabel}
               </span>
@@ -119,19 +119,19 @@ export const Overlay: React.FC<OverlayProps> = ({
               as="h3"
               size="h3"
               align="left"
-              className="mb-2 line-clamp-3 text-xl leading-tight transition-colors group-hover:text-primary sm:mb-3 sm:line-clamp-2 sm:max-w-[80%] sm:text-2xl sm:text-white sm:group-hover:text-white/90 md:text-3xl lg:text-4xl"
+              className="mb-2 line-clamp-3 text-xl leading-tight transition-colors group-hover:text-primary md:mb-3 md:line-clamp-2 md:max-w-[80%] md:text-3xl md:text-white md:group-hover:text-white/90 lg:text-4xl"
             >
               {title}
             </Heading>
 
             {excerpt && (
-              <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-foreground/75 sm:line-clamp-2 sm:max-w-[80%] sm:text-white/80 md:text-base">
+              <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-foreground/75 md:line-clamp-2 md:max-w-[80%] md:text-base md:text-white/80">
                 {excerpt}
               </p>
             )}
 
-            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-              <div className="relative h-9 w-9 flex-shrink-0 overflow-hidden rounded-full ring-2 ring-border/40 sm:h-10 sm:w-10 sm:ring-white/30">
+            <div className="flex min-w-0 items-center gap-3 md:gap-4">
+              <div className="relative h-9 w-9 flex-shrink-0 overflow-hidden rounded-full ring-2 ring-border/40 md:h-10 md:w-10 md:ring-white/30">
                 <FallbackImage
                   src={authorAvatar}
                   fallbackSrc={avatarFallback}
@@ -142,9 +142,9 @@ export const Overlay: React.FC<OverlayProps> = ({
                 />
               </div>
               <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-medium text-foreground sm:text-white">{authorName}</span>
+                <span className="truncate text-sm font-medium text-foreground md:text-white">{authorName}</span>
                 {dateLabel && (
-                  <span lang={dateLang} className="truncate text-xs text-foreground/70 sm:text-white/60">
+                  <span lang={dateLang} className="truncate text-xs text-foreground/70 md:text-white/60">
                     {dateLabel}
                   </span>
                 )}
@@ -152,8 +152,7 @@ export const Overlay: React.FC<OverlayProps> = ({
             </div>
           </div>
         </div>
-      </Link>
-      {image && aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+      </div>
     </article>
   )
 }

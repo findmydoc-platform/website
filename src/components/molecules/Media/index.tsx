@@ -19,7 +19,7 @@ export const Media: React.FC<Props> = (props) => {
     <Tag
       {...(htmlElement !== null
         ? {
-            className: aiDisclosure ? cn('relative', className) : className,
+            className: aiDisclosure ? cn('relative max-md:[&>img]:mb-0', className) : className,
           }
         : {})}
     >

@@ -101,7 +101,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
       <section
         className={cn(
           'relative isolate flex min-h-[34rem] items-center overflow-hidden bg-site-canvas py-14 sm:min-h-[40rem] sm:py-20 lg:min-h-[44rem]',
-          disclosure && 'pt-20',
+          disclosure && 'md:pt-20',
         )}
       >
         {imageSrc ? (
@@ -120,9 +120,10 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             <div className="absolute inset-0 bg-linear-to-r from-site-canvas via-site-canvas/82 to-site-canvas/18" />
           </div>
         ) : null}
-        {disclosure && <AiImageDisclosureBadge display={disclosure} />}
+        {disclosure && <AiImageDisclosureBadge display={disclosure} placement="overlay" />}
         <Container className="relative z-10">
           <div className="max-w-2xl">
+            {disclosure && <AiImageDisclosureBadge display={disclosure} placement="inline" className="mb-2" />}
             <SectionHeading
               className="gap-7"
               title={title}
@@ -147,7 +148,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         isClinicLanding
           ? 'min-h-[34rem] overflow-hidden sm:min-h-[48rem]'
           : 'min-h-[32rem] flex-col py-9 sm:py-16 md:min-h-[39rem] lg:py-20 lg:pb-28',
-        disclosure && 'pt-20 sm:pt-20',
+        disclosure && 'md:pt-20',
       )}
     >
       {imageSrc ? (
@@ -166,18 +167,21 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         </div>
       ) : null}
 
-      {disclosure && <AiImageDisclosureBadge display={disclosure} />}
+      {disclosure && <AiImageDisclosureBadge display={disclosure} placement="overlay" />}
       <Container className="relative z-10 flex flex-col items-center gap-8 text-center md:gap-10">
-        <SectionHeading
-          className="w-full"
-          title={title}
-          description={description}
-          size="hero"
-          align="center"
-          headingAs="h1"
-          spacing={isHomepage ? 'editorial' : undefined}
-          titleClassName={cn('font-semibold', isHomepage && 'text-3xl md:text-6xl lg:text-7xl')}
-        />
+        <div className="w-full">
+          {disclosure && <AiImageDisclosureBadge display={disclosure} placement="inline" className="mb-2" />}
+          <SectionHeading
+            className="w-full"
+            title={title}
+            description={description}
+            size="hero"
+            align="center"
+            headingAs="h1"
+            spacing={isHomepage ? 'editorial' : undefined}
+            titleClassName={cn('font-semibold', isHomepage && 'text-3xl md:text-6xl lg:text-7xl')}
+          />
+        </div>
 
         {isClinicLanding && Array.isArray(socialLinks) && socialLinks.length > 0 && (
           <div className="flex space-x-6">

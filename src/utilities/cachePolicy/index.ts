@@ -140,6 +140,7 @@ export const CACHE_POLICY_GLOBALS = [
   'aboutLanding',
   'partnerLanding',
   'cookieConsent',
+  'aiImageDisclosureSettings',
   'uiCopyDelivery',
 ] as const
 
@@ -567,6 +568,17 @@ export const CACHE_POLICY_CATALOG = [
     globals: ['cookieConsent'],
     collections: ['pages'],
     surfaces: ['public-chrome'],
+  },
+  {
+    id: 'global:aiImageDisclosureSettings',
+    kind: 'global',
+    cacheClass: 'shared-public',
+    boundary: 'public',
+    owner: 'global-hook',
+    tagFamilies: ['global'],
+    pathRelationship: 'tag-first',
+    pathFamilies: ['none'],
+    globals: ['aiImageDisclosureSettings'],
   },
   {
     id: 'global:uiCopyDelivery',

@@ -23,7 +23,7 @@ const hasPageReferences = (slug: Global) => hasPostReferences(slug) || slug === 
  * @param depth - Relationship population depth (default: 0)
  * @returns Global document data
  */
-export async function getGlobal(slug: Global, depth = 0, locale?: ContentLocale) {
+export async function getGlobal<TSlug extends Global>(slug: TSlug, depth = 0, locale?: ContentLocale) {
   const payload = await getPayload({ config: configPromise })
   const global = await payload.findGlobal({
     slug,
@@ -47,7 +47,7 @@ export async function getGlobal(slug: Global, depth = 0, locale?: ContentLocale)
  * const getCachedSettings = getCachedGlobal('settings')
  * const settings = await getCachedSettings()
  */
-export const getCachedGlobal = (slug: Global, depth = 0, locale?: ContentLocale) => {
+export const getCachedGlobal = <TSlug extends Global>(slug: TSlug, depth = 0, locale?: ContentLocale) => {
   const tags = [buildGlobalTag(slug)]
   if (depth > 0 && hasPageReferences(slug)) tags.push(buildCollectionTag('pages'))
   if (depth > 0 && hasPostReferences(slug)) tags.push(buildCollectionTag('posts'))

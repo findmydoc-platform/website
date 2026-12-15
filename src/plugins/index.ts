@@ -7,6 +7,7 @@ import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { seoPlugin } from '@payloadcms/plugin-seo'
 import { s3Storage } from '@payloadcms/storage-s3'
 import { Plugin, type Field } from 'payload'
+import { revalidateAiImageDisclosureSettings } from '@/features/aiImageDisclosure/revalidateSettings'
 import { revalidateDeletedRedirect, revalidateRedirects } from '@/hooks/revalidateRedirects'
 import { validateCmsPermanentRedirect } from '@/hooks/validateCmsPermanentRedirect'
 import { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
@@ -202,6 +203,7 @@ export const plugins: Plugin[] = [
   payloadAiImageDisclosure({
     collections: ['platformContentMedia'],
     canReadEditorialFields: async ({ req }) => (await isPlatformStaff({ req })) === true,
+    settings: { canUpdate: isPlatformStaff, afterChange: revalidateAiImageDisclosureSettings },
   }),
   createMcpPlugin(),
   importExport,

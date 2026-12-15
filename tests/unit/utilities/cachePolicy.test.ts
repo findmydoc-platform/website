@@ -245,6 +245,7 @@ describe('cache policy contract', () => {
       'global:aboutLanding',
       'global:partnerLanding',
       'global:cookieConsent',
+      'global:aiImageDisclosureSettings',
       'global:uiCopyDelivery',
       'collection:redirects',
       'collection:listing-support',

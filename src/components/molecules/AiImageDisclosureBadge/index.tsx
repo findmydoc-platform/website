@@ -11,6 +11,7 @@ export type AiImageDisclosureDisplay = {
   label: string
   informationLabel: string
   explanation: string
+  additionalInformation?: string
   lang: string
 }
 
@@ -54,7 +55,10 @@ export function AiImageDisclosureBadge({
           collisionPadding={12}
           className="max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) overflow-y-auto text-sm font-normal"
         >
-          <p id={explanationId}>{display.explanation}</p>
+          <div id={explanationId} className="space-y-2 wrap-anywhere whitespace-pre-line">
+            <p>{display.explanation}</p>
+            {display.additionalInformation && <p>{display.additionalInformation}</p>}
+          </div>
         </PopoverContent>
       </Popover>
     </div>

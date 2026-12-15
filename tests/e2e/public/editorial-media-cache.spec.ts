@@ -287,3 +287,180 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     expect(mediaDeletion.ok(), 'Clean up the synthetic media').toBe(true)
   }
 })
+
+test('localized AI image settings update a warmed public Post hero', async ({ browser, request, page }, testInfo) => {
+  const headers = { ...(await runtime.platformHeaders()), Origin: origin }
+  const settingsPath = '/api/globals/aiImageDisclosureSettings'
+  const slug = `badge-settings-${randomUUID()}`
+  const mediaCollection = '/api/platformContentMedia'
+  const uploaded = await request.post(mediaCollection, {
+    headers,
+    multipart: {
+      _payload: JSON.stringify({ alt: 'Heller Empfangsbereich einer Klinik', aiDisclosure: 'generated' }),
+      file: {
+        name: `${slug}.webp`,
+        mimeType: 'image/webp',
+        buffer: await sharp('public/images/blog-header-clinic-reception.webp').toBuffer(),
+      },
+    },
+  })
+  await expectStatus(uploaded, 201, 'Upload a labelled editorial image')
+  const { doc: media } = (await uploaded.json()) as { doc: { id: number } }
+  const mediaPath = `${mediaCollection}/${media.id}`
+  const postData = {
+    title: 'Editorial image settings',
+    slug,
+    generateSlug: false,
+    excerpt: 'A synthetic article for testing editorial image settings.',
+    content: buildRichText('Synthetic editorial article.'),
+    heroImage: media.id,
+    _status: 'published',
+  }
+  type Locale = 'de' | 'en'
+  type Disclosure = 'generated' | 'modified'
+  const labels = {
+    de: { generated: 'KI-generiert', modified: 'Mit KI verändert' },
+    en: { generated: 'AI-generated', modified: 'Modified with AI' },
+  } as const
+  const texts = {
+    de: {
+      generated: { explanation: 'Der Empfang wurde digital erstellt.' },
+      modified: { explanation: 'Die Lichtverhältnisse wurden nach der Aufnahme digital angepasst.' },
+    },
+    en: {
+      generated: {
+        explanation: 'The reception was created digitally.',
+        additionalInformation: 'The image shows an invented building and does not depict a real clinic.',
+      },
+      modified: { explanation: 'The lighting was digitally adjusted after the photo was taken.' },
+    },
+  }
+  const locales = ['de', 'en'] as const
+  const infoButton = (locale: Locale) =>
+    page.getByRole('article').getByRole('button', { name: locale === 'de' ? /Bildkennzeichnung/ : /image label/i })
+  const panel = (locale: Locale) =>
+    page.getByRole('dialog', { name: locale === 'de' ? /Bildkennzeichnung/ : /image label/i })
+  const visit = async (locale: Locale) => {
+    const response = await page.goto(locale === 'de' ? `/posts/${slug}` : `/en/posts/${slug}-en`)
+    expect(response?.status()).toBe(200)
+  }
+  const openWithKeyboard = async (locale: Locale, disclosure: Disclosure) => {
+    await expect(page.getByRole('article').getByText(labels[locale][disclosure], { exact: true })).toBeVisible()
+    await expect(infoButton(locale)).toBeInViewport({ ratio: 1 })
+    await page.getByRole('article').getByRole('navigation').first().getByRole('link').first().focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(infoButton(locale)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(panel(locale)).toBeVisible()
+    await expect(panel(locale)).toHaveAttribute('lang', locale)
+  }
+  const closeWithKeyboard = async (locale: Locale) => {
+    await page.keyboard.press('Escape')
+    await expect(panel(locale)).toBeHidden()
+    await expect(infoButton(locale)).toBeFocused()
+  }
+  const save = async (
+    locale: Locale,
+    data: Partial<Record<Disclosure, { explanation: string | null; additionalInformation?: string | null }>>,
+  ) => {
+    const response = await request.post(`${settingsPath}?locale=${locale}`, { headers, data })
+    await expectStatus(response, 200, `Save the ${locale} disclosure settings`)
+  }
+
+  let postPath: string | undefined
+  try {
+    const german = await request.post('/api/posts?locale=de&draft=false', { headers, data: postData })
+    await expectStatus(german, 201, 'Publish the German article')
+    const { doc } = (await german.json()) as { doc: { id: number } }
+    postPath = `/api/posts/${doc.id}`
+    const english = await request.patch(`${postPath}?locale=en&draft=false&publishSpecificLocale=en`, {
+      headers,
+      data: { ...postData, slug: `${slug}-en` },
+    })
+    await expectStatus(english, 200, 'Publish the English translation')
+
+    await visit('de')
+    await page.getByRole('button', { name: 'Alle ablehnen' }).click()
+    const defaults = {} as Record<Locale, string>
+    for (const locale of locales) {
+      await visit(locale)
+      await openWithKeyboard(locale, 'generated')
+      await expect(panel(locale)).toHaveAccessibleDescription(/\S/)
+      defaults[locale] = (await panel(locale).innerText()).trim()
+      await closeWithKeyboard(locale)
+    }
+    expect(defaults.de).not.toEqual(defaults.en)
+
+    const rejected = await request.post(`${settingsPath}?locale=de`, {
+      headers: { Origin: origin },
+      data: texts.de,
+    })
+    await expectStatus(rejected, 403, 'Reject an unauthenticated settings edit')
+
+    for (const locale of locales) await save(locale, texts[locale])
+    for (const locale of locales) {
+      await visit(locale)
+      await openWithKeyboard(locale, 'generated')
+      const expected = texts[locale].generated.explanation
+      await expect(panel(locale)).toHaveAccessibleDescription(
+        locale === 'en' ? `${expected} ${texts.en.generated.additionalInformation}` : expected,
+      )
+      await closeWithKeyboard(locale)
+    }
+
+    await save('de', { generated: { explanation: '   ', additionalInformation: 'Nur zu Testzwecken.' } })
+    await visit('de')
+    await openWithKeyboard('de', 'generated')
+    await expect(panel('de')).toHaveAccessibleDescription(`${defaults.de} Nur zu Testzwecken.`)
+    await closeWithKeyboard('de')
+    await save('en', { generated: { explanation: null, additionalInformation: null } })
+    await visit('en')
+    await openWithKeyboard('en', 'generated')
+    await expect(panel('en')).toHaveAccessibleDescription(defaults.en)
+    await closeWithKeyboard('en')
+
+    const modified = await request.patch(mediaPath, { headers, data: { aiDisclosure: 'modified' } })
+    await expectStatus(modified, 200, 'Set the image disclosure to modified')
+    for (const locale of locales) {
+      await visit(locale)
+      await openWithKeyboard(locale, 'modified')
+      await expect(panel(locale)).toHaveAccessibleDescription(texts[locale].modified.explanation)
+      await closeWithKeyboard(locale)
+    }
+
+    const mobile = await browser.newContext({
+      baseURL: origin,
+      hasTouch: true,
+      viewport: { width: 320, height: 812 },
+      storageState: await page.context().storageState(),
+    })
+    try {
+      const touchPage = await mobile.newPage()
+      await touchPage.goto(`/posts/${slug}`)
+      const button = touchPage.getByRole('button', { name: /Bildkennzeichnung/ })
+      const popover = touchPage.getByRole('dialog', { name: /Bildkennzeichnung/ })
+      for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
+        await expect(button).toBeInViewport({ ratio: 1 })
+        await button.tap()
+        await expect(popover).toBeInViewport({ ratio: 1 })
+        await expect(popover).toHaveAccessibleDescription(texts.de.modified.explanation)
+        if (width === 375 || width === 1280) {
+          await touchPage.screenshot({
+            path: testInfo.outputPath(`localized-ai-disclosure-${width}.png`),
+            animations: 'disabled',
+          })
+        }
+        await button.tap()
+        await expect(popover).toBeHidden()
+      }
+    } finally {
+      await mobile.close()
+    }
+  } finally {
+    const post = postPath ? await request.delete(postPath, { headers }) : undefined
+    const mediaDeletion = await request.delete(mediaPath, { headers })
+    if (post) expect(post.ok(), 'Clean up the synthetic Post').toBe(true)
+    expect(mediaDeletion.ok(), 'Clean up the synthetic media').toBe(true)
+  }
+})

@@ -2,6 +2,12 @@ import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDis
 import type { PlatformContentMedia } from '@/payload-types'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
+type Disclosure = NonNullable<PlatformContentMedia['aiDisclosure']>
+
+export type AiImageDisclosureSettings = Partial<
+  Record<Disclosure, { explanation?: string | null; additionalInformation?: string | null } | null>
+>
+
 const disclosureCopy = {
   de: {
     generated: {
@@ -27,16 +33,22 @@ const disclosureCopy = {
       informationLabel: 'About the “Modified with AI” image label',
     },
   },
-} satisfies Record<
-  ContentLocale,
-  Record<NonNullable<PlatformContentMedia['aiDisclosure']>, Omit<AiImageDisclosureDisplay, 'lang'>>
->
+} satisfies Record<ContentLocale, Record<Disclosure, Omit<AiImageDisclosureDisplay, 'lang'>>>
 
 export function getAiImageDisclosureDisplay(
   disclosure: PlatformContentMedia['aiDisclosure'],
   locale: ContentLocale,
+  settings?: AiImageDisclosureSettings,
 ): AiImageDisclosureDisplay | undefined {
   if (!disclosure) return undefined
 
-  return { ...disclosureCopy[locale][disclosure], lang: locale }
+  const defaults = disclosureCopy[locale][disclosure]
+  const custom = settings?.[disclosure]
+
+  return {
+    ...defaults,
+    explanation: custom?.explanation?.trim() || defaults.explanation,
+    additionalInformation: custom?.additionalInformation?.trim() || undefined,
+    lang: locale,
+  }
 }

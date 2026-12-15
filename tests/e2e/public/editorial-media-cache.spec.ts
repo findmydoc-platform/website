@@ -318,6 +318,7 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
   }
   type Locale = 'de' | 'en'
   type Disclosure = 'generated' | 'modified'
+  type Explanation = { explanation: string | null; additionalInformation?: string | null }
   const labels = {
     de: { generated: 'KI-generiert', modified: 'Mit KI verändert' },
     en: { generated: 'AI-generated', modified: 'Modified with AI' },
@@ -359,14 +360,12 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
     await expect(panel(locale)).toBeHidden()
     await expect(infoButton(locale)).toBeFocused()
   }
-  const save = async (
-    locale: Locale,
-    data: Partial<Record<Disclosure, { explanation: string | null; additionalInformation?: string | null }>>,
-  ) => {
+  const save = async (locale: Locale, data: Partial<Record<Disclosure, Explanation>>) => {
     const response = await request.post(`${settingsPath}?locale=${locale}`, { headers, data })
     await expectStatus(response, 200, `Save the ${locale} disclosure settings`)
   }
 
+  const originalSettings = new Map<Locale, Record<Disclosure, Explanation>>()
   let postPath: string | undefined
   try {
     const german = await request.post('/api/posts?locale=de&draft=false', { headers, data: postData })
@@ -383,6 +382,19 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
     await page.getByRole('button', { name: 'Alle ablehnen' }).click()
     const defaults = {} as Record<Locale, string>
     for (const locale of locales) {
+      const current = await request.get(`${settingsPath}?locale=${locale}&fallback-locale=null`, { headers })
+      await expectStatus(current, 200, `Read the ${locale} disclosure settings`)
+      const { generated, modified } = (await current.json()) as Partial<Record<Disclosure, Partial<Explanation> | null>>
+      originalSettings.set(locale, {
+        generated: {
+          explanation: generated?.explanation ?? null,
+          additionalInformation: generated?.additionalInformation ?? null,
+        },
+        modified: {
+          explanation: modified?.explanation ?? null,
+          additionalInformation: modified?.additionalInformation ?? null,
+        },
+      })
       await visit(locale)
       await openWithKeyboard(locale, 'generated')
       await expect(panel(locale)).toHaveAccessibleDescription(/\S/)
@@ -458,6 +470,7 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
       await mobile.close()
     }
   } finally {
+    for (const [locale, settings] of originalSettings) await save(locale, settings)
     const post = postPath ? await request.delete(postPath, { headers }) : undefined
     const mediaDeletion = await request.delete(mediaPath, { headers })
     if (post) expect(post.ok(), 'Clean up the synthetic Post').toBe(true)

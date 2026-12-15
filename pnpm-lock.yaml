@@ -47,8 +47,8 @@ importers:
         specifier: 0.4.0
         version: 0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/payload-ai-image-disclosure':
-        specifier: 0.1.0
-        version: 0.1.0(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))
+        specifier: 0.2.0
+        version: 0.2.0(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))
       '@findmydoc-platform/ui-copy':
         specifier: 1.5.0
         version: 1.5.0
@@ -1080,8 +1080,8 @@ packages:
       react-dom: ^18.0.0 || ^19.0.0
       react-email: ^6.0.0
 
-  '@findmydoc-platform/payload-ai-image-disclosure@0.1.0':
-    resolution: {integrity: sha512-shClLAM4MgqqYr4oo4cfJ9y3dkfECHU+s4YU7G/nHbv6qolraH8X7SqtuexhYm5JVVHpzZc4Ufp9W1LsKR9P8g==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/payload-ai-image-disclosure/0.1.0/19fd886f4cbf2b3bcb2ec359465751ce36a9cf10}
+  '@findmydoc-platform/payload-ai-image-disclosure@0.2.0':
+    resolution: {integrity: sha512-M5xTbItLMVutTnh47imVvxB+IY9kf/6SuamPm4tB+fYjSgNdbmGRLmSg4fmP+YsA0SvkJsuY6Jv1UWgy7XLs/g==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/payload-ai-image-disclosure/0.2.0/a73278177cce431e80277b974cb60524c9a2072d}
     peerDependencies:
       payload: ^3.94.2
 
@@ -9345,9 +9345,12 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       react-email: 6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@findmydoc-platform/payload-ai-image-disclosure@0.1.0(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))':
+  '@findmydoc-platform/payload-ai-image-disclosure@0.2.0(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))':
     dependencies:
+      '@contentauth/c2pa-node': 0.12.3
       payload: 3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2)
+    transitivePeerDependencies:
+      - supports-color
 
   '@findmydoc-platform/ui-copy@1.5.0': {}
 

@@ -236,6 +236,7 @@ export interface Config {
     aboutLanding: AboutLanding;
     partnerLanding: PartnerLanding;
     uiCopyDelivery: UiCopyDelivery;
+    aiImageDisclosureSettings: AiImageDisclosureSetting;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
@@ -245,6 +246,7 @@ export interface Config {
     aboutLanding: AboutLandingSelect<false> | AboutLandingSelect<true>;
     partnerLanding: PartnerLandingSelect<false> | PartnerLandingSelect<true>;
     uiCopyDelivery: UiCopyDeliverySelect<false> | UiCopyDeliverySelect<true>;
+    aiImageDisclosureSettings: AiImageDisclosureSettingsSelect<false> | AiImageDisclosureSettingsSelect<true>;
   };
   locale: 'en' | 'de';
   widgets: {
@@ -1202,6 +1204,10 @@ export interface PlatformContentMedia {
    * File path
    */
   storagePath: string;
+  /**
+   * Based on C2PA metadata in the uploaded file. Choose the AI image origin and the public label yourself.
+   */
+  aiOriginSuggestion?: ('generated' | 'modified') | null;
   aiOrigin?: ('generated' | 'modified') | null;
   /**
    * Choose a label for a deepfake that viewers could mistake for authentic content in its intended use. Leave this blank when no label is needed.
@@ -4821,6 +4827,7 @@ export interface PlatformContentMediaSelect<T extends boolean = true> {
   caption?: T;
   createdBy?: T;
   storagePath?: T;
+  aiOriginSuggestion?: T;
   aiOrigin?: T;
   aiDisclosure?: T;
   prefix?: T;
@@ -7879,6 +7886,29 @@ export interface UiCopyDelivery {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aiImageDisclosureSettings".
+ */
+export interface AiImageDisclosureSetting {
+  id: number;
+  generated?: {
+    /**
+     * Leave blank to use the website’s default explanation for this language.
+     */
+    explanation?: string | null;
+    additionalInformation?: string | null;
+  };
+  modified?: {
+    /**
+     * Leave blank to use the website’s default explanation for this language.
+     */
+    explanation?: string | null;
+    additionalInformation?: string | null;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
 export interface HeaderSelect<T extends boolean = true> {
@@ -8558,6 +8588,27 @@ export interface UiCopyDeliverySelect<T extends boolean = true> {
   singleton?: T;
   activeCommit?: T;
   rollbackCommits?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aiImageDisclosureSettings_select".
+ */
+export interface AiImageDisclosureSettingsSelect<T extends boolean = true> {
+  generated?:
+    | T
+    | {
+        explanation?: T;
+        additionalInformation?: T;
+      };
+  modified?:
+    | T
+    | {
+        explanation?: T;
+        additionalInformation?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

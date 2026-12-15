@@ -34,6 +34,18 @@ independent native locale publication.
 The [landing-page global](../src/globals/LandingPages) supplies the homepage and clinic-partner landing content. The
 [baseline seed](./seeding.md) supplies its initial text and media references. In Full mode, missing required content on either page fails visibly so static or Storybook content cannot hide an incomplete CMS or seed. [Why the fallback was removed](https://github.com/findmydoc-platform/website/pull/1307#management-summary)
 
+### AI image disclosure
+
+The [Payload plugin configuration](../src/plugins/index.ts) enables disclosure fields on `platformContentMedia`.
+Editors record an image's origin and its public disclosure separately. Embedded C2PA evidence can suggest an origin.
+Replacing the file reevaluates that suggestion and preserves the editor's choices. Missing or inconclusive evidence
+leaves the suggestion blank. Only the editor's disclosure choice controls the public badge.
+
+The badge follows the media record across blog hero images, article images, blog cards, and landing-page heroes.
+An empty disclosure field leaves the image unlabelled. Platform staff can edit the central explanation and optional
+additional information for each label and language in Payload. The badge uses the built-in explanation for the current
+language when the custom explanation is empty. [Plugin setup](./setup.md#adopt-an-ai-image-disclosure-plugin-release)
+
 ## Temporary Landing Mode
 
 PostHog's server-side `temporary-landing-mode` flag chooses Full or Holding. An unavailable flag evaluation uses

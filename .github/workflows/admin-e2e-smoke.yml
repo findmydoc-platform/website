@@ -201,7 +201,7 @@ jobs:
       - name: Verify warmed clinic assignment and editorial image caches
         run: >-
           pnpm exec playwright test --config=playwright.cms-publication.config.ts
-          clinic-assignment-cache.spec.ts editorial-media-cache.spec.ts
+          clinic-assignment-cache.spec.ts editorial-media-cache.spec.ts editorial-image-disclosure.spec.ts
 
       - name: Remove Playwright session files before artifact upload
         if: ${{ always() }}

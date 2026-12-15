@@ -107,12 +107,13 @@ test('labels stay on their images across responsive crops and keep card navigati
     expect(response.ok(), 'Update homepage hero').toBe(true)
   }
   const settingsPath = '/api/globals/aiImageDisclosureSettings?locale=de'
-  const settings = await request.get(settingsPath, { headers: fixture.headers })
+  const settings = await request.get(`${settingsPath}&fallback-locale=null`, { headers: fixture.headers })
   expect(settings.ok(), 'Read initial disclosure explanations').toBe(true)
-  const { modified } = (await settings.json()) as { modified: { explanation?: string; additionalInformation?: string } }
+  type Explanation = { explanation: string | null; additionalInformation: string | null }
+  const { modified } = (await settings.json()) as { modified?: Partial<Explanation> | null }
   const customExplanation = 'Das Foto wurde nach der Aufnahme digital bearbeitet.'
   const customContext = 'Die Beleuchtung am Empfang wurde angepasst.'
-  const setModifiedExplanation = async (value: typeof modified) => {
+  const setModifiedExplanation = async (value: Explanation) => {
     const response = await request.post(settingsPath, { headers: fixture.headers, data: { modified: value } })
     expect(response.ok(), 'Save the central disclosure explanation').toBe(true)
   }
@@ -220,7 +221,10 @@ test('labels stay on their images across responsive crops and keep card navigati
 
     await expectNoBrowserIssues(issues)
   } finally {
-    await setModifiedExplanation(modified)
+    await setModifiedExplanation({
+      explanation: modified?.explanation ?? null,
+      additionalInformation: modified?.additionalInformation ?? null,
+    })
     await setHero(home.hero.image, home.hero.imageAlt)
     await fixture.cleanup()
   }

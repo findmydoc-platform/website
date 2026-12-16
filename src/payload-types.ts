@@ -1213,6 +1213,9 @@ export interface PlatformContentMedia {
    * Choose a label for a deepfake that viewers could mistake for authentic content in its intended use. Leave this blank when no label is needed.
    */
   aiDisclosure?: ('generated' | 'modified') | null;
+  /**
+   * Use this when the image could be taken for an authentic depiction of a real person, place or event.
+   */
   aiDisclosureOnImage?: boolean | null;
   /**
    * Storage folder

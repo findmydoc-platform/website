@@ -17,14 +17,14 @@ export type AiImageDisclosureSettings = Partial<
 const disclosureCopy = {
   de: {
     generated: {
-      label: 'KI-generiert',
+      label: 'Mit KI erstellt',
       explanation: 'Dieses Bild wurde mit künstlicher Intelligenz erstellt.',
-      informationLabel: 'Über die Bildkennzeichnung „KI-generiert“',
+      informationLabel: 'Über die Bildkennzeichnung „Mit KI erstellt“',
     },
     modified: {
-      label: 'Mit KI verändert',
+      label: 'Mit KI bearbeitet',
       explanation: 'Dieses Bild wurde mit künstlicher Intelligenz verändert.',
-      informationLabel: 'Über die Bildkennzeichnung „Mit KI verändert“',
+      informationLabel: 'Über die Bildkennzeichnung „Mit KI bearbeitet“',
     },
   },
   en: {
@@ -34,9 +34,9 @@ const disclosureCopy = {
       informationLabel: 'About the “AI-generated” image label',
     },
     modified: {
-      label: 'Modified with AI',
+      label: 'AI-edited',
       explanation: 'This image was modified using artificial intelligence.',
-      informationLabel: 'About the “Modified with AI” image label',
+      informationLabel: 'About the “AI-edited” image label',
     },
   },
 } satisfies Record<ContentLocale, Record<Disclosure, Omit<AiImageDisclosureDisplay, 'lang'>>>

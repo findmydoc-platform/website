@@ -211,7 +211,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
 
     await setDisclosure('generated')
     await visit()
-    await expect(disclosureButton).toHaveText('KI-generiert')
+    await expect(disclosureButton).toHaveText('Mit KI erstellt')
     await expectDisclosureOnImage(page, disclosureButton)
     await disclosureButton.click()
     const explanation = page.getByRole('dialog', { name: /Bildkennzeichnung/ })
@@ -258,7 +258,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
 
     await page.setViewportSize({ width: 1024, height: 850 })
     await visit()
-    await expect(disclosureButton).toHaveText('Mit KI verändert')
+    await expect(disclosureButton).toHaveText('Mit KI bearbeitet')
     await expectDisclosureOnImage(page, disclosureButton)
     await disclosureButton.scrollIntoViewIfNeeded()
     await expect(disclosureButton).toBeInViewport({ ratio: 1 })
@@ -290,7 +290,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     const englishPost = await page.goto(`/en/posts/${englishSlug}`)
     expect(englishPost?.status()).toBe(200)
     const englishButton = page.getByRole('button', { name: /image label/i })
-    await expect(englishButton).toHaveText('Modified with AI')
+    await expect(englishButton).toHaveText('AI-edited')
     await englishButton.click()
     const englishExplanation = page.getByRole('dialog', { name: /image label/i })
     await expect(englishExplanation).toHaveAttribute('lang', 'en')
@@ -311,7 +311,7 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     await setDisclosure(null)
     await visit()
     await expect(disclosureButton).toHaveCount(0)
-    await expect(article.getByText('Mit KI verändert', { exact: true })).toHaveCount(0)
+    await expect(article.getByText('Mit KI bearbeitet', { exact: true })).toHaveCount(0)
   } finally {
     const post = postPath ? await request.delete(postPath, { headers }) : undefined
     const mediaDeletion = await request.delete(mediaPath, { headers })
@@ -352,8 +352,8 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
   type Disclosure = 'generated' | 'modified'
   type Explanation = { explanation: string | null; additionalInformation?: string | null }
   const labels = {
-    de: { generated: 'KI-generiert', modified: 'Mit KI verändert' },
-    en: { generated: 'AI-generated', modified: 'Modified with AI' },
+    de: { generated: 'Mit KI erstellt', modified: 'Mit KI bearbeitet' },
+    en: { generated: 'AI-generated', modified: 'AI-edited' },
   } as const
   const texts = {
     de: {

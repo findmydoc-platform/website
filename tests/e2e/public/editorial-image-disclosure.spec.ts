@@ -175,9 +175,15 @@ test('labels stay on their images across responsive crops and keep card navigati
           for (const width of [320, 375, 640, 768, 1024, 1280]) {
             const inline = width < 768
             const explanation = page.getByRole('dialog', { name: disclosureName })
+            const checkCompactBadge = name === 'blog-hero' && width === 375
+            const detail = trigger.locator('.ai-image-disclosure-detail-clip')
             await page.setViewportSize({ width, height: width === 640 ? 360 : 850 })
             await trigger.scrollIntoViewIfNeeded()
             await expect(trigger).toBeInViewport({ ratio: 0.99 })
+            if (checkCompactBadge) {
+              await expect(trigger.locator('.ai-image-disclosure-eu-icon')).toBeVisible()
+              await expect(detail).toHaveCSS('width', '0px')
+            }
             const imageBounds = await photo.boundingBox()
             const badgeBounds = await trigger.boundingBox()
             if (!imageBounds || !badgeBounds) throw new Error('Expected rendered image and badge bounds')
@@ -210,6 +216,7 @@ test('labels stay on their images across responsive crops and keep card navigati
               await page.keyboard.press('Enter')
             }
             await expect(explanation).toBeInViewport({ ratio: 0.99 })
+            if (checkCompactBadge) await expect(detail).not.toHaveCSS('width', '0px')
             await expect(explanation).toHaveAccessibleDescription(
               choice === 'modified' ? `${customExplanation} ${customContext}` : /\S/,
             )
@@ -328,6 +335,7 @@ test('public placement follows separate desktop and mobile settings and keeps re
     await fixture.setDisclosure('generated', true)
     expect((await page.reload())?.ok()).toBe(true)
     await expectPlacement(articleImage, disclosure, 'top-right')
+    await expect(disclosure.locator('.ai-image-disclosure-detail-clip')).not.toHaveCSS('width', '0px')
     await page.setViewportSize({ width: 1280, height: 850 })
     await expectPlacement(articleImage, disclosure, 'top-right')
   } finally {

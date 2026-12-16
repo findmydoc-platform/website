@@ -1,4 +1,7 @@
-import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
+import type {
+  AiImageDisclosureDisplay,
+  AiImageDisclosurePlacement,
+} from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import type { PlatformContentMedia } from '@/payload-types'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
@@ -6,7 +9,10 @@ type Disclosure = NonNullable<PlatformContentMedia['aiDisclosure']>
 
 export type AiImageDisclosureSettings = Partial<
   Record<Disclosure, { explanation?: string | null; additionalInformation?: string | null } | null>
->
+> & {
+  desktopPlacement?: AiImageDisclosurePlacement | null
+  mobilePlacement?: AiImageDisclosurePlacement | null
+}
 
 const disclosureCopy = {
   de: {
@@ -39,6 +45,7 @@ export function getAiImageDisclosureDisplay(
   disclosure: PlatformContentMedia['aiDisclosure'],
   locale: ContentLocale,
   settings?: AiImageDisclosureSettings,
+  requiresOverlay?: boolean | null,
 ): AiImageDisclosureDisplay | undefined {
   if (!disclosure) return undefined
 
@@ -49,6 +56,9 @@ export function getAiImageDisclosureDisplay(
     ...defaults,
     explanation: custom?.explanation?.trim() || defaults.explanation,
     additionalInformation: custom?.additionalInformation?.trim() || undefined,
+    desktopPlacement: settings?.desktopPlacement ?? undefined,
+    mobilePlacement: settings?.mobilePlacement ?? undefined,
+    requiresOverlay: requiresOverlay === true,
     lang: locale,
   }
 }

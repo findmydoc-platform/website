@@ -79,6 +79,10 @@ export async function renderFullHome(
     .filter(({ label }) => Boolean(label))
     .sort((a, b) => a.label.localeCompare(b.label, locale))
   const testimonialIndex = (index: number) => ({ index: index + 1, total: landingContent.testimonials.length })
+  const testimonials = landingContent.testimonials.map(({ aiDisclosure, aiDisclosureOnImage, ...testimonial }) => ({
+    ...testimonial,
+    aiDisclosure: getAiImageDisclosureDisplay(aiDisclosure, locale, aiImageDisclosureSettings, aiDisclosureOnImage),
+  }))
   const normalizedPosts = await localizeArchiveCards(posts, locale, blog, { previewRoot, aiImageDisclosureSettings })
 
   return (
@@ -95,7 +99,12 @@ export async function renderFullHome(
         title={landingContent.hero.title || page?.title || blog('navigation.home')}
         description={landingContent.hero.description}
         image={landingContent.hero.image}
-        aiDisclosure={getAiImageDisclosureDisplay(landingContent.hero.aiDisclosure, locale, aiImageDisclosureSettings)}
+        aiDisclosure={getAiImageDisclosureDisplay(
+          landingContent.hero.aiDisclosure,
+          locale,
+          aiImageDisclosureSettings,
+          landingContent.hero.aiDisclosureOnImage,
+        )}
         variant="homepage"
         searchDestination={comparisonPath}
         searchCopy={{
@@ -117,22 +126,18 @@ export async function renderFullHome(
         searchOptions={{ service: heroServiceOptions, location: heroLocationOptions }}
       />
 
-      {landingContent.testimonialsIntro.title && landingContent.testimonials.length > 0 && (
+      {landingContent.testimonialsIntro.title && testimonials.length > 0 && (
         <ScrollReveal>
           <LandingTestimonials
-            testimonials={landingContent.testimonials}
+            testimonials={testimonials}
             title={landingContent.testimonialsIntro.title}
             description={landingContent.testimonialsIntro.description}
             className="md:pt-28"
             copy={{
               carousel: t('testimonials.carousel'),
               slide: t('testimonials.slide'),
-              positions: landingContent.testimonials.map((_, index) =>
-                t('testimonials.position', testimonialIndex(index)),
-              ),
-              navigation: landingContent.testimonials.map((_, index) =>
-                t('testimonials.goTo', testimonialIndex(index)),
-              ),
+              positions: testimonials.map((_, index) => t('testimonials.position', testimonialIndex(index))),
+              navigation: testimonials.map((_, index) => t('testimonials.goTo', testimonialIndex(index))),
             }}
           />
         </ScrollReveal>
@@ -170,6 +175,12 @@ export async function renderFullHome(
           <LandingFeatures
             variant="green"
             backgroundImage={landingContent.features.backgroundImage}
+            backgroundDisclosure={getAiImageDisclosureDisplay(
+              landingContent.features.backgroundDisclosure.aiDisclosure,
+              locale,
+              aiImageDisclosureSettings,
+              landingContent.features.backgroundDisclosure.aiDisclosureOnImage,
+            )}
             backgroundParallax={{ rangePx: 64 }}
             features={landingContent.features.items.filter((feature) => Boolean(feature.title && feature.description))}
             title={landingContent.features.title}
@@ -232,6 +243,7 @@ export async function renderFullHome(
       {beforeAdditionalBlocks}
       {additionalBlocks && (
         <RenderBlocks
+          aiImageDisclosureSettings={aiImageDisclosureSettings}
           blocks={additionalBlocks}
           contentLocale={{ locale, fallbackLocale: false }}
           copyPreview={copyPreview}

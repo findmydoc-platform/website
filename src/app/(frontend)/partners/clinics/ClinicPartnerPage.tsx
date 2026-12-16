@@ -61,7 +61,12 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
     loadAiImageDisclosureSettings(locale, { live: Boolean(previewRoot) }),
   ])
 
-  const testimonials = landingContent.testimonials.filter(({ quote, role }) => Boolean(quote && role))
+  const testimonials = landingContent.testimonials
+    .filter(({ quote, role }) => Boolean(quote && role))
+    .map(({ aiDisclosure, aiDisclosureOnImage, ...testimonial }) => ({
+      ...testimonial,
+      aiDisclosure: getAiImageDisclosureDisplay(aiDisclosure, locale, aiImageDisclosureSettings, aiDisclosureOnImage),
+    }))
   const testimonialPosition = (index: number) => ({ index: index + 1, total: testimonials.length })
   const normalizedPosts = await localizeArchiveCards(posts, locale, blog, { previewRoot, aiImageDisclosureSettings })
   const partnerContactHref = '#contact'
@@ -76,7 +81,12 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
         title={landingContent.hero.title}
         description={landingContent.hero.description}
         image={landingContent.hero.image}
-        aiDisclosure={getAiImageDisclosureDisplay(landingContent.hero.aiDisclosure, locale, aiImageDisclosureSettings)}
+        aiDisclosure={getAiImageDisclosureDisplay(
+          landingContent.hero.aiDisclosure,
+          locale,
+          aiImageDisclosureSettings,
+          landingContent.hero.aiDisclosureOnImage,
+        )}
       />
       <ScrollReveal>
         <LandingFeatures
@@ -89,7 +99,15 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
         title={landingContent.process.title}
         subtitle={landingContent.process.subtitle}
         steps={landingContent.process.steps}
-        stepImages={landingContent.process.stepImages}
+        stepImages={landingContent.process.stepImages.map(({ aiDisclosure, aiDisclosureOnImage, ...image }) => ({
+          ...image,
+          aiDisclosure: getAiImageDisclosureDisplay(
+            aiDisclosure,
+            locale,
+            aiImageDisclosureSettings,
+            aiDisclosureOnImage,
+          ),
+        }))}
         stepPercentages={[0, 33.33, 66.67, 100]}
         stepActivationOffsetPx={[0, 28, 48, 0]}
       />
@@ -142,7 +160,15 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
       )}
       <ScrollReveal>
         <LandingTeam
-          team={landingContent.team}
+          team={landingContent.team.map(({ aiDisclosure, aiDisclosureOnImage, ...member }) => ({
+            ...member,
+            aiDisclosure: getAiImageDisclosureDisplay(
+              aiDisclosure,
+              locale,
+              aiImageDisclosureSettings,
+              aiDisclosureOnImage,
+            ),
+          }))}
           title={landingContent.teamIntro.title}
           description={landingContent.teamIntro.description}
           ctaHref={teamDestination && informationalCopyHref(teamDestination, previewRoot)}

@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import useEmblaCarousel, { type EmblaViewportRefType, type UseEmblaCarouselType } from 'embla-carousel-react'
 import Image from 'next/image'
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 
 import { Heading } from '@/components/atoms/Heading'
 import { usePrefersReducedMotion } from '@/utilities/use-prefers-reduced-motion'
@@ -368,6 +369,24 @@ const Track: React.FC<TrackProps> = ({ className, copy }) => {
           {slides.map(({ snapIndex, index, testimonial }) => {
             const isSelected = !isTransitioning && snapIndex === activeSnapIndex
             const image = getTestimonialImageProps(testimonial)
+            const disclosure = testimonial.aiDisclosure
+            const portrait = (
+              <div
+                className={cn(
+                  'relative shrink-0 overflow-hidden rounded-full',
+                  disclosure ? 'size-30' : 'size-16 sm:size-20',
+                )}
+              >
+                <Image
+                  src={image.src}
+                  alt={image.alt}
+                  fill
+                  sizes={disclosure ? '120px' : image.sizes}
+                  className="object-cover"
+                  style={image.objectPosition ? { objectPosition: image.objectPosition } : undefined}
+                />
+              </div>
+            )
 
             return (
               <div
@@ -401,18 +420,14 @@ const Track: React.FC<TrackProps> = ({ className, copy }) => {
                   </p>
 
                   <div className="flex flex-col items-center gap-3 md:flex-row md:gap-4">
-                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full sm:h-20 sm:w-20">
-                      <Image
-                        src={image.src}
-                        alt={image.alt}
-                        fill
-                        sizes={image.sizes}
-                        quality={image.quality}
-                        className="object-cover"
-                        style={image.objectPosition ? { objectPosition: image.objectPosition } : undefined}
-                      />
-                    </div>
-                    <div>
+                    {disclosure ? (
+                      <div className="w-30 max-w-full shrink-0" inert={!isSelected}>
+                        <AiImageDisclosureFrame display={disclosure}>{portrait}</AiImageDisclosureFrame>
+                      </div>
+                    ) : (
+                      portrait
+                    )}
+                    <div className="min-w-0 wrap-anywhere">
                       <Heading
                         as="h4"
                         align="center"

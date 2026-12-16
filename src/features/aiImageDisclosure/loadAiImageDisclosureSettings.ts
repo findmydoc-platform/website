@@ -10,6 +10,8 @@ export async function loadAiImageDisclosureSettings(
   { live = false }: { live?: boolean } = {},
 ): Promise<AiImageDisclosureSettings> {
   const slug = 'aiImageDisclosureSettings'
-  const { generated, modified } = live ? await getGlobal(slug, 0, locale) : await getCachedGlobal(slug, 0, locale)()
-  return { generated, modified }
+  const { generated, modified, desktopPlacement, mobilePlacement } = live
+    ? await getGlobal(slug, 0, locale)
+    : await getCachedGlobal(slug, 0, locale)()
+  return { generated, modified, desktopPlacement, mobilePlacement }
 }

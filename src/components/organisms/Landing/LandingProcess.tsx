@@ -1,11 +1,13 @@
 'use client'
 
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Image, { type StaticImageData } from 'next/image'
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
 import { Heading } from '@/components/atoms/Heading'
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Container } from '@/components/molecules/Container'
 import { SectionHeading } from '@/components/molecules/SectionHeading'
 import { usePrefersReducedMotion } from '@/utilities/use-prefers-reduced-motion'
@@ -80,6 +82,7 @@ type LandingProcessProps = {
     alt: string
     sizes?: string
     quality?: number
+    aiDisclosure?: AiImageDisclosureDisplay
   }>
   triggerClassName?: string
   tailClassName?: string
@@ -348,6 +351,7 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
         alt: stepImages?.[index]?.alt ?? imageAlt,
         sizes: stepImages?.[index]?.sizes,
         quality: stepImages?.[index]?.quality,
+        aiDisclosure: stepImages?.[index]?.aiDisclosure,
       })),
     [image, imageAlt, stepImages, steps],
   )
@@ -360,6 +364,7 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
   const labelRefs = useRef<Array<HTMLDivElement | null>>([])
   const imageRefs = useRef<Array<HTMLDivElement | null>>([])
   const activeIndexRef = useRef(-1)
+  const [activeImageIndex, setActiveImageIndex] = useState(0)
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -451,6 +456,7 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
       }
 
       const setActiveImage = (index: number) => {
+        setActiveImageIndex(index)
         imageRefs.current.forEach((imageNode, imageIndex) => {
           if (!imageNode) return
           gsap.to(imageNode, {
@@ -531,16 +537,18 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
 
         <div className="space-y-10 lg:hidden">
           {resolvedStepImages[0] ? (
-            <div className="relative aspect-[16/11] w-full overflow-hidden rounded-3xl bg-background">
-              <Image
-                src={resolvedStepImages[0].src}
-                alt={resolvedStepImages[0].alt}
-                fill
-                sizes={resolvedStepImages[0].sizes ?? '100vw'}
-                quality={resolvedStepImages[0].quality}
-                className="object-cover"
-              />
-            </div>
+            <AiImageDisclosureFrame display={resolvedStepImages[0].aiDisclosure}>
+              <div className="relative aspect-[16/11] w-full overflow-hidden rounded-3xl bg-background">
+                <Image
+                  src={resolvedStepImages[0].src}
+                  alt={resolvedStepImages[0].alt}
+                  fill
+                  sizes={resolvedStepImages[0].sizes ?? '100vw'}
+                  quality={resolvedStepImages[0].quality}
+                  className="object-cover"
+                />
+              </div>
+            </AiImageDisclosureFrame>
           ) : null}
 
           <ol className="space-y-5">
@@ -581,26 +589,28 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
                   </div>
                 )}
 
-                <div className="relative z-10 aspect-576/968 max-h-160 w-full overflow-hidden rounded-3xl bg-background md:max-h-192">
-                  {resolvedStepImages.map((stepImage, index) => (
-                    <div
-                      key={stepImage.key}
-                      ref={(node) => {
-                        imageRefs.current[index] = node
-                      }}
-                      className="absolute inset-0 bg-background"
-                    >
-                      <Image
-                        src={stepImage.src}
-                        alt={stepImage.alt}
-                        fill
-                        sizes={stepImage.sizes ?? '(min-width: 1024px) 50vw, 100vw'}
-                        quality={stepImage.quality}
-                        className="object-cover"
-                      />
-                    </div>
-                  ))}
-                </div>
+                <AiImageDisclosureFrame display={resolvedStepImages[activeImageIndex]?.aiDisclosure} className="z-10">
+                  <div className="relative aspect-576/968 max-h-160 w-full overflow-hidden rounded-3xl bg-background md:max-h-192">
+                    {resolvedStepImages.map((stepImage, index) => (
+                      <div
+                        key={stepImage.key}
+                        ref={(node) => {
+                          imageRefs.current[index] = node
+                        }}
+                        className={cn('absolute inset-0 bg-background', index !== 0 && 'invisible opacity-0')}
+                      >
+                        <Image
+                          src={stepImage.src}
+                          alt={stepImage.alt}
+                          fill
+                          sizes={stepImage.sizes ?? '(min-width: 1024px) 50vw, 100vw'}
+                          quality={stepImage.quality}
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </AiImageDisclosureFrame>
               </div>
 
               <div className="relative z-10">

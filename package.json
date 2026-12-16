@@ -76,7 +76,7 @@
     "@aws-sdk/s3-request-presigner": "3.1172.0",
     "@contentauth/c2pa-node": "0.12.3",
     "@findmydoc-platform/email-templates": "0.4.0",
-    "@findmydoc-platform/payload-ai-image-disclosure": "0.2.1",
+    "@findmydoc-platform/payload-ai-image-disclosure": "0.3.0",
     "@findmydoc-platform/ui-copy": "1.5.0",
     "@formatjs/icu-messageformat-parser": "3.5.23",
     "@payloadcms/db-postgres": "3.94.2",

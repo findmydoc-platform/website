@@ -1,8 +1,8 @@
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React, { useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
@@ -67,30 +67,33 @@ export const Enhanced: React.FC<EnhancedProps> = ({
           aria-labelledby={titleId}
           className="absolute inset-0 z-10 rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
         />
-        {/* Image with Category Overlay */}
-        <div className={cn('relative aspect-[4/3] overflow-hidden rounded-3xl', disclosure ? 'md:mb-5' : 'mb-5')}>
-          <Image
-            src={resolvedImage.src}
-            alt={resolvedImage.alt}
-            fill
-            className="object-cover transition-transform duration-500 group-hover:scale-105"
-            sizes={imageSizes}
-            quality={imageQuality}
-          />
+        <AiImageDisclosureFrame
+          display={disclosure}
+          className={cn('mb-5', category && '[--ai-disclosure-top:3.75rem]')}
+        >
+          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
+            <Image
+              src={resolvedImage.src}
+              alt={resolvedImage.alt}
+              fill
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              sizes={imageSizes}
+              quality={imageQuality}
+            />
 
-          {/* Category badge */}
-          {category && (
-            <div className={cn('absolute inset-x-4 top-4 flex justify-end', disclosure && 'md:top-auto md:bottom-4')}>
-              <span
-                lang={categoryLang}
-                className="inline-block max-w-full rounded-full bg-white px-4 py-1.5 text-xs font-semibold wrap-anywhere text-foreground shadow-md"
-              >
-                {category}
-              </span>
-            </div>
-          )}
-        </div>
-        {disclosure && <AiImageDisclosureBadge display={disclosure} className="mb-2 md:mb-0" />}
+            {/* Category badge */}
+            {category && (
+              <div className="absolute inset-x-4 top-4 flex justify-end">
+                <span
+                  lang={categoryLang}
+                  className="line-clamp-2 max-w-full rounded-full bg-white px-4 py-1.5 text-xs font-semibold wrap-anywhere text-foreground shadow-md"
+                >
+                  {category}
+                </span>
+              </div>
+            )}
+          </div>
+        </AiImageDisclosureFrame>
 
         <div className="mb-4 flex min-h-[7.25rem] flex-col">
           {languageLabel && (

@@ -1,7 +1,5 @@
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React, { Fragment } from 'react'
-
-import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
-import { cn } from '@/utilities/ui'
 
 import type { Props } from './types'
 
@@ -13,18 +11,21 @@ export const Media: React.FC<Props> = (props) => {
 
   const isVideo = type === 'video'
   const Tag = htmlElement || Fragment
-  const aiDisclosure = isVideo ? undefined : props.aiDisclosure
+  const aiDisclosure = !isVideo && props.src ? props.aiDisclosure : undefined
+  const media = isVideo ? <VideoMedia {...props} /> : <ImageMedia {...props} />
 
   return (
-    <Tag
-      {...(htmlElement !== null
-        ? {
-            className: aiDisclosure ? cn('relative max-md:[&>img]:mb-0', className) : className,
-          }
-        : {})}
-    >
-      {isVideo ? <VideoMedia {...props} /> : <ImageMedia {...props} />}
-      {aiDisclosure && <AiImageDisclosureBadge display={aiDisclosure} />}
+    <Tag {...(htmlElement !== null ? { className } : {})}>
+      {aiDisclosure ? (
+        <AiImageDisclosureFrame
+          display={aiDisclosure}
+          className={props.fill ? 'h-full' : 'w-fit max-w-full [&>img]:mb-0'}
+        >
+          {props.fill ? <div className="relative h-full">{media}</div> : media}
+        </AiImageDisclosureFrame>
+      ) : (
+        media
+      )}
     </Tag>
   )
 }

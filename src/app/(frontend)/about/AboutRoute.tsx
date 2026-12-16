@@ -40,10 +40,23 @@ export async function renderAboutPage(locale: ContentLocale, previewRoot?: strin
       <AboutPage
         hero={{
           ...content.hero,
-          aiDisclosure: getAiImageDisclosureDisplay(content.hero.aiDisclosure, locale, aiImageDisclosureSettings),
+          aiDisclosure: getAiImageDisclosureDisplay(
+            content.hero.aiDisclosure,
+            locale,
+            aiImageDisclosureSettings,
+            content.hero.aiDisclosureOnImage,
+          ),
         }}
         why={content.why}
-        team={content.team}
+        team={content.team.map(({ aiDisclosure, aiDisclosureOnImage, ...member }) => ({
+          ...member,
+          aiDisclosure: getAiImageDisclosureDisplay(
+            aiDisclosure,
+            locale,
+            aiImageDisclosureSettings,
+            aiDisclosureOnImage,
+          ),
+        }))}
         transparency={content.transparency}
         copy={copy}
       />

@@ -1213,6 +1213,7 @@ export interface PlatformContentMedia {
    * Choose a label for a deepfake that viewers could mistake for authentic content in its intended use. Leave this blank when no label is needed.
    */
   aiDisclosure?: ('generated' | 'modified') | null;
+  aiDisclosureOnImage?: boolean | null;
   /**
    * Storage folder
    */
@@ -4830,6 +4831,7 @@ export interface PlatformContentMediaSelect<T extends boolean = true> {
   aiOriginSuggestion?: T;
   aiOrigin?: T;
   aiDisclosure?: T;
+  aiDisclosureOnImage?: T;
   prefix?: T;
   _objectKey?: T;
   updatedAt?: T;
@@ -7890,6 +7892,8 @@ export interface UiCopyDelivery {
  */
 export interface AiImageDisclosureSetting {
   id: number;
+  desktopPlacement?: ('auto' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'below') | null;
+  mobilePlacement?: ('auto' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'below') | null;
   generated?: {
     /**
      * Leave blank to use the website’s default explanation for this language.
@@ -8597,6 +8601,8 @@ export interface UiCopyDeliverySelect<T extends boolean = true> {
  * via the `definition` "aiImageDisclosureSettings_select".
  */
 export interface AiImageDisclosureSettingsSelect<T extends boolean = true> {
+  desktopPlacement?: T;
+  mobilePlacement?: T;
   generated?:
     | T
     | {

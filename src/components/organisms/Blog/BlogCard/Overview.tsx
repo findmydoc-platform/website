@@ -1,8 +1,8 @@
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React, { useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, Calendar, Clock } from 'lucide-react'
-import { AiImageDisclosureBadge } from '@/components/molecules/AiImageDisclosureBadge'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
@@ -52,18 +52,18 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
           aria-labelledby={titleId}
           className="absolute inset-0 z-10 rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
         />
-        {/* Image */}
-        <div className={cn('relative aspect-[16/10] overflow-hidden rounded-xl', disclosure ? 'md:mb-5' : 'mb-5')}>
-          <Image
-            src={resolvedImage.src}
-            alt={resolvedImage.alt}
-            fill
-            className="object-cover transition-transform duration-500 group-hover:scale-105"
-            sizes={imageSizes}
-            quality={imageQuality}
-          />
-        </div>
-        {disclosure && <AiImageDisclosureBadge display={disclosure} className="mb-2 md:mb-0" />}
+        <AiImageDisclosureFrame display={disclosure} className="mb-5">
+          <div className="relative aspect-[16/10] overflow-hidden rounded-xl">
+            <Image
+              src={resolvedImage.src}
+              alt={resolvedImage.alt}
+              fill
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              sizes={imageSizes}
+              quality={imageQuality}
+            />
+          </div>
+        </AiImageDisclosureFrame>
 
         {/* Category Pill */}
         {category && (

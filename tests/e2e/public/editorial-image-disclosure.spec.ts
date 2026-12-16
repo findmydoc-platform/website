@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator } from '@playwright/test'
+import type { AiImageDisclosurePlacement } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import sharp from 'sharp'
 
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
@@ -83,8 +84,8 @@ async function createEditorialArticle(request: APIRequestContext) {
     mediaId: media.id,
     headers,
     cleanup,
-    async setDisclosure(aiDisclosure: Disclosure) {
-      const updated = await request.patch(mediaPath, { headers, data: { aiDisclosure } })
+    async setDisclosure(aiDisclosure: Disclosure, aiDisclosureOnImage?: boolean) {
+      const updated = await request.patch(mediaPath, { headers, data: { aiDisclosure, aiDisclosureOnImage } })
       expect(updated.status(), 'Update editor’s disclosure choice').toBe(200)
     },
   }
@@ -124,7 +125,7 @@ test('labels stay on their images across responsive crops and keep card navigati
     {
       name: 'article-body',
       path: fixture.path,
-      region: () => page.getByRole('img', { name: imageAlt }).last().locator('..'),
+      region: () => frameFor(page.getByRole('img', { name: imageAlt }).last()),
     },
     {
       name: 'blog-card',
@@ -134,12 +135,12 @@ test('labels stay on their images across responsive crops and keep card navigati
     {
       name: 'landing-hero',
       path: '/',
-      region: () => page.getByRole('heading', { level: 1 }).locator('xpath=ancestor::section[1]'),
+      region: () => frameFor(page.getByRole('img', { name: imageAlt }).first()),
     },
     {
       name: 'blog-hero',
       path: fixture.path,
-      region: () => page.getByRole('img', { name: imageAlt }).first().locator('../..'),
+      region: () => frameFor(page.getByRole('img', { name: imageAlt }).first()),
     },
   ]
   const labelByView = new Map<string, string>()
@@ -155,14 +156,17 @@ test('labels stay on their images across responsive crops and keep card navigati
       for (const { name, path, region } of views) {
         await test.step(`${name}: ${choice ?? 'empty'}`, async () => {
           expect((await page.goto(path))?.status()).toBe(200)
-          const photo = region().locator('img').first()
-          await expect(photo).toBeVisible()
           const trigger = region().getByRole('button', { name: disclosureName })
           if (!choice) {
+            const image =
+              name === 'blog-card' ? region().locator('img').first() : page.getByRole('img', { name: imageAlt }).first()
+            await expect(image).toBeVisible()
             await expect(trigger).toHaveCount(0)
             return
           }
 
+          const photo = region().locator('img').first()
+          await expect(photo).toBeVisible()
           await expect(trigger).toBeVisible()
           const text = await trigger.innerText()
           if (choice === 'generated') labelByView.set(name, text)
@@ -170,7 +174,7 @@ test('labels stay on their images across responsive crops and keep card navigati
 
           for (const width of [320, 375, 640, 768, 1024, 1280]) {
             const inline = width < 768
-            const explanation = page.getByRole(inline ? 'region' : 'dialog', { name: disclosureName })
+            const explanation = page.getByRole('dialog', { name: disclosureName })
             await page.setViewportSize({ width, height: width === 640 ? 360 : 850 })
             await trigger.scrollIntoViewIfNeeded()
             await expect(trigger).toBeInViewport({ ratio: 0.99 })
@@ -200,29 +204,10 @@ test('labels stay on their images across responsive crops and keep card navigati
               }
               await page.keyboard.press('Enter')
             }
-            if (inline) await explanation.scrollIntoViewIfNeeded()
             await expect(explanation).toBeInViewport({ ratio: 0.99 })
-            if (inline) {
-              if (name !== 'article-body') {
-                const panelBounds = await explanation.boundingBox()
-                const heading = region()
-                  .getByRole('heading', { level: name.includes('hero') ? 1 : 3 })
-                  .first()
-                const headingBounds = await heading.boundingBox()
-                if (!panelBounds || !headingBounds) throw new Error('Expected explanation and heading bounds')
-                if (name === 'blog-hero') {
-                  expect(panelBounds.y).toBeGreaterThanOrEqual(headingBounds.y + headingBounds.height - 1)
-                } else {
-                  expect(panelBounds.y + panelBounds.height).toBeLessThanOrEqual(headingBounds.y + 1)
-                }
-              }
-              await expect(explanation).toContainText(choice === 'modified' ? customExplanation : /\S/)
-              if (choice === 'modified') await expect(explanation).toContainText(customContext)
-            } else {
-              await expect(explanation).toHaveAccessibleDescription(
-                choice === 'modified' ? `${customExplanation} ${customContext}` : /\S/,
-              )
-            }
+            await expect(explanation).toHaveAccessibleDescription(
+              choice === 'modified' ? `${customExplanation} ${customContext}` : /\S/,
+            )
             if (choice === 'modified' && (width === 375 || width === 1280)) {
               const capture = { path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' as const }
               if (name === 'blog-card') {
@@ -260,5 +245,168 @@ test('labels stay on their images across responsive crops and keep card navigati
     })
     await setHero(home.hero.image, home.hero.imageAlt)
     await fixture.cleanup()
+  }
+})
+
+function frameFor(image: Locator) {
+  return image.locator('xpath=ancestor::*[@data-ai-image-disclosure-frame][1]')
+}
+
+async function expectPlacement(
+  image: Locator,
+  trigger: Locator,
+  placement: Exclude<AiImageDisclosurePlacement, 'auto'>,
+) {
+  await expect(trigger).toBeVisible()
+  const imageBox = await image.boundingBox()
+  const badgeBox = await trigger.boundingBox()
+  if (!imageBox || !badgeBox) throw new Error('Expected a rendered image and image disclosure')
+
+  if (placement === 'below') {
+    const gap = badgeBox.y - imageBox.y - imageBox.height
+    expect(gap).toBeGreaterThanOrEqual(-1)
+    expect(gap).toBeLessThanOrEqual(16)
+    return
+  }
+
+  const [vertical, horizontal] = placement.split('-')
+  const x = horizontal === 'left' ? badgeBox.x - imageBox.x : imageBox.x + imageBox.width - badgeBox.x - badgeBox.width
+  const y = vertical === 'top' ? badgeBox.y - imageBox.y : imageBox.y + imageBox.height - badgeBox.y - badgeBox.height
+  expect(x).toBeGreaterThanOrEqual(-1)
+  expect(x).toBeLessThanOrEqual(80)
+  expect(y).toBeGreaterThanOrEqual(-1)
+  expect(y).toBeLessThanOrEqual(32)
+}
+
+test('public placement follows separate desktop and mobile settings and keeps required disclosures on the image', async ({
+  page,
+  request,
+}) => {
+  const fixture = await createEditorialArticle(request)
+  const settingsPath = '/api/globals/aiImageDisclosureSettings?locale=de'
+  const initial = await request.get(settingsPath, { headers: fixture.headers })
+  expect(initial.ok()).toBe(true)
+  const { desktopPlacement, mobilePlacement } = (await initial.json()) as Record<
+    string,
+    AiImageDisclosurePlacement | null
+  >
+  const save = async (positions: {
+    desktopPlacement: AiImageDisclosurePlacement | null
+    mobilePlacement: AiImageDisclosurePlacement | null
+  }) => {
+    const response = await request.post(settingsPath, { headers: fixture.headers, data: positions })
+    expect(response.ok()).toBe(true)
+  }
+  const articleImage = page.getByRole('img', { name: imageAlt }).last()
+  const disclosure = frameFor(articleImage).getByRole('button', { name: disclosureName })
+  const cases = [
+    { desktopPlacement: 'top-left', mobilePlacement: 'below' },
+    { desktopPlacement: 'top-right', mobilePlacement: 'bottom-left' },
+    { desktopPlacement: 'bottom-left', mobilePlacement: 'bottom-right' },
+    { desktopPlacement: 'bottom-right', mobilePlacement: 'top-left' },
+    { desktopPlacement: 'below', mobilePlacement: 'top-right' },
+  ] as const
+
+  try {
+    expect((await page.goto(fixture.path))?.ok()).toBe(true)
+    await page.getByRole('button', { name: 'Alle ablehnen' }).click()
+    for (const positions of cases) {
+      await save(positions)
+      expect((await page.reload())?.ok()).toBe(true)
+      await page.setViewportSize({ width: 1280, height: 850 })
+      await expectPlacement(articleImage, disclosure, positions.desktopPlacement)
+      await page.setViewportSize({ width: 375, height: 812 })
+      await expectPlacement(articleImage, disclosure, positions.mobilePlacement)
+    }
+
+    await save({ desktopPlacement: 'below', mobilePlacement: 'below' })
+    await fixture.setDisclosure('generated', true)
+    expect((await page.reload())?.ok()).toBe(true)
+    await expectPlacement(articleImage, disclosure, 'top-right')
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await expectPlacement(articleImage, disclosure, 'top-right')
+  } finally {
+    await save({ desktopPlacement: desktopPlacement ?? null, mobilePlacement: mobilePlacement ?? null })
+    await fixture.cleanup()
+  }
+})
+
+test('discloses editorial media in both image blocks on a public CMS page', async ({ page, request }, testInfo) => {
+  const fixture = await createEditorialArticle(request)
+  const slug = `cms-media-disclosure-${randomUUID()}`
+  const caption = 'Ansicht des Eingangsbereichs'
+  const issues = createBrowserIssueCollector(page)
+  let pageId: number | undefined
+
+  try {
+    const published = await request.post('/api/pages?locale=de&draft=false', {
+      headers: fixture.headers,
+      data: {
+        title: 'Informationen zur Anreise',
+        slug,
+        generateSlug: false,
+        _status: 'published',
+        layout: [
+          { blockType: 'content', columns: [{ size: 'full', image: fixture.mediaId, caption }] },
+          { blockType: 'mediaBlock', media: fixture.mediaId },
+        ],
+      },
+    })
+    expect(published.status(), 'Publish a CMS page with a content column and a media block').toBe(201)
+    const { doc } = (await published.json()) as { doc: { id: number } }
+    pageId = doc.id
+
+    await fixture.setDisclosure('generated', true)
+    expect((await page.goto(`/${slug}`))?.status()).toBe(200)
+    await page.getByRole('button', { name: 'Alle ablehnen' }).click()
+    await expect(page.getByText(caption, { exact: true })).toBeVisible()
+    const images = page.getByRole('img', { name: imageAlt })
+    await expect(images).toHaveCount(2)
+
+    for (const width of [320, 375, 640, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: width === 640 ? 360 : 850 })
+      for (const [index, name] of ['cms-content-image', 'cms-media-block'].entries()) {
+        const image = images.nth(index)
+        const frame = frameFor(image)
+        const trigger = frame.getByRole('button', { name: disclosureName })
+        await expect(trigger).toBeVisible()
+        await trigger.scrollIntoViewIfNeeded()
+        await expect(trigger).toBeInViewport({ ratio: 0.99 })
+
+        const imageBounds = await image.boundingBox()
+        const triggerBounds = await trigger.boundingBox()
+        if (!imageBounds || !triggerBounds) throw new Error('Expected the trigger to overlay the CMS image')
+        expect(triggerBounds.x).toBeGreaterThanOrEqual(imageBounds.x - 1)
+        expect(triggerBounds.x + triggerBounds.width).toBeLessThanOrEqual(imageBounds.x + imageBounds.width + 1)
+        expect(triggerBounds.y).toBeGreaterThanOrEqual(imageBounds.y - 1)
+        expect(triggerBounds.y + triggerBounds.height).toBeLessThanOrEqual(imageBounds.y + imageBounds.height + 1)
+
+        if (width < 1024) await trigger.tap()
+        else await trigger.press('Enter')
+        const explanation = page.getByRole('dialog', { name: disclosureName })
+        await expect(explanation).toBeInViewport({ ratio: 0.99 })
+        await expect(explanation).toHaveAccessibleDescription(/\S/)
+        if (width === 375 || width === 1280) {
+          await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' })
+        }
+        await page.keyboard.press('Escape')
+        await expect(explanation).toBeHidden()
+      }
+    }
+
+    await fixture.setDisclosure(null)
+    expect((await page.reload())?.status()).toBe(200)
+    await expect(images).toHaveCount(2)
+    await expect(page.getByRole('button', { name: disclosureName })).toHaveCount(0)
+    await expectNoBrowserIssues(issues)
+  } finally {
+    try {
+      if (pageId !== undefined) {
+        const deleted = await request.delete(`/api/pages/${pageId}`, { headers: fixture.headers })
+        expect(deleted.ok(), 'Clean up CMS page').toBe(true)
+      }
+    } finally {
+      await fixture.cleanup()
+    }
   }
 })

@@ -11,6 +11,7 @@ import { resolveMediaImage } from '@/utilities/media/resolveMediaImage'
 
 export type ResolveImageDisclosure = (
   choice: PlatformContentMedia['aiDisclosure'],
+  requiresOverlay?: boolean | null,
 ) => AiImageDisclosureDisplay | undefined
 
 type Props = MediaBlockPayload & {
@@ -69,7 +70,7 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
       alt = image?.alt
       size = image?.sizes
       quality = image?.quality
-      if (image && !staticImage) aiDisclosure = resolveImageDisclosure?.(m.aiDisclosure)
+      if (image && !staticImage) aiDisclosure = resolveImageDisclosure?.(m.aiDisclosure, m.aiDisclosureOnImage)
     }
     if (m.caption) {
       captionNode = (

@@ -26,6 +26,7 @@ export type AboutTeamMember = {
   role: string
   whatWeDo: string
   image: AboutImage
+  aiDisclosure?: AiImageDisclosureDisplay
   profileLinks?: Array<{
     href: string
     label: string

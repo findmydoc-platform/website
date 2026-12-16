@@ -1,6 +1,8 @@
 import React from 'react'
 import { type StaticImageData } from 'next/image'
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Container } from '@/components/molecules/Container'
 import { SectionHeading } from '@/components/molecules/SectionHeading'
 import { SectionBackground } from '@/components/molecules/SectionBackground'
@@ -18,6 +20,7 @@ type LandingFeaturesProps = {
   features: LandingFeature[]
   variant?: 'default' | 'green'
   backgroundImage?: string | StaticImageData
+  backgroundDisclosure?: AiImageDisclosureDisplay
   backgroundParallax?:
     | boolean
     | {
@@ -32,6 +35,7 @@ export const LandingFeatures: React.FC<LandingFeaturesProps> = ({
   features,
   variant = 'default',
   backgroundImage,
+  backgroundDisclosure,
   backgroundParallax,
   title,
   description,
@@ -40,7 +44,7 @@ export const LandingFeatures: React.FC<LandingFeaturesProps> = ({
   const parallaxEnabled = Boolean(backgroundImage && backgroundParallax)
   const parallaxConfig = typeof backgroundParallax === 'object' ? backgroundParallax : undefined
 
-  return (
+  const section = (
     <SectionBackground
       as="section"
       className={cn('py-14 sm:py-16 md:py-20', isGreen ? 'bg-accent' : 'bg-site-canvas')}
@@ -124,5 +128,11 @@ export const LandingFeatures: React.FC<LandingFeaturesProps> = ({
         </div>
       </Container>
     </SectionBackground>
+  )
+
+  return backgroundImage && backgroundDisclosure ? (
+    <AiImageDisclosureFrame display={backgroundDisclosure}>{section}</AiImageDisclosureFrame>
+  ) : (
+    section
   )
 }

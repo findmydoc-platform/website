@@ -101,6 +101,7 @@ export function normalizePost(
           heroImage?.aiDisclosure,
           contentLocale?.locale ?? DEFAULT_CONTENT_LOCALE,
           aiImageDisclosureSettings,
+          heroImage?.aiDisclosureOnImage,
         )
       : undefined,
     author: authorProps,

@@ -28,7 +28,11 @@ type LandingProcessStep = {
   description: string
 }
 
-type LandingProcessStepImage = ResolvedMediaImage
+type LandingMediaDisclosure = Pick<PlatformContentMedia, 'aiDisclosure' | 'aiDisclosureOnImage'>
+
+type LandingProcessStepImage = ResolvedMediaImage & LandingMediaDisclosure
+
+type LandingTestimonialContent = Omit<LandingTestimonial, 'aiDisclosure'> & LandingMediaDisclosure
 
 type SectionIntro = {
   title: string
@@ -40,10 +44,10 @@ type LandingButtonCta = {
   buttonLink?: string
 }
 
-type LandingHeroContent = SectionIntro & {
-  image: ResolvedMediaImage
-  aiDisclosure?: PlatformContentMedia['aiDisclosure']
-}
+type LandingHeroContent = SectionIntro &
+  LandingMediaDisclosure & {
+    image: ResolvedMediaImage
+  }
 
 type LandingFaqContent = SectionIntro & {
   items: FAQItem[]
@@ -56,7 +60,7 @@ type LandingProcessContent = {
   stepImages: LandingProcessStepImage[]
 }
 
-type LandingTeamMember = {
+type LandingTeamMember = LandingMediaDisclosure & {
   name: string
   role: string
   image: ResolvedMediaImage
@@ -83,7 +87,7 @@ type AboutTextSection = {
   items: AboutStatementItem[]
 }
 
-type AboutTeamMember = {
+type AboutTeamMember = LandingMediaDisclosure & {
   name: string
   role: string
   whatWeDo: string
@@ -105,11 +109,12 @@ type AboutTeamMember = {
 export type HomeLandingContent = {
   metadata: Metadata
   hero: LandingHeroContent
-  testimonials: LandingTestimonial[]
+  testimonials: LandingTestimonialContent[]
   testimonialsIntro: SectionIntro
   categoriesIntro: SectionIntro
   features: SectionIntro & {
     backgroundImage: string
+    backgroundDisclosure: LandingMediaDisclosure
     items: LandingFeature[]
   }
   process: LandingProcessContent
@@ -142,7 +147,7 @@ export type ClinicPartnerLandingContent = {
   team: LandingTeamMember[]
   teamIntro: SectionIntro
   teamCta: LandingButtonCta
-  testimonials: LandingTestimonial[]
+  testimonials: LandingTestimonialContent[]
   testimonialsIntro: SectionIntro
   faq: LandingFaqContent
   blogTeaser: SectionIntro
@@ -159,6 +164,15 @@ const landingFeatureIcons: Record<LandingFeatureIcon, React.ComponentType<React.
 
 const asLoadedMedia = (media: unknown): PlatformContentMedia | null =>
   media && typeof media === 'object' ? (media as PlatformContentMedia) : null
+
+const readImageDisclosure = (media: unknown): LandingMediaDisclosure => {
+  const image = asLoadedMedia(media)
+
+  return {
+    aiDisclosure: image?.aiDisclosure,
+    aiDisclosureOnImage: image?.aiDisclosureOnImage,
+  }
+}
 
 const optionalText = (value: string | null | undefined): string | undefined => {
   if (typeof value !== 'string') return undefined
@@ -222,7 +236,7 @@ const normalizeTestimonials = (
   testimonials: LandingPage['home']['testimonials'] | null | undefined,
   fieldPath: string,
   decorativeImages = false,
-): LandingTestimonial[] => {
+): LandingTestimonialContent[] => {
   return requireLandingArray(testimonials, fieldPath).map((testimonial, index) => {
     const image = resolveRequiredLandingImage(
       testimonial.image,
@@ -235,6 +249,7 @@ const normalizeTestimonials = (
       quote: testimonial.quote ?? '',
       author: testimonial.author,
       role: testimonial.role ?? '',
+      ...readImageDisclosure(testimonial.image),
       image: decorativeImages
         ? withLandingImageAlt(
             image,
@@ -267,9 +282,11 @@ const normalizeProcess = (process: Process, fieldPath: string, localizedImages =
   })),
   stepImages: requireLandingArray(process.steps, `${fieldPath}.steps`).map((step, index) => {
     const image = resolveRequiredLandingImage(step.image, `${fieldPath}.steps.${index}.image`, step.title ?? '')
-    return localizedImages
+    const localizedImage = localizedImages
       ? withLandingImageAlt(image, 'imageAlt' in step && typeof step.imageAlt === 'string' ? step.imageAlt : undefined)
       : image
+
+    return { ...localizedImage, ...readImageDisclosure(step.image) }
   }),
 })
 
@@ -289,6 +306,7 @@ const normalizeTeam = (
       name: member.name,
       role: member.role ?? '',
       image: withLandingImageAlt(image, member.imageAlt),
+      ...readImageDisclosure(member.image),
       ...(image.objectPosition ? { imageObjectPosition: image.objectPosition } : {}),
       isPhoto: member.isPhoto ?? true,
       photoDisplay: member.photoDisplay ?? 'grayscale',
@@ -341,6 +359,7 @@ const normalizeAboutTeam = (
       resolveRequiredLandingImage(member.image, `about.team.${index}.image`, member.name, 'teamPortrait'),
       member.imageAlt ?? member.name,
     ),
+    ...readImageDisclosure(member.image),
     socials: socialSourceByName.get(member.name.trim().toLowerCase()),
   }))
 }
@@ -353,6 +372,7 @@ const normalizeAboutTeamForLanding = (team: AboutGlobal['team'], fieldPath = 'ab
       name: member.name,
       role: member.role ?? '',
       image: withLandingImageAlt(image, member.imageAlt),
+      ...readImageDisclosure(member.image),
       ...(image.objectPosition ? { imageObjectPosition: image.objectPosition } : {}),
       isPhoto: true,
       photoDisplay: 'original',
@@ -436,7 +456,7 @@ export const normalizeHomeLandingContent = (landingPages: LandingPage) => {
       title: hero.title ?? '',
       description: hero.description ?? '',
       image: { ...image, alt: hero.imageAlt?.trim() ?? '' },
-      aiDisclosure: asLoadedMedia(hero.image)?.aiDisclosure,
+      ...readImageDisclosure(hero.image),
     },
     testimonials: normalizeTestimonials(home.testimonials, 'home.testimonials', true).filter(({ quote, role }) =>
       Boolean(quote && role),
@@ -451,6 +471,7 @@ export const normalizeHomeLandingContent = (landingPages: LandingPage) => {
         'home.features.backgroundImage',
         features.title ?? '',
       ).src,
+      backgroundDisclosure: readImageDisclosure(features.backgroundImage),
       items: normalizeFeatures(features.items, 'home.features.items'),
     },
     process: normalizeProcess(process, 'home.process'),
@@ -477,7 +498,7 @@ export const normalizeAboutLandingContent = (landingPages: Partial<Pick<LandingP
         resolveRequiredLandingImage(hero.image, 'about.hero.image', '', 'hero'),
         hero.imageAlt,
       ),
-      aiDisclosure: asLoadedMedia(hero.image)?.aiDisclosure,
+      ...readImageDisclosure(hero.image),
     },
     why: normalizeAboutTextSection(about.why, 'about.why'),
     team: normalizeAboutTeam(about.team, landingPages.clinicPartners?.team),
@@ -521,7 +542,7 @@ export const normalizeClinicPartnerLandingContent = (
         resolveRequiredLandingImage(hero.image, 'clinicPartners.hero.image', ''),
         hero.imageAlt,
       ),
-      aiDisclosure: asLoadedMedia(hero.image)?.aiDisclosure,
+      ...readImageDisclosure(hero.image),
     },
     features: {
       ...normalizeSectionIntro(features),

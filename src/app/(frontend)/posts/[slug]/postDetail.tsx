@@ -83,8 +83,8 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
     loadAiImageDisclosureSettings(locale, { live: draft || Boolean(previewRoot) }),
   ])
   const contentLocale: ContentLocaleContext = { locale, fallbackLocale: false }
-  const resolveImageDisclosure: ResolveImageDisclosure = (choice) =>
-    getAiImageDisclosureDisplay(choice, locale, aiImageDisclosureSettings)
+  const resolveImageDisclosure: ResolveImageDisclosure = (choice, requiresOverlay) =>
+    getAiImageDisclosureDisplay(choice, locale, aiImageDisclosureSettings, requiresOverlay)
 
   const firstAuthor = post.populatedAuthors?.[0]
   const authorData = firstAuthor?.name
@@ -159,7 +159,7 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
         breadcrumbLabel={t('navigation.breadcrumb')}
         breadcrumbs={navigationBreadcrumbs}
         image={heroImage}
-        aiDisclosure={resolveImageDisclosure(heroMedia?.aiDisclosure)}
+        aiDisclosure={resolveImageDisclosure(heroMedia?.aiDisclosure, heroMedia?.aiDisclosureOnImage)}
       />
 
       {/* Action Bar - Back Link & Share Button */}

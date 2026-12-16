@@ -3,7 +3,7 @@ import type { StaticImageData } from 'next/image'
 import type { ElementType, Ref } from 'react'
 
 export interface Props {
-  /** When htmlElement is null, the caller positions the image and badge container. */
+  /** Optional disclosure for the rendered image. */
   aiDisclosure?: AiImageDisclosureDisplay
   alt?: string
   className?: string

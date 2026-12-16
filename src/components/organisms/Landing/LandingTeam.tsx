@@ -1,5 +1,6 @@
 import React from 'react'
 import Image from 'next/image'
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import { FaGithub, FaLinkedin } from 'react-icons/fa'
 import { SiInstagram, SiMeta, SiX } from 'react-icons/si'
 
@@ -7,12 +8,14 @@ import { Button } from '@/components/atoms/button'
 import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext } from '@/components/atoms/carousel'
 import { Heading } from '@/components/atoms/Heading'
 import { Container } from '@/components/molecules/Container'
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { UiLink } from '@/components/molecules/Link'
 import type { SocialPlatform } from '@/components/molecules/SocialLink'
 import { SectionHeading } from '@/components/molecules/SectionHeading'
 import { cn } from '@/utilities/ui'
 
 type LandingTeamMember = {
+  aiDisclosure?: AiImageDisclosureDisplay
   name: string
   role: string
   image:
@@ -84,7 +87,7 @@ export const LandingTeam: React.FC<LandingTeamProps> = ({
 
               return (
                 <CarouselItem key={index} className="basis-[85%] pl-6 sm:basis-1/2 md:basis-1/3">
-                  <div className="flex flex-col items-center">
+                  <AiImageDisclosureFrame display={member.aiDisclosure}>
                     {/* Using an arbitrary aspect ratio here to force a more vertical photo crop as required by the design. */}
                     <div className="relative aspect-[3/4] min-h-112 w-full overflow-hidden rounded-3xl md:min-h-136">
                       <Image
@@ -138,7 +141,7 @@ export const LandingTeam: React.FC<LandingTeamProps> = ({
                         })()}
                       </div>
                     </div>
-                  </div>
+                  </AiImageDisclosureFrame>
                 </CarouselItem>
               )
             })}

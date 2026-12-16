@@ -1,14 +1,14 @@
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import { formatDateTime } from '@/utilities/formatDateTime'
 import React from 'react'
 import { Calendar, Clock } from 'lucide-react'
 
-import { AiImageDisclosureBadge, type AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Container } from '@/components/molecules/Container'
 import { Breadcrumb, type BreadcrumbItem } from '@/components/molecules/Breadcrumb'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
-import { cn } from '@/utilities/ui'
 import type { StaticImageData } from 'next/image'
 
 const BLOG_PLACEHOLDER_SRC = '/images/blog-placeholder-1600-900.svg'
@@ -72,6 +72,7 @@ export const PostHero: React.FC<PostHeroProps> = ({
   const authorRole = displayAuthor?.role || (author ? 'Author' : 'Editorial Team')
   const resolvedImage = image ?? { src: BLOG_PLACEHOLDER_SRC, alt: '' }
   const disclosure = image ? aiDisclosure : undefined
+  const replacement = { replacementSrc: BLOG_PLACEHOLDER_SRC, alt: '' }
   const clampedOverlayOpacity = Math.max(0, Math.min(100, overlayOpacity))
   const strongOverlay = clampedOverlayOpacity / 100
   const softOverlay = Math.max(strongOverlay * 0.55, 0)
@@ -79,16 +80,18 @@ export const PostHero: React.FC<PostHeroProps> = ({
   const topOverlay = Math.max(strongOverlay * 0.1, 0)
 
   return (
-    <div className="relative isolate overflow-hidden">
+    <AiImageDisclosureFrame
+      display={disclosure}
+      layout="hero"
+      className="relative isolate overflow-hidden has-[[data-image-replacement]]:[&_[data-ai-image-disclosure-badge]]:hidden [body:has([data-floating-cookie-settings])_&]:[--ai-disclosure-right:5rem]"
+    >
       <div className="absolute inset-0 -z-10 select-none">
         <FallbackImage
           fill
           priority
           className="object-cover"
           src={resolvedImage.src}
-          fallbackSrc={
-            resolvedImage.fallbackSrc ? [resolvedImage.fallbackSrc, BLOG_PLACEHOLDER_SRC] : BLOG_PLACEHOLDER_SRC
-          }
+          fallbackSrc={resolvedImage.fallbackSrc ? [resolvedImage.fallbackSrc, replacement] : replacement}
           alt={resolvedImage.alt}
           width={resolvedImage.width}
           height={resolvedImage.height}
@@ -107,12 +110,7 @@ export const PostHero: React.FC<PostHeroProps> = ({
         />
       </div>
 
-      <Container
-        className={cn(
-          'relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32',
-          disclosure && 'max-md:pb-1 md:max-lg:pb-36',
-        )}
-      >
+      <Container className="relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32">
         <div className="grid w-full grid-cols-1 lg:grid-cols-12">
           <div className="text-left lg:col-span-7 lg:col-start-3">
             {/* Breadcrumb Navigation */}
@@ -196,13 +194,6 @@ export const PostHero: React.FC<PostHeroProps> = ({
           </div>
         </div>
       </Container>
-      {disclosure && (
-        <AiImageDisclosureBadge
-          display={disclosure}
-          placement="bottom-end"
-          className="[body:has([data-floating-cookie-settings])_&]:me-16 sm:[body:has([data-floating-cookie-settings])_&]:me-20 md:[body:has([data-floating-cookie-settings])_&]:end-20 md:[body:has([data-floating-cookie-settings])_&]:me-0"
-        />
-      )}
-    </div>
+    </AiImageDisclosureFrame>
   )
 }

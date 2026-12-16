@@ -62,9 +62,7 @@ Reuse existing helpers:
 
 - `anyone`: public read
 - `isPlatformStaff`: platform-only create/update/delete
-- `platformOnlyOrApproved`: platform reads all, others read approved clinics
-- `platformOnlyOrApprovedReviews`: review visibility
-- `platformOrAssignedClinicMutation`: platform or assigned clinic create
+- `platformOrApprovedReviewsByClinic`: review visibility scoped by role and clinic
 - `platformOrOwnClinicResource`: platform or own-clinic resource scope
 - `platformOnlyFieldAccess`: platform-only field mutation
 - `beforeChangeAssignClinicFromUser({ clinicField: 'clinic' })`: clinic ownership stamping
@@ -114,7 +112,6 @@ The validation examples below avoid workstation-specific paths. Run pnpm command
 For planning-only skill edits:
 
 ```bash
-pnpm format
 rtk python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" .codex/skills/findmydoc-collection-planner
 ```
 

@@ -1,4 +1,3 @@
-import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import { formatDateTime } from '@/utilities/formatDateTime'
 import React from 'react'
 import { Calendar, Clock } from 'lucide-react'
@@ -10,6 +9,7 @@ import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
 import type { StaticImageData } from 'next/image'
+import { HeroImageDisclosureFrame } from '../HeroImageDisclosureFrame.client'
 
 const BLOG_PLACEHOLDER_SRC = '/images/blog-placeholder-1600-900.svg'
 
@@ -80,10 +80,9 @@ export const PostHero: React.FC<PostHeroProps> = ({
   const topOverlay = Math.max(strongOverlay * 0.1, 0)
 
   return (
-    <AiImageDisclosureFrame
+    <HeroImageDisclosureFrame
       display={disclosure}
-      layout="hero"
-      className="relative isolate overflow-hidden has-[[data-image-replacement]]:[&_[data-ai-image-disclosure-badge]]:hidden [body:has([data-floating-cookie-settings])_&]:[--ai-disclosure-right:5rem]"
+      className="relative isolate overflow-hidden has-[[data-image-replacement]]:[&_[data-ai-image-disclosure-badge]]:hidden"
     >
       <div className="absolute inset-0 -z-10 select-none">
         <FallbackImage
@@ -194,6 +193,6 @@ export const PostHero: React.FC<PostHeroProps> = ({
           </div>
         </div>
       </Container>
-    </AiImageDisclosureFrame>
+    </HeroImageDisclosureFrame>
   )
 }

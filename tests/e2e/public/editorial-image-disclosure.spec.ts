@@ -184,6 +184,11 @@ test('labels stay on their images across responsive crops and keep card navigati
             expect(badgeBounds.x).toBeGreaterThanOrEqual(imageBounds.x)
             expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual(imageBounds.x + imageBounds.width)
             expect(badgeBounds.height).toBeGreaterThanOrEqual(44)
+            if (name.endsWith('-hero')) {
+              const leftInset = badgeBounds.x - imageBounds.x
+              const rightInset = imageBounds.x + imageBounds.width - badgeBounds.x - badgeBounds.width
+              expect(Math.min(leftInset, rightInset)).toBeLessThanOrEqual(33)
+            }
             if (inline && (name === 'article-body' || name === 'blog-card')) {
               const distanceFromImage = badgeBounds.y - (imageBounds.y + imageBounds.height)
               expect(distanceFromImage).toBeGreaterThanOrEqual(-1)

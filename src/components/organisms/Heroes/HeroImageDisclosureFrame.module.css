@@ -1,0 +1,12 @@
+.fullBleed {
+  --hero-disclosure-inline-inset: clamp(1.5rem, 3vw, 2rem);
+  --hero-disclosure-block-inset: clamp(0.625rem, 1.25vw, 1rem);
+  --ai-disclosure-left: max(var(--hero-disclosure-inline-inset), calc(env(safe-area-inset-left, 0px) + 0.75rem));
+  --ai-disclosure-right: max(var(--hero-disclosure-inline-inset), calc(env(safe-area-inset-right, 0px) + 0.75rem));
+  --ai-disclosure-top: var(--hero-disclosure-block-inset);
+  --ai-disclosure-bottom: var(--hero-disclosure-block-inset);
+}
+
+.fullBleed > [data-ai-image-disclosure-badge] {
+  translate: 0 var(--hero-disclosure-shift, 0px);
+}

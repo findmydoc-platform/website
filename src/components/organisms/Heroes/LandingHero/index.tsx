@@ -1,4 +1,3 @@
-import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React from 'react'
 import Image, { type StaticImageData } from 'next/image'
 
@@ -11,6 +10,7 @@ import { SectionHeading } from '@/components/molecules/SectionHeading'
 import { LandingHeroSearchBarClient } from './LandingHeroSearchBar.client'
 import { cn } from '@/utilities/ui'
 import type { ResolvedMediaImage } from '@/utilities/media/resolveMediaImage'
+import { HeroImageDisclosureFrame } from '../HeroImageDisclosureFrame.client'
 
 type LandingHeroImageObject = {
   src: string
@@ -100,9 +100,8 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
   if (isImageBackdrop) {
     return (
       <section>
-        <AiImageDisclosureFrame
+        <HeroImageDisclosureFrame
           display={disclosure}
-          layout="hero"
           className="relative isolate flex min-h-[34rem] items-center overflow-hidden bg-site-canvas py-14 sm:min-h-[40rem] sm:py-20 lg:min-h-[44rem]"
         >
           {imageSrc ? (
@@ -136,21 +135,20 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               {renderActions('mt-9')}
             </div>
           </Container>
-        </AiImageDisclosureFrame>
+        </HeroImageDisclosureFrame>
       </section>
     )
   }
 
   return (
     <section>
-      <AiImageDisclosureFrame
+      <HeroImageDisclosureFrame
         display={disclosure}
-        layout="hero"
         className={cn(
           'relative flex items-center justify-center bg-site-canvas py-14 sm:py-20',
           isClinicLanding
             ? 'min-h-[34rem] overflow-hidden sm:min-h-[48rem]'
-            : 'min-h-[32rem] flex-col py-9 sm:py-16 md:min-h-[39rem] lg:py-20 lg:pb-28 lg:[--ai-disclosure-bottom:4rem]',
+            : 'min-h-[32rem] flex-col py-9 sm:py-16 md:min-h-[39rem] lg:py-20 lg:pb-28',
           disclosure && 'max-sm:pt-16 max-sm:pb-14',
         )}
       >
@@ -221,7 +219,10 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         </Container>
 
         {isHomepage && (
-          <div className="relative z-20 mt-8 w-full px-4 lg:absolute lg:inset-x-0 lg:bottom-0 lg:mt-0 lg:translate-y-1/2">
+          <div
+            data-hero-search=""
+            className="relative z-20 mt-8 w-full px-4 lg:absolute lg:inset-x-0 lg:bottom-0 lg:mt-0 lg:translate-y-1/2"
+          >
             <LandingHeroSearchBarClient
               className="mx-auto"
               copy={searchCopy}
@@ -231,7 +232,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             />
           </div>
         )}
-      </AiImageDisclosureFrame>
+      </HeroImageDisclosureFrame>
     </section>
   )
 }

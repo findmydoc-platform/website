@@ -8,6 +8,7 @@
 - Reuse `src/access/**` helpers; avoid duplicated role logic.
 - Maintain soft-delete behavior unless destructive semantics are explicitly required.
 - For field labels and descriptions, keep copy short, plain, and self-contained for first-time clinic users.
+- Omit language names and codes from localized field labels. The Admin locale switcher shows the active content language.
 - Explain what a field is for and what to enter, but do not add history, implementation notes, or status-quo wording.
 - Prefer leaving already clear copy unchanged over rewriting for style.
 - Use Payload's native `required: true` for unconditional requirements.

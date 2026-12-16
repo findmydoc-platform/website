@@ -49,6 +49,10 @@ const adminThemeCSS = `
       overflow-x: auto;
     }
 
+    .field-label > .localized {
+      display: none;
+    }
+
     .fmd-admin-account-avatar {
       width: 25px;
       height: 25px;

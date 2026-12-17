@@ -57,6 +57,7 @@ import { McpPermissionGroup as McpPermissionGroup_531aea1d10fd537c9847ded2609d1d
 import { McpPermissionSection as McpPermissionSection_531aea1d10fd537c9847ded2609d1d4a } from '@/app/(payload)/components/McpPermissionFields'
 import { RowLabel as RowLabel_17c6ef4bfe47bfa29d923fb5718170b7 } from '@/globals/Header/RowLabel'
 import { RowLabel as RowLabel_e5f2ea2a3ff3620de63526e885e3b034 } from '@/globals/Footer/RowLabel'
+import { AiImageDisclosureOpacityField as AiImageDisclosureOpacityField_76598d6daafd8317edcbf7fd1700c247 } from '@findmydoc-platform/payload-ai-image-disclosure/admin'
 import { AiImageDisclosurePlacementPreview as AiImageDisclosurePlacementPreview_76598d6daafd8317edcbf7fd1700c247 } from '@findmydoc-platform/payload-ai-image-disclosure/admin'
 import { default as default_c1589cfdb6e68cf72f207c7fd279adbf } from '@/components/organisms/AdminBranding/AdminAccountAvatar'
 import { default as default_c29534331b3777a9faf22760386bca22 } from '@/components/organisms/AdminBranding/AdminNavIcon'
@@ -129,6 +130,7 @@ export const importMap = {
   "@/app/(payload)/components/McpPermissionFields#McpPermissionSection": McpPermissionSection_531aea1d10fd537c9847ded2609d1d4a,
   "@/globals/Header/RowLabel#RowLabel": RowLabel_17c6ef4bfe47bfa29d923fb5718170b7,
   "@/globals/Footer/RowLabel#RowLabel": RowLabel_e5f2ea2a3ff3620de63526e885e3b034,
+  "@findmydoc-platform/payload-ai-image-disclosure/admin#AiImageDisclosureOpacityField": AiImageDisclosureOpacityField_76598d6daafd8317edcbf7fd1700c247,
   "@findmydoc-platform/payload-ai-image-disclosure/admin#AiImageDisclosurePlacementPreview": AiImageDisclosurePlacementPreview_76598d6daafd8317edcbf7fd1700c247,
   "@/components/organisms/AdminBranding/AdminAccountAvatar#default": default_c1589cfdb6e68cf72f207c7fd279adbf,
   "@/components/organisms/AdminBranding/AdminNavIcon#default": default_c29534331b3777a9faf22760386bca22,

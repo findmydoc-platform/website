@@ -7897,6 +7897,7 @@ export interface AiImageDisclosureSetting {
   id: number;
   desktopPlacement?: ('auto' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'below') | null;
   mobilePlacement?: ('auto' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'below') | null;
+  badgeBackgroundOpacity?: number | null;
   generated?: {
     /**
      * Leave blank to use the website’s default explanation for this language.
@@ -8606,6 +8607,7 @@ export interface UiCopyDeliverySelect<T extends boolean = true> {
 export interface AiImageDisclosureSettingsSelect<T extends boolean = true> {
   desktopPlacement?: T;
   mobilePlacement?: T;
+  badgeBackgroundOpacity?: T;
   generated?:
     | T
     | {

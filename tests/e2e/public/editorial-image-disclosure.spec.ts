@@ -344,6 +344,55 @@ test('public placement follows separate desktop and mobile settings and keeps re
   }
 })
 
+test('saving badge opacity updates a warmed public hero and blog card', async ({ page, request }, testInfo) => {
+  const fixture = await createEditorialArticle(request)
+  const settingsPath = '/api/globals/aiImageDisclosureSettings?locale=de'
+  const initial = await request.get(settingsPath, { headers: fixture.headers })
+  expect(initial.ok()).toBe(true)
+  const { badgeBackgroundOpacity } = (await initial.json()) as { badgeBackgroundOpacity?: number | null }
+  const save = async (value: number | null) => {
+    const response = await request.post(settingsPath, {
+      headers: fixture.headers,
+      data: { badgeBackgroundOpacity: value },
+    })
+    expect(response.ok()).toBe(true)
+  }
+
+  const archive = await page.context().newPage()
+  const hero = frameFor(page.getByRole('img', { name: imageAlt }).first())
+  const card = archive
+    .getByRole('link', { name: articleTitle, exact: true })
+    .and(archive.locator(`[href="${fixture.path}"]`))
+    .locator('..')
+  const heroBadge = hero.getByRole('button', { name: disclosureName }).locator('.ai-image-disclosure-label')
+  const cardBadge = card.getByRole('button', { name: disclosureName }).locator('.ai-image-disclosure-label')
+
+  try {
+    await save(null)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await archive.setViewportSize({ width: 375, height: 844 })
+    expect((await page.goto(fixture.path))?.ok()).toBe(true)
+    await page.getByRole('button', { name: 'Alle ablehnen' }).click()
+    expect((await archive.goto('/posts'))?.ok()).toBe(true)
+    await expect(heroBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.5)')
+    await expect(cardBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.5)')
+
+    await save(63)
+    expect((await page.reload())?.ok()).toBe(true)
+    expect((await archive.reload())?.ok()).toBe(true)
+    await expect(heroBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.63)')
+    await expect(cardBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.63)')
+    await page.screenshot({ path: testInfo.outputPath('desktop.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 375, height: 844 })
+    await expect(heroBadge).toBeInViewport()
+    await page.screenshot({ path: testInfo.outputPath('mobile.png'), animations: 'disabled' })
+  } finally {
+    await archive.close()
+    await save(badgeBackgroundOpacity ?? null)
+    await fixture.cleanup()
+  }
+})
+
 test('discloses editorial media in both image blocks on a public CMS page', async ({ page, request }, testInfo) => {
   const fixture = await createEditorialArticle(request)
   const slug = `cms-media-disclosure-${randomUUID()}`

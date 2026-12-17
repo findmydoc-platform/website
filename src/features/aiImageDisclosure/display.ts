@@ -12,6 +12,7 @@ export type AiImageDisclosureSettings = Partial<
 > & {
   desktopPlacement?: AiImageDisclosurePlacement | null
   mobilePlacement?: AiImageDisclosurePlacement | null
+  badgeBackgroundOpacity?: number | null
 }
 
 const disclosureCopy = {
@@ -58,6 +59,7 @@ export function getAiImageDisclosureDisplay(
     additionalInformation: custom?.additionalInformation?.trim() || undefined,
     desktopPlacement: settings?.desktopPlacement ?? undefined,
     mobilePlacement: settings?.mobilePlacement ?? undefined,
+    badgeBackgroundOpacity: settings?.badgeBackgroundOpacity ?? undefined,
     requiresOverlay: requiresOverlay === true,
     lang: locale,
   }

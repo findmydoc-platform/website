@@ -47,6 +47,8 @@ button or opening the explanation expands the badge. An empty disclosure field l
 
 Platform staff can set a position for desktop and mobile in Payload and inspect both in an expandable example preview.
 Each setting can use the automatic position, any of the four image corners, or the area directly below the image.
+The background opacity slider applies to both devices and all locales. It defaults to 50% and accepts whole percentages
+up to 100%. The preview shows the selected opacity before saving.
 Automatic placement keeps compact images clear on mobile and places the badge on title images. Editors can also
 keep the full label visible on an individual image. Title images and images with that requirement use an on-image
 position when the settings specify below the image. Platform staff can edit explanations and optional additional

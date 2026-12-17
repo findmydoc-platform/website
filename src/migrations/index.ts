@@ -136,6 +136,7 @@ import * as migration_20261211_103549_add_ui_copy_delivery from './20261211_1035
 import * as migration_20261215_143702_editorial_ai_image_disclosure from './20261215_143702_editorial_ai_image_disclosure'
 import * as migration_20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion from './20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion'
 import * as migration_20261216_150001_editorial_ai_image_disclosure_placement from './20261216_150001_editorial_ai_image_disclosure_placement'
+import * as migration_20261217_090240_editorial_ai_image_disclosure_badge_opacity from './20261217_090240_editorial_ai_image_disclosure_badge_opacity'
 
 export const migrations = [
   {
@@ -827,5 +828,10 @@ export const migrations = [
     up: migration_20261216_150001_editorial_ai_image_disclosure_placement.up,
     down: migration_20261216_150001_editorial_ai_image_disclosure_placement.down,
     name: '20261216_150001_editorial_ai_image_disclosure_placement',
+  },
+  {
+    up: migration_20261217_090240_editorial_ai_image_disclosure_badge_opacity.up,
+    down: migration_20261217_090240_editorial_ai_image_disclosure_badge_opacity.down,
+    name: '20261217_090240_editorial_ai_image_disclosure_badge_opacity',
   },
 ]

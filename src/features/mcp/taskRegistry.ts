@@ -9,6 +9,12 @@ import {
   doctorAssignmentReadActions,
   removeDoctorAssignment,
 } from './doctorAssignments'
+import {
+  doctorImageFileTools,
+  doctorImageGrantSection,
+  doctorImageManageActions,
+  doctorImageReadActions,
+} from './doctorImages'
 import { doctorProfileGrantSection, doctorProfileManageActions, doctorProfileReadActions } from './doctorProfileTools'
 import { editorialReferenceCatalogs } from './editorialReferenceCatalogs'
 import { uploadEditorialImageTool } from './editorialImageTool'
@@ -31,13 +37,13 @@ const referenceData = defineReferenceData({
 
 const readClinicDoctors = defineGroupedTaskTool(
   'readClinicDoctors',
-  'Read clinic doctors or current data for a selected doctor. Select an available action.',
-  { ...doctorProfileReadActions, ...doctorAssignmentReadActions },
+  'Read doctors and their related records within a selected clinic. The selected action determines the result and revision.',
+  { ...doctorProfileReadActions, ...doctorAssignmentReadActions, ...doctorImageReadActions },
 )
 const manageDoctorProfile = defineGroupedTaskTool(
   'manageDoctorProfile',
   'Manage a doctor profile within a selected clinic. Read fresh state before retrying an indeterminate write. After a conflict, read again and show an updated preview before requesting confirmation.',
-  { ...doctorProfileManageActions, ...doctorAssignmentManageActions },
+  { ...doctorProfileManageActions, ...doctorAssignmentManageActions, ...doctorImageManageActions },
 )
 
 export const mcpTaskGrantSections = [
@@ -47,6 +53,7 @@ export const mcpTaskGrantSections = [
   clinicTreatmentGrantSection,
   doctorProfileGrantSection,
   doctorAssignmentGrantSection,
+  doctorImageGrantSection,
   postEditorialGrantSection,
   referenceData.grantSection,
   reviewSearchGrantSection,
@@ -57,6 +64,7 @@ export const mcpTaskTools = [
   ...clinicGalleryTools,
   ...clinicProfileTools,
   ...clinicTreatmentTools,
+  ...doctorImageFileTools,
   readClinicDoctors,
   manageDoctorProfile,
   removeDoctorAssignment,

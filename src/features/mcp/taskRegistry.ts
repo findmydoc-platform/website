@@ -1,5 +1,7 @@
 import { clinicGalleryGrantSection, clinicGalleryTools } from './clinicGallery'
 import { clinicOnboardingGrantSection, clinicOnboardingTools } from './clinicOnboarding'
+import { clinicProfileGrantSection, clinicProfileTools } from './clinicProfileTools'
+import { clinicReferenceCatalogs } from './clinicReferenceCatalogs'
 import { clinicTreatmentGrantSection, clinicTreatmentTools } from './clinicTreatments'
 import { doctorProfileGrantSection, doctorProfileManageActions, doctorProfileReadActions } from './doctorProfileTools'
 import { editorialReferenceCatalogs } from './editorialReferenceCatalogs'
@@ -13,6 +15,7 @@ import { defineGroupedTaskTool } from './taskTools'
 import { treatmentReferenceCatalogs } from './treatmentReferenceCatalogs'
 
 const referenceData = defineReferenceData({
+  ...clinicReferenceCatalogs,
   ...specialtyReferenceCatalogs,
   ...treatmentReferenceCatalogs,
   ...editorialReferenceCatalogs,
@@ -32,6 +35,7 @@ const manageDoctorProfile = defineGroupedTaskTool(
 export const mcpTaskGrantSections = [
   clinicOnboardingGrantSection,
   clinicGalleryGrantSection,
+  clinicProfileGrantSection,
   clinicTreatmentGrantSection,
   doctorProfileGrantSection,
   postEditorialGrantSection,
@@ -40,6 +44,7 @@ export const mcpTaskGrantSections = [
 export const mcpTaskTools = [
   ...clinicOnboardingTools,
   ...clinicGalleryTools,
+  ...clinicProfileTools,
   ...clinicTreatmentTools,
   readClinicDoctors,
   manageDoctorProfile,

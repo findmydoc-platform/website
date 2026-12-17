@@ -8,10 +8,9 @@ import { generatedCollectionAccess } from '@/security/generatedCollectionAccess'
 import { standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
 import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
 import { relationId } from '@/collections/clinics/profileGallery'
-import type { DoctorMedia, PayloadMcpApiKey } from '@/payload-types'
+import type { DoctorMedia } from '@/payload-types'
 import { readStoredImage } from '@/features/platformMedia/readStoredImage'
 import { buildMcpApiKeyFields } from '@/features/mcp/apiKeyFields'
-import { readClinicProfile, updateClinicProfile } from '@/features/mcp/clinicProfileTools'
 import { mcpTaskGrantSections, mcpTaskTools } from '@/features/mcp/taskRegistry'
 import { mapTaskToolGrants } from '@/features/mcp/taskTools'
 
@@ -27,11 +26,7 @@ type McpCollectionConfig = {
 }
 
 const mcpUserCollection: CollectionSlug = 'platformStaff'
-const customToolGrantAliases = new Set([
-  ...mcpTaskTools.map(({ name }) => name),
-  readClinicProfile.name,
-  updateClinicProfile.name,
-])
+const customToolGrantAliases = new Set(mcpTaskTools.map(({ name }) => name))
 
 export const isPlatformStaffMcpUser = (user: unknown): boolean => {
   if (typeof user !== 'object' || user === null) return false
@@ -240,8 +235,6 @@ export const createMcpPlugin = (): Plugin =>
     mcp: {
       tools: [
         ...mcpTaskTools,
-        readClinicProfile,
-        updateClinicProfile,
         createTrashTool('clinics', 'trashClinic', 'Clinic'),
         createTrashTool('doctors', 'trashDoctor', 'Doctor'),
         createDeleteLinkTool('clinictreatments', 'deleteClinicTreatment', 'Clinic treatment'),
@@ -276,15 +269,6 @@ export const createMcpPlugin = (): Plugin =>
         throw new UnauthorizedError()
       }
 
-      const settings = mapTaskToolGrants(req, mcpAccessSettings, mcpTaskTools)
-      const clinicGrants = settings.clinics as PayloadMcpApiKey['clinics']
-      return {
-        ...settings,
-        'payload-mcp-tool': {
-          ...settings['payload-mcp-tool'],
-          [readClinicProfile.name]: clinicGrants?.find === true,
-          [updateClinicProfile.name]: clinicGrants?.update === true,
-        },
-      }
+      return mapTaskToolGrants(req, mcpAccessSettings, mcpTaskTools)
     },
   })

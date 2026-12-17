@@ -4185,6 +4185,34 @@ export interface PayloadMcpApiKey {
      */
     saveClinicGallery?: boolean | null;
   };
+  clinicTreatmentOfferings?: {
+    /**
+     * See current prices, availability and revisions.
+     */
+    read?: boolean | null;
+    /**
+     * Add an existing Treatment to one clinic as inactive.
+     */
+    create?: boolean | null;
+    /**
+     * Set the EUR price for an existing offering.
+     */
+    updatePrice?: boolean | null;
+    /**
+     * Make an existing offering available to the public.
+     */
+    activate?: boolean | null;
+    /**
+     * Hide an offering and retain its price.
+     */
+    deactivate?: boolean | null;
+  };
+  referenceData?: {
+    /**
+     * Find existing Treatments by ID or name.
+     */
+    treatments?: boolean | null;
+  };
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean | null;
@@ -6821,6 +6849,20 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         deleteDoctorImage?: T;
         readClinicGallery?: T;
         saveClinicGallery?: T;
+      };
+  clinicTreatmentOfferings?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        updatePrice?: T;
+        activate?: T;
+        deactivate?: T;
+      };
+  referenceData?:
+    | T
+    | {
+        treatments?: T;
       };
   updatedAt?: T;
   createdAt?: T;

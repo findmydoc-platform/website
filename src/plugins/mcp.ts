@@ -24,6 +24,8 @@ import { uploadEditorialImageTool } from '@/features/mcp/editorialImageTool'
 import { mapEditorialImageGrants } from '@/features/mcp/editorialImageGrants'
 import { createPostDraft, updatePostDraft } from '@/features/mcp/mcpPostDrafts'
 import { publishPost } from '@/features/mcp/mcpPostPublication'
+import { mcpTaskGrantSections, mcpTaskTools } from '@/features/mcp/taskRegistry'
+import { mapTaskToolGrants } from '@/features/mcp/taskTools'
 
 type McpCollectionConfig = {
   description: string
@@ -37,7 +39,8 @@ type McpCollectionConfig = {
 }
 
 const mcpUserCollection: CollectionSlug = 'platformStaff'
-const collectionGrantAliases = new Set([
+const customToolGrantAliases = new Set([
+  ...mcpTaskTools.map(({ name }) => name),
   createPostDraft.name,
   updatePostDraft.name,
   publishPost.name,
@@ -329,6 +332,7 @@ export const createMcpPlugin = (): Plugin =>
     userCollection: mcpUserCollection,
     mcp: {
       tools: [
+        ...mcpTaskTools,
         ...clinicOnboardingTools,
         readClinicProfile,
         updateClinicProfile,
@@ -356,7 +360,7 @@ export const createMcpPlugin = (): Plugin =>
     overrideApiKeyCollection: (collection) => {
       return {
         ...collection,
-        fields: buildMcpApiKeyFields(collection.fields, collectionGrantAliases),
+        fields: buildMcpApiKeyFields(collection.fields, customToolGrantAliases, mcpTaskGrantSections),
         admin: {
           ...collection.admin,
           hidden: ({ user }) => !isPlatformAdminUser(user),
@@ -375,7 +379,11 @@ export const createMcpPlugin = (): Plugin =>
         throw new UnauthorizedError()
       }
 
-      const settings = mapEditorialImageGrants(mapClinicOnboardingGrants(req, mcpAccessSettings))
+      const settings = mapTaskToolGrants(
+        req,
+        mapEditorialImageGrants(mapClinicOnboardingGrants(req, mcpAccessSettings)),
+        mcpTaskTools,
+      )
       const postGrants = settings.posts as PayloadMcpApiKey['posts']
       const clinicGrants = settings.clinics as PayloadMcpApiKey['clinics']
       return {

@@ -1,0 +1,272 @@
+import { randomUUID } from 'node:crypto'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import config from '@payload-config'
+import type { PayloadMcpApiKey } from '@/payload-types'
+import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
+import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { buildRichText } from '../fixtures/richText'
+import { sendMcpRequest } from '../fixtures/mcpRequest'
+import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUsers'
+
+describe('MCP clinic treatment offerings', () => {
+  let payload: Payload
+  const staffIds: Array<number | string> = []
+  const keyIds: number[] = []
+  const clinicIds: number[] = []
+  const treatmentIds: number[] = []
+  const offeringIds: number[] = []
+  const priceToken = randomUUID()
+  const activationToken = randomUUID()
+  const readToken = randomUUID()
+  const noGrantsToken = randomUUID()
+  const workflowToken = randomUUID()
+  let activationKeyId: number
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+    const staff = await createPlatformTestUser(payload, {
+      emailPrefix: 'mcp-offerings',
+      createdStaffIds: staffIds,
+    })
+    const keyGrants: Array<[string, PayloadMcpApiKey['clinicTreatmentOfferings']]> = [
+      [priceToken, { updatePrice: true }],
+      [activationToken, { updatePrice: true, activate: true }],
+      [readToken, { read: true }],
+      [noGrantsToken, {}],
+      [workflowToken, { read: true, create: true, updatePrice: true, activate: true, deactivate: true }],
+    ]
+    for (const [token, clinicTreatmentOfferings] of keyGrants) {
+      const key = await payload.create({
+        collection: 'payload-mcp-api-keys',
+        overrideAccess: true,
+        data: {
+          user: staff.id,
+          enableAPIKey: true,
+          apiKey: token,
+          clinicTreatmentOfferings,
+          ...(token === workflowToken ? { referenceData: { treatments: true } } : {}),
+        },
+      })
+      keyIds.push(key.id)
+      if (token === activationToken) activationKeyId = key.id
+    }
+  }, 60_000)
+
+  afterAll(async () => {
+    if (!payload) return
+    await cleanupTrackedDocs(payload, [
+      { collection: 'clinictreatments', ids: offeringIds },
+      { collection: 'clinics', ids: clinicIds },
+      { collection: 'treatments', ids: treatmentIds },
+      { collection: 'payload-mcp-api-keys', ids: keyIds },
+    ])
+    await cleanupTrackedUsers(payload, { staffIds })
+  })
+
+  async function manageTool(token: string) {
+    const reply = await sendMcpRequest(payload, token, { method: 'tools/list' })
+    expect(reply.error).toBeUndefined()
+    return reply.result?.tools?.find(({ name }) => name === 'manageClinicTreatment')?.inputSchema
+  }
+
+  it('advertises only the actions and fields that the current key permits', async () => {
+    expect(await manageTool(priceToken)).toMatchObject({
+      required: ['action'],
+      oneOf: [
+        {
+          properties: { action: { const: 'updatePrice' }, priceEUR: {} },
+          required: expect.arrayContaining(['clinicId', 'offeringId', 'expectedRevision', 'priceEUR']),
+        },
+      ],
+    })
+    const activation = await manageTool(activationToken)
+    expect(activation?.oneOf?.map((variant) => variant.properties?.action?.const)).toEqual(
+      expect.arrayContaining(['updatePrice', 'activate', 'updatePriceAndActivate']),
+    )
+    expect(activation?.oneOf).toHaveLength(3)
+    expect(
+      activation?.oneOf?.find((variant) => variant.properties?.action?.const === 'activate')?.properties,
+    ).not.toHaveProperty('priceEUR')
+    expect(await manageTool(readToken)).toBeUndefined()
+    expect(await sendMcpRequest(payload, noGrantsToken, { method: 'tools/list' })).toMatchObject({
+      result: { tools: [] },
+    })
+    expect(await manageTool(priceToken)).toMatchObject({ properties: { action: { enum: ['updatePrice'] } } })
+  })
+
+  function call(token: string, name: string, args: Record<string, unknown>) {
+    return sendMcpRequest(payload, token, { method: 'tools/call', params: { name, arguments: args } })
+  }
+
+  async function createReferenceFixture() {
+    await ensureBaseline(payload)
+    const {
+      docs: [specialty],
+    } = await payload.find({
+      collection: 'medical-specialties',
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    })
+    if (!specialty) throw new Error('Expected a baseline medical specialty')
+
+    const name = 'MCP offering ' + randomUUID()
+    const clinic = await payload.create({
+      collection: 'clinics',
+      data: { name, slug: name.toLowerCase().replaceAll(' ', '-') },
+      overrideAccess: true,
+    })
+    clinicIds.push(clinic.id)
+    const treatment = await payload.create({
+      collection: 'treatments',
+      data: { description: buildRichText('Synthetic treatment'), name, medicalSpecialty: specialty.id },
+      overrideAccess: true,
+    })
+    treatmentIds.push(treatment.id)
+    return { clinic, treatment, name }
+  }
+
+  async function createInactiveOffering(clinicId: number, treatmentId: number) {
+    const { result } = await call(workflowToken, 'manageClinicTreatment', {
+      action: 'createInactive',
+      clinicId,
+      treatmentId,
+      priceEUR: 100,
+    })
+    const offeringId = result?.structuredContent?.offeringId
+    if (typeof offeringId === 'number') offeringIds.push(offeringId)
+    expect(result).toMatchObject({
+      structuredContent: { clinicId, offeringId: expect.any(Number), treatmentId, active: false, priceEUR: 100 },
+    })
+    if (typeof offeringId !== 'number') throw new Error('Expected an inactive offering ID')
+    return offeringId
+  }
+
+  async function readOffering(clinicId: number, offeringId: number) {
+    const response = await call(workflowToken, 'readClinicTreatments', { clinicId, offeringId })
+    const offerings = response.result?.structuredContent?.offerings
+    if (!Array.isArray(offerings) || offerings.length !== 1) throw new Error('Expected one clinic treatment offering')
+    return offerings[0] as { revision: string; active: boolean; priceEUR: number }
+  }
+
+  async function publicOfferings(offeringId: number) {
+    const { docs } = await payload.find({
+      collection: 'clinictreatments',
+      depth: 0,
+      overrideAccess: false,
+      where: { id: { equals: offeringId } },
+    })
+    return docs
+  }
+
+  it('finds a Treatment, creates an inactive offering and commits only the confirmed public price', async () => {
+    const { clinic, treatment, name } = await createReferenceFixture()
+    expect(
+      await call(workflowToken, 'searchReferenceData', { action: 'treatments', query: name, limit: 1 }),
+    ).toMatchObject({ result: { structuredContent: { items: [{ id: treatment.id, label: name }], nextPage: null } } })
+    expect(
+      await call(workflowToken, 'searchReferenceData', { action: 'treatments', collection: 'clinics' }),
+    ).toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
+    const offeringId = await createInactiveOffering(clinic.id, treatment.id)
+    const initial = await readOffering(clinic.id, offeringId)
+    expect(initial).toMatchObject({
+      clinicId: clinic.id,
+      offeringId,
+      treatmentId: treatment.id,
+      active: false,
+      priceEUR: 100,
+      revision: expect.any(String),
+    })
+    expect(await publicOfferings(offeringId)).toEqual([])
+
+    const target = { clinicId: clinic.id, offeringId, expectedRevision: initial.revision }
+    const combined = { ...target, action: 'updatePriceAndActivate', priceEUR: 125.5 }
+    expect(await call(priceToken, 'manageClinicTreatment', combined)).toMatchObject({
+      result: { isError: true, structuredContent: { code: 'forbidden' } },
+    })
+    expect(
+      await call(activationToken, 'manageClinicTreatment', { ...combined, offeringId: 2_000_000_000 }),
+    ).toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
+    expect(
+      await call(activationToken, 'manageClinicTreatment', { ...combined, treatmentId: treatment.id }),
+    ).toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
+    expect(await readOffering(clinic.id, offeringId)).toEqual(initial)
+    expect(await publicOfferings(offeringId)).toEqual([])
+
+    expect(await call(activationToken, 'manageClinicTreatment', combined)).toMatchObject({
+      result: { structuredContent: { clinicId: clinic.id, offeringId, active: true, priceEUR: 125.5 } },
+    })
+    expect(await publicOfferings(offeringId)).toMatchObject([{ id: offeringId, active: true, price: 125.5 }])
+    const average = () =>
+      payload.findByID({ collection: 'treatments', id: treatment.id, depth: 0, overrideAccess: false })
+    expect(await average()).toMatchObject({ averagePrice: 125.5 })
+
+    expect(await call(workflowToken, 'manageClinicTreatment', { ...target, action: 'deactivate' })).toMatchObject({
+      result: { isError: true, structuredContent: { code: 'conflict' } },
+    })
+    const active = await readOffering(clinic.id, offeringId)
+    expect(active).toMatchObject({ active: true, priceEUR: 125.5 })
+    expect(
+      await call(priceToken, 'manageClinicTreatment', {
+        ...target,
+        action: 'updatePrice',
+        expectedRevision: active.revision,
+        priceEUR: 135.5,
+      }),
+    ).toMatchObject({ result: { structuredContent: { offeringId, active: true, priceEUR: 135.5 } } })
+    expect(await publicOfferings(offeringId)).toMatchObject([{ id: offeringId, active: true, price: 135.5 }])
+
+    const repriced = await readOffering(clinic.id, offeringId)
+    expect(
+      await call(workflowToken, 'manageClinicTreatment', {
+        ...target,
+        action: 'deactivate',
+        expectedRevision: repriced.revision,
+      }),
+    ).toMatchObject({
+      result: { structuredContent: { clinicId: clinic.id, offeringId, active: false, priceEUR: 135.5 } },
+    })
+    expect(await publicOfferings(offeringId)).toEqual([])
+    expect((await average()).averagePrice ?? null).toBeNull()
+  })
+
+  it('allows only one write from the same revision and enforces a grant change made after discovery', async () => {
+    const { clinic, treatment } = await createReferenceFixture()
+    const offeringId = await createInactiveOffering(clinic.id, treatment.id)
+    const initial = await readOffering(clinic.id, offeringId)
+    const target = { clinicId: clinic.id, offeringId, expectedRevision: initial.revision }
+    const results = await Promise.all(
+      [111, 222].map((priceEUR) =>
+        call(activationToken, 'manageClinicTreatment', { ...target, action: 'updatePriceAndActivate', priceEUR }),
+      ),
+    )
+    expect(results.filter(({ result }) => result?.isError === true)).toEqual([
+      expect.objectContaining({
+        result: expect.objectContaining({ structuredContent: expect.objectContaining({ code: 'conflict' }) }),
+      }),
+    ])
+    const winner = results.find(({ result }) => !result?.isError)?.result?.structuredContent
+    expect(winner?.priceEUR).toBeOneOf([111, 222])
+    expect(await publicOfferings(offeringId)).toMatchObject([{ id: offeringId, active: true, price: winner?.priceEUR }])
+
+    expect((await manageTool(activationToken))?.properties?.action?.enum).toContain('updatePriceAndActivate')
+    await payload.update({
+      collection: 'payload-mcp-api-keys',
+      id: activationKeyId,
+      data: { clinicTreatmentOfferings: { activate: false } },
+      overrideAccess: true,
+    })
+    const current = await readOffering(clinic.id, offeringId)
+    expect(
+      await call(activationToken, 'manageClinicTreatment', {
+        ...target,
+        action: 'updatePriceAndActivate',
+        expectedRevision: current.revision,
+        priceEUR: 333,
+      }),
+    ).toMatchObject({ result: { isError: true, structuredContent: { code: 'forbidden' } } })
+    expect(await readOffering(clinic.id, offeringId)).toEqual(current)
+  })
+})

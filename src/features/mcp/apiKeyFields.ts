@@ -3,6 +3,7 @@ import type { CollapsibleField, Field, GroupField } from 'payload'
 import { clinicOnboardingGrantField, clinicOnboardingToolNames } from './clinicOnboarding'
 import { editorialImageGrantField } from './editorialImageGrants'
 import { uploadEditorialImageTool } from './editorialImageTool'
+import type { TaskGrantSection } from './taskTools'
 
 type GrantCopy = {
   label: string
@@ -99,15 +100,19 @@ function workflowSection(
   }
 }
 
-export function buildMcpApiKeyFields(fields: Field[], collectionGrantAliases: ReadonlySet<string>): Field[] {
+export function buildMcpApiKeyFields(
+  fields: Field[],
+  customToolGrantAliases: ReadonlySet<string>,
+  taskSections: readonly TaskGrantSection[],
+): Field[] {
   const hiddenCustomTools = new Set([
-    ...collectionGrantAliases,
+    ...customToolGrantAliases,
     ...clinicOnboardingToolNames,
     uploadEditorialImageTool.name,
   ])
 
   // Payload emits one top-level collapsible per collection and one separate group for custom tools.
-  return fields.map((field) => {
+  const legacyFields = fields.map<Field>((field) => {
     if (field.type !== 'collapsible') return field
     const group = field.fields.find(
       (child): child is GroupField & { name: string } =>
@@ -171,4 +176,22 @@ export function buildMcpApiKeyFields(fields: Field[], collectionGrantAliases: Re
 
     return field
   })
+
+  const workflowFields = taskSections.map<CollapsibleField>(({ name, label, description, grants }) => {
+    const group: GroupField = {
+      name,
+      type: 'group',
+      fields: Object.entries(grants).map(([fieldName, { label, description }]) => ({
+        name: fieldName,
+        type: 'checkbox',
+        label,
+        defaultValue: false,
+        admin: { description },
+      })),
+    }
+    const section = permissionSection(label, description, group)
+    return { ...section, label, admin: { ...section.admin, initCollapsed: true } }
+  })
+
+  return [...legacyFields, ...workflowFields]
 }

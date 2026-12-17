@@ -27,6 +27,11 @@ export class ClinicTreatmentServiceError extends Error {
 }
 
 type RelationId = number | string
+type TreatmentAccess = { overrideAccess: boolean }
+type ClinicTreatmentUpdateIntent = Pick<ClinicTreatmentUpdateInput, 'offeringId' | 'expectedRevision'> &
+  ({ active: boolean; priceEUR?: number } | { active?: boolean; priceEUR: number })
+
+const dashboardAccess = { overrideAccess: true }
 
 const relationId = (value: unknown): RelationId | null => {
   if (typeof value === 'number' && Number.isSafeInteger(value)) return value
@@ -224,6 +229,7 @@ export const createClinicTreatment = async (
   req: PayloadRequest,
   clinicId: RelationId,
   input: ClinicTreatmentCreateInput,
+  access: TreatmentAccess = dashboardAccess,
 ): Promise<ClinicTreatmentOfferingDTO> => {
   try {
     const result = await runSerializableTransaction(
@@ -234,7 +240,7 @@ export const createClinicTreatment = async (
           collection: 'treatments',
           depth: 0,
           id: payloadId(input.treatmentId),
-          overrideAccess: true,
+          overrideAccess: access.overrideAccess,
           req,
         })
         if (!treatment.name.trim())
@@ -244,7 +250,7 @@ export const createClinicTreatment = async (
           context: { disableRevalidate: true },
           data: { active: false, clinic: numericClinicId(clinicId), price: input.priceEUR, treatment: treatment.id },
           depth: 0,
-          overrideAccess: true,
+          overrideAccess: access.overrideAccess,
           req,
         })
         await assertClinicTreatmentTarget(req, clinicId)
@@ -267,7 +273,8 @@ export const createClinicTreatment = async (
 export const updateClinicTreatment = async (
   req: PayloadRequest,
   clinicId: RelationId,
-  input: ClinicTreatmentUpdateInput,
+  input: ClinicTreatmentUpdateIntent,
+  access: TreatmentAccess = dashboardAccess,
 ): Promise<ClinicTreatmentOfferingDTO> => {
   const result = await runSerializableTransaction(req, async () => {
     await assertClinicTreatmentTarget(req, clinicId)
@@ -275,7 +282,7 @@ export const updateClinicTreatment = async (
       collection: 'clinictreatments',
       depth: 0,
       limit: 1,
-      overrideAccess: true,
+      overrideAccess: access.overrideAccess,
       pagination: false,
       req,
       where: {
@@ -295,17 +302,32 @@ export const updateClinicTreatment = async (
       collection: 'treatments',
       depth: 0,
       id: treatmentId,
-      overrideAccess: true,
+      overrideAccess: access.overrideAccess,
       req,
     })
 
-    const result = await req.payload.update({
-      collection: 'clinictreatments',
+    const options = {
+      collection: 'clinictreatments' as const,
       context: { disableRevalidate: true },
-      data: { active: input.active, price: input.priceEUR },
+      data: {
+        ...(input.active === undefined ? {} : { active: input.active }),
+        ...(input.priceEUR === undefined ? {} : { price: input.priceEUR }),
+      },
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: access.overrideAccess,
       req,
+    }
+
+    // The serializable read binds this direct write to the checked revision. The direct operation
+    // also propagates native access and serialization errors instead of returning bulk error strings.
+    if (!access.overrideAccess) {
+      const updated = await req.payload.update({ ...options, id: current.id })
+      await assertClinicTreatmentTarget(req, clinicId)
+      return { current, treatment, updated }
+    }
+
+    const result = await req.payload.update({
+      ...options,
       where: {
         and: [
           { id: { equals: current.id } },

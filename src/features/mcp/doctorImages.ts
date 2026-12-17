@@ -15,9 +15,9 @@ import {
   getDoctorRevision,
   readScopedDoctor,
 } from './doctorScope'
-import { runMcpSerializableWrite } from './serializableWrite'
+import { runPlatformClinicWrite } from '@/features/clinicNotifications/platformClinicWrite'
 import { taskId, taskPagination } from './taskInputs'
-import { defineTaskAction, defineTaskTool, McpTaskError, type TaskGrantSection } from './taskTools'
+import { defineTaskAction, defineTaskTool, McpTaskError, taskImage, type TaskGrantSection } from './taskTools'
 
 export const doctorImageGrantSection = {
   name: 'doctorImages',
@@ -32,7 +32,10 @@ export const doctorImageGrantSection = {
     select: { label: 'Choose a profile image', description: 'Assign or remove the profile image.' },
     editAlt: { label: 'Correct image alt text', description: 'Edit the localized alt text of an owned image.' },
     upload: { label: 'Upload image files', description: 'Create a doctor-owned image file.' },
-    delete: { label: 'Delete image files', description: 'Permanently remove an unreferenced doctor-owned image file.' },
+    delete: {
+      label: 'Delete doctor image files',
+      description: 'Permanently remove an unreferenced doctor-owned image file.',
+    },
   },
 } satisfies TaskGrantSection
 
@@ -164,7 +167,7 @@ export const doctorImageReadActions = {
       const target = { clinicId, doctorId }
       await readScopedDoctor(req, target)
       const image = await readStoredImage(req, 'doctorMedia', mediaId, imageOwner(target))
-      return { ...target, mediaId, ...image }
+      return taskImage({ ...target, mediaId, mimeType: image.mimeType }, image)
     },
   ),
 }
@@ -173,15 +176,23 @@ export const doctorImageManageActions = {
   setProfileImage: defineTaskAction(
     ['doctorImages.select'],
     doctorTarget
-      .extend({ mediaId: taskId.nullable(), expectedRevision: doctorRevision })
+      .extend({
+        mediaId: taskId.nullable(),
+        expectedRevision: doctorRevision,
+        expectedMediaRevision: doctorRevision.optional(),
+      })
+      .refine(({ mediaId, expectedMediaRevision }) => mediaId === null || expectedMediaRevision !== undefined)
       .describe(
-        'Assign an owned image or pass null to remove the profile image. Read listImages and use its revision. For a visible profile, show the selected doctor and the current and proposed image in chat, and ask the user before calling.',
+        'Assign an owned image or pass null to remove the profile image. Read listImages and use its revision and the revision of the proposed image. For a visible profile, show the selected doctor and the current and proposed image in chat, and ask the user before calling.',
       ),
-    (req, { clinicId, doctorId, mediaId, expectedRevision }) =>
-      runMcpSerializableWrite(req, async () => {
+    (req, { clinicId, doctorId, mediaId, expectedRevision, expectedMediaRevision }) =>
+      runPlatformClinicWrite(req, clinicId, async () => {
         const target = { clinicId, doctorId }
         const { clinic } = await requireImageContext(req, target, expectedRevision)
-        if (mediaId !== null) await requireScopedImage(req, { ...target, mediaId })
+        if (mediaId !== null) {
+          const image = await requireScopedImage(req, { ...target, mediaId })
+          if (imageReference(image).revision !== expectedMediaRevision) throw new McpTaskError('conflict')
+        }
         const doctor = await req.payload.update({
           collection: 'doctors',
           id: doctorId,
@@ -204,7 +215,7 @@ export const doctorImageManageActions = {
       .extend({ locale: doctorLocale, alt })
       .describe('Correct the alternative text for this image in the selected language.'),
     (req, { clinicId, doctorId, mediaId, locale, alt }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, clinicId, async () => {
         await readScopedDoctor(req, { clinicId, doctorId })
         await requireScopedImage(req, { clinicId, doctorId, mediaId })
         const image = await req.payload.update({
@@ -225,12 +236,13 @@ export const doctorImageManageActions = {
 
 async function runDoctorImageStorageWrite<Context, Result>(
   req: PayloadRequest,
+  clinicId: number,
   verify: () => Promise<Context>,
   command: (context: Context) => Promise<Result>,
 ) {
   let storageWriteStarted = false
   try {
-    return await runMcpSerializableWrite(req, async () => {
+    return await runPlatformClinicWrite(req, clinicId, async () => {
       const context = await verify()
       storageWriteStarted = true
       return command(context)
@@ -274,6 +286,7 @@ export const doctorImageFileTools = [
         if (data.length === 0 || data.length > maxUploadBytes) throw new McpTaskError('invalid_input')
         return runDoctorImageStorageWrite(
           req,
+          clinicId,
           () => requireImageContext(req, { clinicId, doctorId }, expectedRevision),
           async (context) => {
             type DoctorImageCreateData = RequiredDataFromCollectionSlug<'doctorMedia'>
@@ -306,6 +319,7 @@ export const doctorImageFileTools = [
       (req, { clinicId, doctorId, mediaId, expectedRevision, expectedMediaRevision }) =>
         runDoctorImageStorageWrite(
           req,
+          clinicId,
           async () => {
             await requireImageContext(req, { clinicId, doctorId }, expectedRevision)
             const image = await requireScopedImage(req, { clinicId, doctorId, mediaId })

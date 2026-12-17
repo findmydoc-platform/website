@@ -13,7 +13,7 @@ import {
   readDoctorClinic,
   readScopedDoctor,
 } from './doctorScope'
-import { runMcpSerializableWrite } from './serializableWrite'
+import { runPlatformClinicWrite } from '@/features/clinicNotifications/platformClinicWrite'
 import { taskId, taskPagination } from './taskInputs'
 import { defineTaskAction, McpTaskError, type TaskGrantSection } from './taskTools'
 
@@ -98,7 +98,7 @@ async function updateDoctor(
   change: { profile: EditableProfile; expectedRevision?: string } | { active: boolean; expectedRevision: string },
 ) {
   const { clinicId, doctorId, locale } = target
-  return runMcpSerializableWrite(req, async () => {
+  return runPlatformClinicWrite(req, clinicId, async () => {
     const { clinic, doctor, revision } = await readScopedDoctor(req, { clinicId, doctorId }, locale)
     const { expectedRevision } = change
     if (expectedRevision === undefined && doctor.active) {
@@ -134,7 +134,7 @@ export const doctorProfileManageActions = {
       languages,
     }),
     (req, { clinicId, ...profile }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, clinicId, async () => {
         const clinic = await readDoctorClinic(req, clinicId)
         type DoctorCreateData = RequiredDataFromCollectionSlug<'doctors'>
         const data = { ...profile, clinic: clinicId, active: false } satisfies Omit<
@@ -180,7 +180,7 @@ export const doctorProfileManageActions = {
     ['doctorProfiles.edit'],
     doctorTarget.extend({ languages }).describe('Correct the languages spoken by this doctor.'),
     (req, { clinicId, doctorId, languages }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, clinicId, async () => {
         const { clinic } = await readScopedDoctor(req, { clinicId, doctorId })
         const doctor = await req.payload.update({
           collection: 'doctors',

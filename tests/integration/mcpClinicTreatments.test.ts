@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import messages from '@findmydoc-platform/ui-copy/en.json'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
 import config from '@payload-config'
 import type { PayloadMcpApiKey } from '@/payload-types'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
@@ -112,10 +115,26 @@ describe('MCP clinic treatment offerings', () => {
     })
     if (!specialty) throw new Error('Expected a baseline medical specialty')
 
+    const {
+      docs: [city],
+    } = await payload.find({ collection: 'cities', depth: 0, limit: 1 })
+    if (!city) throw new Error('Expected a baseline city')
     const name = 'MCP offering ' + randomUUID()
     const clinic = await payload.create({
       collection: 'clinics',
-      data: { name, slug: name.toLowerCase().replaceAll(' ', '-') },
+      data: {
+        name,
+        slug: name.toLowerCase().replaceAll(' ', '-'),
+        status: 'approved',
+        address: { country: city.country, city: city.id, street: 'Main St', houseNumber: '1', zipCode: '12345' },
+        internalPrimaryContact: {
+          firstName: 'Test',
+          lastName: 'Contact',
+          email: 'mcp-fixture@example.test',
+          role: 'Clinic Management',
+        },
+        supportedLanguages: ['english'],
+      },
       overrideAccess: true,
     })
     clinicIds.push(clinic.id)
@@ -151,14 +170,11 @@ describe('MCP clinic treatment offerings', () => {
     return offerings[0] as { revision: string; active: boolean; priceEUR: number }
   }
 
-  async function publicOfferings(offeringId: number) {
-    const { docs } = await payload.find({
-      collection: 'clinictreatments',
-      depth: 0,
-      overrideAccess: false,
-      where: { id: { equals: offeringId } },
-    })
-    return docs
+  async function publicOfferings(clinicSlug: string, treatmentId: number) {
+    const translate = createClinicProfileTranslator('en', messages.website.clinicProfile)
+    const profile = await getClinicDetailServerData(payload, clinicSlug, { draft: false, locale: 'en' }, translate)
+    if (!profile) throw new Error('Expected the approved clinic to have a public detail page')
+    return profile.treatments.filter(({ id }) => id === String(treatmentId))
   }
 
   it('finds a Treatment, creates an inactive offering and commits only the confirmed public price', async () => {
@@ -179,7 +195,7 @@ describe('MCP clinic treatment offerings', () => {
       priceEUR: 100,
       revision: expect.any(String),
     })
-    expect(await publicOfferings(offeringId)).toEqual([])
+    expect(await publicOfferings(clinic.slug, treatment.id)).toEqual([])
 
     const target = { clinicId: clinic.id, offeringId, expectedRevision: initial.revision }
     const combined = { ...target, action: 'updatePriceAndActivate', priceEUR: 125.5 }
@@ -193,12 +209,14 @@ describe('MCP clinic treatment offerings', () => {
       await call(activationToken, 'manageClinicTreatment', { ...combined, treatmentId: treatment.id }),
     ).toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
     expect(await readOffering(clinic.id, offeringId)).toEqual(initial)
-    expect(await publicOfferings(offeringId)).toEqual([])
+    expect(await publicOfferings(clinic.slug, treatment.id)).toEqual([])
 
     expect(await call(activationToken, 'manageClinicTreatment', combined)).toMatchObject({
       result: { structuredContent: { clinicId: clinic.id, offeringId, active: true, priceEUR: 125.5 } },
     })
-    expect(await publicOfferings(offeringId)).toMatchObject([{ id: offeringId, active: true, price: 125.5 }])
+    expect(await publicOfferings(clinic.slug, treatment.id)).toMatchObject([
+      { id: String(treatment.id), priceFrom: 125.5 },
+    ])
     const average = () =>
       payload.findByID({ collection: 'treatments', id: treatment.id, depth: 0, overrideAccess: false })
     expect(await average()).toMatchObject({ averagePrice: 125.5 })
@@ -216,7 +234,9 @@ describe('MCP clinic treatment offerings', () => {
         priceEUR: 135.5,
       }),
     ).toMatchObject({ result: { structuredContent: { offeringId, active: true, priceEUR: 135.5 } } })
-    expect(await publicOfferings(offeringId)).toMatchObject([{ id: offeringId, active: true, price: 135.5 }])
+    expect(await publicOfferings(clinic.slug, treatment.id)).toMatchObject([
+      { id: String(treatment.id), priceFrom: 135.5 },
+    ])
 
     const repriced = await readOffering(clinic.id, offeringId)
     expect(
@@ -228,7 +248,7 @@ describe('MCP clinic treatment offerings', () => {
     ).toMatchObject({
       result: { structuredContent: { clinicId: clinic.id, offeringId, active: false, priceEUR: 135.5 } },
     })
-    expect(await publicOfferings(offeringId)).toEqual([])
+    expect(await publicOfferings(clinic.slug, treatment.id)).toEqual([])
     expect((await average()).averagePrice ?? null).toBeNull()
   })
 
@@ -249,7 +269,9 @@ describe('MCP clinic treatment offerings', () => {
     ])
     const winner = results.find(({ result }) => !result?.isError)?.result?.structuredContent
     expect(winner?.priceEUR).toBeOneOf([111, 222])
-    expect(await publicOfferings(offeringId)).toMatchObject([{ id: offeringId, active: true, price: winner?.priceEUR }])
+    expect(await publicOfferings(clinic.slug, treatment.id)).toMatchObject([
+      { id: String(treatment.id), priceFrom: winner?.priceEUR },
+    ])
 
     expect((await manageTool(activationToken))?.properties?.action?.enum).toContain('updatePriceAndActivate')
     await payload.update({

@@ -1,10 +1,17 @@
+import { runPlatformClinicWrite } from '@/features/clinicNotifications/platformClinicWrite'
+import type { ContentLocale } from '@/utilities/contentLocalization'
+import {
+  describeGalleryMedia,
+  effectiveGalleryText,
+  galleryMediaRevision,
+  localizedGalleryCaption,
+} from './localizedMedia'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { authorizeClinicGalleryTarget } from './authorization'
 import { APIError, type Payload, type PayloadRequest } from 'payload'
 import { currentClinicProfileAccess } from '@/access/clinicCurrentScope'
 import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
-import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 
 import type { Clinic, ClinicMedia } from '@/payload-types'
 import { relationId } from '@/collections/clinics/profileGallery'
@@ -130,11 +137,13 @@ const readGalleryMedia = async (
   clinicId: RelationId,
   galleryIds: readonly RelationId[],
   overrideAccess = true,
+  locale?: ContentLocale,
 ): Promise<ClinicMedia[]> => {
   if (galleryIds.length === 0) return []
 
   const result = await req.payload.find({
     collection: 'clinicMedia',
+    ...(locale ? { locale, fallbackLocale: false } : {}),
     depth: 0,
     limit: galleryIds.length,
     overrideAccess,
@@ -155,9 +164,9 @@ const readGalleryMedia = async (
   return ordered
 }
 
-export async function readAuthorizedClinicGallery(req: PayloadRequest, clinicId: number) {
+export async function readAuthorizedClinicGallery(req: PayloadRequest, clinicId: number, locale: ContentLocale) {
   const { clinic, galleryIds } = await readGalleryContext(req, clinicId, false)
-  const items = await readGalleryMedia(req, clinicId, galleryIds, false)
+  const items = await readGalleryMedia(req, clinicId, galleryIds, false, locale)
   return { items, revision: clinic.profileRevision ?? 0 }
 }
 
@@ -260,6 +269,7 @@ const requireSelectedMedia = async (
   clinicId: RelationId,
   ids: readonly string[],
   overrideAccess: boolean,
+  locale?: ContentLocale,
 ): Promise<ClinicMedia[]> => {
   if (duplicateIds(ids)) {
     throw new ClinicGalleryServiceError('invalid-input', 'Gallery images must be unique.')
@@ -268,6 +278,7 @@ const requireSelectedMedia = async (
 
   const result = await req.payload.find({
     collection: 'clinicMedia',
+    ...(locale ? { locale, fallbackLocale: false } : {}),
     depth: 0,
     limit: ids.length,
     overrideAccess,
@@ -342,6 +353,27 @@ type GalleryEdit = {
   items: ReadonlyArray<{ mediaId: string; alt?: string; captionText?: string }>
 }
 
+type GalleryMediaPrecondition = { mediaId: number; revision: string }
+type PlatformGalleryEdit = {
+  publish: boolean
+  locale: ContentLocale
+  expectedMediaRevisions: readonly GalleryMediaPrecondition[]
+}
+
+function requireMediaRevisions(
+  media: readonly ClinicMedia[],
+  locale: ContentLocale,
+  preconditions: readonly GalleryMediaPrecondition[],
+) {
+  const expected = new Map(preconditions.map(({ mediaId, revision }) => [mediaId, revision]))
+  if (expected.size !== preconditions.length) {
+    throw new ClinicGalleryServiceError('invalid-input', 'Supply one revision for each affected gallery image.')
+  }
+  if (media.some((image) => galleryMediaRevision(image, locale) !== expected.get(image.id))) {
+    throw new ClinicGalleryServiceError('conflict', 'A selected gallery image changed or has not been reviewed.')
+  }
+}
+
 const requireGalleryRevision = (context: GalleryContext, expectedRevision: number) => {
   if ((context.clinic.profileRevision ?? 0) !== expectedRevision) {
     throw new ClinicGalleryServiceError('conflict', 'The clinic gallery changed.')
@@ -352,10 +384,9 @@ async function commitClinicGallery(
   req: PayloadRequest,
   clinicId: RelationId,
   input: GalleryEdit,
-  platform?: { publish: boolean },
-): Promise<ClinicGallerySaveResult> {
-  const result = await runSerializableTransaction(req, async () => {
-    if (platform) await requireCurrentPlatformStaff(req, { propagateDatabaseFailure: true })
+  platform?: PlatformGalleryEdit,
+) {
+  const command = async () => {
     const context = await readGalleryContext(req, clinicId, !platform)
     if (platform) {
       // The native command owns the computed media status and gallery linkage.
@@ -375,6 +406,7 @@ async function commitClinicGallery(
       clinicId,
       input.items.map((item) => item.mediaId),
       !platform,
+      platform?.locale,
     )
     const previousIds = new Set(context.galleryIds.map(String))
     if (
@@ -387,43 +419,54 @@ async function commitClinicGallery(
 
     const changes = selectedMedia.map((media, index) => {
       const item = input.items[index]!
-      const alt = item.alt?.trim() ?? media.alt ?? ''
+      const previousText = platform
+        ? effectiveGalleryText(media, platform.locale)
+        : { alt: media.alt ?? '', caption: media.caption, captionText: richTextToPlainText(media.caption) }
+      const alt = item.alt?.trim() ?? previousText.alt
       if (!alt.trim()) throw new ClinicGalleryServiceError('invalid-input', 'Gallery images require alt text.')
       const captionText = platform ? item.captionText?.trim() : (item.captionText?.trim() ?? '')
-      return { media, alt, captionText }
+      return { media, alt, captionText, previousText }
     })
     const selectedIds = selectedMedia.map((media) => media.id)
     const selectedIdSet = new Set(selectedIds.map(String))
     const removedIds = context.galleryIds.filter((id) => !selectedIdSet.has(String(id)))
-    if (platform) await requireSelectedMedia(req, clinicId, removedIds.map(String), false)
+    if (platform) {
+      const removedMedia = await requireSelectedMedia(req, clinicId, removedIds.map(String), false, platform.locale)
+      requireMediaRevisions([...selectedMedia, ...removedMedia], platform.locale, platform.expectedMediaRevisions)
+    }
 
     const publishedMedia: ClinicMedia[] = []
-    for (const { media, alt, captionText } of changes) {
-      const mediaNeedsUpdate =
-        media.status !== 'published' ||
-        media.alt?.trim() !== alt.trim() ||
-        (captionText !== undefined && richTextToPlainText(media.caption) !== captionText)
-
-      if (!mediaNeedsUpdate) {
+    for (const { media, alt, captionText, previousText } of changes) {
+      const altChanged = previousText.alt.trim() !== alt.trim()
+      const captionChanged = captionText !== undefined && previousText.captionText !== captionText
+      if (media.status === 'published' && !altChanged && !captionChanged) {
         publishedMedia.push(media)
         continue
       }
 
+      const text = platform
+        ? {
+            // Native publication still requires a default alt text. Preserve canonical text if it exists.
+            ...(!media.alt?.trim() ? { alt } : {}),
+            ...(altChanged ? { localizedAlt: alt } : {}),
+            ...(captionChanged ? { localizedCaption: localizedGalleryCaption(previousText.caption, captionText) } : {}),
+          }
+        : {
+            alt,
+            ...(captionText !== undefined
+              ? {
+                  caption: preserveOrCanonicalizeDescription({
+                    existing: media.caption,
+                    nextText: captionText,
+                  }) as ClinicMedia['caption'],
+                }
+              : {}),
+          }
       const updatedMedia = (await req.payload.update({
         collection: 'clinicMedia',
         context: { disableRevalidate: true },
-        data: {
-          alt,
-          ...(captionText !== undefined
-            ? {
-                caption: preserveOrCanonicalizeDescription({
-                  existing: media.caption,
-                  nextText: captionText,
-                }) as ClinicMedia['caption'],
-              }
-            : {}),
-          status: 'published',
-        },
+        ...(platform ? { locale: platform.locale, fallbackLocale: false } : {}),
+        data: { ...text, status: 'published' },
         depth: 0,
         id: media.id,
         overrideAccess: true,
@@ -432,23 +475,27 @@ async function commitClinicGallery(
       publishedMedia.push(updatedMedia)
     }
 
-    const clinicUpdate = await req.payload.update({
-      collection: 'clinics',
+    const clinicUpdate = {
+      collection: 'clinics' as const,
       context: { disableRevalidate: true },
-      data: {
-        profileGallery: selectedIds,
-      },
+      data: { profileGallery: selectedIds },
       depth: 0,
       overrideAccess: true,
       req,
-      where: {
-        and: [{ id: { equals: context.clinic.id } }, { profileRevision: { equals: input.expectedRevision } }],
-      },
-    })
-    const updatedClinic = clinicUpdate.docs[0]
-    if (!updatedClinic || clinicUpdate.docs.length !== 1) {
-      throw new ClinicGalleryServiceError('conflict', 'The clinic gallery changed.')
     }
+    let updatedClinic: Clinic | undefined
+    if (platform) {
+      updatedClinic = await req.payload.update({ ...clinicUpdate, id: context.clinic.id })
+    } else {
+      const result = await req.payload.update({
+        ...clinicUpdate,
+        where: {
+          and: [{ id: { equals: context.clinic.id } }, { profileRevision: { equals: input.expectedRevision } }],
+        },
+      })
+      if (result.docs.length === 1) updatedClinic = result.docs[0]
+    }
+    if (!updatedClinic) throw new ClinicGalleryServiceError('conflict', 'The clinic gallery changed.')
 
     for (const removedId of removedIds) {
       await req.payload.update({
@@ -466,11 +513,12 @@ async function commitClinicGallery(
     const nextMainId = String(selectedIds[0] ?? '')
     const nextMain = changes[0]
     const mainImageChanged =
-      previousMainId !== nextMainId || Boolean(nextMain && nextMain.media.alt?.trim() !== nextMain.alt.trim())
+      previousMainId !== nextMainId || Boolean(nextMain && nextMain.previousText.alt.trim() !== nextMain.alt.trim())
 
     return {
       mainImageChanged,
       previousClinic: context.clinic,
+      publishedMedia,
       removedMediaIds: removedIds.map(String),
       snapshot: {
         constraints: clinicGalleryConstraints,
@@ -479,7 +527,10 @@ async function commitClinicGallery(
       },
       updatedClinic,
     }
-  })
+  }
+  const result = platform
+    ? await runPlatformClinicWrite(req, clinicId, command)
+    : await runSerializableTransaction(req, command)
 
   dispatchClinicGalleryChangeRevalidation({
     doc: result.updatedClinic,
@@ -492,52 +543,68 @@ async function commitClinicGallery(
     cleanupCandidateIds: result.removedMediaIds.slice(0, clinicGalleryConstraints.maxItems),
     removedMediaIds: result.removedMediaIds,
     snapshot: result.snapshot,
+    publishedMedia: result.publishedMedia,
   }
 }
 
-export const saveClinicGallery = (req: PayloadRequest, clinicId: RelationId, input: ClinicGallerySaveInput) =>
-  commitClinicGallery(req, clinicId, input)
+export const saveClinicGallery = async (
+  req: PayloadRequest,
+  clinicId: RelationId,
+  input: ClinicGallerySaveInput,
+): Promise<ClinicGallerySaveResult> => {
+  const { publishedMedia: _publishedMedia, ...result } = await commitClinicGallery(req, clinicId, input)
+  return result
+}
 
 export async function editPlatformClinicGallery(
   req: PayloadRequest,
   clinicId: number,
-  input: { expectedRevision: number; items: ReadonlyArray<{ mediaId: number; alt?: string; captionText?: string }> },
+  input: {
+    expectedRevision: number
+    expectedMediaRevisions: readonly GalleryMediaPrecondition[]
+    locale: ContentLocale
+    items: ReadonlyArray<{ mediaId: number; alt?: string; captionText?: string }>
+  },
   publish: boolean,
 ) {
-  const { snapshot } = await commitClinicGallery(
+  const { locale, expectedMediaRevisions } = input
+  const { snapshot, publishedMedia } = await commitClinicGallery(
     req,
     clinicId,
     { ...input, items: input.items.map((item) => ({ ...item, mediaId: String(item.mediaId) })) },
-    { publish },
+    { publish, locale, expectedMediaRevisions },
   )
   return {
     clinicId,
+    locale,
     revision: snapshot.revision,
-    items: snapshot.items.map(({ url: _url, thumbnailUrl: _thumbnailUrl, id, ...item }) => ({
-      ...item,
-      id: Number(id),
-    })),
+    items: publishedMedia.map((media) => describeGalleryMedia(media, locale)),
   }
 }
 
 export async function deletePlatformClinicGalleryImage(
   req: PayloadRequest,
-  clinicId: number,
-  mediaId: number,
-  expectedRevision: number,
+  {
+    clinicId,
+    mediaId,
+    locale,
+    expectedRevision,
+    expectedMediaRevision,
+  }: {
+    clinicId: number
+    mediaId: number
+    locale: ContentLocale
+    expectedRevision: number
+    expectedMediaRevision: string
+  },
 ) {
-  // Payload may already have removed the storage object if a later commit fails.
-  return runSerializableTransaction(
-    req,
-    async () => {
-      await requireCurrentPlatformStaff(req, { propagateDatabaseFailure: true })
-      requireGalleryRevision(await readGalleryContext(req, clinicId, false), expectedRevision)
-      await requireSelectedMedia(req, clinicId, [String(mediaId)], false)
-      await req.payload.delete({ collection: 'clinicMedia', id: mediaId, overrideAccess: false, req })
-      return { clinicId, mediaId, deleted: true }
-    },
-    false,
-  )
+  return runPlatformClinicWrite(req, clinicId, async () => {
+    requireGalleryRevision(await readGalleryContext(req, clinicId, false), expectedRevision)
+    const media = await requireSelectedMedia(req, clinicId, [String(mediaId)], false, locale)
+    requireMediaRevisions(media, locale, [{ mediaId, revision: expectedMediaRevision }])
+    await req.payload.delete({ collection: 'clinicMedia', id: mediaId, overrideAccess: false, req })
+    return { clinicId, mediaId, deleted: true }
+  })
 }
 
 export const discardClinicGalleryDrafts = async (

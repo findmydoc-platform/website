@@ -45,10 +45,36 @@ index b65d11e2b50cf7ae35eb87d97caf55f2f881cd40..5e1d941c0f8b8c988ea3f725ce2fc7be
              instructions: serverOptions.instructions,
              serverInfo: serverOptions.serverInfo
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 4d71adff1756e5bbdc880ac0edc6b6ad9fee1d4a..8507da683592f68d78a49fb4e0e34d5a869d954e 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -256,8 +256,9 @@
+@@ -1,5 +1,6 @@
+ import type { CollectionConfig, CollectionSlug, GlobalSlug, PayloadRequest, TypedUser } from 'payload';
+ import type { z } from 'zod';
++import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+ import { type ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+ export type MCPPluginConfig = {
+     /**
+@@ -237,27 +238,16 @@
+             /**
+              * Set the handler of the tool. This is the function that will be called when the tool is used.
+              */
+-            handler: (args: Record<string, unknown>, req: PayloadRequest, _extra: unknown) => {
+-                content: Array<{
+-                    text: string;
+-                    type: 'text';
+-                }>;
+-                role?: string;
+-            } | Promise<{
+-                content: Array<{
+-                    text: string;
+-                    type: 'text';
+-                }>;
+-                role?: string;
+-            }>;
++            handler: (args: Record<string, unknown>, req: PayloadRequest, _extra: unknown) => CallToolResult | Promise<CallToolResult>;
+             /**
+              * Set the name of the tool. This is the name that will be used to identify the tool. LLMs will interperate the name to determine when to use the tool.
+              */
              name: string;
              /**
               * Set the parameters of the tool. This is the parameters that will be passed to the tool.
@@ -60,3 +86,64 @@ index 4d71adff1756e5bbdc880ac0edc6b6ad9fee1d4a..8507da683592f68d78a49fb4e0e34d5a
          }[];
      };
      /**
+diff --git a/dist/endpoints/mcp.js b/dist/endpoints/mcp.js
+--- a/dist/endpoints/mcp.js
++++ b/dist/endpoints/mcp.js
+@@ -2,6 +2,46 @@
+ import { getMcpHandler } from '../mcp/getMcpHandler.js';
+ import { resolveAccessSettings } from './resolveAccessSettings.js';
+ import { withRestoredWebGlobals } from './withRestoredWebGlobals.js';
++const MAX_POST_BYTES = 4 * 1024 * 1024;
++const invalidRequest = (status, message)=>Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message } }, { status });
++
++// The transport shares one authenticated Payload request and transaction context per POST.
++async function readSingleMessage(request) {
++    if (request.method !== 'POST' || !request.body) return request;
++    const reader = request.body.getReader();
++    const chunks = [];
++    let byteLength = 0;
++    try {
++        while (true) {
++            const { done, value } = await reader.read();
++            if (done) break;
++            byteLength += value.byteLength;
++            if (byteLength > MAX_POST_BYTES) {
++                await reader.cancel().catch(()=>undefined);
++                return invalidRequest(413, 'MCP request exceeds the body size limit.');
++            }
++            chunks.push(value);
++        }
++    } catch {
++        return invalidRequest(400, 'Could not read the MCP request body.');
++    } finally {
++        reader.releaseLock();
++    }
++
++    const bytes = Buffer.concat(chunks, byteLength);
++    const text = new TextDecoder().decode(bytes);
++    if (text.trimStart().startsWith('[')) {
++        try {
++            if (Array.isArray(JSON.parse(text))) {
++                return invalidRequest(400, 'MCP requests must contain a single JSON-RPC message.');
++            }
++        } catch {
++            // Preserve the protocol transport's malformed JSON response.
++        }
++    }
++    return new Request(request.url, { method: request.method, headers: request.headers, body: bytes, signal: request.signal });
++}
++
+ export const initializeMCPHandler = (pluginOptions)=>{
+     const mcpHandler = async (req)=>{
+         const useVerboseLogs = pluginOptions.mcp?.handlerOptions?.verboseLogs ?? false;
+@@ -13,8 +53,9 @@
+         });
+         req.user = mcpAccessSettings.user;
+         return await withRestoredWebGlobals(async ()=>{
++            const request = await readSingleMessage(createRequestFromPayloadRequest(req));
++            if (request instanceof Response) return request;
+             const handler = getMcpHandler(pluginOptions, mcpAccessSettings, req);
+-            const request = createRequestFromPayloadRequest(req);
+             return await handler(request);
+         });
+     };

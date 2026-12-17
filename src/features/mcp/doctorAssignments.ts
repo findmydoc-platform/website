@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 import type { Doctorspecialty, Doctortreatment } from '@/payload-types'
 import { doctorIdentity, doctorRevision, doctorTarget, readScopedDoctor } from './doctorScope'
-import { runMcpSerializableWrite } from './serializableWrite'
+import { runPlatformClinicWrite } from '@/features/clinicNotifications/platformClinicWrite'
 import { taskId, taskPagination } from './taskInputs'
 import { defineGroupedTaskTool, defineTaskAction, McpTaskError, type TaskGrantSection } from './taskTools'
 
@@ -242,7 +242,7 @@ export const doctorAssignmentManageActions = {
         'Read the selected specialty for this doctor and use the unassigned revision. Show the doctor, specialty and proposed assignment in chat and ask the user before calling.',
       ),
     (req, { clinicId, doctorId, specialtyId, expectedRevision, specializationLevel, certifications }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, clinicId, async () => {
         const scope = await requireUnassignedReference(
           req,
           { clinicId, doctorId },
@@ -275,7 +275,7 @@ export const doctorAssignmentManageActions = {
         'Read the current specialty assignment. Show the doctor, specialty and proposed changes in chat and ask the user before calling with the assignment revision. Omitted fields keep their current values.',
       ),
     (req, { specializationLevel, certifications, ...target }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, target.clinicId, async () => {
         if (specializationLevel === undefined && certifications === undefined) throw new McpTaskError('invalid_input')
         const scope = await readScopedDoctor(req, target)
         await requireCurrentAssignment(req, target, scope, 'specialty')
@@ -306,7 +306,7 @@ export const doctorAssignmentManageActions = {
         'Read the selected Treatment for this doctor and use the unassigned revision. Show the doctor, Treatment and proposed assignment in chat and ask the user before calling.',
       ),
     (req, { clinicId, doctorId, treatmentId, expectedRevision, specializationLevel }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, clinicId, async () => {
         const scope = await requireUnassignedReference(
           req,
           { clinicId, doctorId },
@@ -331,7 +331,7 @@ export const doctorAssignmentManageActions = {
         'Read the current Treatment assignment. Show the doctor, Treatment and proposed change in chat and ask the user before calling with the assignment revision.',
       ),
     (req, { specializationLevel, ...target }) =>
-      runMcpSerializableWrite(req, async () => {
+      runPlatformClinicWrite(req, target.clinicId, async () => {
         const scope = await readScopedDoctor(req, target)
         await requireCurrentAssignment(req, target, scope, 'treatment')
         const assignment = await req.payload.update({
@@ -347,7 +347,7 @@ export const doctorAssignmentManageActions = {
 }
 
 function removeAssignment(req: PayloadRequest, target: z.infer<typeof assignmentTarget>, type: AssignmentType) {
-  return runMcpSerializableWrite(req, async () => {
+  return runPlatformClinicWrite(req, target.clinicId, async () => {
     const scope = await readScopedDoctor(req, target)
     const current = await requireCurrentAssignment(req, target, scope, type)
     await req.payload.delete({

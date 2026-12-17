@@ -8,7 +8,7 @@ import { dispatchClinicChangeRevalidation } from '@/hooks/revalidateClinicSurfac
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 import type { Clinic, ClinicsSelect } from '@/payload-types'
 import { CONTENT_LOCALES, type ContentLocale } from '@/utilities/contentLocalization'
-import { runMcpSerializableWrite } from './serializableWrite'
+import { runPlatformClinicWrite } from '@/features/clinicNotifications/platformClinicWrite'
 import { taskId, taskPagination } from './taskInputs'
 import { defineGroupedTaskTool, defineTaskAction, McpTaskError, type TaskGrantSection } from './taskTools'
 
@@ -223,7 +223,7 @@ function changeAccreditation(assign: boolean) {
       'Use the revision from readClinicProfiles. If the clinic is publicly visible, show the selected accreditation and ask for confirmation in chat before changing the assignment.',
     ),
     async (req, { clinicId, accreditationId, expectedRevision }) => {
-      const { clinic, updated, label, changed } = await runMcpSerializableWrite(req, async () => {
+      const { clinic, updated, label, changed } = await runPlatformClinicWrite(req, clinicId, async () => {
         const clinic = await readClinic(req, clinicId)
         const ids = getAccreditationIds(clinic)
         if (expectedRevision !== accreditationRevision(clinic, ids)) throw new McpTaskError('conflict')
@@ -318,7 +318,7 @@ export const clinicProfileTools = [
           if (description === undefined && Object.values(profile).every((field) => field === undefined)) {
             throw new McpTaskError('invalid_input')
           }
-          const { clinic, updated } = await runMcpSerializableWrite(req, async () => {
+          const { clinic, updated } = await runPlatformClinicWrite(req, clinicId, async () => {
             if (description !== undefined && !(await platformClinicTrustFieldAccess({ req }))) {
               throw new McpTaskError('forbidden')
             }

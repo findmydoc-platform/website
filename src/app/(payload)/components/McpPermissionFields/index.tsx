@@ -16,15 +16,18 @@ export function McpPermissionSection({
 }: CollapsibleFieldClientProps) {
   const { disabled } = useField({ path })
   const panelId = useId()
+  const toggleId = `${panelId}-label`
   const overview = admin?.initCollapsed === true
   const [expanded, setExpanded] = useState(!overview)
 
   const hint = admin?.description && (
-    <FieldDescription
-      path={path}
-      description={admin.description}
-      className={overview ? 'mcp-permission-section__overview' : 'mcp-permission-section__hint'}
-    />
+    <div lang={typeof admin.description === 'string' ? 'en' : undefined}>
+      <FieldDescription
+        path={path}
+        description={admin.description}
+        className={overview ? 'mcp-permission-section__overview' : 'mcp-permission-section__hint'}
+      />
+    </div>
   )
 
   return (
@@ -32,14 +35,23 @@ export function McpPermissionSection({
       {overview && hint}
       <button
         type="button"
+        id={toggleId}
         className="mcp-permission-section__toggle"
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={() => setExpanded((current) => !current)}
       >
-        <FieldLabel as="span" label={label} unstyled />
+        <span lang={typeof label === 'string' ? 'en' : undefined}>
+          <FieldLabel as="span" label={label} unstyled />
+        </span>
       </button>
-      <div id={panelId} className="mcp-permission-section__panel" hidden={!expanded}>
+      <div
+        id={panelId}
+        className="mcp-permission-section__panel"
+        hidden={!expanded}
+        role="group"
+        aria-labelledby={toggleId}
+      >
         {!overview && hint}
         <RenderFields
           fields={fields}
@@ -107,10 +119,12 @@ export function McpPermissionCheckbox({
           aria-describedby={[descriptionId, errorId].filter(Boolean).join(' ') || undefined}
           onChange={(event) => setValue(event.currentTarget.checked)}
         />
-        <FieldLabel as="span" label={label} unstyled />
+        <span lang={typeof label === 'string' ? 'en' : undefined}>
+          <FieldLabel as="span" label={label} unstyled />
+        </span>
       </label>
       {descriptionId && (
-        <div id={descriptionId}>
+        <div id={descriptionId} lang={typeof admin?.description === 'string' ? 'en' : undefined}>
           <FieldDescription path={path} description={admin?.description} />
         </div>
       )}

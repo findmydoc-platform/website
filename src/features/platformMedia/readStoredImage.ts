@@ -1,5 +1,6 @@
 import { APIError, type PayloadRequest, type Where } from 'payload'
 import { clinicProfileMediaImageMimeTypes, standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
+import type { ClinicMedia, DoctorMedia } from '@/payload-types'
 import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
 
 /** Read an image through the collection's authorized storage adapter. */
@@ -23,6 +24,15 @@ export async function readStoredImage(
       ).docs[0]
     : await req.payload.findByID({ collection, id, depth: 0, overrideAccess: false, req })
   if (!media) throw new APIError('Image is unavailable.', 404)
+  return readAuthorizedImageFile(req, collection, media)
+}
+
+/** Read the storage locator of an already authorized document without resolving its ID again. */
+export async function readAuthorizedImageFile(
+  req: PayloadRequest,
+  collection: 'clinicMedia' | 'doctorMedia',
+  media: ClinicMedia | DoctorMedia,
+) {
   const acceptedTypes = collection === 'clinicMedia' ? clinicProfileMediaImageMimeTypes : standardMediaImageMimeTypes
   if (!media.filename || !media.mimeType || !acceptedTypes.includes(media.mimeType)) {
     throw new APIError('Image is unavailable.', 503)

@@ -201,7 +201,9 @@ describe('MCP doctor images', () => {
     )
     const { result } = await call(fileReader, 'readClinicDoctors', readImage)
     expect(result).toMatchObject({ structuredContent: { ...target, mediaId, mimeType: 'image/png' } })
-    const data = result?.structuredContent?.data
+    expect(result?.structuredContent).not.toHaveProperty('data')
+    expect(result?.content).toEqual([{ type: 'image', data: expect.any(String), mimeType: 'image/png' }])
+    const data = result?.content?.[0]?.data
     if (typeof data !== 'string') throw new Error('Expected Base64-encoded image bytes')
     expect(await sharp(Buffer.from(data, 'base64')).raw().toBuffer()).toEqual(
       await sharp(Buffer.from(input.base64, 'base64')).raw().toBuffer(),
@@ -262,7 +264,13 @@ describe('MCP doctor images', () => {
     const empty = await listImages(selector, target)
     const mediaId = await uploadImage(selector, target, empty.revision)
     const initial = await listImages(selector, target)
-    const selection = { ...target, action: 'setProfileImage', mediaId, expectedRevision: initial.revision }
+    const selection = {
+      ...target,
+      action: 'setProfileImage',
+      mediaId,
+      expectedRevision: initial.revision,
+      expectedMediaRevision: initial.images[0]?.revision,
+    }
     const correction = {
       ...target,
       action: 'updateImageAlt',
@@ -315,13 +323,54 @@ describe('MCP doctor images', () => {
     expect(await listImages(selector, target)).toMatchObject({ profileImageId: null, images: [{ mediaId }] })
   })
 
+  it('rejects a stale image selection when the target image changes independently', async () => {
+    const editor = await createKey({ read: true, upload: true, select: true, editAlt: true })
+    const target = { clinicId, doctorId: await createDoctor(clinicId, 'Ida') }
+    const before = await listImages(editor, target)
+    const mediaId = await uploadImage(editor, target, before.revision)
+    const initial = await listImages(editor, target)
+    const original = initial.images.find((image) => image.mediaId === mediaId)
+    if (!original) throw new Error('Expected the image in the preview')
+    await call(editor, 'manageDoctorProfile', {
+      ...target,
+      action: 'updateImageAlt',
+      mediaId,
+      locale: 'de',
+      alt: 'Aktuelles Porträt',
+    })
+    const selection = {
+      ...target,
+      action: 'setProfileImage',
+      mediaId,
+      expectedRevision: initial.revision,
+      expectedMediaRevision: original.revision,
+    }
+    expect(await call(editor, 'manageDoctorProfile', selection)).toMatchObject({
+      result: { isError: true, structuredContent: { code: 'conflict' } },
+    })
+    const current = await listImages(editor, target)
+    expect(current).toMatchObject({ profileImageId: null })
+    expect(
+      await call(editor, 'manageDoctorProfile', { ...selection, expectedMediaRevision: current.images[0]?.revision }),
+    ).toMatchObject({
+      result: { structuredContent: { ...target, profileImageId: mediaId } },
+    })
+  })
+
   it('deletes only an unreferenced file with the delete grant and current matching revisions', async () => {
     const editor = await createKey({ read: true, upload: true, select: true, editAlt: true })
     const deleter = await createKey({ delete: true })
     const target = { clinicId, doctorId: await createDoctor(clinicId, 'Greta') }
     const before = await listImages(editor, target)
     const mediaId = await uploadImage(editor, target, before.revision)
-    const selection = { ...target, action: 'setProfileImage', mediaId, expectedRevision: before.revision }
+    const uploaded = await listImages(editor, target)
+    const selection = {
+      ...target,
+      action: 'setProfileImage',
+      mediaId,
+      expectedRevision: uploaded.revision,
+      expectedMediaRevision: uploaded.images[0]?.revision,
+    }
     expect(await call(editor, 'manageDoctorProfile', selection)).toMatchObject({
       result: { structuredContent: { ...target, profileImageId: mediaId } },
     })

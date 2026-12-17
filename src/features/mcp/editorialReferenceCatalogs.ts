@@ -112,11 +112,15 @@ export const editorialReferenceCatalogs = {
         .describe('Look up a specific author reference by ID or display name.'),
       async (req, { id, query, limit = 20, page = 1 }) => {
         const names = query?.split(/\s+/) ?? []
+        if (query && [...query.matchAll(/\p{L}/gu)].length < 2) {
+          return { catalog: 'authors', items: [], nextPage: null }
+        }
         const where = referenceFilter(
           id,
-          ...names.map((part): Where => ({
-            or: [{ firstName: { contains: part } }, { lastName: { contains: part } }],
-          })),
+          ...names.map((part): Where => {
+            const literal = part.replaceAll(/[\\%_]/g, '\\$&')
+            return { or: [{ firstName: { contains: literal } }, { lastName: { contains: literal } }] }
+          }),
         )
         const found = await req.payload.find({
           collection: 'platformStaff',

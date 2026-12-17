@@ -29,7 +29,8 @@ Pass the revision from the read as `expectedRevision` when the action calls for 
 | --- | --- |
 | `forbidden` or unavailable tool | Check the current key and the owner's Payload access. End the attempt if the required access is absent. |
 | `invalid_input` | Check the advertised schema, selected IDs, and input values. |
-| `conflict` | Read the target again. Show the updated preview and get fresh confirmation before retrying a sensitive write. |
+| `conflict` | Read the target again after a revision conflict. For a stated onboarding precondition, correct the condition in the message, then read the result. Get fresh confirmation before retrying a sensitive write. |
+| `image_too_large` | Use the protected workflow for the image. The MCP response has a size limit. |
 | `write_indeterminate` | Read the saved state before attempting another write. For clinic intake, preserve the original `requestKey` and follow the replay rules below. |
 
 ## Clinic onboarding
@@ -85,9 +86,9 @@ For a public accreditation change, preview the current assignment and the propos
 | `updateClinicGallery` | `update` with `clinicGallery.update`. `publish` with both `clinicGallery.update` and `clinicGallery.publish`. |
 | `deleteClinicImage` | `clinicGallery.delete` |
 
-Use `read` with `clinicId` to get the ordered selection, draft metadata, and gallery revision. For bytes of an image in the published selection, use `readImage` with `clinicId` and `mediaId`. File access and gallery membership apply. Uploads take `clinicId`, `name`, `mimeType`, and `base64`, with optional `alt` and `captionText`. They create a gallery draft. Clinic gallery and doctor image uploads accept up to 3,100,000 bytes before Base64 encoding. Follow the MIME types in the selected tool's input schema.
+Use `read` with `clinicId` and `locale` (`en` or `de`) to get the ordered selection, draft metadata, gallery revision, and each image revision. The response shows the alt text and caption that the Website uses in that language. For bytes of an image in the published selection, use `readImage` with `clinicId` and `mediaId`. File access and gallery membership apply. Uploads take `clinicId`, `locale`, `name`, `mimeType`, and `base64`, with optional `alt` and `captionText`. They create a gallery draft. Clinic gallery and doctor image uploads accept up to 3,100,000 bytes before Base64 encoding. Follow the MIME types in the selected tool's input schema.
 
-For a visible change, preview the current and proposed selection, order, and text. Send the complete ordered `items` of `mediaId` and any changed `alt` or `captionText` with the latest `expectedRevision`. Omit text to preserve it. Any addition to the selection requires the `publish` action and valid alt text. Removing an image from the gallery returns it to draft and keeps the file. Permanent deletion takes the scoped `mediaId` and gallery revision. Confirm the file and permanent effect in chat. Referenced files are protected.
+For a visible change, preview the current and proposed selection, order, and text. Send the complete ordered `items` of `mediaId` and any changed `alt` or `captionText`. Send the same `locale`, the gallery `expectedRevision`, and `expectedMediaRevisions` containing `{ mediaId, revision }` for every retained, added, or removed image. Omit text to preserve it. Send an empty caption to clear it in the chosen language. Any addition to the selection requires the `publish` action and valid alt text. Removing an image from the gallery returns it to draft and keeps the file. Permanent deletion takes the scoped `mediaId`, the same `locale`, and both `expectedRevision` and `expectedMediaRevision`. Confirm the file and permanent effect in chat. Referenced files are protected.
 
 ## Doctor profiles, assignments, and images
 
@@ -99,11 +100,11 @@ For a visible change, preview the current and proposed selection, order, and tex
 | `removeDoctorAssignment` | `removeSpecialty` with `doctorAssignments.removeSpecialty`. `removeTreatment` with `doctorAssignments.removeTreatment`. |
 | `deleteDoctorImage` | `doctorImages.delete` |
 
-Choose the clinic first. Subsequent reads and writes for an existing doctor take both `clinicId` and `doctorId`. New profiles start inactive. Preview activation, deactivation, changes to active profile fields such as name, title, qualifications, experience and biography, and changes to a visible profile's selected image. Use the selected locale and revision from the profile read for active profile edits and visibility. Use the revision from `listImages` for profile image selection. Language and localized alt-text corrections are routine edits.
+Choose the clinic first. Subsequent reads and writes for an existing doctor take both `clinicId` and `doctorId`. New profiles start inactive. Preview activation, deactivation, changes to active profile fields such as name, title, qualifications, experience and biography, and changes to a visible profile's selected image. Use the selected locale and revision from the profile read for active profile edits and visibility. Use the doctor `revision` from `listImages` as `expectedRevision`. For an assignment, also send the chosen image revision as `expectedMediaRevision`. Language and localized alt-text corrections are routine edits.
 
 For assignment changes, read the current assignment or use an exact `specialtyId` or `treatmentId` read to obtain the unassigned revision. Preview additions, edits, and removals, even for an inactive doctor. An edit or removal uses the `assignmentId` and its revision. Removing an assignment keeps the catalog entry.
 
-Use `listImages` to read profile image selection, file metadata, revisions, and `imageFilesCanBePublic`. Preview an upload when that flag is true, even for an inactive doctor. Upload with the scoped IDs, read revision, filename, MIME type, Base64 bytes, and alt text. The separate `readImage` action requires the file to belong to the selected doctor and clinic. Image selection uses an owned `mediaId` or null to unlink. Preview permanent deletion and send both `expectedRevision` and `expectedMediaRevision`. References protect the file from deletion.
+Use `listImages` to read profile image selection, file metadata, revisions, and `imageFilesCanBePublic`. Preview an upload when that flag is true, even for an inactive doctor. Upload with the scoped IDs, read revision, filename, MIME type, Base64 bytes, and alt text. The separate `readImage` action requires the file to belong to the selected doctor and clinic. Gallery and doctor image downloads return one standard MCP image block in `content`. `structuredContent` contains the IDs and MIME type. Image selection uses an owned `mediaId` or null to unlink. Preview permanent deletion and send both `expectedRevision` and `expectedMediaRevision`. References protect the file from deletion.
 
 ## Clinic treatment offerings
 
@@ -126,7 +127,7 @@ An active price change, activation, or deactivation requires the chat preview. S
 | `specialties`, `treatments`, `accreditations` | Pick an existing reference for onboarding or profile work. Use `mainOnly: true` on `specialties` for clinic onboarding. |
 | `categories`, `tags`, `editorialImages`, `authors` | Pick existing editorial references. Use the selected locale for categories. |
 
-Editorial image results expose the ID, label, and available alt text. Author results expose the reference ID and display label. Use these bounded lookups for assignments. Shared catalog writes and general staff lookup are outside this tool.
+Editorial image results expose the ID, label, and available alt text. Author results expose the reference ID and display label. Use a specific ID or a concrete name. Name terms are matched literally. Use these bounded lookups for assignments. Shared catalog writes and general staff lookup are outside this tool.
 
 ## Post drafts
 
@@ -170,6 +171,8 @@ Run this check after deploying the Website changes to Preview. Use authorized Pr
 4. Read the result and re-open the public clinic page through the ordinary Preview URL. Expect `active: true` and EUR 140 in the authorized read. In the public Treatments section, find the offering at the final EUR 140 price. Confirm that the offering does not display its earlier EUR 100 price. Record the successful read and public display separately from the denied call.
 
 ## Cache refresh
+
+The MCP endpoint accepts one JSON-RPC message per POST. Send separate requests for separate actions.
 
 The `/api/mcp` completion adapter awaits the SDK response before Next.js finalizes the request. This lets Payload hooks register cache revalidation. The adapter preserves SDK status, headers, and body framing. Existing hooks and the cache planner own the refresh of affected public pages. [Payload issue #18490](https://github.com/payloadcms/payload/issues/18490)
 

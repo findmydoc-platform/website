@@ -438,7 +438,7 @@ describe('MCP clinic onboarding', () => {
     const decisionKey = await createKey({ decide: true })
     expect(
       (await call('approveClinicOnboarding', { applicationId, applicationRevision }, decisionKey)).error,
-    ).toBeDefined()
+    ).toMatchObject({ code: 'conflict', reason: 'missing_contact_given_name', message: expect.any(String) })
     expect(await readClinicAccessState(payload, staff.id)).toBeNull()
     expect((await call('readClinicOnboarding', { applicationId })).data).toMatchObject({
       decisionStatus: 'submitted',

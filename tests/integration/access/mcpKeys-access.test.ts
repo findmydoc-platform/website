@@ -9,7 +9,7 @@ import {
   createPlatformTestUser,
   type PayloadRequestUser,
 } from '../../fixtures/testUsers'
-import { sendMcpRequest } from '../../fixtures/mcpRequest'
+import { postMcpBody, sendMcpRequest } from '../../fixtures/mcpRequest'
 import { testSlug } from '../../fixtures/testSlug'
 import { ensureBaseline } from '../../fixtures/ensureBaseline'
 
@@ -45,6 +45,27 @@ describe('MCP key management and client access', () => {
   afterAll(async () => {
     for (const id of keyIds) await payload.delete({ collection: 'payload-mcp-api-keys', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { staffIds })
+  })
+
+  it('accepts a single MCP message and rejects a batch of ordinary tool listings', async () => {
+    const token = randomUUID()
+    const key = await payload.create({
+      collection: 'payload-mcp-api-keys',
+      data: { user: admin.id, apiKey: token, enableAPIKey: true },
+    })
+    keyIds.push(key.id)
+    expect(await sendMcpRequest(payload, token, { method: 'tools/list' })).toMatchObject({ result: { tools: [] } })
+    const response = await postMcpBody(
+      payload,
+      token,
+      [1, 2].map((id) => ({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/list',
+      })),
+    )
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ jsonrpc: '2.0', error: { code: -32600 }, id: null })
   })
 
   it('advertises exactly the task catalog and rejects retired calls for both current and old keys', async () => {

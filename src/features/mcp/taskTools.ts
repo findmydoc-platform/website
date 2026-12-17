@@ -1,6 +1,7 @@
 import type { MCPAccessSettings } from '@payloadcms/plugin-mcp'
 import { APIError, type PayloadRequest } from 'payload'
 import { z } from 'zod'
+import { McpOnboardingError } from '@/features/clinicOnboarding/publicError'
 import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 
 const errorMessages = {
@@ -9,6 +10,7 @@ const errorMessages = {
   conflict: 'The selected record changed. Read the current values before preparing the change again.',
   write_indeterminate: 'The write outcome is unknown. Read the current record before retrying.',
   unavailable: 'The action is temporarily unavailable.',
+  image_too_large: 'The image exceeds the MCP response size limit.',
 } as const
 
 export class McpTaskError extends Error {
@@ -31,6 +33,12 @@ export type TaskGrantSection = {
 type TaskGrant = `${string}.${string}`
 type RequiredGrants = readonly [TaskGrant, ...TaskGrant[]]
 type TaskResult = Record<string, unknown>
+const imageBlock = Symbol('MCP image block')
+const maxImageResultBytes = 4_000_000
+
+export function taskImage(metadata: TaskResult, image: { data: string; mimeType: string }): TaskResult {
+  return { ...metadata, [imageBlock]: { type: 'image' as const, ...image } }
+}
 
 type TaskAction = {
   grants: RequiredGrants
@@ -76,14 +84,32 @@ export function mapTaskToolGrants(
 }
 
 function taskResponse(data: TaskResult, isError = false) {
-  return {
-    content: [{ type: 'text' as const, text: JSON.stringify(data) }],
-    structuredContent: data,
+  const { [imageBlock]: image, ...structuredContent } = data as TaskResult & {
+    [imageBlock]?: { type: 'image'; data: string; mimeType: string }
+  }
+  const response = {
+    content: [image ?? { type: 'text' as const, text: JSON.stringify(structuredContent) }],
+    structuredContent,
     ...(isError ? { isError } : {}),
   }
+  // Leave room for the JSON-RPC and event-stream envelope at the hosted function boundary.
+  if (image && Buffer.byteLength(JSON.stringify(response)) > maxImageResultBytes) {
+    throw new McpTaskError('image_too_large')
+  }
+  return response
 }
 
 function errorResponse(error: unknown, write: boolean) {
+  if (error instanceof McpOnboardingError && [400, 409].includes(error.status)) {
+    return taskResponse(
+      {
+        code: error.status === 409 ? 'conflict' : 'invalid_input',
+        reason: error.reason,
+        message: error.message,
+      },
+      true,
+    )
+  }
   let failure: McpTaskError
   if (error instanceof McpTaskError) {
     failure = error

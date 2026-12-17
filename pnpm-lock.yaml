@@ -48,8 +48,8 @@ importers:
         specifier: 0.4.0
         version: 0.4.0(react-dom@19.3.1(react@19.3.1))(react-email@6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/payload-ai-image-disclosure':
-        specifier: 0.4.2
-        version: 0.4.2(@payloadcms/ui@3.94.2(@types/react@19.3.3)(monaco-editor@0.52.2)(next@16.4.6(@babel/core@7.29.13)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.4.3
+        version: 0.4.3(@payloadcms/ui@3.94.2(@types/react@19.3.3)(monaco-editor@0.52.2)(next@16.4.6(@babel/core@7.29.13)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/ui-copy':
         specifier: 1.5.0
         version: 1.5.0
@@ -1081,8 +1081,8 @@ packages:
       react-dom: ^18.0.0 || ^19.0.0
       react-email: ^6.0.0
 
-  '@findmydoc-platform/payload-ai-image-disclosure@0.4.2':
-    resolution: {integrity: sha512-525JyeUwCeliOSpzwCW1KuiH5sgF0A6KZMGE8P+baQPuYQlxbQaZBy9fHfPM89Q9R3GitxH3tdp9eqbI2j4QMw==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/payload-ai-image-disclosure/0.4.2/d721e112203cbd3cb9655e6e9574ad1bbfce3efc}
+  '@findmydoc-platform/payload-ai-image-disclosure@0.4.3':
+    resolution: {integrity: sha512-cw616pv8PRkhtJq+ISws/H34DdbHTvPSX/3XJPOmKyUafJD/jMyNwT9DVyrC1obL4+YM3HZvOb4Vc2q/USkadQ==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/payload-ai-image-disclosure/0.4.3/55c9b6028b60dab5f68df5abd2ab0d646a57a757}
     peerDependencies:
       '@payloadcms/ui': ^3.94.2
       payload: ^3.94.2
@@ -9021,7 +9021,7 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       react-email: 6.11.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@findmydoc-platform/payload-ai-image-disclosure@0.4.2(@payloadcms/ui@3.94.2(@types/react@19.3.3)(monaco-editor@0.52.2)(next@16.4.6(@babel/core@7.29.13)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@findmydoc-platform/payload-ai-image-disclosure@0.4.3(@payloadcms/ui@3.94.2(@types/react@19.3.3)(monaco-editor@0.52.2)(next@16.4.6(@babel/core@7.29.13)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@contentauth/c2pa-node': 0.12.3
       '@payloadcms/ui': 3.94.2(@types/react@19.3.3)(monaco-editor@0.52.2)(next@16.4.6(@babel/core@7.29.13)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)

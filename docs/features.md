@@ -42,8 +42,8 @@ Replacing the file reevaluates that suggestion and preserves the editor's choice
 leaves the suggestion blank. Only the editor's disclosure choice controls the public badge.
 
 The badge follows the media record across public editorial images, including blog cards, article media, title images,
-and editorial content blocks. It shows black “AI” text on a white background. Hovering, focusing the button or
-opening the explanation expands the badge. An empty disclosure field leaves the image unlabelled.
+and editorial content blocks. It shows black “AI” text on a translucent white background. Hovering, focusing the
+button or opening the explanation expands the badge. An empty disclosure field leaves the image unlabelled.
 
 Platform staff can set a position for desktop and mobile in Payload and inspect both in an expandable example preview.
 Each setting can use the automatic position, any of the four image corners, or the area directly below the image.

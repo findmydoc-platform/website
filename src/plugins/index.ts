@@ -39,6 +39,31 @@ const generateURL: GenerateURL<Post | Page> = ({ doc }) => {
 
 const s3StorageConfig = resolveS3StorageConfig(process.env)
 
+const registerAiImageDisclosure = payloadAiImageDisclosure({
+  collections: ['platformContentMedia'],
+  canReadEditorialFields: async ({ req }) => (await isPlatformStaff({ req })) === true,
+  settings: { canUpdate: isPlatformStaff, afterChange: revalidateAiImageDisclosureSettings },
+})
+
+const editorialAiImageDisclosure: Plugin = async (config) => {
+  const configured = await registerAiImageDisclosure(config)
+  const globals = configured.globals ?? []
+  const settings = globals.find((global) => global.slug === 'aiImageDisclosureSettings')
+  if (!settings) return configured
+
+  return {
+    ...configured,
+    globals: [
+      {
+        ...settings,
+        label: { en: 'AI image disclosure', de: 'KI-Bildkennzeichnung' },
+        admin: { ...settings.admin, group: 'Content & Media' },
+      },
+      ...globals.filter((global) => global !== settings),
+    ],
+  }
+}
+
 const disableLocalizationForPluginField = (field: Field): Field => {
   const nextField: PluginConfigField = {
     ...field,
@@ -200,11 +225,7 @@ export const plugins: Plugin[] = [
       },
     },
   }),
-  payloadAiImageDisclosure({
-    collections: ['platformContentMedia'],
-    canReadEditorialFields: async ({ req }) => (await isPlatformStaff({ req })) === true,
-    settings: { canUpdate: isPlatformStaff, afterChange: revalidateAiImageDisclosureSettings },
-  }),
+  editorialAiImageDisclosure,
   createMcpPlugin(),
   importExport,
   s3StoragePlugin,

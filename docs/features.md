@@ -45,7 +45,8 @@ The badge follows the media record across public editorial images, including blo
 and editorial content blocks. It shows black “AI” text on a translucent white background. Hovering, focusing the
 button or opening the explanation expands the badge. An empty disclosure field leaves the image unlabelled.
 
-Platform staff can set a position for desktop and mobile in Payload and inspect both in an expandable example preview.
+Platform staff can open **AI image disclosure** next to editorial media under **Content & Media** in Payload.
+They can set a position for desktop and mobile and inspect both in an expandable example preview.
 Each setting can use the automatic position, any of the four image corners, or the area directly below the image.
 The background opacity slider applies to both devices and all locales. It defaults to 50% and accepts whole percentages
 up to 100%. The preview shows the selected opacity before saving.

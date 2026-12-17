@@ -22,8 +22,8 @@ import { ExportListMenuItem as ExportListMenuItem_cdf7e044479f899a31f804427d568b
 import { ImportListMenuItem as ImportListMenuItem_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { HorizontalRuleFeatureClient as HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { BlocksFeatureClient as BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
-import { default as default_5ecb274b48d69152edaeef5b36c5c4d8 } from '@/app/(payload)/components/PolicyAwareUpload'
 import { ClinicMediaGalleryAction as ClinicMediaGalleryAction_25d81e518bd484a3880ca8c19abd8c7a } from '@/app/(payload)/components/ClinicMediaGalleryAction'
+import { default as default_5ecb274b48d69152edaeef5b36c5c4d8 } from '@/app/(payload)/components/PolicyAwareUpload'
 import { ClinicStaffGroupField as ClinicStaffGroupField_a97127ba622a1e6ebd086ab7ff7f8111 } from '@/app/(payload)/components/ClinicStaffGroupField'
 import { ClinicStaffGroupTooltipError as ClinicStaffGroupTooltipError_a97127ba622a1e6ebd086ab7ff7f8111 } from '@/app/(payload)/components/ClinicStaffGroupField'
 import { ClinicStaffAdminGuidance as ClinicStaffAdminGuidance_40aac613a756cdcd1ea79946bc7d5b3e } from '@/app/(payload)/components/AdminNotice/ClinicStaffAdminGuidance'
@@ -55,10 +55,10 @@ import { ImportSaveButton as ImportSaveButton_cdf7e044479f899a31f804427d568b36 }
 import { McpPermissionCheckbox as McpPermissionCheckbox_531aea1d10fd537c9847ded2609d1d4a } from '@/app/(payload)/components/McpPermissionFields'
 import { McpPermissionGroup as McpPermissionGroup_531aea1d10fd537c9847ded2609d1d4a } from '@/app/(payload)/components/McpPermissionFields'
 import { McpPermissionSection as McpPermissionSection_531aea1d10fd537c9847ded2609d1d4a } from '@/app/(payload)/components/McpPermissionFields'
-import { RowLabel as RowLabel_17c6ef4bfe47bfa29d923fb5718170b7 } from '@/globals/Header/RowLabel'
-import { RowLabel as RowLabel_e5f2ea2a3ff3620de63526e885e3b034 } from '@/globals/Footer/RowLabel'
 import { AiImageDisclosureOpacityField as AiImageDisclosureOpacityField_76598d6daafd8317edcbf7fd1700c247 } from '@findmydoc-platform/payload-ai-image-disclosure/admin'
 import { AiImageDisclosurePlacementPreview as AiImageDisclosurePlacementPreview_76598d6daafd8317edcbf7fd1700c247 } from '@findmydoc-platform/payload-ai-image-disclosure/admin'
+import { RowLabel as RowLabel_17c6ef4bfe47bfa29d923fb5718170b7 } from '@/globals/Header/RowLabel'
+import { RowLabel as RowLabel_e5f2ea2a3ff3620de63526e885e3b034 } from '@/globals/Footer/RowLabel'
 import { default as default_c1589cfdb6e68cf72f207c7fd279adbf } from '@/components/organisms/AdminBranding/AdminAccountAvatar'
 import { default as default_c29534331b3777a9faf22760386bca22 } from '@/components/organisms/AdminBranding/AdminNavIcon'
 import { default as default_d6ee11f9ad7a50c505ba150d9d479b01 } from '@/components/organisms/AdminBranding/AdminLoginLogo'
@@ -95,8 +95,8 @@ export const importMap = {
   "@payloadcms/plugin-import-export/rsc#ImportListMenuItem": ImportListMenuItem_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/richtext-lexical/client#HorizontalRuleFeatureClient": HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#BlocksFeatureClient": BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
-  "@/app/(payload)/components/PolicyAwareUpload#default": default_5ecb274b48d69152edaeef5b36c5c4d8,
   "@/app/(payload)/components/ClinicMediaGalleryAction#ClinicMediaGalleryAction": ClinicMediaGalleryAction_25d81e518bd484a3880ca8c19abd8c7a,
+  "@/app/(payload)/components/PolicyAwareUpload#default": default_5ecb274b48d69152edaeef5b36c5c4d8,
   "@/app/(payload)/components/ClinicStaffGroupField#ClinicStaffGroupField": ClinicStaffGroupField_a97127ba622a1e6ebd086ab7ff7f8111,
   "@/app/(payload)/components/ClinicStaffGroupField#ClinicStaffGroupTooltipError": ClinicStaffGroupTooltipError_a97127ba622a1e6ebd086ab7ff7f8111,
   "@/app/(payload)/components/AdminNotice/ClinicStaffAdminGuidance#ClinicStaffAdminGuidance": ClinicStaffAdminGuidance_40aac613a756cdcd1ea79946bc7d5b3e,
@@ -128,10 +128,10 @@ export const importMap = {
   "@/app/(payload)/components/McpPermissionFields#McpPermissionCheckbox": McpPermissionCheckbox_531aea1d10fd537c9847ded2609d1d4a,
   "@/app/(payload)/components/McpPermissionFields#McpPermissionGroup": McpPermissionGroup_531aea1d10fd537c9847ded2609d1d4a,
   "@/app/(payload)/components/McpPermissionFields#McpPermissionSection": McpPermissionSection_531aea1d10fd537c9847ded2609d1d4a,
-  "@/globals/Header/RowLabel#RowLabel": RowLabel_17c6ef4bfe47bfa29d923fb5718170b7,
-  "@/globals/Footer/RowLabel#RowLabel": RowLabel_e5f2ea2a3ff3620de63526e885e3b034,
   "@findmydoc-platform/payload-ai-image-disclosure/admin#AiImageDisclosureOpacityField": AiImageDisclosureOpacityField_76598d6daafd8317edcbf7fd1700c247,
   "@findmydoc-platform/payload-ai-image-disclosure/admin#AiImageDisclosurePlacementPreview": AiImageDisclosurePlacementPreview_76598d6daafd8317edcbf7fd1700c247,
+  "@/globals/Header/RowLabel#RowLabel": RowLabel_17c6ef4bfe47bfa29d923fb5718170b7,
+  "@/globals/Footer/RowLabel#RowLabel": RowLabel_e5f2ea2a3ff3620de63526e885e3b034,
   "@/components/organisms/AdminBranding/AdminAccountAvatar#default": default_c1589cfdb6e68cf72f207c7fd279adbf,
   "@/components/organisms/AdminBranding/AdminNavIcon#default": default_c29534331b3777a9faf22760386bca22,
   "@/components/organisms/AdminBranding/AdminLoginLogo#default": default_d6ee11f9ad7a50c505ba150d9d479b01,

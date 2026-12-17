@@ -6,6 +6,8 @@ import { validateTransactionalEmailStartup } from './features/transactionalEmail
 import { protectAuthActionProtocolStorage } from './auth/actions/protocol/storage'
 // storage-adapter-import-placeholder
 import { postgresAdapter } from '@payloadcms/db-postgres'
+import { de } from '@payloadcms/translations/languages/de'
+import { en } from '@payloadcms/translations/languages/en'
 
 import sharp from 'sharp'
 import path from 'path'
@@ -650,7 +652,6 @@ export default buildConfig({
     TransactionalEmailEvents,
     Pages,
     Posts,
-    PlatformContentMedia,
     ClinicMedia,
     ClinicGalleryMedia,
     ClinicGalleryEntries,
@@ -698,6 +699,8 @@ export default buildConfig({
     Countries,
     Cities,
     Tags,
+    // Payload renders collections before globals within each navigation group.
+    PlatformContentMedia,
     AuthActions,
     RecoveryRequestEvents,
   ],
@@ -705,6 +708,7 @@ export default buildConfig({
   email: shouldUseSilentEmailAdapter ? silentEmailAdapter : undefined,
   globals: [Header, Footer, CookieConsent, LandingPages, AboutLanding, PartnerLanding, UiCopyDelivery],
   experimental: { localizeStatus: true },
+  i18n: { fallbackLanguage: 'en', supportedLanguages: { en, de } },
   localization: {
     locales: [
       {

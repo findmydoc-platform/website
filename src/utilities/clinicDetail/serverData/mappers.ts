@@ -34,9 +34,9 @@ import {
 import { normalizeOpeningHours, validateOpeningHours } from '@/collections/clinics/openingHours'
 import { getRelationshipName } from '@/utilities/relationships'
 import {
-  getReviewPublicMeasure,
-  isVisibleReviewResponsePubliclyReadable,
-  projectVisiblePublicReviewText,
+  canShowPublicReviewReferences,
+  projectVisiblePublicReviewContent,
+  projectVisiblePublicReviewResponse,
 } from '@/collections/reviews/publicProjection'
 
 import type {
@@ -435,35 +435,20 @@ function mapReviews({
 
   const items: ClinicDetailReview[] = approvedClinicReviews
     .map((review): ClinicDetailReview | null => {
-      const publicText = projectVisiblePublicReviewText(review)
-      const reviewDate = typeof review.reviewDate === 'string' ? review.reviewDate : ''
-      if (!publicText || !reviewDate) return null
+      const content = projectVisiblePublicReviewContent(review)
+      if (!content) return null
       if (typeof review.starRating !== 'number' || !Number.isFinite(review.starRating)) {
         throw new Error(`Review ${review.id} is missing a star rating.`)
       }
 
-      const base = {
+      const item: ClinicDetailReview = {
+        ...content,
         id: String(review.id),
-        reviewDate,
+        reviewDate: review.reviewDate,
         ratingValue: review.starRating,
       }
 
-      const isRedacted = getReviewPublicMeasure(review) === 'redaction'
-      const item: ClinicDetailReview =
-        publicText.kind === 'placeholder'
-          ? { ...base, kind: 'placeholder' }
-          : {
-              ...base,
-              kind: 'text',
-              comment: publicText.text,
-              ...(isRedacted
-                ? { notice: { kind: 'redaction' } }
-                : publicText.notice
-                  ? { notice: { kind: 'context', text: publicText.notice } }
-                  : {}),
-            }
-
-      if (item.kind === 'text' && !isRedacted) {
+      if (item.kind === 'text' && canShowPublicReviewReferences(content)) {
         // Current public listings are the only verified source for these related names.
         const doctor = publicReviewReference(review.doctor, publicDoctorIds)
         const treatment = publicReviewReference(review.treatment, publicTreatmentIds)
@@ -478,23 +463,12 @@ function mapReviews({
         }
       }
 
-      const response = responseByReviewId.get(review.id)
-      const responseBody = typeof response?.publishedResponse?.body === 'string' ? response.publishedResponse.body : ''
-      const approvedAt =
-        typeof response?.publishedResponse?.approvedAt === 'string' ? response.publishedResponse.approvedAt : ''
-
-      if (
-        item.kind === 'text' &&
-        isVisibleReviewResponsePubliclyReadable(review) &&
-        responseBody.trim() &&
-        approvedAt &&
-        response?.publishedResponse?.isBlocked !== true
-      ) {
-        item.response = {
-          body: responseBody,
-          clinicName,
-          approvedAt,
-        }
+      if (item.kind === 'text') {
+        const response = projectVisiblePublicReviewResponse(
+          review,
+          responseByReviewId.get(review.id)?.publishedResponse,
+        )
+        if (response) item.response = { ...response, clinicName }
       }
 
       return item

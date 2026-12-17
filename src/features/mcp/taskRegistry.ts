@@ -8,6 +8,7 @@ import { managePostDraft, postEditorialGrantSection } from './mcpPostDrafts'
 import { publishPost } from './mcpPostPublication'
 import { readPosts } from './mcpPostReads'
 import { defineReferenceData } from './referenceData'
+import { reviewCasesGrantSection, reviewCasesTool } from './reviewCases'
 import { reviewSearchGrantSection, reviewSearchTool } from './reviewSearch'
 import { specialtyReferenceCatalogs } from './specialtyReferenceCatalogs'
 import { defineGroupedTaskTool } from './taskTools'
@@ -38,6 +39,7 @@ export const mcpTaskGrantSections = [
   postEditorialGrantSection,
   referenceData.grantSection,
   reviewSearchGrantSection,
+  reviewCasesGrantSection,
 ]
 export const mcpTaskTools = [
   ...clinicOnboardingTools,
@@ -51,4 +53,5 @@ export const mcpTaskTools = [
   uploadEditorialImageTool,
   referenceData.tool,
   reviewSearchTool,
+  reviewCasesTool,
 ]

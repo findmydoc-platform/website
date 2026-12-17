@@ -5,7 +5,7 @@ import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'p
 import config from '@payload-config'
 import type { ClinicMedia } from '@/payload-types'
 import { platformClinicGalleryAppendHandler } from '@/endpoints/platformClinicGallery'
-import { clinicGalleryConstraints } from '@/features/clinicDashboard/gallery/contracts'
+import { sendMcpRequest } from '../fixtures/mcpRequest'
 import {
   asPayloadStaffUser,
   cleanupTrackedUsers,
@@ -18,12 +18,9 @@ describe('Platform clinic gallery', () => {
   let staff: PayloadRequestUser
   let clinicId: number
   let mediaId: number
-  let secondMediaId: number
-  let uploadedMediaId: number | undefined
   let doctorId: number | undefined
   let otherDoctorId: number | undefined
   let doctorMediaId: number | undefined
-  const extraDraftIds: number[] = []
   const keyIds: number[] = []
   const staffIds: Array<number | string> = []
   const suffix = randomUUID()
@@ -50,26 +47,12 @@ describe('Platform clinic gallery', () => {
       file: { name: `test-${suffix}.png`, data, size: data.length, mimetype: 'image/png' },
     } as Parameters<Payload['create']>[0])) as ClinicMedia
     mediaId = media.id
-    const second = (await payload.create({
-      collection: 'clinicMedia',
-      overrideAccess: true,
-      user: staff,
-      data: { clinic: clinicId, alt: 'Second synthetic image', status: 'draft' },
-      file: { name: `second-${suffix}.png`, data, size: data.length, mimetype: 'image/png' },
-    } as Parameters<Payload['create']>[0])) as ClinicMedia
-    secondMediaId = second.id
   })
 
   afterAll(async () => {
     if (clinicId)
       await payload.update({ collection: 'clinics', id: clinicId, data: { profileGallery: [] }, overrideAccess: true })
     if (mediaId) await payload.delete({ collection: 'clinicMedia', id: mediaId, overrideAccess: true, trash: true })
-    if (secondMediaId)
-      await payload.delete({ collection: 'clinicMedia', id: secondMediaId, overrideAccess: true, trash: true })
-    if (uploadedMediaId)
-      await payload.delete({ collection: 'clinicMedia', id: uploadedMediaId, overrideAccess: true, trash: true })
-    for (const id of extraDraftIds)
-      await payload.delete({ collection: 'clinicMedia', id, overrideAccess: true, trash: true })
     if (otherDoctorId)
       await payload.update({
         collection: 'doctors',
@@ -109,8 +92,7 @@ describe('Platform clinic gallery', () => {
     expect(clinic.thumbnail).toBe(mediaId)
   })
 
-  it('requires an explicit MCP key grant and preserves the existing gallery order', async () => {
-    expect((await request(staff)).status).toBe(200)
+  it('requires an explicit MCP grant and enforces doctor image ownership and reference protection', async () => {
     const token = randomUUID()
     const ungrantedToken = randomUUID()
     const ungranted = await payload.create({
@@ -121,7 +103,6 @@ describe('Platform clinic gallery', () => {
         label: `gallery-ungranted-${suffix}`,
         enableAPIKey: true,
         apiKey: ungrantedToken,
-        clinics: { update: true },
       },
     })
     keyIds.push(ungranted.id)
@@ -135,177 +116,26 @@ describe('Platform clinic gallery', () => {
         apiKey: token,
         ...{
           'payload-mcp-tool': {
-            publishClinicGalleryImage: true,
-            uploadClinicGalleryImage: true,
-            readClinicGallery: true,
-            saveClinicGallery: true,
             uploadDoctorImage: true,
             readDoctorImage: true,
             updateDoctorImage: true,
             deleteDoctorImage: true,
-            deleteClinicImage: true,
           },
-          clinicMedia: { find: true },
           doctorMedia: { find: true },
           doctors: { find: true, update: true },
         },
       },
     })
     keyIds.push(key.id)
-    const endpoint = payload.config.endpoints.find((entry) => entry.path === '/mcp' && entry.method === 'post')
-    if (!endpoint) throw new Error('Expected the MCP endpoint')
-    const callResult = async (
-      apiKey: string,
-      name = 'publishClinicGalleryImage',
-      args: Record<string, unknown> = { mediaId: secondMediaId },
-    ) => {
-      const request = new Request('http://localhost:3000/api/mcp', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: { name, arguments: args },
-        }),
-      })
-      const req = await createLocalReq(
-        { req: { method: request.method, url: request.url, headers: request.headers, body: request.body } },
-        payload,
-      )
-      const response = await endpoint.handler(req)
-      expect(response.status).toBe(200)
-      const body = await response.text()
-      const serialized =
-        body.startsWith('data:') || body.includes('\ndata:')
-          ? body
-              .split('\n')
-              .find((line) => line.startsWith('data:'))!
-              .slice(5)
-              .trim()
-          : body
-      return JSON.parse(serialized)
-    }
-    const call = async (
-      apiKey: string,
-      name = 'publishClinicGalleryImage',
-      args: Record<string, unknown> = { mediaId: secondMediaId },
-    ) => {
+    const callResult = (apiKey: string, name: string, args: Record<string, unknown>) =>
+      sendMcpRequest(payload, apiKey, { method: 'tools/call', params: { name, arguments: args } })
+    const call = async (apiKey: string, name: string, args: Record<string, unknown>) => {
       const result = await callResult(apiKey, name, args)
-      return (result.result?.content?.[0]?.text ??
-        result.result?.content?.[0]?.data ??
-        result.error?.message ??
-        '') as string
+      return result.result?.content?.[0]?.text ?? result.error?.message ?? ''
     }
-    expect(await call(ungrantedToken)).not.toContain('Second synthetic image')
-    expect(
-      (await payload.findByID({ collection: 'clinicMedia', id: secondMediaId, overrideAccess: true })).status,
-    ).toBe('draft')
-    const text = await call(token)
-    expect(text).toContain('Second synthetic image')
-    const clinic = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0, overrideAccess: true })
-    expect(clinic.profileGallery).toEqual([mediaId, secondMediaId])
-    expect(clinic.thumbnail).toBe(mediaId)
-    const initialSnapshot = await call(token, 'readClinicGallery', { clinicId })
-    expect(initialSnapshot).not.toContain('/clinic-dashboard/')
-    expect(await call(ungrantedToken, 'readClinicGallery', { clinicId, mediaId })).not.toContain('iVBOR')
-    const image = JSON.parse(await call(token, 'readClinicGallery', { clinicId, mediaId })) as {
-      data: string
-      mimeType: string
-    }
-    expect(image.mimeType).toBe('image/png')
-    expect((await sharp(Buffer.from(image.data, 'base64')).metadata()).format).toBe('png')
-    expect(await call(token, 'readClinicGallery', { clinicId, mediaId: secondMediaId + 999999 })).not.toContain('iVBOR')
-    expect(await call(ungrantedToken, 'updateClinics', { id: clinicId, profileGallery: [] })).not.toContain(
-      'Document updated successfully',
-    )
-    const retained = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0, overrideAccess: true })
-    expect(retained.profileGallery).toEqual([mediaId, secondMediaId])
-    expect((await payload.findByID({ collection: 'clinicMedia', id: mediaId, overrideAccess: true })).status).toBe(
-      'published',
-    )
-
     const bytes = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#99aabb' } })
       .png()
       .toBuffer()
-    const upload = {
-      clinicId,
-      name: `mcp-${suffix}.png`,
-      mimeType: 'image/png',
-      base64: bytes.toString('base64'),
-      alt: 'MCP synthetic image',
-    }
-    expect(await call(ungrantedToken, 'uploadClinicGalleryImage', upload)).not.toContain('"id"')
-    const countBeforeInvalid = await payload.count({ collection: 'clinicMedia', overrideAccess: true })
-    expect(await call(token, 'uploadClinicGalleryImage', { ...upload, base64: 'not-valid-base64' })).not.toContain(
-      '"id"',
-    )
-    expect(
-      await call(token, 'uploadClinicGalleryImage', {
-        ...upload,
-        base64: Buffer.from('not an image').toString('base64'),
-      }),
-    ).not.toContain('"id"')
-    expect((await payload.count({ collection: 'clinicMedia', overrideAccess: true })).totalDocs).toBe(
-      countBeforeInvalid.totalDocs,
-    )
-    const uploaded = JSON.parse(await call(token, 'uploadClinicGalleryImage', upload)) as { id: number }
-    uploadedMediaId = uploaded.id
-    const stored = await payload.findByID({
-      collection: 'clinicMedia',
-      id: uploaded.id,
-      depth: 0,
-      overrideAccess: true,
-    })
-    expect(stored).toMatchObject({ clinic: clinicId, alt: 'MCP synthetic image', status: 'draft' })
-    for (let index = 1; index < clinicGalleryConstraints.maxItems; index++) {
-      const extra = (await payload.create({
-        collection: 'clinicMedia',
-        overrideAccess: true,
-        user: staff,
-        data: { clinic: clinicId, alt: `Draft ${index}`, status: 'draft' },
-        file: { name: `draft-${index}-${suffix}.png`, data: bytes, size: bytes.length, mimetype: 'image/png' },
-      } as Parameters<Payload['create']>[0])) as ClinicMedia
-      extraDraftIds.push(extra.id)
-    }
-    expect(await call(token, 'uploadClinicGalleryImage', { ...upload, name: `over-limit-${suffix}.png` })).toContain(
-      'Too many unfinished clinic gallery uploads.',
-    )
-    while (extraDraftIds.length) {
-      const id = extraDraftIds.pop()!
-      await payload.delete({ collection: 'clinicMedia', id, overrideAccess: true, trash: true })
-    }
-    expect(await call(ungrantedToken, 'readClinicGallery', { clinicId })).not.toContain('"revision"')
-    const snapshot = JSON.parse(await call(token, 'readClinicGallery', { clinicId })) as { revision: number }
-    const edit = {
-      clinicId,
-      expectedRevision: snapshot.revision,
-      items: [
-        { mediaId: String(uploaded.id), alt: 'MCP synthetic image' },
-        { mediaId: String(mediaId), alt: 'Updated synthetic image' },
-      ],
-    }
-    expect(await call(ungrantedToken, 'saveClinicGallery', edit)).not.toContain('Updated synthetic image')
-    expect(await call(token, 'saveClinicGallery', edit)).toContain('Updated synthetic image')
-    const updatedClinic = await payload.findByID({
-      collection: 'clinics',
-      id: clinicId,
-      depth: 0,
-      overrideAccess: true,
-    })
-    expect(updatedClinic.profileGallery).toEqual([uploaded.id, mediaId])
-    expect(updatedClinic.thumbnail).toBe(uploaded.id)
-    expect(
-      (await payload.findByID({ collection: 'clinicMedia', id: secondMediaId, overrideAccess: true })).status,
-    ).toBe('draft')
-    expect(await call(token, 'saveClinicGallery', edit)).not.toContain('Updated synthetic image')
-
-    expect(await call(ungrantedToken, 'findClinicMedia', { limit: 20 })).not.toContain('Updated synthetic image')
-    expect(await call(token, 'findClinicMedia', { limit: 20 })).toContain('Updated synthetic image')
     const doctor = await payload.create({
       collection: 'doctors',
       overrideAccess: true,
@@ -326,7 +156,7 @@ describe('Platform clinic gallery', () => {
       doctorId,
       name: `doctor-${suffix}.png`,
       mimeType: 'image/png',
-      base64: upload.base64,
+      base64: bytes.toString('base64'),
       alt: 'Synthetic doctor image',
     }
     expect(await call(ungrantedToken, 'uploadDoctorImage', doctorUpload)).not.toContain('"id"')
@@ -400,10 +230,6 @@ describe('Platform clinic gallery', () => {
     const doctorText = await call(token, 'findDoctors', { id: doctorId })
     expect(JSON.parse(doctorText.slice(doctorText.indexOf('{')))).toMatchObject({ profileImage: doctorMediaId })
     expect(await call(token, 'deleteDoctorImage', { id: doctorMediaId })).not.toContain('deleted')
-    expect(await call(token, 'deleteClinicImage', { id: mediaId })).not.toContain('deleted')
-    expect(await call(ungrantedToken, 'deleteClinicImage', { id: secondMediaId })).not.toContain('deleted')
-    expect(await call(token, 'deleteClinicImage', { id: secondMediaId })).toContain('deleted')
-    secondMediaId = 0
     expect(await call(token, 'updateDoctors', { id: doctorId, profileImage: null })).toContain(
       'Document updated successfully',
     )

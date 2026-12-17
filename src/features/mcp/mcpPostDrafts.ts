@@ -1,47 +1,51 @@
-import { APIError, type PayloadRequest } from 'payload'
+import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { CONTENT_LOCALES, type ContentLocale } from '@/utilities/contentLocalization'
+import { postDraftRevision, postLocale, readPostDraftState } from './postDraftState'
+import { runMcpSerializableWrite } from './serializableWrite'
+import { taskId } from './taskInputs'
+import { defineGroupedTaskTool, defineTaskAction, McpTaskError, type TaskGrantSection } from './taskTools'
 
-const id = z.number().int().positive().safe()
-const relationList = z.array(id).optional()
-const nonEmptyText = z.string().trim().min(1)
+const relationList = z.array(taskId).max(50).optional()
+const requiredTitle = z.string().trim().min(1).max(500)
 
 const postDraftFields = {
-  title: nonEmptyText,
-  slug: nonEmptyText.optional(),
-  excerpt: z.string().optional(),
+  title: requiredTitle,
+  slug: z.string().trim().min(1).max(250).optional(),
+  excerpt: z.string().max(5_000).optional(),
   content: z
     .object({
       root: z.object({
         type: z.literal('root'),
-        children: z.array(z.object({ type: z.string(), version: z.number() }).passthrough()),
+        children: z.array(z.looseObject({ type: z.string(), version: z.number() })).max(2_000),
         direction: z.enum(['ltr', 'rtl']).nullable(),
         format: z.enum(['left', 'start', 'center', 'right', 'end', 'justify', '']),
         indent: z.number(),
         version: z.number(),
       }),
     })
+    .refine((value) => Buffer.byteLength(JSON.stringify(value), 'utf8') <= 200_000)
     .optional(),
-  heroImage: id.nullable().optional(),
+  heroImage: taskId.nullable().optional(),
   categories: relationList,
   tags: relationList,
   authors: relationList,
   relatedPosts: relationList,
   meta: z
     .object({
-      title: z.string().nullable().optional(),
-      description: z.string().nullable().optional(),
-      image: id.nullable().optional(),
+      title: z.string().max(500).nullable().optional(),
+      description: z.string().max(5_000).nullable().optional(),
+      image: taskId.nullable().optional(),
     })
     .strict()
     .optional(),
 }
 
-const createInput = z.object({ locale: z.literal('de'), data: z.object(postDraftFields).strict() })
-const updateInput = z.object({
-  id,
-  locale: z.enum(CONTENT_LOCALES),
+const createInput = z.strictObject({ locale: z.literal('de'), data: z.object(postDraftFields).strict() })
+const updateInput = z.strictObject({
+  id: taskId,
+  locale: postLocale,
+  expectedRevision: postDraftRevision,
   data: z
     .object(postDraftFields)
     .partial()
@@ -72,82 +76,71 @@ async function verifyAttachments(req: PayloadRequest, data: DraftData) {
       select: { createdAt: true },
       where: { id: { in: ids } },
     })
-    if (docs.length !== ids.length) throw new APIError(`Some ${collection} references are unavailable.`, 422)
+    if (docs.length !== ids.length)
+      throw new McpTaskError('invalid_input', `Some ${collection} references are unavailable.`)
   }
 }
 
-function draftResult(id: number, locale: ContentLocale, englishTitle?: string | null) {
-  return {
-    content: [
-      {
-        type: 'text' as const,
-        text: JSON.stringify({
-          id,
-          locale,
-          status: 'draft',
-          advisories: englishTitle?.trim() ? [] : ['missing_english'],
-        }),
-      },
-    ],
-  }
-}
-
-export const createPostDraft = {
-  name: 'createPostDraft',
-  description: 'Create a German (de) Post draft. Use updatePostDraft with its ID to add English later.',
-  parameters: createInput.shape,
-  handler: async (args: Record<string, unknown>, req: PayloadRequest) => {
-    const { data, locale } = createInput.parse(args)
-    await verifyAttachments(req, data)
-    const post = await req.payload.create({
-      collection: 'posts',
-      data,
-      depth: 0,
-      draft: true,
-      fallbackLocale: false,
-      locale,
-      overrideAccess: false,
-      req,
-    })
-    return draftResult(post.id, locale)
+export const postEditorialGrantSection: TaskGrantSection = {
+  name: 'postEditorial',
+  label: 'Blog posts',
+  description: 'Choose who can read, prepare, and publish localized posts or upload images.',
+  grants: {
+    read: { label: 'Read posts', description: 'Find posts and read the selected draft language.' },
+    createDraft: { label: 'Create drafts', description: 'Start a new German draft.' },
+    editDraft: { label: 'Edit drafts', description: 'Save a German or English draft on an existing post.' },
+    publish: { label: 'Publish posts', description: 'Publish the selected language of a post.' },
+    uploadImage: { label: 'Upload editorial images', description: 'Upload an image with alt text, up to 3.1 MB.' },
   },
 }
 
-export const updatePostDraft = {
-  name: 'updatePostDraft',
-  description:
-    'Save changes to the German or English draft of an existing Post. Shared attachments apply to both drafts.',
-  parameters: updateInput.shape,
-  handler: async (args: Record<string, unknown>, req: PayloadRequest) => {
-    const { data, id, locale } = updateInput.parse(args)
-    if (data.relatedPosts?.includes(id)) throw new APIError('A Post cannot refer to itself as a related Post.', 422)
-    await verifyAttachments(req, data)
-    const english =
-      locale === 'de'
-        ? await req.payload.findByID({
+export const managePostDraft = defineGroupedTaskTool(
+  'managePostDraft',
+  'Start a German Post draft or save changes to German or English on an existing Post. Attachments are shared across languages.',
+  {
+    create: defineTaskAction(
+      ['postEditorial.createDraft'],
+      createInput,
+      async (req, { data, locale }) => {
+        await verifyAttachments(req, data)
+        const post = await req.payload.create({
+          collection: 'posts',
+          data,
+          depth: 0,
+          draft: true,
+          fallbackLocale: false,
+          locale,
+          overrideAccess: false,
+          req,
+        })
+        return { id: post.id, locale, status: 'draft' }
+      },
+      { write: true },
+    ),
+    edit: defineTaskAction(
+      ['postEditorial.editDraft'],
+      updateInput,
+      (req, { data, expectedRevision, id, locale }) =>
+        runMcpSerializableWrite(req, async () => {
+          const draft = await readPostDraftState(req, id, locale)
+          if (draft.revision !== expectedRevision) throw new McpTaskError('conflict')
+          if (data.relatedPosts?.includes(id)) throw new McpTaskError('invalid_input')
+          await verifyAttachments(req, data)
+          const post = await req.payload.update({
             collection: 'posts',
             id,
-            locale: 'en',
-            fallbackLocale: false,
-            draft: true,
-            overrideAccess: false,
+            data,
             depth: 0,
+            draft: true,
+            fallbackLocale: false,
+            locale,
+            overrideAccess: false,
+            overrideLock: false,
             req,
-            select: { title: true },
           })
-        : null
-    const post = await req.payload.update({
-      collection: 'posts',
-      id,
-      data,
-      depth: 0,
-      draft: true,
-      fallbackLocale: false,
-      locale,
-      overrideAccess: false,
-      overrideLock: false,
-      req,
-    })
-    return draftResult(post.id, locale, locale === 'de' ? english?.title : post.title)
+          return { id: post.id, locale, status: 'draft' }
+        }),
+      { write: true },
+    ),
   },
-}
+)

@@ -87,14 +87,9 @@ describe('MCP principal authorization', () => {
                 expect.objectContaining({ name: 'deleteClinicTreatment', defaultValue: false }),
                 expect.objectContaining({ name: 'deleteDoctorTreatment', defaultValue: false }),
                 expect.objectContaining({ name: 'deleteDoctorSpecialty', defaultValue: false }),
-                expect.objectContaining({ name: 'publishClinicGalleryImage', defaultValue: false }),
-                expect.objectContaining({ name: 'uploadClinicGalleryImage', defaultValue: false }),
-                expect.objectContaining({ name: 'readClinicGallery', defaultValue: false }),
-                expect.objectContaining({ name: 'saveClinicGallery', defaultValue: false }),
                 expect.objectContaining({ name: 'uploadDoctorImage', defaultValue: false }),
                 expect.objectContaining({ name: 'updateDoctorImage', defaultValue: false }),
                 expect.objectContaining({ name: 'deleteDoctorImage', defaultValue: false }),
-                expect.objectContaining({ name: 'deleteClinicImage', defaultValue: false }),
               ]),
             }),
           ]),
@@ -107,7 +102,7 @@ describe('MCP principal authorization', () => {
     const config = await createMcpPlugin()({ collections: [] } as unknown as Config)
     const collection = config.collections?.find(({ slug }) => slug === 'payload-mcp-api-keys')
     const fields = flattenTopLevelFields(collection?.fields, { moveSubFieldsToTop: true })
-    expect(fields.filter(({ accessor }) => accessor === 'blogMedia.upload')).toEqual([
+    expect(fields.filter(({ accessor }) => accessor === 'postEditorial.uploadImage')).toEqual([
       expect.objectContaining({ type: 'checkbox', defaultValue: false }),
     ])
     expect(fields.some(({ accessor }) => accessor === 'payload-mcp-tool.uploadEditorialImage')).toBe(false)

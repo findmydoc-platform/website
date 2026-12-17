@@ -1,11 +1,24 @@
 import { randomUUID } from 'node:crypto'
+import english from '@findmydoc-platform/ui-copy/en.json'
+import german from '@findmydoc-platform/ui-copy/de.json'
 import sharp from 'sharp'
-import { getPayload, type Payload } from 'payload'
+import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@payload-config'
+import { readClinicGallerySnapshot, saveClinicGallery } from '@/features/clinicDashboard/gallery/service'
+import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
+import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
+import type { ClinicMedia } from '@/payload-types'
+import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { buildRichText } from '../fixtures/richText'
 import { sendMcpRequest } from '../fixtures/mcpRequest'
-import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUsers'
+import {
+  asClinicScopedPayloadUser,
+  cleanupTrackedUsers,
+  createClinicTestUser,
+  createPlatformTestUser,
+} from '../fixtures/testUsers'
 
 describe('MCP clinic gallery', () => {
   let payload: Payload
@@ -325,6 +338,169 @@ describe('MCP clinic gallery', () => {
     })
     const stored = await payload.findByID({ collection: 'clinicMedia', id: mediaId, locale: 'de', depth: 0 })
     expect(stored).toMatchObject({ alt: 'Entrance', localizedAlt: 'Haupteingang' })
+  }, 60_000)
+
+  it('reorders published default-only images in German and preserves the original texts', async () => {
+    const clinicId = await createClinic()
+    const bytes = Buffer.from((await uploadInput(clinicId)).base64, 'base64')
+    const published: { id: number; alt: string; captionText: string }[] = []
+    for (const [alt, captionText] of [
+      ['Clinic desk', 'Check-in'],
+      ['Clinic door', 'Street entrance'],
+    ] as const) {
+      const image = (await payload.create({
+        collection: 'clinicMedia',
+        data: { clinic: clinicId, status: 'published', alt, caption: buildRichText(captionText) },
+        file: { name: randomUUID() + '.png', data: bytes, size: bytes.length, mimetype: 'image/png' },
+      } as Parameters<Payload['create']>[0])) as ClinicMedia
+      mediaIds.push(image.id)
+      published.push({ id: image.id, alt, captionText })
+    }
+    await payload.update({
+      collection: 'clinics',
+      id: clinicId,
+      data: { profileGallery: published.map(({ id }) => id) },
+    })
+    const before = await readGallery(clinicId, 'de')
+    const reversed = [...published].reverse()
+    const args = {
+      action: 'update',
+      clinicId,
+      locale: 'de',
+      expectedRevision: before.revision,
+      expectedMediaRevisions: mediaRevisions(before),
+    }
+    expect(
+      await call(editToken, 'updateClinicGallery', {
+        ...args,
+        items: reversed.map(({ id }, index) => (index === 0 ? { mediaId: id, alt: '' } : { mediaId: id })),
+      }),
+    ).toMatchObject(taskError('invalid_input'))
+    expect(
+      await call(editToken, 'updateClinicGallery', {
+        ...args,
+        items: reversed.map(({ id }) => ({ mediaId: id })),
+      }),
+    ).toMatchObject({
+      result: {
+        structuredContent: {
+          locale: 'de',
+          items: reversed.map(({ id }) => ({ id, alt: '', captionText: '', status: 'published' })),
+        },
+      },
+    })
+    expect(await readGallery(clinicId)).toMatchObject({ items: reversed })
+  }, 60_000)
+
+  it('keeps Dashboard text visible in English until an intentional localized override exists', async () => {
+    await ensureBaseline(payload)
+    const {
+      docs: [city],
+    } = await payload.find({
+      collection: 'cities',
+      where: { 'country.isoCode': { equals: 'TR' } },
+      limit: 1,
+      depth: 0,
+    })
+    if (!city) throw new Error('Expected a baseline city in Türkiye')
+    const slug = 'mcp-localized-gallery-' + randomUUID()
+    const clinic = await payload.create({
+      collection: 'clinics',
+      data: {
+        name: 'Localized Gallery Clinic',
+        slug,
+        status: 'approved',
+        supportedLanguages: ['english', 'german'],
+        address: { country: city.country, city: city.id, street: 'Main St', houseNumber: '1', zipCode: '12345' },
+        internalPrimaryContact: {
+          firstName: 'Test',
+          lastName: 'Contact',
+          email: 'mcp-gallery@example.test',
+          role: 'Clinic Management',
+        },
+      },
+    })
+    clinicIds.push(clinic.id)
+    const staff = await createClinicTestUser(payload, { createdStaffIds: staffIds, emailPrefix: slug })
+    const dashboard = await createLocalReq(
+      { user: await asClinicScopedPayloadUser(payload, staff, clinic.id) },
+      payload,
+    )
+    const mediaId = await uploadDraft(await uploadInput(clinic.id), {
+      alt: 'Uploaded alt',
+      captionText: 'Uploaded caption',
+    })
+    const currentEnglish = () =>
+      payload.findByID({ collection: 'clinicMedia', id: mediaId, locale: 'en', fallbackLocale: false })
+    const afterUpload = await currentEnglish()
+    expect([afterUpload.localizedAlt ?? null, afterUpload.localizedCaption ?? null]).toEqual([null, null])
+
+    async function changeFromMcp(action: 'publish' | 'update', alt: string, captionText: string) {
+      const preview = await readGallery(clinic.id)
+      return call(workflowToken, 'updateClinicGallery', {
+        action,
+        clinicId: clinic.id,
+        locale: 'en',
+        expectedRevision: preview.revision,
+        expectedMediaRevisions: mediaRevisions(preview),
+        items: [{ mediaId, alt, captionText }],
+      })
+    }
+    async function changeFromDashboard(alt: string, captionText?: string) {
+      const { snapshot } = await readClinicGallerySnapshot(dashboard, clinic.id)
+      await saveClinicGallery(dashboard, clinic.id, {
+        expectedRevision: snapshot.revision,
+        items: [{ mediaId: String(mediaId), alt, captionText }],
+      })
+    }
+    async function publicImage(locale: 'de' | 'en' = 'en') {
+      const messages = locale === 'en' ? english : german
+      const translate = createClinicProfileTranslator(locale, messages.website.clinicProfile)
+      const profile = await getClinicDetailServerData(payload, slug, { draft: false, locale }, translate)
+      const image = profile?.galleryImages.find(({ id }) => id === String(mediaId))
+      if (!image) throw new Error('Expected the published gallery image on the clinic profile')
+      return image
+    }
+
+    expect(await changeFromMcp('publish', 'Published alt', 'Published caption')).toMatchObject({
+      result: {
+        structuredContent: { items: [{ id: mediaId, alt: 'Published alt', captionText: 'Published caption' }] },
+      },
+    })
+    const initiallyPublished = await currentEnglish()
+    expect([initiallyPublished.localizedAlt ?? null, initiallyPublished.localizedCaption ?? null]).toEqual([null, null])
+    await changeFromDashboard('Dashboard alt', 'Dashboard caption')
+    expect(await publicImage()).toMatchObject({ alt: 'Dashboard alt', caption: 'Dashboard caption' })
+    await changeFromDashboard('New Dashboard alt')
+    expect(await publicImage()).toMatchObject({ alt: 'New Dashboard alt' })
+    expect(await publicImage()).not.toHaveProperty('caption')
+    await changeFromDashboard('Default text', 'Default caption')
+
+    await payload.update({
+      collection: 'clinicMedia',
+      id: mediaId,
+      locale: 'en',
+      data: {
+        localizedAlt: 'Localized heading',
+        localizedCaption: buildRichText('Localized caption'),
+      },
+    })
+    await payload.update({
+      collection: 'clinicMedia',
+      id: mediaId,
+      locale: 'de',
+      data: {
+        localizedAlt: 'Empfang',
+        localizedCaption: buildRichText('Erste Tür'),
+      },
+    })
+    expect(await changeFromMcp('update', 'New localized alt', '')).toMatchObject({
+      result: { structuredContent: { items: [{ id: mediaId, alt: 'New localized alt', captionText: '' }] } },
+    })
+    expect(await currentEnglish()).toMatchObject({ alt: 'Default text', localizedAlt: 'New localized alt' })
+    expect(await publicImage()).toMatchObject({ alt: 'New localized alt' })
+    expect(await publicImage()).not.toHaveProperty('caption')
+    expect(await publicImage('de')).toMatchObject({ alt: 'Empfang', caption: 'Erste Tür' })
   }, 60_000)
 
   it('rolls back earlier native media writes when a later clinic gallery write fails', async () => {

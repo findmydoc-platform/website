@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import config from '@payload-config'
 import { cleanupTrackedDocs, clearTrackedDoctorImageReferences } from '../fixtures/cleanupTrackedDocs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { sendMcpRequest } from '../fixtures/mcpRequest'
+import type { DoctorMedia } from '@/payload-types'
+import { postMcpBody, sendMcpRequest } from '../fixtures/mcpRequest'
 import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUsers'
 
 describe('MCP doctor images', () => {
@@ -138,10 +139,15 @@ describe('MCP doctor images', () => {
     return { name: 'portrait.png', mimeType: 'image/png', base64: bytes.toString('base64'), alt: 'Test portrait' }
   }
 
-  async function uploadImage(token: string, target: { clinicId: number; doctorId: number }, revision: string) {
+  async function uploadImage(
+    token: string,
+    target: { clinicId: number; doctorId: number },
+    revision: string,
+    fixture?: Awaited<ReturnType<typeof imageInput>>,
+  ) {
     const { result } = await call(token, 'uploadDoctorImage', {
       ...target,
-      ...(await imageInput()),
+      ...(fixture ?? (await imageInput())),
       expectedRevision: revision,
     })
     expect(result).toMatchObject({
@@ -224,6 +230,66 @@ describe('MCP doctor images', () => {
         result: { isError: true, structuredContent: { code: 'invalid_input' } },
       })
     }
+  })
+
+  function uncompressedPortrait(width: number) {
+    return sharp({ create: { width, height: 1006, channels: 3, background: '#537292' } })
+      .png({ compressionLevel: 0 })
+      .toBuffer()
+  }
+
+  it('retrieves a near-limit MCP upload as one image in a bounded wire response', async () => {
+    const token = await createKey({ read: true, upload: true, readFile: true })
+    const target = { clinicId, doctorId: await createDoctor(clinicId, 'Hanna') }
+    const before = await listImages(token, target)
+    const bytes = await uncompressedPortrait(1024)
+    const uploadLimit = 3_100_000
+    expect(bytes.byteLength).toBeGreaterThan(uploadLimit - 16_384)
+    expect(bytes.byteLength).toBeLessThanOrEqual(uploadLimit)
+    const mediaId = await uploadImage(token, target, before.revision, {
+      name: 'portrait-near-limit.png',
+      mimeType: 'image/png',
+      base64: bytes.toString('base64'),
+      alt: 'Near-limit portrait',
+    })
+    const response = await postMcpBody(payload, token, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'readClinicDoctors',
+        arguments: { ...target, action: 'readImage', mediaId },
+      },
+    })
+    expect(response.status).toBe(200)
+    const body = await response.text()
+    expect(Buffer.byteLength(body)).toBeGreaterThan(4_000_000)
+    expect(Buffer.byteLength(body)).toBeLessThan(4_500_000)
+    const event = body.split('\n').find((line) => line.startsWith('data:'))
+    const { result }: Awaited<ReturnType<typeof sendMcpRequest>> = JSON.parse(event ? event.slice(5) : body)
+    expect(result?.structuredContent).toEqual({ ...target, mediaId, mimeType: 'image/png' })
+    expect(result?.content).toEqual([{ type: 'image', data: expect.any(String), mimeType: 'image/png' }])
+    const data = result?.content?.[0]?.data
+    if (!data) throw new Error('Expected the original image bytes')
+    expect(Buffer.from(data, 'base64').equals(bytes)).toBe(true)
+  })
+
+  it('reports the response limit for a larger native image', async () => {
+    const token = await createKey({ readFile: true })
+    const target = { clinicId, doctorId: await createDoctor(clinicId, 'Ingrid') }
+    const bytes = await uncompressedPortrait(1080)
+    expect(bytes.byteLength).toBeGreaterThan(3_150_000)
+    const media = (await payload.create({
+      collection: 'doctorMedia',
+      data: { clinic: clinicId, doctor: target.doctorId, alt: 'Larger native portrait' },
+      file: { name: 'native-portrait.png', data: bytes, size: bytes.byteLength, mimetype: 'image/png' },
+    } as Parameters<Payload['create']>[0])) as DoctorMedia
+    mediaIds.push(media.id)
+    expect(await call(token, 'readClinicDoctors', { ...target, action: 'readImage', mediaId: media.id })).toMatchObject(
+      {
+        result: { isError: true, structuredContent: { code: 'image_too_large' } },
+      },
+    )
   })
 
   it('requires a new upload preview after the clinic becomes public', async () => {

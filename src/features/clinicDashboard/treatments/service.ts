@@ -1,8 +1,8 @@
-import { runPlatformClinicWrite } from '@/features/clinicNotifications/platformClinicWrite'
+import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { guardNotificationAuthorizationSession } from '@/features/clinicNotifications/authorizationBarrier'
 import { assertClinicTreatmentTarget } from './authorization'
-import type { PayloadRequest } from 'payload'
+import { createLocalReq, type PayloadRequest } from 'payload'
 
 import { richTextToPlainText } from '@/features/clinicDashboard/profile/richText'
 import { dispatchClinicTreatmentChangeRevalidation } from '@/hooks/revalidateClinicSurfaces'
@@ -226,6 +226,16 @@ export const readClinicTreatmentSnapshot = async (
   }
 }
 
+async function assertTreatmentWriteTarget(req: PayloadRequest, clinicId: RelationId, access: TreatmentAccess) {
+  await assertClinicTreatmentTarget(req, clinicId)
+  if (!access.overrideAccess) {
+    // The clinic data and the shared average need the owner's Serializable snapshot. The current
+    // platform role must be read independently so the final check does not reuse that snapshot.
+    const currentPrincipal = await createLocalReq({ user: req.user ?? undefined }, req.payload)
+    await requireCurrentPlatformStaff(currentPrincipal, { propagateDatabaseFailure: true })
+  }
+}
+
 export const createClinicTreatment = async (
   req: PayloadRequest,
   clinicId: RelationId,
@@ -234,7 +244,7 @@ export const createClinicTreatment = async (
 ): Promise<ClinicTreatmentOfferingDTO> => {
   try {
     const create = async () => {
-      await assertClinicTreatmentTarget(req, clinicId)
+      await assertTreatmentWriteTarget(req, clinicId, access)
       const treatment = await req.payload.findByID({
         collection: 'treatments',
         depth: 0,
@@ -252,12 +262,10 @@ export const createClinicTreatment = async (
         overrideAccess: access.overrideAccess,
         req,
       })
-      await assertClinicTreatmentTarget(req, clinicId)
+      await assertTreatmentWriteTarget(req, clinicId, access)
       return { offering, treatment }
     }
-    const result = access.overrideAccess
-      ? await runSerializableTransaction(req, create, { allowSerializationRetry: false })
-      : await runPlatformClinicWrite(req, clinicId, create)
+    const result = await runSerializableTransaction(req, create, { allowSerializationRetry: false })
     await dispatchClinicTreatmentChangeRevalidation({ doc: result.offering, req })
     return offeringDTO(result.offering, clinicId, result.treatment)
   } catch (error: unknown) {
@@ -277,7 +285,7 @@ export const updateClinicTreatment = async (
   access: TreatmentAccess = dashboardAccess,
 ): Promise<ClinicTreatmentOfferingDTO> => {
   const update = async () => {
-    await assertClinicTreatmentTarget(req, clinicId)
+    await assertTreatmentWriteTarget(req, clinicId, access)
     const existing = await req.payload.find({
       collection: 'clinictreatments',
       depth: 0,
@@ -318,11 +326,11 @@ export const updateClinicTreatment = async (
       req,
     }
 
-    // The platform clinic barrier already protects the checked revision. The native operation
-    // propagates access errors directly.
+    // The existing owner serializes the aggregate across clinics. The direct operation
+    // preserves native access checks and reports update errors directly.
     if (!access.overrideAccess) {
       const updated = await req.payload.update({ ...options, id: current.id })
-      await assertClinicTreatmentTarget(req, clinicId)
+      await assertTreatmentWriteTarget(req, clinicId, access)
       return { current, treatment, updated }
     }
 
@@ -341,12 +349,10 @@ export const updateClinicTreatment = async (
       throw new ClinicTreatmentServiceError('conflict', 'The clinic treatment changed.')
     }
 
-    await assertClinicTreatmentTarget(req, clinicId)
+    await assertTreatmentWriteTarget(req, clinicId, access)
     return { current, treatment, updated }
   }
-  const result = access.overrideAccess
-    ? await runSerializableTransaction(req, update)
-    : await runPlatformClinicWrite(req, clinicId, update)
+  const result = await runSerializableTransaction(req, update)
 
   await dispatchClinicTreatmentChangeRevalidation({
     doc: result.updated,

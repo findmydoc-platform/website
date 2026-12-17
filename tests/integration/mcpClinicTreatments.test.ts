@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import messages from '@findmydoc-platform/ui-copy/en.json'
 import { getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
@@ -251,6 +251,114 @@ describe('MCP clinic treatment offerings', () => {
     expect(await publicOfferings(clinic.slug, treatment.id)).toEqual([])
     expect((await average()).averagePrice ?? null).toBeNull()
   })
+
+  it('publishes the final average for concurrent price changes in two clinics sharing a Treatment', async () => {
+    const { clinic: first, treatment } = await createReferenceFixture()
+    const name = 'Second offering clinic ' + randomUUID()
+    const second = await payload.create({
+      collection: 'clinics',
+      data: {
+        name,
+        slug: name.toLowerCase().replaceAll(' ', '-'),
+        status: 'approved',
+        address: first.address,
+        internalPrimaryContact: first.internalPrimaryContact,
+        supportedLanguages: ['english'],
+      },
+    })
+    clinicIds.push(second.id)
+    const firstId = await createInactiveOffering(first.id, treatment.id)
+    const secondId = await createInactiveOffering(second.id, treatment.id)
+    const firstPreview = await readOffering(first.id, firstId)
+    const secondPreview = await readOffering(second.id, secondId)
+    const change = (clinicId: number, offeringId: number, expectedRevision: string, priceEUR: number) =>
+      call(workflowToken, 'manageClinicTreatment', {
+        action: 'updatePriceAndActivate',
+        clinicId,
+        offeringId,
+        expectedRevision,
+        priceEUR,
+      })
+
+    function signal() {
+      let release!: () => void
+      const promise = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return { promise, resolve: release }
+    }
+    const firstRead = { reached: signal(), finish: signal() }
+    const secondRead = { reached: signal(), finish: signal() }
+    const remaining = [firstRead, secondRead]
+    const read = payload.find.bind(payload)
+    const probe = vi.spyOn(payload, 'find').mockImplementation((async (options: Parameters<typeof payload.find>[0]) => {
+      const result = await read(options)
+      const conditions = options.where?.and
+      if (
+        options.collection === 'clinictreatments' &&
+        options.req?.payloadAPI === 'MCP' &&
+        Array.isArray(conditions) &&
+        conditions.some(
+          ({ treatment: filter }) => filter && !Array.isArray(filter) && filter.equals === treatment.id,
+        ) &&
+        conditions.some(({ active }) => active && !Array.isArray(active) && active.equals === true)
+      ) {
+        const gate = remaining.shift()
+        gate?.reached.resolve()
+        if (gate) await gate.finish.promise
+      }
+      return result
+    }) as typeof payload.find)
+    const firstWrite = change(first.id, firstId, firstPreview.revision, 140)
+    let secondResult: Awaited<ReturnType<typeof change>>
+    try {
+      // Both first aggregate reads run before either commit. Let the first command finish before the
+      // second resumes its write of the first aggregate result. Any legitimate retry reads afresh.
+      await Promise.race([
+        firstRead.reached.promise,
+        firstWrite.then(() => {
+          throw new Error('Expected the first average read')
+        }),
+      ])
+      const secondWrite = change(second.id, secondId, secondPreview.revision, 260)
+      await Promise.race([
+        secondRead.reached.promise,
+        secondWrite.then(() => {
+          throw new Error('Expected the second average read')
+        }),
+      ])
+      firstRead.finish.resolve()
+      expect(await firstWrite).toMatchObject({
+        result: { structuredContent: { offeringId: firstId, active: true, priceEUR: 140 } },
+      })
+      secondRead.finish.resolve()
+      secondResult = await secondWrite
+    } finally {
+      firstRead.finish.resolve()
+      secondRead.finish.resolve()
+      probe.mockRestore()
+    }
+
+    const average = () =>
+      payload.findByID({ collection: 'treatments', id: treatment.id, overrideAccess: false, depth: 0 })
+    if (secondResult.result?.isError) {
+      expect(secondResult.result.structuredContent?.code).toBeOneOf(['conflict', 'write_indeterminate'])
+      const persisted = await readOffering(second.id, secondId)
+      expect(persisted).toMatchObject({ active: false, priceEUR: 100 })
+      expect(await publicOfferings(second.slug, treatment.id)).toEqual([])
+      expect(await average()).toMatchObject({ averagePrice: 140 })
+      expect(await change(second.id, secondId, persisted.revision, 260)).toMatchObject({
+        result: { structuredContent: { offeringId: secondId, active: true, priceEUR: 260 } },
+      })
+    } else {
+      expect(secondResult).toMatchObject({
+        result: { structuredContent: { offeringId: secondId, active: true, priceEUR: 260 } },
+      })
+    }
+    expect(await publicOfferings(first.slug, treatment.id)).toMatchObject([{ priceFrom: 140 }])
+    expect(await publicOfferings(second.slug, treatment.id)).toMatchObject([{ priceFrom: 260 }])
+    expect(await average()).toMatchObject({ averagePrice: 200 })
+  }, 60_000)
 
   it('allows only one write from the same revision and enforces a grant change made after discovery', async () => {
     const { clinic, treatment } = await createReferenceFixture()

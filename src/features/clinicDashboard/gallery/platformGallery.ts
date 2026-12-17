@@ -84,12 +84,11 @@ export async function uploadPlatformClinicGalleryDraft(
     context: { clinicGalleryUpload: true },
     data: {
       clinic: clinicId,
-      ...(input.alt ? { localizedAlt: input.alt, ...(locale === 'en' ? { alt: input.alt } : {}) } : {}),
+      ...(input.alt ? (locale === 'en' ? { alt: input.alt } : { localizedAlt: input.alt }) : {}),
       ...(input.captionText
-        ? {
-            localizedCaption: localizedGalleryCaption(null, input.captionText),
-            ...(locale === 'en' ? { caption: localizedGalleryCaption(null, input.captionText) } : {}),
-          }
+        ? locale === 'en'
+          ? { caption: localizedGalleryCaption(null, input.captionText) }
+          : { localizedCaption: localizedGalleryCaption(null, input.captionText) }
         : {}),
     },
     depth: 0,

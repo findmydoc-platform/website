@@ -423,7 +423,15 @@ async function commitClinicGallery(
         ? effectiveGalleryText(media, platform.locale)
         : { alt: media.alt ?? '', caption: media.caption, captionText: richTextToPlainText(media.caption) }
       const alt = item.alt?.trim() ?? previousText.alt
-      if (!alt.trim()) throw new ClinicGalleryServiceError('invalid-input', 'Gallery images require alt text.')
+      const retainsNativeAlt =
+        platform &&
+        item.alt === undefined &&
+        media.alt?.trim() &&
+        media.status === 'published' &&
+        previousIds.has(String(media.id))
+      if (!alt.trim() && !retainsNativeAlt) {
+        throw new ClinicGalleryServiceError('invalid-input', 'Gallery images require alt text.')
+      }
       const captionText = platform ? item.captionText?.trim() : (item.captionText?.trim() ?? '')
       return { media, alt, captionText, previousText }
     })
@@ -444,24 +452,24 @@ async function commitClinicGallery(
         continue
       }
 
-      const text = platform
-        ? {
-            // Native publication still requires a default alt text. Preserve canonical text if it exists.
-            ...(!media.alt?.trim() ? { alt } : {}),
-            ...(altChanged ? { localizedAlt: alt } : {}),
-            ...(captionChanged ? { localizedCaption: localizedGalleryCaption(previousText.caption, captionText) } : {}),
-          }
-        : {
-            alt,
-            ...(captionText !== undefined
-              ? {
-                  caption: preserveOrCanonicalizeDescription({
-                    existing: media.caption,
-                    nextText: captionText,
-                  }) as ClinicMedia['caption'],
-                }
-              : {}),
-          }
+      const editDefaultAlt = platform?.locale === 'en' && !media.localizedAlt?.trim()
+      const editDefaultCaption = platform?.locale === 'en' && media.localizedCaption == null
+      const text = {
+        // Native publication still requires default alt. An existing English override stays localized.
+        ...(!platform || !media.alt?.trim() || (altChanged && editDefaultAlt) ? { alt } : {}),
+        ...(platform && altChanged && !editDefaultAlt ? { localizedAlt: alt } : {}),
+        ...(captionText !== undefined && (!platform || (captionChanged && editDefaultCaption))
+          ? {
+              caption: preserveOrCanonicalizeDescription({
+                existing: media.caption,
+                nextText: captionText,
+              }) as ClinicMedia['caption'],
+            }
+          : {}),
+        ...(platform && captionChanged && !editDefaultCaption
+          ? { localizedCaption: localizedGalleryCaption(previousText.caption, captionText) }
+          : {}),
+      }
       const updatedMedia = (await req.payload.update({
         collection: 'clinicMedia',
         context: { disableRevalidate: true },

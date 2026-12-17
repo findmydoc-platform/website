@@ -34,7 +34,8 @@ type TaskGrant = `${string}.${string}`
 type RequiredGrants = readonly [TaskGrant, ...TaskGrant[]]
 type TaskResult = Record<string, unknown>
 const imageBlock = Symbol('MCP image block')
-const maxImageResultBytes = 4_000_000
+// Allow a 3.1 MB upload after Base64 encoding and reserve space for JSON-RPC and SSE framing.
+const maxImageResultBytes = 4_200_000
 
 export function taskImage(metadata: TaskResult, image: { data: string; mimeType: string }): TaskResult {
   return { ...metadata, [imageBlock]: { type: 'image' as const, ...image } }
@@ -92,7 +93,6 @@ function taskResponse(data: TaskResult, isError = false) {
     structuredContent,
     ...(isError ? { isError } : {}),
   }
-  // Leave room for the JSON-RPC and event-stream envelope at the hosted function boundary.
   if (image && Buffer.byteLength(JSON.stringify(response)) > maxImageResultBytes) {
     throw new McpTaskError('image_too_large')
   }

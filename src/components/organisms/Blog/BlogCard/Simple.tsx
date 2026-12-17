@@ -1,3 +1,4 @@
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React, { useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -21,6 +22,7 @@ export const Simple: React.FC<
   category,
   categoryLang,
   image,
+  aiDisclosure,
   author,
   className,
   lang,
@@ -37,44 +39,47 @@ export const Simple: React.FC<
   const imageSizes = resolvedImage.sizes ?? '(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw'
   const imageQuality = resolvedImage.quality ?? 70
   const authorName = author?.name || 'findmydoc Editorial Team'
+  const disclosure = image && aiDisclosure
 
   return (
-    <Link
-      href={href}
-      aria-label={title}
-      aria-describedby={languageLabel ? languageLabelId : undefined}
-      hrefLang={lang}
-      lang={lang}
-      className={cn(
-        'group block rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
-        className,
-      )}
-    >
-      <article className="flex h-full flex-col">
-        {/* Image with Category Overlay */}
-        <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-3xl">
-          <Image
-            src={resolvedImage.src}
-            alt=""
-            fill
-            className="object-cover transition-transform duration-500 group-hover:scale-105"
-            sizes={imageSizes}
-            quality={imageQuality}
-          />
+    <article lang={lang} className="relative isolate h-full">
+      <div className={cn('group flex h-full flex-col rounded-3xl', className)}>
+        <Link
+          href={href}
+          aria-label={title}
+          aria-describedby={languageLabel ? languageLabelId : undefined}
+          hrefLang={lang}
+          lang={lang}
+          className="absolute inset-0 z-10 rounded-3xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        />
+        <AiImageDisclosureFrame
+          display={disclosure}
+          className={cn('mb-4', category && '[--ai-disclosure-top:3.75rem]')}
+        >
+          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
+            <Image
+              src={resolvedImage.src}
+              alt=""
+              fill
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              sizes={imageSizes}
+              quality={imageQuality}
+            />
 
-          {/* Category Badge - Top Right */}
-          {category && (
-            <div className="absolute top-3 right-3 left-3 flex justify-end sm:top-4 sm:right-4 sm:left-4">
-              <span
-                title={category}
-                lang={categoryLang}
-                className="line-clamp-2 max-w-full rounded-full bg-white px-2.5 py-1 text-[11px] leading-tight font-semibold break-words text-foreground shadow-sm sm:px-3 sm:text-xs"
-              >
-                {category}
-              </span>
-            </div>
-          )}
-        </div>
+            {/* Category badge */}
+            {category && (
+              <div className="absolute inset-x-3 top-3 flex justify-end sm:inset-x-4 sm:top-4">
+                <span
+                  title={category}
+                  lang={categoryLang}
+                  className="line-clamp-2 max-w-full rounded-full bg-white px-2.5 py-1 text-[11px] leading-tight font-semibold break-words text-foreground shadow-sm sm:px-3 sm:text-xs"
+                >
+                  {category}
+                </span>
+              </div>
+            )}
+          </div>
+        </AiImageDisclosureFrame>
 
         <div className="mb-3 flex min-h-[6.8rem] flex-col">
           {languageLabel && (
@@ -127,7 +132,7 @@ export const Simple: React.FC<
             {dateLabel || '\u00A0'}
           </span>
         </div>
-      </article>
-    </Link>
+      </div>
+    </article>
   )
 }

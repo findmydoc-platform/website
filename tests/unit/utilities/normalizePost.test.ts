@@ -58,4 +58,26 @@ describe('normalizePost', () => {
       quality: 70,
     })
   })
+
+  it('passes page-wide placement and the individual image placement requirement to a card', () => {
+    const heroImage = {
+      alt: 'Editorial image',
+      url: '/api/platformContentMedia/file/editorial-image.webp',
+      width: 1200,
+      height: 800,
+      aiDisclosure: 'generated',
+      aiDisclosureOnImage: true,
+    } as PlatformContentMedia
+    const options = { aiImageDisclosureSettings: { desktopPlacement: 'top-left', mobilePlacement: 'below' } } as const
+    const article = { title: 'Editorial post', slug: 'editorial-post' }
+
+    expect(normalizePost({ ...article, heroImage }, options).aiDisclosure).toMatchObject({
+      desktopPlacement: 'top-left',
+      mobilePlacement: 'below',
+      requiresOverlay: true,
+    })
+    expect(
+      normalizePost({ ...article, heroImage: { ...heroImage, aiDisclosure: null } }, options).aiDisclosure,
+    ).toBeUndefined()
+  })
 })

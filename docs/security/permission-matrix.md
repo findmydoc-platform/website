@@ -29,6 +29,8 @@ An Admin entry describes expected administrative access or authority. It does no
   can request the initial write through a separate Payload endpoint in Website Preview.
 - Public Page and Post reads require publication in the requested locale and return only that locale.
   Platform staff can read drafts and version history.
+- The `aiImageDisclosureSettings` global contains the public explanations for AI image labels. Anyone can read
+  the settings. Platform staff can edit the text for each Website locale.
 - A media file request and a media document read are different operations. File delivery follows the collection's
   publication and ownership rules. [Media access and storage](../integrations/storage.md)
 - Editorial image uploads through MCP require the key's image upload grant and the current staff member's

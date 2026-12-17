@@ -15,4 +15,6 @@ export type LandingTestimonial = {
   author: string
   role: string
   image: LandingTestimonialImage
+  aiDisclosure?: AiImageDisclosureDisplay
 }
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'

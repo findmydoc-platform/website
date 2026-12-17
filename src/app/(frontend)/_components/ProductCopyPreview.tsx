@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { CmsPageArticle } from '@/app/(frontend)/_components/CmsPageArticle'
+import { CmsPageArticle, loadCmsPageDisclosureSettings } from '@/app/(frontend)/_components/CmsPageArticle'
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
 import { ResetPasswordRequestForm } from '@/app/(frontend)/auth/password/reset/ResetPasswordRequestForm'
 import { loadPublishedPageRoute } from '@/app/(frontend)/_data/loadPageRoute'
@@ -79,6 +79,7 @@ export async function ProductCopyPreview({
           layout={route.page.layout}
           locale={route.locale}
           copyPreview={{ mapLinkHref: (href) => copyPreviewHref(href, root) }}
+          aiImageDisclosureSettings={await loadCmsPageDisclosureSettings(route.page.layout, route.locale, true)}
         />
       ) : (
         <CopyPreviewNotice>

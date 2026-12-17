@@ -552,6 +552,14 @@ const buildGlobalPlan = (event: GlobalRevalidationEvent): RevalidationPlan => {
         tags: [buildGlobalTag('cookieConsent'), buildSurfaceTag('public-chrome')],
         paths: [],
       })
+    case 'aiImageDisclosureSettings':
+      return createPlan({
+        ...base,
+        cacheClasses: ['shared-public'],
+        surfaceIds: [],
+        tags: [buildGlobalTag(global)],
+        paths: [],
+      })
     case 'aboutLanding':
     case 'partnerLanding':
       return createPlan({

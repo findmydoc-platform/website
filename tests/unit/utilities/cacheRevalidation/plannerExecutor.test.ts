@@ -235,6 +235,21 @@ describe('cache revalidation planner', () => {
     })
   })
 
+  it('invalidates the shared AI image disclosure settings tag without route fanout', () => {
+    const plan = planRevalidation({
+      kind: 'global',
+      global: 'aiImageDisclosureSettings',
+      operation: 'global-update',
+      source: { kind: 'global-hook' },
+    })
+
+    expect(plan).toMatchObject({
+      cacheClasses: ['shared-public'],
+      tags: ['global:aiImageDisclosureSettings'],
+      paths: [],
+    })
+  })
+
   it('maps globals and redirects through PR3 core surfaces only', () => {
     expect(
       planRevalidation({

@@ -67,6 +67,47 @@ const attachRequiredMedia = (landingPages: LandingPage): LandingPage => {
 }
 
 describe('landingPageContent normalizers', () => {
+  it('carries each populated landing image’s disclosure and overlay choice to its view', () => {
+    const landingPages = attachRequiredMedia(cloneBaselineLandingPages())
+    const onImage = { aiDisclosure: 'generated', aiDisclosureOnImage: true } as const
+    const normalPlacement = { aiDisclosure: 'modified', aiDisclosureOnImage: false } as const
+    const home = landingPages.home
+    const partners = landingPages.clinicPartners
+    const about = landingPages.about
+    const [homeTestimonial] = home.testimonials
+    const [partnerStep] = partners.process.steps
+    const [partnerTestimonial] = partners.testimonials
+    const [aboutTeamMember] = about.team
+    if (!homeTestimonial || !partnerStep || !partnerTestimonial || !aboutTeamMember) {
+      throw new Error('Expected baseline landing images')
+    }
+
+    Object.assign(home.hero.image, onImage)
+    Object.assign(home.features.backgroundImage, normalPlacement)
+    Object.assign(homeTestimonial.image, onImage)
+    Object.assign(partners.hero.image, normalPlacement)
+    Object.assign(partnerStep.image, onImage)
+    Object.assign(partnerTestimonial.image, normalPlacement)
+    Object.assign(about.hero.image, onImage)
+    Object.assign(aboutTeamMember.image, normalPlacement)
+
+    const homeContent = normalizeHomeLandingContent(landingPages)
+    expect(homeContent.hero).toMatchObject(onImage)
+    expect(homeContent.features.backgroundDisclosure).toEqual(normalPlacement)
+    expect(homeContent.testimonials[0]).toMatchObject(onImage)
+
+    const aboutContent = normalizeAboutLandingContent(landingPages)
+    expect(aboutContent.hero).toMatchObject(onImage)
+    expect(aboutContent.team[0]).toMatchObject(normalPlacement)
+    expect(aboutContent.team[1]).toMatchObject({ aiDisclosure: undefined, aiDisclosureOnImage: undefined })
+
+    const partnerContent = normalizeClinicPartnerLandingContent(landingPages)
+    expect(partnerContent.hero).toMatchObject(normalPlacement)
+    expect(partnerContent.process.stepImages[0]).toMatchObject(onImage)
+    expect(partnerContent.team[0]).toMatchObject(normalPlacement)
+    expect(partnerContent.testimonials[0]).toMatchObject(normalPlacement)
+  })
+
   it('maps CMS media, icon keys, and FAQ row IDs for the home landing page', () => {
     const landingPages = attachRequiredMedia(cloneBaselineLandingPages())
     landingPages.home.hero.imageAlt = 'Fixture for the home hero alternative text'

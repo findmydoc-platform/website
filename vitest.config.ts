@@ -116,6 +116,10 @@ const alias = {
   '@/components/templates': path.resolve(__dirname, './src/components/templates'),
   '@/components/pages': path.resolve(__dirname, './src/components/pages'),
 } as const
+const serverTestAlias = {
+  ...alias,
+  'server-only': path.resolve(dirname, 'tests/setup/nextServerOnly.ts'),
+}
 
 /**
  * Returns the last --project flag value when it aligns with a known coverage scope.
@@ -173,7 +177,7 @@ export default defineConfig({
     projects: [
       defineProject({
         resolve: {
-          alias,
+          alias: serverTestAlias,
         },
         test: {
           name: 'unit',
@@ -193,7 +197,7 @@ export default defineConfig({
       }),
       defineProject({
         resolve: {
-          alias,
+          alias: serverTestAlias,
         },
         test: {
           name: 'integration',

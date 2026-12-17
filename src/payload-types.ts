@@ -74,7 +74,6 @@ export interface Config {
     transactionalEmailEvents: TransactionalEmailEvent;
     pages: Page;
     posts: Post;
-    platformContentMedia: PlatformContentMedia;
     clinicMedia: ClinicMedia;
     clinicGalleryMedia: ClinicGalleryMedia;
     clinicGalleryEntries: ClinicGalleryEntry;
@@ -122,6 +121,7 @@ export interface Config {
     countries: Country;
     cities: City;
     tags: Tag;
+    platformContentMedia: PlatformContentMedia;
     authActions: AuthAction;
     recoveryRequestEvents: RecoveryRequestEvent;
     redirects: Redirect;
@@ -162,7 +162,6 @@ export interface Config {
     transactionalEmailEvents: TransactionalEmailEventsSelect<false> | TransactionalEmailEventsSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
     posts: PostsSelect<false> | PostsSelect<true>;
-    platformContentMedia: PlatformContentMediaSelect<false> | PlatformContentMediaSelect<true>;
     clinicMedia: ClinicMediaSelect<false> | ClinicMediaSelect<true>;
     clinicGalleryMedia: ClinicGalleryMediaSelect<false> | ClinicGalleryMediaSelect<true>;
     clinicGalleryEntries: ClinicGalleryEntriesSelect<false> | ClinicGalleryEntriesSelect<true>;
@@ -210,6 +209,7 @@ export interface Config {
     countries: CountriesSelect<false> | CountriesSelect<true>;
     cities: CitiesSelect<false> | CitiesSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
+    platformContentMedia: PlatformContentMediaSelect<false> | PlatformContentMediaSelect<true>;
     authActions: AuthActionsSelect<false> | AuthActionsSelect<true>;
     recoveryRequestEvents: RecoveryRequestEventsSelect<false> | RecoveryRequestEventsSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
@@ -229,6 +229,7 @@ export interface Config {
   };
   fallbackLocale: ('false' | 'none' | 'null') | false | null | ('en' | 'de') | ('en' | 'de')[];
   globals: {
+    aiImageDisclosureSettings: AiImageDisclosureSetting;
     header: Header;
     footer: Footer;
     cookieConsent: CookieConsent;
@@ -238,6 +239,7 @@ export interface Config {
     uiCopyDelivery: UiCopyDelivery;
   };
   globalsSelect: {
+    aiImageDisclosureSettings: AiImageDisclosureSettingsSelect<false> | AiImageDisclosureSettingsSelect<true>;
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     cookieConsent: CookieConsentSelect<false> | CookieConsentSelect<true>;
@@ -1202,6 +1204,19 @@ export interface PlatformContentMedia {
    * File path
    */
   storagePath: string;
+  /**
+   * Based on C2PA metadata in the uploaded file. Choose the AI image origin and the public label yourself.
+   */
+  aiOriginSuggestion?: ('generated' | 'modified') | null;
+  aiOrigin?: ('generated' | 'modified') | null;
+  /**
+   * Choose a label for a deepfake that viewers could mistake for authentic content in its intended use. Leave this blank when no label is needed.
+   */
+  aiDisclosure?: ('generated' | 'modified') | null;
+  /**
+   * Use this when the image could be taken for an authentic depiction of a real person, place or event.
+   */
+  aiDisclosureOnImage?: boolean | null;
   /**
    * Storage folder
    */
@@ -4307,10 +4322,6 @@ export interface PayloadLockedDocument {
         value: number | Post;
       } | null)
     | ({
-        relationTo: 'platformContentMedia';
-        value: number | PlatformContentMedia;
-      } | null)
-    | ({
         relationTo: 'clinicMedia';
         value: number | ClinicMedia;
       } | null)
@@ -4489,6 +4500,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'tags';
         value: number | Tag;
+      } | null)
+    | ({
+        relationTo: 'platformContentMedia';
+        value: number | PlatformContentMedia;
       } | null)
     | ({
         relationTo: 'redirects';
@@ -4805,105 +4820,6 @@ export interface PostsSelect<T extends boolean = true> {
   createdAt?: T;
   deletedAt?: T;
   _status?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "platformContentMedia_select".
- */
-export interface PlatformContentMediaSelect<T extends boolean = true> {
-  stableId?: T;
-  alt?: T;
-  caption?: T;
-  createdBy?: T;
-  storagePath?: T;
-  prefix?: T;
-  _objectKey?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  deletedAt?: T;
-  url?: T;
-  thumbnailURL?: T;
-  filename?: T;
-  mimeType?: T;
-  filesize?: T;
-  width?: T;
-  height?: T;
-  focalX?: T;
-  focalY?: T;
-  sizes?:
-    | T
-    | {
-        thumbnail?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-        square?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-        small?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-        medium?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-        large?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-        xlarge?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-        og?:
-          | T
-          | {
-              url?: T;
-              width?: T;
-              height?: T;
-              mimeType?: T;
-              filesize?: T;
-              filename?: T;
-            };
-      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -6389,6 +6305,109 @@ export interface TagsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "platformContentMedia_select".
+ */
+export interface PlatformContentMediaSelect<T extends boolean = true> {
+  stableId?: T;
+  alt?: T;
+  caption?: T;
+  createdBy?: T;
+  storagePath?: T;
+  aiOriginSuggestion?: T;
+  aiOrigin?: T;
+  aiDisclosure?: T;
+  aiDisclosureOnImage?: T;
+  prefix?: T;
+  _objectKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  deletedAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+  sizes?:
+    | T
+    | {
+        thumbnail?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        square?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        small?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        medium?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        large?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        xlarge?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        og?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "authActions_select".
  */
 export interface AuthActionsSelect<T extends boolean = true> {
@@ -6881,6 +6900,32 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
   batch?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aiImageDisclosureSettings".
+ */
+export interface AiImageDisclosureSetting {
+  id: number;
+  desktopPlacement?: ('auto' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'below') | null;
+  mobilePlacement?: ('auto' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'below') | null;
+  badgeBackgroundOpacity?: number | null;
+  generated?: {
+    /**
+     * Leave blank to use the website’s default explanation for this language.
+     */
+    explanation?: string | null;
+    additionalInformation?: string | null;
+  };
+  modified?: {
+    /**
+     * Leave blank to use the website’s default explanation for this language.
+     */
+    explanation?: string | null;
+    additionalInformation?: string | null;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -7872,6 +7917,30 @@ export interface UiCopyDelivery {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aiImageDisclosureSettings_select".
+ */
+export interface AiImageDisclosureSettingsSelect<T extends boolean = true> {
+  desktopPlacement?: T;
+  mobilePlacement?: T;
+  badgeBackgroundOpacity?: T;
+  generated?:
+    | T
+    | {
+        explanation?: T;
+        additionalInformation?: T;
+      };
+  modified?:
+    | T
+    | {
+        explanation?: T;
+        additionalInformation?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
 export interface HeaderSelect<T extends boolean = true> {
@@ -8618,7 +8687,6 @@ export interface TaskCreateCollectionExport {
       | 'transactionalEmailEvents'
       | 'pages'
       | 'posts'
-      | 'platformContentMedia'
       | 'clinicMedia'
       | 'clinicGalleryMedia'
       | 'clinicGalleryEntries'
@@ -8666,6 +8734,7 @@ export interface TaskCreateCollectionExport {
       | 'countries'
       | 'cities'
       | 'tags'
+      | 'platformContentMedia'
       | 'authActions'
       | 'recoveryRequestEvents'
       | 'redirects'

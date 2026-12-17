@@ -107,3 +107,4 @@ When adding a new ADR:
 - [042 — Review changes to agent instructions](./042-adr-review-changes-to-agent-instructions.md)
 - [043 — Fixed language routes for the Holding landing pages](./043-adr-holding-language-routes.md)
 - [044 — Website runtime delivery of Product UI Copy](./044-adr-website-runtime-product-ui-copy.md)
+- [045 — Optional German in Payload Admin](./045-adr-optional-german-payload-admin.md) _(Draft)_

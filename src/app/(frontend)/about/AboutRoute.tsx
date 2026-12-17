@@ -3,6 +3,8 @@ import { getTranslations } from 'next-intl/server'
 
 import { AboutPage } from '@/components/templates/AboutPage/Component'
 import { resolveEditorialLandingRoute } from '../_data/editorialLandingRoute'
+import { getAiImageDisclosureDisplay } from '@/features/aiImageDisclosure/display'
+import { loadAiImageDisclosureSettings } from '@/features/aiImageDisclosure/loadAiImageDisclosureSettings'
 import { buildAboutPageCopy } from '@/features/uiCopy/aboutPage'
 import { CONTACT_PATHS } from '@/i18n/contactPath'
 import { ABOUT_PATHS, CLINIC_PARTNER_PATHS, publishedEditorialDestination } from '@/i18n/editorialLandingPaths'
@@ -15,10 +17,11 @@ export async function renderAboutPage(locale: ContentLocale, previewRoot?: strin
   const route = await resolveEditorialLandingRoute('about', ABOUT_PATHS, locale, previewRoot)
   if (!route.available) return route.renderUnavailable()
 
-  const [content, publishedPartners, t] = await Promise.all([
+  const [content, publishedPartners, t, aiImageDisclosureSettings] = await Promise.all([
     getAboutLandingContent(locale),
     getEditorialLandingLanguages('clinicPartners'),
     getTranslations({ locale, namespace: 'website.aboutPage' }),
+    loadAiImageDisclosureSettings(locale, { live: Boolean(previewRoot) }),
   ])
   const partnerDestination = publishedEditorialDestination(CLINIC_PARTNER_PATHS, locale, publishedPartners)
   const copy = buildAboutPageCopy(
@@ -35,9 +38,25 @@ export async function renderAboutPage(locale: ContentLocale, previewRoot?: strin
     <>
       {route.switcher}
       <AboutPage
-        hero={content.hero}
+        hero={{
+          ...content.hero,
+          aiDisclosure: getAiImageDisclosureDisplay(
+            content.hero.aiDisclosure,
+            locale,
+            aiImageDisclosureSettings,
+            content.hero.aiDisclosureOnImage,
+          ),
+        }}
         why={content.why}
-        team={content.team}
+        team={content.team.map(({ aiDisclosure, aiDisclosureOnImage, ...member }) => ({
+          ...member,
+          aiDisclosure: getAiImageDisclosureDisplay(
+            aiDisclosure,
+            locale,
+            aiImageDisclosureSettings,
+            aiDisclosureOnImage,
+          ),
+        }))}
         transparency={content.transparency}
         copy={copy}
       />

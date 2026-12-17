@@ -1,10 +1,13 @@
+import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { slugField } from '@/fields/slugField'
+import { payloadAiImageDisclosure } from '@findmydoc-platform/payload-ai-image-disclosure'
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { nestedDocsPlugin } from '@payloadcms/plugin-nested-docs'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { seoPlugin } from '@payloadcms/plugin-seo'
 import { s3Storage } from '@payloadcms/storage-s3'
 import { Plugin, type Field } from 'payload'
+import { revalidateAiImageDisclosureSettings } from '@/features/aiImageDisclosure/revalidateSettings'
 import { revalidateDeletedRedirect, revalidateRedirects } from '@/hooks/revalidateRedirects'
 import { validateCmsPermanentRedirect } from '@/hooks/validateCmsPermanentRedirect'
 import { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
@@ -35,6 +38,31 @@ const generateURL: GenerateURL<Post | Page> = ({ doc }) => {
 }
 
 const s3StorageConfig = resolveS3StorageConfig(process.env)
+
+const registerAiImageDisclosure = payloadAiImageDisclosure({
+  collections: ['platformContentMedia'],
+  canReadEditorialFields: async ({ req }) => (await isPlatformStaff({ req })) === true,
+  settings: { canUpdate: isPlatformStaff, afterChange: revalidateAiImageDisclosureSettings },
+})
+
+const editorialAiImageDisclosure: Plugin = async (config) => {
+  const configured = await registerAiImageDisclosure(config)
+  const globals = configured.globals ?? []
+  const settings = globals.find((global) => global.slug === 'aiImageDisclosureSettings')
+  if (!settings) return configured
+
+  return {
+    ...configured,
+    globals: [
+      {
+        ...settings,
+        label: { en: 'AI image disclosure', de: 'KI-Bildkennzeichnung' },
+        admin: { ...settings.admin, group: 'Content & Media' },
+      },
+      ...globals.filter((global) => global !== settings),
+    ],
+  }
+}
 
 const disableLocalizationForPluginField = (field: Field): Field => {
   const nextField: PluginConfigField = {
@@ -197,6 +225,7 @@ export const plugins: Plugin[] = [
       },
     },
   }),
+  editorialAiImageDisclosure,
   createMcpPlugin(),
   importExport,
   s3StoragePlugin,

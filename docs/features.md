@@ -34,6 +34,28 @@ independent native locale publication.
 The [landing-page global](../src/globals/LandingPages) supplies the homepage and clinic-partner landing content. The
 [baseline seed](./seeding.md) supplies its initial text and media references. In Full mode, missing required content on either page fails visibly so static or Storybook content cannot hide an incomplete CMS or seed. [Why the fallback was removed](https://github.com/findmydoc-platform/website/pull/1307#management-summary)
 
+### AI image disclosure
+
+The [Payload plugin configuration](../src/plugins/index.ts) enables disclosure fields on `platformContentMedia`.
+Editors record an image's origin and its public disclosure separately. Embedded C2PA evidence can suggest an origin.
+Replacing the file reevaluates that suggestion and preserves the editor's choices. Missing or inconclusive evidence
+leaves the suggestion blank. Only the editor's disclosure choice controls the public badge.
+
+The badge follows the media record across public editorial images, including blog cards, article media, title images,
+and editorial content blocks. It shows black “AI” text on a translucent white background. Hovering, focusing the
+button or opening the explanation expands the badge. An empty disclosure field leaves the image unlabelled.
+
+Platform staff can open **AI image disclosure** next to editorial media under **Content & Media** in Payload.
+They can set a position for desktop and mobile and inspect both in an expandable example preview.
+Each setting can use the automatic position, any of the four image corners, or the area directly below the image.
+The background opacity slider applies to both devices and all locales. It defaults to 50% and accepts whole percentages
+up to 100%. The preview shows the selected opacity before saving.
+Automatic placement keeps compact images clear on mobile and places the badge on title images. Editors can also
+keep the full label visible on an individual image. Title images and images with that requirement use an on-image
+position when the settings specify below the image. Platform staff can edit explanations and optional additional
+information for each label and language. The badge uses the built-in explanation when the custom explanation is empty.
+[Plugin setup](./setup.md#adopt-an-ai-image-disclosure-plugin-release)
+
 ## Temporary Landing Mode
 
 PostHog's server-side `temporary-landing-mode` flag chooses Full or Holding. An unavailable flag evaluation uses

@@ -79,6 +79,10 @@ vi.mock('payload', async (importOriginal) => {
   }
 })
 
+vi.mock('@/features/aiImageDisclosure/loadAiImageDisclosureSettings', () => ({
+  loadAiImageDisclosureSettings: async () => ({}),
+}))
+
 vi.mock('@/app/(frontend)/_components/PayloadRedirects', () => ({
   PayloadRedirects: mocks.payloadRedirectsComponent,
 }))

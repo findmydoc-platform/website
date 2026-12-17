@@ -9,7 +9,7 @@ import {
 import { getPublicErrorCopy } from '@/features/uiCopy/publicErrors'
 import { PayloadRedirects } from '@/app/(frontend)/_components/PayloadRedirects'
 
-import { CmsPageArticle } from '@/app/(frontend)/_components/CmsPageArticle'
+import { CmsPageArticle, loadCmsPageDisclosureSettings } from '@/app/(frontend)/_components/CmsPageArticle'
 import { generateMeta } from '@/utilities/generateMeta'
 import { findPublicCmsCanonicalBySlug } from '@/app/(frontend)/_data/resolveRedirectTargetPath'
 import { parseCmsRedirectPath } from '@/utilities/content/cmsRedirectPaths'
@@ -91,8 +91,14 @@ export default async function Page(args: Args) {
     })
   }
 
+  const {
+    page: { layout },
+    locale,
+  } = route
+  const aiImageDisclosureSettings = await loadCmsPageDisclosureSettings(layout, locale, draft)
+
   return (
-    <CmsPageArticle layout={route.page.layout} locale={route.locale}>
+    <CmsPageArticle layout={layout} locale={locale} aiImageDisclosureSettings={aiImageDisclosureSettings}>
       <CmsDocumentLanguage locale={route.locale} />
       {!draft && (
         <CmsLanguageSwitchRoute

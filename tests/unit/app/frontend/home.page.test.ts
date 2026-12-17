@@ -86,6 +86,10 @@ vi.mock('@/utilities/landing/medicalSpecialtyCategories', () => ({
   getLandingMedicalSpecialtyCategories: mocks.getLandingMedicalSpecialtyCategoriesMock,
 }))
 
+vi.mock('@/features/aiImageDisclosure/loadAiImageDisclosureSettings', () => ({
+  loadAiImageDisclosureSettings: async () => ({}),
+}))
+
 vi.mock('@/utilities/blog/normalizePost', () => ({
   normalizePost: mocks.normalizePostMock,
 }))

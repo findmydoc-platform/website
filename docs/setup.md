@@ -40,6 +40,21 @@ Review `package.json` and `pnpm-lock.yaml` together. Use a trusted Website pull 
 When a Dependabot proposal needs a PR Preview, carry its version and lockfile updates to a maintainer branch.
 The reviewed Website version reaches production through the joint platform release.
 
+### Adopt an AI image disclosure plugin release
+
+The Website pins `@findmydoc-platform/payload-ai-image-disclosure` in `package.json` and `pnpm-lock.yaml`. The package
+comes from the [private Payload plugin monorepo](https://github.com/findmydoc-platform/payload-plugins). Local builds,
+CI, and hosted builds use the existing
+[private package credentials](./engineering/transactional-email-platform-foundation.md#private-package-installation).
+The account behind `GH_PACKAGES_READ_TOKEN` needs read access to the disclosure package. Keep the package's GitHub
+Actions access grant to the public Website repository disabled.
+
+Update both dependency files to the exact published version. Run `pnpm install --frozen-lockfile --strict-peer-dependencies`
+to verify the update. If the plugin changes the Payload schema, run `pnpm generate` and follow the
+[migration workflow](#migrations). The Website pins a compatible `@contentauth/c2pa-node` version as a direct runtime
+dependency. Keep its install script enabled in `pnpm.onlyBuiltDependencies` and its entry in Next.js
+`serverExternalPackages` so the production build can load and trace the native binary.
+
 ### Environment Mode Matrix
 
 The repository supports `local`, `hybrid`, and `cloud` operation with the same codebase.

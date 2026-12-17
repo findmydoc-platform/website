@@ -1,4 +1,4 @@
-import { MediaBlock } from '@/blocks/MediaBlock/Component'
+import { MediaBlock, type ResolveImageDisclosure } from '@/blocks/MediaBlock/Component'
 import { DefaultNodeTypes, SerializedBlockNode } from '@payloadcms/richtext-lexical'
 import { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import {
@@ -24,7 +24,11 @@ const linkConverters = LinkJSXConverter({})
 type NodeTypes = DefaultNodeTypes | SerializedBlockNode<CTABlockProps | MediaBlockProps | BannerBlockProps>
 
 const createJsxConverters =
-  (contentLocale?: ContentLocaleContext, mapLinkHref?: MapCmsLinkHref): JSXConvertersFunction<NodeTypes> =>
+  (
+    contentLocale?: ContentLocaleContext,
+    mapLinkHref?: MapCmsLinkHref,
+    resolveImageDisclosure?: ResolveImageDisclosure,
+  ): JSXConvertersFunction<NodeTypes> =>
   ({ defaultConverters }) => ({
     ...defaultConverters,
     ...linkConverters,
@@ -68,6 +72,7 @@ const createJsxConverters =
           mapLinkHref={mapLinkHref}
           enableGutter={false}
           disableInnerContainer={true}
+          resolveImageDisclosure={resolveImageDisclosure}
         />
       ),
       cta: ({ node }) => <CallToActionBlock {...node.fields} contentLocale={contentLocale} mapLinkHref={mapLinkHref} />,
@@ -78,16 +83,25 @@ type Props = {
   data: SerializedEditorState
   contentLocale?: ContentLocaleContext
   mapLinkHref?: MapCmsLinkHref
+  resolveImageDisclosure?: ResolveImageDisclosure
   enableGutter?: boolean
   enableProse?: boolean
 } & React.HTMLAttributes<HTMLDivElement>
 
 export default function RichText(props: Props) {
-  const { className, contentLocale, mapLinkHref, enableProse = true, enableGutter = true, ...rest } = props
+  const {
+    className,
+    contentLocale,
+    mapLinkHref,
+    resolveImageDisclosure,
+    enableProse = true,
+    enableGutter = true,
+    ...rest
+  } = props
 
   return (
     <RichTextWithoutBlocks
-      converters={createJsxConverters(contentLocale, mapLinkHref)}
+      converters={createJsxConverters(contentLocale, mapLinkHref, resolveImageDisclosure)}
       className={cn(
         {
           [containerVariants({ variant: 'default' })]: enableGutter,

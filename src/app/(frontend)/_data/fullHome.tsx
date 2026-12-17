@@ -23,6 +23,8 @@ import type { ContentLocale } from '@/utilities/contentLocalization'
 import { createSiteMetadata, generateMeta } from '@/utilities/generateMeta'
 import { getHomeLandingContent } from '@/utilities/landing/landingPageContent'
 import { getLandingMedicalSpecialtyCategories } from '@/utilities/landing/medicalSpecialtyCategories'
+import { getAiImageDisclosureDisplay } from '@/features/aiImageDisclosure/display'
+import { loadAiImageDisclosureSettings } from '@/features/aiImageDisclosure/loadAiImageDisclosureSettings'
 import { localizeArchiveCards } from '../posts/localizeArchiveCards'
 import { getPublishedNavigationPageSlugs } from './holdingLegalLinks'
 
@@ -43,25 +45,27 @@ export async function renderFullHome(
   } = {},
 ) {
   const payload = await getPayload({ config: configPromise })
-  const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog] = await Promise.all([
-    getHomeLandingContent(locale),
-    getCachedLandingPostTeasers(locale),
-    getLandingMedicalSpecialtyCategories(payload, locale),
-    payload.find({
-      collection: 'cities',
-      locale,
-      fallbackLocale: false,
-      depth: 0,
-      limit: 250,
-      overrideAccess: false,
-      pagination: false,
-      sort: 'name',
-      select: { id: true, name: true, displayName: true },
-    }),
-    isEnglishFullHomeAvailable(locale),
-    getTranslations({ locale, namespace: 'website.home' }),
-    getTranslations({ locale, namespace: 'blog' }),
-  ])
+  const [landingContent, posts, specialtyCategories, cityResult, englishAvailable, t, blog, aiImageDisclosureSettings] =
+    await Promise.all([
+      getHomeLandingContent(locale),
+      getCachedLandingPostTeasers(locale),
+      getLandingMedicalSpecialtyCategories(payload, locale),
+      payload.find({
+        collection: 'cities',
+        locale,
+        fallbackLocale: false,
+        depth: 0,
+        limit: 250,
+        overrideAccess: false,
+        pagination: false,
+        sort: 'name',
+        select: { id: true, name: true, displayName: true },
+      }),
+      isEnglishFullHomeAvailable(locale),
+      getTranslations({ locale, namespace: 'website.home' }),
+      getTranslations({ locale, namespace: 'blog' }),
+      loadAiImageDisclosureSettings(locale, { live: Boolean(previewRoot) }),
+    ])
 
   const additionalBlocks = page?.layout?.filter(
     (block) => block.blockType !== 'content' || Boolean(block.columns?.length),
@@ -75,7 +79,11 @@ export async function renderFullHome(
     .filter(({ label }) => Boolean(label))
     .sort((a, b) => a.label.localeCompare(b.label, locale))
   const testimonialIndex = (index: number) => ({ index: index + 1, total: landingContent.testimonials.length })
-  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, previewRoot)
+  const testimonials = landingContent.testimonials.map(({ aiDisclosure, aiDisclosureOnImage, ...testimonial }) => ({
+    ...testimonial,
+    aiDisclosure: getAiImageDisclosureDisplay(aiDisclosure, locale, aiImageDisclosureSettings, aiDisclosureOnImage),
+  }))
+  const normalizedPosts = await localizeArchiveCards(posts, locale, blog, { previewRoot, aiImageDisclosureSettings })
 
   return (
     <article lang={locale}>
@@ -91,6 +99,12 @@ export async function renderFullHome(
         title={landingContent.hero.title || page?.title || blog('navigation.home')}
         description={landingContent.hero.description}
         image={landingContent.hero.image}
+        aiDisclosure={getAiImageDisclosureDisplay(
+          landingContent.hero.aiDisclosure,
+          locale,
+          aiImageDisclosureSettings,
+          landingContent.hero.aiDisclosureOnImage,
+        )}
         variant="homepage"
         searchDestination={comparisonPath}
         searchCopy={{
@@ -112,22 +126,18 @@ export async function renderFullHome(
         searchOptions={{ service: heroServiceOptions, location: heroLocationOptions }}
       />
 
-      {landingContent.testimonialsIntro.title && landingContent.testimonials.length > 0 && (
+      {landingContent.testimonialsIntro.title && testimonials.length > 0 && (
         <ScrollReveal>
           <LandingTestimonials
-            testimonials={landingContent.testimonials}
+            testimonials={testimonials}
             title={landingContent.testimonialsIntro.title}
             description={landingContent.testimonialsIntro.description}
             className="md:pt-28"
             copy={{
               carousel: t('testimonials.carousel'),
               slide: t('testimonials.slide'),
-              positions: landingContent.testimonials.map((_, index) =>
-                t('testimonials.position', testimonialIndex(index)),
-              ),
-              navigation: landingContent.testimonials.map((_, index) =>
-                t('testimonials.goTo', testimonialIndex(index)),
-              ),
+              positions: testimonials.map((_, index) => t('testimonials.position', testimonialIndex(index))),
+              navigation: testimonials.map((_, index) => t('testimonials.goTo', testimonialIndex(index))),
             }}
           />
         </ScrollReveal>
@@ -165,6 +175,12 @@ export async function renderFullHome(
           <LandingFeatures
             variant="green"
             backgroundImage={landingContent.features.backgroundImage}
+            backgroundDisclosure={getAiImageDisclosureDisplay(
+              landingContent.features.backgroundDisclosure.aiDisclosure,
+              locale,
+              aiImageDisclosureSettings,
+              landingContent.features.backgroundDisclosure.aiDisclosureOnImage,
+            )}
             backgroundParallax={{ rangePx: 64 }}
             features={landingContent.features.items.filter((feature) => Boolean(feature.title && feature.description))}
             title={landingContent.features.title}
@@ -227,6 +243,7 @@ export async function renderFullHome(
       {beforeAdditionalBlocks}
       {additionalBlocks && (
         <RenderBlocks
+          aiImageDisclosureSettings={aiImageDisclosureSettings}
           blocks={additionalBlocks}
           contentLocale={{ locale, fallbackLocale: false }}
           copyPreview={copyPreview}

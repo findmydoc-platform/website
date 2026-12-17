@@ -101,6 +101,7 @@ const nextConfig = {
   },
   reactStrictMode: true,
   redirects,
+  serverExternalPackages: ['@contentauth/c2pa-node'],
   turbopack: {
     resolveExtensions: ['.mdx', '.tsx', '.ts', '.jsx', '.js', '.mjs', '.json'],
   },

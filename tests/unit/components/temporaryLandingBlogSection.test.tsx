@@ -44,7 +44,7 @@ describe('TemporaryLandingBlogSection', () => {
 
     const link = screen.getByRole('link', { name: posts[0]!.title })
     expect(link.getAttribute('lang')).toBe('en')
-    expect(screen.getByText(posts[0]!.excerpt).closest('[lang]')).toBe(link)
+    expect(screen.getByText(posts[0]!.excerpt).closest('[lang]')?.getAttribute('lang')).toBe('en')
     expect(screen.getByRole('heading', { level: 2 }).closest('[lang]')).toBeNull()
   })
 

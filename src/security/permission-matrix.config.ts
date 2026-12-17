@@ -592,7 +592,8 @@ export const permissionMatrix: PermissionMatrix = {
         delete: { type: 'platform' },
         admin: { type: 'platform' },
       },
-      notes: 'Platform marketing assets - platform write, public read',
+      notes:
+        'Public media includes the selected AI disclosure. Only platform staff can read the editorial AI origin or edit the media.',
     },
     clinicMedia: {
       slug: 'clinicMedia',

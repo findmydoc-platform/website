@@ -19,6 +19,9 @@ vi.mock('@/app/(frontend)/_data/holdingLegalLinks', () => ({
   }),
 }))
 vi.mock('@/utilities/content/serverData', () => ({ getCachedPostArchivePage: mocks.archive }))
+vi.mock('@/features/aiImageDisclosure/loadAiImageDisclosureSettings', () => ({
+  loadAiImageDisclosureSettings: async () => ({}),
+}))
 vi.mock('@/features/languageSwitch/LanguageSwitchRouteProvider.client', () => ({
   LanguageSwitchRoute: () => null,
 }))

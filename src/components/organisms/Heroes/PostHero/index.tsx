@@ -2,12 +2,14 @@ import { formatDateTime } from '@/utilities/formatDateTime'
 import React from 'react'
 import { Calendar, Clock } from 'lucide-react'
 
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { Container } from '@/components/molecules/Container'
 import { Breadcrumb, type BreadcrumbItem } from '@/components/molecules/Breadcrumb'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
 import type { StaticImageData } from 'next/image'
+import { HeroImageDisclosureFrame } from '../HeroImageDisclosureFrame.client'
 
 const BLOG_PLACEHOLDER_SRC = '/images/blog-placeholder-1600-900.svg'
 
@@ -38,6 +40,7 @@ export type PostHeroProps = {
     sizes?: string
     quality?: number
   }
+  aiDisclosure?: AiImageDisclosureDisplay
   overlayOpacity?: number
 }
 
@@ -55,6 +58,7 @@ export const PostHero: React.FC<PostHeroProps> = ({
   readTimeLang,
   breadcrumbs,
   image,
+  aiDisclosure,
   overlayOpacity = 72,
 }) => {
   // Backward compatibility: use authors if author not provided.
@@ -67,6 +71,8 @@ export const PostHero: React.FC<PostHeroProps> = ({
   const authorAvatar = displayAuthor?.avatar || avatarFallback
   const authorRole = displayAuthor?.role || (author ? 'Author' : 'Editorial Team')
   const resolvedImage = image ?? { src: BLOG_PLACEHOLDER_SRC, alt: '' }
+  const disclosure = image ? aiDisclosure : undefined
+  const replacement = { replacementSrc: BLOG_PLACEHOLDER_SRC, alt: '' }
   const clampedOverlayOpacity = Math.max(0, Math.min(100, overlayOpacity))
   const strongOverlay = clampedOverlayOpacity / 100
   const softOverlay = Math.max(strongOverlay * 0.55, 0)
@@ -74,16 +80,17 @@ export const PostHero: React.FC<PostHeroProps> = ({
   const topOverlay = Math.max(strongOverlay * 0.1, 0)
 
   return (
-    <div className="relative isolate overflow-hidden">
+    <HeroImageDisclosureFrame
+      display={disclosure}
+      className="relative isolate overflow-hidden has-[[data-image-replacement]]:[&_[data-ai-image-disclosure-badge]]:hidden"
+    >
       <div className="absolute inset-0 -z-10 select-none">
         <FallbackImage
           fill
           priority
           className="object-cover"
           src={resolvedImage.src}
-          fallbackSrc={
-            resolvedImage.fallbackSrc ? [resolvedImage.fallbackSrc, BLOG_PLACEHOLDER_SRC] : BLOG_PLACEHOLDER_SRC
-          }
+          fallbackSrc={resolvedImage.fallbackSrc ? [resolvedImage.fallbackSrc, replacement] : replacement}
           alt={resolvedImage.alt}
           width={resolvedImage.width}
           height={resolvedImage.height}
@@ -186,6 +193,6 @@ export const PostHero: React.FC<PostHeroProps> = ({
           </div>
         </div>
       </Container>
-    </div>
+    </HeroImageDisclosureFrame>
   )
 }

@@ -1,7 +1,10 @@
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import type { StaticImageData } from 'next/image'
 import type { ElementType, Ref } from 'react'
 
 export interface Props {
+  /** Optional disclosure for the rendered image. */
+  aiDisclosure?: AiImageDisclosureDisplay
   alt?: string
   className?: string
   fill?: boolean // for NextImage only

@@ -1,12 +1,16 @@
 import React from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
+
+import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'
 import { cn } from '@/utilities/ui'
 import { Container } from '@/components/molecules/Container'
 
 export type ColSize = 'full' | 'half' | 'oneThird' | 'twoThirds'
 
 export type ContentImage = {
+  aiDisclosure?: AiImageDisclosureDisplay
   src?: string
   width?: number
   height?: number
@@ -60,8 +64,7 @@ export const Content: React.FC<ContentProps> = ({ columns, className }) => {
 
               const imgClass = cn(
                 'h-auto w-full rounded-md bg-gray-50 object-cover',
-                imageSize === 'wide' && 'lg:-mx-6',
-                imageSize === 'full' && 'w-full',
+                imageSize === 'wide' && !image?.aiDisclosure && 'lg:-mx-6',
               )
 
               return (
@@ -78,6 +81,7 @@ export const Content: React.FC<ContentProps> = ({ columns, className }) => {
 
                       const figureClass = cn(
                         isHorizontal && 'md:w-1/3',
+                        isHorizontal && image?.aiDisclosure && 'md:min-w-36',
                         imagePosition === 'right' && 'md:mt-0',
                         (imagePosition === 'bottom' || imagePosition === 'right') && 'mt-4',
                       )
@@ -87,15 +91,20 @@ export const Content: React.FC<ContentProps> = ({ columns, className }) => {
 
                       const imageEl = src ? (
                         <figure className={figureClass}>
-                          <Image
-                            src={src}
-                            alt={alt}
-                            width={effectiveWidth}
-                            height={effectiveHeight}
-                            className={imgClass}
-                            unoptimized
-                            sizes="100vw"
-                          />
+                          <AiImageDisclosureFrame
+                            display={image?.aiDisclosure}
+                            className={imageSize === 'wide' && image?.aiDisclosure ? 'lg:-mx-6 lg:w-full' : undefined}
+                          >
+                            <Image
+                              src={src}
+                              alt={alt}
+                              width={effectiveWidth}
+                              height={effectiveHeight}
+                              className={imgClass}
+                              unoptimized
+                              sizes="100vw"
+                            />
+                          </AiImageDisclosureFrame>
                           {caption && <figcaption className="mt-2 text-sm text-muted-foreground">{caption}</figcaption>}
                         </figure>
                       ) : null

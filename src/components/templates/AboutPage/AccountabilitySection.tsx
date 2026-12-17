@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import React, { useEffect, useId, useRef, useState } from 'react'
+import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 
 import { Heading } from '@/components/atoms/Heading'
 import { TrustAtom } from '@/components/atoms/TrustAtom'
@@ -134,24 +135,26 @@ const TeamSpotlight: React.FC<{
       <div>
         <div className="border-b border-site-divider/70 pb-7">
           <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-7">
-            <div className="relative h-[10.5rem] w-[7.5rem] overflow-hidden rounded-[4px] bg-site-section ring-1 ring-site-divider/80 sm:h-[12.5rem] sm:w-36">
-              <Image
-                src={member.image.src}
-                alt={member.image.alt}
-                fill
-                className={cn(
-                  'object-cover grayscale transition-opacity duration-200 ease-out motion-reduce:transition-none',
-                  imageReady ? 'opacity-100' : 'opacity-0',
-                )}
-                sizes={spotlightImageSizes}
-                quality={member.image.quality ?? 75}
-                loading={index === 0 ? undefined : 'eager'}
-                onError={() => setImageReady(true)}
-                onLoad={() => setImageReady(true)}
-                priority={index === 0}
-                style={resolveImageObjectPositionStyle(member.image)}
-              />
-            </div>
+            <AiImageDisclosureFrame display={member.aiDisclosure}>
+              <div className="relative h-[10.5rem] w-[7.5rem] overflow-hidden rounded-[4px] bg-site-section ring-1 ring-site-divider/80 sm:h-[12.5rem] sm:w-36">
+                <Image
+                  src={member.image.src}
+                  alt={member.image.alt}
+                  fill
+                  className={cn(
+                    'object-cover grayscale transition-opacity duration-200 ease-out motion-reduce:transition-none',
+                    imageReady ? 'opacity-100' : 'opacity-0',
+                  )}
+                  sizes={spotlightImageSizes}
+                  quality={member.image.quality ?? 75}
+                  loading={index === 0 ? undefined : 'eager'}
+                  onError={() => setImageReady(true)}
+                  onLoad={() => setImageReady(true)}
+                  priority={index === 0}
+                  style={resolveImageObjectPositionStyle(member.image)}
+                />
+              </div>
+            </AiImageDisclosureFrame>
             <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 min-w-0 motion-safe:duration-200 motion-reduce:animate-none">
               <p className="text-xs font-semibold tracking-[0.16em] wrap-anywhere text-primary uppercase">
                 {details.label}

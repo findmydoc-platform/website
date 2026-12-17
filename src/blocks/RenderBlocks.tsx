@@ -1,15 +1,16 @@
 import React, { Fragment } from 'react'
 
 import type { Page } from '@/payload-types'
-import type { ContentLocaleContext } from '@/utilities/contentLocalization'
+import { DEFAULT_CONTENT_LOCALE, type ContentLocaleContext } from '@/utilities/contentLocalization'
 
 import { ArchiveBlock } from '@/blocks/ArchiveBlock/Component'
 import { BlogHeroBlock } from '@/blocks/BlogHero/Component'
 import { CallToActionBlock } from '@/blocks/CallToAction/Component'
 import { ContentBlock } from '@/blocks/Content/Component'
 import { FormBlockAdapter } from '@/blocks/Form/FormBlockAdapter'
-import { MediaBlock } from '@/blocks/MediaBlock/Component'
+import { MediaBlock, type ResolveImageDisclosure } from '@/blocks/MediaBlock/Component'
 import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
+import { getAiImageDisclosureDisplay, type AiImageDisclosureSettings } from '@/features/aiImageDisclosure/display'
 
 const blockComponents = {
   archive: ArchiveBlock,
@@ -23,42 +24,38 @@ const blockComponents = {
 export type CmsBlockCopyPreview = { mapLinkHref: MapCmsLinkHref }
 
 export const RenderBlocks: React.FC<{
+  aiImageDisclosureSettings?: AiImageDisclosureSettings
   blocks: Page['layout'][0][]
   contentLocale?: ContentLocaleContext
   copyPreview?: CmsBlockCopyPreview
-}> = (props) => {
-  const { blocks, contentLocale, copyPreview } = props
+}> = ({ aiImageDisclosureSettings, blocks, contentLocale, copyPreview }) => {
+  if (!Array.isArray(blocks) || !blocks.length) return null
 
-  const hasBlocks = blocks && Array.isArray(blocks) && blocks.length > 0
+  const locale = contentLocale?.locale ?? DEFAULT_CONTENT_LOCALE
+  const resolveImageDisclosure: ResolveImageDisclosure = (choice, requiresOverlay) =>
+    getAiImageDisclosureDisplay(choice, locale, aiImageDisclosureSettings, requiresOverlay)
 
-  if (hasBlocks) {
-    return (
-      <Fragment>
-        {blocks.map((block, index) => {
-          const { blockType } = block
+  return (
+    <Fragment>
+      {blocks.map((block, index) => {
+        const { blockType } = block
+        if (!Object.hasOwn(blockComponents, blockType)) return null
+        const Block = blockComponents[blockType] as React.ComponentType<Record<string, unknown>>
 
-          if (blockType && blockType in blockComponents) {
-            const Block = blockComponents[blockType] as React.ComponentType<Record<string, unknown>>
-
-            if (Block) {
-              return (
-                <div className="my-16" key={index}>
-                  <Block
-                    {...(block as unknown as Record<string, unknown>)}
-                    contentLocale={contentLocale}
-                    mapLinkHref={copyPreview?.mapLinkHref}
-                    {...(blockType === 'formBlock' && { copyPreview: Boolean(copyPreview) })}
-                    disableInnerContainer
-                  />
-                </div>
-              )
-            }
-          }
-          return null
-        })}
-      </Fragment>
-    )
-  }
-
-  return null
+        return (
+          <div className="my-16" key={index}>
+            <Block
+              {...(block as unknown as Record<string, unknown>)}
+              contentLocale={contentLocale}
+              mapLinkHref={copyPreview?.mapLinkHref}
+              {...(blockType === 'formBlock' && { copyPreview: Boolean(copyPreview) })}
+              {...(blockType === 'archive' && { aiImageDisclosureSettings })}
+              resolveImageDisclosure={resolveImageDisclosure}
+              disableInnerContainer
+            />
+          </div>
+        )
+      })}
+    </Fragment>
+  )
 }

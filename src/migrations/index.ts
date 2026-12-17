@@ -133,10 +133,7 @@ import * as migration_20261208_213236_store_latest_lettermint_event from './2026
 import * as migration_20261209_101604_store_lettermint_replay_receipts from './20261209_101604_store_lettermint_replay_receipts'
 import * as migration_20261210_083429_remove_legacy_lettermint_event_fields from './20261210_083429_remove_legacy_lettermint_event_fields'
 import * as migration_20261211_103549_add_ui_copy_delivery from './20261211_103549_add_ui_copy_delivery'
-import * as migration_20261215_143702_editorial_ai_image_disclosure from './20261215_143702_editorial_ai_image_disclosure'
-import * as migration_20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion from './20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion'
-import * as migration_20261216_150001_editorial_ai_image_disclosure_placement from './20261216_150001_editorial_ai_image_disclosure_placement'
-import * as migration_20261217_090240_editorial_ai_image_disclosure_badge_opacity from './20261217_090240_editorial_ai_image_disclosure_badge_opacity'
+import * as migration_20261217_103449_editorial_ai_image_disclosure from './20261217_103449_editorial_ai_image_disclosure'
 
 export const migrations = [
   {
@@ -815,23 +812,8 @@ export const migrations = [
     name: '20261211_103549_add_ui_copy_delivery',
   },
   {
-    up: migration_20261215_143702_editorial_ai_image_disclosure.up,
-    down: migration_20261215_143702_editorial_ai_image_disclosure.down,
-    name: '20261215_143702_editorial_ai_image_disclosure',
-  },
-  {
-    up: migration_20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion.up,
-    down: migration_20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion.down,
-    name: '20261215_151133_editorial_ai_image_disclosure_settings_and_suggestion',
-  },
-  {
-    up: migration_20261216_150001_editorial_ai_image_disclosure_placement.up,
-    down: migration_20261216_150001_editorial_ai_image_disclosure_placement.down,
-    name: '20261216_150001_editorial_ai_image_disclosure_placement',
-  },
-  {
-    up: migration_20261217_090240_editorial_ai_image_disclosure_badge_opacity.up,
-    down: migration_20261217_090240_editorial_ai_image_disclosure_badge_opacity.down,
-    name: '20261217_090240_editorial_ai_image_disclosure_badge_opacity',
+    up: migration_20261217_103449_editorial_ai_image_disclosure.up,
+    down: migration_20261217_103449_editorial_ai_image_disclosure.down,
+    name: '20261217_103449_editorial_ai_image_disclosure',
   },
 ]

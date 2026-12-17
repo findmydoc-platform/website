@@ -1,10 +1,13 @@
+import { clinicOnboardingGrantSection, clinicOnboardingTools } from './clinicOnboarding'
 import { clinicTreatmentGrantSection, clinicTreatmentTools } from './clinicTreatments'
 import { doctorProfileGrantSection, doctorProfileManageActions, doctorProfileReadActions } from './doctorProfileTools'
 import { defineGroupedTaskTool } from './taskTools'
 import { defineReferenceData } from './referenceData'
+import { specialtyReferenceCatalogs } from './specialtyReferenceCatalogs'
 import { treatmentReferenceCatalogs } from './treatmentReferenceCatalogs'
 
 const referenceData = defineReferenceData({
+  ...specialtyReferenceCatalogs,
   ...treatmentReferenceCatalogs,
 })
 
@@ -19,5 +22,16 @@ const manageDoctorProfile = defineGroupedTaskTool(
   { ...doctorProfileManageActions },
 )
 
-export const mcpTaskGrantSections = [clinicTreatmentGrantSection, doctorProfileGrantSection, referenceData.grantSection]
-export const mcpTaskTools = [...clinicTreatmentTools, readClinicDoctors, manageDoctorProfile, referenceData.tool]
+export const mcpTaskGrantSections = [
+  clinicOnboardingGrantSection,
+  clinicTreatmentGrantSection,
+  doctorProfileGrantSection,
+  referenceData.grantSection,
+]
+export const mcpTaskTools = [
+  ...clinicOnboardingTools,
+  ...clinicTreatmentTools,
+  readClinicDoctors,
+  manageDoctorProfile,
+  referenceData.tool,
+]

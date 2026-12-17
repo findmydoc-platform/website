@@ -30,6 +30,28 @@ export function postDraftStatus(title?: string | null, status?: 'draft' | 'publi
   return status === 'published' ? 'published' : 'draft'
 }
 
+export const missingEnglishDraftAdvisory = {
+  code: 'missing_english_draft',
+  locale: 'en',
+  suggestedAction: 'prepare_english_draft',
+} as const
+
+export async function readEnglishDraftAdvisory(req: PayloadRequest, id: number) {
+  const post = await req.payload.findByID({
+    collection: 'posts',
+    id,
+    locale: 'en',
+    draft: true,
+    fallbackLocale: false,
+    depth: 0,
+    disableErrors: true,
+    overrideAccess: false,
+    req,
+    select: { title: true },
+  })
+  if (post && postDraftStatus(post.title) === 'missing_draft') return missingEnglishDraftAdvisory
+}
+
 export async function readPostDraftState(req: PayloadRequest, id: number, locale: ContentLocale) {
   const post = await req.payload.findByID({
     collection: 'posts',

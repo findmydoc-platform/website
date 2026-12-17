@@ -1,7 +1,14 @@
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { postDraftRevision, postLocale, readPostDraftState } from './postDraftState'
+import {
+  missingEnglishDraftAdvisory,
+  postDraftRevision,
+  postDraftStatus,
+  postLocale,
+  readEnglishDraftAdvisory,
+  readPostDraftState,
+} from './postDraftState'
 import { runMcpSerializableWrite } from './serializableWrite'
 import { taskId } from './taskInputs'
 import { defineGroupedTaskTool, defineTaskAction, McpTaskError, type TaskGrantSection } from './taskTools'
@@ -96,7 +103,7 @@ export const postEditorialGrantSection: TaskGrantSection = {
 
 export const managePostDraft = defineGroupedTaskTool(
   'managePostDraft',
-  'Start a German Post draft or save changes to German or English on an existing Post. Attachments are shared across languages.',
+  'Start a German Post draft or save changes to German or English on an existing Post. Attachments are shared across languages. If the result includes a missing-English advisory, tell the operator and offer to prepare an English draft.',
   {
     create: defineTaskAction(
       ['postEditorial.createDraft'],
@@ -113,7 +120,7 @@ export const managePostDraft = defineGroupedTaskTool(
           overrideAccess: false,
           req,
         })
-        return { id: post.id, locale, status: 'draft' }
+        return { id: post.id, locale, status: 'draft', advisory: missingEnglishDraftAdvisory }
       },
       { write: true },
     ),
@@ -126,6 +133,7 @@ export const managePostDraft = defineGroupedTaskTool(
           if (draft.revision !== expectedRevision) throw new McpTaskError('conflict')
           if (data.relatedPosts?.includes(id)) throw new McpTaskError('invalid_input')
           await verifyAttachments(req, data)
+          const germanSaveAdvisory = locale === 'de' ? await readEnglishDraftAdvisory(req, id) : undefined
           const post = await req.payload.update({
             collection: 'posts',
             id,
@@ -138,7 +146,11 @@ export const managePostDraft = defineGroupedTaskTool(
             overrideLock: false,
             req,
           })
-          return { id: post.id, locale, status: 'draft' }
+          const advisory =
+            locale === 'en' && postDraftStatus(post.title) === 'missing_draft'
+              ? missingEnglishDraftAdvisory
+              : germanSaveAdvisory
+          return { id: post.id, locale, status: 'draft', ...(advisory ? { advisory } : {}) }
         }),
       { write: true },
     ),

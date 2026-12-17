@@ -1,6 +1,6 @@
 import type { Where } from 'payload'
 import { z } from 'zod'
-import { postDraftStatus, postLocale, readPostDraftState } from './postDraftState'
+import { postDraftStatus, postLocale, readEnglishDraftAdvisory, readPostDraftState } from './postDraftState'
 import { taskId, taskPagination } from './taskInputs'
 import { defineGroupedTaskTool, defineTaskAction } from './taskTools'
 
@@ -8,7 +8,7 @@ const maxDraftReadBytes = 260_000
 
 export const readPosts = defineGroupedTaskTool(
   'readPosts',
-  'Find Posts or read the current draft and revision for exactly one language. For publication in both languages, read both before asking the operator to confirm. If either draft is missing, report that language and do not publish either. Stop if the draft needed for the preview cannot be read.',
+  'Find Posts or read the current draft and revision for exactly one language. The German read can include a missing-English advisory. For publication in both languages, read both before asking the operator to confirm. If either draft is missing, report that language and do not publish either. Stop if the draft needed for the preview cannot be read.',
   {
     search: defineTaskAction(
       ['postEditorial.read'],
@@ -51,8 +51,11 @@ export const readPosts = defineGroupedTaskTool(
       z.strictObject({ id: taskId, locale: postLocale }),
       async (req, { id, locale }) => {
         const draft = await readPostDraftState(req, id, locale)
-        if (Buffer.byteLength(JSON.stringify(draft.data), 'utf8') <= maxDraftReadBytes) return draft
-        return { ...draft, data: null, dataOmitted: true }
+        const advisory =
+          locale === 'de' && draft.status !== 'missing_draft' ? await readEnglishDraftAdvisory(req, id) : undefined
+        const result = advisory ? { ...draft, advisory } : draft
+        if (Buffer.byteLength(JSON.stringify(draft.data), 'utf8') <= maxDraftReadBytes) return result
+        return { ...result, data: null, dataOmitted: true }
       },
     ),
   },

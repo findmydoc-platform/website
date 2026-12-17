@@ -140,6 +140,52 @@ describe('MCP Post drafts', () => {
     await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toBeNull()
   })
 
+  it('offers to prepare English after saving a German post that has no English draft', async () => {
+    const createKeyOnly = await createKey({ createDraft: true })
+    const editKeyOnly = await createKey({ editDraft: true })
+    const readKey = await createKey({ read: true })
+    const advisory = { code: 'missing_english_draft', locale: 'en', suggestedAction: 'prepare_english_draft' }
+
+    const created = await createDraft(createKeyOnly, { title: 'Artikelentwurf ohne Übersetzung' })
+    expect(created).toMatchObject({ status: 'draft', advisory })
+    const { revision } = await read(readKey, created.id, 'de')
+    await expect(
+      resultOf(
+        callTool(editKeyOnly, 'managePostDraft', {
+          action: 'edit',
+          id: created.id,
+          locale: 'de',
+          expectedRevision: revision,
+          data: { title: 'Bearbeiteter deutscher Entwurf' },
+        }),
+      ),
+    ).resolves.toMatchObject({ status: 'draft', advisory })
+    const english = await read(readKey, created.id, 'en')
+    expect(english).toMatchObject({ status: 'missing_draft', data: { title: null } })
+
+    await resultOf(
+      callTool(editKeyOnly, 'managePostDraft', {
+        action: 'edit',
+        id: created.id,
+        locale: 'en',
+        expectedRevision: english.revision,
+        data: { title: 'English draft' },
+      }),
+    )
+    const german = await read(readKey, created.id, 'de')
+    const result = await resultOf(
+      callTool(editKeyOnly, 'managePostDraft', {
+        action: 'edit',
+        id: created.id,
+        locale: 'de',
+        expectedRevision: german.revision,
+        data: { title: 'Noch einmal bearbeiteter Entwurf' },
+      }),
+    )
+    expect(result).not.toHaveProperty('advisory')
+    expect(result).not.toHaveProperty('data')
+  })
+
   it('checks both drafts before publishing each language to its public detail, list and sitemap', async () => {
     const key = await createKey({ read: true, createDraft: true, editDraft: true, publish: true })
     const de = {
@@ -223,6 +269,11 @@ describe('MCP Post drafts', () => {
       content: buildRichText('Deutscher Entwurf'),
     })
     const previous = await read(draftKey, id, 'de')
+    expect(previous).toMatchObject({
+      locale: 'de',
+      status: 'draft',
+      advisory: { code: 'missing_english_draft', locale: 'en', suggestedAction: 'prepare_english_draft' },
+    })
     await expect(read(draftKey, id, 'en')).resolves.toMatchObject({ status: 'missing_draft' })
     for (const [key, args] of [
       [draftKey, { id, locale: 'de', expectedRevision: previous.revision }],

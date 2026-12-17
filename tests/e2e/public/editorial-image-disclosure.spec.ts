@@ -181,7 +181,7 @@ test('labels stay on their images across responsive crops and keep card navigati
             await trigger.scrollIntoViewIfNeeded()
             await expect(trigger).toBeInViewport({ ratio: 0.99 })
             if (checkCompactBadge) {
-              await expect(trigger.locator('.ai-image-disclosure-eu-icon')).toBeVisible()
+              await expect(trigger.getByText('AI', { exact: true })).toBeVisible()
               await expect(detail).toHaveCSS('width', '0px')
             }
             const imageBounds = await photo.boundingBox()

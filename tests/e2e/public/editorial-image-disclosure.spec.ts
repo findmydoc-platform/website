@@ -48,6 +48,16 @@ async function createEditorialArticle(request: APIRequestContext) {
   const { doc: media } = (await uploaded.json()) as { doc: { id: number } }
   const mediaPath = `/api/platformContentMedia/${media.id}`
   let postPath: string | undefined
+  const postData = {
+    title: articleTitle,
+    slug,
+    generateSlug: false,
+    excerpt: 'Was Sie vor der Anreise klären und zum Termin mitbringen können.',
+    content: buildRichTextWithMediaBlock('Fragen Sie vor Ihrer Anreise nach den erforderlichen Unterlagen.', media.id),
+    heroImage: media.id,
+    categories: [category.id],
+    _status: 'published',
+  }
 
   async function cleanup() {
     if (postPath) expect((await request.delete(postPath, { headers })).ok(), 'Clean up article').toBe(true)
@@ -57,19 +67,7 @@ async function createEditorialArticle(request: APIRequestContext) {
   try {
     const published = await request.post('/api/posts?locale=de&draft=false', {
       headers,
-      data: {
-        title: articleTitle,
-        slug,
-        generateSlug: false,
-        excerpt: 'Was Sie vor der Anreise klären und zum Termin mitbringen können.',
-        content: buildRichTextWithMediaBlock(
-          'Fragen Sie vor Ihrer Anreise nach den erforderlichen Unterlagen.',
-          media.id,
-        ),
-        heroImage: media.id,
-        categories: [category.id],
-        _status: 'published',
-      },
+      data: postData,
     })
     expect(published.status(), 'Publish article').toBe(201)
     const { doc: post } = (await published.json()) as { doc: { id: number } }
@@ -84,6 +82,21 @@ async function createEditorialArticle(request: APIRequestContext) {
     mediaId: media.id,
     headers,
     cleanup,
+    async publishEnglishVersion() {
+      const englishSlug = `${slug}-en`
+      const published = await request.patch(`${postPath}?locale=en&draft=false&publishSpecificLocale=en`, {
+        headers,
+        data: {
+          ...postData,
+          slug: englishSlug,
+          title: 'What documents should I bring to the hospital?',
+          excerpt: 'What to confirm before arrival and bring to your appointment.',
+          content: buildRichTextWithMediaBlock('Ask which documents you need before you travel.', media.id),
+        },
+      })
+      expect(published.ok(), 'Publish the English translation').toBe(true)
+      return `/en/posts/${englishSlug}`
+    },
     async setDisclosure(aiDisclosure: Disclosure, aiDisclosureOnImage?: boolean) {
       const updated = await request.patch(mediaPath, { headers, data: { aiDisclosure, aiDisclosureOnImage } })
       expect(updated.status(), 'Update editor’s disclosure choice').toBe(200)
@@ -331,9 +344,23 @@ test('public placement follows separate desktop and mobile settings and keeps re
       await expectPlacement(articleImage, disclosure, positions.mobilePlacement)
     }
 
+    await page.setViewportSize({ width: 1280, height: 850 })
+    expect((await page.goto('/posts'))?.ok()).toBe(true)
+    const featuredCard = page.getByRole('article').first()
+    await expect(featuredCard.getByRole('link', { name: articleTitle, exact: true })).toHaveAttribute(
+      'href',
+      fixture.path,
+    )
+    const featuredBadge = featuredCard.getByRole('button', { name: disclosureName })
+    await expectPlacement(featuredCard.locator('img').first(), featuredBadge, 'below')
+    await featuredBadge.press('Enter')
+    await expect(page.getByRole('dialog', { name: disclosureName })).toBeVisible()
+    await page.keyboard.press('Escape')
+
     await save({ desktopPlacement: 'below', mobilePlacement: 'below' })
     await fixture.setDisclosure('generated', true)
-    expect((await page.reload())?.ok()).toBe(true)
+    await page.setViewportSize({ width: 375, height: 812 })
+    expect((await page.goto(fixture.path))?.ok()).toBe(true)
     await expectPlacement(articleImage, disclosure, 'top-right')
     await expect(disclosure.locator('.ai-image-disclosure-detail-clip')).not.toHaveCSS('width', '0px')
     await page.setViewportSize({ width: 1280, height: 850 })
@@ -359,6 +386,7 @@ test('saving badge opacity updates a warmed public hero and blog card', async ({
   }
 
   const archive = await page.context().newPage()
+  const english = await page.context().newPage()
   const hero = frameFor(page.getByRole('img', { name: imageAlt }).first())
   const card = archive
     .getByRole('link', { name: articleTitle, exact: true })
@@ -366,28 +394,38 @@ test('saving badge opacity updates a warmed public hero and blog card', async ({
     .locator('..')
   const heroBadge = hero.getByRole('button', { name: disclosureName }).locator('.ai-image-disclosure-label')
   const cardBadge = card.getByRole('button', { name: disclosureName }).locator('.ai-image-disclosure-label')
+  const englishBadge = english
+    .getByRole('article')
+    .getByRole('button', { name: /image label/i })
+    .first()
+    .locator('.ai-image-disclosure-label')
 
   try {
+    const englishPath = await fixture.publishEnglishVersion()
     await save(null)
     await page.setViewportSize({ width: 1280, height: 900 })
     await archive.setViewportSize({ width: 375, height: 844 })
     expect((await page.goto(fixture.path))?.ok()).toBe(true)
     await page.getByRole('button', { name: 'Alle ablehnen' }).click()
     expect((await archive.goto('/posts'))?.ok()).toBe(true)
+    expect((await english.goto(englishPath))?.ok()).toBe(true)
     await expect(heroBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.5)')
     await expect(cardBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.5)')
+    await expect(englishBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.5)')
 
     await save(63)
     expect((await page.reload())?.ok()).toBe(true)
     expect((await archive.reload())?.ok()).toBe(true)
+    expect((await english.reload())?.ok()).toBe(true)
     await expect(heroBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.63)')
     await expect(cardBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.63)')
+    await expect(englishBadge).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.63)')
     await page.screenshot({ path: testInfo.outputPath('desktop.png'), animations: 'disabled' })
     await page.setViewportSize({ width: 375, height: 844 })
     await expect(heroBadge).toBeInViewport()
     await page.screenshot({ path: testInfo.outputPath('mobile.png'), animations: 'disabled' })
   } finally {
-    await archive.close()
+    await Promise.all([archive.close(), english.close()])
     await save(badgeBackgroundOpacity ?? null)
     await fixture.cleanup()
   }

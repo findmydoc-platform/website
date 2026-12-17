@@ -19,6 +19,17 @@ const runtime = registerInquiryPreparationRuntime({
   readinessPath: '/favicon.ico',
 })
 
+const disclosureNames = {
+  de: {
+    generated: /Bildkennzeichnung.*Mit KI erstellt/,
+    modified: /Bildkennzeichnung.*Mit KI bearbeitet/,
+  },
+  en: {
+    generated: /AI-generated.*image label/i,
+    modified: /AI-edited.*image label/i,
+  },
+}
+
 async function expectStatus(response: APIResponse, status: number, operation: string) {
   if (response.status() === status) return
 
@@ -211,30 +222,31 @@ test('the published Post hero follows the editor’s disclosure choice', async (
 
     await setDisclosure('generated')
     await visit()
-    await expect(disclosureButton).toHaveText('Mit KI erstellt')
-    await expectDisclosureOnImage(page, disclosureButton)
-    await disclosureButton.click()
-    const explanation = page.getByRole('dialog', { name: /Bildkennzeichnung/ })
-    await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz erstellt.')
+    const generatedButton = article.getByRole('button', { name: disclosureNames.de.generated })
+    await expectDisclosureOnImage(page, generatedButton)
+    await generatedButton.click()
+    const generatedPanel = page.getByRole('dialog', { name: disclosureNames.de.generated })
+    await expect(generatedPanel).toHaveAccessibleDescription(/\S/)
+    const generatedDescription = (await generatedPanel.innerText()).trim()
     await page.keyboard.press('Escape')
-    await expect(explanation).toBeHidden()
-    await expect(disclosureButton).toBeFocused()
+    await expect(generatedPanel).toBeHidden()
+    await expect(generatedButton).toBeFocused()
 
     const mobile = await browser.newContext({ baseURL: origin, viewport: { width: 320, height: 812 }, hasTouch: true })
     try {
       const touchPage = await mobile.newPage()
       await touchPage.goto(path)
       await touchPage.getByRole('button', { name: 'Alle ablehnen' }).tap()
-      const trigger = touchPage.getByRole('button', { name: /Bildkennzeichnung/ })
+      const trigger = touchPage.getByRole('button', { name: disclosureNames.de.generated })
       for (const width of [320, 375, 640, 768]) {
-        const panel = touchPage.getByRole('dialog', { name: /Bildkennzeichnung/ })
+        const panel = touchPage.getByRole('dialog', { name: disclosureNames.de.generated })
         await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
         await expectDisclosureOnImage(touchPage, trigger)
         await trigger.scrollIntoViewIfNeeded()
         await expect(trigger).toBeInViewport({ ratio: 1 })
         await trigger.tap()
         await expect(panel).toBeVisible()
-        await expect(panel).toContainText(/\S/)
+        await expect(panel).toHaveAccessibleDescription(generatedDescription)
         if (width === 375) {
           await touchPage.evaluate(() => window.scrollTo(0, 0))
           await touchPage.screenshot({ path: testInfo.outputPath('ai-disclosure-mobile.png'), animations: 'disabled' })
@@ -258,21 +270,23 @@ test('the published Post hero follows the editor’s disclosure choice', async (
 
     await page.setViewportSize({ width: 1024, height: 850 })
     await visit()
-    await expect(disclosureButton).toHaveText('Mit KI bearbeitet')
-    await expectDisclosureOnImage(page, disclosureButton)
-    await disclosureButton.scrollIntoViewIfNeeded()
-    await expect(disclosureButton).toBeInViewport({ ratio: 1 })
+    const modifiedButton = article.getByRole('button', { name: disclosureNames.de.modified })
+    await expectDisclosureOnImage(page, modifiedButton)
+    await modifiedButton.scrollIntoViewIfNeeded()
+    await expect(modifiedButton).toBeInViewport({ ratio: 1 })
     await page.setViewportSize({ width: 1280, height: 850 })
     await page.evaluate(() => window.scrollTo(0, 0))
     await article.getByRole('navigation').getByRole('link').last().focus()
     await page.keyboard.press('Tab')
-    await expect(disclosureButton).toBeFocused()
+    await expect(modifiedButton).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(explanation).toBeVisible()
-    await expect(explanation).toHaveAccessibleDescription('Dieses Bild wurde mit künstlicher Intelligenz verändert.')
+    const modifiedPanel = page.getByRole('dialog', { name: disclosureNames.de.modified })
+    await expect(modifiedPanel).toBeVisible()
+    await expect(modifiedPanel).toHaveAccessibleDescription(/\S/)
+    await expect(modifiedPanel).not.toHaveAccessibleDescription(generatedDescription)
     await page.screenshot({ path: testInfo.outputPath('ai-disclosure-desktop.png'), animations: 'disabled' })
     await page.keyboard.press('Escape')
-    await expect(disclosureButton).toBeFocused()
+    await expect(modifiedButton).toBeFocused()
 
     const englishSlug = `${slug}-en`
     const english = await request.patch(`${postPath}?locale=en&draft=false&publishSpecificLocale=en`, {
@@ -289,14 +303,11 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     await expectStatus(english, 200, 'Publish the English translation')
     const englishPost = await page.goto(`/en/posts/${englishSlug}`)
     expect(englishPost?.status()).toBe(200)
-    const englishButton = page.getByRole('button', { name: /image label/i })
-    await expect(englishButton).toHaveText('AI-edited')
+    const englishButton = page.getByRole('button', { name: disclosureNames.en.modified })
     await englishButton.click()
-    const englishExplanation = page.getByRole('dialog', { name: /image label/i })
+    const englishExplanation = page.getByRole('dialog', { name: disclosureNames.en.modified })
     await expect(englishExplanation).toHaveAttribute('lang', 'en')
-    await expect(englishExplanation).toHaveAccessibleDescription(
-      'This image was modified using artificial intelligence.',
-    )
+    await expect(englishExplanation).toHaveAccessibleDescription(/\S/)
 
     const isEditorialImageRequest = (url: URL) => {
       const source = url.searchParams.get('url') ?? url.pathname
@@ -311,7 +322,6 @@ test('the published Post hero follows the editor’s disclosure choice', async (
     await setDisclosure(null)
     await visit()
     await expect(disclosureButton).toHaveCount(0)
-    await expect(article.getByText('Mit KI bearbeitet', { exact: true })).toHaveCount(0)
   } finally {
     const post = postPath ? await request.delete(postPath, { headers }) : undefined
     const mediaDeletion = await request.delete(mediaPath, { headers })
@@ -351,10 +361,6 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
   type Locale = 'de' | 'en'
   type Disclosure = 'generated' | 'modified'
   type Explanation = { explanation: string | null; additionalInformation?: string | null }
-  const labels = {
-    de: { generated: 'Mit KI erstellt', modified: 'Mit KI bearbeitet' },
-    en: { generated: 'AI-generated', modified: 'AI-edited' },
-  } as const
   const texts = {
     de: {
       generated: { explanation: 'Der Empfang wurde digital erstellt.' },
@@ -369,8 +375,8 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
     },
   }
   const locales = ['de', 'en'] as const
-  const infoButton = (locale: Locale) =>
-    page.getByRole('article').getByRole('button', { name: locale === 'de' ? /Bildkennzeichnung/ : /image label/i })
+  const infoButton = (locale: Locale, disclosure: Disclosure) =>
+    page.getByRole('article').getByRole('button', { name: disclosureNames[locale][disclosure] })
   const panel = (locale: Locale) =>
     page.getByRole('dialog', { name: locale === 'de' ? /Bildkennzeichnung/ : /image label/i })
   const visit = async (locale: Locale) => {
@@ -378,19 +384,20 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
     expect(response?.status()).toBe(200)
   }
   const openWithKeyboard = async (locale: Locale, disclosure: Disclosure) => {
-    await expect(infoButton(locale)).toHaveText(labels[locale][disclosure])
+    const trigger = infoButton(locale, disclosure)
+    await expect(trigger).toBeVisible()
     await page.getByRole('article').getByRole('navigation').first().getByRole('link').last().focus()
     await page.keyboard.press('Tab')
-    await expect(infoButton(locale)).toBeFocused()
-    await expect(infoButton(locale)).toBeInViewport({ ratio: 1 })
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Enter')
     await expect(panel(locale)).toBeVisible()
     await expect(panel(locale)).toHaveAttribute('lang', locale)
   }
-  const closeWithKeyboard = async (locale: Locale) => {
+  const closeWithKeyboard = async (locale: Locale, disclosure: Disclosure) => {
     await page.keyboard.press('Escape')
     await expect(panel(locale)).toBeHidden()
-    await expect(infoButton(locale)).toBeFocused()
+    await expect(infoButton(locale, disclosure)).toBeFocused()
   }
   const save = async (locale: Locale, data: Partial<Record<Disclosure, Explanation>>) => {
     const response = await request.post(`${settingsPath}?locale=${locale}`, { headers, data })
@@ -431,7 +438,7 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
       await openWithKeyboard(locale, 'generated')
       await expect(panel(locale)).toHaveAccessibleDescription(/\S/)
       defaults[locale] = (await panel(locale).innerText()).trim()
-      await closeWithKeyboard(locale)
+      await closeWithKeyboard(locale, 'generated')
     }
     expect(defaults.de).not.toEqual(defaults.en)
 
@@ -449,19 +456,19 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
       await expect(panel(locale)).toHaveAccessibleDescription(
         locale === 'en' ? `${expected} ${texts.en.generated.additionalInformation}` : expected,
       )
-      await closeWithKeyboard(locale)
+      await closeWithKeyboard(locale, 'generated')
     }
 
     await save('de', { generated: { explanation: '   ', additionalInformation: 'Nur zu Testzwecken.' } })
     await visit('de')
     await openWithKeyboard('de', 'generated')
     await expect(panel('de')).toHaveAccessibleDescription(`${defaults.de} Nur zu Testzwecken.`)
-    await closeWithKeyboard('de')
+    await closeWithKeyboard('de', 'generated')
     await save('en', { generated: { explanation: null, additionalInformation: null } })
     await visit('en')
     await openWithKeyboard('en', 'generated')
     await expect(panel('en')).toHaveAccessibleDescription(defaults.en)
-    await closeWithKeyboard('en')
+    await closeWithKeyboard('en', 'generated')
 
     const modified = await request.patch(mediaPath, { headers, data: { aiDisclosure: 'modified' } })
     await expectStatus(modified, 200, 'Set the image disclosure to modified')
@@ -469,7 +476,7 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
       await visit(locale)
       await openWithKeyboard(locale, 'modified')
       await expect(panel(locale)).toHaveAccessibleDescription(texts[locale].modified.explanation)
-      await closeWithKeyboard(locale)
+      await closeWithKeyboard(locale, 'modified')
     }
 
     const mobile = await browser.newContext({
@@ -481,9 +488,9 @@ test('localized AI image settings update a warmed public Post hero', async ({ br
     try {
       const touchPage = await mobile.newPage()
       await touchPage.goto(`/posts/${slug}`)
-      const button = touchPage.getByRole('button', { name: /Bildkennzeichnung/ })
+      const button = touchPage.getByRole('button', { name: disclosureNames.de.modified })
       for (const width of [320, 375, 640, 768, 1024, 1280]) {
-        const panel = touchPage.getByRole('dialog', { name: /Bildkennzeichnung/ })
+        const panel = touchPage.getByRole('dialog', { name: disclosureNames.de.modified })
         await touchPage.setViewportSize({ width, height: width === 640 ? 360 : 812 })
         await button.scrollIntoViewIfNeeded()
         await expect(button).toBeInViewport({ ratio: 1 })

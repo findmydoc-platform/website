@@ -5,17 +5,10 @@ import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaf
 import { isPlatformAdminUser } from '@/access/isPlatformAdmin'
 import { withAuthorizedMcpTrash } from '@/access/mcpTrashAccess'
 import { generatedCollectionAccess } from '@/security/generatedCollectionAccess'
-import {
-  appendPlatformClinicGalleryMedia,
-  readPlatformClinicGallery,
-  readPlatformClinicGalleryImage,
-  savePlatformClinicGallery,
-} from '@/features/clinicDashboard/gallery/platformGallery'
-import { clinicGallerySaveInputSchema } from '@/features/clinicDashboard/gallery/contracts'
-import { clinicProfileMediaImageMimeTypes, standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
+import { standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
 import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
 import { relationId } from '@/collections/clinics/profileGallery'
-import type { ClinicMedia, DoctorMedia, PayloadMcpApiKey } from '@/payload-types'
+import type { DoctorMedia, PayloadMcpApiKey } from '@/payload-types'
 import { readStoredImage } from '@/features/platformMedia/readStoredImage'
 import { buildMcpApiKeyFields } from '@/features/mcp/apiKeyFields'
 import { readClinicProfile, updateClinicProfile } from '@/features/mcp/clinicProfileTools'
@@ -46,13 +39,6 @@ const customToolGrantAliases = new Set([
   readClinicProfile.name,
   updateClinicProfile.name,
 ])
-
-const mcpGallerySnapshot = (snapshot: Awaited<ReturnType<typeof readPlatformClinicGallery>>) => ({
-  ...snapshot,
-  items: snapshot.items.map((item) =>
-    Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'url' && key !== 'thumbnailUrl')),
-  ),
-})
 
 export const isPlatformStaffMcpUser = (user: unknown): boolean => {
   if (typeof user !== 'object' || user === null) return false
@@ -169,21 +155,8 @@ const createDeleteLinkTool = (
   },
 })
 
-const publishClinicGalleryImage = {
-  name: 'publishClinicGalleryImage',
-  description: 'Add one owned clinic image to its clinic profile gallery.',
-  parameters: { mediaId: z.number().int().positive() },
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    if (typeof args.mediaId !== 'number' || !Number.isSafeInteger(args.mediaId) || args.mediaId <= 0) {
-      throw new Error('Invalid image ID')
-    }
-    const snapshot = await appendPlatformClinicGalleryMedia(req, args.mediaId)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(mcpGallerySnapshot(snapshot)) }] }
-  },
-}
-
-const uploadClinicGalleryImageSchema = z.object({
-  clinicId: z.number().int().positive().safe(),
+const uploadDoctorImageSchema = z.object({
+  doctorId: z.number().int().positive().safe(),
   name: z
     .string()
     .min(1)
@@ -191,41 +164,12 @@ const uploadClinicGalleryImageSchema = z.object({
     .refine(
       (name) => ![...name].some((char) => char === '/' || char === String.fromCharCode(92) || char.charCodeAt(0) < 32),
     ),
-  mimeType: z.enum(clinicProfileMediaImageMimeTypes as [string, ...string[]]),
+  mimeType: z.enum(standardMediaImageMimeTypes as [string, ...string[]]),
   base64: z
     .string()
     .min(4)
     .max(Math.ceil(MEDIA_UPLOAD_MAX_BYTES / 3) * 4)
     .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u),
-  alt: z.string().trim().max(2_000).optional(),
-})
-
-const uploadClinicGalleryImage = {
-  name: 'uploadClinicGalleryImage',
-  description: 'Upload a clinic-owned draft image for its profile gallery.',
-  parameters: uploadClinicGalleryImageSchema.shape,
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const input = uploadClinicGalleryImageSchema.parse(args)
-    const data = Buffer.from(input.base64, 'base64')
-    if (!data.length || data.length > MEDIA_UPLOAD_MAX_BYTES) throw new APIError('Invalid image size.', 413)
-    await requireCurrentPlatformStaff(req)
-    await req.payload.findByID({ collection: 'clinics', id: input.clinicId, depth: 0, overrideAccess: false, req })
-    const media = (await req.payload.create({
-      collection: 'clinicMedia',
-      context: { clinicGalleryUpload: true },
-      data: { clinic: input.clinicId, ...(input.alt ? { alt: input.alt } : {}) },
-      file: { name: input.name, mimetype: input.mimeType, size: data.length, data },
-      overrideAccess: false,
-      req,
-      user: req.user,
-    } as Parameters<Payload['create']>[0])) as ClinicMedia
-    return { content: [{ type: 'text' as const, text: JSON.stringify({ id: media.id, status: media.status }) }] }
-  },
-}
-
-const uploadDoctorImageSchema = uploadClinicGalleryImageSchema.omit({ clinicId: true, alt: true }).extend({
-  doctorId: z.number().int().positive().safe(),
-  mimeType: z.enum(standardMediaImageMimeTypes as [string, ...string[]]),
   alt: z.string().trim().min(1).max(2_000),
 })
 
@@ -284,7 +228,7 @@ const readDoctorImage = {
   },
 }
 
-const createDeleteMediaTool = (collection: 'clinicMedia' | 'doctorMedia', name: string) => ({
+const createDeleteMediaTool = (collection: 'doctorMedia', name: string) => ({
   name,
   description: 'Permanently delete one unreferenced image using the current staff member’s access rights.',
   parameters: { id: z.number().int().positive().safe() },
@@ -295,35 +239,6 @@ const createDeleteMediaTool = (collection: 'clinicMedia' | 'doctorMedia', name: 
     return { content: [{ type: 'text' as const, text: `Image ${id} deleted.` }] }
   },
 })
-
-const readClinicGallery = {
-  name: 'readClinicGallery',
-  description:
-    'Read the ordered gallery and revision, or pass a gallery media ID to receive its base64 image and MIME type.',
-  parameters: { clinicId: z.number().int().positive().safe(), mediaId: z.number().int().positive().safe().optional() },
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const clinicId = z.number().int().positive().safe().parse(args.clinicId)
-    const mediaId = z.number().int().positive().safe().optional().parse(args.mediaId)
-    if (mediaId !== undefined) {
-      const image = await readPlatformClinicGalleryImage(req, clinicId, mediaId)
-      return { content: [{ type: 'text' as const, text: JSON.stringify(image) }] }
-    }
-    const snapshot = await readPlatformClinicGallery(req, clinicId)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(mcpGallerySnapshot(snapshot)) }] }
-  },
-}
-
-const saveClinicGalleryTool = {
-  name: 'saveClinicGallery',
-  description: 'Save the ordered clinic gallery using its current revision.',
-  parameters: { clinicId: z.number().int().positive().safe(), ...clinicGallerySaveInputSchema.shape },
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const clinicId = z.number().int().positive().safe().parse(args.clinicId)
-    const input = clinicGallerySaveInputSchema.parse({ expectedRevision: args.expectedRevision, items: args.items })
-    const snapshot = await savePlatformClinicGallery(req, clinicId, input)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(mcpGallerySnapshot(snapshot)) }] }
-  },
-}
 
 export const createMcpPlugin = (): Plugin =>
   mcpPlugin({
@@ -339,15 +254,10 @@ export const createMcpPlugin = (): Plugin =>
         createDeleteLinkTool('clinictreatments', 'deleteClinicTreatment', 'Clinic treatment'),
         createDeleteLinkTool('doctortreatments', 'deleteDoctorTreatment', 'Doctor treatment'),
         createDeleteLinkTool('doctorspecialties', 'deleteDoctorSpecialty', 'Doctor specialty'),
-        publishClinicGalleryImage,
-        uploadClinicGalleryImage,
         uploadDoctorImage,
         readDoctorImage,
         updateDoctorImage,
-        createDeleteMediaTool('clinicMedia', 'deleteClinicImage'),
         createDeleteMediaTool('doctorMedia', 'deleteDoctorImage'),
-        readClinicGallery,
-        saveClinicGalleryTool,
         createPostDraft,
         updatePostDraft,
         publishPost,

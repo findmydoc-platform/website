@@ -1,3 +1,4 @@
+import { clinicGalleryGrantSection, clinicGalleryTools } from './clinicGallery'
 import { clinicOnboardingGrantSection, clinicOnboardingTools } from './clinicOnboarding'
 import { clinicTreatmentGrantSection, clinicTreatmentTools } from './clinicTreatments'
 import { doctorProfileGrantSection, doctorProfileManageActions, doctorProfileReadActions } from './doctorProfileTools'
@@ -24,12 +25,14 @@ const manageDoctorProfile = defineGroupedTaskTool(
 
 export const mcpTaskGrantSections = [
   clinicOnboardingGrantSection,
+  clinicGalleryGrantSection,
   clinicTreatmentGrantSection,
   doctorProfileGrantSection,
   referenceData.grantSection,
 ]
 export const mcpTaskTools = [
   ...clinicOnboardingTools,
+  ...clinicGalleryTools,
   ...clinicTreatmentTools,
   readClinicDoctors,
   manageDoctorProfile,

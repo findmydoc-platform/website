@@ -107,7 +107,7 @@ describe('MCP principal authorization', () => {
     const config = await createMcpPlugin()({ collections: [] } as unknown as Config)
     const collection = config.collections?.find(({ slug }) => slug === 'payload-mcp-api-keys')
     const fields = flattenTopLevelFields(collection?.fields, { moveSubFieldsToTop: true })
-    expect(fields.filter(({ accessor }) => accessor === 'blogMedia.upload')).toEqual([
+    expect(fields.filter(({ accessor }) => accessor === 'postEditorial.uploadImage')).toEqual([
       expect.objectContaining({ type: 'checkbox', defaultValue: false }),
     ])
     expect(fields.some(({ accessor }) => accessor === 'payload-mcp-tool.uploadEditorialImage')).toBe(false)

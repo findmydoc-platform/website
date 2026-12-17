@@ -175,7 +175,7 @@ export const doctorImageManageActions = {
     doctorTarget
       .extend({ mediaId: taskId.nullable(), expectedRevision: doctorRevision })
       .describe(
-        'Assign an owned image or pass null to remove the profile image. Read listImages and use its revision. For a visible profile, show the selected doctor and the current and proposed image in chat. Ask the user before calling.',
+        'Assign an owned image or pass null to remove the profile image. Read listImages and use its revision. For a visible profile, show the selected doctor and the current and proposed image in chat, and ask the user before calling.',
       ),
     (req, { clinicId, doctorId, mediaId, expectedRevision }) =>
       runMcpSerializableWrite(req, async () => {
@@ -250,7 +250,7 @@ const maxUploadBytes = 3_100_000
 export const doctorImageFileTools = [
   defineTaskTool(
     'uploadDoctorImage',
-    'Read listImages for the intended doctor and clinic before uploading. If file exposure cannot be determined, stop. If imageFilesCanBePublic is true, show the target and that the file can be public even when the doctor is inactive. Ask the user in chat before calling. Only the user can give assent. Uploads accept up to 3.1 MB before Base64 encoding.',
+    'Read listImages for the intended doctor and clinic before uploading. Stop if the target or file exposure cannot be verified. When imageFilesCanBePublic is true, show the target and possible file exposure in chat, even if the doctor is inactive, and ask the user before calling. Only the user can give assent. Uploads accept up to 3.1 MB before Base64 encoding.',
     defineTaskAction(
       ['doctorImages.upload'],
       doctorTarget.extend({

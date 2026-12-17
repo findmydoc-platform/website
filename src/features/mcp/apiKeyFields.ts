@@ -1,7 +1,6 @@
 import type { CollapsibleField, Field, GroupField } from 'payload'
 
 import { editorialImageGrantField } from './editorialImageGrants'
-import { uploadEditorialImageTool } from './editorialImageTool'
 import type { TaskGrantSection } from './taskTools'
 
 type GrantCopy = {
@@ -116,8 +115,6 @@ export function buildMcpApiKeyFields(
   customToolGrantAliases: ReadonlySet<string>,
   taskSections: readonly TaskGrantSection[],
 ): Field[] {
-  const hiddenCustomTools = new Set([...customToolGrantAliases, uploadEditorialImageTool.name])
-
   // Payload emits one top-level collapsible per collection and one separate group for custom tools.
   const legacyFields = fields.map<Field>((field) => {
     if (field.type !== 'collapsible') return field
@@ -170,7 +167,7 @@ export function buildMcpApiKeyFields(
       const customTools: GroupField = {
         ...group,
         fields: group.fields
-          .filter((child) => child.type !== 'checkbox' || !hiddenCustomTools.has(child.name))
+          .filter((child) => child.type !== 'checkbox' || !customToolGrantAliases.has(child.name))
           .map((child) => (child.type === 'checkbox' ? { ...child, defaultValue: false } : child)),
       }
       return { ...field, fields: field.fields.map((child) => (child === group ? customTools : child)) }

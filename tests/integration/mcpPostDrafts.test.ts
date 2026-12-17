@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 
 import config from '@payload-config'
 import { revalidatePath, revalidateTag } from 'next/cache'
@@ -9,6 +9,7 @@ import { findPostSitemapDocs, findPublishedPostsPage, findPublicPostRoute } from
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createTinyPngFile } from '../fixtures/mediaFile'
+import { sendMcpRequest } from '../fixtures/mcpRequest'
 import { buildRichText } from '../fixtures/richText'
 import { testSlug } from '../fixtures/testSlug'
 import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUsers'
@@ -16,6 +17,7 @@ import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUse
 describe('MCP Post drafts', () => {
   let payload: Payload
   let ownerId: number
+  const authorName = { firstName: 'Emma', lastName: 'MCP Editor' }
   const staffIds: Array<number | string> = []
   const keys: number[] = []
   const posts: number[] = []
@@ -27,7 +29,11 @@ describe('MCP Post drafts', () => {
   beforeAll(async () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
-    const owner = await createPlatformTestUser(payload, { emailPrefix: prefix, createdStaffIds: staffIds })
+    const owner = await createPlatformTestUser(payload, {
+      ...authorName,
+      emailPrefix: prefix,
+      createdStaffIds: staffIds,
+    })
     ownerId = owner.id
   })
 
@@ -44,83 +50,98 @@ describe('MCP Post drafts', () => {
     await payload.destroy()
   })
 
-  async function createKey(grants: PayloadMcpApiKey['posts']) {
+  async function createKey(
+    postEditorial: PayloadMcpApiKey['postEditorial'],
+    referenceData?: PayloadMcpApiKey['referenceData'],
+  ) {
     const apiKey = randomUUID()
     const key = await payload.create({
       collection: 'payload-mcp-api-keys',
-      data: { enableAPIKey: true, apiKey, user: ownerId, posts: grants },
+      data: { enableAPIKey: true, apiKey, user: ownerId, postEditorial, referenceData },
     })
     keys.push(key.id)
     return apiKey
   }
 
-  async function callMcp(apiKey: string, method: string, params?: Record<string, unknown>) {
-    const endpoint = payload.config.endpoints.find((entry) => entry.path === '/mcp' && entry.method === 'post')
-    if (!endpoint) throw new Error('Expected the MCP POST endpoint')
-    const request = new Request('http://localhost:3000/api/mcp', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    })
-    const req = await createLocalReq(
-      { req: { method: request.method, url: request.url, headers: request.headers, body: request.body } },
-      payload,
-    )
-    const response = await endpoint.handler(req)
-    expect(response.status).toBe(200)
-    const text = await response.text()
-    const event = text.split('\n').find((line) => line.startsWith('data:'))
-    return JSON.parse(event ? event.slice(5) : text)
-  }
-
   function callTool(apiKey: string, name: string, args: Record<string, unknown>) {
-    return callMcp(apiKey, 'tools/call', { name, arguments: args })
+    return sendMcpRequest(payload, apiKey, { method: 'tools/call', params: { name, arguments: args } })
   }
 
-  async function save(apiKey: string, name: 'createPostDraft' | 'updatePostDraft', args: Record<string, unknown>) {
-    const response = await callTool(apiKey, name, args)
-    expect(response.error).toBeUndefined()
-    expect(response.result?.isError, response.result?.content?.[0]?.text).not.toBe(true)
-    return JSON.parse(response.result.content[0].text)
+  async function resultOf(reply: ReturnType<typeof callTool>) {
+    const { error, result } = await reply
+    expect(error).toBeUndefined()
+    expect(result?.isError, result?.content?.[0]?.text).not.toBe(true)
+    if (!result?.structuredContent) throw new Error('Expected structured MCP content')
+    return result.structuredContent
   }
 
-  async function publish(apiKey: string, id: number, locale: 'de' | 'en', dryRun?: boolean) {
-    const response = await callTool(apiKey, 'publishPost', { id, locale, dryRun })
-    expect(response.error).toBeUndefined()
-    expect(response.result?.isError, response.result?.content?.[0]?.text).not.toBe(true)
-    return JSON.parse(response.result.content[0].text)
+  async function read(apiKey: string, id: number, locale: 'de' | 'en') {
+    const data = await resultOf(callTool(apiKey, 'readPosts', { action: 'read', id, locale }))
+    if (typeof data.revision !== 'string') throw new Error('Expected a draft revision')
+    return { ...data, revision: data.revision }
   }
 
-  it('starts a German draft using the existing create grant and reports missing English', async () => {
-    const key = await createKey({ create: true })
+  async function createDraft(apiKey: string, data: Record<string, unknown>) {
+    const created = await resultOf(callTool(apiKey, 'managePostDraft', { action: 'create', locale: 'de', data }))
+    if (typeof created.id !== 'number') throw new Error('Expected a Post ID')
+    posts.push(created.id)
+    return { ...created, id: created.id }
+  }
+
+  async function editDraft(apiKey: string, id: number, locale: 'de' | 'en', data: Record<string, unknown>) {
+    const { revision } = await read(apiKey, id, locale)
+    return resultOf(
+      callTool(apiKey, 'managePostDraft', { action: 'edit', id, locale, expectedRevision: revision, data }),
+    )
+  }
+
+  function publish(apiKey: string, id: number, locale: 'de' | 'en', expectedRevision: string) {
+    return resultOf(callTool(apiKey, 'publishPost', { id, locale, expectedRevision }))
+  }
+
+  it('advertises the draft create action without giving the key edit or publication access', async () => {
+    const key = await createKey({ createDraft: true })
+    const response = await sendMcpRequest(payload, key, { method: 'tools/list' })
+    expect(response.result?.tools).toEqual([
+      expect.objectContaining({
+        name: 'managePostDraft',
+        inputSchema: expect.objectContaining({
+          required: ['action'],
+          properties: expect.objectContaining({ action: { type: 'string', enum: ['create'] } }),
+        }),
+      }),
+    ])
+    await expect(
+      callTool(key, 'managePostDraft', { action: 'edit', id: 1, locale: 'de', data: { title: 'Denied' } }),
+    ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'forbidden' } } })
+  })
+
+  it('starts a German draft, finds it by title, and reads English without falling back to German', async () => {
+    const key = await createKey({ createDraft: true, read: true })
     const title = 'Deutscher Artikel'
     const slug = `${prefix}-german`
-    const created = await save(key, 'createPostDraft', {
-      locale: 'de',
-      data: { title, slug, content: buildRichText('Deutscher Inhalt'), excerpt: 'Kurze Zusammenfassung' },
-    })
-    posts.push(created.id)
-
-    expect(created).toMatchObject({ locale: 'de', status: 'draft', advisories: ['missing_english'] })
+    const content = buildRichText('Deutscher Inhalt')
+    const { id } = await createDraft(key, { title, slug, content, excerpt: 'Kurze Zusammenfassung' })
     await expect(
-      payload.findByID({ collection: 'posts', id: created.id, locale: 'de', fallbackLocale: false, draft: true }),
-    ).resolves.toMatchObject({ title, slug, _status: 'draft' })
-    const publicPosts = await payload.find({
-      collection: 'posts',
+      resultOf(callTool(key, 'readPosts', { action: 'search', query: title, locale: 'de' })),
+    ).resolves.toMatchObject({ locale: 'de', items: [{ id, title, slug, status: 'draft' }] })
+    await expect(read(key, id, 'de')).resolves.toMatchObject({
+      id,
       locale: 'de',
-      fallbackLocale: false,
-      overrideAccess: false,
-      where: { id: { equals: created.id } },
+      status: 'draft',
+      data: { title, slug, content },
     })
-    expect(publicPosts.docs).toEqual([])
+    await expect(read(key, id, 'en')).resolves.toMatchObject({
+      id,
+      locale: 'en',
+      status: 'missing_draft',
+      data: { title: null },
+    })
+    await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toBeNull()
   })
 
   it('checks both drafts before publishing each language to its public detail, list and sitemap', async () => {
-    const key = await createKey({ create: true, update: true })
+    const key = await createKey({ read: true, createDraft: true, editDraft: true, publish: true })
     const de = {
       title: 'Deutscher Artikel zur Veröffentlichung',
       slug: `${prefix}-publish-de`,
@@ -133,9 +154,8 @@ describe('MCP Post drafts', () => {
       excerpt: 'English summary',
       content: buildRichText('English draft'),
     }
-    const { id } = await save(key, 'createPostDraft', { locale: 'de', data: de })
-    posts.push(id)
-    await save(key, 'updatePostDraft', { id, locale: 'en', data: en })
+    const { id } = await createDraft(key, de)
+    await editDraft(key, id, 'en', en)
 
     const publicList = (locale: 'de' | 'en') =>
       findPublishedPostsPage(payload, { contentLocale: { locale }, where: { id: { equals: id } } })
@@ -143,14 +163,20 @@ describe('MCP Post drafts', () => {
       (await findPostSitemapDocs(payload, locale)).filter((doc) => doc.id === id)
     vi.mocked(revalidateTag).mockClear()
     vi.mocked(revalidatePath).mockClear()
-    await expect(publish(key, id, 'de', true)).resolves.toMatchObject({ id, locale: 'de', status: 'ready' })
-    await expect(publish(key, id, 'en', true)).resolves.toMatchObject({ id, locale: 'en', status: 'ready' })
+    const deDraft = await read(key, id, 'de')
+    const enDraft = await read(key, id, 'en')
+    expect(deDraft).toMatchObject({ id, locale: 'de', status: 'draft', data: de })
+    expect(enDraft).toMatchObject({ id, locale: 'en', status: 'draft', data: en })
     await expect(findPublicPostRoute(payload, de.slug, 'de')).resolves.toBeNull()
     await expect(findPublicPostRoute(payload, en.slug, 'en')).resolves.toBeNull()
     expect(revalidateTag).not.toHaveBeenCalled()
     expect(revalidatePath).not.toHaveBeenCalled()
 
-    await expect(publish(key, id, 'de')).resolves.toMatchObject({ id, locale: 'de', status: 'published' })
+    await expect(publish(key, id, 'de', deDraft.revision)).resolves.toMatchObject({
+      id,
+      locale: 'de',
+      status: 'published',
+    })
     await expect(findPublicPostRoute(payload, de.slug, 'de')).resolves.toMatchObject({
       post: { id, ...de },
       canonicalPath: `/posts/${de.slug}`,
@@ -171,7 +197,11 @@ describe('MCP Post drafts', () => {
     expect(paths).not.toContain(`/en/posts/${en.slug}`)
 
     vi.mocked(revalidatePath).mockClear()
-    await expect(publish(key, id, 'en')).resolves.toMatchObject({ id, locale: 'en', status: 'published' })
+    await expect(publish(key, id, 'en', enDraft.revision)).resolves.toMatchObject({
+      id,
+      locale: 'en',
+      status: 'published',
+    })
     await expect(findPublicPostRoute(payload, en.slug, 'en')).resolves.toMatchObject({
       post: { id, ...en },
       canonicalPath: `/en/posts/${en.slug}`,
@@ -182,75 +212,93 @@ describe('MCP Post drafts', () => {
     expect(vi.mocked(revalidatePath).mock.calls.map(([path]) => path)).toContain(`/en/posts/${en.slug}`)
   })
 
-  it('requires an explicit locale and Post update access, and publishes German when English is missing', async () => {
-    const createKeyOnly = await createKey({ create: true })
-    const updateKey = await createKey({ update: true })
+  it('rejects unauthorized and stale publication, then publishes German alone when English is missing', async () => {
+    const draftKey = await createKey({ read: true, createDraft: true, editDraft: true })
+    const publishKey = await createKey({ publish: true })
     const slug = `${prefix}-publish-missing-english`
-    const { id } = await save(createKeyOnly, 'createPostDraft', {
-      locale: 'de',
-      data: {
-        title: 'Artikel ohne Übersetzung',
-        slug,
-        excerpt: 'Deutsche Zusammenfassung',
-        content: buildRichText('Deutscher Entwurf'),
-      },
+    const { id } = await createDraft(draftKey, {
+      title: 'Artikel ohne Übersetzung',
+      slug,
+      excerpt: 'Deutsche Zusammenfassung',
+      content: buildRichText('Deutscher Entwurf'),
     })
-    posts.push(id)
-
+    const previous = await read(draftKey, id, 'de')
+    await expect(read(draftKey, id, 'en')).resolves.toMatchObject({ status: 'missing_draft' })
     for (const [key, args] of [
-      [createKeyOnly, { id, locale: 'de' }],
-      [updateKey, { id }],
-      [updateKey, { id, locale: 'all' }],
+      [draftKey, { id, locale: 'de', expectedRevision: previous.revision }],
+      [publishKey, { id, expectedRevision: previous.revision }],
+      [publishKey, { id, locale: 'all', expectedRevision: previous.revision }],
+      [publishKey, { id, locale: 'de' }],
     ] as const) {
       const response = await callTool(key, 'publishPost', args)
       expect(Boolean(response.error || response.result?.isError)).toBe(true)
     }
-    await expect(publish(updateKey, id, 'en', true)).resolves.toMatchObject({
-      id,
-      locale: 'en',
-      status: 'missing_draft',
-    })
-    await expect(publish(updateKey, id, 'en')).resolves.toMatchObject({ id, locale: 'en', status: 'missing_draft' })
+    await editDraft(draftKey, id, 'de', { title: 'Korrigierter deutscher Artikel' })
+    await expect(
+      callTool(publishKey, 'publishPost', { id, locale: 'de', expectedRevision: previous.revision }),
+    ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'conflict' } } })
     await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toBeNull()
-    await expect(publish(updateKey, id, 'de')).resolves.toEqual({
+    const { revision: englishRevision } = await read(draftKey, id, 'en')
+    await expect(publish(publishKey, id, 'en', englishRevision)).resolves.toMatchObject({ status: 'missing_draft' })
+    await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toBeNull()
+    const { revision } = await read(draftKey, id, 'de')
+    await expect(publish(publishKey, id, 'de', revision)).resolves.toMatchObject({
       id,
       locale: 'de',
       status: 'published',
-      advisories: ['missing_english'],
     })
-    await expect(publish(updateKey, id, 'de')).resolves.toMatchObject({ id, locale: 'de', status: 'already_published' })
-    await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toMatchObject({ post: { id, slug } })
+    await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toMatchObject({
+      post: { id, slug, title: 'Korrigierter deutscher Artikel' },
+    })
     await expect(findPublicPostRoute(payload, slug, 'en')).resolves.toBeNull()
   })
 
-  it('leaves the first publication in place when the other draft fails native validation', async () => {
-    const key = await createKey({ create: true, update: true })
-    const deSlug = `${prefix}-publish-complete`
-    const enSlug = `${prefix}-publish-incomplete`
-    const { id } = await save(key, 'createPostDraft', {
-      locale: 'de',
-      data: {
-        title: 'Vollständiger deutscher Artikel',
-        slug: deSlug,
-        excerpt: 'Deutsche Zusammenfassung',
-        content: buildRichText('Deutscher Entwurf'),
-      },
-    })
-    posts.push(id)
-    await save(key, 'updatePostDraft', { id, locale: 'en', data: { title: 'Incomplete article', slug: enSlug } })
-    await expect(publish(key, id, 'de', true)).resolves.toMatchObject({ id, locale: 'de', status: 'ready' })
-    await expect(publish(key, id, 'en', true)).resolves.toMatchObject({ id, locale: 'en', status: 'ready' })
+  it('commits only one of two concurrent draft edits using the same revision', async () => {
+    const key = await createKey({ read: true, createDraft: true, editDraft: true })
+    const { id } = await createDraft(key, { title: 'Gemeinsamer Anfang' })
+    const { revision } = await read(key, id, 'de')
+    const responses = await Promise.all(
+      ['Erster Entwurf', 'Zweiter Entwurf'].map((title) =>
+        callTool(key, 'managePostDraft', {
+          action: 'edit',
+          id,
+          locale: 'de',
+          expectedRevision: revision,
+          data: { title },
+        }),
+      ),
+    )
+    expect(responses.filter(({ result }) => result?.structuredContent?.status === 'draft')).toHaveLength(1)
+    expect(responses.filter(({ result }) => result?.structuredContent?.code === 'conflict')).toHaveLength(1)
+    const expectedTitle = responses[0]?.result?.isError ? 'Zweiter Entwurf' : 'Erster Entwurf'
+    await expect(read(key, id, 'de')).resolves.toMatchObject({ data: { title: expectedTitle } })
+  })
 
-    await expect(publish(key, id, 'de')).resolves.toMatchObject({ id, locale: 'de', status: 'published' })
-    const response = await callTool(key, 'publishPost', { id, locale: 'en' })
-    expect(Boolean(response.error || response.result?.isError)).toBe(true)
+  it('reports a native validation failure in one language and keeps the successful publication', async () => {
+    const key = await createKey({ read: true, createDraft: true, editDraft: true, publish: true })
+    const deSlug = `${prefix}-complete`
+    const enSlug = `${prefix}-incomplete`
+    const { id } = await createDraft(key, {
+      title: 'Vollständiger deutscher Artikel',
+      slug: deSlug,
+      excerpt: 'Deutsche Zusammenfassung',
+      content: buildRichText('Deutscher Entwurf'),
+    })
+    await editDraft(key, id, 'en', { title: 'Incomplete article', slug: enSlug })
+    const [de, en] = await Promise.all([read(key, id, 'de'), read(key, id, 'en')])
+    expect(de).toMatchObject({ status: 'draft' })
+    expect(en).toMatchObject({ status: 'draft' })
+    await expect(publish(key, id, 'de', de.revision)).resolves.toMatchObject({ status: 'published' })
+    await expect(
+      callTool(key, 'publishPost', { id, locale: 'en', expectedRevision: en.revision }),
+    ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
     await expect(findPublicPostRoute(payload, deSlug, 'de')).resolves.toMatchObject({ post: { id, slug: deSlug } })
     await expect(findPublicPostRoute(payload, enSlug, 'en')).resolves.toBeNull()
-    await expect(publish(key, id, 'en', true)).resolves.toMatchObject({ id, locale: 'en', status: 'ready' })
+    await expect(read(key, id, 'en')).resolves.toMatchObject({ status: 'draft' })
   })
 
   it('adds English on the same Post and keeps German draft content and the previous public German version', async () => {
-    const key = await createKey({ update: true })
+    const key = await createKey({ read: true, editDraft: true })
     const germanSlug = `${prefix}-previous-german`
     const germanTitle = 'Veröffentlichter Artikel'
     const german = await payload.create({
@@ -270,12 +318,11 @@ describe('MCP Post drafts', () => {
     vi.mocked(revalidatePath).mockClear()
 
     const revisedTitle = 'Deutscher Entwurf'
-    const germanDraft = await save(key, 'updatePostDraft', {
+    await expect(editDraft(key, german.id, 'de', { title: revisedTitle })).resolves.toMatchObject({
       id: german.id,
       locale: 'de',
-      data: { title: revisedTitle },
+      status: 'draft',
     })
-    expect(germanDraft).toEqual({ id: german.id, locale: 'de', status: 'draft', advisories: ['missing_english'] })
 
     const english = {
       title: 'English draft',
@@ -283,16 +330,18 @@ describe('MCP Post drafts', () => {
       excerpt: 'English summary',
       content: buildRichText('English text'),
     }
-    const englishDraft = await save(key, 'updatePostDraft', { id: german.id, locale: 'en', data: english })
-    expect(englishDraft).toEqual({ id: german.id, locale: 'en', status: 'draft', advisories: [] })
+    await expect(editDraft(key, german.id, 'en', english)).resolves.toMatchObject({
+      id: german.id,
+      locale: 'en',
+      status: 'draft',
+    })
 
     const revisedSummary = 'Neue Zusammenfassung'
-    const secondGermanDraft = await save(key, 'updatePostDraft', {
+    await expect(editDraft(key, german.id, 'de', { excerpt: revisedSummary })).resolves.toMatchObject({
       id: german.id,
       locale: 'de',
-      data: { excerpt: revisedSummary },
+      status: 'draft',
     })
-    expect(secondGermanDraft).toEqual({ id: german.id, locale: 'de', status: 'draft', advisories: [] })
 
     const readDraft = (locale: 'de' | 'en') =>
       payload.findByID({ collection: 'posts', id: german.id, locale, fallbackLocale: false, draft: true, depth: 0 })
@@ -313,12 +362,21 @@ describe('MCP Post drafts', () => {
   })
 
   it('attaches accessible existing references without granting permission to change them', async () => {
-    const key = await createKey({ create: true, update: true })
+    const key = await createKey(
+      { read: true, createDraft: true, editDraft: true },
+      {
+        categories: true,
+        tags: true,
+        editorialImages: true,
+        authors: true,
+      },
+    )
     const fixture = { context: { disableRevalidate: true } }
     const category = await payload.create({
       ...fixture,
       collection: 'categories',
       data: { title: 'Outline', slug: `${prefix}-outline` },
+      locale: 'de',
     })
     categories.push(category.id)
     const tag = await payload.create({
@@ -335,29 +393,49 @@ describe('MCP Post drafts', () => {
     })
     images.push(image.id)
 
-    const de = await save(key, 'createPostDraft', {
-      locale: 'de',
-      data: {
-        title: 'Mit bestehenden Referenzen',
-        slug: `${prefix}-attachments`,
-        heroImage: image.id,
-        categories: [category.id],
-        tags: [tag.id],
-        authors: [ownerId],
-      },
+    const search = (action: string, args: Record<string, unknown>) =>
+      resultOf(callTool(key, 'searchReferenceData', { action, ...args }))
+    await expect(search('categories', { locale: 'de', id: category.id })).resolves.toMatchObject({
+      items: [{ id: category.id, label: 'Outline' }],
     })
-    posts.push(de.id)
-    const en = await save(key, 'updatePostDraft', {
-      id: de.id,
-      locale: 'en',
-      data: { title: 'With existing references' },
+    await expect(search('tags', { id: tag.id })).resolves.toMatchObject({ items: [{ id: tag.id, label: 'Advice' }] })
+    const foundImages = await search('editorialImages', { id: image.id })
+    expect(foundImages.items).toEqual([{ id: image.id, label: expect.any(String), alt: 'Waiting room' }])
+    const authors = await search('authors', { query: 'Emma MCP Editor' })
+    expect(authors.items).toEqual([{ id: ownerId, displayName: 'Emma MCP Editor' }])
+    await expect(search('authors', { query: '@' })).resolves.toMatchObject({ items: [] })
+    await expect(callTool(key, 'searchReferenceData', { action: 'authors' })).resolves.toMatchObject({
+      result: { isError: true, structuredContent: { code: 'invalid_input' } },
     })
+    const authorOnly = await createKey({}, { authors: true })
+    const authorTools = await sendMcpRequest(payload, authorOnly, { method: 'tools/list' })
+    expect(authorTools.result?.tools).toEqual([
+      expect.objectContaining({
+        name: 'searchReferenceData',
+        inputSchema: expect.objectContaining({
+          properties: expect.objectContaining({ action: { enum: ['authors'], type: 'string' } }),
+        }),
+      }),
+    ])
+    await expect(callTool(authorOnly, 'searchReferenceData', { action: 'tags', id: tag.id })).resolves.toMatchObject({
+      result: { isError: true, structuredContent: { code: 'forbidden' } },
+    })
+    const draftOnly = await createKey({ editDraft: true })
+    expect((await callTool(draftOnly, 'searchReferenceData', { action: 'authors', id: ownerId })).result?.isError).toBe(
+      true,
+    )
+
+    const de = await createDraft(key, {
+      title: 'Mit bestehenden Referenzen',
+      slug: `${prefix}-attachments`,
+      heroImage: image.id,
+      categories: [category.id],
+      tags: [tag.id],
+      authors: [ownerId],
+    })
+    const en = await editDraft(key, de.id, 'en', { title: 'With existing references' })
     expect(en.id).toBe(de.id)
 
-    const tools = await callMcp(key, 'tools/list')
-    const names: string[] = tools.result.tools.map(({ name }: { name: string }) => name)
-    expect(names).not.toContain('updateCategories')
-    expect(names).not.toContain('updateTags')
     await expect(
       payload.findByID({ collection: 'posts', id: de.id, locale: 'en', draft: true, fallbackLocale: false, depth: 0 }),
     ).resolves.toMatchObject({
@@ -369,23 +447,8 @@ describe('MCP Post drafts', () => {
     })
   })
 
-  it.each([
-    [{ find: true }, ['findPosts'], ['createPostDraft', 'updatePostDraft', 'publishPost']],
-    [{ create: true }, ['createPosts', 'createPostDraft'], ['updatePostDraft', 'publishPost']],
-    [{ update: true }, ['updatePosts', 'updatePostDraft', 'publishPost'], ['createPostDraft']],
-  ] satisfies Array<[PayloadMcpApiKey['posts'], string[], string[]]>)(
-    'keeps each draft tool tied to its existing Post grant (%j)',
-    async (grants, available, denied) => {
-      const key = await createKey(grants)
-      const response = await callMcp(key, 'tools/list')
-      const names: string[] = response.result.tools.map(({ name }: { name: string }) => name)
-      expect(names).toEqual(expect.arrayContaining(available))
-      for (const name of denied) expect(names).not.toContain(name)
-    },
-  )
-
   it('rejects an English-first draft, publication controls and unavailable attachments', async () => {
-    const key = await createKey({ create: true })
+    const key = await createKey({ createDraft: true })
     const slug = `${prefix}-invalid`
     const data = { title: 'Test article', slug }
     for (const args of [
@@ -393,7 +456,7 @@ describe('MCP Post drafts', () => {
       { locale: 'de', data: { ...data, _status: 'published' } },
       { locale: 'de', data: { ...data, heroImage: 2147483647 } },
     ]) {
-      const response = await callTool(key, 'createPostDraft', args)
+      const response = await callTool(key, 'managePostDraft', { action: 'create', ...args })
       expect(Boolean(response.error || response.result?.isError)).toBe(true)
     }
     const result = await payload.find({

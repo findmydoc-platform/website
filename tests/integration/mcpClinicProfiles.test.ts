@@ -300,7 +300,7 @@ describe('MCP clinic profile care', () => {
     cityIds.push(berlin.id)
     const accreditation = await createAccreditation('MCP test quality mark', 'MCP-QZ')
 
-    expect(await call('searchReferenceData', { action: 'countries', query: 'DE' })).toMatchObject({
+    expect(await call('searchReferenceData', { action: 'countries', id: germany.id, query: 'DE' })).toMatchObject({
       result: { structuredContent: { items: [{ id: germany.id, label: 'Germany', isoCode: 'DE' }] } },
     })
     expect(

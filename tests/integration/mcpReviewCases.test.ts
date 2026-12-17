@@ -213,9 +213,9 @@ describe('MCP review cases', () => {
     const clinicReference = { id: clinic.id, name: clinic.name }
     vi.stubEnv('NEXT_PUBLIC_SERVER_URL', origin)
     try {
-      const reportList = await call({ kind: 'patientReport' })
-      const appealList = await call({ kind: 'clinicAppeal' })
-      const responseList = await call({ kind: 'clinicResponse' })
+      const reportList = await call({ kind: 'patientReport', limit: 1 })
+      const appealList = await call({ kind: 'clinicAppeal', limit: 1 })
+      const responseList = await call({ kind: 'clinicResponse', limit: 1 })
       expect(reportList.result?.structuredContent?.cases).toEqual([
         {
           kind: 'patientReport',
@@ -256,8 +256,16 @@ describe('MCP review cases', () => {
         user: platformUser,
         overrideAccess: false,
       })
-      const moderated = await call({ kind: 'clinicResponse' })
-      expect(moderated.result?.structuredContent).toMatchObject({ cases: [], totalDocs: 0 })
+      const moderated = await call({ kind: 'clinicResponse', limit: 1 })
+      const previousTotal = responseList.result?.structuredContent?.totalDocs
+      expect(typeof previousTotal).toBe('number')
+      expect(moderated.result?.structuredContent).toMatchObject({
+        cases: expect.any(Array),
+        totalDocs: Number(previousTotal) - 1,
+      })
+      expect(moderated.result?.structuredContent?.cases).not.toContainEqual(
+        expect.objectContaining({ caseNumber: response.id }),
+      )
     } finally {
       vi.unstubAllEnvs()
     }

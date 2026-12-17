@@ -118,7 +118,7 @@ describe('MCP Post drafts', () => {
 
   it('starts a German draft, finds it by title, and reads English without falling back to German', async () => {
     const key = await createKey({ createDraft: true, read: true })
-    const title = 'Deutscher Artikel'
+    const title = `${prefix} Deutscher Artikel`
     const slug = `${prefix}-german`
     const content = buildRichText('Deutscher Inhalt')
     const { id } = await createDraft(key, { title, slug, content, excerpt: 'Kurze Zusammenfassung' })

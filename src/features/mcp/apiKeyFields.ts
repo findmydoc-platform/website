@@ -1,6 +1,5 @@
 import type { CollapsibleField, Field, GroupField } from 'payload'
 
-import { clinicOnboardingGrantField, clinicOnboardingToolNames } from './clinicOnboarding'
 import { editorialImageGrantField } from './editorialImageGrants'
 import type { TaskGrantSection } from './taskTools'
 
@@ -37,6 +36,18 @@ const postCopy: Record<string, GrantCopy> = {
     label: 'Edit and publish posts',
     description: 'Revise drafts and publish the selected language.',
   },
+}
+
+// Preserve existing columns during rollout. Only task grants authorize onboarding calls.
+const legacyClinicOnboardingGrants: GroupField = {
+  name: 'clinicOnboarding',
+  type: 'group',
+  admin: { hidden: true },
+  fields: ['read', 'create', 'correct', 'decide'].map((name) => ({
+    name,
+    type: 'checkbox',
+    defaultValue: false,
+  })),
 }
 
 const permissionComponents = '@/app/(payload)/components/McpPermissionFields'
@@ -104,8 +115,6 @@ export function buildMcpApiKeyFields(
   customToolGrantAliases: ReadonlySet<string>,
   taskSections: readonly TaskGrantSection[],
 ): Field[] {
-  const hiddenCustomTools = new Set([...customToolGrantAliases, ...clinicOnboardingToolNames])
-
   // Payload emits one top-level collapsible per collection and one separate group for custom tools.
   const legacyFields = fields.map<Field>((field) => {
     if (field.type !== 'collapsible') return field
@@ -121,11 +130,6 @@ export function buildMcpApiKeyFields(
         'Clinic profiles',
         'Public listing approval stays in Payload Admin. The onboarding decision governs Dashboard access.',
         [
-          permissionSection(
-            'Onboarding',
-            'Each application needs a first staff member. Choose a new account or an activated, unassigned account.',
-            clinicOnboardingGrantField,
-          ),
           permissionSection(
             'Profile care',
             'Edit a profile as soon as it exists, even while the application is open.',
@@ -163,7 +167,7 @@ export function buildMcpApiKeyFields(
       const customTools: GroupField = {
         ...group,
         fields: group.fields
-          .filter((child) => child.type !== 'checkbox' || !hiddenCustomTools.has(child.name))
+          .filter((child) => child.type !== 'checkbox' || !customToolGrantAliases.has(child.name))
           .map((child) => (child.type === 'checkbox' ? { ...child, defaultValue: false } : child)),
       }
       return { ...field, fields: field.fields.map((child) => (child === group ? customTools : child)) }
@@ -188,5 +192,5 @@ export function buildMcpApiKeyFields(
     return { ...section, label, admin: { ...section.admin, initCollapsed: true } }
   })
 
-  return [...legacyFields, ...workflowFields]
+  return [...legacyFields, legacyClinicOnboardingGrants, ...workflowFields]
 }

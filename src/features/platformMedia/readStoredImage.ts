@@ -1,10 +1,28 @@
-import { APIError, type PayloadRequest } from 'payload'
+import { APIError, type PayloadRequest, type Where } from 'payload'
 import { clinicProfileMediaImageMimeTypes, standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
 import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
 
 /** Read an image through the collection's authorized storage adapter. */
-export async function readStoredImage(req: PayloadRequest, collection: 'clinicMedia' | 'doctorMedia', id: number) {
-  const media = await req.payload.findByID({ collection, id, depth: 0, overrideAccess: false, req })
+export async function readStoredImage(
+  req: PayloadRequest,
+  collection: 'clinicMedia' | 'doctorMedia',
+  id: number,
+  scope?: Where,
+) {
+  const media = scope
+    ? (
+        await req.payload.find({
+          collection,
+          where: { and: [scope, { id: { equals: id } }] },
+          depth: 0,
+          limit: 1,
+          pagination: false,
+          overrideAccess: false,
+          req,
+        })
+      ).docs[0]
+    : await req.payload.findByID({ collection, id, depth: 0, overrideAccess: false, req })
+  if (!media) throw new APIError('Image is unavailable.', 404)
   const acceptedTypes = collection === 'clinicMedia' ? clinicProfileMediaImageMimeTypes : standardMediaImageMimeTypes
   if (!media.filename || !media.mimeType || !acceptedTypes.includes(media.mimeType)) {
     throw new APIError('Image is unavailable.', 503)

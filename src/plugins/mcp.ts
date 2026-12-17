@@ -1,15 +1,10 @@
 import { mcpPlugin } from '@payloadcms/plugin-mcp'
-import { APIError, UnauthorizedError, type CollectionSlug, type Payload, type Plugin } from 'payload'
+import { UnauthorizedError, type CollectionSlug, type Plugin } from 'payload'
 import { z } from 'zod'
-import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 import { isPlatformAdminUser } from '@/access/isPlatformAdmin'
 import { withAuthorizedMcpTrash } from '@/access/mcpTrashAccess'
 import { generatedCollectionAccess } from '@/security/generatedCollectionAccess'
-import { standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
-import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
-import { relationId } from '@/collections/clinics/profileGallery'
-import type { DoctorMedia, PayloadMcpApiKey } from '@/payload-types'
-import { readStoredImage } from '@/features/platformMedia/readStoredImage'
+import type { PayloadMcpApiKey } from '@/payload-types'
 import { buildMcpApiKeyFields } from '@/features/mcp/apiKeyFields'
 import { readClinicProfile, updateClinicProfile } from '@/features/mcp/clinicProfileTools'
 import { uploadEditorialImageTool } from '@/features/mcp/editorialImageTool'
@@ -155,91 +150,6 @@ const createDeleteLinkTool = (
   },
 })
 
-const uploadDoctorImageSchema = z.object({
-  doctorId: z.number().int().positive().safe(),
-  name: z
-    .string()
-    .min(1)
-    .max(128)
-    .refine(
-      (name) => ![...name].some((char) => char === '/' || char === String.fromCharCode(92) || char.charCodeAt(0) < 32),
-    ),
-  mimeType: z.enum(standardMediaImageMimeTypes as [string, ...string[]]),
-  base64: z
-    .string()
-    .min(4)
-    .max(Math.ceil(MEDIA_UPLOAD_MAX_BYTES / 3) * 4)
-    .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u),
-  alt: z.string().trim().min(1).max(2_000),
-})
-
-const uploadDoctorImage = {
-  name: 'uploadDoctorImage',
-  description: 'Upload an image owned by one doctor.',
-  parameters: uploadDoctorImageSchema.shape,
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const input = uploadDoctorImageSchema.parse(args)
-    const data = Buffer.from(input.base64, 'base64')
-    if (!data.length || data.length > MEDIA_UPLOAD_MAX_BYTES) throw new APIError('Invalid image size.', 413)
-    await requireCurrentPlatformStaff(req)
-    const doctor = await req.payload.findByID({
-      collection: 'doctors',
-      id: input.doctorId,
-      depth: 0,
-      overrideAccess: false,
-      req,
-    })
-    const clinicId = relationId(doctor.clinic)
-    if (typeof clinicId !== 'number') throw new APIError('The doctor has no clinic.', 422)
-    const media = (await req.payload.create({
-      collection: 'doctorMedia',
-      data: { doctor: input.doctorId, clinic: clinicId, alt: input.alt },
-      file: { name: input.name, mimetype: input.mimeType, size: data.length, data },
-      overrideAccess: false,
-      req,
-      user: req.user,
-    } as Parameters<Payload['create']>[0])) as DoctorMedia
-    return { content: [{ type: 'text' as const, text: JSON.stringify({ id: media.id }) }] }
-  },
-}
-
-const updateDoctorImage = {
-  name: 'updateDoctorImage',
-  description: 'Update the alternative text of a doctor-owned image.',
-  parameters: { id: z.number().int().positive().safe(), alt: z.string().trim().min(1).max(2_000) },
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const id = z.number().int().positive().safe().parse(args.id)
-    const alt = z.string().trim().min(1).max(2_000).parse(args.alt)
-    await requireCurrentPlatformStaff(req)
-    const media = await req.payload.update({ collection: 'doctorMedia', id, data: { alt }, overrideAccess: false, req })
-    return { content: [{ type: 'text' as const, text: JSON.stringify({ id: media.id, alt: media.alt }) }] }
-  },
-}
-
-const readDoctorImage = {
-  name: 'readDoctorImage',
-  description: 'Read a doctor-owned image as base64 bytes and a MIME type.',
-  parameters: { id: z.number().int().positive().safe() },
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const id = z.number().int().positive().safe().parse(args.id)
-    await requireCurrentPlatformStaff(req)
-    const image = await readStoredImage(req, 'doctorMedia', id)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(image) }] }
-  },
-}
-
-const createDeleteMediaTool = (collection: 'doctorMedia', name: string) => ({
-  name,
-  description: 'Permanently delete one unreferenced image using the current staff member’s access rights.',
-  parameters: { id: z.number().int().positive().safe() },
-  handler: async (args: Record<string, unknown>, req: import('payload').PayloadRequest) => {
-    const id = z.number().int().positive().safe().parse(args.id)
-    await requireCurrentPlatformStaff(req)
-    await req.payload.delete({ collection, id, overrideAccess: false, req })
-    return { content: [{ type: 'text' as const, text: `Image ${id} deleted.` }] }
-  },
-})
-
 export const createMcpPlugin = (): Plugin =>
   mcpPlugin({
     collections: mcpCollections,
@@ -254,10 +164,6 @@ export const createMcpPlugin = (): Plugin =>
         createDeleteLinkTool('clinictreatments', 'deleteClinicTreatment', 'Clinic treatment'),
         createDeleteLinkTool('doctortreatments', 'deleteDoctorTreatment', 'Doctor treatment'),
         createDeleteLinkTool('doctorspecialties', 'deleteDoctorSpecialty', 'Doctor specialty'),
-        uploadDoctorImage,
-        readDoctorImage,
-        updateDoctorImage,
-        createDeleteMediaTool('doctorMedia', 'deleteDoctorImage'),
         createPostDraft,
         updatePostDraft,
         publishPost,

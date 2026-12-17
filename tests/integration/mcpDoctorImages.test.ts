@@ -351,6 +351,9 @@ describe('MCP doctor images', () => {
     const unlinked = await listImages(editor, target)
     expect(unlinked).toMatchObject({ profileImageId: null, images: [{ mediaId }] })
     const withCurrentSelection = { ...deletion, expectedRevision: unlinked.revision }
+    expect(await call(editor, 'deleteDoctorImage', withCurrentSelection)).toMatchObject({
+      result: { isError: true },
+    })
     expect(
       await call(editor, 'manageDoctorProfile', {
         ...target,

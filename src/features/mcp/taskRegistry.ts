@@ -3,6 +3,12 @@ import { clinicOnboardingGrantSection, clinicOnboardingTools } from './clinicOnb
 import { clinicProfileGrantSection, clinicProfileTools } from './clinicProfileTools'
 import { clinicReferenceCatalogs } from './clinicReferenceCatalogs'
 import { clinicTreatmentGrantSection, clinicTreatmentTools } from './clinicTreatments'
+import {
+  doctorAssignmentGrantSection,
+  doctorAssignmentManageActions,
+  doctorAssignmentReadActions,
+  removeDoctorAssignment,
+} from './doctorAssignments'
 import { doctorProfileGrantSection, doctorProfileManageActions, doctorProfileReadActions } from './doctorProfileTools'
 import { editorialReferenceCatalogs } from './editorialReferenceCatalogs'
 import { uploadEditorialImageTool } from './editorialImageTool'
@@ -25,13 +31,13 @@ const referenceData = defineReferenceData({
 
 const readClinicDoctors = defineGroupedTaskTool(
   'readClinicDoctors',
-  'List doctors within a selected clinic or read one in the chosen language with its current revision.',
-  { ...doctorProfileReadActions },
+  'Read clinic doctors or current data for a selected doctor. Select an available action.',
+  { ...doctorProfileReadActions, ...doctorAssignmentReadActions },
 )
 const manageDoctorProfile = defineGroupedTaskTool(
   'manageDoctorProfile',
   'Manage a doctor profile within a selected clinic. Read fresh state before retrying an indeterminate write. After a conflict, read again and show an updated preview before requesting confirmation.',
-  { ...doctorProfileManageActions },
+  { ...doctorProfileManageActions, ...doctorAssignmentManageActions },
 )
 
 export const mcpTaskGrantSections = [
@@ -40,6 +46,7 @@ export const mcpTaskGrantSections = [
   clinicProfileGrantSection,
   clinicTreatmentGrantSection,
   doctorProfileGrantSection,
+  doctorAssignmentGrantSection,
   postEditorialGrantSection,
   referenceData.grantSection,
   reviewSearchGrantSection,
@@ -52,6 +59,7 @@ export const mcpTaskTools = [
   ...clinicTreatmentTools,
   readClinicDoctors,
   manageDoctorProfile,
+  removeDoctorAssignment,
   readPosts,
   managePostDraft,
   publishPost,

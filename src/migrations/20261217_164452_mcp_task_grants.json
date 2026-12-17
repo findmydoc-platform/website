@@ -28162,6 +28162,41 @@
           "notNull": false,
           "default": false
         },
+        "clinic_groups_find": {
+          "name": "clinic_groups_find",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_media_find": {
+          "name": "clinic_media_find",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_media_find": {
+          "name": "doctor_media_find",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "cities_find": {
+          "name": "cities_find",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reviews_find": {
+          "name": "reviews_find",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
         "posts_find": {
           "name": "posts_find",
           "type": "boolean",
@@ -28178,41 +28213,6 @@
         },
         "posts_update": {
           "name": "posts_update",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "blog_media_upload": {
-          "name": "blog_media_upload",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "clinic_onboarding_read": {
-          "name": "clinic_onboarding_read",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "clinic_onboarding_create": {
-          "name": "clinic_onboarding_create",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "clinic_onboarding_correct": {
-          "name": "clinic_onboarding_correct",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "clinic_onboarding_decide": {
-          "name": "clinic_onboarding_decide",
           "type": "boolean",
           "primaryKey": false,
           "notNull": false,
@@ -28239,13 +28239,6 @@
           "notNull": false,
           "default": false
         },
-        "clinic_groups_find": {
-          "name": "clinic_groups_find",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
         "doctors_find": {
           "name": "doctors_find",
           "type": "boolean",
@@ -28262,20 +28255,6 @@
         },
         "doctors_update": {
           "name": "doctors_update",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "clinic_media_find": {
-          "name": "clinic_media_find",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "doctor_media_find": {
-          "name": "doctor_media_find",
           "type": "boolean",
           "primaryKey": false,
           "notNull": false,
@@ -28407,13 +28386,6 @@
           "notNull": false,
           "default": false
         },
-        "cities_find": {
-          "name": "cities_find",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
         "clinictreatments_find": {
           "name": "clinictreatments_find",
           "type": "boolean",
@@ -28477,8 +28449,36 @@
           "notNull": false,
           "default": false
         },
-        "reviews_find": {
-          "name": "reviews_find",
+        "blog_media_upload": {
+          "name": "blog_media_upload",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_read": {
+          "name": "clinic_onboarding_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_create": {
+          "name": "clinic_onboarding_create",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_correct": {
+          "name": "clinic_onboarding_correct",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_decide": {
+          "name": "clinic_onboarding_decide",
           "type": "boolean",
           "primaryKey": false,
           "notNull": false,
@@ -28582,6 +28582,90 @@
           "notNull": false,
           "default": false
         },
+        "clinic_onboarding_tasks_read": {
+          "name": "clinic_onboarding_tasks_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_tasks_create": {
+          "name": "clinic_onboarding_tasks_create",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_tasks_correct": {
+          "name": "clinic_onboarding_tasks_correct",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_onboarding_tasks_decide": {
+          "name": "clinic_onboarding_tasks_decide",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_gallery_read": {
+          "name": "clinic_gallery_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_gallery_upload": {
+          "name": "clinic_gallery_upload",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_gallery_update": {
+          "name": "clinic_gallery_update",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_gallery_publish": {
+          "name": "clinic_gallery_publish",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_gallery_delete": {
+          "name": "clinic_gallery_delete",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_profiles_read": {
+          "name": "clinic_profiles_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_profiles_edit": {
+          "name": "clinic_profiles_edit",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "clinic_profiles_accreditation": {
+          "name": "clinic_profiles_accreditation",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
         "clinic_treatment_offerings_read": {
           "name": "clinic_treatment_offerings_read",
           "type": "boolean",
@@ -28617,8 +28701,218 @@
           "notNull": false,
           "default": false
         },
+        "doctor_profiles_read": {
+          "name": "doctor_profiles_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_profiles_create": {
+          "name": "doctor_profiles_create",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_profiles_edit": {
+          "name": "doctor_profiles_edit",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_profiles_visibility": {
+          "name": "doctor_profiles_visibility",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_assignments_read": {
+          "name": "doctor_assignments_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_assignments_manage_specialty": {
+          "name": "doctor_assignments_manage_specialty",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_assignments_manage_treatment": {
+          "name": "doctor_assignments_manage_treatment",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_assignments_remove_specialty": {
+          "name": "doctor_assignments_remove_specialty",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_assignments_remove_treatment": {
+          "name": "doctor_assignments_remove_treatment",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_images_read": {
+          "name": "doctor_images_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_images_read_file": {
+          "name": "doctor_images_read_file",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_images_select": {
+          "name": "doctor_images_select",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_images_edit_alt": {
+          "name": "doctor_images_edit_alt",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_images_upload": {
+          "name": "doctor_images_upload",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "doctor_images_delete": {
+          "name": "doctor_images_delete",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "post_editorial_read": {
+          "name": "post_editorial_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "post_editorial_create_draft": {
+          "name": "post_editorial_create_draft",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "post_editorial_edit_draft": {
+          "name": "post_editorial_edit_draft",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "post_editorial_publish": {
+          "name": "post_editorial_publish",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "post_editorial_upload_image": {
+          "name": "post_editorial_upload_image",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_countries": {
+          "name": "reference_data_countries",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_cities": {
+          "name": "reference_data_cities",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_accreditations": {
+          "name": "reference_data_accreditations",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_specialties": {
+          "name": "reference_data_specialties",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
         "reference_data_treatments": {
           "name": "reference_data_treatments",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_categories": {
+          "name": "reference_data_categories",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_tags": {
+          "name": "reference_data_tags",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_editorial_images": {
+          "name": "reference_data_editorial_images",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "reference_data_authors": {
+          "name": "reference_data_authors",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "review_search_read": {
+          "name": "review_search_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
+        "review_cases_read": {
+          "name": "review_cases_read",
           "type": "boolean",
           "primaryKey": false,
           "notNull": false,
@@ -41718,6 +42012,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "780aae3a-1a4d-49cd-bd1f-9baaa9b0f6a1",
+  "id": "6027153b-baaf-4854-9352-2d7af590c710",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

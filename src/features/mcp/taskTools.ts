@@ -68,13 +68,10 @@ export function mapTaskToolGrants(
   }
   currentGrants.set(req, active)
   return {
-    ...settings,
-    'payload-mcp-tool': {
-      ...settings['payload-mcp-tool'],
-      ...Object.fromEntries(
-        tools.map(({ name, grantOptions }) => [name, grantOptions.some((grants) => hasAllGrants(req, grants))]),
-      ),
-    },
+    user: settings.user,
+    'payload-mcp-tool': Object.fromEntries(
+      tools.map(({ name, grantOptions }) => [name, grantOptions.some((grants) => hasAllGrants(req, grants))]),
+    ),
   }
 }
 

@@ -171,7 +171,7 @@ export const Clinics: CollectionConfig<'clinics'> = {
   },
   hooks: {
     beforeOperation: [
-      guardMcpTrash<'clinics'>('clinics'),
+      guardMcpTrash,
       guardMcpClinicGallery,
       guardInitialClinicMembershipInput,
       guardNotificationAuthorizationChange,

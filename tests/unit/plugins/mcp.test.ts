@@ -1,6 +1,6 @@
 import { flattenTopLevelFields, type Config, type Field } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { createMcpPlugin, isPlatformStaffMcpUser, mcpReadCollectionSlugs } from '@/plugins/mcp'
+import { createMcpPlugin, isPlatformStaffMcpUser } from '@/plugins/mcp'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 
 const namedFields = (fields: Field[]): Field[] =>
@@ -67,34 +67,6 @@ describe('MCP principal authorization', () => {
     expect(isPlatformStaffMcpUser(null)).toBe(false)
   })
 
-  it('does not expose the disabled before-and-after gallery', () => {
-    expect(mcpReadCollectionSlugs).not.toContain('clinicGalleryEntries')
-    expect(mcpReadCollectionSlugs).not.toContain('clinicGalleryMedia')
-  })
-
-  it('requires an explicit key grant for the clinic trash tool', async () => {
-    const config = await createMcpPlugin()({ collections: [] } as unknown as Config)
-    const collection = config.collections?.find(({ slug }) => slug === 'payload-mcp-api-keys')
-    expect(collection?.fields).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          fields: expect.arrayContaining([
-            expect.objectContaining({
-              name: 'payload-mcp-tool',
-              fields: expect.arrayContaining([
-                expect.objectContaining({ name: 'trashClinic', defaultValue: false }),
-                expect.objectContaining({ name: 'trashDoctor', defaultValue: false }),
-                expect.objectContaining({ name: 'deleteClinicTreatment', defaultValue: false }),
-                expect.objectContaining({ name: 'deleteDoctorTreatment', defaultValue: false }),
-                expect.objectContaining({ name: 'deleteDoctorSpecialty', defaultValue: false }),
-              ]),
-            }),
-          ]),
-        }),
-      ]),
-    )
-  })
-
   it('persists one editorial image upload grant, disabled by default', async () => {
     const config = await createMcpPlugin()({ collections: [] } as unknown as Config)
     const collection = config.collections?.find(({ slug }) => slug === 'payload-mcp-api-keys')
@@ -105,23 +77,23 @@ describe('MCP principal authorization', () => {
     expect(fields.some(({ accessor }) => accessor === 'payload-mcp-tool.uploadEditorialImage')).toBe(false)
   })
 
-  it.each(['posts', 'clinics', 'doctors', 'clinictreatments', 'doctortreatments', 'doctorspecialties'])(
-    'offers %s create and update permissions that are disabled by default for each MCP key',
-    async (slug) => {
-      const config = await createMcpPlugin()({ collections: [] } as unknown as Config)
-      const collection = config.collections?.find(({ slug }) => slug === 'payload-mcp-api-keys')
+  it('hides stored legacy grants and offers task grants disabled by default', async () => {
+    const config = await createMcpPlugin()({ collections: [] } as unknown as Config)
+    const collection = config.collections?.find(({ slug }) => slug === 'payload-mcp-api-keys')
+    const fields = namedFields(collection?.fields ?? [])
 
-      expect(namedFields(collection?.fields ?? [])).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            name: slug,
-            fields: expect.arrayContaining([
-              expect.objectContaining({ name: 'create', defaultValue: false }),
-              expect.objectContaining({ name: 'update', defaultValue: false }),
-            ]),
-          }),
-        ]),
-      )
-    },
-  )
+    for (const name of ['clinics', 'blogMedia', 'clinicOnboarding', 'payload-mcp-tool']) {
+      expect(fields.find((field) => 'name' in field && field.name === name)).toMatchObject({
+        type: 'group',
+        admin: { hidden: true },
+      })
+    }
+    expect(fields.find((field) => 'name' in field && field.name === 'clinicTreatmentOfferings')).toMatchObject({
+      type: 'group',
+      fields: expect.arrayContaining([
+        expect.objectContaining({ name: 'updatePrice', type: 'checkbox', defaultValue: false }),
+        expect.objectContaining({ name: 'activate', type: 'checkbox', defaultValue: false }),
+      ]),
+    })
+  })
 })

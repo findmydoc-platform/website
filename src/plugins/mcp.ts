@@ -11,7 +11,6 @@ import { relationId } from '@/collections/clinics/profileGallery'
 import type { DoctorMedia, PayloadMcpApiKey } from '@/payload-types'
 import { readStoredImage } from '@/features/platformMedia/readStoredImage'
 import { buildMcpApiKeyFields } from '@/features/mcp/apiKeyFields'
-import { clinicOnboardingTools, mapClinicOnboardingGrants } from '@/features/mcp/clinicOnboarding'
 import { readClinicProfile, updateClinicProfile } from '@/features/mcp/clinicProfileTools'
 import { uploadEditorialImageTool } from '@/features/mcp/editorialImageTool'
 import { mapEditorialImageGrants } from '@/features/mcp/editorialImageGrants'
@@ -248,7 +247,6 @@ export const createMcpPlugin = (): Plugin =>
     mcp: {
       tools: [
         ...mcpTaskTools,
-        ...clinicOnboardingTools,
         readClinicProfile,
         updateClinicProfile,
         createTrashTool('clinics', 'trashClinic', 'Clinic'),
@@ -289,11 +287,7 @@ export const createMcpPlugin = (): Plugin =>
         throw new UnauthorizedError()
       }
 
-      const settings = mapTaskToolGrants(
-        req,
-        mapEditorialImageGrants(mapClinicOnboardingGrants(req, mcpAccessSettings)),
-        mcpTaskTools,
-      )
+      const settings = mapTaskToolGrants(req, mapEditorialImageGrants(mcpAccessSettings), mcpTaskTools)
       const postGrants = settings.posts as PayloadMcpApiKey['posts']
       const clinicGrants = settings.clinics as PayloadMcpApiKey['clinics']
       return {

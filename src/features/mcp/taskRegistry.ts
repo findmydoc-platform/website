@@ -8,14 +8,21 @@ import { clinicGalleryGrantSection, clinicGalleryTools } from './clinicGallery'
 import { clinicOnboardingGrantSection, clinicOnboardingTools } from './clinicOnboarding'
 import { clinicTreatmentGrantSection, clinicTreatmentTools } from './clinicTreatments'
 import { doctorProfileGrantSection, doctorProfileManageActions, doctorProfileReadActions } from './doctorProfileTools'
-import { defineGroupedTaskTool } from './taskTools'
+import { editorialReferenceCatalogs } from './editorialReferenceCatalogs'
+import { uploadEditorialImageTool } from './editorialImageTool'
+import { managePostDraft, postEditorialGrantSection } from './mcpPostDrafts'
+import { publishPost } from './mcpPostPublication'
+import { readPosts } from './mcpPostReads'
 import { defineReferenceData } from './referenceData'
+import { reviewSearchGrantSection, reviewSearchTool } from './reviewSearch'
 import { specialtyReferenceCatalogs } from './specialtyReferenceCatalogs'
+import { defineGroupedTaskTool } from './taskTools'
 import { treatmentReferenceCatalogs } from './treatmentReferenceCatalogs'
 
 const referenceData = defineReferenceData({
   ...specialtyReferenceCatalogs,
   ...treatmentReferenceCatalogs,
+  ...editorialReferenceCatalogs,
 })
 
 const readClinicDoctors = defineGroupedTaskTool(
@@ -35,7 +42,9 @@ export const mcpTaskGrantSections = [
   clinicTreatmentGrantSection,
   doctorProfileGrantSection,
   doctorImageGrantSection,
+  postEditorialGrantSection,
   referenceData.grantSection,
+  reviewSearchGrantSection,
 ]
 export const mcpTaskTools = [
   ...clinicOnboardingTools,
@@ -44,5 +53,10 @@ export const mcpTaskTools = [
   ...doctorImageFileTools,
   readClinicDoctors,
   manageDoctorProfile,
+  readPosts,
+  managePostDraft,
+  publishPost,
+  uploadEditorialImageTool,
   referenceData.tool,
+  reviewSearchTool,
 ]

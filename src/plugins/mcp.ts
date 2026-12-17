@@ -7,10 +7,6 @@ import { generatedCollectionAccess } from '@/security/generatedCollectionAccess'
 import type { PayloadMcpApiKey } from '@/payload-types'
 import { buildMcpApiKeyFields } from '@/features/mcp/apiKeyFields'
 import { readClinicProfile, updateClinicProfile } from '@/features/mcp/clinicProfileTools'
-import { uploadEditorialImageTool } from '@/features/mcp/editorialImageTool'
-import { mapEditorialImageGrants } from '@/features/mcp/editorialImageGrants'
-import { createPostDraft, updatePostDraft } from '@/features/mcp/mcpPostDrafts'
-import { publishPost } from '@/features/mcp/mcpPostPublication'
 import { mcpTaskGrantSections, mcpTaskTools } from '@/features/mcp/taskRegistry'
 import { mapTaskToolGrants } from '@/features/mcp/taskTools'
 
@@ -28,9 +24,6 @@ type McpCollectionConfig = {
 const mcpUserCollection: CollectionSlug = 'platformStaff'
 const customToolGrantAliases = new Set([
   ...mcpTaskTools.map(({ name }) => name),
-  createPostDraft.name,
-  updatePostDraft.name,
-  publishPost.name,
   readClinicProfile.name,
   updateClinicProfile.name,
 ])
@@ -164,10 +157,6 @@ export const createMcpPlugin = (): Plugin =>
         createDeleteLinkTool('clinictreatments', 'deleteClinicTreatment', 'Clinic treatment'),
         createDeleteLinkTool('doctortreatments', 'deleteDoctorTreatment', 'Doctor treatment'),
         createDeleteLinkTool('doctorspecialties', 'deleteDoctorSpecialty', 'Doctor specialty'),
-        createPostDraft,
-        updatePostDraft,
-        publishPost,
-        uploadEditorialImageTool,
       ],
     },
 
@@ -193,16 +182,12 @@ export const createMcpPlugin = (): Plugin =>
         throw new UnauthorizedError()
       }
 
-      const settings = mapTaskToolGrants(req, mapEditorialImageGrants(mcpAccessSettings), mcpTaskTools)
-      const postGrants = settings.posts as PayloadMcpApiKey['posts']
+      const settings = mapTaskToolGrants(req, mcpAccessSettings, mcpTaskTools)
       const clinicGrants = settings.clinics as PayloadMcpApiKey['clinics']
       return {
         ...settings,
         'payload-mcp-tool': {
           ...settings['payload-mcp-tool'],
-          [createPostDraft.name]: postGrants?.create === true,
-          [updatePostDraft.name]: postGrants?.update === true,
-          [publishPost.name]: postGrants?.update === true,
           [readClinicProfile.name]: clinicGrants?.find === true,
           [updateClinicProfile.name]: clinicGrants?.update === true,
         },

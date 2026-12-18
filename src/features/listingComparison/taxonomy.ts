@@ -7,7 +7,6 @@ type NamedTaxonomyRecord = {
 
 function displayName(record: NamedTaxonomyRecord, locale: UiCopyLocale): string | undefined {
   const localized = record.displayName
-  // Payload returns a locale map when read with locale: 'all'.
   const value = localized && typeof localized === 'object' ? (localized as Record<string, unknown>)[locale] : localized
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }

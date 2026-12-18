@@ -822,7 +822,6 @@ describe('MCP clinic onboarding', () => {
     const owner = await payload.findByID({ collection: 'platformStaff', id: ownerId, overrideAccess: true })
     const req = await createLocalReq({ user: asPayloadStaffUser(owner) }, payload)
     const reason = 'Rejected before rejected applications released staff emails.'
-    // Recreate the persisted state from before rejection cleared the pending staff email.
     await withMcpOnboardingWrite(req, { clinicId }, () =>
       payload.update({ collection: 'clinics', id: clinicId, data: { participationStatus: 'rejected' }, req }),
     )

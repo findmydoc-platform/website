@@ -31,7 +31,7 @@ const locales = [
     prefix: '',
     signIn: 'Anmelden',
     email: 'E-Mail',
-    secretField: 'Passwort', // pragma: allowlist secret
+    secretField: 'Passwort',
     write: 'Bewertung schreiben',
     doctor: 'Ärztin oder Arzt',
     treatment: 'Behandlung',
@@ -49,7 +49,7 @@ const locales = [
     prefix: '/en',
     signIn: 'Sign in',
     email: 'Email',
-    secretField: 'Password', // pragma: allowlist secret
+    secretField: 'Password',
     write: 'Write a review',
     doctor: 'Doctor',
     treatment: 'Treatment',
@@ -83,7 +83,7 @@ for (const labels of locales) {
     await page.goto(`${prefix}/login/patient?next=${encodeURIComponent(profilePath)}`)
     const login = page.getByRole('main')
     await login.getByLabel(labels.email, { exact: true }).fill(email)
-    await login.getByLabel(labels.secretField, { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
+    await login.getByLabel(labels.secretField, { exact: true }).fill('SyntheticPatient123')
     await login.getByRole('button', { name: labels.signIn, exact: true }).click()
     await expect(page).toHaveURL(profilePath)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
@@ -213,7 +213,7 @@ for (const labels of locales) {
     )
     const login = page.getByRole('main')
     await login.getByLabel(labels.email, { exact: true }).fill(email)
-    await login.getByLabel(labels.secretField, { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
+    await login.getByLabel(labels.secretField, { exact: true }).fill('SyntheticPatient123')
     await login.getByRole('button', { name: labels.signIn, exact: true }).click()
     await expect(page).toHaveURL(profilePath)
     await reviewsTab.click()

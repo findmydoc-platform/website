@@ -21,10 +21,10 @@ import { testSlug } from '../fixtures/testSlug'
 const provider = vi.hoisted(() => ({
   user: null as User | null,
   session: false,
-  password: 'SyntheticPatient123', // pragma: allowlist secret
+  password: 'SyntheticPatient123',
   callback: '',
   passwordWrites: 0,
-})) // pragma: allowlist secret
+}))
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
@@ -117,22 +117,21 @@ describe('existing account inquiry continuation HTTP boundary', () => {
   let clinicId: number
   let doctorId: number | string
   beforeEach(() => {
-    // Verification and recovery fixtures use test-scoped keys and the local fake mail runtime.
     vi.stubEnv('CI', 'false')
     vi.stubEnv(
       'AUTH_VERIFICATION_CORRELATION_KEYS_JSON',
       JSON.stringify({
         environment: 'test',
-        keys: [{ version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' }], // pragma: allowlist secret
+        keys: [{ version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' }],
       }),
-    ) // pragma: allowlist secret
+    )
     vi.stubEnv(
       'AUTH_RECOVERY_CORRELATION_KEYS_JSON',
       JSON.stringify({
         environment: 'test',
-        keys: [{ version: 'existing-v1', secret: 'synthetic-existing-recovery-key-long-enough' }], // pragma: allowlist secret
+        keys: [{ version: 'existing-v1', secret: 'synthetic-existing-recovery-key-long-enough' }],
       }),
-    ) // pragma: allowlist secret
+    )
   })
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -316,7 +315,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
           password: 'NeverReplaceExistingPassword',
           firstName: 'Entered',
           lastName: 'Details',
-        }), // pragma: allowlist secret
+        }),
       }),
     )
     expect(registered.status).toBe(200)
@@ -331,7 +330,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
               password: 'NeverReplaceExistingPassword',
               firstName: 'Unrelated',
               lastName: 'Origin',
-            }), // pragma: allowlist secret
+            }),
           }),
         )
       ).status,
@@ -340,7 +339,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
     const pending = opened.cookies.get('findmydoc_patient_verification')!
     const context = readPatientVerificationContext(pending.value, 'test', [
       { version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' },
-    ])! // pragma: allowlist secret
+    ])!
     const activated = await confirm(
       new NextRequest(`${origin}/auth/callback`, {
         method: 'POST',
@@ -398,7 +397,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
       context: { skipSupabaseUserCreation: true },
       overrideAccess: true,
     })
-    const key = { version: 'existing-v1', secret: 'synthetic-existing-recovery-key-long-enough' } // pragma: allowlist secret
+    const key = { version: 'existing-v1', secret: 'synthetic-existing-recovery-key-long-enough' }
     const timestamp = new Date().toISOString()
     const requestId = randomUUID()
     const body = JSON.stringify({ email: provider.user.email, clientIP: '198.51.100.9' })
@@ -421,7 +420,6 @@ describe('existing account inquiry continuation HTTP boundary', () => {
     )
     const req = await createLocalReq({}, payload)
     req.headers = new Headers({ Cookie: own.cookie })
-    // Local Website recovery admission intentionally stays disabled; use its existing signed admission command.
     await requestPasswordRecovery(req, { email: provider.user.email!, context })
     const opened = await openAccountMail('recovery')
     const pending = opened.cookies.get('findmydoc_website_recovery')!
@@ -460,7 +458,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
             confirmPassword: 'RecoveredPatient123',
           }),
         }),
-      ) // pragma: allowlist secret
+      )
       expect(finish.status).toBe(200)
       expect(await finish.json()).toEqual({
         redirectTo: '/login/patient?status=recovery-complete',
@@ -521,13 +519,13 @@ describe('existing account inquiry continuation HTTP boundary', () => {
       aud: 'authenticated',
       created_at: new Date().toISOString(),
     }
-    provider.password = 'SyntheticPatient123' // pragma: allowlist secret
+    provider.password = 'SyntheticPatient123'
     const registrationBody = {
       email: provider.user.email,
       password: 'NeverReplaceExistingPassword',
       firstName: 'Existing',
       lastName: 'Patient',
-    } // pragma: allowlist secret
+    }
     const registrationRequest = (cookie?: string) =>
       new Request(`${origin}/api/auth/register/patient`, {
         method: 'POST',
@@ -555,7 +553,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
       const pending = opened.cookies.get('findmydoc_patient_verification')!
       const context = readPatientVerificationContext(pending.value, 'test', [
         { version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' },
-      ])! // pragma: allowlist secret
+      ])!
       const activated = await confirm(
         new NextRequest(`${origin}/auth/callback`, {
           method: 'POST',
@@ -642,7 +640,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
       aud: 'authenticated',
       created_at: new Date().toISOString(),
     }
-    provider.password = 'SyntheticPatient123' // pragma: allowlist secret
+    provider.password = 'SyntheticPatient123'
     const first = await prepare('existing-multiple-first')
     const second = await prepare('existing-multiple-second', first.cookie)
     expect((await signIn(first.cookie)).status).toBe(200)

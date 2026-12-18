@@ -212,9 +212,6 @@ export interface OperationArgs {
 
 let _matrix: PermissionMatrix | null = null
 
-/**
- * Load the permission matrix from JSON file
- */
 export function getMatrix(): PermissionMatrix {
   if (!_matrix) {
     const tmpPath = resolve(process.cwd(), 'tmp/permission-matrix.json')
@@ -226,9 +223,6 @@ export function getMatrix(): PermissionMatrix {
   return _matrix!
 }
 
-/**
- * Get matrix row for a collection
- */
 export function getMatrixRow(collectionSlug: string): MatrixRow {
   const matrix = getMatrix()
   const row = matrix.collections[collectionSlug]
@@ -429,9 +423,6 @@ function getConditionalScenario(ctx: ValidationContext): ConditionalScenario | u
   return getConditionalScenarioFor(ctx.collectionSlug, ctx.operation, ctx.expectation)
 }
 
-/**
- * Determine if access result should be boolean true for this user/expectation combo
- */
 export function expectsTrue(
   expectation: AccessExpectation,
   userType: 'platform' | 'clinic' | 'patient' | 'anonymous',
@@ -450,9 +441,6 @@ export function expectsTrue(
   }
 }
 
-/**
- * Determine if access result should be boolean false for this user/expectation combo
- */
 export function expectsFalse(
   expectation: AccessExpectation,
   userType: 'platform' | 'clinic' | 'patient' | 'anonymous',
@@ -471,9 +459,6 @@ export function expectsFalse(
   }
 }
 
-/**
- * Check if the access result should be a scope filter object
- */
 export function expectsScopeFilter(
   expectation: AccessExpectation,
   userType: 'platform' | 'clinic' | 'patient' | 'anonymous',
@@ -492,9 +477,6 @@ export function expectsScopeFilter(
   }
 }
 
-/**
- * Validate that the access result matches expectations
- */
 export function validateAccessResult(ctx: ValidationContext): Promise<void> {
   return validateAsync(ctx)
 }

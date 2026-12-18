@@ -83,7 +83,6 @@ describe('Review audit trail hooks', () => {
       createdPatientIds,
     })
 
-    // 1. Create Review (should allow creation without setting editedBy)
     const review = (await payload.create({
       collection: 'reviews',
       data: {
@@ -101,12 +100,10 @@ describe('Review audit trail hooks', () => {
 
     reviewId = review.id as number
 
-    // Assert initial state
     expect(review.editedBy).toBeFalsy()
     expect(review.editedByName).toBeFalsy()
     expect(review.lastEditedAt).toBeFalsy()
 
-    // 2. Update Review as Platform User
     const updatedReview = await payload.update({
       collection: 'reviews',
       id: review.id,
@@ -114,13 +111,11 @@ describe('Review audit trail hooks', () => {
         status: 'approved',
         comment: 'Moderated comment',
       },
-      user: asPayloadStaffUser(staffUser), // This sets req.user
-      overrideAccess: false, // Ensure we use the access control/hooks that utilize req.user
+      user: asPayloadStaffUser(staffUser),
+      overrideAccess: false,
       depth: 0,
     })
 
-    // Assert audit trail
-    // editedBy might be populated, so we check ID if it is an object
     const editedBy =
       typeof updatedReview.editedBy === 'object' && updatedReview.editedBy !== null
         ? updatedReview.editedBy.id
@@ -130,7 +125,6 @@ describe('Review audit trail hooks', () => {
     expect(updatedReview.editedByName).toBe('Audit Tester')
     expect(updatedReview.lastEditedAt).toBeDefined()
 
-    // Verify string is constructed from firstName + lastName
     expect(staffUser.firstName).toBe('Audit')
     expect(staffUser.lastName).toBe('Tester')
   }, 60000)

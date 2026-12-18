@@ -1,10 +1,3 @@
-/**
- * Unit Tests for Field Access Control Functions
- *
- * Tests field-level access control functions used for restricting
- * access to administrative fields like approval status.
- */
-
 import { describe, test, beforeEach, expect } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks, createMockPayload } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'

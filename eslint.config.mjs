@@ -1,4 +1,3 @@
-// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
 import storybook from 'eslint-plugin-storybook'
 
 import css from '@eslint/css'
@@ -9,10 +8,21 @@ import eslintConfigPrettier from 'eslint-config-prettier/flat'
 
 const eslintConfig = [
   {
+    files: ['**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Program[comments.length>0]:not([comments.length=1][comments.0.type="Shebang"])',
+          message: 'Keep source code free of comments.',
+        },
+      ],
+    },
+  },
+  {
     ...nextPlugin.configs['core-web-vitals'],
     files: ['**/*.{ts,tsx,js,jsx,mjs}'],
-    // TODO: Next.js still warns that the plugin is missing (vercel/next.js#73389)
-    // even though this config loads it. Remove this comment when the warning disappears.
   },
   ...tseslint.configs.recommended,
   {
@@ -107,7 +117,6 @@ const eslintConfig = [
   {
     files: ['src/**/*.stories.{ts,tsx,js,jsx,mjs}'],
     ignores: ['src/stories/fixtures/assets.ts'],
-    // Enforce correct Storybook framework imports to avoid mixing Next.js/React renderers
     rules: {
       'no-restricted-imports': [
         'error',
@@ -153,7 +162,6 @@ const eslintConfig = [
     },
   },
 
-  // globals.css intentionally uses progressive enhancements such as line-clamp.
   {
     files: ['src/app/(frontend)/globals.css'],
     rules: {
@@ -161,9 +169,26 @@ const eslintConfig = [
     },
   },
   {
-    files: ['scripts/**'],
+    files: ['src/components/organisms/AboutTrustSystemStory/AboutTrustSystemStory.module.css'],
+    rules: {
+      'css/no-important': 'off',
+      'css/use-baseline': 'off',
+    },
+  },
+  {
+    files: ['scripts/**', 'next-sitemap.config.cjs', '.github/scripts/payload-type-review-comments.cjs'],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
+    files: [
+      'src/components/molecules/Logo/Logo.tsx',
+      'src/components/organisms/AdminBranding/{AdminAccountAvatar,AdminLoginLogo,AdminNavIcon}.tsx',
+      'src/components/organisms/Landing/LandingProcessRing.tsx',
+    ],
+    rules: {
+      '@next/next/no-img-element': 'off',
     },
   },
   {
@@ -188,11 +213,25 @@ const eslintConfig = [
       '.vercel/',
       'src/migrations/',
       'node_modules/',
-      '.github',
       'coverage/',
       'dist/',
+      'build/',
+      'tmp/',
+      'storybook-static/',
+      'playwright-report/',
+      'test-results/',
+      'output/playwright/',
+      '.codex-attachments/',
+      '.local/',
+      '.playwright-cli/',
+      '.playwright-mcp/',
+      '.pnpm-store/',
+      '.vitest/',
       'src/payload-types.ts',
-      'src/app/(payload)/**',
+      String.raw`src/app/(payload)/admin/\[\[...segments\]\]/{not-found,page}.tsx`,
+      'src/app/(payload)/admin/importMap.js',
+      'src/app/(payload)/api/graphql-playground/route.ts',
+      'src/app/(payload)/layout.tsx',
       'next-env.d.ts',
       'src/stories/**/*.mdx',
     ],

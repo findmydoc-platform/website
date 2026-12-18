@@ -109,7 +109,6 @@ async function resolveRedirectTargetPathById({
   const slug = typeof target.slug === 'string' ? target.slug.trim() : ''
   if (!slug) return null
   if (collection === 'pages') {
-    // Existing published Page references can still target these dedicated editorial routes.
     if (`/${slug}` === ABOUT_PATHS.de) return ABOUT_PATHS[locale]
     if (`/${slug}` === CLINIC_PARTNER_PATHS.de) return CLINIC_PARTNER_PATHS[locale]
   }

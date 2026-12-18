@@ -30,7 +30,6 @@ describe('Treatments Creation Integration Tests', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
 
-    // Get baseline medical specialty
     const specialtyRes = await payload.find({
       collection: 'medical-specialties',
       limit: 1,
@@ -41,7 +40,6 @@ describe('Treatments Creation Integration Tests', () => {
     if (!specialtyDoc) throw new Error('Expected baseline medical specialty for treatment tests')
     medicalSpecialtyId = specialtyDoc.id as number
 
-    // Get baseline tag
     const tagRes = await payload.find({ collection: 'tags', limit: 1, overrideAccess: true, depth: 0 })
     const tagDoc = tagRes.docs[0]
     if (!tagDoc) throw new Error('Expected baseline tag for treatment tests')
@@ -122,7 +120,6 @@ describe('Treatments Creation Integration Tests', () => {
         collection: 'treatments',
         data: {
           name: `${slugPrefix}-invalid-treatment`,
-          // Missing required description and medicalSpecialty
         } as Partial<Treatment>,
         overrideAccess: true,
       } as PayloadCreateArgs),
@@ -168,14 +165,12 @@ describe('Treatments Creation Integration Tests', () => {
       depth: 0,
     })
 
-    // Delete (soft delete via trash)
     await payload.delete({
       collection: 'treatments',
       id: treatment.id,
       overrideAccess: true,
     })
 
-    // Try to find the deleted treatment - it should not be in regular queries
     const findResult = await payload.find({
       collection: 'treatments',
       where: { id: { equals: treatment.id } },
@@ -185,7 +180,6 @@ describe('Treatments Creation Integration Tests', () => {
 
     expect(findResult.docs).toHaveLength(0)
 
-    // The treatment is soft-deleted, verify by trying to findByID which should throw
     await expect(
       payload.findByID({
         collection: 'treatments',
@@ -207,7 +201,6 @@ describe('Treatments Creation Integration Tests', () => {
       depth: 0,
     })
 
-    // Query without overrideAccess to test public read access
     const result = await payload.find({
       collection: 'treatments',
       where: { id: { equals: treatment.id } },
@@ -296,7 +289,6 @@ describe('Treatments Creation Integration Tests', () => {
   })
 
   it('creates multiple treatments with different specialties', async () => {
-    // Get a second medical specialty if available
     const specialtyRes = await payload.find({
       collection: 'medical-specialties',
       limit: 2,

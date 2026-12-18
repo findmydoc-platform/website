@@ -7,7 +7,6 @@ import { createClient } from '@/auth/utilities/supaBaseServer'
 export type CopyAuthor = { subject: string; session: string }
 const sessionClaims = z.object({ sub: z.string(), session_id: z.uuid(), role: z.literal('authenticated') })
 
-// Keep the preview bound across token rotations from the same verified Supabase session.
 export async function currentCopyAuthor(req: PayloadRequest): Promise<CopyAuthor | 401 | 403> {
   if (!req.user) return 401
   if (req.user.collection !== 'platformStaff' || !req.user.supabaseUserId) return 403

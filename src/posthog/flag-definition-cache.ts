@@ -83,9 +83,7 @@ class VercelPostHogFlagDefinitionCacheProvider implements FlagDefinitionCachePro
     }
   }
 
-  shutdown(): void {
-    // Runtime Cache does not keep process-local resources open.
-  }
+  shutdown(): void {}
 }
 
 export function createPostHogFlagDefinitionCacheProvider(

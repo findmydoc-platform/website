@@ -37,7 +37,6 @@ function remember(client: Client): RecoveryContext {
   return identity
 }
 
-/** Internal Auth admission only. Plain objects and serialized contexts are not trusted. */
 export function inspectRecoveryContext(context: unknown, environment: Environment, email: string, now: number) {
   if (!context || typeof context !== 'object') return null
   const client = clients.get(context)
@@ -51,7 +50,6 @@ export function inspectRecoveryContext(context: unknown, environment: Environmen
   return client.ip
 }
 
-/** Only the Vercel-controlled header is accepted; there is no local or proxy-header fallback. */
 export function websiteRecoveryContext(request: Request): RecoveryContext | null {
   const environment = process.env.VERCEL_ENV
   if (process.env.VERCEL !== '1' || (environment !== 'preview' && environment !== 'production')) return null
@@ -75,7 +73,6 @@ export function validatedRecoveryKeys(keys: readonly RecoveryKey[]): RecoveryKey
   return ring.data
 }
 
-/** Authentication primitive for the future Dashboard requestRecovery adapter, not an HTTP endpoint. */
 export function dashboardRecoveryContext(
   input: {
     method: string

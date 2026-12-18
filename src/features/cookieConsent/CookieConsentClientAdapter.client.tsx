@@ -56,9 +56,7 @@ export function CookieConsentClientAdapter({ config, ...props }: CookieConsentCl
     let cookieValid = false
     try {
       cookieValid = version !== undefined && readCookieConsentFromDocument(version) !== null
-    } catch {
-      // The diagnostic never exposes storage errors or cookie contents.
-    }
+    } catch {}
     const sdk = getPostHogBrowserDiagnostics()
     setDiagnostics({ cookieValid, ...sdk, reason: cookieValid ? sdk.reason : 'cookie_invalid' })
   }, [version])

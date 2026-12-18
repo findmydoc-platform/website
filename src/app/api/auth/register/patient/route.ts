@@ -35,7 +35,6 @@ export async function POST(request: Request) {
       { event: 'auth.patient_verification.unavailable', emailHash: hashLogValue(parsed.data.email) },
       'Patient verification request could not be accepted',
     )
-    // Do not expose whether an identity exists, is confirmed, or belongs to another account type.
     if (code === 'identity-unavailable' || code === 'rate-limited') return NextResponse.json({ success: true })
     return NextResponse.json(
       { error: 'Registration is temporarily unavailable. Please try again later.' },

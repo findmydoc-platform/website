@@ -54,17 +54,13 @@ export async function GET(request: NextRequest) {
       try {
         const { action } = await authority.load(Number(id))
         subject = action.supabaseSubject!
-      } catch {
-        // Opaque decoy contexts keep eligible and ineligible action IDs indistinguishable in the response.
-      }
+      } catch {}
       setPatientVerificationContext(
         response,
         pendingPatientContext(Number(id), subject, authority.environment, token),
         authority.keys,
       )
-    } catch {
-      // Every unavailable or ineligible link has the same public destination.
-    }
+    } catch {}
     return applyPrivateAuthHeaders(response)
   }
   if (requestUrl.searchParams.getAll('type').includes('recovery')) return openWebsiteRecovery(request)
@@ -98,7 +94,6 @@ export async function GET(request: NextRequest) {
     return applyPrivateAuthHeaders(response)
   }
 
-  // URL to redirect to after code exchange
   return applyPrivateAuthHeaders(NextResponse.redirect(`${requestUrl.origin}${next}`))
 }
 

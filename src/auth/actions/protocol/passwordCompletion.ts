@@ -16,7 +16,6 @@ const successSchema = z
   .strict()
 type PasswordResult = { error: { status?: number; code?: string } | null; data: { user: User | null } }
 
-/** The Website observes the ordinary user-password result. An uncertain attempt never authorizes another writer. */
 export function bindProtocolPasswordCompletion(req: PayloadRequest, environment: string) {
   const namespace = `auth-action-password:v1:${environment}:`
   const storage = bindProtocolStorage(req, namespace)
@@ -61,7 +60,6 @@ export function bindProtocolPasswordCompletion(req: PayloadRequest, environment:
       try {
         return await work()
       } finally {
-        // Renewal performs no provider password write. Only this invocation owns this claim.
         await remove(lock.id)
       }
     },
@@ -91,7 +89,6 @@ export function bindProtocolPasswordCompletion(req: PayloadRequest, environment:
           requestId: input.requestId,
         })
       } catch {
-        // Read a known success after a competing invocation, but never adopt its execution claim.
         return (await succeeded(action, subject)) ? 'updated' : 'unavailable'
       }
       try {
@@ -102,7 +99,6 @@ export function bindProtocolPasswordCompletion(req: PayloadRequest, environment:
       }
       const result = await input.updatePassword()
       if (result.error) {
-        // These ordinary GoTrue checks happen before password persistence; other errors are ambiguous.
         if (result.error.status === 422 && ['weak_password', 'same_password'].includes(result.error.code ?? '')) {
           await remove(lock.id)
           return 'rejected'
@@ -111,7 +107,6 @@ export function bindProtocolPasswordCompletion(req: PayloadRequest, environment:
       }
       if (!result.data.user || result.data.user.id !== subject) return 'unavailable'
       await append(`${namespace}success:${action.id}`, expected(action, subject))
-      // Keep the subject claim until the Website has committed the corresponding completed action.
       return 'updated'
     },
     async releaseCompleted(action: AuthAction, subject: string) {

@@ -2,7 +2,6 @@ import { beforeEach, describe, test, expect, vi } from 'vitest'
 import { createMockReq, createMockPayload } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
 
-// Import access functions to test boundary scenarios
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { isClinicStaff } from '@/access/isClinicStaff'
 import { isPatient } from '@/access/isPatient'
@@ -14,12 +13,6 @@ const accessStateMocks = vi.hoisted(() => ({
 
 vi.mock('@/auth/utilities/clinicAccessState', () => accessStateMocks)
 
-/**
- * Permission Boundary Tests for Access Control Functions
- *
- * Tests verify edge cases and boundary conditions in permission logic
- * that could occur due to data inconsistencies or edge cases.
- */
 describe('Permission Boundary Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -63,9 +56,9 @@ describe('Permission Boundary Tests', () => {
 
       const req = createMockReq({ id: 1, collection: 'clinicStaff' }, mockPayload)
 
-      expect(isClinicStaff({ req })).toBe(true) // Basic check passes
+      expect(isClinicStaff({ req })).toBe(true)
       const result = await platformOrOwnClinicResource({ req })
-      expect(result).toBe(false) // Scoped access fails
+      expect(result).toBe(false)
     })
 
     test('Clinic staff with an access-ready assignment gets clinic access', async () => {
@@ -102,7 +95,7 @@ describe('Permission Boundary Tests', () => {
       { userType: 'admin', expected: false },
       { userType: 'superuser', expected: false },
       { userType: '', expected: false },
-      { userType: 'PLATFORM', expected: false }, // Case sensitive
+      { userType: 'PLATFORM', expected: false },
       { userType: 'CLINIC', expected: false },
     ])('Functions ignore legacy userType "$userType" on an unknown collection', ({ userType, expected }) => {
       const req = createMockReq({ id: 1, collection: 'unknown', userType })
@@ -120,7 +113,7 @@ describe('Permission Boundary Tests', () => {
 
       expect(isPlatformStaff({ req })).toBe(false)
       expect(isClinicStaff({ req })).toBe(false)
-      expect(isPatient({ req })).toBe(true) // Collection determines this
+      expect(isPatient({ req })).toBe(true)
     })
   })
 
@@ -131,7 +124,6 @@ describe('Permission Boundary Tests', () => {
       const resourceResult = await platformOrOwnClinicResource({ req })
       expect(resourceResult).toBe(false)
 
-      // But basic patient checks should pass
       expect(isPatient({ req })).toBe(true)
     })
 
@@ -139,14 +131,14 @@ describe('Permission Boundary Tests', () => {
       const req = createMockReq({
         id: 1,
         collection: 'patients',
-        clinicId: 123, // Should not matter
-        userType: 'clinic', // Should not matter for patients collection
+        clinicId: 123,
+        userType: 'clinic',
       })
 
       const result = await platformOrOwnClinicResource({ req })
       expect(result).toBe(false)
 
-      expect(isPatient({ req })).toBe(true) // Collection determines this
+      expect(isPatient({ req })).toBe(true)
       expect(isPlatformStaff({ req })).toBe(false)
       expect(isClinicStaff({ req })).toBe(false)
     })
@@ -167,10 +159,9 @@ describe('Permission Boundary Tests', () => {
       const req = createMockReq({
         someProperty: 'value',
         timestamp: Date.now(),
-        // Missing critical fields like id, collection, userType
       })
 
-      expect(isPlatformStaff({ req })).toBe(false) // Missing required fields
+      expect(isPlatformStaff({ req })).toBe(false)
       expect(isClinicStaff({ req })).toBe(false)
       expect(isPatient({ req })).toBe(false)
     })

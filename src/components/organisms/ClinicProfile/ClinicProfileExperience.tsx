@@ -885,7 +885,6 @@ export function ClinicProfileExperience({
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             panelScrollPositions.current.clear()
-            // Commit the selection after the modal exposes the page's live region again.
             const select = pendingPanelSelection.current
             pendingPanelSelection.current = null
             select?.()

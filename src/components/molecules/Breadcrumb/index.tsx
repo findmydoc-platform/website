@@ -34,21 +34,6 @@ const breadcrumbColors = {
   },
 }
 
-/**
- * Breadcrumb navigation component
- * Displays a trail of links showing the current page's location in the site hierarchy
- *
- * @example
- * ```tsx
- * <Breadcrumb
- *   items={[
- *     { label: 'Home', href: '/' },
- *     { label: 'Blog', href: '/posts' },
- *     { label: 'Category', href: '/posts?category=tech' }
- *   ]}
- * />
- * ```
- */
 export const Breadcrumb: React.FC<BreadcrumbProps> = ({
   items,
   separator = '›',

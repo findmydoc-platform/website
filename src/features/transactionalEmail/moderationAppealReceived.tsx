@@ -45,7 +45,6 @@ async function find(req: PayloadRequest, collection: string, recordId: unknown):
   return (result.docs[0] as RecordSource | undefined) ?? null
 }
 
-/** The immutable appeal actor is the sole recipient, not everyone able to read the clinic Inquiry. */
 export function createModerationAppealReceivedCatalogEntry(req: PayloadRequest): CatalogEntry<Command> {
   async function load(command: Command, actor?: string | null) {
     const event = await find(req, 'inquiryModerationEvents', command.moderationEventId)

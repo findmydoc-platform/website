@@ -1,4 +1,3 @@
-// These published tools use the JavaScript compiler API absent from TypeScript 7.
 const legacyApiConsumers = new Set([
   'typescript-eslint',
   '@typescript-eslint/eslint-plugin',
@@ -23,7 +22,6 @@ module.exports = {
     readPackage(pkg) {
       if (!legacyApiConsumers.has(pkg.name)) return pkg
 
-      // pnpm resolves a retained peer against root TypeScript even with a direct dependency.
       if (pkg.peerDependencies) delete pkg.peerDependencies.typescript
       if (pkg.peerDependenciesMeta) delete pkg.peerDependenciesMeta.typescript
       pkg.dependencies = { ...pkg.dependencies, typescript: '5.9.3' }

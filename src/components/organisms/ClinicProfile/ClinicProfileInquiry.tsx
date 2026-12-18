@@ -78,9 +78,7 @@ function isAutofilled(element: Element): boolean {
   for (const selector of [':autofill', ':-webkit-autofill']) {
     try {
       if (element.matches(selector)) return true
-    } catch {
-      // An engine can support only one of the standard and prefixed selectors.
-    }
+    } catch {}
   }
   return false
 }
@@ -88,7 +86,6 @@ function isAutofilled(element: Element): boolean {
 function isUserEdit(target: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, event: Event): boolean {
   if (isAutofilled(target)) return false
   if (target instanceof HTMLSelectElement) return true
-  // Autofill can present as a replacement without the text supplied by a writing suggestion.
   return (
     event instanceof InputEvent &&
     Boolean(event.inputType) &&

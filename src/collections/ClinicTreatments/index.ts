@@ -30,7 +30,7 @@ export const ClinicTreatments: CollectionConfig = {
     read: clinicTreatmentReadAccess,
     create: clinicTreatmentCreateAccess,
     update: clinicTreatmentUpdateAccess,
-    delete: isPlatformStaff, // Only Platform can delete
+    delete: isPlatformStaff,
   },
   timestamps: true,
   hooks: {

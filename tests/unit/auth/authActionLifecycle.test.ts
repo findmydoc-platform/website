@@ -53,7 +53,6 @@ function matchesWhere(doc: Record<string, unknown>, where: Record<string, unknow
   })
 }
 
-// The fake persists Local API documents and calls production hooks. It supplies no lifecycle decisions.
 function storage() {
   const rows = new Map<number, Record<string, unknown>>()
   const kv = new Map<number, Record<string, unknown>>()
@@ -496,7 +495,6 @@ describe('AuthAction lifecycle through the system command boundary', () => {
         verificationKeys,
       })
     const first = await bind('test', [old]).reservePatientVerification({ email: 'patient@example.test' })
-    // Independently checked with OpenSSL HMAC-SHA-256 over the documented UTF-8 input.
     expect(first.correlationDigest).toBe('c1255e2f1a2981d712318d58dc4efbd6e0ae89b5622576d2d37784bab47b09f0')
     const other = await bind('test', [old]).reservePatientVerification({ email: 'patient+tag@example.test' })
     expect(other.id).not.toBe(first.id)
@@ -586,7 +584,6 @@ describe('AuthAction lifecycle through the system command boundary', () => {
     await system.bindPrincipal({ id: action.id, principal: { relationTo: 'patients', value: 9 } })
     const completed = await system.transition({ id: action.id, to: 'completed' })
     const other = await system.reservePatientVerification({ email: 'other@example.test' })
-    // Native relationship deletion updates storage without an AuthAction lifecycle command.
     fixture.rows.set(action.id, { ...fixture.rows.get(action.id)!, principal: null })
     now += day
     expect(await system.sweep()).toEqual({ expired: 1, deleted: 0 })
@@ -942,7 +939,7 @@ describe('AuthAction lifecycle through the system command boundary', () => {
       actionType: 'patient-verification',
       principal: { relationTo: 'patients', value: 9 },
     })
-    delete fixture.rows.get(action.id)!.principal // Native FK cascade removes the available relationship.
+    delete fixture.rows.get(action.id)!.principal
     await expect(
       actions().bindPrincipal({ id: action.id, principal: { relationTo: 'patients', value: 10 } }),
     ).rejects.toMatchObject({ code: 'invalid-transition' })

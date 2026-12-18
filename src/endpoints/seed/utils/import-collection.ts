@@ -57,7 +57,6 @@ function setValueAtPath(target: Record<string, unknown>, path: string, value: un
   for (let i = 0; i < parts.length; i += 1) {
     const key = parts[i]
     if (!key) continue
-    // Prevent prototype pollution via special property names
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
       return
     }
@@ -289,8 +288,6 @@ export async function importCollection(options: CollectionImportOptions): Promis
         }
       }
 
-      // Remove any remaining seed-only relation helper fields that were not
-      // mapped in this pass (for example, fields handled in a later pass).
       for (const key of Object.keys(draft)) {
         if (key.endsWith('StableId') || key.endsWith('StableIds')) {
           delete draft[key]

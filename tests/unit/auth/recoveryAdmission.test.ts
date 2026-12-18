@@ -44,7 +44,6 @@ function matches(doc: Record<string, unknown>, where: Record<string, unknown>): 
   })
 }
 
-// Database boundary fake: Local API documents and production hooks; no admission or eligibility policy.
 function storage() {
   const rows: Record<string, Record<string, unknown>[]> = {
     authActions: [],

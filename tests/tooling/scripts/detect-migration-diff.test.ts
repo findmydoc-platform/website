@@ -176,10 +176,7 @@ const runDetector = (rootDir: string, event = 'push', base = '', overrides: Reco
       .toString()
       .split('\0')
       .filter(Boolean)
-  } catch {
-    /* A first commit has no comparison predecessor. */
-  }
-  // Supply classifier inputs explicitly, independently of workflow path selection.
+  } catch {}
   const selection = {
     CHANGED_FILES: JSON.stringify(changed),
     SCHEMA_FILES: JSON.stringify(['src/payload.config.ts']),

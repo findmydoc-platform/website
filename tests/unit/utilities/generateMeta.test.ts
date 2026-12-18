@@ -1,12 +1,7 @@
-/**
- * Unit tests for generateMeta utility
- */
-
 import { describe, it, expect, vi } from 'vitest'
 import { generateMeta } from '@/utilities/generateMeta'
 import type { Page, Post, PlatformContentMedia } from '@/payload-types'
 
-// Mock the dependencies
 vi.mock('@/utilities/mergeOpenGraph', () => ({
   mergeOpenGraph: vi.fn((og) => ({
     type: 'website',
@@ -93,7 +88,6 @@ describe('generateMeta', () => {
   it('should handle document without meta fields', async () => {
     const pageDoc: Partial<Page> = {
       slug: 'no-meta-page',
-      // No meta field
     }
 
     const result = await generateMeta({ doc: pageDoc })
@@ -103,9 +97,7 @@ describe('generateMeta', () => {
 
   it('should handle document with empty meta fields', async () => {
     const pageDoc: Partial<Page> = {
-      meta: {
-        // Empty meta object
-      },
+      meta: {},
       slug: 'empty-meta',
     }
 
@@ -148,7 +140,6 @@ describe('generateMeta', () => {
         image: {
           id: 789,
           url: '/uploads/regular-image.jpg',
-          // No sizes.og
           createdAt: '2023-01-01T00:00:00.000Z',
           updatedAt: '2023-01-01T00:00:00.000Z',
         } as PlatformContentMedia,
@@ -158,7 +149,6 @@ describe('generateMeta', () => {
     const result = await generateMeta({ doc: pageDoc })
 
     expect(result.title).toBe('Image Test | findmydoc')
-    // Should use regular URL when no OG size available
     expect(result.openGraph).toBeDefined()
   })
 
@@ -166,7 +156,7 @@ describe('generateMeta', () => {
     const pageDoc: Partial<Page> = {
       meta: {
         title: 'Numeric Image ID',
-        image: 123 as unknown as PlatformContentMedia, // Numeric ID instead of Media object
+        image: 123 as unknown as PlatformContentMedia,
       },
     }
 

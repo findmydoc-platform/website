@@ -98,15 +98,6 @@ function getRelationshipId(value: unknown): number | null {
 const clinicSeedData = clinicsJson as unknown as ClinicSeed[]
 const doctorSeedData = doctorsJson as unknown as DoctorSeed[]
 
-/**
- * Create a clinic (and doctor) using seed data for integration tests.
- * Ensures consistency with demo seeding without invoking full demo run.
- * @param payload Payload instance
- * @param cityId Foreign key for city relationship
- * @param opts.slugPrefix Deterministic slug prefix for later cleanup
- * @param opts.clinicIndex Index into clinic seed array
- * @param opts.doctorIndex Index into doctor seed array
- */
 export async function createClinicFixture(
   payload: Payload,
   cityId: number,

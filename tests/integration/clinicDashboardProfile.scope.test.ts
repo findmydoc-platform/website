@@ -299,7 +299,6 @@ describe('clinic profile current source scope', () => {
       const draft = await draftFor(clinicId)
       if (writer === 'publication') {
         if (change === 'membership') {
-          // The last clinic writer is the membership command, including its existing revision hooks.
           const revoked = (order === 'business-first' ? outcome.value : firstOutcome.value) as {
             profileRevision: number
           }

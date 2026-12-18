@@ -6,7 +6,6 @@ import { readPreparationBinding } from '@/features/inquiryPreparations/context'
 import { bindInquiryPreparationPasswordSignIn } from '@/features/inquiryCommunication/service'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 
-/** Only the server-observed successful password sign-in may grant this preparation authority. */
 export async function continueInquiryPreparationAfterPasswordSignIn(headers: Headers, user: User) {
   const binding = readPreparationBinding(headers)
   if (

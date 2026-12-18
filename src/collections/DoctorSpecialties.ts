@@ -6,7 +6,6 @@ import {
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
-// src/collections/DoctorSpecialties.ts
 import type { CollectionBeforeChangeHook, CollectionConfig } from 'payload'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { extractRelationId } from '@/collections/common/mediaPathHelpers'
@@ -41,10 +40,10 @@ export const DoctorSpecialties: CollectionConfig = {
     defaultColumns: ['doctor', 'medicalSpecialty', 'specializationLevel'],
   },
   access: {
-    read: doctorRelatedPublicRead, // Public read access
-    create: doctorCreateAccess, // Platform: all, Clinic: assigned clinic only
-    update: doctorSourceAccess('doctor.clinic'), // Platform: all, Clinic: only doctors from their clinic
-    delete: isPlatformStaff, // Only Platform can delete
+    read: doctorRelatedPublicRead,
+    create: doctorCreateAccess,
+    update: doctorSourceAccess('doctor.clinic'),
+    delete: isPlatformStaff,
   },
   hooks: {
     beforeOperation: [guardDoctorOperation],

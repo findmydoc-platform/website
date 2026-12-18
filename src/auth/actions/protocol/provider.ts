@@ -24,7 +24,6 @@ export async function verifyProtocolUser(accessToken: string): Promise<User | nu
   return data.user
 }
 
-/** One ordinary authenticated PUT, with no automatic retry or Admin password mutation. */
 export async function updateProtocolPassword(accessToken: string, password: string) {
   const { url, key } = configuration()
   const response = await fetch(new URL('/auth/v1/user', url), {
@@ -50,7 +49,6 @@ export async function updateProtocolPassword(accessToken: string, password: stri
   return { data: { user: body as User }, error: null }
 }
 
-/** One ordinary password login. Its session exists only for server-verified initial completion evidence. */
 export async function authenticateProtocolPassword(email: string, password: string) {
   const { url, key } = configuration()
   const response = await fetch(new URL('/auth/v1/token?grant_type=password', url), {

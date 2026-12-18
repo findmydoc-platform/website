@@ -1,4 +1,3 @@
-// Null is the additive-migration compatibility state for clinics already authorized by the old model.
 export const isClinicParticipationApproved = (clinic: {
   deletedAt?: unknown
   participationStatus?: unknown

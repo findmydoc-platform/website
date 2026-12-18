@@ -92,7 +92,6 @@ if (stagedFiles.some((filePath) => /\.[cm]?[jt]sx?$/u.test(filePath))) {
 }
 
 if (stagedFiles.some((filePath) => ['package.json', 'pnpm-lock.yaml'].includes(filePath))) {
-  // Dedupe reads the manifest and rewrites the lockfile, including when only the lockfile is staged.
   const dirtyDependencyFiles = ['package.json', 'pnpm-lock.yaml'].filter((filePath) => unstagedFiles.has(filePath))
   if (dirtyDependencyFiles.length > 0) {
     console.error(

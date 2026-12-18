@@ -70,9 +70,7 @@ const getHoldingRequestUser = async (request: NextRequest): Promise<User | null>
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
         getAll: () => request.cookies.getAll(),
-        setAll() {
-          // Holding only reads the server-validated session for its platform staff exception.
-        },
+        setAll() {},
       },
     })
     const {
@@ -274,7 +272,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
 
     const locale = publicPageLocaleFromPath(pathname)
-    // Holding rejects these paths before an authorized frontend render can select a catalog.
     const response = new NextResponse(packagedPublicErrors(locale)('notFound'), {
       status: 404,
       headers: { 'Content-Language': locale },

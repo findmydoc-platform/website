@@ -75,7 +75,6 @@ export async function renderPatientInquiryDetail(locale: UiCopyLocale, { params 
   const prefix = `${patientInquiriesPath(locale)}/`
   let inquiryId = routeInquiryId
 
-  // The proxy records the request pathname before Next normalizes dynamic params.
   if (pathname?.startsWith(prefix) && patientInquiriesLocaleFromPath(pathname) === locale) {
     try {
       inquiryId = decodeURIComponent(pathname.slice(prefix.length).replace(/\/$/, ''))

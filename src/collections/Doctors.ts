@@ -33,8 +33,6 @@ const doctorGenderOptions = [
 
 export const Doctors: CollectionConfig<'doctors'> = {
   slug: 'doctors',
-  // This config controls what's populated by default when a doctor is referenced
-  // via relationship fields or join results.
   defaultPopulate: {
     fullName: true,
     firstName: true,
@@ -53,9 +51,9 @@ export const Doctors: CollectionConfig<'doctors'> = {
   },
   access: {
     read: doctorPublicRead,
-    create: doctorCreateAccess, // Platform: all, Clinic: assigned clinic only
-    update: doctorSourceAccess(), // Platform: all, Clinic: only their clinic
-    delete: isPlatformStaff, // Only Platform can delete
+    create: doctorCreateAccess,
+    update: doctorSourceAccess(),
+    delete: isPlatformStaff,
   },
   hooks: {
     beforeOperation: [guardMcpTrash<'doctors'>('doctors'), guardDoctorOperation],
@@ -69,7 +67,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
     afterChange: [revalidateDoctorChange],
     afterDelete: [revalidateDoctorDelete],
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {

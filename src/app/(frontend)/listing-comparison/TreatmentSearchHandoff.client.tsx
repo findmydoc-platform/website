@@ -12,7 +12,6 @@ export function TreatmentSearchHandoffProvider({ children }: { children: ReactNo
   const pathname = usePathname()
 
   useEffect(() => {
-    // The destination can read the value during mount. Other navigation discards it.
     pendingSearch.current = null
   }, [pathname])
 

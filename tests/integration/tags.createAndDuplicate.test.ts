@@ -26,9 +26,8 @@ describe('Tags integration - create and duplicate behavior', () => {
   it('creates tags and attempts a duplicate (accept success or expected validation error)', async () => {
     const nameA = `${slugPrefix} alpha`
     const nameB = `${slugPrefix} beta`
-    const nameDup = `${slugPrefix} alpha` // same as nameA
+    const nameDup = `${slugPrefix} alpha`
 
-    // create first tag
     const a = (await payload.create({
       collection: 'tags',
       data: { name: nameA },
@@ -38,7 +37,6 @@ describe('Tags integration - create and duplicate behavior', () => {
     expect(a).toBeDefined()
     expect(a.slug).toBe(slugify(nameA))
 
-    // create second tag with a different name
     const b = (await payload.create({
       collection: 'tags',
       data: { name: nameB },
@@ -48,7 +46,6 @@ describe('Tags integration - create and duplicate behavior', () => {
     expect(b).toBeDefined()
     expect(b.slug).toBe(slugify(nameB))
 
-    // attempt to create duplicate - for now we expect this to fail with a slug/unique constraint error
     await expect(async () => {
       await payload.create({
         collection: 'tags',

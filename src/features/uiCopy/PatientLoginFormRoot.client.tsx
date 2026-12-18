@@ -19,7 +19,6 @@ import type { patientLoginCopy } from './patientLogin'
 
 type ErrorCopy = Awaited<ReturnType<typeof patientLoginCopy>>['errors']
 
-// The existing login endpoint reports failures as text. Only catalog messages reach the patient form.
 const errorKeys = new Map<string, keyof ErrorCopy>([
   ['Invalid login credentials', 'invalidCredentials'],
   ['Email not confirmed', 'emailNotConfirmed'],

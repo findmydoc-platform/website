@@ -1,8 +1,3 @@
-/**
- * JWT validation and Supabase authentication utilities.
- * Handles token extraction and user data validation.
- */
-
 import { createClient } from '@/auth/utilities/supaBaseServer'
 import type { AuthData } from '@/auth/types/authTypes'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
@@ -45,16 +40,6 @@ const isExpectedMissingSessionError = (error: unknown): boolean => {
   )
 }
 
-/**
- * Extracts Bearer token from Authorization header.
- * @param headers - Request headers
- * @returns The token string or undefined if not found
- */
-/**
- * Transforms Supabase user data into AuthData format.
- * @param user - The user object from Supabase
- * @returns AuthData object with user information
- */
 export function transformSupabaseUser(user: User): AuthData {
   return {
     supabaseUserId: user.id,
@@ -65,9 +50,6 @@ export function transformSupabaseUser(user: User): AuthData {
   }
 }
 
-/**
- * Validates one explicit Supabase Bearer token without consulting cookie state.
- */
 export async function validateSupabaseBearerToken({
   token,
   headers,
@@ -123,11 +105,6 @@ export async function validateSupabaseBearerToken({
   }
 }
 
-/**
- * Verifies the explicit Bearer token again and requires a recent first-factor
- * authentication event. Token issue time is deliberately ignored because a
- * silent refresh creates a new token without proving recent user presence.
- */
 export async function validateSupabaseFreshFirstFactor({
   token,
   expectedSubject,
@@ -197,12 +174,6 @@ export async function validateSupabaseFreshFirstFactor({
   }
 }
 
-/**
- * Extracts and validates user data from Supabase authentication.
- * Supports both header-based tokens (API calls) and cookie-based sessions (Admin UI).
- * @param headers - Request headers
- * @returns AuthData object or null if authentication fails
- */
 export async function extractSupabaseUserData({
   headers,
   logger,
@@ -220,7 +191,6 @@ export async function extractSupabaseUserData({
       const result = await validateSupabaseBearerToken({ token, headers, logger: activeLogger })
       return result.status === 'authenticated' ? result.authData : null
     } else {
-      // Fallback to session-based authentication (for Admin UI)
       const supabaseClient = await createClient()
       const {
         data: { user: sessionUser },
@@ -252,7 +222,6 @@ export async function extractSupabaseUserData({
       user = sessionUser
     }
 
-    // Validate user data
     if (!user || !validateSupabaseUser(user)) {
       activeLogger.warn(
         {
@@ -265,7 +234,6 @@ export async function extractSupabaseUserData({
       return null
     }
 
-    // Transform to AuthData format
     return transformSupabaseUser(user)
   } catch (error: unknown) {
     if (isExpectedMissingSessionError(error)) {

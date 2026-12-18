@@ -6,11 +6,6 @@ import { Heading } from '@/components/atoms/Heading'
 import { cn } from '@/utilities/ui'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
 
-/**
- * Simple variant: Minimal grid card without avatar (4:3 aspect ratio)
- * Used for: Blog listing grid (paginated posts)
- * Visual: Category badge top-right, vertical stack, author name + date (no avatar)
- */
 export const Simple: React.FC<
   BlogCardBaseProps & { lang?: string; languageLabel?: string; languageLabelLang?: string }
 > = ({
@@ -66,7 +61,6 @@ export const Simple: React.FC<
               quality={imageQuality}
             />
 
-            {/* Category badge */}
             {category && (
               <div className="absolute inset-x-3 top-3 flex justify-end sm:inset-x-4 sm:top-4">
                 <span
@@ -91,7 +85,6 @@ export const Simple: React.FC<
               {languageLabel}
             </span>
           )}
-          {/* Title */}
           <Heading
             as="h3"
             size="h6"
@@ -101,7 +94,6 @@ export const Simple: React.FC<
             {title}
           </Heading>
 
-          {/* Excerpt */}
           <p
             className={cn(
               'line-clamp-2 min-h-[2.9rem] text-sm leading-relaxed text-muted-foreground',
@@ -113,7 +105,6 @@ export const Simple: React.FC<
           </p>
         </div>
 
-        {/* Author Name and Date - No Avatar */}
         <div className="mt-auto flex min-h-[2.5rem] min-w-0 flex-col items-start gap-1 border-t border-border/30 pt-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <span
             lang={author?.name ? undefined : 'en'}

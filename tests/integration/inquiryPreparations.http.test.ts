@@ -87,7 +87,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
     },
   }),
 }))
-const key = { version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' } // pragma: allowlist secret
+const key = { version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' }
 const origin = 'https://preparation.test'
 const request = (path: string, body?: unknown, cookie?: string, token?: string) =>
   handleEndpoints({
@@ -110,7 +110,6 @@ describe('authorized inquiry preparation HTTP boundary', () => {
   let doctorId: number | string
   let patientId: number
   beforeEach(() => {
-    // Verification and recovery fixtures use test-scoped keys and the local fake mail runtime.
     vi.stubEnv('CI', 'false')
     vi.stubEnv('AUTH_VERIFICATION_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [key] }))
   })
@@ -268,15 +267,14 @@ describe('authorized inquiry preparation HTTP boundary', () => {
             body: JSON.stringify({
               email: 'synthetic-activation@example.test',
               locale: 'de',
-              password: 'SyntheticPatient123', // pragma: allowlist secret
+              password: 'SyntheticPatient123',
               firstName: 'Account',
               lastName: 'Patient',
             }),
           }),
         )
       ).status,
-    ).toBe(200) // pragma: allowlist secret
-    // The real mail outbox exposes no content before confirmation; action diagnostics remain private.
+    ).toBe(200)
     const opened = await openVerificationMail('a')
     const pending = opened.cookies.get('findmydoc_patient_verification')!
     const context = readPatientVerificationContext(pending.value, 'test', [key])!
@@ -428,7 +426,6 @@ describe('authorized inquiry preparation HTTP boundary', () => {
       'synthetic-patient',
     )
     expect(await queue.json()).toMatchObject({ items: [expect.objectContaining({ id: receipt.inquiryId })] })
-    // The private field consumed by downstream notifications follows the original preparation.
     const inquiry = await payload.findByID({
       collection: 'patientClinicInquiries',
       id: receipt.inquiryId,
@@ -476,14 +473,14 @@ describe('authorized inquiry preparation HTTP boundary', () => {
               headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie },
               body: JSON.stringify({
                 email: 'synthetic-uncertain@example.test',
-                password: 'SyntheticPatient123', // pragma: allowlist secret
+                password: 'SyntheticPatient123',
                 firstName: 'Uncertain',
                 lastName: 'Patient',
               }),
             }),
           )
         ).status,
-      ).toBe(200) // pragma: allowlist secret
+      ).toBe(200)
       const opened = await openVerificationMail('c')
       const pending = opened.cookies.get('findmydoc_patient_verification')!
       const context = readPatientVerificationContext(pending.value, 'test', [key])!
@@ -540,14 +537,14 @@ describe('authorized inquiry preparation HTTP boundary', () => {
             headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie },
             body: JSON.stringify({
               email: 'synthetic-resend@example.test',
-              password: 'SyntheticPatient123', // pragma: allowlist secret
+              password: 'SyntheticPatient123',
               firstName: 'Resend',
               lastName: 'Patient',
             }),
           }),
         )
       ).status,
-    ).toBe(200) // pragma: allowlist secret
+    ).toBe(200)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(Date.now() + 86400001))
     try {
@@ -616,7 +613,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(saved.expiresAt))
     try {
-      vi.stubEnv('CRON_SECRET', 'synthetic-preparation-cleanup-secret-for-tests-only') // pragma: allowlist secret
+      vi.stubEnv('CRON_SECRET', 'synthetic-preparation-cleanup-secret-for-tests-only')
       const req = await createLocalReq({}, payload)
       const expiredCount = async () =>
         withPreparationStorage(req, () =>
@@ -629,7 +626,6 @@ describe('authorized inquiry preparation HTTP boundary', () => {
         )
       const before = (await expiredCount()).totalDocs
       expect(before).toBeGreaterThan(0)
-      // Only the authenticated scheduler may remove these records. A filtered public read cannot prove deletion.
       for (let batch = 0; batch < 10 && (await expiredCount()).totalDocs > 0; batch++) {
         const count = (await expiredCount()).totalDocs
         const scheduled = await scheduledCleanup(
@@ -637,7 +633,6 @@ describe('authorized inquiry preparation HTTP boundary', () => {
             headers: { Authorization: 'Bearer synthetic-preparation-cleanup-secret-for-tests-only' },
           }),
         )
-        // Hosted mail and recovery are inactive; preparation cleanup must still run.
         expect(scheduled.status).toBe(503)
         const removed = count - (await expiredCount()).totalDocs
         expect(removed).toBeGreaterThan(0)

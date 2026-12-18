@@ -31,7 +31,6 @@ const ENGLISH_RECOVERY_REQUEST_PATH = localizedPatientAuthPath(RECOVERY_REQUEST_
 export type UiCopyLocale = 'de' | 'en'
 
 export function usesRuntimeCopy(path: string): boolean {
-  // All frontend pages share Copy-bearing chrome, including routes backed only by Payload content.
   return path.startsWith('/') && !/^\/(?:admin|api|next|_next|ui-copy-preview|ui-copy-review)(?:\/|$)/.test(path)
 }
 

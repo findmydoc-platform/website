@@ -1,7 +1,3 @@
-/**
- * Additional edge case tests for access validation utilities.
- */
-
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   validateClinicAccess,
@@ -103,7 +99,6 @@ describe('accessValidation edge cases', () => {
 
       const result = await validateClinicAccess(payload, authData, userResult)
       expect(result).toBe(true)
-      // Should not call find for non-clinic users
       expect(mockPayload.find).not.toHaveBeenCalled()
     })
 
@@ -162,7 +157,7 @@ describe('accessValidation edge cases', () => {
       const authData = {
         supabaseUserId: 'supabase-123',
         userEmail: 'test@example.com',
-        userType: 'CLINIC' as unknown as UserType, // Uppercase should fail
+        userType: 'CLINIC' as unknown as UserType,
       }
 
       const result = validateUserTypePermissions(authData)
@@ -209,7 +204,6 @@ describe('accessValidation edge cases', () => {
 
       const result = await validateUserAccess(payload, authData, userResult)
       expect(result).toBe(true)
-      // Should not call find for platform users
       expect(mockPayload.find).not.toHaveBeenCalled()
     })
 
@@ -224,7 +218,6 @@ describe('accessValidation edge cases', () => {
 
       const result = await validateUserAccess(payload, authData, userResult)
       expect(result).toBe(true)
-      // Should not call find for patient users
       expect(mockPayload.find).not.toHaveBeenCalled()
     })
 

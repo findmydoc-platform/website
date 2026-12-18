@@ -154,7 +154,6 @@ describe('native authorization final hooks', () => {
       { collection: 'clinicProfileDrafts', id: draft.id, data: { name: `${prefix}-rejected` }, req: operator },
       { collection: 'doctors', id: doctorId, data: { firstName: 'Rejected' }, req: staff },
       { collection: 'clinictreatments', id: offering.id, data: { price: 999 }, req: staff },
-      // Re-submit the stored clinic without changing immutable submission evidence.
       { collection: 'patientClinicInquiries', id: inquiry.id, data: { clinic: clinicId }, req: operator },
       { collection: 'reviews', id: review.id, data: { status: 'approved' }, req: operator },
     )
@@ -275,7 +274,6 @@ describe('native authorization final hooks', () => {
         try {
           return await hook(args)
         } finally {
-          // Restore only for Payload's original outer error cleanup, never to resume the rejected write.
           args.req.transactionID = owner
         }
       })

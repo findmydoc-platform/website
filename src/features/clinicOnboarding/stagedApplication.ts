@@ -19,7 +19,6 @@ import { releaseAbandonedClinicStaffEmail } from './staffEmailReservation'
 import { getStagedOnboardingBinding, readBoundStagedClinic, readBoundStagedNewStaff } from './stagedBinding'
 import { getStagedOnboardingIdentity } from './stagedIdentity'
 
-// Serialize intake duplicate checks before any workflow writes. The control contains no intake data.
 const admissionKey = 'notification-authorization:clinic-onboarding-admission'
 
 type Intake = Pick<
@@ -141,7 +140,6 @@ export function getOnboardingClinicGroupId(clinic: Pick<Clinic, 'group'>): numbe
 }
 
 export function getApplicationRevision(application: ClinicApplication, clinicGroupId: number | null): string {
-  // Bind the reviewed intake, staff selection, and clinic membership even when writes share a timestamp.
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -327,7 +325,6 @@ export async function stageClinicOnboarding(req: PayloadRequest, input: StageInp
   }).catch(async (error: unknown) => {
     if (error instanceof McpOnboardingError) throw error
 
-    // A competing native create can commit the request while this operation rolls back.
     await requireClinicOnboardingOperator(req)
     const existing = await findApplicationByRequestKey(req, requestKey)
     if (!existing) throw error

@@ -235,12 +235,10 @@ async function save(req: PayloadRequest, author: CopyAuthor) {
     const { expectedCommit, key, label, locale } = edit.data
     if (locale && locale !== current.locale) return failure(409)
     const saved = await latestCopySave(req, id)
-    // Keep requests from the pilot editor compatible with drafts that now contain several messages.
     const mappedKey = key ?? (saved?.digests ? resetSubmitKey : undefined)
     const editLocale = mappedKey ? (locale ?? 'de') : locale
     if (mappedKey && (editLocale !== current.locale || !editableCopyKey(mappedKey))) return failure(422)
     if ((saved?.commit ?? current.baseCommit) !== expectedCommit) {
-      // A retry can recover a successful response that the browser did not receive.
       const prior = await latestCopySave(req, id, expectedCommit)
       if (!prior || prior.commit !== saved?.commit) return failure(409)
       const sameEdit = mappedKey
@@ -327,7 +325,6 @@ async function editorLibrary(req: PayloadRequest) {
 async function createDraft(req: PayloadRequest, author: CopyAuthor) {
   const body = await req.json?.().catch(() => undefined)
   const choice = baseRequest.safeParse(body)
-  // Older editor clients had no base field and only supported the isolated Preview pilot.
   const legacy = (!req.headers.has('content-type') && body === undefined) || z.strictObject({}).safeParse(body).success
   if (!choice.success && !legacy) return failure(400)
   const selected = choice.success ? choice.data : undefined

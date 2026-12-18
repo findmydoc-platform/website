@@ -58,7 +58,6 @@ export const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.R
         </SliderPrimitive.Track>
         {resolvedValues.map((_, index) => (
           <SliderPrimitive.Thumb
-            // Radix uses index-based keys internally; mirroring that here is fine.
             key={index}
             aria-label={thumbLabels?.[index]}
             aria-valuetext={

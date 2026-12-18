@@ -31,7 +31,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createVerificationClient: () => ({ auth: { verifyOtp: boundary.verify }, commitSession: boundary.setSession }),
 }))
 
-const key = { version: 'offline-v1', secret: 'offline-only-verification-completion-key' } // pragma: allowlist secret
+const key = { version: 'offline-v1', secret: 'offline-only-verification-completion-key' }
 const subject = '3525d8e2-0ff0-44cc-9f14-ad8a783a57dd'
 const origin = 'https://example.test'
 const token = 'a'.repeat(56)
@@ -69,7 +69,7 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     })
     boundary.getUser.mockReset().mockImplementation(async () => ({ data: { user }, error: null }))
     boundary.setSession.mockReset().mockResolvedValue({ error: null })
-    await requestPatientVerification(storage.req, { email: user.email!, password: 'OfflinePatient123' }) // pragma: allowlist secret
+    await requestPatientVerification(storage.req, { email: user.email!, password: 'OfflinePatient123' })
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -201,7 +201,7 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
         environment: 'test',
         keys: [{ version: 'offline-v2', secret: 'offline-only-new-verification-key' }, key],
       }),
-    ) // pragma: allowlist secret
+    )
     expect((await submit(context)).status).toBe(200)
   })
   test.each([{ origin: 'https://attacker.example' }, { csrf: 'wrong' }])(

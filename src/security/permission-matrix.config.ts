@@ -1,32 +1,7 @@
-/**
- * Permission Matrix – Single Source of Truth
- *
- * This file defines, in a typed and well documented format, the access expectations
- * for every Payload collection in the project. The goal is to maintain one
- * deterministic configuration that tooling, automated tests, and the markdown
- * documentation can all derive from.
- *
- * How to use this file:
- * - Update the structures below when access behaviour changes or a new
- *   collection/role is introduced.
- * - Run `pnpm matrix:derive` afterwards to regenerate the derived JSON snapshot
- *   and the printable markdown table.
- * - Run `pnpm matrix:verify` (or `pnpm check`) to ensure the implemented access
- *   rules and documentation stay aligned with this configuration.
- */
-
 export type AccessType = 'platform' | 'anyone' | 'published' | 'conditional'
 
 export interface AccessExpectation {
-  /**
-   * High-level classification used by tests and tooling to assert behaviour.
-   * - `platform`: unrestricted platform-staff access.
-   * - `anyone`: available to everyone without authentication.
-   * - `published`: world readable, but only when the entry is published/approved.
-   * - `conditional`: requires additional checks (see `details`).
-   */
   type: AccessType
-  /** Human readable explanation of the conditional behaviour or scope. */
   details?: string
 }
 
@@ -44,38 +19,22 @@ export type OperationKey = keyof OperationMatrix
 export type UserType = 'platform' | 'clinic' | 'patient' | 'anonymous'
 
 export type ConditionalScenarioKind =
-  // Always false: access should consistently return false regardless of user context.
   | 'always-false'
-  // Clinic reads: current eligible clinics for clinic staff, approved public records for public users.
   | 'clinic-approved'
-  // Clinic scope: response must scope by clinic identifier for non-platform users.
   | 'clinic-scope'
   | 'clinic-source-public'
-  // Clinic staff update: clinic staff can target only their own profile; field access protects authorization data.
   | 'clinic-staff-update'
-  // Patient scope: restricts non-platform reads/writes to documents owned by the patient user.
   | 'patient-scope'
-  // Patient update self: patient boolean response should reflect whether they target their own record.
   | 'patient-update-self'
-  // Role allow: only explicitly listed roles receive boolean true, others false.
   | 'role-allow'
-  // Platform staff role: platform users need a specific PlatformStaff role, modeled in focused tests.
   | 'platform-staff-role'
-  // Clinic media create: ensure clinic uploads are allowed solely when payload data references the staff clinic.
   | 'clinic-media-create'
-  // Doctor media create: clinic staff result depends on doctor ownership; others denied.
   | 'doctor-media-create'
-  // User profile media own: expect filters tying asset ownership back to the requesting user.
   | 'user-profile-media-own'
-  // User profile media create: clinic/patient uploads must target their own profile relation.
   | 'user-profile-media-create'
-  // Clinic gallery read: non-platform users must receive a filter enforcing the clinic scope for gallery access.
   | 'clinic-gallery-read'
-  // Doctor public state: clinic staff also see their own inactive doctors; everyone else sees active doctors only.
   | 'clinic-or-active'
-  // Review visibility: clinic staff see approved reviews for their clinic; public users see all approved reviews.
   | 'clinic-approved-review'
-  // Review response visibility: clinic staff see their own workflow; public users see only the public projection.
   | 'clinic-public-response'
 
 export interface ConditionalScenarioMeta {
@@ -98,19 +57,10 @@ export interface CollectionMeta {
 }
 
 export interface MatrixRow {
-  /** Payload collection slug */
   slug: string
-  /** Display name used in documentation */
   displayName: string
-  /**
-   * Expected permissions for each CRUD/admin action. The config deliberately
-   * mirrors the shape consumed by the Vitest permission suite so that the same
-   * data drives both documentation and automated verification.
-   */
   operations: OperationMatrix
-  /** Optional notes shown in documentation. */
   notes?: string
-  /** Optional metadata powering automated verification helpers. */
   meta?: CollectionMeta
 }
 

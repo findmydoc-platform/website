@@ -79,7 +79,6 @@ export async function releaseAbandonedClinicStaffEmail(req: PayloadRequest, staf
   })
   if (actions.docs.length) return false
 
-  // The rejected application keeps the original email and the staff link for audit.
   const released = await withMcpOnboardingWrite(req, { staffId }, () =>
     req.payload.update({
       collection: 'clinicStaff',

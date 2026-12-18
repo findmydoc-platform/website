@@ -1,10 +1,5 @@
 import { LoginRequest, LoginResponse, LoginError } from '@/components/organisms/Auth/types/loginTypes'
 
-/**
- * Handles login requests to the server-side API endpoint
- * @param loginData - The login credentials and allowed user types
- * @returns Promise resolving to either success response or error
- */
 export async function handleLogin(loginData: LoginRequest): Promise<LoginResponse | LoginError> {
   try {
     const response = await fetch('/api/auth/login', {

@@ -4,7 +4,6 @@ import { build } from 'vite'
 import { describe, expect, it } from 'vitest'
 import { decodeCaptureRequest, isCaptureRequest } from '../../../scripts/testing/posthog-observer'
 
-// Bundle the real browser composition without starting Next.js or connecting to Payload.
 const entry = `
   import React from 'react'
   import sdk from 'posthog-js'
@@ -73,7 +72,6 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('consent-controlled br
       const context = await browser.newContext({ serviceWorkers: 'block' })
       const events: string[] = []
       const errors: string[] = []
-      // Every request is intercepted, including config, recorder scripts, and event transport.
       await context.route('**/*', async (route) => {
         const request = route.request()
         if (
@@ -123,13 +121,11 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('consent-controlled br
       await page.getByRole('button', { name: 'Cookie settings', exact: true }).click()
       await page.getByRole('checkbox', { name: /Analytics/ }).check()
       await page.getByRole('button', { name: /Save/ }).click()
-      // Retired CTA actions remain untracked after reconsent. The next document proves profile transport.
       await page.getByRole('button', { name: 'Choose Treatment' }).first().click()
       await expect
         .poll(() => events.filter((event) => event === 'clinic_cta_clicked').length, { timeout: 10000 })
         .toBe(0)
       expect(events).toEqual(['clinic_profile_viewed'])
-      // Full documents restore the consent cookie; a reload is another intended view.
       const session = await page.evaluate('syntheticSession()')
       await page.goto('https://consent.example.test/authenticated-profile')
       await expect

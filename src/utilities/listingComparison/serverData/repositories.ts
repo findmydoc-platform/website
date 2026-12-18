@@ -39,10 +39,6 @@ async function collectAllPages<T>(fetchPage: (page: number) => Promise<PagedDocs
   return allDocs
 }
 
-/**
- * Repository helpers for the listing-comparison pipeline.
- * They encapsulate all paginated/chunked Payload queries used by the server assembler.
- */
 export async function findAllCities(payload: Payload): Promise<City[]> {
   return collectAllPages<City>(async (page) => {
     const result = await payload.find({
@@ -262,7 +258,6 @@ export async function findLatestApprovedReviewDateForClinics(
       limit: 1,
       page: 1,
       pagination: false,
-      // Trusted server query: only a date from rows matching the complete public predicate leaves this function.
       overrideAccess: true,
       sort: '-reviewDate',
       where: buildPublicReviewWhere({ clinic: { in: clinicIdChunk } }),
@@ -297,7 +292,6 @@ export async function countApprovedReviewsByClinic(
         page,
         limit: QUERY_PAGE_SIZE,
         pagination: true,
-        // Trusted server query: only clinic ids from rows matching the complete public predicate leave this function.
         overrideAccess: true,
         where: buildPublicReviewWhere({ clinic: { in: clinicIdChunk } }),
         select: {

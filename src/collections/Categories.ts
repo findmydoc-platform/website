@@ -23,7 +23,6 @@ const revalidateCategory = (req: PayloadRequest, id: number | string, operation:
 }
 
 const validateCategoryTitle: TextFieldSingleValidation = (value, options) => {
-  // Nested Docs saves shared breadcrumbs in the active locale, even if the child is untranslated.
   if (options.operation === 'update' && value == null && options.previousValue == null) return true
   return validateText(value, options)
 }

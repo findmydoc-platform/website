@@ -32,7 +32,6 @@ function makeRoomForOptions(trigger: HTMLButtonElement) {
   const below = top + height - rect.bottom
   if (above >= 60 && below >= 0 && Math.max(above, below) >= PICKER_OPTION_SPACE) return
 
-  // Center the trigger where possible. On short screens, leave room for the search and an option above it.
   const target = Math.max(PICKER_OPTION_SPACE, (height - rect.height) / 2)
   window.scrollBy({ top: above - target, behavior: 'instant' })
 }
@@ -50,7 +49,6 @@ function PickerResults({
     const results = list.current
     if (!input || !results) return
 
-    // cmdk can leave its input pointing at an option removed by filtering.
     const syncActiveOption = () => {
       const option = results.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
       const activeId = option?.id || null
@@ -66,7 +64,6 @@ function PickerResults({
       const top = results.getBoundingClientRect().top + results.clientTop
       const bottom = top + results.clientHeight
       const bounds = option.getBoundingClientRect()
-      // Adjust only the list. Oversized rows should start at the top so their name is readable.
       if (bounds.top < top || bounds.height > results.clientHeight) results.scrollTop += bounds.top - top
       else if (bounds.bottom > bottom) results.scrollTop += bounds.bottom - bottom
     }

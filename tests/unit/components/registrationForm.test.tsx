@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
@@ -6,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { RegistrationForm } from '@/components/organisms/Auth/RegistrationForm'
 
-const registrationPassword = 'DemoPass123' // pragma: allowlist secret
+const registrationPassword = 'DemoPass123'
 
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
@@ -72,13 +71,13 @@ describe('RegistrationForm', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({
         email: 'hello@example.com',
-        password: registrationPassword, // pragma: allowlist secret
+        password: registrationPassword,
       })
     })
 
     expect(onSuccess).toHaveBeenCalledWith({
       email: 'hello@example.com',
-      password: registrationPassword, // pragma: allowlist secret
+      password: registrationPassword,
     })
     await waitFor(() => {
       expect(screen.queryByRole('form')).not.toBeInTheDocument()

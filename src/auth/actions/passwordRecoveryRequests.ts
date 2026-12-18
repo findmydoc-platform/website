@@ -41,7 +41,6 @@ async function acceptRecovery(
   return !receipt.deduplicated
 }
 
-/** The public adapter catches all admission/acceptance outcomes into the same neutral response. */
 export async function requestPasswordRecovery(
   req: PayloadRequest,
   input: { email: string; context: RecoveryContext | null; actionType?: 'clinic-recovery'; locale?: PatientAuthLocale },
@@ -79,7 +78,6 @@ export async function requestPasswordRecovery(
   }
 }
 
-/** Newest-first paging prevents older receipts from starving new interruptions. Each await shares one deadline. */
 export async function prepareCommittedRecoveries(
   req: PayloadRequest,
   options: { deadline: number; now?: () => number },

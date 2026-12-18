@@ -5,8 +5,6 @@ import type { WebhookDeadline } from './webhookDeadline'
 const maximumTransactionAttempts = 3
 
 export function isActiveTransaction(req: PayloadRequest, transactionID: unknown): transactionID is number | string {
-  // The native adapter silently falls back to autocommit for missing sessions.
-  // Inspect only its documented session registry; all reads and writes still use Payload's Local API.
   return (
     (typeof transactionID === 'string' || typeof transactionID === 'number') &&
     Boolean(transactionID) &&

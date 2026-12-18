@@ -1,11 +1,6 @@
-/**
- * Unit tests for submitForm utility
- */
-
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { FormSubmissionError, submitFormData } from '@/utilities/submitForm'
 
-// Mock fetch globally
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
@@ -312,10 +307,9 @@ describe('submitFormData', () => {
 
     mockFetch.mockResolvedValue(mockResponse)
 
-    // Create a large values object
     const values: Record<string, string> = {}
     for (let i = 0; i < 100; i++) {
-      values[`field_${i}`] = `value_${i}`.repeat(10) // Long values
+      values[`field_${i}`] = `value_${i}`.repeat(10)
     }
 
     await submitFormData({
@@ -393,7 +387,6 @@ describe('submitFormData', () => {
 
     mockFetch.mockResolvedValue(mockResponse)
 
-    // Use an object with specific field order
     const formData = {
       formId: 'test-form',
       values: {
@@ -409,7 +402,6 @@ describe('submitFormData', () => {
     const callArgs = mockFetch.mock.calls[0]!
     const body = JSON.parse((callArgs[1] as unknown as { body: string }).body)
 
-    // Field order should match Object.entries() order
     expect(body.submissionData.map((item: { field: string }) => item.field)).toEqual([
       'firstName',
       'lastName',

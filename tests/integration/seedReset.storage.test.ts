@@ -177,7 +177,6 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       showHiddenFields: true,
       depth: 0,
     })
-    // Upload hooks populate required storage paths and gallery storage keys.
     const gallery = await payload.create({
       collection: 'clinicGalleryMedia',
       overrideAccess: true,
@@ -444,7 +443,6 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       },
       data: { alt: 'Outdated hero' },
     })
-    // Simulate a legacy record without a document prefix after uploading under the collection prefix.
     const changedMedia = await payload.update({
       collection: 'platformContentMedia',
       id: heroId,

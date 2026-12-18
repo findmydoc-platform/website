@@ -116,7 +116,6 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect((await read()).activeCommit).toBeUndefined()
 
     const competitor = { ...candidate('Parallelversand'), commit: 'b'.repeat(40), pull: 92 }
-    // The competing initialization cannot replace the first immutable catalog.
     vi.mocked(revalidateTag).mockClear()
     const attempts = await Promise.all([submit(), submit(competitor)])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
@@ -445,7 +444,6 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const active = { ...fixture, commit: previous.activeCommit ?? fixture.commit }
   try {
     if (previous.activeCommit) {
-      // The initialization test already exercised the Global. This test has its own private storage fixture.
       for (const locale of ['de', 'en'] as const) {
         storage.files.set(`/private-copy/catalogs/${active.commit}/${locale}.json`, active.files[locale])
       }
@@ -974,7 +972,6 @@ it('activates verified exact review bytes, serializes competing requests, and re
       submit(activate(competing, '102', afterFirst), 'activate', '102'),
     ])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
-    // A replay of a completed run cannot use a newer snapshot to write again.
     const reissued = await state('100')
     expect(reissued.completed).toBe(true)
     expect((await submit(activate(first, '100', reissued), 'activate', '100')).status).toBe(409)
@@ -1273,11 +1270,9 @@ it('retires a closed team review only after an uninterrupted observed window and
     })
     expect(kept()).toBe(true)
 
-    // GitHub was reopened and closed again between sweeps.
     await collectCopyArtifacts(req, closed(20, at(33), at(35)), [], at(35))
     expect(kept()).toBe(true)
     await collectCopyArtifacts(req, open, [], at(40))
-    // The closed team review is also the latest successfully prepared revision of a separate open draft.
     await collectCopyArtifacts(req, closed(30, at(41), at(42)), [authored], at(42))
     await collectCopyArtifacts(req, closed(30, at(41), at(80)), [authored], at(80))
     expect(kept()).toBe(true)
@@ -1298,7 +1293,6 @@ it('retires a closed team review only after an uninterrupted observed window and
     allowRemoval.resolve()
     expect(await deleting).toMatchObject({ removed: 1 })
 
-    // A GitHub reopen after the app has committed retirement does not resurrect this immutable link.
     expect(evidencePulls(await copyArtifacts(req))).not.toContain(pull)
     expect(await collectCopyArtifacts(req, open, [], at(112))).toBeNull()
     expect(await collectCopyArtifacts(req, otherReviews, [authored], at(112))).not.toBeNull()

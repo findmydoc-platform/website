@@ -61,8 +61,6 @@ export const openAdminTab = async (page: Page, label: string) => {
       await expect(tab).toHaveClass(/tabs-field__tab-button--active/)
     }
 
-    // A first visit can compile the tab lazily and trigger Fast Refresh in the
-    // local dev server. Confirm that the selected state survives that refresh.
     await page.waitForTimeout(250)
 
     if ((await tab.getAttribute('aria-selected')) !== null) {
@@ -251,9 +249,7 @@ export const fillAdminRichTextField = async (
       await expect(candidate).toBeVisible({ timeout: 2_000 })
       editor = candidate
       break
-    } catch {
-      // Payload/Lexical editor markup varies by field and hydration phase; try the next stable surface.
-    }
+    } catch {}
   }
 
   if (!editor) {

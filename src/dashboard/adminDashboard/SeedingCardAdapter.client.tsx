@@ -36,9 +36,7 @@ const fetchJSON = async (url: string, opts?: RequestInit): Promise<unknown> => {
       if (typeof json === 'object' && json !== null && 'error' in json && typeof json.error === 'string') {
         msg = json.error
       }
-    } catch {
-      // ignore json parse error
-    }
+    } catch {}
     throw new Error(msg)
   }
   return (await res.json()) as unknown
@@ -298,9 +296,7 @@ const writeStoredRunId = (runId: string | null): void => {
     } else {
       window.localStorage.removeItem(STORAGE_KEY)
     }
-  } catch {
-    // Ignore storage failures and keep the run purely server-backed.
-  }
+  } catch {}
 }
 
 export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => {
@@ -479,7 +475,6 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
       return
     }
 
-    // Poll status independently so the UI can show "Running" while advance() is still in flight.
     const timer = window.setInterval(() => {
       void loadSeedRun(activeRunId).then((snapshot) => {
         void advanceSeedRunIfIdle(snapshot)

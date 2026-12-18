@@ -6,7 +6,6 @@ import { lettermintEventMapping, requireVerifiedLettermintEvent, type VerifiedLe
 import { deletionEligible, transientFields } from './retentionPolicy'
 import type { WebhookDeadline } from './webhookDeadline'
 
-/** Private verified-event transaction. Correlation, replay comparison and every effect share its commit. */
 export async function applyLettermintEvent(
   req: PayloadRequest,
   verified: VerifiedLettermintEvent,
@@ -17,7 +16,6 @@ export async function applyLettermintEvent(
   const { envelope: event, environment } = verified
   const metadata = event.data.metadata
   const operationId = metadata?.operation_id
-  // Payload's current operation identifiers are positive PostgreSQL int4 values.
   if (!operationId || !/^[1-9][0-9]*$/.test(operationId) || Number(operationId) > 2147483647)
     return 'provider-event-unmatched'
   return runOwnedTransaction(
@@ -99,7 +97,6 @@ export async function applyLettermintEvent(
             }
           : {}
 
-        // The first allowed terminal transition is independent of provider timestamps.
         const state =
           outcome !== 'accepted' && !rejected && (record.state === 'accepted' || recoversPreparedOperation)
             ? outcome

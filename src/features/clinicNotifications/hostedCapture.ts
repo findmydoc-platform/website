@@ -33,7 +33,6 @@ async function requireHostedOwner(req: PayloadRequest, authority: Authority): Pr
   if (transactionID !== authority.transactionID) throw new APIError('Capture owner changed.', 409)
 }
 
-/** No native mutation was submitted; callers need not infer rollback from cleanup. */
 export class CapturePreparationRejected extends APIError {
   constructor(status: number) {
     super('Capture preparation rejected.', status)
@@ -84,7 +83,6 @@ function captureStatus(control: Control | undefined) {
   return { ...runtime, ...state, expectedState }
 }
 
-/** Preparation and readback never create control records. */
 export async function readHostedCaptureStatus(req: PayloadRequest) {
   await requireCaptureOperator(req)
   hostedRuntime()
@@ -102,7 +100,6 @@ function assertExpected(input: Activation, control: Control | undefined) {
   return status
 }
 
-/** Payload starts and commits the outer operation. No adapter ownership or replay is introduced. */
 export async function activateHostedCapture(req: PayloadRequest, input: Activation) {
   let control: Control | undefined
   let status: ReturnType<typeof captureStatus>
@@ -146,8 +143,6 @@ export const prepareHostedCaptureOperation: CollectionBeforeOperationHook = asyn
   if (authority.transactionID !== undefined && authority.transactionID !== transactionID)
     throw new APIError('Capture owner changed.', 409)
   authority.transactionID = transactionID
-  // Existing controls use exactly the source command's key before native predecessor retrieval.
-  // Missing controls serialize at their unique-key native insert; a concurrent creator may conflict.
   if (operation === 'update') await prepareClinicNotificationCapture(req)
   requireNotificationTransaction(req, transactionID)
   await requireCaptureOperator(req)

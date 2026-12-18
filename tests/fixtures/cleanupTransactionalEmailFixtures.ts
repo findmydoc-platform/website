@@ -7,8 +7,6 @@ export async function cleanupTransactionalEmailFixtures(payload: Payload, refere
   const eventHooks = payload.collections.transactionalEmailEvents.config.hooks
   const originalOutboxDelete = outboxHooks.beforeDelete
   const originalEventDelete = eventHooks.beforeDelete
-  // Only this disposable-test teardown may delete its own synthetic private records.
-  // Runtime denial stays unchanged; restore exact hook arrays even when cleanup fails.
   outboxHooks.beforeDelete = []
   eventHooks.beforeDelete = []
   try {

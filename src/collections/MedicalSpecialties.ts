@@ -26,9 +26,8 @@ export const MedicalSpecialties: CollectionConfig = {
     afterChange: [revalidateMedicalSpecialtyChange],
     afterDelete: [revalidateMedicalSpecialtyDelete],
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
-    // Keep simple read-only admin guidance colocated with the collection schema.
     {
       name: 'taxonomyGuidance',
       type: 'ui',

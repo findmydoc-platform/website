@@ -106,7 +106,6 @@ export default async function RootLayout({
                       copy={errorCopy}
                       previewLocale={copyPreview ? frontendLocale?.locale : undefined}
                     >
-                      {/* Full-path slots render new chrome even when the root layout is reused. */}
                       {siteHeader}
                       <main className="min-w-0 flex-1">{children}</main>
                       {siteFooter}

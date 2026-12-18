@@ -1,4 +1,3 @@
-// Temporary direct invalidation exception. Remove this legacy path-level behavior with #1468.
 import { revalidatePath } from 'next/cache.js'
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, PayloadRequest } from 'payload'
 import { executeRevalidationPlan, planRevalidation } from '@/utilities/cacheRevalidation'
@@ -88,7 +87,6 @@ async function revalidatePublishedPosts(req: PayloadRequest): Promise<void> {
 async function revalidatePlatformContentMediaConsumerCaches(req: PayloadRequest): Promise<void> {
   req.payload.logger.info('Revalidating platform content media consumers')
 
-  // Both locale detail caches use the Post collection tag, which the posts-list plan invalidates.
   executeRevalidationPlan(
     planRevalidation({ kind: 'posts-list', operation: 'update', source: { kind: 'payload-hook' } }),
     { logger: req.payload.logger },

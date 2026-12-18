@@ -28,7 +28,6 @@ export async function savePlatformClinicGallery(req: PayloadRequest, clinicId: n
   return (await saveClinicGallery(req, clinicId, clinicGallerySaveInputSchema.parse(input))).snapshot
 }
 
-/** Add one existing clinic image through the same revision-protected gallery command as the dashboard. */
 export async function appendPlatformClinicGalleryMedia(
   req: PayloadRequest,
   mediaId: number,

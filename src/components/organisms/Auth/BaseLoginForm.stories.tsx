@@ -42,7 +42,7 @@ type Story = StoryObj<typeof meta>
 export const PlatformLogin: Story = {
   args: {
     loginHandler: mockPendingLoginHandler,
-    children: null, // Satisfy required prop
+    children: null,
   },
   render: (args) => (
     <LoginForm.Root {...args}>
@@ -82,7 +82,7 @@ export const PlatformLogin: Story = {
 export const InvalidCredentials: Story = {
   args: {
     loginHandler: mockInvalidCredentials,
-    children: null, // Satisfy required prop
+    children: null,
   },
   render: (args) => (
     <LoginForm.Root {...args}>
@@ -150,7 +150,7 @@ export const ValidationAndSubmit: Story = {
 
 export const MaintenanceBanner: Story = {
   args: {
-    children: null, // Satisfy required prop
+    children: null,
   },
   render: (args) => (
     <LoginForm.Root {...args}>

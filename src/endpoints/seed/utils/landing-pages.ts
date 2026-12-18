@@ -181,7 +181,6 @@ async function hasSavedHomePage(payload: Payload): Promise<boolean> {
     })
     if (current.docs.length > 0) return true
 
-    // A draft or previous rendition reserves the entry even after it was renamed or withdrawn.
     const history = await payload.findVersions({
       collection: 'pages',
       locale,
@@ -213,7 +212,6 @@ async function seedFullHomePage(payload: Payload, data: SeedObject) {
       title,
       slug: homeSlug,
       generateSlug: false,
-      // The Full home body and metadata are read from the landing global.
       layout: [{ blockType: 'content' as const, columns: [] }],
     }
   }
@@ -237,14 +235,10 @@ async function seedFullHomePage(payload: Payload, data: SeedObject) {
     await commitTransaction(req)
   } catch (error) {
     await killTransaction(req)
-    // The locale-aware unique slug index can reject a competing publication.
-    // A later seed can observe the saved entry; this run must report its failure.
     throw error
   }
 }
 
-// Only provision the native documents on an empty CMS. Never republish a
-// withdrawn locale or overwrite a landing page edited after migration.
 export async function seedEditorialLandings(payload: Payload, data: SeedObject) {
   await seedFullHomePage(payload, data)
 

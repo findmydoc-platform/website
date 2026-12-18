@@ -41,7 +41,7 @@ CI pipelines provide their own secrets; local developers can reuse the defaults 
 
 ```bash
 pnpm tests                  # run all Vitest suites
-pnpm tests --project=unit    # unit only
+pnpm tests --project='unit*'    # unit only
 pnpm tests --project=integration
 pnpm tests:e2e:smoke:admin   # Playwright admin smoke suite
 pnpm tests:e2e:regression:admin

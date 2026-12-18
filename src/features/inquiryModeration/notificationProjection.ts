@@ -27,7 +27,6 @@ async function findOne(
   return result.docs[0] as Stored | undefined
 }
 
-/** Final appeal outcomes require the exact current affected actor and original appeal evidence. */
 export async function readInquiryModerationNotificationProjection(
   req: PayloadRequest,
   member: NotificationMember,

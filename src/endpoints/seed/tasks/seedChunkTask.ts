@@ -102,9 +102,7 @@ const cancelQueuedJobsForBaselineRun = async (args: {
       req: args.req,
       overrideAccess: true,
     })
-  } catch {
-    // Ignore queue cancellation failures; the run record still prevents further advancement.
-  }
+  } catch {}
 
   await markSeedRunCancelled(args.payload, args.runId)
 }

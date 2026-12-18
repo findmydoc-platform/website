@@ -15,7 +15,6 @@ type ProvenanceReader = Readonly<{
   readRollback: (receipt: object) => Readonly<{ adapter: object; transactionID: unknown }> | undefined
 }>
 
-/** Read evidence from the actual native adapter peer, never a second package instance or request context. */
 export function readGalleryNativeProvenance(req: PayloadRequest): ProvenanceReader | undefined {
   const descriptor = Object.getOwnPropertyDescriptor(req.payload.db, 'galleryUploadProvenance')
   if (!descriptor || descriptor.writable !== false || descriptor.configurable !== false) return undefined
@@ -33,7 +32,6 @@ export function readGalleryNativeProvenance(req: PayloadRequest): ProvenanceRead
 
 const failures = new WeakMap<object, Readonly<{ key: string; transactionID: unknown }>>()
 
-/** Only the shared cold authorization initializer can bind mapped failure evidence to its exact key. */
 export async function createColdGalleryAuthorizationControl(
   req: PayloadRequest,
   key: string,

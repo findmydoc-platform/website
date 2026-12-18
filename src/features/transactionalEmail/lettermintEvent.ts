@@ -4,7 +4,6 @@ import { TransactionalEmailError } from './errors'
 
 const verifiedEvents = new WeakSet<object>()
 
-/** Issued by the raw-signature boundary after projection and target verification. */
 export function issueVerifiedLettermintEvent(event: VerifiedLettermintEvent): VerifiedLettermintEvent {
   if (event.recipientDigestCandidates) Object.freeze(event.recipientDigestCandidates)
   Object.freeze(event.envelope.data.metadata)
@@ -33,7 +32,6 @@ export const lettermintEventMapping = {
   'message.policy_rejected': 'failed',
 } as const
 
-// Zod projects every object level; no provider content crosses this private seam.
 export const lettermintMessageEnvelope = z
   .object({
     id: identifier,

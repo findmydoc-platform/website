@@ -49,13 +49,6 @@ export type LandingCategoriesProps = {
 export const ALL_CATEGORY_VALUE = 'all'
 const ALL_CATEGORY_LABEL = 'All'
 
-// Slot layout definitions for the 4-card collage.
-// Grid model:
-// - Slot 0: left half, full height (primary card)
-// - Slot 1: right half, top half
-// - Slot 2: right half, bottom-left quarter
-// - Slot 3: right half, bottom-right quarter
-// Items not assigned to one of these slots are moved to a hidden 0×0 slot.
 export const SLOT_LARGE_LEFT = 'top-0 left-0 h-full w-1/2'
 export const SLOT_TOP_RIGHT_HALF = 'top-0 left-1/2 h-1/2 w-1/2'
 export const SLOT_BOTTOM_RIGHT_LEFT_QUARTER = 'top-1/2 left-1/2 h-1/2 w-1/4'

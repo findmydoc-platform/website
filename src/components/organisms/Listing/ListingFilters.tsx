@@ -28,7 +28,6 @@ export type ListingFiltersValue = {
   rating: RatingFilterValue
 }
 
-// 1. Context
 type ListingFiltersContextType = {
   priceRange: [number, number]
   setPriceRange: (value: [number, number]) => void
@@ -48,7 +47,6 @@ const useListingFiltersContext = () => {
   return context
 }
 
-// 2. Sub-components
 type RootProps = {
   children: React.ReactNode
   className?: string
@@ -272,7 +270,6 @@ const Rating = ({
   )
 }
 
-// 3. Namespace Export
 export const ListingFilters = {
   Root,
   Price,

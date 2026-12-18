@@ -82,7 +82,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
     },
   }),
 }))
-const key = { version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' } // pragma: allowlist secret
+const key = { version: 'integration-v1', secret: 'synthetic-inquiry-verification-key-for-tests' }
 const origin = 'https://preparation.test'
 const request = (path: string, body?: unknown, cookie?: string, token?: string) =>
   handleEndpoints({
@@ -104,7 +104,6 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
   let clinicId: number
   const doctors = new Map<number, number | string>()
   beforeEach(() => {
-    // Verification and recovery fixtures use test-scoped keys and the local fake mail runtime.
     vi.stubEnv('CI', 'false')
     vi.stubEnv('AUTH_VERIFICATION_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [key] }))
   })
@@ -154,7 +153,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       new Request(`${origin}/api/auth/register/patient`, {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ email, password: 'SyntheticPatient123', firstName: 'Synthetic', lastName: 'Patient' }), // pragma: allowlist secret
+        body: JSON.stringify({ email, password: 'SyntheticPatient123', firstName: 'Synthetic', lastName: 'Patient' }),
       }),
     )
     expect(response.status).toBe(200)
@@ -234,7 +233,6 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
         await released
       }
     }
-    // The request owner is still running after its admission actually committed. Its caller loses the response.
     const original = request(
       '/api/patient/inquiry-preparations/submit',
       { reference: saved.receipt.reference },
@@ -475,7 +473,6 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     ])
     expect(outcomes[2]!.status).toBeGreaterThanOrEqual(400)
     for (const index of [0, 1, 3]) expect([200, 409, 503]).toContain(outcomes[index]!.status)
-    // Exhausted serialization conflicts return 409; other unavailable outcomes return 503. Reconcile before retry.
     for (const item of await readAll(cookie)) {
       if (item.reference !== second.receipt.reference && item.status !== 'submitted') {
         expect((await send(item, true)).status).toBe(200)
@@ -498,7 +495,6 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       overrideAccess: true,
     })
     expect(await (await send(second.receipt)).json()).toMatchObject({ status: 'try-again' })
-    // Discard the successful acknowledgement as if the browser lost the response.
     expect((await send(second.receipt, true)).status).toBe(200)
     const reconciled = await Promise.all([send(second.receipt, true), send(first.receipt, true)])
     const secondResult = (await reconciled[0]!.json()) as PreparationReceipt

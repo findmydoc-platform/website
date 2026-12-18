@@ -256,7 +256,7 @@ jobs:
 
       - name: Run unit tests
         id: unit
-        run: pnpm vitest --project unit --run --coverage
+        run: pnpm vitest --project 'unit*' --run --coverage
 
       - name: Require unit coverage reports
         id: unit_reports

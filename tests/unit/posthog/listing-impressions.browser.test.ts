@@ -145,8 +145,6 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('actual listing viewpo
   }, 60000)
 
   async function inBrowser(run: (page: Page, transported: string[]) => Promise<void>) {
-    // CDP noDefaults omits Playwright's forced focus/visibility. The ephemeral
-    // native browser keeps production SDK bot policy and consent behavior intact.
     const profile = await mkdtemp(path.join(tmpdir(), 'listing-browser-'))
     const chrome = spawn(
       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -224,7 +222,6 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('actual listing viewpo
           throw new Error(`${error.message}; browser errors: ${errors.join('; ')}`)
         })
       await run(page, transported)
-      // Visibility callbacks can still accept events while the SDK transport queue drains.
       await expect
         .poll(
           async () => {
@@ -402,8 +399,6 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('actual listing viewpo
         .locator('article')
         .nth(3)
         .evaluate((element) => scrollTo(0, scrollY + element.getBoundingClientRect().top - innerHeight + 1))
-      // One scroll or observer notice may retry a rejected capture immediately.
-      // Whichever notice accepts it, subsequent visibility still stays at one.
       await page.evaluate('scrollTo(0, 0)')
       await page.locator('article').nth(3).scrollIntoViewIfNeeded()
       await expect.poll(() => page.evaluate("impressions().filter(row => row.clinic_id === '104').length")).toBe(1)
@@ -414,8 +409,6 @@ describe.skipIf(process.env.POSTHOG_BROWSER_TEST !== '1')('actual listing viewpo
     await inBrowser(async (page) => {
       await page.evaluate('allowAnalytics(true)')
       const before = await page.evaluate('impressions().length')
-      // The navigation boundary loads documents without mounting their browser UI.
-      // The real Next/Payload server response is separate environment evidence.
       const statuses = await page.evaluate(async () =>
         Promise.all(
           [3, 4].map(async (targetPage) => {

@@ -13,7 +13,6 @@ const claimSchema = z
   .strict()
 const receiptSchema = claimSchema.extend({ outcome: z.enum(protocolOutcomes) }).strict()
 
-/** Append-only unique Local API creates arbitrate instances. KV upsert and borrowed transactions are forbidden. */
 export function bindProtocolReplay(req: PayloadRequest, keys: AuthActionProtocolKeys, now: () => number = Date.now) {
   const namespace = `auth-action-protocol:v1:${keys.environment}:`
   const storage = bindProtocolStorage(req, namespace)
@@ -48,7 +47,6 @@ export function bindProtocolReplay(req: PayloadRequest, keys: AuthActionProtocol
       try {
         await append(requestKey, data)
       } catch {
-        // A conflict or lost commit acknowledgement never allows this invocation to execute work.
         const existing = claimSchema.safeParse(await read(requestKey))
         if (!existing.success || existing.data.binding !== binding || existing.data.expiresAt !== expiresAt)
           return { kind: 'replay', outcome: 'invalid' }
@@ -60,7 +58,6 @@ export function bindProtocolReplay(req: PayloadRequest, keys: AuthActionProtocol
       }
       return { kind: 'owned', finish: (outcome) => append(receiptKey, { ...data, outcome }) }
     },
-    /** Bound cleanup to old protocol records in this environment. Seed and other KV namespaces are untouched. */
     async sweep(): Promise<void> {
       if (req.transactionID !== undefined) throw new Error('Auth-action protocol unavailable.')
       for (const record of await storage.oldest(100)) {

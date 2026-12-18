@@ -14,7 +14,6 @@ export type CmsRedirectSource = {
   slug: string
 }
 
-// These routes take precedence over the CMS Page catch-all.
 const DEDICATED_PAGE_PATHS = new Set([
   '/',
   ...Object.values(ABOUT_PATHS),

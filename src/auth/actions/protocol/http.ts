@@ -61,7 +61,6 @@ async function boundedBody(request: Request): Promise<string> {
     }
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks))
   } catch {
-    // A cloned request uses a tee: waiting for cancellation could wait forever for its unread sibling.
     void reader.cancel().catch(() => {})
     throw new Error()
   } finally {
@@ -83,7 +82,6 @@ async function envelope(request: Request, operation: string): Promise<AuthAction
   }
 }
 
-/** The route verifies the bounded envelope before initializing Payload or performing any database work. */
 export async function authenticateProtocolHttpRequest(
   request: Request,
   operation: string,
@@ -146,7 +144,6 @@ export function bindAuthActionProtocol(
     const authenticated = authenticateAuthActionRequest(input, keys, now())
     if (!authenticated) return authActionProtocolResponse('invalid')
     try {
-      // No cleanup, read, provider call or original-IP handling precedes service authentication.
       await replay.sweep()
       const claim = await replay.claim(input, authenticated.expiresAt)
       if (claim.kind === 'owned') owned = claim
@@ -162,12 +159,9 @@ export function bindAuthActionProtocol(
           : null
         if (!parsed.success || !context) return authActionProtocolResponse('invalid')
         if (claim.kind === 'replay') return authActionProtocolResponse(claim.outcome)
-        // Existing admission, catalog acceptance and non-enumeration remain the recovery owner's responsibility.
         try {
           await requestPasswordRecovery(req, { email: parsed.data.email, context, actionType: 'clinic-recovery' })
-        } catch {
-          /* Neutral recovery outcome. */
-        }
+        } catch {}
         await claim.finish('accepted')
         return authActionProtocolResponse('accepted')
       }
@@ -287,7 +281,6 @@ export function bindAuthActionProtocol(
         return authActionProtocolResponse('invalid')
       const password = parsed.data.password
       if (claim.kind === 'replay' || (reference.flow === 'clinic-invitation' && source.state === 'completed')) {
-        // A matching durable success may resume lifecycle work; an uncertain password call cannot resume execution.
         if (!(await passwordCompletion.succeeded(source, user.id))) return authActionProtocolResponse('unavailable')
         if (source.state === 'completed')
           await actionService.inspectDashboardAction({
@@ -344,7 +337,6 @@ export function bindAuthActionProtocol(
       if (claim.kind === 'owned') await claim.finish('completed')
       return authActionProtocolResponse('completed')
     } catch (error) {
-      // Auth lifecycle codes are closed and safe; storage/provider diagnostics never cross this boundary.
       const code = error && typeof error === 'object' ? Reflect.get(error, 'code') : undefined
       const outcome = ['not-found', 'invalid-command', 'invalid-transition', 'access-denied'].includes(String(code))
         ? 'invalid'

@@ -203,7 +203,6 @@ async function completeNewAccountSetup(
     return persistAccountSetup(req, approved, reviewedGroupId, { errorCode })
   }
 
-  // This provider operation can reconcile a prior creation. The native write below rechecks the approved binding.
   let subject: string
   try {
     subject = await prepareClinicOnboardingSubject(

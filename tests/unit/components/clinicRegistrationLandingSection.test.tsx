@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import React from 'react'
 import '@testing-library/jest-dom'
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'

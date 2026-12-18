@@ -3,12 +3,10 @@ import type { AuthData } from '@/auth/types/authTypes'
 import { identifyPostHogActor, resolvePostHogActor, resetPostHogClientForTests } from '@/posthog/api'
 import { PostHog } from 'posthog-node'
 
-// Mock the PostHog server module
 vi.mock('@/posthog/server', () => ({
   getPostHogServer: vi.fn(),
 }))
 
-// Import the mocked server after mocking
 import { getPostHogServer } from '@/posthog/server'
 
 async function identifySignedInActor(authData: AuthData) {
@@ -36,19 +34,16 @@ describe('PostHog authenticated actor identification', () => {
   }
 
   beforeEach(() => {
-    // Reset mocks and cache before each test
     vi.clearAllMocks()
     mockIdentify.mockReset()
     resetPostHogClientForTests()
 
-    // Setup mock to return our controlled PostHog instance
     vi.mocked(getPostHogServer).mockReturnValue({
       identify: mockIdentify,
     } as unknown as PostHog)
   })
 
   afterEach(() => {
-    // Clean up after each test
     resetPostHogClientForTests()
   })
 
@@ -70,34 +65,27 @@ describe('PostHog authenticated actor identification', () => {
     })
 
     it('should NOT call PostHog on second call for same user (caching)', async () => {
-      // First call
       await identifySignedInActor(mockAuthData)
       expect(mockIdentify).toHaveBeenCalledTimes(1)
 
-      // Second call with same user
       await identifySignedInActor(mockAuthData)
-      expect(mockIdentify).toHaveBeenCalledTimes(1) // Still only 1 call
+      expect(mockIdentify).toHaveBeenCalledTimes(1)
     })
 
     it('should call PostHog for different users', async () => {
-      // First user
       await identifySignedInActor(mockAuthData)
       expect(mockIdentify).toHaveBeenCalledTimes(1)
 
-      // Different user
       await identifySignedInActor(mockAuthDataDifferentUser)
       expect(mockIdentify).toHaveBeenCalledTimes(2)
     })
 
     it('should re-identify user after cache reset', async () => {
-      // First identification
       await identifySignedInActor(mockAuthData)
       expect(mockIdentify).toHaveBeenCalledTimes(1)
 
-      // Reset cache
       resetPostHogClientForTests()
 
-      // Should identify again after reset
       await identifySignedInActor(mockAuthData)
       expect(mockIdentify).toHaveBeenCalledTimes(2)
     })
@@ -105,54 +93,41 @@ describe('PostHog authenticated actor identification', () => {
 
   describe('Error Handling (Authentication Safety)', () => {
     it('should not throw when PostHog identify fails', async () => {
-      // Suppress console.warn for this test to keep output clean
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-      // Setup PostHog to throw an error
       mockIdentify.mockImplementation(() => {
         throw new Error('PostHog API error')
       })
 
-      // Should not throw
       await expect(identifySignedInActor(mockAuthData)).resolves.toBeUndefined()
 
-      // Restore console.warn
       warnSpy.mockRestore()
     })
 
     it('should not add user to cache if PostHog fails', async () => {
-      // Suppress console.warn for this test to keep output clean
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-      // Setup PostHog to throw an error
       mockIdentify.mockImplementation(() => {
         throw new Error('PostHog API error')
       })
 
-      // First call fails
       await identifySignedInActor(mockAuthData)
 
-      // Fix PostHog for second call
       mockIdentify.mockImplementation(() => {})
 
-      // Second call should still attempt identification (not cached)
       await identifySignedInActor(mockAuthData)
       expect(mockIdentify).toHaveBeenCalledTimes(2)
 
-      // Restore console.warn
       warnSpy.mockRestore()
     })
 
     it('should handle PostHog errors without breaking authentication flow', async () => {
-      // Setup PostHog to throw an error
       mockIdentify.mockImplementation(() => {
         throw new Error('PostHog API error')
       })
 
-      // Should complete without throwing (the key behavior we care about)
       await expect(identifySignedInActor(mockAuthData)).resolves.toBeUndefined()
 
-      // Verify the PostHog identify method was actually called (so we know error path was hit)
       expect(mockIdentify).toHaveBeenCalledTimes(1)
     })
   })
@@ -163,7 +138,6 @@ describe('PostHog authenticated actor identification', () => {
         supabaseUserId: 'user-minimal',
         userEmail: 'minimal@example.com',
         userType: 'platform',
-        // No firstName or lastName
       }
 
       await identifySignedInActor(minimalAuthData)
@@ -191,7 +165,6 @@ describe('PostHog authenticated actor identification', () => {
 
       expect(mockIdentify).toHaveBeenCalledTimes(3)
 
-      // Check that user_type is correctly passed
       const calls = mockIdentify.mock.calls
       expect(calls[0]?.[0]?.properties?.user_type).toBe('clinic')
       expect(calls[1]?.[0]?.properties?.user_type).toBe('platform')

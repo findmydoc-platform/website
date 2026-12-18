@@ -63,7 +63,6 @@ describe('ClinicTreatments hooks (unit)', () => {
       collection: mockCollection,
     })
 
-    // Only 200 is valid -> average 200
     expect(payload.update).toHaveBeenCalledWith(expect.objectContaining({ data: { averagePrice: 200 } }))
   })
 

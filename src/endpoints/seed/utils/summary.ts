@@ -16,14 +16,6 @@ export function sumSeedUnits(units: Pick<SeedUnitSummary, 'created' | 'updated'>
   )
 }
 
-/**
- * Determine a seed run status from units and failures.
- *
- * Rules:
- * - If there are no failures, status is 'ok'.
- * - If there are failures and there are units processed, status is 'partial'.
- * - If there are failures and no units were processed, status is 'failed'.
- */
 export function determineSeedStatus(
   units: Pick<SeedUnitSummary, 'created' | 'updated'>[],
   failures: string[],

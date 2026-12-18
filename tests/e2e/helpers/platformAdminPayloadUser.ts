@@ -20,7 +20,6 @@ const resolveName = (user: User, key: 'first_name' | 'last_name', fallback: stri
   return typeof rawValue === 'string' && rawValue.trim().length > 0 ? rawValue.trim() : fallback
 }
 
-// Only known diagnostic values may enter CI logs; raw Auth errors can contain user data.
 const authErrorTypes = new Set(['AuthApiError', 'AuthRetryableFetchError', 'AuthUnknownError'])
 const authErrorCodes = new Set([
   'invalid_credentials',

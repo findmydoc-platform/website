@@ -83,7 +83,6 @@ test('a warmed clinic profile shows the first gallery image after a same-name re
           context.drawImage(image, 0, 0, 1, 1)
           return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
         })
-        // The optimizer can re-encode the rendered image.
         return Math.max(...expected.map((channel, index) => Math.abs(color[index]! - channel)))
       })
       .toBeLessThan(3)

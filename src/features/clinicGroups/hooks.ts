@@ -28,7 +28,6 @@ async function requireGroupOperator(req: PayloadRequest): Promise<void> {
     throw new APIError('Clinic group management requires an authorized platform operator.', 403)
 }
 
-/** Reject raw membership input before field access can silently strip an unauthorized change. */
 export async function guardInitialClinicMembershipInput({
   req,
   args,

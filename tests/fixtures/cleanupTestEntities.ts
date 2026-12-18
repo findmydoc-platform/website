@@ -1,6 +1,5 @@
 import type { Payload, CollectionSlug, Where } from 'payload'
 
-// Collections we commonly clean up in tests
 export type TestCollectionSlug =
   | 'pages'
   | 'posts'
@@ -24,14 +23,6 @@ function getPrefixQueryableField(collection: TestCollectionSlug): PrefixQueryabl
   return 'slug'
 }
 
-/**
- * Deletes all entities with a test slug prefix from the given collection.
- * Note: Uses `slug` by default, `name` for Cities.
- * For ClinicTreatments, deletes rows by finding Clinics matching the slug prefix.
- * @param payload Payload instance
- * @param collection Collection slug (must support `slug`)
- * @param slugPrefix Slug prefix to match (e.g., "test-foo")
- */
 export async function cleanupTestEntities(payload: Payload, collection: TestCollectionSlug, slugPrefix: string) {
   if (collection === 'patientClinicInquiries') {
     const clinics = await payload.find({
@@ -111,7 +102,6 @@ export async function cleanupTestEntities(payload: Payload, collection: TestColl
   const where: Where = field === 'slug' ? { slug: { like: `${slugPrefix}%` } } : { name: { like: `${slugPrefix}%` } }
 
   const { docs } = await payload.find({
-    // Cast to satisfy typed Payload API in tests
     collection: collection as CollectionSlug,
     where,
     limit: 200,

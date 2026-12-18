@@ -14,7 +14,6 @@ const clinicReviewWorkloadSchema = z
 const unavailable = () => new APIError('Review workload unavailable.', 503)
 const pageSize = 100
 
-/** Complete, request-authorized current inventory, independent of list and reporting filters. */
 export async function readClinicReviewWorkload(req: PayloadRequest, clinicId: string) {
   if (new URL(req.url ?? 'http://localhost:3000').search) throw new APIError('Invalid review request.', 400)
   const authorize = async () => {

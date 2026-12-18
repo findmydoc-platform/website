@@ -154,7 +154,6 @@ export function RegistrationForm({
     )
   }
 
-  // Preserve the authored field order while still grouping adjacent paired fields responsively.
   const fieldGroups = fields.reduce<FieldGroup[]>((groups, field) => {
     if (field.gridCol === '2') {
       const lastGroup = groups.at(-1)

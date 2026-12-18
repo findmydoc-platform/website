@@ -79,7 +79,6 @@ export const isRawReviewCommentPubliclyReadable = (review: ReviewProjectionRecor
   return measure === 'none' || measure === 'context'
 }
 
-/** Use only after the caller has enforced `buildPublicReviewWhere`. */
 export const projectVisiblePublicReviewText = (review: ReviewProjectionRecord): PublicReviewTextProjection | null => {
   const measure = getReviewPublicMeasure(review)
   if (measure === 'removed') return null

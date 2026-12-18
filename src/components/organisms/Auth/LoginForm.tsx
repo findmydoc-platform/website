@@ -28,7 +28,6 @@ import { cn } from '@/utilities/ui'
 
 type StatusVariant = 'success' | 'info' | 'warning'
 
-// 1. Context
 type LoginFormContextType = {
   state: LoginState
   clearFieldError: (fieldName: string) => void
@@ -47,7 +46,6 @@ const useLoginFormContext = () => {
   return context
 }
 
-// 2. Sub-components
 export const Root = ({
   children,
   className,

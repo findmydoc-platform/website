@@ -20,7 +20,6 @@ export const getPublishedNavigationPageSlugs = cache(
       return findPublishedPageSlugs(payload, navigationSlugs, locale)
     },
     ['public-navigation-page-slugs'],
-    // The Pages publication planner invalidates this aggregate for every public rendition change.
     { tags: [buildCollectionTag('pages')] },
   ),
 )

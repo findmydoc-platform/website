@@ -185,7 +185,6 @@ describe('Clinic treatment average price hooks', () => {
   }, 60000)
 
   it('includes zero-priced clinic treatments in average calculation (integration)', async () => {
-    // create one clinic treatment with zero price and one with 100
     const { clinic: zeroClinic } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-zero`,
     })
@@ -212,7 +211,6 @@ describe('Clinic treatment average price hooks', () => {
     const treatmentAfter = await payload.findByID({ collection: 'treatments', id: treatmentId, overrideAccess: true })
     expect(treatmentAfter.averagePrice).toBeCloseTo(50, 5)
 
-    // cleanup created entries
     await payload.delete({ collection: 'clinictreatments', id: zeroTreatment.id, overrideAccess: true })
     await payload.delete({ collection: 'clinictreatments', id: hundredTreatment.id, overrideAccess: true })
   }, 60000)

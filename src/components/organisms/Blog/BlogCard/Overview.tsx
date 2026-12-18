@@ -9,11 +9,6 @@ import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
 import { cn } from '@/utilities/ui'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
 
-/**
- * Overview variant: Compact card for related posts section (16:10 aspect ratio)
- * Used for: "Related Articles" section at bottom of blog post detail page
- * Visual: Category pill below image, compact layout, meta info with icons
- */
 export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> = ({
   title,
   excerpt,
@@ -65,7 +60,6 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
           </div>
         </AiImageDisclosureFrame>
 
-        {/* Category Pill */}
         {category && (
           <div className="mb-3">
             <span
@@ -77,7 +71,6 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
           </div>
         )}
 
-        {/* Title */}
         <Heading
           id={titleId}
           as="h3"
@@ -88,10 +81,8 @@ export const Overview: React.FC<BlogCardBaseProps & { readTimeLang?: string }> =
           {title}
         </Heading>
 
-        {/* Excerpt */}
         {excerpt && <p className="mb-4 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{excerpt}</p>}
 
-        {/* Author Row */}
         {author && (
           <div className="mt-auto flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">

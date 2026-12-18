@@ -1,6 +1,5 @@
 import { gunzipSync } from 'node:zlib'
 
-// Legacy CTA names remain observable so cleanup tests can detect retired capture.
 const businessNames = [
   'clinic_profile_viewed',
   'clinic_cta_clicked',
@@ -46,7 +45,6 @@ export function isCaptureRequest(url: string, method: string): boolean {
   }
 }
 
-// Raw bodies and properties stay in this call. Return only the closed evidence schema.
 export function decodeCaptureRequest(
   request: { url: string; method: string; body?: string | Uint8Array },
   clinicId: string,
@@ -157,7 +155,6 @@ function inspectCaptureRequest(
         sessionValid: typeof session === 'string' && /^[A-Za-z0-9_-]{1,128}$/u.test(session),
       }
       for (const field of Object.keys(match) as (keyof ProfileMatch)[]) result[field] ||= match[field]
-      // The conjunction belongs to one event. Batch members cannot supply each other's evidence.
       if (expected === undefined || (hasStrictExpectations(expected) && Object.values(match).every(Boolean))) {
         targetCount++
         if (expected && match.sessionValid) onMatchingSession?.(session)
@@ -225,7 +222,6 @@ const sourceFingerprint = (packet: Packet): string | undefined => {
 }
 type Transport = { status?: number; finished: boolean; failed: boolean }
 
-/** Passive, origin-scoped observer. Document continuity requires an explicit proved opt-in. */
 export async function createPostHogObserver(
   cdp: ObserverCDP,
   options: {
@@ -280,9 +276,7 @@ export async function createPostHogObserver(
         new URL(navigation.documentUrl).origin === origin &&
         new URL(navigation.postNavigationProbeUrl).origin === origin &&
         navigation.postNavigationProbeUrl !== options.probeUrl
-    } catch {
-      /* Invalid input never includes its value in an error. */
-    }
+    } catch {}
     if (!valid) throw new Error('invalid_document_navigation')
   }
   const documentProven = () =>
@@ -342,7 +336,6 @@ export async function createPostHogObserver(
   if (!timeLeft()) throw new Error('observer_deadline')
   const initial = await cdp.readEvents({ methods, target: options.target, limit: 1000, timeoutMs: timeLeft() })
   cursor = initial.cursor
-  // An omitted cursor starts at NOW. The initial response does not establish action evidence.
   if (initial.truncated) reasons.add('buffer_truncated')
 
   async function process(packet: Packet) {
@@ -437,9 +430,7 @@ export async function createPostHogObserver(
           )) as { postData?: string }
           if (stopped) return
           body = typeof data.postData === 'string' ? data.postData : undefined
-        } catch {
-          /* Never retain protocol errors, which may include request data. */
-        }
+        } catch {}
       }
       if (stopped) return
       const sessions = new Set<string>()

@@ -26,7 +26,7 @@ export const Tags: CollectionConfig = {
     beforeChange: [stableIdBeforeChangeHook],
   },
   timestamps: true,
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {
@@ -37,7 +37,6 @@ export const Tags: CollectionConfig = {
         description: 'Tag name',
       },
     },
-    // generate slug from 'name', readOnly, with lock toggle in sidebar
     slugField({
       fieldToUse: 'name',
     }),

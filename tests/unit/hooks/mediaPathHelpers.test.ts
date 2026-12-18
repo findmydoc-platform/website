@@ -37,7 +37,6 @@ describe('mediaPathHelpers', () => {
     test('uses single slash only after prefix when owner is present', () => {
       const result = buildStoragePath('clinics', '11', 'abc123', 'photo.jpg')
       expect(result).toBe('clinics/11-abc123-photo.jpg')
-      // Only one slash — after the prefix
       expect(result.split('/').length).toBe(2)
     })
 

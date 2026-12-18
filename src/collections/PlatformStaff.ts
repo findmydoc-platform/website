@@ -7,7 +7,6 @@ import { guardPlatformStaffRoleChange } from './PlatformStaff/hooks/guardRoleCha
 import { revalidatePlatformAuthorPosts } from './PlatformStaff/hooks/revalidatePlatformAuthorPosts'
 import { stableIdBeforeChangeHook, stableIdField } from './common/stableIdField'
 
-// Direct authentication principal for platform operations and Payload Admin.
 export const PlatformStaff: CollectionConfig = {
   slug: 'platformStaff',
   auth: {

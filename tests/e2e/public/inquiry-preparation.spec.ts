@@ -82,8 +82,8 @@ test('prepares, registers, confirms on another device and deliberately retries t
 
   await page.goto(germanRegistration.href)
   await expect(page.getByPlaceholder('patient@example.com')).toHaveValue('preparation-browser@example.test')
-  await page.getByLabel('Passwort', { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
-  await page.getByLabel('Passwort bestätigen', { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
+  await page.getByLabel('Passwort', { exact: true }).fill('SyntheticPatient123')
+  await page.getByLabel('Passwort bestätigen', { exact: true }).fill('SyntheticPatient123')
   const registration = page.waitForResponse((response) => response.url().endsWith('/api/auth/register/patient'))
   await page.getByRole('button', { name: 'Patientenkonto erstellen' }).click()
   expect((await registration).status(), JSON.stringify(providerRequests)).toBe(200)
@@ -131,7 +131,6 @@ test('prepares, registers, confirms on another device and deliberately retries t
     await other.route(
       '**/api/patient/inquiry-preparations/submit',
       async (route) => {
-        // The real server commits, but the browser never receives its acknowledgement.
         const response = await route.fetch()
         expect(response.status()).toBe(200)
         await route.abort('failed')
@@ -209,7 +208,7 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
   await page.getByRole('link', { name: 'Sign in here' }).click()
   await expect(page).toHaveURL(/\/en\/login\/patient\?inquiry=/)
   await expect(page.getByRole('textbox', { name: 'Email', exact: true })).toHaveValue(email)
-  await page.getByLabel('Password', { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
+  await page.getByLabel('Password', { exact: true }).fill('SyntheticPatient123')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/en\/patient\/inquiries$/)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')

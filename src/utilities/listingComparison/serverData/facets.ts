@@ -14,10 +14,6 @@ import type {
   TreatmentMeta,
 } from './types'
 
-/**
- * Facet utilities for listing-comparison filter options and counts.
- * They keep option values stable while deriving labels/counts from current in-memory scope.
- */
 export function canonicalizeFilterValues(values: string[], options: FilterOption[]): string[] {
   if (values.length === 0) return []
 

@@ -1,19 +1,13 @@
 import { describe, test, expect } from 'vitest'
+import type { PayloadRequest } from 'payload'
 import { createMockReq, createMockPayload } from '../helpers/testHelpers'
 
-// Import access functions to test error handling
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { isClinicStaff } from '@/access/isClinicStaff'
 import { isPatient } from '@/access/isPatient'
 import { platformOrOwnClinicResource } from '@/access/scopeFilters'
 import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 
-/**
- * Error Handling Tests for Access Control Functions
- *
- * Tests verify that access control functions handle invalid input gracefully.
- * Focus on business-relevant error scenarios that could occur in production.
- */
 describe('Access Function Error Handling', () => {
   describe('Invalid User Input Handling', () => {
     test.each([
@@ -107,11 +101,9 @@ describe('Access Function Error Handling', () => {
       const req = {
         user: { id: 1, collection: 'clinicStaff' },
         context: {},
-        // payload missing
-      }
+      } as unknown as PayloadRequest
 
       try {
-        // @ts-expect-error - Intentionally testing invalid input
         const result = await platformOrOwnClinicResource({ req })
         expect(result).toBe(false)
       } catch (error) {
@@ -137,27 +129,20 @@ describe('Access Function Error Handling', () => {
       const req = {
         payload: createMockPayload(),
         context: {},
-        // user property missing
-      }
+      } as unknown as PayloadRequest
 
-      // Functions should handle missing user gracefully
-      // @ts-expect-error - Intentionally testing invalid input
       expect(isPlatformStaff({ req })).toBe(false)
-      // @ts-expect-error - Intentionally testing invalid input
       expect(isClinicStaff({ req })).toBe(false)
-      // @ts-expect-error - Intentionally testing invalid input
       expect(isPatient({ req })).toBe(false)
     })
 
     test('Functions handle completely invalid request structure', () => {
-      const invalidReq = { someRandomProperty: 'value' }
+      const invalidReq = { someRandomProperty: 'value' } as unknown as PayloadRequest
 
-      // These may throw due to destructuring - that's acceptable behavior
       const functions = [isPlatformStaff, isClinicStaff, isPatient]
 
       functions.forEach((fn) => {
         try {
-          // @ts-expect-error - Intentionally testing invalid input
           const result = fn({ req: invalidReq })
           expect(result).toBe(false)
         } catch (error) {

@@ -183,7 +183,6 @@ function isClinicCopyPreview(requestHeaders: Headers): boolean {
   return requestHeaders.has(PERSONAL_COPY_PREVIEW_HEADER) || requestHeaders.has(TEAM_COPY_REVIEW_HEADER)
 }
 
-/** Called by the protected Copy preview after its catalog has been authorized. */
 export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string | null, root: string) {
   if (!isClinicCopyPreview(await headers())) notFound()
   if (!slug) {

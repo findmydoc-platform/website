@@ -68,7 +68,7 @@ const isReviewResponsePubliclyVisible = (review: ReviewProjectionRecord): boolea
   return isVisibleReviewResponsePubliclyReadable(review)
 }
 
-export const isVisibleReviewResponsePubliclyReadable = (review: ReviewProjectionRecord): boolean => {
+const isVisibleReviewResponsePubliclyReadable = (review: ReviewProjectionRecord): boolean => {
   const measure = getReviewPublicMeasure(review)
   return measure === 'none' || measure === 'context' || measure === 'redaction'
 }

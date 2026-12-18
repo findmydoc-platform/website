@@ -1,15 +1,7 @@
-/**
- * Unit tests for public navigation normalization
- */
-
 import { describe, it, expect } from 'vitest'
 import { normalizeFooterNavGroups, normalizeHeaderNavItems } from '@/utilities/normalizeNavItems'
 
-/**
- * Unit tests for normalizeHeaderNavItems utility
- */
 describe('normalizeHeaderNavItems', () => {
-  // Re-import the function to keep the test block self-contained
   let normalizeHeaderNavItems: typeof import('@/utilities/normalizeNavItems').normalizeHeaderNavItems
 
   beforeAll(async () => {

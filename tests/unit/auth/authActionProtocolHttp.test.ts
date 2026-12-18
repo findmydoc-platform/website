@@ -37,7 +37,6 @@ const keys: AuthActionProtocolKeys = {
 }
 const recoveryKeys = [{ version: 'current', secret: randomBytes(32).toString('hex') }]
 
-// Fake persistence calls the production guards. All flow and transition decisions remain in production code.
 function fixture(flow: DashboardActionFlow = 'clinic-invitation') {
   let clock = start
   let nextId = 100
@@ -611,7 +610,6 @@ describe('Website auth-action HTTP protocol', () => {
     expect(await (await f.handle(f.request('confirmAction', different, { id }), 'confirmAction')).json()).toEqual(
       safeInvalid,
     )
-    // The same changed body is a valid confirmation retry when it has its own request ID.
     expect((await f.handle(f.request('confirmAction', different), 'confirmAction')).status).toBe(200)
     expect(f.req.payload.update).toHaveBeenCalledOnce()
   })

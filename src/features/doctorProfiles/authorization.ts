@@ -138,7 +138,6 @@ async function allowOrphanDeletion(
   return true
 }
 
-/** Native Payload owns the transaction before this hook, including direct and bulk collection writes. */
 export async function guardDoctorOperation({
   args,
   operation,
@@ -200,7 +199,6 @@ export async function guardDoctorOperation({
   else if (operation === 'create') throw denied()
 }
 
-/** Preserve both the original source and the proposed relation under the same native barrier. */
 export const guardDoctorChange: CollectionBeforeChangeHook = async ({
   data,
   originalDoc,

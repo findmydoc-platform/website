@@ -171,13 +171,11 @@ export const CarouselNavigation: Story = {
     })
     await waitForStableCarouselLayout(canvasElement)
 
-    // Keyboard navigation (carousel region is focusable)
     const region = canvas.getByRole('region', { name: 'Testimonials' })
     await userEvent.click(region)
     await expect(region).toHaveFocus()
     await userEvent.keyboard('{ArrowRight}')
 
-    // Should move the active dot away from the current one.
     await waitFor(() => {
       const updatedDots = getDots()
       expect(updatedDots[1]).not.toHaveAttribute('aria-current', 'true')

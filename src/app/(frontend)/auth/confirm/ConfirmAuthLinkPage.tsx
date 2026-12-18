@@ -75,9 +75,7 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
         resolveRecoveryKeys(environment),
       )
       if (context?.stage === 'pending' || context?.stage === 'confirmed') csrf = context.csrf
-    } catch {
-      /* Missing authority shares the safe invalid-link state. */
-    }
+    } catch {}
     const copy = await recoveryConfirmationCopy(locale)
     return (
       <LocalizedConfirmation locale={locale} type={type}>
@@ -102,9 +100,7 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
         const authority = await patientVerificationAuthority()
         inquiryContinuationPending = (await authority.load(context.actionId, context)).action.state === 'completed'
       }
-    } catch {
-      /* Unavailable configuration shares the safe invalid-link state. */
-    }
+    } catch {}
     return (
       <LocalizedConfirmation locale={locale} type={type}>
         <PatientVerificationForm

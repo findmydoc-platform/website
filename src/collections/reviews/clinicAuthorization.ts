@@ -11,7 +11,6 @@ import {
 
 const denied = () => new APIError('Clinic review access is unavailable for this operation.', 403)
 
-/** The native Payload operation owns these barriers through its final authorization and commit. */
 export async function lockClinicReviewWorkflowAuthorization(
   req: PayloadRequest,
   clinicIds: readonly string[],

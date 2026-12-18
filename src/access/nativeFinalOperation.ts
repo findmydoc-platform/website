@@ -1,6 +1,5 @@
 type NativeFinalWriteOperation = 'create' | 'update' | 'delete' | 'restoreVersion'
 
-/** Payload's afterOperation dispatch differs from beforeOperation for single-record writes. */
 export function normalizeNativeFinalWriteOperation(operation: string): NativeFinalWriteOperation | null {
   switch (operation) {
     case 'updateByID':

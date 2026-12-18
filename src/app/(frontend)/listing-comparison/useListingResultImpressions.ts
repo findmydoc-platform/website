@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
-/** Scope acceptance to the rendered result view, never the pending browser URL. */
 export function useListingResultImpressions(resultViewSignature: string) {
   const isReady = usePostHogAnalyticsReady()
   const view = useMemo(
@@ -49,8 +48,6 @@ export function useListingResultImpressions(resultViewSignature: string) {
     const intersectionObserver = new IntersectionObserver(captureVisibleResults, { threshold: 0 })
     observer.current = intersectionObserver
     for (const element of view.elements.values()) intersectionObserver.observe(element)
-    // Edge contact can have zero area without a later threshold-0 notice.
-    // Scroll and activation therefore recheck current geometry as well.
     window.addEventListener('scroll', captureVisibleResults, { capture: true, passive: true })
     window.addEventListener('resize', captureVisibleResults)
     window.addEventListener('focus', captureVisibleResults)

@@ -11,7 +11,6 @@ function relationshipId(value: unknown): number | undefined {
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined
 }
 
-/** Reads the committed approval source in the caller's owned Auth transaction. Never grants participation. */
 export async function findClinicInvitationPrincipal(
   req: PayloadRequest,
   clinicStaffId: number,

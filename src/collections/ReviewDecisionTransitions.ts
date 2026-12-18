@@ -1,7 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { notificationStorageAccess, requireNotificationTransaction } from './clinicNotifications/common'
 
-/** Content-free decision facts remain immutable even when a source workflow changes. */
 export const ReviewDecisionTransitions: CollectionConfig = {
   slug: 'reviewDecisionTransitions',
   admin: { hidden: true, description: 'Immutable review decision facts without review or moderation content' },

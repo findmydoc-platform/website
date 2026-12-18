@@ -19,8 +19,6 @@ export async function findPublishedEditorialLanding<Page extends EditorialLandin
   locale: ContentLocale,
   depth = 0,
 ) {
-  // The global and its versions are staff-only in Payload. Public routes read the
-  // selected locale's persisted document and never consult drafts or fallback.
   const doc = await payload.findGlobal({
     slug: EDITORIAL_LANDING_GLOBALS[page],
     locale,

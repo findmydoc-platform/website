@@ -45,7 +45,6 @@ const buttonVariants = cva(
         none: '',
       },
     },
-    // Note: `before:content-[...]` is required for Tailwind pseudo-elements.
     compoundVariants: [
       {
         variant: 'primary',

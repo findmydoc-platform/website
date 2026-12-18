@@ -7,7 +7,7 @@ const buildTemporaryLandingEnv = (): NodeJS.ProcessEnv => {
   env.E2E_RUNTIME_POLICY = TEMPORARY_LANDING_E2E_RUNTIME_POLICY
   env.NEXT_PUBLIC_POSTHOG_HOST = 'https://posthog.example.test'
   env.NEXT_PUBLIC_POSTHOG_KEY = 'posthog-test-key'
-  env.POSTHOG_FEATURE_FLAGS_SECURE_API_KEY = 'posthog-test-feature-flags-key' // pragma: allowlist secret
+  env.POSTHOG_FEATURE_FLAGS_SECURE_API_KEY = 'posthog-test-feature-flags-key'
   env.S3_TEST_ENDPOINT = 'http://localhost:9091'
   return env
 }
@@ -29,7 +29,7 @@ describe('E2E runtime defaults', () => {
       S3_BUCKET: 'findmydoc-test',
       S3_ENDPOINT: 'http://localhost:9091',
       S3_REGION: 'us-east-1',
-      S3_SECRET_ACCESS_KEY: 's3mock-secret-key', // pragma: allowlist secret
+      S3_SECRET_ACCESS_KEY: 's3mock-secret-key',
     })
     expect(env.PUBLIC_SITE_FALLBACK_MODE).toBeUndefined()
   })

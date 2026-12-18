@@ -74,7 +74,7 @@ describe('PostHog API facade', () => {
       ...oldEnv,
       NEXT_PUBLIC_POSTHOG_HOST: 'https://eu.i.posthog.com',
       NEXT_PUBLIC_POSTHOG_KEY: 'phc_test',
-      POSTHOG_FEATURE_FLAGS_SECURE_API_KEY: 'feature-flags-secure-key-for-test', // pragma: allowlist secret
+      POSTHOG_FEATURE_FLAGS_SECURE_API_KEY: 'feature-flags-secure-key-for-test',
     }
   })
 
@@ -285,7 +285,7 @@ describe('PostHog API facade', () => {
       'phc_test',
       expect.not.objectContaining({
         enableLocalEvaluation: true,
-        personalApiKey: 'feature-flags-secure-key-for-test', // pragma: allowlist secret
+        personalApiKey: 'feature-flags-secure-key-for-test',
       }),
     )
   })
@@ -306,7 +306,7 @@ describe('PostHog API facade', () => {
       expect.objectContaining({
         enableLocalEvaluation: true,
         featureFlagsPollingInterval: 120_000,
-        personalApiKey: 'feature-flags-secure-key-for-test', // pragma: allowlist secret
+        personalApiKey: 'feature-flags-secure-key-for-test',
         strictLocalEvaluation: true,
       }),
     )

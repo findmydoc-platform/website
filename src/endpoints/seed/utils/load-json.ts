@@ -3,8 +3,6 @@ import { createRequire } from 'node:module'
 type SeedKind = 'baseline' | 'demo'
 const loadSeedJson = createRequire(import.meta.url)
 
-// Seed-only identifier for reproducibility across environments.
-// Do not use `stableId` in runtime filters, URLs, or API contracts.
 type SeedRecord = Record<string, unknown> & { stableId: string }
 
 const baselineAccreditations: unknown = loadSeedJson('../data/baseline/accreditations.json')

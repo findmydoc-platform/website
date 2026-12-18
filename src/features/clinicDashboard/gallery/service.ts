@@ -474,7 +474,6 @@ export const discardClinicGalleryDrafts = async (
   return ids
 }
 
-/** A protected image URL selects one stored media record; it never supplies authorization. */
 export async function readClinicGalleryImageSource(
   req: PayloadRequest,
   clinicId: RelationId,

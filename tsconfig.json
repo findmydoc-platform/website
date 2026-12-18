@@ -58,6 +58,7 @@
     },
     "types": [
       "vitest/globals",
+      "@vitest/browser-playwright",
       "node"
     ]
   },

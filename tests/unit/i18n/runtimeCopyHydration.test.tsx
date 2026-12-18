@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import de from '@findmydoc-platform/ui-copy/de.json'
 import { act, fireEvent, within } from '@testing-library/react'
 import { createTranslator } from 'next-intl'

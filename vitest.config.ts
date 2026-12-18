@@ -8,7 +8,6 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url))
 
-// More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 const baseExclude = [
   'src/**/*.d.ts',
   'src/migrations/**',
@@ -109,7 +108,6 @@ const includeByScope: Record<CoverageScope, string[]> = {
 const alias = {
   '@': path.resolve(__dirname, './src'),
   '@payload-config': path.resolve(__dirname, './src/payload.config.ts'),
-  // Explicit aliases for atomic design components to ensure correct resolution in tests
   '@/components/atoms': path.resolve(__dirname, './src/components/atoms'),
   '@/components/molecules': path.resolve(__dirname, './src/components/molecules'),
   '@/components/organisms': path.resolve(__dirname, './src/components/organisms'),
@@ -121,9 +119,6 @@ const serverTestAlias = {
   'server-only': path.resolve(dirname, 'tests/setup/nextServerOnly.ts'),
 }
 
-/**
- * Returns the last --project flag value when it aligns with a known coverage scope.
- */
 const deriveScopeFromArgs = (): CoverageScope | undefined => {
   if (process.env.npm_lifecycle_event === 'storybook') return 'storybook'
 
@@ -144,12 +139,13 @@ const deriveScopeFromArgs = (): CoverageScope | undefined => {
   if (!last || last.startsWith('!')) return undefined
   if (
     last === 'unit' ||
+    last === 'unit*' ||
     last === 'integration' ||
     last === 'storybook' ||
     last === 'tooling' ||
     last === 'data-integrity'
   ) {
-    return last as CoverageScope
+    return last === 'unit*' ? 'unit' : (last as CoverageScope)
   }
   return undefined
 }
@@ -157,6 +153,112 @@ const argScope = deriveScopeFromArgs()
 const resolvedScope: CoverageScope = argScope ?? 'unit'
 const selectedThresholds = coverageThresholds[resolvedScope]
 const coverageThresholdConfig = selectedThresholds ? { ...selectedThresholds } : undefined
+const unitDomTests = [
+  'tests/unit/app/frontend/admin-bar.client-adapter.test.tsx',
+  'tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx',
+  'tests/unit/app/frontend/auth/password/reset/RecoveryConfirmationForm.test.tsx',
+  'tests/unit/app/frontend/auth/password/reset/ResetPasswordCompleteForm.test.tsx',
+  'tests/unit/app/frontend/auth/password/reset/ResetPasswordRequestForm.test.tsx',
+  'tests/unit/app/frontend/clinic-detail.client-adapter.test.tsx',
+  'tests/unit/app/frontend/clinic-detail.client-flow.test.tsx',
+  'tests/unit/app/frontend/clinic-detail.page.test.tsx',
+  'tests/unit/app/frontend/documentLanguage.client.test.tsx',
+  'tests/unit/app/frontend/home.page.test.ts',
+  'tests/unit/app/frontend/logout.pages.test.tsx',
+  'tests/unit/app/frontend/patient/verificationForms.test.tsx',
+  'tests/unit/app/frontend/posts.page.test.tsx',
+  'tests/unit/app/frontend/posts/archiveCards.test.tsx',
+  'tests/unit/app/frontend/posts/archivePagination.test.tsx',
+  'tests/unit/app/frontend/template.platform-chrome.test.tsx',
+  'tests/unit/app/useListingComparisonUrlState.test.tsx',
+  'tests/unit/auth/utilities/authFlash.test.ts',
+  'tests/unit/blocks/relatedPostsLanguage.test.tsx',
+  'tests/unit/components/AnimatedCountUp.test.tsx',
+  'tests/unit/components/FAQSection.test.tsx',
+  'tests/unit/components/Heading.test.tsx',
+  'tests/unit/components/TrustQualitySection.test.tsx',
+  'tests/unit/components/adminAccountAvatar.test.tsx',
+  'tests/unit/components/adminBranding.test.tsx',
+  'tests/unit/components/cacheRevalidationVisibility.test.tsx',
+  'tests/unit/components/checkboxGroup.test.tsx',
+  'tests/unit/components/clinicApprovalRequirements.test.tsx',
+  'tests/unit/components/clinicGroupMovement.test.tsx',
+  'tests/unit/components/clinicGroupMovementAdapter.test.tsx',
+  'tests/unit/components/clinicMediaGalleryActionAdapter.test.tsx',
+  'tests/unit/components/clinicRegistrationFunnel.test.tsx',
+  'tests/unit/components/clinicRegistrationLandingSection.test.tsx',
+  'tests/unit/components/clinicReviewSubmissionForm.test.tsx',
+  'tests/unit/components/clinicStaffGroupField.test.tsx',
+  'tests/unit/components/clinicStaffLifecycle.test.tsx',
+  'tests/unit/components/cookieConsentContent.test.tsx',
+  'tests/unit/components/cookieConsentManager.test.tsx',
+  'tests/unit/components/disclaimerNotice.test.tsx',
+  'tests/unit/components/fallbackImage.test.tsx',
+  'tests/unit/components/formLanguage.test.tsx',
+  'tests/unit/components/landingCategories.test.tsx',
+  'tests/unit/components/landingHeroSearchBar.test.tsx',
+  'tests/unit/components/lifecycleStatusPanel.test.tsx',
+  'tests/unit/components/listingCard.test.tsx',
+  'tests/unit/components/listingComparisonFilters.test.tsx',
+  'tests/unit/components/listingComparisonTemplate.test.tsx',
+  'tests/unit/components/listingFilters.test.tsx',
+  'tests/unit/components/loginForm.test.tsx',
+  'tests/unit/components/paginationMolecule.test.tsx',
+  'tests/unit/components/personalGroupInvitation.test.tsx',
+  'tests/unit/components/personalGroupInvitationAdapter.test.tsx',
+  'tests/unit/components/postHeroLanguage.test.tsx',
+  'tests/unit/components/publicContactSection.test.tsx',
+  'tests/unit/components/publicFormValidation.test.ts',
+  'tests/unit/components/registrationForm.test.tsx',
+  'tests/unit/components/requirementsChecklist.test.tsx',
+  'tests/unit/components/reviewCreationRequirementError.test.tsx',
+  'tests/unit/components/seedingCard.test.tsx',
+  'tests/unit/components/seedingCardView.test.tsx',
+  'tests/unit/components/templates/footer.test.tsx',
+  'tests/unit/components/templates/header.test.tsx',
+  'tests/unit/components/templates/previewDataNotice.test.tsx',
+  'tests/unit/components/temporaryLandingBlogSection.test.tsx',
+  'tests/unit/features/contactRequestAdapters.test.tsx',
+  'tests/unit/features/cookieConsent.test.ts',
+  'tests/unit/features/favorites/FavoriteClinicButton.test.tsx',
+  'tests/unit/features/favorites/FavoriteClinicsList.test.tsx',
+  'tests/unit/features/patientInquiries/PatientInquiriesController.test.tsx',
+  'tests/unit/hooks/useClinicInquiry.test.tsx',
+  'tests/unit/i18n/runtimeCopyHydration.test.tsx',
+  'tests/unit/posthog/client-consent.test.tsx',
+  'tests/unit/posthog/client.test.ts',
+  'tests/unit/posthog/inquiry-starts.test.tsx',
+  'tests/unit/utilities/jsonLdScript.test.tsx',
+  'tests/unit/utilities/motion.test.ts',
+]
+const unitExcludes = ['.next/', 'node_modules/', '**/node_modules/**']
+const unitProject = defineProject({
+  resolve: {
+    alias: serverTestAlias,
+  },
+  test: {
+    name: 'unit',
+    environment: 'node',
+    include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx'],
+    exclude: [...unitExcludes, ...unitDomTests],
+    testTimeout: 30000,
+    globalSetup: './tests/setup/permissionMatrixUnitGlobalSetup.ts',
+    hookTimeout: 60000,
+    globals: true,
+    setupFiles: ['tests/setup/silenceLogs.ts', 'tests/setup/nextCacheMock.ts', 'tests/setup/supabaseProvisionMock.ts'],
+  },
+})
+const unitDomProject = defineProject({
+  ...unitProject,
+  test: {
+    ...unitProject.test,
+    name: 'unit-dom',
+    environment: 'jsdom',
+    include: unitDomTests,
+    exclude: unitExcludes,
+  },
+})
+
 export default defineConfig({
   resolve: {
     alias,
@@ -175,26 +277,8 @@ export default defineConfig({
           : coverageThresholdConfig,
     },
     projects: [
-      defineProject({
-        resolve: {
-          alias: serverTestAlias,
-        },
-        test: {
-          name: 'unit',
-          include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx'],
-          environment: 'node',
-          testTimeout: 30000,
-          globalSetup: './tests/setup/permissionMatrixUnitGlobalSetup.ts',
-          hookTimeout: 60000,
-          exclude: ['.next/', 'node_modules/', '**/node_modules/**'],
-          globals: true,
-          setupFiles: [
-            'tests/setup/silenceLogs.ts',
-            'tests/setup/nextCacheMock.ts',
-            'tests/setup/supabaseProvisionMock.ts',
-          ],
-        },
-      }),
+      unitProject,
+      unitDomProject,
       defineProject({
         resolve: {
           alias: serverTestAlias,
@@ -253,7 +337,6 @@ export default defineConfig({
         extends: true,
         resolve: {
           alias: [
-            // Match before Storybook's generic React alias during Vitest dependency optimization.
             {
               find: /^react\/compiler-runtime$/,
               replacement: fileURLToPath(import.meta.resolve('react/compiler-runtime')),
@@ -261,8 +344,6 @@ export default defineConfig({
           ],
         },
         plugins: [
-          // The plugin will run tests for the stories defined in your Storybook config
-          // See options at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon#storybooktest
           storybookTest({
             configDir: path.join(dirname, '.storybook'),
           }),
@@ -280,12 +361,6 @@ export default defineConfig({
             ],
           },
           deps: {
-            // Why this exists:
-            // - GitHub Actions starts with empty Vite caches.
-            // - If Vite discovers a new dependency mid-run, it will optimize + reload the page.
-            // - That reload can crash Vitest Browser runs and surface as confusing errors
-            //   (e.g. module mocking failures).
-            // These includes force the key deps to be pre-bundled before the tests start.
             optimizer: {
               client: {
                 enabled: true,
@@ -298,8 +373,6 @@ export default defineConfig({
               },
             },
           },
-          // Use a plain JS setup file for the browser run.
-          // When Vite reloads unexpectedly, TS parsing/transform can be flaky in the browser.
           setupFiles: ['.storybook/vitest.setup.js'],
         },
       },

@@ -61,6 +61,8 @@ For review outputs:
 
 ## Execution Requirements (Repository-Specific)
 
+- Keep first-party source code free of comments. Put explanations in the owning documentation and configure tooling directives outside source files.
+
 - Always read layered `AGENTS.md` instructions first.
 - Prefer descriptive long-form CLI flags over short aliases whenever the CLI provides them.
 - Validation policy is path-based:

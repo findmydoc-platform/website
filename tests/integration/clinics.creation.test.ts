@@ -74,7 +74,6 @@ describe('Clinic Creation Integration Tests', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
 
-    // Get baseline city for clinic address
     const cityRes = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true, depth: 0 })
     const cityDoc = cityRes.docs[0]
     if (!cityDoc) throw new Error('Expected baseline city for clinic creation tests')
@@ -83,7 +82,6 @@ describe('Clinic Creation Integration Tests', () => {
     if (resolvedCountryId === null) throw new Error('Expected baseline city to reference a country')
     countryId = resolvedCountryId
 
-    // Get baseline tag for clinic tagging
     const tagRes = await payload.find({ collection: 'tags', limit: 1, overrideAccess: true, depth: 0 })
     const tagDoc = tagRes.docs[0]
     if (!tagDoc) throw new Error('Expected baseline tag for clinic creation tests')
@@ -361,7 +359,7 @@ describe('Clinic Creation Integration Tests', () => {
       collection: 'clinics',
       data: {
         name: `${slugPrefix}-geo-clinic`,
-        coordinates: [28.9784, 41.0082], // Istanbul coordinates (longitude, latitude)
+        coordinates: [28.9784, 41.0082],
         address: {
           street: 'Geo Street',
           houseNumber: '789',
@@ -640,7 +638,7 @@ describe('Clinic Creation Integration Tests', () => {
           },
           contact: {
             phoneNumber: '+90 555 1234567',
-            email: 'invalid-email-format', // Invalid email
+            email: 'invalid-email-format',
           },
           internalPrimaryContact: buildInternalPrimaryContact('invalid-email'),
           supportedLanguages: ['english'],
@@ -670,7 +668,7 @@ describe('Clinic Creation Integration Tests', () => {
           contact: {
             phoneNumber: '+90 555 1234567',
             email: `${slugPrefix}@test.com`,
-            website: 'not-a-valid-url', // Invalid URL
+            website: 'not-a-valid-url',
           },
           internalPrimaryContact: buildInternalPrimaryContact('invalid-url'),
           supportedLanguages: ['english'],
@@ -1010,7 +1008,6 @@ describe('Clinic Creation Integration Tests', () => {
       depth: 0,
     })
 
-    // Delete (soft delete via trash)
     const deletedClinic = await payload.delete({
       collection: 'clinics',
       id: clinic.id,
@@ -1019,7 +1016,6 @@ describe('Clinic Creation Integration Tests', () => {
 
     expect(deletedClinic).toBeDefined()
 
-    // Try to find the deleted clinic - it should not be in regular queries
     const findResult = await payload.find({
       collection: 'clinics',
       where: { id: { equals: clinic.id } },
@@ -1029,7 +1025,6 @@ describe('Clinic Creation Integration Tests', () => {
 
     expect(findResult.docs).toHaveLength(0)
 
-    // The clinic is soft-deleted, verify by trying to findByID which should throw or return null
     await expect(
       payload.findByID({
         collection: 'clinics',

@@ -14,8 +14,6 @@ const config: StorybookConfig = {
     '@storybook/addon-onboarding',
   ],
   framework: '@storybook/nextjs-vite',
-  // nextjs-vite already handles `public/` assets. Keeping an explicit staticDirs
-  // entry can trigger duplicate copy operations in CI (EEXIST on storybook-static).
   viteFinal: async (config) => {
     const configDir = fileURLToPath(new URL('.', import.meta.url))
     config.resolve ??= {}
@@ -46,14 +44,10 @@ const config: StorybookConfig = {
 
     config.plugins?.push(tsconfigPaths())
 
-    // Strip "use client" directives for Storybook compatibility.
-    // These Next.js-specific directives cause Vite build errors:
-    // "Module level directives cause errors when bundled"
     config.plugins?.push({
       name: 'remove-use-client',
       transform(code, id) {
         if (/\.(tsx?|jsx?|mjs)$/.test(id)) {
-          // Match 'use client' or "use client" with optional semicolon and trailing whitespace
           const transformedCode = code.replace(/'use client';?\s*|"use client";?\s*/g, '')
           return {
             code: transformedCode,
@@ -64,8 +58,6 @@ const config: StorybookConfig = {
       },
     })
 
-    // Ensure react/compiler-runtime resolves to the real React package
-    // to avoid issues with Next.js's compiled React shim.
     try {
       const require = createRequire(import.meta.url)
       const reactCompilerRuntime = require.resolve('react/compiler-runtime')
@@ -84,11 +76,6 @@ const config: StorybookConfig = {
       console.warn('Failed to resolve react/compiler-runtime alias:', e)
     }
 
-    // Why this exists:
-    // - CI runners have cold caches.
-    // - If Vite decides to optimize dependencies during the test run, it reloads the page.
-    // - That reload can make Vitest's browser runner fail (often with unrelated-looking errors).
-    // Pre-bundling these avoids the mid-run optimize+reload.
     config.optimizeDeps ??= {}
     const include = (config.optimizeDeps.include as string[] | undefined) ?? []
     config.optimizeDeps.include = Array.from(
@@ -102,20 +89,13 @@ const config: StorybookConfig = {
       ]),
     )
 
-    // Next/Image config is imported by Storybook preview/Vitest setup.
-    // Pre-bundle it to avoid Vite discovering it mid-run (which triggers a reload).
     config.optimizeDeps.include = Array.from(
       new Set([...(config.optimizeDeps.include as string[]), 'next/dist/shared/lib/image-config']),
     )
 
-    // `next/font/*` is ESM and can break when Vite pre-bundles it with CJS interop.
-    // The symptom is a runtime crash like:
-    // "does not provide an export named 'default'".
     const exclude = (config.optimizeDeps.exclude as string[] | undefined) ?? []
     config.optimizeDeps.exclude = Array.from(new Set([...exclude, 'next/font/google', 'next/font/local']))
 
-    // Configure manual chunking to reduce large chunk sizes in static builds.
-    // Split large vendor libraries and Storybook dependencies into separate chunks.
     config.build ??= {}
     config.build.rollupOptions ??= {}
     config.build.rollupOptions.output ??= {}
@@ -124,7 +104,6 @@ const config: StorybookConfig = {
 
     outputArray.forEach((output) => {
       output.manualChunks = (id: string) => {
-        // Split large testing/docs libraries
         if (id.includes('node_modules')) {
           if (id.includes('@storybook/blocks') || id.includes('@storybook/components')) {
             return 'storybook-docs'

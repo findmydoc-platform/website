@@ -19,12 +19,10 @@ describe('Doctor title integration', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
 
-    // Ensure we have a clinic to link to
     const clinics = await payload.find({ collection: 'clinics', limit: 1 })
     if (clinics.docs.length > 0) {
       clinicId = clinics.docs[0]!.id
     } else {
-      // 1. Ensure Country
       const countries = await payload.find({ collection: 'countries', limit: 1 })
       let countryId: number
       if (countries.docs.length > 0) {
@@ -44,7 +42,6 @@ describe('Doctor title integration', () => {
         countryId = country.id
       }
 
-      // 2. Ensure City
       const cities = await payload.find({ collection: 'cities', limit: 1 })
       let cityId: number
       if (cities.docs.length > 0) {
@@ -63,7 +60,6 @@ describe('Doctor title integration', () => {
         cityId = city.id
       }
 
-      // 3. Create Clinic
       const clinic = await payload.create({
         collection: 'clinics',
         data: {
@@ -104,7 +100,6 @@ describe('Doctor title integration', () => {
     const firstName = `${slugPrefix}-John`
     const lastName = 'Doe'
 
-    // Test creation with "Prof. Dr."
     const doctor = (await payload.create({
       collection: 'doctors',
       data: {
@@ -112,7 +107,6 @@ describe('Doctor title integration', () => {
         lastName,
         title: 'prof_dr',
         gender: 'male',
-        // Required fields
         qualifications: ['MD'],
         languages: ['english'],
         clinic: clinicId,
@@ -129,7 +123,6 @@ describe('Doctor title integration', () => {
     const firstName = `${slugPrefix}-Jane`
     const lastName = 'Smith'
 
-    // Test creation with "Dr."
     const doctor = (await payload.create({
       collection: 'doctors',
       data: {
@@ -137,7 +130,6 @@ describe('Doctor title integration', () => {
         lastName,
         title: 'dr',
         gender: 'female',
-        // Required fields
         qualifications: ['MD'],
         languages: ['english'],
         clinic: clinicId,
@@ -159,7 +151,6 @@ describe('Doctor title integration', () => {
       data: {
         firstName,
         lastName,
-        // No title
         gender: 'male',
         qualifications: ['MD'],
         languages: ['english'],

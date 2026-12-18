@@ -1079,7 +1079,6 @@ function ProcessRingGraphic({
               height: `${resolvedLogoScale * 100}%`,
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={logoSrc} alt={logoAlt} className="max-h-full max-w-full object-contain" />
           </div>
         </div>

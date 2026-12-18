@@ -5,9 +5,6 @@ export const CLINIC_DASHBOARD_ORIGIN_BY_ENVIRONMENT = Object.freeze({
   production: 'https://clinics.findmydoc.eu',
 })
 
-/** @typedef {Readonly<Record<string, string | undefined>>} DeploymentEnv */
-
-/** @param {DeploymentEnv} env */
 const resolveDeploymentEnvironment = (env) => {
   const vercelEnvironment = env.VERCEL_ENV?.trim()
   if (vercelEnvironment) return vercelEnvironment
@@ -34,7 +31,6 @@ const isExactHttpsOrigin = (value) => {
   )
 }
 
-/** @param {DeploymentEnv} [env] */
 export function validateClinicDashboardDeploymentEnv(env = process.env) {
   const environment = resolveDeploymentEnvironment(env)
   const expectedOrigin = CLINIC_DASHBOARD_ORIGIN_BY_ENVIRONMENT[environment]

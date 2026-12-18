@@ -32,7 +32,6 @@ const replayableFailure = (error: unknown, req: PayloadRequest, clinic: unknown)
   })
 }
 
-/** The native create remains the owner. Only a proven pre-upload cold-key abort may start a fresh attempt. */
 export function installClinicGalleryUploadReplay(payload: Payload): void {
   if (installed.has(payload)) return
   installed.add(payload)
@@ -50,7 +49,6 @@ export function installClinicGalleryUploadReplay(payload: Payload): void {
     )
       return create(options)
 
-    // Snapshot caller input before any native hook mutates request, file or data.
     const data = structuredClone(options.data)
     const file = { ...options.file, data: Buffer.from(options.file.data) }
     const user = options.user ?? options.req?.user
@@ -88,7 +86,6 @@ export function installClinicGalleryUploadReplay(payload: Payload): void {
           file: attemptFile,
           req,
         } as Options)
-        // Native normalization historically updates the supplied file. Publish only the successful attempt's state.
         Object.assign(options.file, attemptFile)
         return result
       } catch (error) {

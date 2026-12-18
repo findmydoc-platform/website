@@ -24,7 +24,7 @@ const exampleCopy = {
       password: { valueMissing: 'Enter a password.', tooShort: 'Enter a longer password.' },
       confirmPassword: { valueMissing: 'Repeat the password.', tooShort: 'Enter a longer password.' },
     },
-    passwordMismatch: 'Use the same password in both fields.', // pragma: allowlist secret
+    passwordMismatch: 'Use the same password in both fields.',
     pending: 'Submitting the example…',
     loginPrompt: 'Already signed up?',
     fallbackError: 'The example could not be submitted.',

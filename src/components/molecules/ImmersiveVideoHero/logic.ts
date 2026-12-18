@@ -136,9 +136,7 @@ export const useImmersiveVideoLoop = ({
     standbyVideo.pause()
     try {
       standbyVideo.currentTime = 0
-    } catch {
-      // Ignore currentTime resets before metadata is available.
-    }
+    } catch {}
 
     void activeVideo.play().catch(() => {
       setVideoSourceFailed(true)
@@ -177,9 +175,7 @@ export const useImmersiveVideoLoop = ({
 
       try {
         standbyVideo.currentTime = 0
-      } catch {
-        // Ignore currentTime resets before metadata is available.
-      }
+      } catch {}
 
       standbyVideo.playbackRate = playbackRateValue
       standbyVideo.defaultPlaybackRate = playbackRateValue
@@ -199,9 +195,7 @@ export const useImmersiveVideoLoop = ({
         activeVideo.pause()
         try {
           activeVideo.currentTime = 0
-        } catch {
-          // Ignore currentTime resets before metadata is available.
-        }
+        } catch {}
 
         setActiveVideoLayer(nextLayer)
         setIsCrossfading(false)

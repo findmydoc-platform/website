@@ -28,7 +28,6 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Verify all breadcrumb items are rendered
     expect(canvas.getByText('Home')).toBeInTheDocument()
     expect(canvas.getByText('Blog')).toBeInTheDocument()
     expect(canvas.getByText('Zahnmedizin')).toBeInTheDocument()
@@ -158,7 +157,6 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Should not render anything
     expect(canvas.queryByRole('navigation')).not.toBeInTheDocument()
   },
 }

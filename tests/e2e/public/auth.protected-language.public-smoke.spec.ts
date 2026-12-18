@@ -97,7 +97,7 @@ test('an active recovery switches language and completes through the localized l
       json: { redirectTo: '/auth/password/reset/complete' },
     })
   })
-  const password = 'SyntheticRecovery124' // pragma: allowlist secret
+  const password = 'SyntheticRecovery124'
   await page.route('**/auth/password/complete', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ csrf: pending.csrf, password, confirmPassword: password })
     await route.fulfill({ json: { redirectTo: '/login/patient?status=recovery-complete' } })
@@ -112,7 +112,6 @@ test('an active recovery switches language and completes through the localized l
   await page.setViewportSize({ width: 768, height: 500 })
   const language = page.getByRole('banner').getByRole('button', { name: 'Language, EN' })
   const options = page.getByRole('dialog', { name: 'Language' })
-  // The full recovery navigation can render the trigger before it is interactive.
   await expect(async () => {
     if (!(await options.isVisible())) await language.click()
     await expect(options).toBeVisible({ timeout: 1_000 })

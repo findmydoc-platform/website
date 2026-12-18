@@ -81,10 +81,8 @@ const previewDataNoticeChromeBase: Story = {
   },
 }
 
-/** Header with flat navigation items (no submenus). */
 export const Default: Story = {}
 
-/** Header with only two navigation items. */
 export const CompactNav: Story = {
   args: {
     navItems: navItems.slice(0, 2),
@@ -103,17 +101,14 @@ const emptyNavigationBase: Story = {
   },
 }
 
-/** Header without CMS navigation items on mobile. */
 export const EmptyNavigation: Story = withViewportStory(emptyNavigationBase, 'public375', 'Empty navigation / 375')
 
-/** Header with submenu items on selected top-level entries. */
 export const WithSubmenus: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
 }
 
-/** Header stress case with longer mobile labels and nested links. */
 export const DenseNavigation: Story = {
   args: {
     navItems: denseNavItems,

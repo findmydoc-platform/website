@@ -94,17 +94,13 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  // Mode selection: default 'docs' writes docs artifacts; 'json' writes test JSON only to tmp/
   const mode = (process.argv[2] ?? 'docs').toLowerCase()
 
   if (mode === 'json') {
-    // Ensure the tmp directory exists before writing the JSON snapshot
     mkdirSync(dirname(TMP_JSON_FILE), { recursive: true })
     writeFileSync(TMP_JSON_FILE, `${JSON.stringify(permissionMatrix, null, 2)}\n`)
     console.log(`✅ Wrote JSON snapshot to ${TMP_JSON_FILE}`)
   } else {
-    // 'docs' (default): write docs JSON + generated markdown
-
     const markdownTable = buildMarkdownTable(rows)
     const markdown = `${MARKDOWN_HEADER}\n${markdownTable}${buildNotesSection(rows)}\n`
     writeFileSync(MATRIX_MD_FILE, markdown)

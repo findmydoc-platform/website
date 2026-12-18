@@ -27,7 +27,6 @@ const CLINIC_DASHBOARD_CAPABILITIES = [
 
 export type ClinicDashboardCapability = (typeof CLINIC_DASHBOARD_CAPABILITIES)[number]
 
-/** Internal local-only authorization projection for domains awaiting explicit clinic targets. */
 export type ClinicDashboardBootstrapDTO = {
   principal: {
     id: string
@@ -57,7 +56,6 @@ export type ClinicScopeBootstrapDTO = {
 
 type BootstrapFailure = { status: 'unauthorized' | 'access-denied' | 'unavailable' }
 
-/** Binds the current Payload principal to the independently validated personal Bearer identity. */
 export async function resolveClinicDashboardPrincipal(
   req: PayloadRequest,
 ): Promise<{ status: 'success'; principalId: number | string } | BootstrapFailure> {
@@ -139,7 +137,6 @@ const readCurrentClinicStaff = async (req: PayloadRequest, id: number | string):
   return (result.docs[0] as ClinicStaff | undefined) ?? null
 }
 
-/** Retains fail-closed local authorization for unconverted domains; never the person bootstrap wire contract. */
 export async function resolveClinicDashboardBootstrap(
   req: PayloadRequest,
   contract: ClinicDashboardContract = 'legacy',

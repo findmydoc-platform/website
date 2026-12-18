@@ -7,7 +7,7 @@ const completeOnlineS3Env = {
   S3_BUCKET: 'online-bucket',
   S3_ENDPOINT: 'https://storage.example.com',
   S3_REGION: 'eu-central-1',
-  S3_SECRET_ACCESS_KEY: 'online-secret-key', // pragma: allowlist secret
+  S3_SECRET_ACCESS_KEY: 'online-secret-key',
 } satisfies Partial<NodeJS.ProcessEnv>
 
 describe('resolveS3StorageConfig', () => {
@@ -22,7 +22,7 @@ describe('resolveS3StorageConfig', () => {
       clientConfig: {
         credentials: {
           accessKeyId: 's3mock-access-key',
-          secretAccessKey: 's3mock-secret-key', // pragma: allowlist secret
+          secretAccessKey: 's3mock-secret-key',
         },
         endpoint: 'http://localhost:9090',
         forcePathStyle: true,
@@ -76,7 +76,7 @@ describe('resolveS3StorageConfig', () => {
       clientConfig: {
         credentials: {
           accessKeyId: 'online-access-key',
-          secretAccessKey: 'online-secret-key', // pragma: allowlist secret
+          secretAccessKey: 'online-secret-key',
         },
         endpoint: 'https://storage.example.com',
         forcePathStyle: true,

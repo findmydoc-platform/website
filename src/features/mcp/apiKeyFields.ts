@@ -106,7 +106,6 @@ export function buildMcpApiKeyFields(fields: Field[], collectionGrantAliases: Re
     uploadEditorialImageTool.name,
   ])
 
-  // Payload emits one top-level collapsible per collection and one separate group for custom tools.
   return fields.map((field) => {
     if (field.type !== 'collapsible') return field
     const group = field.fields.find(

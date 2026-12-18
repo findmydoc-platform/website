@@ -80,9 +80,7 @@ const getFrontendChrome = cache(async () => {
   if (requestHost) {
     try {
       requestUrl = new URL(`http://${requestHost}`)
-    } catch {
-      // Fall back to the configured site origin when the request host is malformed.
-    }
+    } catch {}
   }
   const resolvedMode = requestMode ?? (await resolveHoldingMode(requestUrl)).mode
   const showSiteChrome = holdingView !== 'standalone'

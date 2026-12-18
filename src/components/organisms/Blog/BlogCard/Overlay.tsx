@@ -15,11 +15,6 @@ export type OverlayProps = BlogCardBaseProps & {
   overlayOpacity?: number
 }
 
-/**
- * Overlay variant: Featured card with full-bleed image and gradient overlay (21:9 aspect ratio)
- * Used for: Featured/latest article at top of blog listing page
- * Visual: Category badge top-left, large title over image with gradient, author info at bottom
- */
 export const Overlay: React.FC<OverlayProps> = ({
   title,
   excerpt,

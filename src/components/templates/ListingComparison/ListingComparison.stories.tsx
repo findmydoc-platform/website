@@ -228,15 +228,12 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Skip link exists (accessibility)
     expect(canvas.getByRole('link', { name: /skip to results/i })).toBeInTheDocument()
 
-    // Results render
     expect(canvas.getByLabelText(/clinic results/i)).toBeInTheDocument()
     expect(canvas.getByText('Ring Clinic')).toBeInTheDocument()
     expect(canvas.getByText(DISCLAIMER_COPY.comparisonPages)).toBeInTheDocument()
 
-    // Filters interaction narrows results (city filter)
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Berlin' }))
 
     await waitFor(() => {
@@ -403,19 +400,15 @@ export const SortByPrice: Story = {
     const expectedFirst = sortListingComparison(sampleResults, 'price-asc')[0]?.name
     expect(expectedFirst).toBeTruthy()
 
-    // Check that results summary is displayed
     expect(canvas.getByRole('status')).toBeInTheDocument()
 
-    // Find and click the sort control
     const sortTrigger = canvas.getByRole('combobox', { name: /sort/i })
     await userEvent.click(sortTrigger)
 
-    // Select "Price: Low to High"
     const priceOption = await doc.findByRole('option', { name: /price: low to high/i })
     await userEvent.click(priceOption)
 
     await waitFor(() => {
-      // Verify the first clinic has changed (sorted by price)
       const articles = canvas.getAllByRole('article')
       expect(articles[0]).toHaveTextContent(new RegExp(expectedFirst as string, 'i'))
     })
@@ -444,16 +437,13 @@ export const SortByRating: Story = {
     const expectedFirst = sortListingComparison(sampleResults, 'rating-desc')[0]?.name
     expect(expectedFirst).toBeTruthy()
 
-    // Find and click the sort control
     const sortTrigger = canvas.getByRole('combobox', { name: /sort/i })
     await userEvent.click(sortTrigger)
 
-    // Select "Highest rated"
     const ratingOption = await doc.findByRole('option', { name: /highest rated/i })
     await userEvent.click(ratingOption)
 
     await waitFor(() => {
-      // Verify sorting by rating worked
       const articles = canvas.getAllByRole('article')
       expect(articles[0]).toHaveTextContent(new RegExp(expectedFirst as string, 'i'))
     })

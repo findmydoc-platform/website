@@ -72,7 +72,6 @@ describe('clinic group back office and initial membership', () => {
   }
 
   it('lets a trusted operator create, rename and initially attach an independent clinic', async () => {
-    // Keep this no-center scenario independent from notification suites that activate the shared test database.
     const center = (
       await payload.find({
         collection: 'clinicNotificationControls',
@@ -91,7 +90,6 @@ describe('clinic group back office and initial membership', () => {
     try {
       const network = await group()
       const template = await clinic()
-      // The shared fixture creates a doctor and its clinic barrier; this target must have no business children.
       const independent = await payload.create({
         collection: 'clinics',
         data: {

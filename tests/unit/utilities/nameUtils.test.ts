@@ -1,7 +1,3 @@
-/**
- * Unit tests for nameUtils utility
- */
-
 import { describe, it, expect } from 'vitest'
 import { capitalizeFirstLetter, generateFullName } from '@/utilities/nameUtils'
 
@@ -48,7 +44,7 @@ describe('nameUtils', () => {
     it('should handle strings with numbers and special characters', () => {
       expect(capitalizeFirstLetter('123abc')).toBe('123abc')
       expect(capitalizeFirstLetter('!hello')).toBe('!hello')
-      expect(capitalizeFirstLetter(' hello')).toBe(' hello') // Leading space
+      expect(capitalizeFirstLetter(' hello')).toBe(' hello')
     })
 
     it('should handle strings with accented characters', () => {
@@ -109,7 +105,7 @@ describe('nameUtils', () => {
 
     it('should handle various title formats', () => {
       expect(generateFullName('mr.', 'john', 'doe')).toBe('Mr. John Doe')
-      expect(generateFullName('PhD', 'jane', 'smith')).toBe('PhD Jane Smith') // Only capitalizes first letter
+      expect(generateFullName('PhD', 'jane', 'smith')).toBe('PhD Jane Smith')
       expect(generateFullName('II', 'john', 'doe')).toBe('II John Doe')
     })
 
@@ -124,11 +120,9 @@ describe('nameUtils', () => {
     })
 
     it('should capitalize only the first letter of each component', () => {
-      // Test that each component is capitalized separately
       expect(generateFullName('dr', 'john', 'doe')).toBe('Dr John Doe')
       expect(generateFullName('ms', 'jane', 'smith')).toBe('Ms Jane Smith')
 
-      // Only first letter gets capitalized, rest stays as-is
       expect(generateFullName('dR', 'jOhN', 'dOe')).toBe('DR JOhN DOe')
     })
   })

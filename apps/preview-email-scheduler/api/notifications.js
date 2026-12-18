@@ -3,7 +3,6 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 const previewRetention = 'https://preview.findmydoc.eu/api/internal/clinic-notifications/preview-retention'
 const noStore = { 'Cache-Control': 'no-store' }
 
-/** @param {'configuration_unavailable' | 'upstream_unavailable' | 'transport_unavailable'} failureKind */
 function failed(failureKind) {
   try {
     console.error({
@@ -13,14 +12,11 @@ function failed(failureKind) {
       result: 'failure',
       failureKind,
     })
-  } catch {
-    /* The relay response must survive logging failure. */
-  }
+  } catch {}
   return Response.json({ ok: false }, { status: 503, headers: noStore })
 }
 
 export default {
-  /** @param {Request} request @returns {Promise<Response>} */
   async fetch(request) {
     const secret = process.env.CRON_SECRET
     if (!secret || secret.length < 32) return new Response(null, { status: 401, headers: noStore })
@@ -43,7 +39,6 @@ export default {
     if (!relaySecret || relaySecret.length < 32) return failed('configuration_unavailable')
 
     try {
-      /** @type {Record<string, string>} */
       const headers = { Authorization: `Bearer ${relaySecret}` }
       const oidcToken = request.headers.get('x-vercel-oidc-token')
       if (oidcToken) headers['x-vercel-trusted-oidc-idp-token'] = oidcToken

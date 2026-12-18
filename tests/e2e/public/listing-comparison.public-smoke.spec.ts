@@ -22,7 +22,6 @@ test.beforeEach(async ({ context }) => {
 
 test('listing filters preserve the selected specialty when rating changes @smoke', async ({ page }) => {
   const issues = createBrowserIssueCollector(page, {
-    // Baseline listing cards reference seeded clinic media that is not present in the lightweight local E2E dataset.
     ignoredConsoleErrors: [missingListingMediaError],
   })
 
@@ -254,7 +253,6 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
 })
 
 test('the desktop filter jump places keyboard focus before the filter controls @smoke', async ({ page }, testInfo) => {
-  // A short desktop viewport can scroll past the filters even with a sparse baseline.
   await page.setViewportSize({ width: 1280, height: 420 })
   await page.goto('/en/listing-comparison')
   const filters = page.locator('#listing-comparison-filters')

@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { Button, type ButtonProps } from '@/components/atoms/button'
 import { cn } from '@/utilities/ui'
 
-// This folder is atomic UI. Keep it Payload-free.
 export type UiLinkProps = {
   href: string
   ariaLabel?: string

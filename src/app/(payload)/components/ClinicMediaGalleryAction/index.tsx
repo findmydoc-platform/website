@@ -24,9 +24,7 @@ export function ClinicMediaGalleryAction() {
         sessionStorage.removeItem(successKey)
         setStatus('Image added to the clinic gallery.')
       }
-    } catch {
-      // Session storage may be unavailable in restricted browser contexts.
-    }
+    } catch {}
   }, [id])
 
   if (!id || !apiURL || user?.collection !== 'platformStaff') return null

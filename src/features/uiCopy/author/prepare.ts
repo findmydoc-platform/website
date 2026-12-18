@@ -159,7 +159,6 @@ export async function originalLabelsForCopyEdit(
     for (const locale of copyLocales) {
       const comparable: unknown = JSON.parse(files[locale])
       if (activeResetLabel(comparable) !== expected[locale]) return null
-      // Only the pilot's mapped field may differ, in either of the two prepared files.
       const candidate = comparable as z.infer<typeof recoveryCatalog>
       candidate.auth.passwordRecovery.request.submit = original[locale]
       if (!isDeepStrictEqual(candidate, catalogs[locale])) return null

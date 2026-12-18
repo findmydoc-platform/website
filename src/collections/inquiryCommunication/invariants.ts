@@ -319,7 +319,6 @@ export const validateInquiryAttachment: CollectionBeforeValidateHook = async ({
       originalDoc?.ownerKind === 'clinic' &&
       sameId(record.clinic, originalDoc.clinic) &&
       sameId(record.ownerClinicStaff, originalDoc.ownerClinicStaff)
-    // Cleanup preserves the original owner even after that principal loses clinic access.
     if (!storedOwnerUnchanged) {
       await validateClinicActor(req, 'inquiryAttachments', record.clinic, record.ownerClinicStaff, 'ownerClinicStaff')
     }

@@ -721,7 +721,6 @@ describe('Current clinic doctor source permissions and native ordering', () => {
           ? `notification-authorization:clinic:${f.first.clinic.id}`
           : `notification-authorization:staff:${f.principal.id}`
       expect(firstAuthorizationKeys).toContain(accessKey)
-      // Revocation also holds its former group. The business writer reaches that sorted key before staff.
       const expectedSharedKey =
         order === 'access-first' && accessChange === 'revoke'
           ? `notification-authorization:group:${f.group.id}`

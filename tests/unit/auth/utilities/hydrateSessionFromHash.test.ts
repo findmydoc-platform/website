@@ -12,6 +12,7 @@ function createSupabaseMock() {
 
 describe('hydrateSessionFromHash', () => {
   const originalWindow = global.window
+  const originalDocument = global.document
 
   beforeEach(() => {
     global.window = {
@@ -30,8 +31,7 @@ describe('hydrateSessionFromHash', () => {
 
   afterEach(() => {
     global.window = originalWindow
-    // @ts-expect-error - reset document
-    global.document = undefined
+    global.document = originalDocument
     vi.restoreAllMocks()
   })
 

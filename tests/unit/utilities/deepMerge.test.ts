@@ -1,7 +1,3 @@
-/**
- * Unit tests for deepMerge utility
- */
-
 import { describe, it, expect } from 'vitest'
 import deepMerge, { isObject } from '@/utilities/deepMerge'
 
@@ -21,7 +17,6 @@ describe('deepMerge', () => {
       expect(isObject(true)).toBe(false)
       expect(isObject([])).toBe(false)
       expect(isObject([1, 2, 3])).toBe(false)
-      // Note: new Date() actually returns true because it's an object type
       expect(isObject(new Date())).toBe(true)
     })
   })
@@ -33,7 +28,7 @@ describe('deepMerge', () => {
       const result = deepMerge(target, source)
 
       expect(result).toEqual({ a: 1, b: 3, c: 4 })
-      expect(result).not.toBe(target) // Should create new object
+      expect(result).not.toBe(target)
     })
 
     it('should handle nested objects', () => {
@@ -91,7 +86,6 @@ describe('deepMerge', () => {
       const source = { config: 'simple' }
       const result = deepMerge(target, source)
 
-      // When source value is primitive, it overwrites target object
       expect(result).toEqual({ config: 'simple' })
     })
 
@@ -108,11 +102,9 @@ describe('deepMerge', () => {
       const source = { a: { c: 2 } }
       const result = deepMerge(target, source)
 
-      // Original objects should not be modified
       expect(target).toEqual({ a: { b: 1 } })
       expect(source).toEqual({ a: { c: 2 } })
 
-      // Result should contain merged data
       expect(result).toEqual({ a: { b: 1, c: 2 } })
     })
   })

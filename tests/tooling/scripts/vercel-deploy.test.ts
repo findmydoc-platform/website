@@ -75,7 +75,7 @@ fi
       EXPECTED_VERCEL_PROJECT_ID: 'project_test',
       GITHUB_OUTPUT: githubOutput,
       PATH: `${temporaryDirectory}:${process.env.PATH ?? ''}`,
-      PAYLOAD_SECRET: 'payload-test-secret', // pragma: allowlist secret
+      PAYLOAD_SECRET: 'payload-test-secret',
       ...(target === 'production' ? { RELEASE_VERSION: 'v1.2.3' } : {}),
       ...metadataOverrides,
       VERCEL_DEPLOY_MAX_ATTEMPTS: '1',

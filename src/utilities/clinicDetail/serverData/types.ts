@@ -71,7 +71,6 @@ export type ClinicTreatmentData = Omit<ClinicDetailTreatment, 'name' | 'comparis
   comparisonHref?: string
 }
 
-/** Published data cache shape. Missing CMS labels are resolved with the request's Copy after the read. */
 export type ClinicDetailSourceData = Omit<
   ClinicDetailData,
   'breadcrumbs' | 'heroImage' | 'galleryImages' | 'doctors' | 'treatments'

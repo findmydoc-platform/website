@@ -16,9 +16,6 @@ export type FeatureHeroProps = {
     width?: number
     height?: number
   }
-  /**
-   * Which bullet style to show. 'both' shows a circular bullet containing a check.
-   */
   bulletStyle?: 'circle' | 'check' | 'both'
 }
 

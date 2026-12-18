@@ -185,5 +185,4 @@ export const storyAssetStoragePaths = {
   postHeroExamRoom: 'src/stories/assets/post-hero-exam-room.jpg',
 } as const
 
-// Cropped from https://commons.wikimedia.org/wiki/File:Izmir_OSM_01.png (CC BY-SA 2.0).
 export const storyClinicLocationMap = getStoryImageSrc(clinicLocationIzmir)

@@ -22,52 +22,18 @@ type ProcessStepType = {
 }
 
 export type LandingProcessCurveConfig = {
-  /**
-   * SVG path `d` attribute.
-   *
-   * The coordinates must match the provided `viewBox` coordinate system.
-   */
   pathD: string
-  /**
-   * SVG viewBox string (`minX minY width height`).
-   *
-   * Keep this aligned with the path coordinates so we can translate SVG points to pixels
-   * for positioning the step labels.
-   */
   viewBox: string
-  /** Tailwind class applied to the <svg>. The path uses `stroke="currentColor"`. */
   curveClassName?: string
-  /** Tailwind class applied to each dot (<circle>). */
   dotClassName?: string
-  /** Path stroke width in SVG units. */
   strokeWidth?: number
-  /** Dot radius in SVG units. */
   dotRadius?: number
-  /** Label offset in px relative to the computed dot point. */
   labelOffsetPx: {
     x: number
     y: number
   }
-  /**
-   * Initial label X-shift (px) used for the reveal animation.
-   * Reduced motion forces this to 0.
-   */
   labelEnterShiftPx: number
-  /**
-   * Optional default per-step scroll spacer classes associated with this curve.
-   *
-   * When provided and no `stepTriggerClassNames` prop is passed, these values are
-   * used as the per-step trigger classes. This keeps geometry + scroll pacing
-   * co-located in a single curve preset.
-   */
   stepTriggerClassNames?: ReadonlyArray<string | undefined>
-  /**
-   * Optional default progress values (0..1) for labels along the curve.
-   *
-   * When provided and no `labelProgresses` prop is passed, these values control
-   * where labels land along the path. This lets you separate label spacing from
-   * dot spacing while keeping both tied to the same curve preset.
-   */
   labelProgresses?: ReadonlyArray<number>
 }
 
@@ -87,90 +53,15 @@ type LandingProcessProps = {
   triggerClassName?: string
   tailClassName?: string
   imageFadeDuration?: number
-  /**
-   * Optional curve configuration for the SVG timeline.
-   *
-   * Use this to tune the geometry (`pathD`, `viewBox`), label offsets, and colors.
-   */
   curve?: Partial<LandingProcessCurveConfig>
-  /**
-   * Optional custom step placement values in percent (0..100), aligned by index with `steps`.
-   *
-   * These values drive both:
-   * - where dots land along the path
-   * - when each step becomes active while scrolling
-   *
-   * Example with four steps:
-   * - `[0, 25, 50, 100]` -> step 3 appears exactly at 50% line progress.
-   *
-   * Applied only when the array length exactly matches `steps.length`.
-   * Otherwise this input is ignored and placement falls back to legacy/default progress values.
-   *
-   * When provided, this takes precedence over `stepProgresses`.
-   */
   stepPercentages?: ReadonlyArray<number>
-  /**
-   * Optional activation timing offset in SVG path length units (viewBox user units).
-   *
-   * Units are based on `path.getTotalLength()` from the rendered curve path, not CSS pixels.
-   *
-   * Positive values reveal points earlier, negative values later.
-   * This only affects when a step activates, not where the point is placed.
-   *
-   * You can pass:
-   * - a single number for all steps, e.g. `6`
-   * - an array aligned with steps, e.g. `[0, 8, 8, 0]`
-   */
   stepActivationOffsetPx?: number | ReadonlyArray<number>
-  /**
-   * Optional custom step placement values (0..1), aligned by index with `steps`.
-   *
-   * These values drive both:
-   * - where dots + labels land along the path
-   * - when each step becomes active while scrolling
-   *
-   * Values are clamped to [0, 1] and normalized to be non-decreasing.
-   *
-   * Deprecated for external configuration. Prefer `stepPercentages` for easier control.
-   */
   stepProgresses?: ReadonlyArray<number>
-  /**
-   * Optional per-step scroll spacer classes.
-   *
-   * When provided and the length matches `steps`, each value overrides `triggerClassName`
-   * for the corresponding step. Use this to fine-tune viewport-relative gaps between
-   * steps so scroll pacing lines up with dot placements.
-   */
   stepTriggerClassNames?: ReadonlyArray<string | undefined>
-  /**
-   * Optional custom label placement values in percent (0..100), aligned by index with `steps`.
-   *
-   * Applied only when the array length exactly matches `steps.length`.
-   * Otherwise this input is ignored and label placement falls back to
-   * `labelProgresses`, `curve.labelProgresses`, or step-based defaults.
-   *
-   * When provided, this takes precedence over `labelProgresses`.
-   */
   labelPercentages?: ReadonlyArray<number>
-  /**
-   * Optional custom label placement values (0..1), aligned by index with `steps`.
-   *
-   * When provided, these control where labels land along the path. If omitted,
-   * labels use `stepPercentages`/`stepProgresses` (or `curve.labelProgresses` if defined).
-   *
-   * Deprecated for external configuration. Prefer `labelPercentages` for easier control.
-   */
   labelProgresses?: ReadonlyArray<number>
-  /**
-   * Optional flag to render the decorative background gradient behind the image.
-   *
-   * Disabled by default so the layout can be evaluated without the asset.
-   */
   showGradientBackground?: boolean
 }
-/**
- * Default curve configuration for the landing process timeline.
- */
 const DEFAULT_CURVE: LandingProcessCurveConfig = {
   pathD: 'M11.33203 10.689453C128.832 237.689 147.332 382.689 11.33203 624.189',
   viewBox: '0 0 109 625',
@@ -188,7 +79,6 @@ const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
-// Convert an author-friendly percentage (0..100) to normalized progress (0..1).
 const percentToProgress = (value: number): number => value / 100
 
 const resolveProgressInput = ({
@@ -240,7 +130,6 @@ const resolveStepProgresses = (stepCount: number, provided?: ReadonlyArray<numbe
     return clamp01(candidate)
   })
 
-  // Ensure monotonic progress so thresholds never move backwards while scrolling.
   for (let index = 1; index < normalized.length; index += 1) {
     const current = normalized[index] ?? 0
     const previous = normalized[index - 1] ?? 0
@@ -255,7 +144,6 @@ const findActiveStepIndex = (
   stepThresholds: ReadonlyArray<number>,
   stepActivationOffsets: ReadonlyArray<number>,
 ): number => {
-  // Thresholds are monotonic, so the first threshold we do not reach ends the scan.
   let activeIndex = 0
 
   for (let index = 0; index < stepThresholds.length; index += 1) {
@@ -377,8 +265,6 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
 
     const context = gsap.context(() => {
       const pathLength = path.getTotalLength()
-      // Offsets are configured in path-px because designers think in distances.
-      // Here we convert them to normalized progress so they can be compared to thresholds.
       const stepActivationOffsets = offsetsPxToProgress(resolvedStepActivationOffsetsPx, pathLength)
       const labelOffsetX = resolvedCurve.labelOffsetPx.x
       const labelOffsetY = resolvedCurve.labelOffsetPx.y
@@ -390,8 +276,6 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
         const scaleX = rect.width / viewBox.width
         const scaleY = rect.height / viewBox.height
 
-        // Convert progress to curve distance so every point is sampled from the actual SVG path,
-        // not from linear Y interpolation.
         const dotDistances = resolvedStepProgresses.map((progress) => progress * pathLength)
         const labelDistances = resolvedLabelProgresses.map((progress) => progress * pathLength)
 
@@ -409,7 +293,6 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
           if (!label) return
 
           const point = path.getPointAtLength(distance)
-          // SVG path points are in viewBox units; this maps them to rendered pixels for absolute positioning.
           const xPx = (point.x - viewBox.x) * scaleX
           const yPx = (point.y - viewBox.y) * scaleY
 
@@ -583,7 +466,6 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
                       width={1088}
                       height={1685}
                       priority={false}
-                      // External-constraint: scale a designer-provided raster gradient to match the curved timeline.
                       className="h-auto scale-[2.58]"
                     />
                   </div>
@@ -614,13 +496,7 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
               </div>
 
               <div className="relative z-10">
-                <div
-                  className={cn(
-                    'relative',
-                    // External-constraint: align the SVG curve height to the design composition.
-                    'min-h-160',
-                  )}
-                >
+                <div className={cn('relative', 'min-h-160')}>
                   <svg
                     ref={svgRef}
                     className={cn(
@@ -680,7 +556,6 @@ export const LandingProcess: React.FC<LandingProcessProps> = ({
           </div>
 
           <div aria-hidden="true" className="pt-8" ref={scrollAreaRef}>
-            {/* External-constraint: scrollytelling spacers must be viewport-relative for step pacing. */}
             {steps.map((step, index) => (
               <div
                 key={`${step.step}-trigger-${index}`}

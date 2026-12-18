@@ -8,7 +8,6 @@ type SyntheticReportingEvent = {
   properties: { clinic_id: string; $session_id?: string; submission_id?: string }
 }
 
-/** Execute the unchanged adapter query against isolated synthetic source rows. */
 export function executeReportingQuery(query: string, events: SyntheticReportingEvent[]) {
   const container = process.env.REPORTING_CLICKHOUSE_CONTAINER
   if (!container) throw new Error('REPORTING_CLICKHOUSE_CONTAINER is required')

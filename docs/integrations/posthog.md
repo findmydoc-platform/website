@@ -142,7 +142,7 @@ The consent tests use the installed `posthog-js` implementation and the real con
 All network transports are intercepted. The headed Chrome transport test is opt-in because it needs a graphical browser:
 
 ```bash
-POSTHOG_BROWSER_TEST=1 pnpm exec vitest run --project unit tests/unit/posthog/client-consent.browser.test.ts
+POSTHOG_BROWSER_TEST=1 pnpm exec vitest run --project 'unit*' tests/unit/posthog/client-consent.browser.test.ts
 ```
 
 It bundles the browser components in isolation, without starting Next.js or connecting to Payload. The intended assertions inspect actual outgoing event bodies before consent, after consent, after withdrawal, and after

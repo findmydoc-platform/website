@@ -4,12 +4,6 @@ import { createAccessArgs, createMockReq } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
 import type { AccessArgs } from 'payload'
 
-/**
- * Access expectations:
- *  - read: public (anyone)
- *  - create/update/delete: platform basic users only
- */
-
 describe('PlatformContentMedia Collection Access Control', () => {
   describe('Read Access', () => {
     test.each([

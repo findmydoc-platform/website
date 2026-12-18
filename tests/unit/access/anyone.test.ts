@@ -1,10 +1,3 @@
-/**
- * Unit Tests for anyone Access Function
- *
- * Tests the public access function that allows access to everyone,
- * including anonymous users.
- */
-
 import { describe, test, beforeEach } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'

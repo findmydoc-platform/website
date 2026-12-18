@@ -13,9 +13,7 @@ async function signOutAction(): Promise<boolean> {
     const supabase = await createClient()
     const { error } = await supabase.auth.signOut()
     if (!error) return true
-  } catch {
-    // The client can retry whether the auth request failed or the session client could not start.
-  }
+  } catch {}
 
   return false
 }

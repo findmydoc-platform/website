@@ -10,13 +10,6 @@ type SameOriginRequestContext = {
   origin: string
 }
 
-/**
- * Fetch a PayloadCMS form by slug.
- *
- * @param slug - Form slug value
- * @returns Form document with id, fields, etc. or null when no form exists
- * @throws Error if request fails
- */
 export async function getForm(slug: string, requestContext?: SameOriginRequestContext): Promise<Form | null> {
   const baseUrl = requestContext?.origin ?? getServerSideURL()
   const trimmedSlug = slug.trim()

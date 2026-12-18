@@ -25,7 +25,6 @@ import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssig
 import { testSlug } from '../fixtures/testSlug'
 
 const identity = vi.hoisted(() => ({ validate: vi.fn() }))
-// Only the external identity provider is synthetic. Native rights, rows, owners and S3 remain real.
 vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
   ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
   validateSupabaseBearerToken: identity.validate,
@@ -81,7 +80,6 @@ describe('cold native clinic gallery upload protocol', () => {
 
   const coldClinic = async (group?: number, req?: PayloadRequest) => {
     const slug = `${prefix}-${randomUUID()}`
-    // A Doctor fixture would already acquire the Clinic control. Create only the actual owning clinic.
     const clinic = await payload.create({
       collection: 'clinics',
       overrideAccess: true,
@@ -401,7 +399,6 @@ describe('cold native clinic gallery upload protocol', () => {
         checkpoint.restore()
         hooks.beforeOperation = originalHooks
         spy.mockRestore()
-        // Restore only the captured original sessions to let their existing native rollback finish.
         for (const [id, session] of hidden) {
           nativeSessions()[id] = session
           await originalRollback(id)
@@ -719,7 +716,6 @@ describe('cold native clinic gallery upload protocol', () => {
         if (change === 'assignment') return replaceClinicStaffAssignment(operator, staff.id, { scope: 'unassigned' })
         if (change === 'membership')
           return changeClinicGroup(operator, clinic.id, { fromGroupId: group!.id, toGroupId: null })
-        // The first real upload occupies one slot. Fill the remaining actual slots before either retry resumes.
         for (let index = 1; index < clinicGalleryConstraints.maxItems; index++) {
           const media = await payload.create({
             collection: 'clinicMedia',

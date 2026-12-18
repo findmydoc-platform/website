@@ -285,10 +285,6 @@ function countPriceEntries(clinicTreatments: Awaited<ReturnType<typeof findClini
   return pricedClinicTreatments.size
 }
 
-/**
- * Orchestrates server-side listing comparison data assembly.
- * This keeps all business rules in one place while delegating pure helpers and repository calls to sub-modules.
- */
 export async function getListingComparisonServerData(
   payload: Payload,
   searchParams: ListingComparisonRawSearchParams = {},

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import de from '@findmydoc-platform/ui-copy/de.json'
@@ -57,14 +56,14 @@ describe('Website recovery password completion form', () => {
     expect(password).toHaveAccessibleDescription(
       `${catalog.completion.shortPassword} ${catalog.completion.requiredPassword}`,
     )
-    fireEvent.change(password, { target: { value: 'OfflinePassword123' } }) // pragma: allowlist secret
-    fireEvent.change(confirmation, { target: { value: 'DifferentPassword123' } }) // pragma: allowlist secret
+    fireEvent.change(password, { target: { value: 'OfflinePassword123' } })
+    fireEvent.change(confirmation, { target: { value: 'DifferentPassword123' } })
     fireEvent.click(submit)
     expect(confirmation).toHaveFocus()
     expect(confirmation).toHaveAccessibleDescription(/\S/)
     expect(fetch).not.toHaveBeenCalled()
 
-    fireEvent.change(confirmation, { target: { value: 'OfflinePassword123' } }) // pragma: allowlist secret
+    fireEvent.change(confirmation, { target: { value: 'OfflinePassword123' } })
     fireEvent.click(submit)
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
@@ -88,12 +87,12 @@ describe('Website recovery password completion form', () => {
     expect(password).toHaveAttribute('aria-invalid', 'true')
     expect(password).toHaveFocus()
     expect(fetch).not.toHaveBeenCalled()
-    fireEvent.change(password, { target: { value: 'OfflinePassword123' } }) // pragma: allowlist secret
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'DifferentPassword123' } }) // pragma: allowlist secret
+    fireEvent.change(password, { target: { value: 'OfflinePassword123' } })
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'DifferentPassword123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }))
     expect(screen.getByLabelText('Confirm password')).toHaveFocus()
     expect(screen.getByLabelText('Confirm password')).toHaveAccessibleDescription(/\S/)
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'OfflinePassword123' } }) // pragma: allowlist secret
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'OfflinePassword123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }))
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -109,7 +108,7 @@ describe('Website recovery password completion form', () => {
         }),
         redirect: 'error',
       }),
-    ) // pragma: allowlist secret
+    )
   })
   test('discards password fields and provider details after a definitive link rejection', async () => {
     vi.stubGlobal(
@@ -122,7 +121,7 @@ describe('Website recovery password completion form', () => {
     )
     const { container } = render(<ResetPasswordCompleteForm copy={englishCopy} locale="en" csrf="offline-csrf" />)
     for (const label of ['New password', 'Confirm password'])
-      fireEvent.change(screen.getByLabelText(label), { target: { value: 'OfflinePassword123' } }) // pragma: allowlist secret
+      fireEvent.change(screen.getByLabelText(label), { target: { value: 'OfflinePassword123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }))
     await screen.findByRole('alert')
     expect(container.querySelectorAll('input[type="password"]')).toHaveLength(0)

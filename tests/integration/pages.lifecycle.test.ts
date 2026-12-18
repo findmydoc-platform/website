@@ -279,7 +279,6 @@ describe('Pages integration - lifecycle and access', () => {
             context,
             data: {
               _status: 'published',
-              // Payload's all-locale operation accepts a locale-keyed value despite the generated Page type.
               ...(locale === 'all' ? { slug: { en: page.slug } as unknown as string } : {}),
             },
           }),

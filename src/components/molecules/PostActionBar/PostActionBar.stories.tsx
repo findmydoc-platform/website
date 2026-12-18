@@ -30,11 +30,9 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Verify back link is rendered
     const backLink = canvas.getByText('Zurück zum Blog')
     await expect(backLink).toBeInTheDocument()
 
-    // Verify share button is rendered
     const shareButton = canvas.getByText('Teilen')
     await expect(shareButton).toBeInTheDocument()
   },
@@ -55,9 +53,7 @@ export const CustomLabels: Story = {
 
 export const DefaultLabels: Story = {
   name: 'With Default Labels',
-  args: {
-    // Using all defaults - will use "Zurück zum Blog" and "Teilen"
-  },
+  args: {},
 }
 
 export const CustomBackLink: Story = {
@@ -85,11 +81,9 @@ export const InteractiveTest: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Test hover on back link
     const backLink = canvas.getByText('Zurück zum Blog')
     await userEvent.hover(backLink)
 
-    // Test hover on share button
     const shareButton = canvas.getByText('Teilen')
     await userEvent.hover(shareButton)
   },

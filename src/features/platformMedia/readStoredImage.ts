@@ -2,7 +2,6 @@ import { APIError, type PayloadRequest } from 'payload'
 import { clinicProfileMediaImageMimeTypes, standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
 import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
 
-/** Read an image through the collection's authorized storage adapter. */
 export async function readStoredImage(req: PayloadRequest, collection: 'clinicMedia' | 'doctorMedia', id: number) {
   const media = await req.payload.findByID({ collection, id, depth: 0, overrideAccess: false, req })
   const acceptedTypes = collection === 'clinicMedia' ? clinicProfileMediaImageMimeTypes : standardMediaImageMimeTypes

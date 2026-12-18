@@ -134,7 +134,6 @@ describe('ClinicMedia Collection Access Control', () => {
     })
 
     test('Clinic staff without assignment cannot create (no clinicId resolved)', async () => {
-      // User without clinicId forces getUserAssignedClinicId path; mock find -> empty to simulate no approved profile
       const user = { ...mockUsers.clinic(2), clinicId: undefined }
       const req = createMockReq(user, payload)
       payload.find.mockResolvedValueOnce({ docs: [] })
@@ -213,7 +212,6 @@ describe('ClinicMedia Collection Access Control', () => {
     test('Clinic staff without assignment cannot update/delete', async () => {
       const user = { ...mockUsers.clinic(2), clinicId: undefined }
       const req = createMockReq(user, payload)
-      // Simulate no approved clinicStaff profile
       payload.find.mockResolvedValueOnce({ docs: [] })
       expect(
         await ClinicMedia.access!.update!(createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload })),

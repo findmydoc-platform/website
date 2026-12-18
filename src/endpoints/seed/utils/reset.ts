@@ -341,7 +341,6 @@ const deleteCollection = async (
       req,
     })
     for (const { id } of media.docs) {
-      // Each record deletion retains its own native transaction instead of sharing a parallel bulk client.
       await payload.delete({
         collection,
         id,
@@ -358,8 +357,6 @@ const deleteCollection = async (
     .delete({
       collection,
       where,
-      // Payload bulk deletes run document lifecycle work in parallel. A shared transaction
-      // would make those operations compete for the same PostgreSQL client.
       disableTransaction: true,
       depth: 0,
       overrideAccess: true,

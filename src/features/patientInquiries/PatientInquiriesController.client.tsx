@@ -292,10 +292,7 @@ function PatientInquiriesInteraction({
   const selectInquiry = React.useCallback((inquiryId: string) => {
     try {
       window.sessionStorage.setItem(FOCUS_RETURN_KEY, inquiryId)
-    } catch {
-      // Navigation still works when session storage is unavailable.
-    }
-    // The route owns selection and read-position changes after navigation completes.
+    } catch {}
   }, [])
 
   const goBack = React.useCallback(() => {

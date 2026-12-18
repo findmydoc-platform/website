@@ -192,11 +192,9 @@ export const VisualRegression: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Basic presence checks
     await expect(canvas.getByText('H1 heading - left aligned')).toBeInTheDocument()
     await expect(canvas.getByText('H5 heading - left aligned')).toBeInTheDocument()
 
-    // Verify tracking and casing on the small heading that previously looked wrong
     const h5 = canvas.getByText('H5 heading - left aligned')
     await expect(h5).toHaveClass('tracking-tight')
     await expect(h5).toHaveClass('normal-case')

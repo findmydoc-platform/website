@@ -23,7 +23,7 @@ vi.mock('payload', async (load) => ({
 const now = Date.parse('2026-10-03T12:00:00.000Z')
 const email = 'patient@example.test'
 const subject = '3525d8e2-0ff0-44cc-9f14-ad8a783a57dd'
-const key = { version: 'offline-v1', secret: 'offline-only-recovery-correlation-material' } // pragma: allowlist secret
+const key = { version: 'offline-v1', secret: 'offline-only-recovery-correlation-material' }
 function fixture(signal?: AbortSignal, clinic = false) {
   const actionReferenceKeys: AuthActionProtocolKeys = {
     environment: 'test',
@@ -91,7 +91,6 @@ function fixture(signal?: AbortSignal, clinic = false) {
 describe('password recovery through the authorized command catalog', () => {
   it('renders the recovery link with the SHA-224 token hash returned by Supabase Auth', async () => {
     const { catalog, admin, user } = fixture()
-    // Supabase Auth v2.197.0 GenerateTokenHash emits SHA-224, not SHA-256.
     const tokenHash = '0123456789abcdef0123456789abcdef0123456789abcdef01234567'
     admin.generateLink.mockResolvedValueOnce({
       data: { user, properties: { hashed_token: tokenHash, verification_type: 'recovery' } },

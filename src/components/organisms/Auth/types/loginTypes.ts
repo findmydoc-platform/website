@@ -26,7 +26,7 @@ export interface LoginError {
 }
 
 export interface LoginFormProps {
-  userTypes: UserType[] | UserType // Support both single and multiple user types
+  userTypes: UserType[] | UserType
   title: string
   redirectAfterLogin?: string
 }

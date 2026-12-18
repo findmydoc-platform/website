@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 
 const size = 5 * 1024 * 1024
 
-/** A valid PDF with uncompressed synthetic image data, sized at the attachment limit. */
 export function createInquiryAttachmentLimitPdf(seed = 'registered attachment HTTP') {
   const width = 1024
   const height = 5118
@@ -36,7 +35,6 @@ export function createInquiryAttachmentLimitPdf(seed = 'registered attachment HT
   const footer = Buffer.from(
     `xref\n0 ${offsets.length}\n${offsets.join('')}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${length}\n%%EOF\n`,
   )
-  // Whitespace before the trailer keeps the document length exact without relying on trailing data.
   const padding = Buffer.alloc(size - length - footer.length, 32)
   const adjustedFooter = Buffer.from(footer.toString().replace(`\n${length}\n`, `\n${length + padding.length}\n`))
   return Buffer.concat([...parts, padding, adjustedFooter])

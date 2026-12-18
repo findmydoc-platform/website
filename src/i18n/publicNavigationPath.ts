@@ -8,7 +8,6 @@ import { PATIENT_INQUIRIES_PATHS } from './patientInquiriesPath'
 import { SAVED_CLINICS_PATHS } from './savedClinicsPath'
 import { uiCopyLocaleFromPath, type UiCopyLocale } from './requestLocale'
 
-/** Fixed navigation targets. CMS Pages and Posts resolve from their published locale instead. */
 export const publicNavigationPaths: Record<string, { en?: string }> = {
   [ABOUT_PATHS.de]: { en: ABOUT_PATHS.en },
   [CONTACT_PATHS.de]: { en: CONTACT_PATHS.en },

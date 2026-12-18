@@ -10,7 +10,6 @@ export function hasTestCaptureAuthority(req: PayloadRequest): boolean {
   )
 }
 
-/** Only the existing test helper uses this request-bound, non-serializable authority. */
 export async function withTestCaptureAuthority<T>(req: PayloadRequest, command: () => Promise<T>): Promise<T> {
   if (
     process.env.DEPLOYMENT_ENVIRONMENT !== 'test' ||

@@ -4,8 +4,6 @@ import { HOLDING_VIEW_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import type { PlatformStaff } from '@/payload-types'
 
 type StaffUserOverrides = Partial<PlatformStaff>
-
-// Ensure React is available globally for JSX emitted during tests
 ;(globalThis as unknown as { React: typeof React }).React = React
 
 vi.mock('next/navigation', () => ({
@@ -20,8 +18,6 @@ vi.mock('next/headers', () => ({
   headers: mockHeaders.headers,
 }))
 
-// Importing `@payload-config` executes `buildConfig()` in `src/payload.config.ts`.
-// Unit tests for frontend pages should not build Payload config / touch DB.
 vi.mock('@payload-config', () => ({
   default: {},
 }))

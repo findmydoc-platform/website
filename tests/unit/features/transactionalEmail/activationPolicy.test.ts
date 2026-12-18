@@ -270,7 +270,7 @@ describe('transactional email activation policy', () => {
   it('requires every configured previous digest-key fingerprint exactly once in preflight evidence', () => {
     const fixture = createActivationFixture('production', false, true)
     const secondVersion = 'digest-production-older'
-    const secondSecret = 'synthetic_production_older_digest_key' // pragma: allowlist secret
+    const secondSecret = 'synthetic_production_older_digest_key'
     const configured = JSON.parse(
       fixture.configuration.secrets.production.LETTERMINT_PREVIOUS_RECIPIENT_DIGEST_KEYS!,
     ) as Record<string, string>

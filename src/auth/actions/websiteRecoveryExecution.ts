@@ -25,7 +25,6 @@ async function bounded<Result>(work: Promise<Result>, milliseconds: number): Pro
   }
 }
 
-/** ADR 034 permits only transaction control and an Auth-specific advisory lock on this reserved connection. */
 export async function withWebsiteRecoveryExecution<Result>(
   payload: Payload,
   environment: string,
@@ -38,7 +37,6 @@ export async function withWebsiteRecoveryExecution<Result>(
   try {
     client = await bounded(connecting, ACQUIRE_TIMEOUT)
   } catch {
-    // A connection arriving after the deadline must never stay checked out or authorize work.
     void connecting
       .then(
         (late) => late.release(true),
@@ -93,7 +91,6 @@ export async function withWebsiteRecoveryExecution<Result>(
       execution.assertActive()
       if (result.rows[0]?.acquired !== true) throw unavailable()
     }
-    // External effects run once, outside the lifecycle's independently retried Local API transactions.
     const value = await Promise.race([work(execution), lost])
     execution.assertActive()
     await control('COMMIT')

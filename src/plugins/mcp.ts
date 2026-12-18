@@ -118,7 +118,6 @@ const mcpCollections = mcpReadCollectionSlugs.reduce<Record<string, McpCollectio
   const writable = mcpWriteCollections.has(slug)
   acc[slug] = {
     description: mcpCollectionDescriptions[slug],
-    // The plugin patch lets Payload generate these required fields during creation.
     ...(slug === 'clinics' || slug === 'doctors' ? { createOptionalFields: ['slug'] } : {}),
     enabled: {
       find: true,

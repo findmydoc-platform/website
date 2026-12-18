@@ -51,11 +51,6 @@ export type ClinicSearchBarProps = {
   copy?: ClinicSearchBarCopy
   values: ClinicSearchValues
   onValuesChange: (values: ClinicSearchValues) => void
-  /**
-   * Callback fired when the search button is clicked.
-   * Responsible for handling navigation or filtering based on the selected values.
-   * @param values - The selected service value, location value, and budget.
-   */
   onSearch?: (values: ClinicSearchValues) => void
   serviceOptions?: ComboboxOption[]
   locationOptions?: ComboboxOption[]

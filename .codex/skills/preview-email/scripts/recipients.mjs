@@ -1,4 +1,3 @@
-// Match the Website's mailbox contract without loading application code into the operator process.
 const localPart = /^[a-z0-9!#$%&'+/=_^`{|}~.-]+$/
 const domainLabel = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 

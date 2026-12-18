@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest'
 import type { CollectionBeforeChangeHook, PayloadRequest, SanitizedCollectionConfig, RequestContext } from 'payload'
 import { UserProfileMedia } from '@/collections/UserProfileMedia'
 
-// Stable mock for crypto hashing used by computeStorage
 vi.mock('crypto', () => {
   const impl = {
     createHash: () => ({
@@ -53,9 +52,7 @@ describe('beforeChangeUserProfileMedia (hash-based)', () => {
     >
 
     expect(result.user).toEqual({ relationTo: 'platformStaff', value: 24 })
-    // CreatedBy is stamped as a union
     expect(result.createdBy).toEqual({ relationTo: 'platformStaff', value: 24 })
-    // shortHash('owner:filename') first 10 chars from mocked digest => 'abcdef1234'
     expect(result.filename).toBe('24-abcdef1234-photo.jpeg')
     expect(result.storagePath).toBe('users/24-abcdef1234-photo.jpeg')
   })

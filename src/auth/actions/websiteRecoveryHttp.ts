@@ -50,17 +50,13 @@ export async function openWebsiteRecovery(request: NextRequest) {
         subject = action.supabaseSubject!
         flow = action.actionType as WebsiteRecoveryContext['flow']
       }
-    } catch {
-      /* Decoy context conceals unknown or ineligible actions. */
-    }
+    } catch {}
     setWebsiteRecoveryContext(
       response,
       pendingWebsiteRecovery(Number(id), subject, flow, authority.environment, token),
       authority.keys,
     )
-  } catch {
-    /* All invalid or unavailable links share the same public state. */
-  }
+  } catch {}
   return applyPrivateAuthHeaders(response)
 }
 
@@ -121,7 +117,6 @@ async function recoveryPost(request: NextRequest, complete: boolean) {
       try {
         preparationBinding = await authority.restorePreparation(context)
       } catch {
-        // Password change and sign-out already succeeded. Keep the signed-out receipt for inquiry continuation.
         inquiryContinuationPending = true
       }
     }

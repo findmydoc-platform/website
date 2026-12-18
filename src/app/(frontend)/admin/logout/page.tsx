@@ -27,7 +27,6 @@ export default function LogoutPage() {
         console.error('Logout identity reset error:', error)
       }
 
-      // Small delay to show the "logging out" message.
       setTimeout(() => {
         router.replace(EXIT_PREVIEW_PATH)
       }, 1000)

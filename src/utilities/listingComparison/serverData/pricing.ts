@@ -2,10 +2,6 @@ import { LISTING_COMPARISON_PRICE_MIN_DEFAULT } from '@/utilities/listingCompari
 import type { SortOption } from '@/utilities/listingComparison/sort'
 import type { ClinicRow } from './types'
 
-/**
- * Price-window and ordering helpers used by the listing-comparison server pipeline.
- * These functions intentionally operate on already-fetched in-memory row data.
- */
 export const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
 export function resolveScopedPriceFrom(
@@ -67,7 +63,6 @@ export function compareClinicRows(sortBy: SortOption, left: ClinicRow, right: Cl
       if (rightRating !== leftRating) return rightRating - leftRating
       return leftName.localeCompare(rightName)
     case 'price-desc': {
-      // Missing prices should not outrank priced clinics in descending order.
       const leftPriceDesc = leftPrice ?? Number.NEGATIVE_INFINITY
       const rightPriceDesc = rightPrice ?? Number.NEGATIVE_INFINITY
       if (leftPriceDesc !== rightPriceDesc) return rightPriceDesc - leftPriceDesc

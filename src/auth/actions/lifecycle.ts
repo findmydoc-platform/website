@@ -94,7 +94,6 @@ type Write =
   | { kind: 'clinic-invitation-mark'; id: number; data: Record<string, unknown> }
 type Scope = { transactionID: string | number; environment: Environment; now: number; write?: Write; recovery?: true }
 
-// Server bundles can load this module more than once. Identity remains process-local and cannot be supplied as JSON.
 type Broker = {
   open(scope: Scope): object
   inspect(identity: object): Scope | undefined
@@ -493,7 +492,6 @@ function retryable(error: unknown) {
   return false
 }
 
-/** Internal system commands. No request capability or retry callback escapes this module. */
 export function bindAuthActions(
   req: PayloadRequest,
   options: {
@@ -522,7 +520,6 @@ export function bindAuthActions(
         if (transactionID === null) throw new AuthActionError('transaction-unavailable')
         const scope: Scope = { transactionID, environment, now }
         identity = broker.open(scope)
-        // Promise IDs keep Payload's native error cleanup from swallowing owner rollback failures.
         const internalReq = await createLocalReq(
           { context: { authActionCapability: identity }, req: { transactionID: Promise.resolve(transactionID) } },
           req.payload,
@@ -775,7 +772,6 @@ export function bindAuthActions(
           !['pending', 'active', 'confirmed', 'expired'].includes(prior.state)
         )
           throw new AuthActionError('invalid-transition')
-        // This operator repair is limited to a local application's retained original clinic linkage.
         if (
           !/^clinic-application:[1-9]\d*$/.test(staff.onboardingKey ?? '') ||
           (staff.assignmentScope ?? 'local') !== 'local' ||
@@ -1145,7 +1141,6 @@ export function bindAuthActions(
     read(id: number) {
       return transaction((internalReq) => find(internalReq, parsed(idSchema, id)))
     },
-    /** Dashboard commands keep the reference and verified subject checks inside the owned lifecycle transaction. */
     inspectDashboardAction(input: {
       id: number
       flow: DashboardActionFlow
@@ -1215,8 +1210,6 @@ export function bindAuthActions(
             throw new AuthActionError('invalid-transition')
         }
         if (command.to === 'completed') {
-          // The protocol still holds the subject's password claim. Commit revocation with completion before
-          // releasing that claim, so an earlier invitation or recovery cannot become the next password writer.
           const competing = await req.payload.find({
             collection: 'authActions',
             req: internalReq,
@@ -1347,8 +1340,6 @@ export function bindAuthActions(
         })
         if (prior.docs.length >= 6 || prior.docs.some((candidate) => candidate.id > actionId))
           throw new AuthActionError('invalid-transition')
-        // An unresolved provider writer must remain fenced even after expiry. The callback only examines a
-        // previously fetched identity in memory; provider effects never enter this retried transaction.
         if (
           prior.docs.some(
             (candidate) =>

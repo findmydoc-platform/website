@@ -10,15 +10,9 @@
 
 @plugin '@tailwindcss/typography';
 
-/*
-  1. CSS Variables
-  Define the primitive values for colors, spacing, etc.
-*/
 :root {
-  /* Layout */
   --layout-content-max: 1620px;
 
-  /* Brand Colors */
   --background: #ffffff;
   --foreground: #333333;
 
@@ -46,7 +40,6 @@
   --input: #76849a;
   --ring: #006de5;
 
-  /* Public site surfaces */
   --site-canvas: var(--muted);
   --site-chrome: var(--muted);
   --site-section: var(--muted);
@@ -57,14 +50,12 @@
 
   --radius: 0.5rem;
 
-  /* Charts */
   --chart-1: oklch(0.81 0.1 252);
   --chart-2: oklch(0.62 0.19 260);
   --chart-3: oklch(0.55 0.22 263);
   --chart-4: oklch(0.49 0.22 264);
   --chart-5: oklch(0.42 0.18 266);
 
-  /* Sidebar */
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -74,7 +65,6 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* Shadows */
   --shadow-x: 0px;
   --shadow-y: 1px;
   --shadow-blur: 2px;
@@ -82,11 +72,8 @@
   --shadow-opacity: 0.05;
   --shadow-color: #000000;
 
-  /* Brand-tinted shadow (used for Figma-matched cards/images) */
   --shadow-brand-soft-raw: 0px 4px 21px 1px rgb(48 123 196 / 0.1);
 
-  /* Secondary accent & status tokens */
-  /* Secondary accent & status tokens */
   --accent-2: 0 0% 88%;
   --accent-2-foreground: 246 100% 15%;
 
@@ -95,7 +82,6 @@
   --error: 10 100% 86%;
   --backdrop: 0 0% 0%;
 
-  /* Verification badge */
   --verification-bronze: #8b5e34;
   --verification-bronze-foreground: #ffffff;
   --verification-silver: #c4c4c4;
@@ -104,10 +90,6 @@
   --verification-gold-foreground: #111827;
 }
 
-/*
-  2. Theme Configuration
-  Map CSS variables to Tailwind theme tokens.
-*/
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -177,35 +159,33 @@
 
   --text-content-section: 1.6875rem;
   --text-content-section-wide: 2rem;
-  --text-size-56: 3.5rem; /* 56px */
-  --text-size-56--line-height: 1.14; /* 64px */
-  --text-size-40: 2.5rem; /* 40px */
-  --text-size-40--line-height: 1.2; /* 48px */
-  --text-size-72: 4.5rem; /* 72px */
-  --text-size-72--line-height: 1.1389; /* 82px */
+  --text-size-56: 3.5rem;
+  --text-size-56--line-height: 1.14;
+  --text-size-40: 2.5rem;
+  --text-size-40--line-height: 1.2;
+  --text-size-72: 4.5rem;
+  --text-size-72--line-height: 1.1389;
 
   --font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-  /* Radius scale with semantic naming (--radius = medium/base) */
-  --radius-xs: calc(var(--radius) * 0.25); /* 0.125rem = 2px */
-  --radius-sm: calc(var(--radius) * 0.5); /* 0.25rem  = 4px */
+  --radius-xs: calc(var(--radius) * 0.25);
+  --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: var(--radius);
-  --radius-base: var(--radius); /* 0.5rem   = 8px (medium/default) */
-  --radius-lg: calc(var(--radius) * 1.5); /* 0.75rem  = 12px */
-  --radius-xl: calc(var(--radius) * 2); /* 1rem     = 16px */
-  --radius-2xl: calc(var(--radius) * 2.5); /* 1.25rem  = 20px */
-  --radius-3xl: calc(var(--radius) * 4); /* 2rem     = 32px */
-  --radius-4xl: calc(var(--radius) * 5); /* 2.5rem = 40px */
-  --radius-full: 9999px; /* use for fully-pill shapes */
+  --radius-base: var(--radius);
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-xl: calc(var(--radius) * 2);
+  --radius-2xl: calc(var(--radius) * 2.5);
+  --radius-3xl: calc(var(--radius) * 4);
+  --radius-4xl: calc(var(--radius) * 5);
+  --radius-full: 9999px;
 
-  /* Base font sizing tokens for headings using Perfect Fourth scale (1.333 ratio) */
-  --font-base: 1rem; /* 16px */
-  --font-h6: calc(var(--font-base) * 0.875); /* 14px */
-  --font-h5: var(--font-base); /* 16px */
-  --font-h4: calc(var(--font-base) * 1.333); /* ~21px */
-  --font-h3: calc(var(--font-base) * 1.75); /* 28px */
-  --font-h2: calc(var(--font-base) * 2.333); /* ~37px */
-  --font-h1: calc(var(--font-base) * 3.125); /* 50px */
+  --font-base: 1rem;
+  --font-h6: calc(var(--font-base) * 0.875);
+  --font-h5: var(--font-base);
+  --font-h4: calc(var(--font-base) * 1.333);
+  --font-h3: calc(var(--font-base) * 1.75);
+  --font-h2: calc(var(--font-base) * 2.333);
+  --font-h1: calc(var(--font-base) * 3.125);
 
   --space-prose-heading: var(--spacing);
   --font-prose-h1-base: calc(var(--spacing) * 10);
@@ -213,7 +193,6 @@
   --font-prose-h1-md: calc(var(--spacing) * 14);
   --font-prose-h2-md: calc(var(--spacing) * 6);
 
-  /* Shadows */
   --shadow-2xs: var(--shadow-x) var(--shadow-y)
     color-mix(in srgb, var(--shadow-color) calc(var(--shadow-opacity) * 100%), transparent);
   --shadow-xs: var(--shadow-x) var(--shadow-y) var(--shadow-blur) var(--shadow-spread)
@@ -237,17 +216,11 @@
 
   --shadow-brand-soft: var(--shadow-brand-soft-raw);
 
-  /* Stronger shadow for elevated cards (Figma-matched) */
   --shadow-elevated-strong: 0px 4px 4px 0px rgb(0 0 0 / 0.25);
 
-  /* Spacing tokens (Tailwind v4) */
-  --spacing-136: 34rem; /* 544px */
+  --spacing-136: 34rem;
 }
 
-/*
-  3. Base Layer
-  Global resets and element defaults.
-*/
 @layer base {
   h1 {
     font-family: var(--font-sans);
@@ -368,10 +341,6 @@
   }
 }
 
-/*
-  4. Utilities Layer
-  Custom utility classes and layout helpers.
-*/
 @layer utilities {
   .text-link {
     color: var(--link-foreground);
@@ -412,10 +381,6 @@
     }
   }
 
-  /*
-    5. Custom Utilities
-    Utility classes used throughout the app.
-  */
   .full-width {
     position: relative;
     width: 100%;
@@ -477,30 +442,25 @@
   }
 
   .text-size-56 {
-    font-size: 3.5rem; /* 56px */
-    line-height: 1.14; /* 64px */
+    font-size: 3.5rem;
+    line-height: 1.14;
   }
 
   .text-size-40 {
-    font-size: 2.5rem; /* 40px */
-    line-height: 1.2; /* 48px */
+    font-size: 2.5rem;
+    line-height: 1.2;
   }
 
   .text-size-32 {
-    font-size: 2rem; /* 32px */
-    line-height: 2.625rem; /* 42px */
+    font-size: 2rem;
+    line-height: 2.625rem;
   }
 
   .text-size-72 {
-    font-size: 4.5rem; /* 72px */
-    line-height: 1.1389; /* 82px */
+    font-size: 4.5rem;
+    line-height: 1.1389;
   }
 
-  /*
-    Multi-line clamping utilities for marketing copy.
-    Using standard -webkit-box properties to ensure ellipsis behavior (...)
-    works correctly, as simple overflow:hidden does not provide ellipses.
-  */
   .line-clamp-2 {
     overflow: hidden;
     display: -webkit-box;

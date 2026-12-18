@@ -50,7 +50,6 @@ const select = {
   status: true,
 } as const satisfies ClinicsSelect
 
-// The MCP SDK accepts strict object schemas. Payload's custom tool type declares raw shapes only.
 const toolParameters = (schema: z.ZodObject): z.ZodRawShape => schema as unknown as z.ZodRawShape
 
 const profileResult = (profile: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(profile) }] })

@@ -42,13 +42,13 @@ for (const retry of [true, false]) {
           headers: { Origin: origin },
           data: {
             email,
-            password: 'SyntheticPatient123', // pragma: allowlist secret
+            password: 'SyntheticPatient123',
             firstName: 'Unsettled',
             lastName: 'Patient',
           },
         })
       ).status(),
-    ).toBe(200) // pragma: allowlist secret
+    ).toBe(200)
     await runtime.fixtureCommand('worker')
     if (retry) await runtime.fixtureCommand('pending', clinic.id)
     const page = await context.newPage()
@@ -68,9 +68,7 @@ for (const retry of [true, false]) {
           await response.json()
           initialListRead = true
         }
-      } catch {
-        // A controlled transport abort need not have a readable body.
-      }
+      } catch {}
     })
     let previousAttemptKey: string | undefined
     if (retry) {
@@ -100,7 +98,6 @@ for (const retry of [true, false]) {
     await page.route(
       '**/api/patient/inquiry-preparations/submit',
       async (route) => {
-        // Finish the initial page reads before pausing only the POST's external identity verification.
         await expect.poll(() => initialListRead && Boolean(lastReceipt)).toBe(true)
         lastReceipt = undefined
         paused = runtime.pauseNextIdentityRead()
@@ -147,7 +144,6 @@ for (const retry of [true, false]) {
       expect(originalCompleted).toBe(false)
       expect(posts).toBe(1)
       expect(await page.evaluate(() => Reflect.get(window, 'inquiryReloadExposedUnsafeState'))).toBe(false)
-      // This read succeeds with the previous settled attempt; it cannot settle the new paused POST.
       await page.getByRole('button', { name: 'Status prüfen', exact: true }).focus()
       await page.keyboard.press('Enter')
       await expect(page.getByRole('button', { name: 'Status prüfen', exact: true })).toBeEnabled()
@@ -199,7 +195,7 @@ test('does not send when the browser cannot retain reload correlation', async ({
     (
       await context.request.post('/api/auth/register/patient', {
         headers: { Origin: origin },
-        data: { email, password: 'SyntheticPatient123', firstName: 'Storage', lastName: 'Patient' }, // pragma: allowlist secret
+        data: { email, password: 'SyntheticPatient123', firstName: 'Storage', lastName: 'Patient' },
       })
     ).status(),
   ).toBe(200)
@@ -266,7 +262,7 @@ for (const acknowledgement of ['lost', 'unknown'] as const) {
       (
         await context.request.post('/api/auth/register/patient', {
           headers: { Origin: origin },
-          data: { email, password: 'SyntheticPatient123', firstName: 'Automatic', lastName: 'Patient' }, // pragma: allowlist secret
+          data: { email, password: 'SyntheticPatient123', firstName: 'Automatic', lastName: 'Patient' },
         })
       ).status(),
     ).toBe(200)
@@ -286,7 +282,6 @@ for (const acknowledgement of ['lost', 'unknown'] as const) {
       lostResponse = true
       if (acknowledgement === 'lost') await route.abort('failed')
       else {
-        // Keep the real backend commit, but present an older valid unknown receipt at the browser transport.
         const receipt = (await result.json()) as PreparationReceipt
         await route.fulfill({ response: result, json: { ...receipt, status: 'outcome-unknown', inquiryId: undefined } })
       }
@@ -333,7 +328,7 @@ for (const scenario of ['first-read-success', 'recovered-read'] as const) {
       (
         await context.request.post('/api/auth/register/patient', {
           headers: { Origin: origin },
-          data: { email, password: 'SyntheticPatient123', firstName: 'Status', lastName: 'Patient' }, // pragma: allowlist secret
+          data: { email, password: 'SyntheticPatient123', firstName: 'Status', lastName: 'Patient' },
         })
       ).status(),
     ).toBe(200)

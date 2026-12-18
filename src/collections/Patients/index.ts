@@ -8,7 +8,6 @@ import { patientSupabaseCreateHook } from './hooks/patientSupabaseCreate'
 import { patientSupabaseDeleteHook } from './hooks/patientSupabaseDelete'
 import { requireInquiryIdentityScrubBeforePatientDeleteHook } from './hooks/requireInquiryIdentityScrub'
 
-// Authentication-enabled collection for Patients (API access only)
 export const Patients: CollectionConfig = {
   slug: 'patients',
   auth: {

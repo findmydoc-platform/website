@@ -211,8 +211,6 @@ function resolveCapabilityBroker(): CapabilityBroker {
   return broker
 }
 
-// Next.js can evaluate route code and Payload collection hooks as separate server module instances.
-// The immutable process-wide broker shares opaque identities while keeping its mutable state closure-private.
 const capabilityBroker = resolveCapabilityBroker()
 
 function capabilityIdentity(req: PayloadRequest): object | undefined {
@@ -228,7 +226,6 @@ export function openStorageCapability(transactionID: number | string, worker?: W
   }
 }
 
-/** Only command acceptance can create an already-scrubbed, non-deliverable participant operation. */
 export function openSuppressedAcceptanceCapability(transactionID: number | string, input: SuppressedAcceptance) {
   const command = validateCommand(input.command)
   if (
@@ -333,7 +330,6 @@ export function storageWorkerAuthority(req: PayloadRequest) {
   return state?.kind === 'storage' ? state.worker : undefined
 }
 
-// Issued only after the worker or provider storage seam completes its guarded outbox update.
 export function authorizeEventAppends(req: PayloadRequest, outbox: number, sequences: number[]) {
   const identity = capabilityIdentity(req)
   if (!identity || !capabilityBroker.authorizeEventAppends(identity, outbox, sequences))
@@ -346,7 +342,6 @@ export function consumeEventAppend(req: PayloadRequest, outbox: number, sequence
     throw new TransactionalEmailError('access-denied')
 }
 
-// The retention transaction grants each deletion only after checking the persisted expiry.
 export function authorizeRetentionDeletes(req: PayloadRequest, outbox: number, eventIds: number[]) {
   const identity = capabilityIdentity(req)
   if (!identity || !capabilityBroker.authorizeRetentionDeletes(identity, outbox, eventIds))

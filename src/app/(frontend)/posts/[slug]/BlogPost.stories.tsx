@@ -37,7 +37,6 @@ const toCardProps = (post: Partial<BlogCardBaseProps>): BlogCardBaseProps | null
 export const Default: StoryObj = {
   render: () => (
     <div className="flex min-h-screen flex-col">
-      {/* Post Hero */}
       <PostHero
         title="Die Zukunft der Zahnmedizin: KI und digitale Diagnostik"
         excerpt="Die Integration von künstlicher Intelligenz und digitalen Technologien verändert die zahnmedizinische Praxis grundlegend."
@@ -60,13 +59,10 @@ export const Default: StoryObj = {
         }}
       />
 
-      {/* Action Bar */}
       <PostActionBar />
 
-      {/* Post Content */}
       <Container className="py-12 md:py-16 lg:py-20">
         <div className="mx-auto max-w-3xl">
-          {/* Prose Content Mock */}
           <div className="prose prose-lg max-w-none dark:prose-invert">
             <p className="lead text-xl text-muted-foreground">
               Die Integration von künstlicher Intelligenz und digitalen Technologien verändert die zahnmedizinische
@@ -132,7 +128,6 @@ export const Default: StoryObj = {
         </div>
       </Container>
 
-      {/* Related Posts Section */}
       <section className="border-t bg-muted/30 py-12 md:py-16">
         <Container>
           <h2 className="mb-8 text-2xl font-bold md:text-3xl">Ähnliche Artikel</h2>

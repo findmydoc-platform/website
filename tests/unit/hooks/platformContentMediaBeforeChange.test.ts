@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest'
 import type { SanitizedCollectionConfig, PayloadRequest, RequestContext } from 'payload'
 import type { PlatformContentMedia } from '@/payload-types'
 
-// Mock crypto to produce a stable, predictable short-hash for tests.
 vi.mock('crypto', () => {
   const impl = {
     createHash: () => ({
@@ -37,7 +36,6 @@ describe('beforeChangePlatformContentMedia', () => {
       context: emptyContext,
     })) as Record<string, unknown>
 
-    // shortHash is mocked so first 10 chars === '8686b7a110'
     expect(result.createdBy).toBe(9)
     expect(result.filename).toBe('8686b7a110-hero.png')
     expect(result.storagePath).toBe('platform/8686b7a110-hero.png')
@@ -60,8 +58,6 @@ describe('beforeChangePlatformContentMedia', () => {
       context: emptyContext,
     })) as Record<string, unknown>
 
-    // On metadata-only updates without a new upload, the existing storagePath
-    // from originalDoc is preserved rather than recomputed.
     expect(result.storagePath).toBe('platform/8686b7a110-hero.png')
     expect(result.filename).toBeUndefined()
   })

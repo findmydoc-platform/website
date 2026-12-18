@@ -49,13 +49,11 @@ export function ResetPasswordCompleteForm({
       ) {
         resetPostHogBrowserIdentity()
         if (body.inquiryContinuationPending) {
-          // Discard the signed-out document's in-memory session before continuing the separate inquiry work.
           const completionPath = localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale)
           window.location.assign(`${completionPath}?inquiry=continue`)
           return 'inquiry-continuation'
         }
         writeAuthFlash(createPasswordResetCompleteFlash())
-        // A full navigation discards this document's in-memory Supabase session after server cookie cleanup.
         const signInPath =
           body.redirectTo === '/login/patient?status=recovery-complete'
             ? `${localizedPatientAuthPath('/login/patient', locale)}?status=recovery-complete`

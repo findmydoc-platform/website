@@ -142,7 +142,6 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
         }
       />
 
-      {/* Allows redirects for valid pages too */}
       {requestPath && <PayloadRedirects disableNotFound url={requestPath} />}
 
       {draft && <LivePreviewListener />}
@@ -162,7 +161,6 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
         aiDisclosure={resolveImageDisclosure(heroMedia?.aiDisclosure, heroMedia?.aiDisclosureOnImage)}
       />
 
-      {/* Action Bar - Back Link & Share Button */}
       <PostShareActionBar
         backLink={{
           label: t('article.back'),

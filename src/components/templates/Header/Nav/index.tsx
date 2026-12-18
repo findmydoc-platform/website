@@ -22,10 +22,6 @@ const defaultCopy: HeaderNavCopy = {
   close: 'Close menu',
 }
 
-/* ------------------------------------------------------------------ */
-/*  Desktop dropdown for a single nav item with subItems              */
-/* ------------------------------------------------------------------ */
-
 const DesktopDropdown: React.FC<{
   item: HeaderNavItem
   open: boolean
@@ -105,10 +101,6 @@ const DesktopDropdown: React.FC<{
   )
 }
 
-/* ------------------------------------------------------------------ */
-/*  Mobile menu (slide-down panel with accordion sub-items)           */
-/* ------------------------------------------------------------------ */
-
 const MobileMenu: React.FC<{
   navItems: HeaderNavItem[]
   open: boolean
@@ -187,10 +179,6 @@ const MobileMenu: React.FC<{
   )
 }
 
-/* ------------------------------------------------------------------ */
-/*  HeaderNav — main export                                           */
-/* ------------------------------------------------------------------ */
-
 export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCopy }> = ({
   navItems,
   copy = defaultCopy,
@@ -240,7 +228,6 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
 
   useEffect(() => clearCloseDelay, [clearCloseDelay])
 
-  // Close desktop dropdown on outside click
   useEffect(() => {
     if (openIndex === null) return
     const handleClickOutside = (event: MouseEvent) => {
@@ -256,7 +243,6 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
 
   return (
     <>
-      {/* Desktop nav */}
       <nav ref={desktopNavRef} className="hidden items-center gap-4 lg:flex lg:gap-6" aria-label={copy.main}>
         {items.map((item, i) => {
           const itemKey = getNavItemKey(item, i)
@@ -310,7 +296,6 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
         </button>
       ) : null}
 
-      {/* Mobile panel */}
       {hasMobileMenuItems ? (
         <MobileMenu navItems={items} open={isMobileMenuOpen} onClose={closeMobileMenu} label={copy.mobile} />
       ) : null}

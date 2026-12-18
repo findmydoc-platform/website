@@ -19,8 +19,6 @@ export async function POST(request: Request) {
     const req = await createLocalReq({}, payload)
     req.headers = request.headers
     await resendPatientVerification(req, parsed.data)
-  } catch {
-    // Account eligibility, throttling and infrastructure failures share one neutral public response.
-  }
+  } catch {}
   return response({ success: true })
 }

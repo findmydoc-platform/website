@@ -42,7 +42,6 @@ function sameIdentity(user: User | null, action: AuthAction, principal: Recovery
   )
 }
 
-/** One command derives its closed principal variant from the action and current Payload authority. */
 export function createPasswordRecoveryCatalogEntry(dependencies: Dependencies): CatalogEntry<Command> {
   const now = dependencies.now ?? Date.now
   async function load(command: Command) {

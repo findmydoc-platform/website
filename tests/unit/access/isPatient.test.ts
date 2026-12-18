@@ -1,9 +1,3 @@
-/**
- * Unit Tests for isPatient Access Functions
- *
- * Tests patient identification and profile access functions.
- */
-
 import { describe, test, beforeEach } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
@@ -58,7 +52,7 @@ describe('isPatient', () => {
     test('Patient denied access to different profile (with id check)', () => {
       const patientUser = mockUsers.patient(789)
       const args = createAccessArgs(patientUser) as ReturnType<typeof createAccessArgs> & { id?: number }
-      args.id = 456 // Different ID
+      args.id = 456
       const result = isOwnPatient(args)
       expectAccess.none(result)
     })

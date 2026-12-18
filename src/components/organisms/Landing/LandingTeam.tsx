@@ -81,14 +81,12 @@ export const LandingTeam: React.FC<LandingTeamProps> = ({
 
         <Carousel opts={{ align: 'start', loop: true }} className="mx-auto w-full">
           <CarouselContent className="-ml-6">
-            {/* Using basis-[85%] so each slide nearly fills the viewport while still revealing a sliver of the next card; standard basis fractions (e.g. 4/5 or 5/6) are either too narrow or too wide for this carousel design. */}
             {team.map((member, index) => {
               const image = getTeamMemberImageProps(member)
 
               return (
                 <CarouselItem key={index} className="basis-[85%] pl-6 sm:basis-1/2 md:basis-1/3">
                   <AiImageDisclosureFrame display={member.aiDisclosure}>
-                    {/* Using an arbitrary aspect ratio here to force a more vertical photo crop as required by the design. */}
                     <div className="relative aspect-[3/4] min-h-112 w-full overflow-hidden rounded-3xl md:min-h-136">
                       <Image
                         src={image.src}

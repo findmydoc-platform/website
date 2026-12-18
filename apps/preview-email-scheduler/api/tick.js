@@ -4,7 +4,6 @@ const previewWorker = 'https://preview.findmydoc.eu/api/internal/transactional-e
 const noStore = { 'Cache-Control': 'no-store' }
 
 export default {
-  /** @param {Request} request @returns {Promise<Response>} */
   async fetch(request) {
     const secret = process.env.CRON_SECRET
     if (!secret || secret.length < 32) return new Response(null, { status: 401, headers: noStore })
@@ -24,7 +23,6 @@ export default {
     }
 
     try {
-      /** @type {Record<string, string>} */
       const headers = { Authorization: `Bearer ${secret}` }
       const oidcToken = request.headers.get('x-vercel-oidc-token')
       if (oidcToken) headers['x-vercel-trusted-oidc-idp-token'] = oidcToken

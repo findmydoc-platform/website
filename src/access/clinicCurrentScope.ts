@@ -5,7 +5,6 @@ import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignme
 import { guardNotificationAuthorizationSession } from '@/features/clinicNotifications/authorizationBarrier'
 import { normalizeNativeFinalWriteOperation } from './nativeFinalOperation'
 
-/** Direct Clinic documents use their own ID as the target; future adapters may also carry clinicId in the route. */
 export const currentClinicProfileAccess: Access = async ({ req, id }) => {
   if (isPlatformStaff({ req })) return true
   if (req.user?.collection !== 'clinicStaff') return false
@@ -24,7 +23,6 @@ export const currentClinicOrPublicRead: Access = async (args) =>
     ? currentClinicProfileAccess(args)
     : { status: { equals: 'approved' } }
 
-/** The native transaction still holds both source-clinic and personal authorization barriers here. */
 export async function verifyClinicBusinessWrite({
   req,
   result,

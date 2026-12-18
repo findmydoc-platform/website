@@ -1,4 +1,3 @@
-// The serving deployment still has an empty allowlist.
 globalThis.fetch = async (url, request) => {
   if (
     url !== 'https://preview.findmydoc.eu/api/internal/transactional-email/preview-recipients' ||

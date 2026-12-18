@@ -16,9 +16,6 @@ interface EnsurePatientArgs {
   req: PayloadRequest | undefined
 }
 
-/**
- * Idempotently provisions a patient record when a Supabase user logs in for the first time.
- */
 export async function ensurePatientOnAuth({ payload, authData, logger, req }: EnsurePatientArgs) {
   const activeLogger = createScopedLogger((logger ?? payload.logger) as ServerLogger, {
     scope: 'auth.supabase',

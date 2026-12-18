@@ -26,7 +26,6 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
 
-    // Validate request body
     const validation = loginSchema.safeParse(body)
     if (!validation.success) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
@@ -49,10 +48,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify user type is one of the allowed types
     const tokenUserType = authData.user.app_metadata?.user_type
     if (!allowedUserTypes.includes(tokenUserType)) {
-      // Sign out the user since they're not authorized for this endpoint
       await supabase.auth.signOut()
 
       const allowedTypesText = allowedUserTypes.join(' or ')
@@ -64,14 +61,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Determine redirect URL based on user type
     const redirectUrl = tokenUserType === 'patient' ? '/patient/inquiries' : '/admin'
 
     if (tokenUserType === 'patient' && authData.session) {
       try {
         await continueInquiryPreparationAfterPasswordSignIn(request.headers, authData.user)
       } catch {
-        // A completed password sign-in is never repeated or undone because preparation persistence failed.
         logger.warn(
           { event: 'auth.inquiry_preparation.continuation_unavailable' },
           'Prepared inquiry continuation is unavailable.',

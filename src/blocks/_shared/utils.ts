@@ -1,8 +1,3 @@
-/**
- * Shared utility functions for resolving CMS links and types.
- * These utilities help normalize Payload-shaped links into presentational props.
- */
-
 import {
   appendContentLocaleToPath,
   isReservedPageSlug,
@@ -68,10 +63,6 @@ export function resolveHrefFromReference(
   return appendContentLocaleToHref(buildReferencePath(relationTo, slug), contentLocale)
 }
 
-/**
- * Resolves a CMS link shape into a plain href string.
- * Handles both reference links (with relationTo/value/slug) and custom URL links.
- */
 export function resolveHrefFromCMSLink(link: CMSLinkShape, contentLocale?: ContentLocaleContext): string | undefined {
   if (link.type === 'group') {
     return undefined

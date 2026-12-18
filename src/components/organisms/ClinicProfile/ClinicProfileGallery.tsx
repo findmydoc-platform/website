@@ -214,13 +214,14 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
   const [failedKey, setFailedKey] = React.useState<number | null>(null)
   const thumbnailStrip = React.useRef<HTMLDivElement>(null)
 
-  React.useEffect(() => {
-    if (!previous) return
+  const releaseFadedPhoto = React.useCallback((layer: HTMLDivElement | null) => {
+    if (!layer) return
     const timeout = window.setTimeout(() => setPrevious(null), 180)
     return () => window.clearTimeout(timeout)
-  }, [previous])
+  }, [])
 
-  React.useEffect(() => {
+  const watchPhotoMotion = React.useCallback((viewer: HTMLDivElement | null) => {
+    if (!viewer) return
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
     const releasePreviousPhoto = () => {
       if (motionPreference.matches) setPrevious(null)
@@ -263,8 +264,8 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
   const current = images[shown.index]
   const failed = failedKey === shown.key
 
-  React.useEffect(() => {
-    const dialog = thumbnailStrip.current?.closest('[role="dialog"]')
+  const listenForGalleryNavigation = (stage: HTMLDivElement | null) => {
+    const dialog = stage?.closest('[role="dialog"]')
     if (!dialog) return
     const navigate = (event: Event) => {
       if (!(event instanceof KeyboardEvent) || event.altKey || event.ctrlKey || event.metaKey) return
@@ -274,11 +275,12 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
     }
     dialog.addEventListener('keydown', navigate)
     return () => dialog.removeEventListener('keydown', navigate)
-  })
+  }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8">
+    <div ref={watchPhotoMotion} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8">
       <div
+        ref={images.length > 1 ? listenForGalleryNavigation : undefined}
         aria-busy={!initialReady || Boolean(pending)}
         className="relative h-[50dvh] min-h-24 overflow-hidden rounded-xl bg-site-canvas min-[600px]:h-[52dvh]"
       >
@@ -289,6 +291,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
           return (
             <div
               key={layer.key}
+              ref={layer.key === previous?.key ? releaseFadedPhoto : undefined}
               aria-hidden={!currentLayer || failed}
               className={`absolute inset-0 bg-site-canvas ${layer.key === pending?.key ? 'opacity-0' : ''} ${currentLayer && previous ? motion.photoEntry : ''}`}
             >

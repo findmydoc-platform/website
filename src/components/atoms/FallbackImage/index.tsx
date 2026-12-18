@@ -13,18 +13,17 @@ type FallbackImageProps = ImageProps & {
 }
 
 export const FallbackImage: React.FC<FallbackImageProps> = ({ fallbackSrc, src, onError, ...props }) => {
-  const [sourceIndex, setSourceIndex] = React.useState(0)
+  const [selection, setSelection] = React.useState({ src, index: 0 })
   const { alt, blurDataURL, fill, height, loading, placeholder, priority, quality, sizes, width, ...restProps } = props
   const sources = [src, ...[fallbackSrc].flat()]
 
-  React.useEffect(() => {
-    setSourceIndex(0)
-  }, [src])
+  if (selection.src !== src) setSelection({ src, index: 0 })
 
   const resolvedSizes = sizes ?? (fill ? '100vw' : undefined)
 
   const resolvedLoading = loading || (!priority ? 'lazy' : undefined)
 
+  const sourceIndex = selection.src === src ? selection.index : 0
   const source = sources[sourceIndex] ?? sources.at(-1) ?? src
   const isReplacement = typeof source === 'object' && 'replacementSrc' in source
 
@@ -44,7 +43,9 @@ export const FallbackImage: React.FC<FallbackImageProps> = ({ fallbackSrc, src, 
       width={fill ? undefined : width}
       src={isReplacement ? source.replacementSrc : source}
       onError={(event) => {
-        setSourceIndex((currentIndex) => Math.min(currentIndex + 1, sources.length - 1))
+        setSelection((current) =>
+          current.src === src ? { src, index: Math.min(current.index + 1, sources.length - 1) } : current,
+        )
         onError?.(event)
       }}
     />

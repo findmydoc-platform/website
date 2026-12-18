@@ -140,17 +140,25 @@ const toVisibilityViewModel = (value: unknown): CacheRevalidationVisibilityViewM
 }
 
 const CacheRevalidationVisibilityWidget: React.FC = () => {
+  const activeRequest = React.useRef<AbortController | null>(null)
   const [snapshot, setSnapshot] = React.useState<CacheRevalidationVisibilityViewModel | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [accessDenied, setAccessDenied] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
   const loadVisibility = React.useCallback(async () => {
+    activeRequest.current?.abort()
+    const request = new AbortController()
+    activeRequest.current = request
     setLoading(true)
     setError(null)
 
     try {
-      const response = await fetch('/api/cache-revalidation/visibility', { credentials: 'include' })
+      const response = await fetch('/api/cache-revalidation/visibility', {
+        credentials: 'include',
+        signal: request.signal,
+      })
+      if (request.signal.aborted) return
       if (response.status === 403) {
         setSnapshot(null)
         setAccessDenied(true)
@@ -162,6 +170,7 @@ const CacheRevalidationVisibilityWidget: React.FC = () => {
       }
 
       const data = (await response.json()) as unknown
+      if (request.signal.aborted) return
       const viewModel = toVisibilityViewModel(data)
       if (!viewModel) {
         throw new Error('Unexpected response')
@@ -170,20 +179,28 @@ const CacheRevalidationVisibilityWidget: React.FC = () => {
       setAccessDenied(false)
       setSnapshot(viewModel)
     } catch (loadError: unknown) {
+      if (request.signal.aborted) return
       setSnapshot(null)
       setAccessDenied(false)
       setError(loadError instanceof Error ? loadError.message : String(loadError))
     } finally {
-      setLoading(false)
+      if (!request.signal.aborted) setLoading(false)
+      if (activeRequest.current === request) activeRequest.current = null
     }
   }, [])
 
-  React.useEffect(() => {
-    void loadVisibility()
-  }, [loadVisibility])
+  const loadVisibleAuditCard = React.useCallback(
+    (card: HTMLElement | null) => {
+      if (!card) return
+      void loadVisibility()
+      return () => activeRequest.current?.abort()
+    },
+    [loadVisibility],
+  )
 
   return (
     <CacheRevalidationVisibilityCardView
+      cardRef={loadVisibleAuditCard}
       accessDenied={accessDenied}
       error={error}
       loading={loading}

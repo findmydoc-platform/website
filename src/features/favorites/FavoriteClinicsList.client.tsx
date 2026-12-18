@@ -243,46 +243,44 @@ export function FavoriteClinicsList({
   locale?: UiCopyLocale
   messages: SavedClinicsListMessages
 }) {
-  const [items, setItems] = React.useState(initialItems)
+  const [{ items, focus }, updateList] = React.useState<{
+    items: FavoriteClinicListItem[]
+    focus?: number | 'browse'
+  }>({ items: initialItems })
   const [removedClinicName, setRemovedClinicName] = React.useState<string | null>(null)
   const translate = React.useMemo(() => createSavedClinicsListTranslator(locale, messages), [locale, messages])
   const browseHref = LISTING_COMPARISON_PATHS[locale]
   const loginHref = buildPatientLoginHref(SAVED_CLINICS_PATHS[locale], locale)
-  const emptyBrowseRef = React.useRef<HTMLAnchorElement>(null)
-  const listRef = React.useRef<HTMLUListElement>(null)
-  const nextFocusFavoriteIdRef = React.useRef<number | null>(null)
-  const shouldFocusEmptyBrowseRef = React.useRef(false)
   const count = items.length
   const formattedCount = new Intl.NumberFormat(locale).format(count)
 
-  React.useEffect(() => {
-    const nextFocusFavoriteId = nextFocusFavoriteIdRef.current
-    const shouldFocusEmptyBrowse = shouldFocusEmptyBrowseRef.current
-    nextFocusFavoriteIdRef.current = null
-    shouldFocusEmptyBrowseRef.current = false
-
-    if (nextFocusFavoriteId) {
-      const nextItem = listRef.current?.querySelector<HTMLElement>(
-        `[data-favorite-id="${nextFocusFavoriteId}"] a, [data-favorite-id="${nextFocusFavoriteId}"] button`,
+  const focusNextFavorite = React.useCallback(
+    (list: HTMLUListElement | null) => {
+      if (!list || typeof focus !== 'number') return
+      const nextItem = list.querySelector<HTMLElement>(
+        `[data-favorite-id="${focus}"] a, [data-favorite-id="${focus}"] button`,
       )
       nextItem?.focus()
-      return
-    }
-
-    if (shouldFocusEmptyBrowse) {
-      emptyBrowseRef.current?.focus()
-    }
-  }, [items])
+    },
+    [focus],
+  )
+  const focusBrowse = React.useCallback(
+    (link: HTMLAnchorElement | null) => {
+      if (focus === 'browse') link?.focus()
+    },
+    [focus],
+  )
 
   const handleRemove = React.useCallback((favoriteId: number, clinicName: string) => {
     setRemovedClinicName(clinicName)
-    setItems((current) => {
-      const removedIndex = current.findIndex((entry) => entry.favoriteId === favoriteId)
-      const nextFocusItem = removedIndex >= 0 ? (current[removedIndex + 1] ?? current[removedIndex - 1] ?? null) : null
-      nextFocusFavoriteIdRef.current = nextFocusItem?.favoriteId ?? null
-      shouldFocusEmptyBrowseRef.current = current.length === 1
-
-      return current.filter((entry) => entry.favoriteId !== favoriteId)
+    updateList((current) => {
+      const index = current.items.findIndex((entry) => entry.favoriteId === favoriteId)
+      if (index < 0) return current
+      const next = current.items[index + 1] ?? current.items[index - 1]
+      return {
+        items: current.items.filter((entry) => entry.favoriteId !== favoriteId),
+        focus: next?.favoriteId ?? 'browse',
+      }
     })
   }, [])
 
@@ -294,7 +292,7 @@ export function FavoriteClinicsList({
       </p>
 
       {count === 0 ? (
-        <SavedClinicsEmptyState browseHref={browseHref} browseRef={emptyBrowseRef} translate={translate} />
+        <SavedClinicsEmptyState browseHref={browseHref} browseRef={focusBrowse} translate={translate} />
       ) : (
         <div className="space-y-5">
           <SavedListSummary
@@ -305,7 +303,7 @@ export function FavoriteClinicsList({
           />
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
-            <ul ref={listRef} className="space-y-3" aria-label={translate('listLabel')}>
+            <ul ref={focusNextFavorite} className="space-y-3" aria-label={translate('listLabel')}>
               {items.map((item, index) => (
                 <SavedClinicCard
                   key={item.favoriteId}

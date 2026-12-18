@@ -39,7 +39,7 @@ function focusInquiryFeedback(target: HTMLElement | null) {
 export type ClinicProfileInquiryProps = {
   clinicName: string
   sectionId: string
-  sectionRef: React.RefObject<HTMLElement | null>
+  sectionRef: React.Ref<HTMLElement>
   headingRef?: React.Ref<HTMLHeadingElement>
   fields: InquiryInputFields
   consentAccepted: boolean
@@ -159,24 +159,27 @@ export function ClinicProfileInquiry({
     },
   })
 
-  React.useEffect(() => {
-    if (!message) return
-    if (selectionError === 'selection') {
-      return focusInquiryFeedback(treatmentSelectRef.current || doctorSelectRef.current)
-    }
-
-    const target =
-      selectionError === 'doctor'
-        ? doctorSelectRef.current || treatmentSelectRef.current
-        : selectionError === 'treatment'
-          ? treatmentSelectRef.current
-          : feedbackRef.current
-    return focusInquiryFeedback(target)
-  }, [feedbackRef, message, selectionError])
-
-  React.useEffect(() => {
-    if (reauthenticationHref) return focusInquiryFeedback(feedbackRef.current)
-  }, [feedbackRef, reauthenticationHref])
+  const focusInquiryResult = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      feedbackRef.current = node
+      if (!node || (!message && !reauthenticationHref)) return
+      let target: HTMLElement | null = node
+      if (!reauthenticationHref && selectionError) {
+        target =
+          selectionError === 'doctor'
+            ? doctorSelectRef.current || treatmentSelectRef.current
+            : selectionError === 'selection'
+              ? treatmentSelectRef.current || doctorSelectRef.current
+              : treatmentSelectRef.current
+      }
+      const cancelFocus = focusInquiryFeedback(target)
+      return () => {
+        cancelFocus?.()
+        feedbackRef.current = null
+      }
+    },
+    [feedbackRef, message, reauthenticationHref, selectionError],
+  )
 
   const handleSubmit = React.useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -604,7 +607,7 @@ export function ClinicProfileInquiry({
           </Field>
 
           <Alert
-            ref={feedbackRef}
+            ref={focusInquiryResult}
             variant={hasError ? 'error' : 'success'}
             role={hasError ? 'alert' : 'status'}
             tabIndex={hasFeedback ? -1 : undefined}

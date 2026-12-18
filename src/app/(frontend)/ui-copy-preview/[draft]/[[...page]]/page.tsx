@@ -37,8 +37,7 @@ export default async function PersonalCopyPreview({
   const selection = await resolvePersonalCopyCatalog(preview.identity)
   const messages = await personalRuntimeMessages(preview.identity, target.locale)
   return (
-    <>
-      <CopyPreviewRefresh editor={editor} />
+    <CopyPreviewRefresh editor={editor}>
       {messages ? (
         <ProductCopyPreview
           root={personalCopyPreviewPath(draft, preview.lease ?? undefined)}
@@ -53,6 +52,6 @@ export default async function PersonalCopyPreview({
             : notices.unavailable}
         </CopyPreviewNotice>
       )}
-    </>
+    </CopyPreviewRefresh>
   )
 }

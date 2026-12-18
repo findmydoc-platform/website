@@ -115,15 +115,17 @@ export function useFavoriteClinic({
   onFavoriteChange?: (change: FavoriteClinicButtonChange) => void
 }) {
   const [favoriteId, setFavoriteId] = React.useState<number | null>(initialFavoriteId)
+  const [lastInitialFavoriteId, setLastInitialFavoriteId] = React.useState(initialFavoriteId)
   const [isPending, setIsPending] = React.useState(false)
   const [feedbackState, setFeedbackState] = React.useState<'error' | 'saved' | 'removed' | null>(null)
   const [requiresLogin, setRequiresLogin] = React.useState(false)
   const isFavorite = favoriteId !== null
   const pending = React.useRef(false)
 
-  React.useEffect(() => {
+  if (lastInitialFavoriteId !== initialFavoriteId) {
+    setLastInitialFavoriteId(initialFavoriteId)
     setFavoriteId(initialFavoriteId ?? null)
-  }, [initialFavoriteId])
+  }
 
   const emitChange = React.useCallback(
     (change: FavoriteClinicButtonChange) => {

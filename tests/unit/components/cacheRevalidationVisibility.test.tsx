@@ -210,7 +210,10 @@ describe('CacheRevalidationVisibilityWidget', () => {
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
     expect(screen.getByRole('region').querySelector('[aria-live=polite]')?.textContent ?? '').toMatch(/\S/)
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith('/api/cache-revalidation/visibility', { credentials: 'include' })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/cache-revalidation/visibility',
+      expect.objectContaining({ credentials: 'include' }),
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh cache revalidation visibility' }))
 

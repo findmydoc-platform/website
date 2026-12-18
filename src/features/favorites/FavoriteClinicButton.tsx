@@ -1,6 +1,5 @@
 'use client'
 
-import * as React from 'react'
 import Link from 'next/link'
 import { Heart } from 'lucide-react'
 
@@ -43,6 +42,10 @@ const VARIANT_CLASSNAMES: Record<FavoriteClinicButtonVariant, string> = {
   list: 'h-11 w-full gap-2 px-4 text-sm font-semibold',
 }
 
+function focusLoginLink(link: HTMLAnchorElement | null) {
+  link?.focus()
+}
+
 export function FavoriteClinicButton({
   clinicId,
   initialFavoriteId = null,
@@ -73,7 +76,6 @@ export function FavoriteClinicButton({
     favoriteApi,
     onFavoriteChange,
   })
-  const loginLinkRef = React.useRef<HTMLAnchorElement>(null)
   const errorMessage =
     feedbackState === 'error' ? (feedback?.error ?? 'We could not update your saved clinics. Please try again.') : null
   const label = isPending ? (isFavorite ? removingLabel : pendingLabel) : isFavorite ? savedLabel : unsavedLabel
@@ -93,10 +95,6 @@ export function FavoriteClinicButton({
         ? 'primary'
         : 'secondary'
 
-  React.useEffect(() => {
-    if (requiresLogin) loginLinkRef.current?.focus()
-  }, [requiresLogin])
-
   if (!isPatient || requiresLogin) {
     const loginLabel = requiresLogin ? reauthenticateLabel : undefined
     return (
@@ -112,7 +110,7 @@ export function FavoriteClinicButton({
         <Link
           href={loginHref}
           lang={lang}
-          ref={loginLinkRef}
+          ref={requiresLogin ? focusLoginLink : undefined}
           aria-label={loginLabel ?? (isFavorite ? savedAriaLabel : unsavedAriaLabel) ?? buttonAriaLabel}
         >
           {shouldShowIcon ? <Heart className="size-4" aria-hidden={true} /> : null}

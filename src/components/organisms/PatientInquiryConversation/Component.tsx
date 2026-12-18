@@ -518,7 +518,6 @@ export function PatientInquiryConversation({
     reportReturnFocusRef.current = returnFocusElement ?? null
     setReportTarget(target)
   }, [])
-  const errorHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const conversationHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const restrictionHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const timelineRef = React.useRef<HTMLDivElement>(null)
@@ -544,60 +543,76 @@ export function PatientInquiryConversation({
     setHasNewMessages(false)
   }, [])
 
-  React.useEffect(() => {
-    if (!composer.file && fileInputRef.current) fileInputRef.current.value = ''
-  }, [composer.file])
+  const attachFileInput = React.useCallback(
+    (input: HTMLInputElement | null) => {
+      fileInputRef.current = input
+      if (input && !composer.file) input.value = ''
+    },
+    [composer.file],
+  )
 
-  React.useEffect(() => {
-    if (status === 'error') errorHeadingRef.current?.focus()
-  }, [status])
+  const focusConversationError = React.useCallback((heading: HTMLHeadingElement | null) => heading?.focus(), [])
+  const attachConversationHeading = React.useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      conversationHeadingRef.current = heading
+      if (!heading || replyAllowed || !composerFocusedRef.current) return
+      composerFocusedRef.current = false
+      if (document.activeElement === document.body) heading.focus()
+    },
+    [replyAllowed],
+  )
 
-  React.useEffect(() => {
-    if (replyAllowed || !composerFocusedRef.current) return
-    composerFocusedRef.current = false
-    if (document.activeElement === document.body) conversationHeadingRef.current?.focus()
-  }, [replyAllowed])
-
-  React.useEffect(() => {
-    const previous = previousSendStatusRef.current
-    previousSendStatusRef.current = composer.sendStatus
-    if (restoreMessageFocusRef.current && composer.sendStatus !== 'sending' && composer.sendStatus !== 'uploading') {
-      restoreMessageFocusRef.current = false
-      if (document.activeElement === document.body) messageInputRef.current?.focus()
-    }
-    if ((previous === 'sending' || previous === 'uploading') && composer.sendStatus === 'idle' && !composer.error) {
-      setAnnouncement(t('inbox.conversation.sent'))
-    } else if (composer.sendStatus === 'uploading') {
-      setAnnouncement(t('inbox.attachment.uploadingAnnouncement'))
-    }
-  }, [composer.error, composer.sendStatus, t])
-
-  React.useEffect(() => {
-    if (!detail || status !== 'ready') return
-    const timeline = timelineRef.current
-    if (!timeline) return
-    const previous = previousDetailRef.current
-    const changedInquiry = previous.id !== detail.id
-    const added = !changedInquiry && detail.timeline.length > previous.length
-    const lastItem = detail.timeline.at(-1)
-    const patientSent = lastItem?.kind === 'external-message' && lastItem.actor.isCurrentActor
-    const nearEnd = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 72
-    previousDetailRef.current = { id: detail.id, length: detail.timeline.length }
-
-    window.requestAnimationFrame(() => {
-      if (changedInquiry) {
-        const unread = timeline.querySelector<HTMLElement>('[data-first-unread="true"]')
-        if (unread && typeof unread.scrollIntoView === 'function') unread.scrollIntoView({ block: 'start' })
-        else timeline.scrollTop = timeline.scrollHeight
-        setHasNewMessages(false)
-      } else if (added && (patientSent || nearEnd)) {
-        scrollTimelineToEnd()
-      } else if (added) {
-        setHasNewMessages(true)
-        setAnnouncement(t('inbox.conversation.received'))
+  const attachReplyInput = React.useCallback(
+    (input: HTMLTextAreaElement | null) => {
+      messageInputRef.current = input
+      if (!input) return
+      const previous = previousSendStatusRef.current
+      previousSendStatusRef.current = composer.sendStatus
+      if (restoreMessageFocusRef.current && composer.sendStatus !== 'sending' && composer.sendStatus !== 'uploading') {
+        restoreMessageFocusRef.current = false
+        if (document.activeElement === document.body) input.focus()
       }
-    })
-  }, [detail, scrollTimelineToEnd, status, t])
+      if ((previous === 'sending' || previous === 'uploading') && composer.sendStatus === 'idle' && !composer.error) {
+        setAnnouncement(t('inbox.conversation.sent'))
+      } else if (composer.sendStatus === 'uploading') {
+        setAnnouncement(t('inbox.attachment.uploadingAnnouncement'))
+      }
+    },
+    [composer.error, composer.sendStatus, t],
+  )
+
+  const positionTimeline = React.useCallback(
+    (timeline: HTMLDivElement | null) => {
+      timelineRef.current = timeline
+      if (!detail || status !== 'ready' || !timeline) return
+      const previous = previousDetailRef.current
+      const changedInquiry = previous.id !== detail.id
+      const added = !changedInquiry && detail.timeline.length > previous.length
+      const lastItem = detail.timeline.at(-1)
+      const patientSent = lastItem?.kind === 'external-message' && lastItem.actor.isCurrentActor
+      const nearEnd = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 72
+      previousDetailRef.current = { id: detail.id, length: detail.timeline.length }
+
+      const frame = window.requestAnimationFrame(() => {
+        if (changedInquiry) {
+          const unread = timeline.querySelector<HTMLElement>('[data-first-unread="true"]')
+          if (unread && typeof unread.scrollIntoView === 'function') unread.scrollIntoView({ block: 'start' })
+          else timeline.scrollTop = timeline.scrollHeight
+          setHasNewMessages(false)
+        } else if (added && (patientSent || nearEnd)) {
+          scrollTimelineToEnd()
+        } else if (added) {
+          setHasNewMessages(true)
+          setAnnouncement(t('inbox.conversation.received'))
+        }
+      })
+      return () => {
+        timelineRef.current = null
+        window.cancelAnimationFrame(frame)
+      }
+    },
+    [detail, scrollTimelineToEnd, status, t],
+  )
 
   if (status === 'loading' || status === 'idle') {
     return (
@@ -618,7 +633,7 @@ export function PatientInquiryConversation({
       <section className="flex min-h-[34rem] flex-col items-center justify-center rounded-xl border border-border bg-card px-6 text-center">
         <AlertCircle className="mb-4 size-12 text-destructive" aria-hidden="true" />
         <Heading
-          ref={errorHeadingRef}
+          ref={focusConversationError}
           as="h2"
           align="center"
           size="h5"
@@ -709,7 +724,7 @@ export function PatientInquiryConversation({
         </span>
         <div className="col-span-2 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1 lg:col-start-2">
           <Heading
-            ref={conversationHeadingRef}
+            ref={attachConversationHeading}
             as="h2"
             align="left"
             className="text-lg leading-6 wrap-anywhere text-foreground"
@@ -891,7 +906,7 @@ export function PatientInquiryConversation({
       </details>
 
       <div
-        ref={timelineRef}
+        ref={positionTimeline}
         aria-label={t('inbox.conversation.history')}
         role="region"
         tabIndex={0}
@@ -1012,7 +1027,7 @@ export function PatientInquiryConversation({
             )}
           >
             <input
-              ref={fileInputRef}
+              ref={attachFileInput}
               type="file"
               hidden
               aria-label={t('inbox.attachment.label')}
@@ -1021,7 +1036,7 @@ export function PatientInquiryConversation({
             />
             {hasSendError ? null : attachmentButton}
             <Textarea
-              ref={messageInputRef}
+              ref={attachReplyInput}
               aria-label={t('inbox.conversation.composer')}
               aria-describedby={hasSendError ? sendErrorId : undefined}
               className={cn(

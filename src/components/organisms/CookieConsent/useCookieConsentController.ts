@@ -20,6 +20,7 @@ function buildCategoryDraft(
 }
 
 export type CookieConsentController = {
+  attachConsentControls: React.RefCallback<HTMLDivElement>
   consent: CookieConsentState | null
   categoryDrafts: CookieConsentCategoryMap
   settingsOpen: boolean
@@ -61,19 +62,19 @@ export function useCookieConsentController({
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const persistenceFailed = React.useRef(false)
 
-  React.useEffect(() => {
-    let currentConsent: CookieConsentState | null = null
-    try {
-      currentConsent = config?.enabled && !persistenceFailed.current ? readConsent(config.consentVersion) : null
-    } catch {}
-    setClientState({ version: config?.consentVersion, consent: currentConsent })
-    setCategoryDrafts(buildCategoryDraft(config?.categories ?? [], currentConsent?.categories))
-  }, [config?.categories, config?.consentVersion, config?.enabled, readConsent])
-
-  React.useEffect(() => {
-    if (clientState === null) return
-    onAnalyticsConsentChange(isReady && isCookieConsentToolAllowed('posthog', config, consent?.categories))
-  }, [clientState, config, consent, isReady, onAnalyticsConsentChange])
+  const attachConsentControls = React.useCallback(
+    (controls: HTMLDivElement | null) => {
+      if (!controls) return
+      let currentConsent: CookieConsentState | null = null
+      try {
+        currentConsent = config?.enabled && !persistenceFailed.current ? readConsent(config.consentVersion) : null
+      } catch {}
+      setClientState({ version: config?.consentVersion, consent: currentConsent })
+      setCategoryDrafts(buildCategoryDraft(config?.categories ?? [], currentConsent?.categories))
+      onAnalyticsConsentChange(isCookieConsentToolAllowed('posthog', config, currentConsent?.categories))
+    },
+    [config, onAnalyticsConsentChange, readConsent],
+  )
 
   const persistConsent = React.useCallback(
     (choice: CookieConsentState['choice'], categories: CookieConsentCategoryMap) => {
@@ -99,8 +100,9 @@ export function useCookieConsentController({
       setClientState({ version: config.consentVersion, consent: persistedConsent })
       setCategoryDrafts(buildCategoryDraft(config.categories, persistedConsent?.categories))
       setSettingsOpen(false)
+      onAnalyticsConsentChange(isCookieConsentToolAllowed('posthog', config, persistedConsent?.categories))
     },
-    [config, isReady, onPersistConsent, readConsent],
+    [config, isReady, onAnalyticsConsentChange, onPersistConsent, readConsent],
   )
 
   const openSettings = React.useCallback(() => {
@@ -130,6 +132,7 @@ export function useCookieConsentController({
   )
 
   return {
+    attachConsentControls,
     consent,
     isReady,
     categoryDrafts,

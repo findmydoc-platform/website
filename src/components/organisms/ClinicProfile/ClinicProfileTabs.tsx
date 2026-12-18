@@ -18,19 +18,22 @@ export function useClinicProfileTabs(id: string) {
   const [active, setActive] = React.useState<ClinicTab>('overview')
   const [displayed, setDisplayed] = React.useState<ClinicTab>('overview')
   const [fade, setFade] = React.useState(false)
-  const anchor = React.useRef<HTMLDivElement>(null)
+  const anchorNode = React.useRef<HTMLDivElement>(null)
   const cancel = React.useRef<(() => void) | undefined>(undefined)
   const requested = React.useRef<ClinicTab>('overview')
   const entry = React.useRef(0)
 
-  React.useEffect(() => cancelClinicMotionOnReduce(() => setFade(false)), [])
-  React.useEffect(
-    () => () => {
+  const anchor = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    anchorNode.current = node
+    const unsubscribe = cancelClinicMotionOnReduce(() => setFade(false))
+    return () => {
+      anchorNode.current = null
       entry.current += 1
       cancel.current?.()
-    },
-    [],
-  )
+      unsubscribe()
+    }
+  }, [])
 
   const activate = (tab: ClinicTab, { onComplete, skipAnchor }: TabEntry = {}) => {
     if (requested.current === tab && !onComplete) return
@@ -43,7 +46,7 @@ export function useClinicProfileTabs(id: string) {
     const preference = clinicMotionPreference()
     const start = window.scrollY
     const target = Math.min(
-      start + (anchor.current?.getBoundingClientRect().top || 0),
+      start + (anchorNode.current?.getBoundingClientRect().top || 0),
       Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
     )
     const distance = target - start
@@ -151,7 +154,7 @@ export function ClinicProfileTabs({
 }: {
   id: string
   active: ClinicTab
-  anchor: React.RefObject<HTMLDivElement | null>
+  anchor: React.Ref<HTMLDivElement>
   counts: Record<Exclude<ClinicTab, 'overview'>, number>
   onActivate: (tab: ClinicTab) => void
 }) {

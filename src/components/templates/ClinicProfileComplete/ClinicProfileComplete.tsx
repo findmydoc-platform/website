@@ -26,6 +26,7 @@ import {
 } from '@/components/organisms/ClinicProfile/clinicProfileMotion'
 
 export type ClinicProfileCompleteProps = {
+  profileRef?: React.RefCallback<HTMLDivElement>
   data: ClinicDetailData
   inquiry: Omit<
     ClinicProfileInquiryProps,
@@ -51,6 +52,7 @@ export type ClinicProfileCompleteProps = {
 
 export function ClinicProfileComplete({
   data,
+  profileRef,
   inquiry,
   favorite,
   share,
@@ -66,12 +68,26 @@ export function ClinicProfileComplete({
   const [showMobileAction, setShowMobileAction] = React.useState(true)
   const [selectionAnnouncement, setSelectionAnnouncement] = React.useState('')
   const experience = React.useRef<HTMLDivElement>(null)
-  const inquirySection = React.useRef<HTMLElement>(null)
   const inquiryFeedback = React.useRef<HTMLDivElement>(null)
   const inquiryHeading = React.useRef<HTMLHeadingElement>(null)
   const inquiryRail = React.useRef<HTMLElement>(null)
   const focusFrame = React.useRef(0)
-  React.useEffect(() => () => cancelAnimationFrame(focusFrame.current), [])
+  const cancelChoiceMotion = React.useRef<(() => void) | undefined>(undefined)
+  const attachProfileExperience = React.useCallback(
+    (profile: HTMLDivElement | null) => {
+      if (!profile) return
+      experience.current = profile
+      const detachProfile: unknown = profileRef?.(profile)
+      return () => {
+        if (typeof detachProfile === 'function') detachProfile()
+        else profileRef?.(null)
+        experience.current = null
+        cancelAnimationFrame(focusFrame.current)
+        cancelChoiceMotion.current?.()
+      }
+    },
+    [profileRef],
+  )
 
   const keepFocusAboveInquiryRail = (event: React.FocusEvent<HTMLDivElement>) => {
     const target = event.target
@@ -97,9 +113,8 @@ export function ClinicProfileComplete({
   }
   const available = data.doctors.length > 0 || data.treatments.length > 0
 
-  React.useEffect(() => {
-    const target = inquirySection.current
-    if (!available || !target) return
+  const observeInquiryForm = React.useCallback((target: HTMLElement | null) => {
+    if (!target) return
     let frame = 0
     const measure = () => {
       const formTop = target.getBoundingClientRect().top
@@ -125,20 +140,20 @@ export function ClinicProfileComplete({
       window.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('resize', schedule)
     }
-  }, [available])
+  }, [])
   const selectedDoctor = data.doctors.find((doctor) => doctor.id === inquiry.selectedDoctorId)
   const selectedTreatment = data.treatments.find((treatment) => treatment.id === inquiry.selectedTreatmentId)
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
     selectedTreatment?.priceFrom != null ? copy.treatmentsPrice(selectedTreatment.priceFrom) : undefined
   const mobileActionVisible = showMobileAction && !inquiry.isSubmitted
-  const lastSelection = React.useRef({ treatment: selectedTreatment?.id, doctor: selectedDoctor?.id })
 
   const selectDoctor = (id: string) => {
     if (id === inquiry.selectedDoctorId) return
     const doctor = data.doctors.find((item) => item.id === id)
     inquiry.onDoctorChange(id)
     setSelectionAnnouncement(doctor ? copy.inquiry.selectedFor(doctor.name) : '')
+    animateChoice(doctor ? 'doctor' : null)
   }
 
   const selectTreatment = (id: string) => {
@@ -146,17 +161,11 @@ export function ClinicProfileComplete({
     const treatment = data.treatments.find((item) => item.id === id)
     inquiry.onTreatmentChange(id)
     setSelectionAnnouncement(treatment ? copy.inquiry.selectedFor(treatment.name) : '')
+    animateChoice(treatment ? 'treatment' : null)
   }
 
-  React.useEffect(() => {
-    const selection = { treatment: selectedTreatment?.id, doctor: selectedDoctor?.id }
-    const kind =
-      selection.treatment && selection.treatment !== lastSelection.current.treatment
-        ? 'treatment'
-        : selection.doctor && selection.doctor !== lastSelection.current.doctor
-          ? 'doctor'
-          : null
-    lastSelection.current = selection
+  function animateChoice(kind: 'doctor' | 'treatment' | null) {
+    cancelChoiceMotion.current?.()
     const preference = clinicMotionPreference()
     if (!kind || preference.matches) return
     let animation: Animation | undefined
@@ -176,20 +185,22 @@ export function ClinicProfileComplete({
         duration: 160,
         easing: 'cubic-bezier(.2,.7,.2,1)',
       })
+      if (animation) void animation.finished.finally(unsubscribe).catch(() => undefined)
+      else unsubscribe()
     })
     const cancel = () => {
       cancelAnimationFrame(frame)
       animation?.cancel()
     }
     const unsubscribe = cancelClinicMotionOnReduce(cancel, preference)
-    return () => {
+    cancelChoiceMotion.current = () => {
       unsubscribe()
       cancel()
     }
-  }, [selectedTreatment?.id, selectedDoctor?.id])
+  }
 
   return (
-    <div ref={experience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
+    <div ref={attachProfileExperience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
       <p role="status" aria-atomic="true" className="sr-only">
         {selectionAnnouncement}
       </p>
@@ -366,7 +377,7 @@ export function ClinicProfileComplete({
                   onTreatmentChange={selectTreatment}
                   clinicName={data.clinicName}
                   sectionId={clinicInquirySectionId}
-                  sectionRef={inquirySection}
+                  sectionRef={observeInquiryForm}
                   headingRef={inquiryHeading}
                   doctors={data.doctors}
                   treatments={data.treatments}

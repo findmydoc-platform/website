@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, type RefObject } from 'react'
+import { useCallback, useState, type RefObject } from 'react'
 
 type UseMobileMenuStateOptions = {
   getFallbackFocusTarget?: () => HTMLElement | null
@@ -37,52 +37,38 @@ export function useMobileMenuState(
     setRequestedOpen((current) => !current)
   }, [])
 
-  useEffect(() => {
-    if (!hasMenuItems && requestedOpen) {
-      setRequestedOpen(false)
-      focusFallbackTarget()
-    }
-  }, [focusFallbackTarget, hasMenuItems, requestedOpen])
+  if (!hasMenuItems && requestedOpen) setRequestedOpen(false)
 
-  useEffect(() => {
-    if (!isOpen) return
+  const attachMobileNavigation = useCallback(
+    (menu: HTMLElement | null) => {
+      if (!menu) return
+      const document = menu.ownerDocument
+      const previousOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
 
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-    }
-  }, [isOpen])
-
-  useEffect(() => {
-    if (!isOpen) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        close({ returnFocus: true })
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') close({ returnFocus: true })
       }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [close, isOpen])
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-
-    const mediaQuery = window.matchMedia('(min-width: 1024px)')
-    const handleChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
-        close()
+      const mediaQuery = window.matchMedia?.('(min-width: 1024px)')
+      const handleViewportChange = (event: MediaQueryListEvent) => {
+        if (event.matches) close()
       }
-    }
-
-    mediaQuery.addEventListener('change', handleChange)
-    return () => mediaQuery.removeEventListener('change', handleChange)
-  }, [close])
+      document.addEventListener('keydown', handleKeyDown)
+      mediaQuery?.addEventListener('change', handleViewportChange)
+      return () => {
+        document.body.style.overflow = previousOverflow
+        document.removeEventListener('keydown', handleKeyDown)
+        mediaQuery?.removeEventListener('change', handleViewportChange)
+        queueMicrotask(() => {
+          if (!menu.isConnected && !menuButtonRef?.current?.isConnected) focusFallbackTarget()
+        })
+      }
+    },
+    [close, focusFallbackTarget, menuButtonRef],
+  )
 
   return {
+    attachMobileNavigation,
     close,
     isOpen,
     toggle,

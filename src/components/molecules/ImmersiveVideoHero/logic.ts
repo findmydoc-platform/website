@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
 export type ImmersiveVideoRenderMode = 'placeholder' | 'reduced-motion' | 'dual-crossfade' | 'native'
 
@@ -42,6 +42,129 @@ export const resolveVideoRenderMode = ({
   return 'native'
 }
 
+type VideoLayer = 'a' | 'b'
+const initialPlayback = {
+  layer: 'a' as VideoLayer,
+  crossfading: false,
+  duration: null as number | null,
+  fallback: false,
+  failed: false,
+}
+
+function createLoopVideos(crossfadeMs: number | undefined, playbackRate: number) {
+  let playback = initialPlayback
+  const videos: Partial<Record<VideoLayer, HTMLVideoElement>> = {}
+  let releasePair: (() => void) | undefined
+  let notify: (() => void) | undefined
+
+  function update(patch: Partial<typeof initialPlayback>) {
+    if (Object.entries(patch).every(([key, value]) => playback[key as keyof typeof playback] === value)) return
+    playback = { ...playback, ...patch }
+    notify?.()
+  }
+
+  function setRate(video: HTMLVideoElement) {
+    video.playbackRate = playbackRate
+    video.defaultPlaybackRate = playbackRate
+  }
+
+  function rewind(video: HTMLVideoElement) {
+    try {
+      video.currentTime = 0
+    } catch {}
+  }
+
+  function metadata(video: HTMLVideoElement) {
+    setRate(video)
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      update({ duration: video.duration })
+    }
+  }
+
+  function attachPair(a: HTMLVideoElement, b: HTMLVideoElement) {
+    let observing = true
+    let transitioning: number | undefined
+    const metadataTimeout = window.setTimeout(() => {
+      if (playback.duration === null) update({ fallback: true })
+    }, 4500)
+    const active = playback.layer === 'a' ? a : b
+    const standby = playback.layer === 'a' ? b : a
+    standby.pause()
+    rewind(standby)
+    if (active.readyState >= 1) metadata(active)
+    void active.play().catch(() => {
+      if (observing) update({ failed: true })
+    })
+
+    const interval = window.setInterval(() => {
+      if (transitioning !== undefined || playback.duration === null) return
+      const activeVideo = playback.layer === 'a' ? a : b
+      const nextVideo = playback.layer === 'a' ? b : a
+      const nextLayer = playback.layer === 'a' ? 'b' : 'a'
+      const activeDuration =
+        Number.isFinite(activeVideo.duration) && activeVideo.duration > 0 ? activeVideo.duration : playback.duration
+      const fadeMs = resolveCrossfadeMs(crossfadeMs, playback.duration)
+      const fadeSeconds = Math.max(fadeMs / 1000, 0.2)
+      if (activeVideo.currentTime < Math.max(activeDuration - fadeSeconds, fadeSeconds)) return
+
+      rewind(nextVideo)
+      void nextVideo.play().catch(() => {
+        if (observing) update({ fallback: true })
+      })
+      update({ crossfading: true })
+      transitioning = window.setTimeout(() => {
+        transitioning = undefined
+        activeVideo.pause()
+        rewind(activeVideo)
+        update({ layer: nextLayer, crossfading: false })
+      }, fadeMs)
+    }, 80)
+
+    return () => {
+      observing = false
+      window.clearTimeout(metadataTimeout)
+      window.clearTimeout(transitioning)
+      window.clearInterval(interval)
+      a.pause()
+      b.pause()
+    }
+  }
+
+  const attachLayer = (layer: VideoLayer) => (video: HTMLVideoElement | null) => {
+    if (!video) return
+    videos[layer] = video
+    setRate(video)
+    if (videos.a && videos.b) releasePair = attachPair(videos.a, videos.b)
+    return () => {
+      releasePair?.()
+      releasePair = undefined
+      delete videos[layer]
+    }
+  }
+  return {
+    subscribe(onChange: () => void) {
+      notify = onChange
+      return () => {
+        notify = undefined
+      }
+    },
+    getSnapshot: () => playback,
+    getServerSnapshot: () => initialPlayback,
+    attachA: attachLayer('a'),
+    attachB: attachLayer('b'),
+    attachNative(video: HTMLVideoElement | null) {
+      if (!video) return
+      setRate(video)
+      return () =>
+        queueMicrotask(() => {
+          if (!video.isConnected) video.pause()
+        })
+    },
+    metadata,
+    fail: () => update({ failed: true }),
+  }
+}
+
 export const useImmersiveVideoLoop = ({
   crossfadeMs,
   playbackRate,
@@ -58,188 +181,40 @@ export const useImmersiveVideoLoop = ({
   withCrossfade?: boolean
 }) => {
   const videoSource = videoUrl?.trim() ?? ''
-
-  const [activeVideoLayer, setActiveVideoLayer] = useState<'a' | 'b'>('a')
-  const [isCrossfading, setIsCrossfading] = useState(false)
-  const [durationSeconds, setDurationSeconds] = useState<number | null>(null)
-  const [fallbackToNativeLoop, setFallbackToNativeLoop] = useState(false)
-  const [videoSourceFailed, setVideoSourceFailed] = useState(false)
-
-  const crossfadeDurationMs = useMemo(
-    () => resolveCrossfadeMs(crossfadeMs, durationSeconds),
-    [crossfadeMs, durationSeconds],
-  )
-  const playbackRateValue = useMemo(() => normalizePlaybackRate(playbackRate), [playbackRate])
-  const shouldRespectReducedMotion = useReducedMotionFallback ?? true
-  const shouldDisableMotion = videoSource.length > 0 && shouldRespectReducedMotion && prefersReducedMotion
-
-  const videoARef = useRef<HTMLVideoElement | null>(null)
-  const videoBRef = useRef<HTMLVideoElement | null>(null)
-  const nativeVideoRef = useRef<HTMLVideoElement | null>(null)
-  const crossfadeLockRef = useRef(false)
-  const crossfadeTimeoutRef = useRef<number | null>(null)
-
-  const hasVideoSource = videoSource.length > 0 && !videoSourceFailed
-  const renderMode = resolveVideoRenderMode({
-    fallbackToNativeLoop,
-    hasVideoSource,
+  const playbackRateValue = normalizePlaybackRate(playbackRate)
+  const shouldDisableMotion = videoSource.length > 0 && (useReducedMotionFallback ?? true) && prefersReducedMotion
+  const mode = resolveVideoRenderMode({
+    hasVideoSource: videoSource.length > 0,
+    fallbackToNativeLoop: false,
     shouldDisableMotion,
     withCrossfade: withCrossfade ?? true,
   })
-
-  useEffect(() => {
-    setActiveVideoLayer('a')
-    setIsCrossfading(false)
-    setDurationSeconds(null)
-    setFallbackToNativeLoop(false)
-    setVideoSourceFailed(false)
-    crossfadeLockRef.current = false
-
-    if (crossfadeTimeoutRef.current !== null) {
-      window.clearTimeout(crossfadeTimeoutRef.current)
-      crossfadeTimeoutRef.current = null
-    }
-  }, [videoSource, withCrossfade, shouldDisableMotion])
-
-  useEffect(() => {
-    return () => {
-      if (crossfadeTimeoutRef.current !== null) {
-        window.clearTimeout(crossfadeTimeoutRef.current)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    if (renderMode !== 'dual-crossfade' || durationSeconds !== null) return
-
-    const metadataTimeout = window.setTimeout(() => {
-      setFallbackToNativeLoop(true)
-    }, 4500)
-
-    return () => {
-      window.clearTimeout(metadataTimeout)
-    }
-  }, [durationSeconds, renderMode])
-
-  useEffect(() => {
-    if (renderMode !== 'dual-crossfade') return
-
-    const activeVideo = activeVideoLayer === 'a' ? videoARef.current : videoBRef.current
-    const standbyVideo = activeVideoLayer === 'a' ? videoBRef.current : videoARef.current
-    if (!activeVideo || !standbyVideo) return
-
-    activeVideo.playbackRate = playbackRateValue
-    activeVideo.defaultPlaybackRate = playbackRateValue
-    standbyVideo.playbackRate = playbackRateValue
-    standbyVideo.defaultPlaybackRate = playbackRateValue
-
-    standbyVideo.pause()
-    try {
-      standbyVideo.currentTime = 0
-    } catch {}
-
-    void activeVideo.play().catch(() => {
-      setVideoSourceFailed(true)
+  const mediaKey = JSON.stringify([mode, videoSource, playbackRateValue, crossfadeMs])
+  const [session, setSession] = useState(() => ({
+    mediaKey,
+    loop: createLoopVideos(crossfadeMs, playbackRateValue),
+  }))
+  if (session.mediaKey !== mediaKey)
+    setSession({
+      mediaKey,
+      loop: createLoopVideos(crossfadeMs, playbackRateValue),
     })
-  }, [activeVideoLayer, playbackRateValue, renderMode, videoSource])
-
-  useEffect(() => {
-    const videoNodes = [videoARef.current, videoBRef.current, nativeVideoRef.current]
-    videoNodes.forEach((videoNode) => {
-      if (!videoNode) return
-      videoNode.playbackRate = playbackRateValue
-      videoNode.defaultPlaybackRate = playbackRateValue
-    })
-  }, [playbackRateValue])
-
-  useEffect(() => {
-    if (renderMode !== 'dual-crossfade' || durationSeconds === null) return
-
-    const monitorInterval = window.setInterval(() => {
-      if (crossfadeLockRef.current) return
-
-      const activeVideo = activeVideoLayer === 'a' ? videoARef.current : videoBRef.current
-      const standbyVideo = activeVideoLayer === 'a' ? videoBRef.current : videoARef.current
-      if (!activeVideo || !standbyVideo) return
-
-      const activeDuration =
-        Number.isFinite(activeVideo.duration) && activeVideo.duration > 0 ? activeVideo.duration : durationSeconds
-      if (!activeDuration || activeDuration <= 0) return
-
-      const crossfadeSeconds = Math.max(crossfadeDurationMs / 1000, 0.2)
-      const triggerAt = Math.max(activeDuration - crossfadeSeconds, crossfadeSeconds)
-      if (activeVideo.currentTime < triggerAt) return
-
-      crossfadeLockRef.current = true
-      const nextLayer: 'a' | 'b' = activeVideoLayer === 'a' ? 'b' : 'a'
-
-      try {
-        standbyVideo.currentTime = 0
-      } catch {}
-
-      standbyVideo.playbackRate = playbackRateValue
-      standbyVideo.defaultPlaybackRate = playbackRateValue
-
-      void standbyVideo.play().catch(() => {
-        crossfadeLockRef.current = false
-        setFallbackToNativeLoop(true)
-      })
-
-      setIsCrossfading(true)
-
-      if (crossfadeTimeoutRef.current !== null) {
-        window.clearTimeout(crossfadeTimeoutRef.current)
-      }
-
-      crossfadeTimeoutRef.current = window.setTimeout(() => {
-        activeVideo.pause()
-        try {
-          activeVideo.currentTime = 0
-        } catch {}
-
-        setActiveVideoLayer(nextLayer)
-        setIsCrossfading(false)
-        crossfadeLockRef.current = false
-        crossfadeTimeoutRef.current = null
-      }, crossfadeDurationMs)
-    }, 80)
-
-    return () => {
-      window.clearInterval(monitorInterval)
-    }
-  }, [activeVideoLayer, crossfadeDurationMs, durationSeconds, playbackRateValue, renderMode])
-
-  const handleVideoMetadata = (videoNode: HTMLVideoElement) => {
-    videoNode.playbackRate = playbackRateValue
-    videoNode.defaultPlaybackRate = playbackRateValue
-
-    const nextDuration = videoNode.duration
-    if (Number.isFinite(nextDuration) && nextDuration > 0) {
-      setDurationSeconds(nextDuration)
-      setFallbackToNativeLoop(false)
-    }
-  }
-
-  const handleVideoError = () => {
-    setVideoSourceFailed(true)
-  }
-
-  const isLayerVisible = (layer: 'a' | 'b'): boolean => {
-    if (!isCrossfading) return activeVideoLayer === layer
-    return activeVideoLayer !== layer
-  }
+  const { loop } = session
+  const playback = useSyncExternalStore(loop.subscribe, loop.getSnapshot, loop.getServerSnapshot)
+  const renderMode = playback.failed ? 'placeholder' : mode === 'dual-crossfade' && playback.fallback ? 'native' : mode
 
   return {
-    crossfadeDurationMs,
-    handleVideoError,
-    handleVideoMetadata,
-    isLayerVisible,
+    crossfadeDurationMs: resolveCrossfadeMs(crossfadeMs, playback.duration),
+    handleVideoError: loop.fail,
+    handleVideoMetadata: loop.metadata,
+    isLayerVisible: (layer: VideoLayer): boolean =>
+      playback.crossfading ? playback.layer !== layer : playback.layer === layer,
     playbackRateValue,
     renderMode,
-    videoARef,
-    videoBRef,
+    videoARef: loop.attachA,
+    videoBRef: loop.attachB,
     videoSource,
-    videoSourceFailed,
-    nativeVideoRef,
+    videoSourceFailed: playback.failed,
+    nativeVideoRef: loop.attachNative,
   }
 }

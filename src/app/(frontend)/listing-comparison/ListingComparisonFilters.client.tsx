@@ -293,23 +293,24 @@ export function ListingComparisonFilters({
     treatment: defaultOpenSections?.treatment,
   })
 
-  const [cities, setCities] = React.useState<string[]>(initialValues?.cities ?? [])
-  const [specialty, setSpecialty] = React.useState<string | null>(initialValues?.specialty ?? null)
-  const [waitTimes, setWaitTimes] = React.useState<string[]>(
-    (initialValues?.waitTimes ?? []).flatMap((range) => {
+  const [selection, setSelection] = React.useState(() => ({
+    cities: initialValues?.cities ?? [],
+    specialty: initialValues?.specialty ?? null,
+    waitTimes: (initialValues?.waitTimes ?? []).flatMap((range) => {
       const match = waitTimeOptions.find(
         (option) => option.minWeeks === range.minWeeks && option.maxWeeks === range.maxWeeks,
       )
       return match ? [match.label] : []
     }),
-  )
-  const [treatments, setTreatments] = React.useState<string[]>(initialValues?.treatments ?? [])
+    treatments: initialValues?.treatments ?? [],
+    priceRange: initialPriceRange,
+    rating: initialValues?.rating ?? null,
+  }))
+  const { cities, specialty, waitTimes, treatments, priceRange, rating } = selection
   const [localTreatmentSearch, setLocalTreatmentSearch] = React.useState('')
   const treatmentSearch = treatmentSearchValue ?? localTreatmentSearch
   const setTreatmentSearch = onTreatmentSearchChange ?? setLocalTreatmentSearch
   const treatmentIsOpen = openSections.treatment ?? treatmentSearch.length > 0
-  const [priceRange, setPriceRange] = React.useState<[number, number]>(initialPriceRange)
-  const [rating, setRating] = React.useState<RatingFilterValue>(initialValues?.rating ?? null)
   const medicalSpecialtyGroupName = React.useId()
   const subspecialtyGroupName = React.useId()
   const treatmentSearchId = React.useId()
@@ -396,6 +397,24 @@ export function ListingComparisonFilters({
     return new Map(waitTimeOptions.map((option) => [option.label, option]))
   }, [waitTimeOptions])
 
+  const specialtyWasRemoved = specialty !== null && !specialtyValues.has(specialty)
+  const validTreatments = specialtyWasRemoved ? [] : treatments.filter((value) => treatmentSpecialtyByValue.has(value))
+  const boundedPriceRange = clampPriceRange(priceRange, activePriceBounds)
+  if (
+    specialtyWasRemoved ||
+    !hasSameSelectionSequence(treatments, validTreatments) ||
+    boundedPriceRange[0] !== priceRange[0] ||
+    boundedPriceRange[1] !== priceRange[1]
+  ) {
+    setSelection({
+      ...selection,
+      specialty: specialtyWasRemoved ? null : specialty,
+      treatments: validTreatments,
+      priceRange: boundedPriceRange,
+    })
+    if (specialtyWasRemoved) setLocalTreatmentSearch('')
+  }
+
   const selectedParentSpecialty = React.useMemo(
     () => resolveRootSpecialtyValue(specialty, specialtyOptionByValue),
     [specialty, specialtyOptionByValue],
@@ -467,9 +486,6 @@ export function ListingComparisonFilters({
   const treatmentEmptyStateMessage =
     normalizedTreatmentSearch.length > 0 ? t('noMatchingTreatments') : t('noScopedTreatments')
 
-  const onChangeRef = React.useRef<typeof onChange>(onChange)
-  onChangeRef.current = onChange
-
   const toggleOpenSection = React.useCallback((section: keyof typeof openSections) => {
     setOpenSections((current) => ({
       ...current,
@@ -477,97 +493,53 @@ export function ListingComparisonFilters({
     }))
   }, [])
 
-  React.useEffect(() => {
-    setPriceRange((currentRange) => clampPriceRange(currentRange, activePriceBounds))
-  }, [activePriceBounds])
-
-  React.useEffect(() => {
-    if (!specialty) return
-    if (specialtyValues.has(specialty)) return
-
-    setSpecialty(null)
-    setTreatments([])
-    setTreatmentSearch('')
-  }, [setTreatmentSearch, specialty, specialtyValues])
-
-  React.useEffect(() => {
-    setTreatments((currentTreatments) => {
-      const nextTreatments = currentTreatments.filter((value) => treatmentSpecialtyByValue.has(value))
-      return hasSameSelectionSequence(currentTreatments, nextTreatments) ? currentTreatments : nextTreatments
-    })
-  }, [treatmentSpecialtyByValue])
-
-  const handleSpecialtyChange = React.useCallback(
-    (nextSpecialty: string | null) => {
-      if (nextSpecialty === null) {
-        setSpecialty(null)
-        setTreatments([])
-        setTreatmentSearch('')
-        return
-      }
-
-      const allowedSpecialties = specialtyScopeByValue.get(nextSpecialty) ?? new Set([nextSpecialty])
-
-      setSpecialty(nextSpecialty)
-      setTreatments((currentTreatments) =>
-        currentTreatments.filter((value) => {
-          const treatmentSpecialty = treatmentSpecialtyByValue.get(value)
-          return treatmentSpecialty ? allowedSpecialties.has(treatmentSpecialty) : false
-        }),
-      )
-    },
-    [setTreatmentSearch, specialtyScopeByValue, treatmentSpecialtyByValue],
-  )
-
-  const handleTreatmentToggle = React.useCallback(
-    (treatmentValue: string, checked: boolean) => {
-      const treatmentSpecialty = treatmentSpecialtyByValue.get(treatmentValue)
-      if (!treatmentSpecialty) {
-        setTreatments((currentTreatments) => toggleValueInSelection(currentTreatments, treatmentValue, checked))
-        return
-      }
-
-      if (checked) {
-        if (specialty === null || specialty !== treatmentSpecialty) {
-          setSpecialty(treatmentSpecialty)
-          setTreatments([treatmentValue])
-          return
-        }
-
-        setTreatments((currentTreatments) => toggleValueInSelection(currentTreatments, treatmentValue, true))
-        return
-      }
-
-      setTreatments((currentTreatments) => toggleValueInSelection(currentTreatments, treatmentValue, false))
-    },
-    [specialty, treatmentSpecialtyByValue],
-  )
-
-  React.useEffect(() => {
-    if (!onChangeRef.current) return
-    const ranges = waitTimes.flatMap((label) => {
+  const changeSelection = (patch: Partial<typeof selection>) => {
+    const next = { ...selection, ...patch }
+    setSelection(next)
+    const ranges = next.waitTimes.flatMap((label) => {
       const option = waitTimeByLabel.get(label)
       return option ? [{ minWeeks: option.minWeeks, maxWeeks: option.maxWeeks }] : []
     })
+    onChange?.({ ...next, waitTimes: ranges })
+  }
 
-    onChangeRef.current({
-      cities,
-      specialty,
-      waitTimes: ranges,
-      treatments,
-      priceRange,
-      rating,
+  const handleSpecialtyChange = (nextSpecialty: string | null) => {
+    if (nextSpecialty === null) {
+      changeSelection({ specialty: null, treatments: [] })
+      setTreatmentSearch('')
+      return
+    }
+
+    const allowedSpecialties = specialtyScopeByValue.get(nextSpecialty) ?? new Set([nextSpecialty])
+    changeSelection({
+      specialty: nextSpecialty,
+      treatments: treatments.filter((value) => {
+        const treatmentSpecialty = treatmentSpecialtyByValue.get(value)
+        return treatmentSpecialty ? allowedSpecialties.has(treatmentSpecialty) : false
+      }),
     })
-  }, [cities, priceRange, rating, specialty, treatments, waitTimes, waitTimeByLabel])
+  }
+
+  const handleTreatmentToggle = (treatmentValue: string, checked: boolean) => {
+    const treatmentSpecialty = treatmentSpecialtyByValue.get(treatmentValue)
+    if (checked && treatmentSpecialty && specialty !== treatmentSpecialty) {
+      changeSelection({ specialty: treatmentSpecialty, treatments: [treatmentValue] })
+      return
+    }
+    changeSelection({ treatments: toggleValueInSelection(treatments, treatmentValue, checked) })
+  }
 
   return (
     <ListingFilters.Root
       heading={t('filters')}
-      defaultPriceRange={initialPriceRange}
       priceBounds={activePriceBounds}
-      defaultRating={initialValues?.rating ?? null}
-      onPriceChange={(nextRange) => setPriceRange(clampPriceRange(nextRange, activePriceBounds))}
-      onRatingChange={setRating}
+      value={{ priceRange, rating }}
+      onValueChange={(next) =>
+        changeSelection({
+          priceRange: clampPriceRange(next.priceRange ?? priceRange, activePriceBounds),
+          rating: next.rating === undefined ? rating : next.rating,
+        })
+      }
     >
       <ListingFilters.Price
         label={t('priceRange')}
@@ -593,7 +565,7 @@ export function ListingComparisonFilters({
                 disabled={option.disabled}
                 onCheckedChange={(checked) => {
                   if (option.disabled) return
-                  setCities((currentCities) => toggleValueInSelection(currentCities, option.value, checked))
+                  changeSelection({ cities: toggleValueInSelection(cities, option.value, checked) })
                 }}
               />
             ))}
@@ -615,7 +587,7 @@ export function ListingComparisonFilters({
                 label={option.label}
                 checked={waitTimes.includes(option.value)}
                 onCheckedChange={(checked) =>
-                  setWaitTimes((currentWaitTimes) => toggleValueInSelection(currentWaitTimes, option.value, checked))
+                  changeSelection({ waitTimes: toggleValueInSelection(waitTimes, option.value, checked) })
                 }
               />
             ))}

@@ -78,8 +78,8 @@ const RevealStoryPage = () => {
 const ReducedMotionPreview = () => {
   const [isReady, setIsReady] = React.useState(false)
 
-  React.useEffect(() => {
-    if (typeof window === 'undefined') return
+  const mockMotionPreference = React.useCallback((preview: HTMLDivElement | null) => {
+    if (!preview) return
 
     const originalMatchMedia = window.matchMedia
     window.matchMedia = createMatchMedia(true)
@@ -90,21 +90,24 @@ const ReducedMotionPreview = () => {
     }
   }, [])
 
-  if (!isReady) return null
-
   return (
-    <ScrollReveal preset="surface">
-      <section className="bg-white py-20 shadow-[0_24px_80px_-60px_rgba(15,23,42,0.35)]">
-        <Container>
-          <Heading as="h2" align="left" className="text-4xl font-semibold text-foreground">
-            Reduced motion target
-          </Heading>
-          <p className="mt-4 max-w-2xl text-lg text-slate-600">
-            When reduced motion is preferred, the content stays immediately visible and no scroll trigger is registered.
-          </p>
-        </Container>
-      </section>
-    </ScrollReveal>
+    <div ref={mockMotionPreference}>
+      {isReady ? (
+        <ScrollReveal preset="surface">
+          <section className="bg-white py-20 shadow-[0_24px_80px_-60px_rgba(15,23,42,0.35)]">
+            <Container>
+              <Heading as="h2" align="left" className="text-4xl font-semibold text-foreground">
+                Reduced motion target
+              </Heading>
+              <p className="mt-4 max-w-2xl text-lg text-slate-600">
+                When reduced motion is preferred, the content stays immediately visible and no scroll trigger is
+                registered.
+              </p>
+            </Container>
+          </section>
+        </ScrollReveal>
+      ) : null}
+    </div>
   )
 }
 

@@ -16,12 +16,12 @@ type ComboboxPreviewProps = {
   defaultValue: string
 }
 
-const ComboboxPreview: React.FC<ComboboxPreviewProps> = ({ defaultValue }) => {
-  const [value, setValue] = React.useState(defaultValue)
+const ComboboxPreview: React.FC<ComboboxPreviewProps> = ({ defaultValue }) => (
+  <ComboboxPreviewState key={defaultValue} defaultValue={defaultValue} />
+)
 
-  React.useEffect(() => {
-    setValue(defaultValue)
-  }, [defaultValue])
+function ComboboxPreviewState({ defaultValue }: ComboboxPreviewProps) {
+  const [value, setValue] = React.useState(defaultValue)
 
   return (
     <div>

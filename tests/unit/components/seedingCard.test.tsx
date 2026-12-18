@@ -167,7 +167,11 @@ vi.mock('@/components/organisms/DeveloperDashboard/Seeding/SeedingCardView', asy
           ? String((props.run as { status?: unknown }).status ?? 'none')
           : 'none'
 
-      return <div data-testid="seed-view">{status}</div>
+      return (
+        <div ref={props.cardRef as React.Ref<HTMLDivElement>} data-testid="seed-view">
+          <div ref={props.runStatusRef as React.Ref<HTMLDivElement>}>{status}</div>
+        </div>
+      )
     },
   }
 })

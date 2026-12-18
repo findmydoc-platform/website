@@ -1,3 +1,4 @@
+import noReactUseEffect from './scripts/eslint/no-react-use-effect.mjs'
 import storybook from 'eslint-plugin-storybook'
 
 import css from '@eslint/css'
@@ -10,7 +11,9 @@ const eslintConfig = [
   {
     files: ['**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
     linterOptions: { noInlineConfig: true },
+    plugins: { findmydoc: { rules: { 'no-react-use-effect': noReactUseEffect } } },
     rules: {
+      'findmydoc/no-react-use-effect': 'error',
       'no-restricted-syntax': [
         'error',
         {

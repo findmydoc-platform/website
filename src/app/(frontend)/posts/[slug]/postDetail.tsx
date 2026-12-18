@@ -30,7 +30,6 @@ import { resolveMediaImage } from '@/utilities/media/resolveMediaImage'
 import { PostShareActionBar } from './PostShareActionBar'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { CMS_TRANSLATION_SOURCE_HEADER } from '@/utilities/routing/cmsRedirectRequest'
-import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { informationalCopyHref, informationalLanguageTargets } from '@/i18n/informationalCopyPaths'
 import type { ContentLocale, ContentLocaleContext } from '@/utilities/contentLocalization'
 import { buildPostsIndexPath } from '@/utilities/content/postPaths'
@@ -115,8 +114,7 @@ async function renderPostArticle(route: PublicPostRoute, draft: boolean, request
   }))
 
   return (
-    <article className="pb-16 sm:pb-20" lang={locale}>
-      <CmsDocumentLanguage locale={locale} />
+    <article className="pb-16 sm:pb-20" lang={locale} data-document-language={locale}>
       {!draft && (
         <CmsLanguageSwitchRoute
           locale={locale}

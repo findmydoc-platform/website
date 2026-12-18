@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { usePathname } from 'next/navigation'
 
 import {
@@ -68,11 +68,18 @@ export function CookieConsentClientAdapter({ config, ...props }: CookieConsentCl
     [updateDiagnostics],
   )
 
-  useEffect(updateDiagnostics, [updateDiagnostics, sdkReady])
+  const reportAnalyticsDiagnostics = useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) return
+      node.dataset.analyticsReady = String(sdkReady)
+      updateDiagnostics()
+    },
+    [sdkReady, updateDiagnostics],
+  )
 
   return (
     <>
-      <span hidden data-analytics-diagnostics={JSON.stringify(diagnostics)} />
+      <span ref={reportAnalyticsDiagnostics} hidden data-analytics-diagnostics={JSON.stringify(diagnostics)} />
       <CookieConsentManager
         {...props}
         config={activeConfig}

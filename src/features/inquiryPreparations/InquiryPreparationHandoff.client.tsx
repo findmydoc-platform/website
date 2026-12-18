@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PreparationReceipt } from './contracts'
@@ -206,76 +206,84 @@ export function useInquiryPreparationHandoff({
     },
     [applyResult, t],
   )
-  useEffect(() => {
-    if (!initialItems) return
-    let disposed = false
-    const reads = new AbortController()
-    statusReads.current = reads
-    try {
-      pendingAttempts.current = readPendingAttempts()
-      storageReady.current = true
-    } catch {
-      setError(t('handoff.storageError'))
-      setLoading([])
-      return
-    }
-    void readPreparations(reads.signal)
-      .then(async (prepared) => {
+  const reconcileInitialPreparations = useCallback(
+    (inbox: HTMLDivElement | null) => {
+      if (!inbox || !initialItems) return
+      let disposed = false
+      const reads = new AbortController()
+      statusReads.current = reads
+      try {
+        pendingAttempts.current = readPendingAttempts()
+        storageReady.current = true
+      } catch {
+        setError(t('handoff.storageError'))
+        setLoading([])
+        return () => reads.abort()
+      }
+      queueMicrotask(() => {
         if (disposed) return
-        const reconciled = prepared.map((item) => {
-          const attemptKey = pendingAttempts.current[item.reference]
-          if (settlesAttempt(item, attemptKey)) {
-            delete pendingAttempts.current[item.reference]
-            forgetAttempt(item.reference)
-          } else if (attemptKey) {
-            return { ...item, status: 'outcome-unknown' as const }
-          }
-          return item
-        })
-        const visible = reconciled.filter(
-          (item) => item.status !== 'submitted' || initialItems.some((initial) => initial.reference === item.reference),
-        )
-        setUnknown(visible.filter((item) => item.status === 'outcome-unknown').map((item) => item.reference))
-        setLoading(
-          visible
-            .filter(
-              (item) => item.status === 'outcome-unknown' || (item.status === 'saved-not-sent' && !item.firstAttemptAt),
-            )
-            .map((item) => item.reference),
-        )
-        setItems(
-          visible.map((item) => ({
-            ...item,
-            clinicName:
-              item.clinicName || initialItems.find((initial) => initial.reference === item.reference)?.clinicName,
-          })),
-        )
-        for (const item of visible) {
-          if (disposed) return
-          if (item.status === 'submitted') applyResult(item.reference, item)
-          else if (item.status === 'saved-not-sent' && !item.firstAttemptAt)
-            await send(item.reference, false, item.expiresAt)
-          else if (item.status === 'outcome-unknown') {
-            const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey
-            if (attemptKey) pendingAttempts.current[item.reference] = attemptKey
-            const result = await reconcile(item.reference, attemptKey, reads.signal)
+        void readPreparations(reads.signal)
+          .then(async (prepared) => {
             if (disposed) return
-            applyResult(item.reference, result)
-            setLoading((current) => current.filter((reference) => reference !== item.reference))
-          }
-        }
+            const reconciled = prepared.map((item) => {
+              const attemptKey = pendingAttempts.current[item.reference]
+              if (settlesAttempt(item, attemptKey)) {
+                delete pendingAttempts.current[item.reference]
+                forgetAttempt(item.reference)
+              } else if (attemptKey) {
+                return { ...item, status: 'outcome-unknown' as const }
+              }
+              return item
+            })
+            const visible = reconciled.filter(
+              (item) =>
+                item.status !== 'submitted' || initialItems.some((initial) => initial.reference === item.reference),
+            )
+            setUnknown(visible.filter((item) => item.status === 'outcome-unknown').map((item) => item.reference))
+            setLoading(
+              visible
+                .filter(
+                  (item) =>
+                    item.status === 'outcome-unknown' || (item.status === 'saved-not-sent' && !item.firstAttemptAt),
+                )
+                .map((item) => item.reference),
+            )
+            setItems(
+              visible.map((item) => ({
+                ...item,
+                clinicName:
+                  item.clinicName || initialItems.find((initial) => initial.reference === item.reference)?.clinicName,
+              })),
+            )
+            for (const item of visible) {
+              if (disposed) return
+              if (item.status === 'submitted') applyResult(item.reference, item)
+              else if (item.status === 'saved-not-sent' && !item.firstAttemptAt)
+                await send(item.reference, false, item.expiresAt)
+              else if (item.status === 'outcome-unknown') {
+                const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey
+                if (attemptKey) pendingAttempts.current[item.reference] = attemptKey
+                const result = await reconcile(item.reference, attemptKey, reads.signal)
+                if (disposed) return
+                applyResult(item.reference, result)
+                setLoading((current) => current.filter((reference) => reference !== item.reference))
+              }
+            }
+          })
+          .catch(() => {
+            if (!disposed) {
+              setError(initialError || t('handoff.readError'))
+              setLoading([])
+            }
+          })
       })
-      .catch(() => {
-        if (!disposed) {
-          setError(initialError || t('handoff.readError'))
-          setLoading([])
-        }
-      })
-    return () => {
-      disposed = true
-      reads.abort()
-    }
-  }, [initialItems, initialError, send, applyResult, t])
+      return () => {
+        disposed = true
+        reads.abort()
+      }
+    },
+    [initialItems, initialError, send, applyResult, t],
+  )
 
   async function checkStatus(reference: string) {
     setLoading((current) => [...current, reference])
@@ -318,6 +326,7 @@ export function useInquiryPreparationHandoff({
     error,
     errors,
     announcement,
+    reconcileInitialPreparations,
     refresh,
     onRetry: (reference) => {
       const item = items.find((entry) => entry.reference === reference)
@@ -326,5 +335,9 @@ export function useInquiryPreparationHandoff({
     onCheckStatus: (reference) => {
       void checkStatus(reference)
     },
-  } satisfies InquiryPreparationNoticesProps & { announcement: string; refresh: () => Promise<void> }
+  } satisfies InquiryPreparationNoticesProps & {
+    announcement: string
+    reconcileInitialPreparations: (inbox: HTMLDivElement | null) => void | (() => void)
+    refresh: () => Promise<void>
+  }
 }

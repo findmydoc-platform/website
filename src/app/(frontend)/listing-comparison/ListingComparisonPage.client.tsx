@@ -202,7 +202,7 @@ export function ListingComparisonPageClient({
     pendingTreatmentSearch.current = null
   }, [currentPath, pendingTreatmentSearch])
 
-  const onResultElement = useListingResultImpressions(resultViewSignature)
+  const { observeResults, onResultElement } = useListingResultImpressions(resultViewSignature)
 
   return (
     <ListingComparison
@@ -243,6 +243,7 @@ export function ListingComparisonPageClient({
       totalResultsCount={pagination.totalResults}
       results={results}
       onResultElement={previewRoot ? undefined : onResultElement}
+      resultsRef={previewRoot ? undefined : observeResults}
       renderResultCornerAction={(data) => {
         const clinicId = Number(data.id)
         if (!Number.isFinite(clinicId)) return null

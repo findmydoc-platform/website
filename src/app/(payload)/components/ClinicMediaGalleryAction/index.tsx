@@ -1,7 +1,7 @@
 'use client'
 
 import { useAuth, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ClinicMediaGalleryActionPanel } from './Panel'
 import { clinicMediaGalleryActionUrl } from './actionUrl'
 
@@ -18,14 +18,18 @@ export function ClinicMediaGalleryAction() {
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<string>()
 
-  useEffect(() => {
-    try {
-      if (id && sessionStorage.getItem(successKey) === String(id)) {
-        sessionStorage.removeItem(successKey)
-        setStatus('Image added to the clinic gallery.')
-      }
-    } catch {}
-  }, [id])
+  const readGalleryFlash = useCallback(
+    (feedback: HTMLParagraphElement | null) => {
+      if (!feedback) return
+      try {
+        if (id && sessionStorage.getItem(successKey) === String(id)) {
+          sessionStorage.removeItem(successKey)
+          setStatus('Image added to the clinic gallery.')
+        }
+      } catch {}
+    },
+    [id],
+  )
 
   if (!id || !apiURL || user?.collection !== 'platformStaff') return null
 
@@ -68,6 +72,7 @@ export function ClinicMediaGalleryAction() {
       busy={processing || saving}
       error={error}
       status={status}
+      statusRef={readGalleryFlash}
       onAdd={() => void addImage()}
     />
   )

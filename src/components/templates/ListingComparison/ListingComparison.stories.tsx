@@ -146,21 +146,11 @@ const FilterHarness: React.FC<TemplateArgs> = ({ hero, trust, results = [], empt
   })
   const [sortBy, setSortBy] = React.useState<SortOption>('rank')
 
-  React.useEffect(() => {
-    setFilters((current) => {
-      const upper = Math.max(Math.min(current.priceRange[1], maxPrice), 0)
-      const lower = Math.min(Math.max(current.priceRange[0], 0), upper)
-
-      if (current.priceRange[0] === lower && current.priceRange[1] === upper) {
-        return current
-      }
-
-      return {
-        ...current,
-        priceRange: [lower, upper],
-      }
-    })
-  }, [maxPrice])
+  const upper = Math.max(Math.min(filters.priceRange[1], maxPrice), 0)
+  const lower = Math.min(Math.max(filters.priceRange[0], 0), upper)
+  if (filters.priceRange[0] !== lower || filters.priceRange[1] !== upper) {
+    setFilters({ ...filters, priceRange: [lower, upper] })
+  }
 
   const filteredResults = React.useMemo(() => applyListingComparisonLocalFilters(results, filters), [filters, results])
   const sortedResults = React.useMemo(() => sortListingComparison(filteredResults, sortBy), [filteredResults, sortBy])

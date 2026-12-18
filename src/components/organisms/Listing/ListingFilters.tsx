@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, createContext, useContext } from 'react'
+import { useCallback, useMemo, useState, createContext, useContext } from 'react'
 import { Heading } from '@/components/atoms/Heading'
 import { Label } from '@/components/atoms/label'
 import { Slider } from '@/components/atoms/slider'
@@ -99,18 +99,9 @@ const Root = ({
   )
   const selectedRating = isRatingControlled ? (value?.rating ?? null) : uncontrolledRating
 
-  useEffect(() => {
-    if (isPriceControlled) return
-
-    setUncontrolledPriceRange((current) => {
-      const next = clampPriceRange(current, normalizedPriceBounds)
-      if (isSamePriceRange(next, current)) {
-        return current
-      }
-
-      return next
-    })
-  }, [isPriceControlled, normalizedPriceBounds])
+  if (!isPriceControlled && !isSamePriceRange(priceRange, uncontrolledPriceRange)) {
+    setUncontrolledPriceRange(priceRange)
+  }
 
   const emitValueChange = useCallback(
     (nextPriceRange: [number, number], nextRating: RatingFilterValue) => {
@@ -205,11 +196,6 @@ const Price = ({
   const resolvedStep = typeof step === 'number' && Number.isFinite(step) && step > 0 ? step : priceStep
 
   const displayedRange = clampPriceRange(priceRange, { min: resolvedMin, max: resolvedMax })
-
-  useEffect(() => {
-    if (isSamePriceRange(displayedRange, priceRange)) return
-    setPriceRange(displayedRange)
-  }, [displayedRange, priceRange, setPriceRange])
 
   const currency = locale
     ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })

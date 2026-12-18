@@ -613,7 +613,6 @@ function getBuildAngle(particle: Particle, index: number, particleCount: number)
 export const AboutTrustSystemStory: React.FC<AboutTrustSystemStoryProps> = ({ fixedProgress, copy }) => {
   const { cards: storyCards, rings: ringLabels, signals: signalLabels } = copy
   const [runtimeEnabled, setRuntimeEnabled] = React.useState(() => typeof fixedProgress === 'number')
-  const storyRef = React.useRef<HTMLElement | null>(null)
   const shellRef = React.useRef<HTMLDivElement | null>(null)
   const copyStackRef = React.useRef<HTMLDivElement | null>(null)
   const galaxyAreaRef = React.useRef<HTMLDivElement | null>(null)
@@ -631,502 +630,501 @@ export const AboutTrustSystemStory: React.FC<AboutTrustSystemStoryProps> = ({ fi
   const signalLabelRefs = React.useRef<Array<HTMLDivElement | null>>([])
   const ringLabelRefs = React.useRef<Array<HTMLDivElement | null>>([])
 
-  React.useEffect(() => {
-    if (typeof fixedProgress === 'number') {
-      setRuntimeEnabled(true)
-
-      return
-    }
-
-    if (runtimeEnabled) return
-
-    const story = storyRef.current
-
-    if (!story) return
-
-    let disposed = false
-    const activateRuntime = () => {
-      if (!disposed) setRuntimeEnabled(true)
-    }
-    const rect = story.getBoundingClientRect()
-    const isNearViewport =
-      rect.top <= window.innerHeight + RUNTIME_ACTIVATION_MARGIN_PX && rect.bottom >= -RUNTIME_ACTIVATION_MARGIN_PX
-
-    if (isNearViewport || typeof IntersectionObserver === 'undefined') {
-      activateRuntime()
-
-      return
-    }
-
-    const activationObserver = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return
-
-        activateRuntime()
-        activationObserver.disconnect()
-      },
-      { rootMargin: `${RUNTIME_ACTIVATION_MARGIN_PX}px 0px`, threshold: 0 },
-    )
-
-    activationObserver.observe(story)
-
-    return () => {
-      disposed = true
-      activationObserver.disconnect()
-    }
-  }, [fixedProgress, runtimeEnabled])
-
-  React.useEffect(() => {
-    if (!runtimeEnabled) return
-
-    const story = storyRef.current
-    const shell = shellRef.current
-    const copyStack = copyStackRef.current
-    const galaxyArea = galaxyAreaRef.current
-    const progressBar = progressBarRef.current
-    const rail = railRef.current
-    const rings = ringsRef.current
-    const centerOrb = centerOrbRef.current
-    const centerContent = centerContentRef.current
-    const ambientGlow = ambientGlowRef.current
-    const homepageRingLayer = homepageRingLayerRef.current
-    const homepageRingCanvas = homepageRingCanvasRef.current
-    const homepageRingFallback = homepageRingFallbackRef.current
-    const cards = cardRefs.current.filter(Boolean) as HTMLElement[]
-    const steps = stepRefs.current.filter(Boolean) as HTMLDivElement[]
-    const labels = signalLabelRefs.current
-    const outcomeLabels = ringLabelRefs.current
-
-    if (!story || !shell || !copyStack || !galaxyArea || !rings || !centerOrb || cards.length === 0) return
-
-    const isActiveClass = styles.isActive!
-    const isFadingClass = styles.isFading!
-    const isLargeClass = styles.isLarge!
-    const particlesHiddenClass = styles.particlesHidden!
-    const reducedMotionClass = styles.reducedMotion!
-    const showClass = styles.show!
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const hasFixedProgress = typeof fixedProgress === 'number'
-    const staticProgress = hasFixedProgress ? clamp01(fixedProgress) : reducedMotion ? 0 : null
-    const progressIsStatic = staticProgress !== null
-    const shouldShowReducedMotionStack = reducedMotion && !hasFixedProgress
-    const shouldRunContinuousLoop = !reducedMotion && !progressIsStatic
-    const shouldRenderWebGl = !reducedMotion || progressIsStatic
-    const particles: Particle[] = []
-    const particleCount = window.innerWidth <= 767 ? 36 : window.innerWidth <= 1179 ? 64 : 118
-    let activeCardIndex = Math.max(
-      0,
-      cards.findIndex((card) => card.classList.contains(isActiveClass)),
-    )
-    let pendingCardIndex = activeCardIndex
-    let cardSwapTimer = 0
-    let progress = 0
-    let visualProgress = 0
-    let width = 1
-    let height = 1
-    let raf = 0
-    let time = 0
-    let ringStartedAt = 0
-    let ringTimeSeconds = 0
-    let particleOrbitRotation = 0
-    let sectionMotionActive = true
-    let lastFrameAt = 0
-
-    const setActiveCard = (nextIndex: number) => {
-      if (nextIndex === activeCardIndex && !copyStack.classList.contains(isFadingClass)) return
-      if (nextIndex === pendingCardIndex && copyStack.classList.contains(isFadingClass)) return
-
-      pendingCardIndex = nextIndex
-
-      if (reducedMotion || progressIsStatic) {
-        cards.forEach((card, index) => {
-          const isActive = index === nextIndex
-
-          card.classList.toggle(isActiveClass, isActive)
-          card.dataset.active = String(isActive)
-        })
-        activeCardIndex = nextIndex
-        copyStack.classList.remove(isFadingClass)
-
+  const activateNearViewport = React.useCallback(
+    (story: HTMLElement) => {
+      if (typeof fixedProgress === 'number') {
+        setRuntimeEnabled(true)
         return
       }
 
-      copyStack.classList.add(isFadingClass)
-
-      if (cardSwapTimer) window.clearTimeout(cardSwapTimer)
-
-      cardSwapTimer = window.setTimeout(() => {
-        cards.forEach((card, index) => {
-          const isActive = index === pendingCardIndex
-
-          card.classList.toggle(isActiveClass, isActive)
-          card.dataset.active = String(isActive)
-        })
-        activeCardIndex = pendingCardIndex
-        requestAnimationFrame(() => copyStack.classList.remove(isFadingClass))
-      }, 140)
-    }
-
-    const makeParticle = (index: number): Particle => {
-      const group = index % 3
-      const el = document.createElement('span')
-
-      el.className = `${styles.particle}${seededRandom(index + 18) > 0.84 ? ` ${isLargeClass}` : ''}`
-      el.setAttribute('aria-hidden', 'true')
-      el.style.setProperty('--size', `${lerp(5, 9, seededRandom(index + 11)).toFixed(1)}px`)
-      el.style.setProperty('--particle-color', palette[group]?.color ?? palette[0].color)
-      el.style.setProperty('--particle-glow', palette[group]?.glow ?? palette[0].glow)
-      galaxyArea.appendChild(el)
-
-      return {
-        el,
-        group,
-        chaosX: seededRandom(index + 1),
-        chaosY: seededRandom(index + 777),
-        clusterJitter: seededRandom(index + 204),
-        phase: seededRandom(index + 83) * Math.PI * 2,
-        drift: lerp(0.55, 1.8, seededRandom(index + 341)),
+      let disposed = false
+      const activateRuntime = () => {
+        if (!disposed) setRuntimeEnabled(true)
       }
-    }
-
-    const assignCommonOrbitAngles = () => {
-      const fullTurn = Math.PI * 2
-      const slotAngle = fullTurn / particleCount
-      const ordered = particles
-        .map((particle, index) => ({
-          particle,
-          angle: getBuildAngle(particle, index, particleCount),
-        }))
-        .sort((a, b) => a.angle - b.angle)
-
-      let sumSin = 0
-      let sumCos = 0
-
-      ordered.forEach((entry, rank) => {
-        const difference = entry.angle - rank * slotAngle
-        sumSin += Math.sin(difference)
-        sumCos += Math.cos(difference)
-      })
-
-      const sharedOffset = Math.atan2(sumSin, sumCos)
-
-      ordered.forEach((entry, rank) => {
-        entry.particle.commonOrbitAngle = normalizeRadians(sharedOffset + rank * slotAngle)
-      })
-    }
-
-    const setupParticles = () => {
-      for (let i = 0; i < particleCount; i += 1) {
-        particles.push(makeParticle(i))
-      }
-
-      assignCommonOrbitAngles()
-    }
-
-    const updateScroll = () => {
-      if (progressIsStatic) {
-        progress = staticProgress
-
-        return
-      }
-
       const rect = story.getBoundingClientRect()
-      const maxScroll = Math.max(1, story.offsetHeight - window.innerHeight)
-      progress = clamp(-rect.top / maxScroll, 0, 1)
-    }
+      const isNearViewport =
+        rect.top <= window.innerHeight + RUNTIME_ACTIVATION_MARGIN_PX && rect.bottom >= -RUNTIME_ACTIVATION_MARGIN_PX
 
-    const getTargets = (particle: Particle, index: number) => {
-      const centerX = width / 2
-      const centerY = height / 2
-      const min = Math.min(width, height)
-      const chaos = {
-        x: lerp(width * 0.05, width * 0.95, particle.chaosX),
-        y: lerp(height * 0.1, height * 0.9, particle.chaosY),
-      }
-      const ringIndex = Math.floor(index / 3)
-      const ringCount = Math.ceil(particleCount / 3)
-      const ringAngle = (ringIndex / ringCount) * Math.PI * 2 + particle.group * 0.22
-      const buildRadius = min * [0.06, 0.12, 0.18][particle.group]! + (particle.clusterJitter - 0.5) * min * 0.025
-      const buildAngle = ringAngle + (particle.clusterJitter - 0.5) * 0.25
-      const cluster = {
-        x: centerX + Math.cos(buildAngle) * buildRadius,
-        y: centerY + Math.sin(buildAngle) * buildRadius,
-      }
-
-      return {
-        chaos,
-        cluster,
-        clusterAngle: buildAngle,
-        clusterRadius: buildRadius,
-        commonAngle: particle.commonOrbitAngle ?? normalizeRadians(buildAngle),
-      }
-    }
-
-    const updateParticles = (p: number) => {
-      const toCluster = smoothstep(0.04, 0.64, p)
-      const clearCore = smoothstep(0.62, 0.76, p)
-      const toCommonOrbit = smoothstep(0.72, 0.92, p)
-      const radialExpansion = smoothstep(0.62, 0.92, p)
-      const chaosEnergy = 1 - smoothstep(0.1, 0.7, p)
-      const settle = smoothstep(0.62, 0.92, p)
-      const particleFade = 1 - smoothstep(0.84, 0.94, p)
-      const shaderSize = homepageRingLayer?.clientWidth || Math.min(width, height) * 0.82
-      const commonRadius = shaderSize * 0.43
-      const coreClearance = Math.max(centerOrb.offsetWidth * 0.58, Math.min(width, height) * 0.2)
-      const centerX = width / 2
-      const centerY = height / 2
-
-      particles.forEach((particle, index) => {
-        const targets = getTargets(particle, index)
-        let x = lerp(targets.chaos.x, targets.cluster.x, toCluster)
-        let y = lerp(targets.chaos.y, targets.cluster.y, toCluster)
-        const commonAngle = targets.commonAngle + particleOrbitRotation
-        const expandedRadius = Math.max(targets.clusterRadius, coreClearance)
-        const clearedRadius = lerp(targets.clusterRadius, expandedRadius, clearCore)
-        const radialRadius = lerp(clearedRadius, commonRadius, toCommonOrbit)
-        const radialAngle = lerpAngle(targets.clusterAngle, commonAngle, toCommonOrbit)
-        const radialX = centerX + Math.cos(radialAngle) * radialRadius
-        const radialY = centerY + Math.sin(radialAngle) * radialRadius
-
-        x = lerp(x, radialX, radialExpansion)
-        y = lerp(y, radialY, radialExpansion)
-
-        const driftFade = 1 - smoothstep(0.58, 0.74, p)
-        const drift = reducedMotion ? 0 : (7 * chaosEnergy + 0.8 * (1 - settle)) * driftFade
-
-        x += Math.cos(time * 0.001 * particle.drift + particle.phase) * drift
-        y += Math.sin(time * 0.0009 * particle.drift + particle.phase) * drift
-
-        const scale = lerp(1.18, 0.84, smoothstep(0.68, 0.94, p))
-        const opacity = lerp(0.68, 0.96, settle) * particleFade
-
-        particle.el.style.setProperty('--x', `${x.toFixed(1)}px`)
-        particle.el.style.setProperty('--y', `${y.toFixed(1)}px`)
-        particle.el.style.setProperty('--particle-scale', scale.toFixed(3))
-        particle.el.style.setProperty('--particle-opacity', opacity.toFixed(3))
-      })
-    }
-
-    const updateDom = (p: number, narrativeP = p) => {
-      const active = narrativeP < 0.28 ? 0 : narrativeP < 0.64 ? 1 : 2
-
-      setActiveCard(active)
-      steps.forEach((step, index) => {
-        const isActive = index === active
-
-        step.classList.toggle(isActiveClass, isActive)
-        step.dataset.active = String(isActive)
-      })
-
-      if (progressBar) progressBar.style.width = `${(p * 100).toFixed(2)}%`
-
-      if (rail) {
-        const railOpacity = 0.62 * (1 - smoothstep(0.84, 0.97, p))
-        rail.style.opacity = railOpacity.toFixed(3)
-      }
-
-      const guideRingIn = smoothstep(0.5, 0.64, p)
-      const guideRingOut = 1 - smoothstep(0.7, 0.79, p)
-      const ringOpacity = 0.28 * guideRingIn * guideRingOut
-
-      rings.style.setProperty('--rings-opacity', ringOpacity.toFixed(3))
-      rings.style.setProperty('--rings-scale', lerp(0.94, 1, guideRingIn).toFixed(3))
-
-      const shaderReveal = smoothstep(0.82, 0.985, p)
-
-      homepageRingLayer?.style.setProperty('--homepage-ring-opacity', shaderReveal.toFixed(3))
-      if (!shouldRenderWebGl) homepageRingFallback?.classList.toggle(showClass, shaderReveal > 0)
-
-      if (ambientGlow) {
-        ambientGlow.style.opacity = (1 - shaderReveal).toFixed(3)
-      }
-
-      const centerReveal = smoothstep(0.72, 0.82, p)
-      const centerScale = lerp(0.9, 1, centerReveal)
-
-      centerOrb.style.setProperty('--center-opacity', centerReveal.toFixed(3))
-      centerOrb.style.setProperty('--center-scale', centerScale.toFixed(3))
-      centerContent?.style.setProperty('--center-opacity', centerReveal.toFixed(3))
-      centerContent?.style.setProperty('--center-scale', centerScale.toFixed(3))
-
-      labels[0]?.classList.toggle(showClass, p > 0.3 && p < 0.61)
-      labels[1]?.classList.toggle(showClass, p > 0.33 && p < 0.62)
-      labels[2]?.classList.toggle(showClass, p > 0.36 && p < 0.63)
-      labels[3]?.classList.toggle(showClass, p > 0.39 && p < 0.64)
-      const labelOneVisible = p > 0.7
-      const labelTwoVisible = p > 0.73
-      const labelThreeVisible = p > 0.76
-
-      outcomeLabels[0]?.classList.toggle(showClass, labelOneVisible)
-      outcomeLabels[0]?.toggleAttribute('data-visible', labelOneVisible)
-      outcomeLabels[1]?.classList.toggle(showClass, labelTwoVisible)
-      outcomeLabels[1]?.toggleAttribute('data-visible', labelTwoVisible)
-      outcomeLabels[2]?.classList.toggle(showClass, labelThreeVisible)
-      outcomeLabels[2]?.toggleAttribute('data-visible', labelThreeVisible)
-      galaxyArea.classList.toggle(particlesHiddenClass, p > 0.935)
-    }
-
-    const updateVisual = (force = false, deltaSeconds = 1 / 60) => {
-      const damping = 1 - Math.exp(-12 * Math.max(0, deltaSeconds))
-      visualProgress = force || reducedMotion || progressIsStatic ? progress : lerp(visualProgress, progress, damping)
-
-      if (!reducedMotion && !progressIsStatic && !force) {
-        const orbitRotationStrength = smoothstep(0.78, 0.9, visualProgress)
-        particleOrbitRotation += deltaSeconds * 0.09 * orbitRotationStrength
-      }
-
-      const narrativeProgress =
-        force || reducedMotion || progressIsStatic ? progress : lerp(progress, visualProgress, 0.45)
-
-      updateParticles(visualProgress)
-      updateDom(progress, narrativeProgress)
-    }
-
-    const resize = () => {
-      if (window.innerWidth >= 768 && shell && copyStack) {
-        const shellRect = shell.getBoundingClientRect()
-        const copyRect = copyStack.getBoundingClientRect()
-        const copyRight = clamp(copyRect.right - shellRect.left, 0, shellRect.width)
-        const availableCenter = copyRight + (shellRect.width - copyRight) / 2
-
-        galaxyArea.style.setProperty('--galaxy-center-x', `${availableCenter.toFixed(1)}px`)
-      } else {
-        galaxyArea.style.removeProperty('--galaxy-center-x')
-      }
-
-      const rect = galaxyArea.getBoundingClientRect()
-
-      width = Math.max(1, rect.width)
-      height = Math.max(1, rect.height)
-      updateScroll()
-      updateVisual(true)
-    }
-
-    const stopLoop = () => {
-      if (raf) cancelAnimationFrame(raf)
-      raf = 0
-      lastFrameAt = 0
-    }
-
-    const startLoop = () => {
-      if (shouldRunContinuousLoop && !raf && sectionMotionActive && document.visibilityState !== 'hidden') {
-        raf = requestAnimationFrame(loop)
-      }
-    }
-
-    const loop = (now: number) => {
-      raf = 0
-
-      if (!sectionMotionActive || document.visibilityState === 'hidden') return
-
-      time = now || 0
-
-      const deltaSeconds = lastFrameAt ? Math.min(0.1, Math.max(0, (time - lastFrameAt) / 1000)) : 1 / 60
-
-      lastFrameAt = time
-      updateVisual(false, deltaSeconds)
-
-      if (progress > 0.78 || progressIsStatic) {
-        if (!ringStartedAt) ringStartedAt = time
-
-        ringTimeSeconds = progressIsStatic ? 0 : (time - ringStartedAt) / 1000
-        homepageRingRenderer.draw(ringTimeSeconds)
-      }
-
-      raf = requestAnimationFrame(loop)
-    }
-
-    const homepageRingRenderer =
-      shouldRenderWebGl && homepageRingCanvas && homepageRingFallback
-        ? initHomepageRingRenderer(homepageRingCanvas, homepageRingFallback, showClass)
-        : {
-            draw: () => undefined,
-            dispose: () => undefined,
-          }
-
-    homepageRingRenderer.draw(0)
-    setupParticles()
-    resize()
-    updateScroll()
-    updateVisual(true)
-    cards.forEach((card, index) => {
-      card.dataset.active = String(index === activeCardIndex)
-    })
-    steps.forEach((step, index) => {
-      step.dataset.active = String(index === activeCardIndex)
-    })
-    story.classList.toggle(reducedMotionClass, shouldShowReducedMotionStack)
-    galaxyArea.classList.add(isActiveClass)
-
-    const sectionObserver =
-      shouldRunContinuousLoop && typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(
-            ([entry]) => {
-              sectionMotionActive = Boolean(entry?.isIntersecting)
-              galaxyArea.classList.toggle(isActiveClass, sectionMotionActive)
-
-              if (sectionMotionActive) startLoop()
-              else stopLoop()
-            },
-            { rootMargin: '180px 0px', threshold: 0.01 },
-          )
-        : null
-
-    sectionObserver?.observe(story)
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') stopLoop()
-      else startLoop()
-    }
-
-    const handleScroll = () => {
-      updateScroll()
-
-      if (shouldRunContinuousLoop) {
-        startLoop()
+      if (isNearViewport || typeof IntersectionObserver === 'undefined') {
+        activateRuntime()
 
         return
       }
 
-      updateVisual(true)
-    }
+      const activationObserver = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry?.isIntersecting) return
 
-    window.addEventListener('resize', resize, { passive: true })
+          activateRuntime()
+          activationObserver.disconnect()
+        },
+        { rootMargin: `${RUNTIME_ACTIVATION_MARGIN_PX}px 0px`, threshold: 0 },
+      )
 
-    if (!progressIsStatic) {
-      window.addEventListener('scroll', handleScroll, { passive: true })
+      activationObserver.observe(story)
 
-      if (shouldRunContinuousLoop) {
-        document.addEventListener('visibilitychange', handleVisibilityChange)
-        startLoop()
+      return () => {
+        disposed = true
+        activationObserver.disconnect()
       }
-    }
+    },
+    [fixedProgress],
+  )
 
-    return () => {
-      stopLoop()
+  const runStory = React.useCallback(
+    (story: HTMLElement | null) => {
+      if (!story) return
+      if (!runtimeEnabled) return activateNearViewport(story)
 
-      if (cardSwapTimer) window.clearTimeout(cardSwapTimer)
+      const shell = shellRef.current
+      const copyStack = copyStackRef.current
+      const galaxyArea = galaxyAreaRef.current
+      const progressBar = progressBarRef.current
+      const rail = railRef.current
+      const rings = ringsRef.current
+      const centerOrb = centerOrbRef.current
+      const centerContent = centerContentRef.current
+      const ambientGlow = ambientGlowRef.current
+      const homepageRingLayer = homepageRingLayerRef.current
+      const homepageRingCanvas = homepageRingCanvasRef.current
+      const homepageRingFallback = homepageRingFallbackRef.current
+      const cards = cardRefs.current.filter(Boolean) as HTMLElement[]
+      const steps = stepRefs.current.filter(Boolean) as HTMLDivElement[]
+      const labels = signalLabelRefs.current
+      const outcomeLabels = ringLabelRefs.current
 
-      sectionObserver?.disconnect()
-      window.removeEventListener('resize', resize)
-      if (!progressIsStatic) {
-        window.removeEventListener('scroll', handleScroll)
-        if (shouldRunContinuousLoop) {
-          document.removeEventListener('visibilitychange', handleVisibilityChange)
+      if (!story || !shell || !copyStack || !galaxyArea || !rings || !centerOrb || cards.length === 0) return
+
+      const isActiveClass = styles.isActive!
+      const isFadingClass = styles.isFading!
+      const isLargeClass = styles.isLarge!
+      const particlesHiddenClass = styles.particlesHidden!
+      const reducedMotionClass = styles.reducedMotion!
+      const showClass = styles.show!
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const hasFixedProgress = typeof fixedProgress === 'number'
+      const staticProgress = hasFixedProgress ? clamp01(fixedProgress) : reducedMotion ? 0 : null
+      const progressIsStatic = staticProgress !== null
+      const shouldShowReducedMotionStack = reducedMotion && !hasFixedProgress
+      const shouldRunContinuousLoop = !reducedMotion && !progressIsStatic
+      const shouldRenderWebGl = !reducedMotion || progressIsStatic
+      const particles: Particle[] = []
+      const particleCount = window.innerWidth <= 767 ? 36 : window.innerWidth <= 1179 ? 64 : 118
+      let activeCardIndex = Math.max(
+        0,
+        cards.findIndex((card) => card.classList.contains(isActiveClass)),
+      )
+      let pendingCardIndex = activeCardIndex
+      let cardSwapTimer = 0
+      let progress = 0
+      let visualProgress = 0
+      let width = 1
+      let height = 1
+      let raf = 0
+      let time = 0
+      let ringStartedAt = 0
+      let ringTimeSeconds = 0
+      let particleOrbitRotation = 0
+      let sectionMotionActive = true
+      let lastFrameAt = 0
+
+      const setActiveCard = (nextIndex: number) => {
+        if (nextIndex === activeCardIndex && !copyStack.classList.contains(isFadingClass)) return
+        if (nextIndex === pendingCardIndex && copyStack.classList.contains(isFadingClass)) return
+
+        pendingCardIndex = nextIndex
+
+        if (reducedMotion || progressIsStatic) {
+          cards.forEach((card, index) => {
+            const isActive = index === nextIndex
+
+            card.classList.toggle(isActiveClass, isActive)
+            card.dataset.active = String(isActive)
+          })
+          activeCardIndex = nextIndex
+          copyStack.classList.remove(isFadingClass)
+
+          return
+        }
+
+        copyStack.classList.add(isFadingClass)
+
+        if (cardSwapTimer) window.clearTimeout(cardSwapTimer)
+
+        cardSwapTimer = window.setTimeout(() => {
+          cards.forEach((card, index) => {
+            const isActive = index === pendingCardIndex
+
+            card.classList.toggle(isActiveClass, isActive)
+            card.dataset.active = String(isActive)
+          })
+          activeCardIndex = pendingCardIndex
+          requestAnimationFrame(() => copyStack.classList.remove(isFadingClass))
+        }, 140)
+      }
+
+      const makeParticle = (index: number): Particle => {
+        const group = index % 3
+        const el = document.createElement('span')
+
+        el.className = `${styles.particle}${seededRandom(index + 18) > 0.84 ? ` ${isLargeClass}` : ''}`
+        el.setAttribute('aria-hidden', 'true')
+        el.style.setProperty('--size', `${lerp(5, 9, seededRandom(index + 11)).toFixed(1)}px`)
+        el.style.setProperty('--particle-color', palette[group]?.color ?? palette[0].color)
+        el.style.setProperty('--particle-glow', palette[group]?.glow ?? palette[0].glow)
+        galaxyArea.appendChild(el)
+
+        return {
+          el,
+          group,
+          chaosX: seededRandom(index + 1),
+          chaosY: seededRandom(index + 777),
+          clusterJitter: seededRandom(index + 204),
+          phase: seededRandom(index + 83) * Math.PI * 2,
+          drift: lerp(0.55, 1.8, seededRandom(index + 341)),
         }
       }
-      homepageRingRenderer.dispose()
-      particles.forEach((particle) => particle.el.remove())
-      homepageRingFallback?.classList.remove(showClass)
-      story.classList.remove(reducedMotionClass)
-      galaxyArea.classList.remove(isActiveClass, particlesHiddenClass)
-    }
-  }, [fixedProgress, runtimeEnabled])
+
+      const assignCommonOrbitAngles = () => {
+        const fullTurn = Math.PI * 2
+        const slotAngle = fullTurn / particleCount
+        const ordered = particles
+          .map((particle, index) => ({
+            particle,
+            angle: getBuildAngle(particle, index, particleCount),
+          }))
+          .sort((a, b) => a.angle - b.angle)
+
+        let sumSin = 0
+        let sumCos = 0
+
+        ordered.forEach((entry, rank) => {
+          const difference = entry.angle - rank * slotAngle
+          sumSin += Math.sin(difference)
+          sumCos += Math.cos(difference)
+        })
+
+        const sharedOffset = Math.atan2(sumSin, sumCos)
+
+        ordered.forEach((entry, rank) => {
+          entry.particle.commonOrbitAngle = normalizeRadians(sharedOffset + rank * slotAngle)
+        })
+      }
+
+      const setupParticles = () => {
+        for (let i = 0; i < particleCount; i += 1) {
+          particles.push(makeParticle(i))
+        }
+
+        assignCommonOrbitAngles()
+      }
+
+      const updateScroll = () => {
+        if (progressIsStatic) {
+          progress = staticProgress
+
+          return
+        }
+
+        const rect = story.getBoundingClientRect()
+        const maxScroll = Math.max(1, story.offsetHeight - window.innerHeight)
+        progress = clamp(-rect.top / maxScroll, 0, 1)
+      }
+
+      const getTargets = (particle: Particle, index: number) => {
+        const centerX = width / 2
+        const centerY = height / 2
+        const min = Math.min(width, height)
+        const chaos = {
+          x: lerp(width * 0.05, width * 0.95, particle.chaosX),
+          y: lerp(height * 0.1, height * 0.9, particle.chaosY),
+        }
+        const ringIndex = Math.floor(index / 3)
+        const ringCount = Math.ceil(particleCount / 3)
+        const ringAngle = (ringIndex / ringCount) * Math.PI * 2 + particle.group * 0.22
+        const buildRadius = min * [0.06, 0.12, 0.18][particle.group]! + (particle.clusterJitter - 0.5) * min * 0.025
+        const buildAngle = ringAngle + (particle.clusterJitter - 0.5) * 0.25
+        const cluster = {
+          x: centerX + Math.cos(buildAngle) * buildRadius,
+          y: centerY + Math.sin(buildAngle) * buildRadius,
+        }
+
+        return {
+          chaos,
+          cluster,
+          clusterAngle: buildAngle,
+          clusterRadius: buildRadius,
+          commonAngle: particle.commonOrbitAngle ?? normalizeRadians(buildAngle),
+        }
+      }
+
+      const updateParticles = (p: number) => {
+        const toCluster = smoothstep(0.04, 0.64, p)
+        const clearCore = smoothstep(0.62, 0.76, p)
+        const toCommonOrbit = smoothstep(0.72, 0.92, p)
+        const radialExpansion = smoothstep(0.62, 0.92, p)
+        const chaosEnergy = 1 - smoothstep(0.1, 0.7, p)
+        const settle = smoothstep(0.62, 0.92, p)
+        const particleFade = 1 - smoothstep(0.84, 0.94, p)
+        const shaderSize = homepageRingLayer?.clientWidth || Math.min(width, height) * 0.82
+        const commonRadius = shaderSize * 0.43
+        const coreClearance = Math.max(centerOrb.offsetWidth * 0.58, Math.min(width, height) * 0.2)
+        const centerX = width / 2
+        const centerY = height / 2
+
+        particles.forEach((particle, index) => {
+          const targets = getTargets(particle, index)
+          let x = lerp(targets.chaos.x, targets.cluster.x, toCluster)
+          let y = lerp(targets.chaos.y, targets.cluster.y, toCluster)
+          const commonAngle = targets.commonAngle + particleOrbitRotation
+          const expandedRadius = Math.max(targets.clusterRadius, coreClearance)
+          const clearedRadius = lerp(targets.clusterRadius, expandedRadius, clearCore)
+          const radialRadius = lerp(clearedRadius, commonRadius, toCommonOrbit)
+          const radialAngle = lerpAngle(targets.clusterAngle, commonAngle, toCommonOrbit)
+          const radialX = centerX + Math.cos(radialAngle) * radialRadius
+          const radialY = centerY + Math.sin(radialAngle) * radialRadius
+
+          x = lerp(x, radialX, radialExpansion)
+          y = lerp(y, radialY, radialExpansion)
+
+          const driftFade = 1 - smoothstep(0.58, 0.74, p)
+          const drift = reducedMotion ? 0 : (7 * chaosEnergy + 0.8 * (1 - settle)) * driftFade
+
+          x += Math.cos(time * 0.001 * particle.drift + particle.phase) * drift
+          y += Math.sin(time * 0.0009 * particle.drift + particle.phase) * drift
+
+          const scale = lerp(1.18, 0.84, smoothstep(0.68, 0.94, p))
+          const opacity = lerp(0.68, 0.96, settle) * particleFade
+
+          particle.el.style.setProperty('--x', `${x.toFixed(1)}px`)
+          particle.el.style.setProperty('--y', `${y.toFixed(1)}px`)
+          particle.el.style.setProperty('--particle-scale', scale.toFixed(3))
+          particle.el.style.setProperty('--particle-opacity', opacity.toFixed(3))
+        })
+      }
+
+      const updateDom = (p: number, narrativeP = p) => {
+        const active = narrativeP < 0.28 ? 0 : narrativeP < 0.64 ? 1 : 2
+
+        setActiveCard(active)
+        steps.forEach((step, index) => {
+          const isActive = index === active
+
+          step.classList.toggle(isActiveClass, isActive)
+          step.dataset.active = String(isActive)
+        })
+
+        if (progressBar) progressBar.style.width = `${(p * 100).toFixed(2)}%`
+
+        if (rail) {
+          const railOpacity = 0.62 * (1 - smoothstep(0.84, 0.97, p))
+          rail.style.opacity = railOpacity.toFixed(3)
+        }
+
+        const guideRingIn = smoothstep(0.5, 0.64, p)
+        const guideRingOut = 1 - smoothstep(0.7, 0.79, p)
+        const ringOpacity = 0.28 * guideRingIn * guideRingOut
+
+        rings.style.setProperty('--rings-opacity', ringOpacity.toFixed(3))
+        rings.style.setProperty('--rings-scale', lerp(0.94, 1, guideRingIn).toFixed(3))
+
+        const shaderReveal = smoothstep(0.82, 0.985, p)
+
+        homepageRingLayer?.style.setProperty('--homepage-ring-opacity', shaderReveal.toFixed(3))
+        if (!shouldRenderWebGl) homepageRingFallback?.classList.toggle(showClass, shaderReveal > 0)
+
+        if (ambientGlow) {
+          ambientGlow.style.opacity = (1 - shaderReveal).toFixed(3)
+        }
+
+        const centerReveal = smoothstep(0.72, 0.82, p)
+        const centerScale = lerp(0.9, 1, centerReveal)
+
+        centerOrb.style.setProperty('--center-opacity', centerReveal.toFixed(3))
+        centerOrb.style.setProperty('--center-scale', centerScale.toFixed(3))
+        centerContent?.style.setProperty('--center-opacity', centerReveal.toFixed(3))
+        centerContent?.style.setProperty('--center-scale', centerScale.toFixed(3))
+
+        labels[0]?.classList.toggle(showClass, p > 0.3 && p < 0.61)
+        labels[1]?.classList.toggle(showClass, p > 0.33 && p < 0.62)
+        labels[2]?.classList.toggle(showClass, p > 0.36 && p < 0.63)
+        labels[3]?.classList.toggle(showClass, p > 0.39 && p < 0.64)
+        const labelOneVisible = p > 0.7
+        const labelTwoVisible = p > 0.73
+        const labelThreeVisible = p > 0.76
+
+        outcomeLabels[0]?.classList.toggle(showClass, labelOneVisible)
+        outcomeLabels[0]?.toggleAttribute('data-visible', labelOneVisible)
+        outcomeLabels[1]?.classList.toggle(showClass, labelTwoVisible)
+        outcomeLabels[1]?.toggleAttribute('data-visible', labelTwoVisible)
+        outcomeLabels[2]?.classList.toggle(showClass, labelThreeVisible)
+        outcomeLabels[2]?.toggleAttribute('data-visible', labelThreeVisible)
+        galaxyArea.classList.toggle(particlesHiddenClass, p > 0.935)
+      }
+
+      const updateVisual = (force = false, deltaSeconds = 1 / 60) => {
+        const damping = 1 - Math.exp(-12 * Math.max(0, deltaSeconds))
+        visualProgress = force || reducedMotion || progressIsStatic ? progress : lerp(visualProgress, progress, damping)
+
+        if (!reducedMotion && !progressIsStatic && !force) {
+          const orbitRotationStrength = smoothstep(0.78, 0.9, visualProgress)
+          particleOrbitRotation += deltaSeconds * 0.09 * orbitRotationStrength
+        }
+
+        const narrativeProgress =
+          force || reducedMotion || progressIsStatic ? progress : lerp(progress, visualProgress, 0.45)
+
+        updateParticles(visualProgress)
+        updateDom(progress, narrativeProgress)
+      }
+
+      const resize = () => {
+        if (window.innerWidth >= 768 && shell && copyStack) {
+          const shellRect = shell.getBoundingClientRect()
+          const copyRect = copyStack.getBoundingClientRect()
+          const copyRight = clamp(copyRect.right - shellRect.left, 0, shellRect.width)
+          const availableCenter = copyRight + (shellRect.width - copyRight) / 2
+
+          galaxyArea.style.setProperty('--galaxy-center-x', `${availableCenter.toFixed(1)}px`)
+        } else {
+          galaxyArea.style.removeProperty('--galaxy-center-x')
+        }
+
+        const rect = galaxyArea.getBoundingClientRect()
+
+        width = Math.max(1, rect.width)
+        height = Math.max(1, rect.height)
+        updateScroll()
+        updateVisual(true)
+      }
+
+      const stopLoop = () => {
+        if (raf) cancelAnimationFrame(raf)
+        raf = 0
+        lastFrameAt = 0
+      }
+
+      const startLoop = () => {
+        if (shouldRunContinuousLoop && !raf && sectionMotionActive && document.visibilityState !== 'hidden') {
+          raf = requestAnimationFrame(loop)
+        }
+      }
+
+      const loop = (now: number) => {
+        raf = 0
+
+        if (!sectionMotionActive || document.visibilityState === 'hidden') return
+
+        time = now || 0
+
+        const deltaSeconds = lastFrameAt ? Math.min(0.1, Math.max(0, (time - lastFrameAt) / 1000)) : 1 / 60
+
+        lastFrameAt = time
+        updateVisual(false, deltaSeconds)
+
+        if (progress > 0.78 || progressIsStatic) {
+          if (!ringStartedAt) ringStartedAt = time
+
+          ringTimeSeconds = progressIsStatic ? 0 : (time - ringStartedAt) / 1000
+          homepageRingRenderer.draw(ringTimeSeconds)
+        }
+
+        raf = requestAnimationFrame(loop)
+      }
+
+      const homepageRingRenderer =
+        shouldRenderWebGl && homepageRingCanvas && homepageRingFallback
+          ? initHomepageRingRenderer(homepageRingCanvas, homepageRingFallback, showClass)
+          : {
+              draw: () => undefined,
+              dispose: () => undefined,
+            }
+
+      homepageRingRenderer.draw(0)
+      setupParticles()
+      resize()
+      updateScroll()
+      updateVisual(true)
+      cards.forEach((card, index) => {
+        card.dataset.active = String(index === activeCardIndex)
+      })
+      steps.forEach((step, index) => {
+        step.dataset.active = String(index === activeCardIndex)
+      })
+      story.classList.toggle(reducedMotionClass, shouldShowReducedMotionStack)
+      galaxyArea.classList.add(isActiveClass)
+
+      const sectionObserver =
+        shouldRunContinuousLoop && typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              ([entry]) => {
+                sectionMotionActive = Boolean(entry?.isIntersecting)
+                galaxyArea.classList.toggle(isActiveClass, sectionMotionActive)
+
+                if (sectionMotionActive) startLoop()
+                else stopLoop()
+              },
+              { rootMargin: '180px 0px', threshold: 0.01 },
+            )
+          : null
+
+      sectionObserver?.observe(story)
+
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'hidden') stopLoop()
+        else startLoop()
+      }
+
+      const handleScroll = () => {
+        updateScroll()
+
+        if (shouldRunContinuousLoop) {
+          startLoop()
+
+          return
+        }
+
+        updateVisual(true)
+      }
+
+      window.addEventListener('resize', resize, { passive: true })
+
+      if (!progressIsStatic) {
+        window.addEventListener('scroll', handleScroll, { passive: true })
+
+        if (shouldRunContinuousLoop) {
+          document.addEventListener('visibilitychange', handleVisibilityChange)
+          startLoop()
+        }
+      }
+
+      return () => {
+        stopLoop()
+
+        if (cardSwapTimer) window.clearTimeout(cardSwapTimer)
+
+        sectionObserver?.disconnect()
+        window.removeEventListener('resize', resize)
+        if (!progressIsStatic) {
+          window.removeEventListener('scroll', handleScroll)
+          if (shouldRunContinuousLoop) {
+            document.removeEventListener('visibilitychange', handleVisibilityChange)
+          }
+        }
+        homepageRingRenderer.dispose()
+        particles.forEach((particle) => particle.el.remove())
+        homepageRingFallback?.classList.remove(showClass)
+        story.classList.remove(reducedMotionClass)
+        galaxyArea.classList.remove(isActiveClass, particlesHiddenClass)
+      }
+    },
+    [activateNearViewport, fixedProgress, runtimeEnabled],
+  )
 
   return (
     <div className={styles.root}>
       <section
-        ref={storyRef}
+        ref={runStory}
         className={styles.story}
         aria-labelledby="about-trust-system-story-heading"
         data-testid="about-trust-system-story"

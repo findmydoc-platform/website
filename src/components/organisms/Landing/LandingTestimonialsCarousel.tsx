@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import useEmblaCarousel, { type EmblaViewportRefType, type UseEmblaCarouselType } from 'embla-carousel-react'
 import Image from 'next/image'
 import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
@@ -102,6 +102,57 @@ const useCarouselContext = (): CarouselContextValue => {
   return ctx
 }
 
+function createEmblaPosition(api: CarouselApi, initialSnapIndex: number) {
+  const initial = { activeSnapIndex: initialSnapIndex, isTransitioning: false }
+  let position = initial
+  let notify: (() => void) | undefined
+  function report(activeSnapIndex: number, isTransitioning: boolean) {
+    if (activeSnapIndex === position.activeSnapIndex && isTransitioning === position.isTransitioning) return
+    position = { activeSnapIndex, isTransitioning }
+    notify?.()
+  }
+  return {
+    getSnapshot: () => position,
+    getServerSnapshot: () => initial,
+    jumpTo: (index: number) => report(index, false),
+    subscribe(onChange: () => void) {
+      if (!api) return () => undefined
+      notify = onChange
+      let frame = 0
+
+      function syncVisibleSnap() {
+        if (!api) return
+        const selected = api.selectedScrollSnap()
+        const slide = api.slideNodes()[selected]
+        if (!slide) return
+        const root = api.rootNode().getBoundingClientRect()
+        const bounds = slide.getBoundingClientRect()
+        if (bounds.left >= root.left - 2 && bounds.right <= root.right + 2) report(selected, false)
+      }
+      function select() {
+        if (api?.selectedScrollSnap() === position.activeSnapIndex) return
+        report(position.activeSnapIndex, true)
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(syncVisibleSnap)
+      }
+
+      syncVisibleSnap()
+      api.on('select', select)
+      api.on('reInit', syncVisibleSnap)
+      api.on('scroll', syncVisibleSnap)
+      api.on('settle', syncVisibleSnap)
+      return () => {
+        notify = undefined
+        cancelAnimationFrame(frame)
+        api.off('select', select)
+        api.off('reInit', syncVisibleSnap)
+        api.off('scroll', syncVisibleSnap)
+        api.off('settle', syncVisibleSnap)
+      }
+    },
+  }
+}
+
 const Root: React.FC<LandingTestimonialsCarouselRootProps> = ({
   testimonials,
   copy,
@@ -144,69 +195,12 @@ const Root: React.FC<LandingTestimonialsCarouselRootProps> = ({
     [canNavigate, initialSnapIndex, prefersReducedMotion],
   )
   const [viewportRef, emblaApi] = useEmblaCarousel(emblaOptions)
-  const [activeSnapIndex, setActiveSnapIndex] = useState(initialSnapIndex)
-  const [isTransitioning, setIsTransitioning] = useState(false)
-
-  useEffect(() => {
-    setActiveSnapIndex(initialSnapIndex)
-    setIsTransitioning(false)
-  }, [initialSnapIndex])
-
-  const syncVisibleSnap = useCallback((api: CarouselApi) => {
-    if (!api) return
-
-    const selectedSnap = api.selectedScrollSnap()
-    const selectedSlide = api.slideNodes()[selectedSnap]
-    const rootNode = api.rootNode()
-
-    if (!selectedSlide) return
-
-    const rootRect = rootNode.getBoundingClientRect()
-    const slideRect = selectedSlide.getBoundingClientRect()
-    const isFullyVisible = slideRect.left >= rootRect.left - 2 && slideRect.right <= rootRect.right + 2
-
-    if (!isFullyVisible) return
-
-    setActiveSnapIndex(selectedSnap)
-    setIsTransitioning(false)
-  }, [])
-
-  const handleSelect = useCallback(
-    (api: CarouselApi) => {
-      if (!api) return
-      if (api.selectedScrollSnap() === activeSnapIndex) return
-
-      setIsTransitioning(true)
-      window.requestAnimationFrame(() => syncVisibleSnap(api))
-    },
-    [activeSnapIndex, syncVisibleSnap],
+  const position = useMemo(() => createEmblaPosition(emblaApi, initialSnapIndex), [emblaApi, initialSnapIndex])
+  const { activeSnapIndex, isTransitioning } = useSyncExternalStore(
+    position.subscribe,
+    position.getSnapshot,
+    position.getServerSnapshot,
   )
-
-  const syncSettledSnap = useCallback(
-    (api: CarouselApi) => {
-      if (!api) return
-
-      syncVisibleSnap(api)
-    },
-    [syncVisibleSnap],
-  )
-
-  useEffect(() => {
-    if (!emblaApi) return
-
-    syncSettledSnap(emblaApi)
-    emblaApi.on('select', handleSelect)
-    emblaApi.on('reInit', syncSettledSnap)
-    emblaApi.on('scroll', syncVisibleSnap)
-    emblaApi.on('settle', syncSettledSnap)
-
-    return () => {
-      emblaApi.off('select', handleSelect)
-      emblaApi.off('reInit', syncSettledSnap)
-      emblaApi.off('scroll', syncVisibleSnap)
-      emblaApi.off('settle', syncSettledSnap)
-    }
-  }, [emblaApi, handleSelect, syncSettledSnap, syncVisibleSnap])
 
   const activeIndex = slides[activeSnapIndex]?.index ?? 0
 
@@ -244,12 +238,9 @@ const Root: React.FC<LandingTestimonialsCarouselRootProps> = ({
 
       emblaApi.scrollTo(targetSnapIndex, prefersReducedMotion)
 
-      if (prefersReducedMotion) {
-        setActiveSnapIndex(targetSnapIndex)
-        setIsTransitioning(false)
-      }
+      if (prefersReducedMotion) position.jumpTo(targetSnapIndex)
     },
-    [canNavigate, emblaApi, getNearestSnapIndex, length, prefersReducedMotion],
+    [canNavigate, emblaApi, getNearestSnapIndex, length, position, prefersReducedMotion],
   )
 
   const goToNext = useCallback(() => {

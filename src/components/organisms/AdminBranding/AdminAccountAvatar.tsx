@@ -145,11 +145,9 @@ const AdminAccountAvatar: React.FC = () => {
   const fetchedMediaURL = React.useMemo(() => getMediaURL(mediaData), [mediaData])
 
   const finalMediaURL = embeddedMediaURL || fetchedMediaURL
-  const [imageFailed, setImageFailed] = React.useState(false)
-
-  React.useEffect(() => {
-    setImageFailed(false)
-  }, [finalMediaURL])
+  const [image, setImage] = React.useState({ url: finalMediaURL, failed: false })
+  if (image.url !== finalMediaURL) setImage({ url: finalMediaURL, failed: false })
+  const imageFailed = image.url === finalMediaURL && image.failed
 
   if (finalMediaURL && !imageFailed) {
     return (
@@ -161,7 +159,7 @@ const AdminAccountAvatar: React.FC = () => {
         height={25}
         src={finalMediaURL}
         width={25}
-        onError={() => setImageFailed(true)}
+        onError={() => setImage((current) => ({ ...current, failed: true }))}
       />
     )
   }

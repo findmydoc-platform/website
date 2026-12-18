@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 
 import { Button } from '@/components/atoms/button'
 import { Field, FieldError } from '@/components/atoms/field'
@@ -61,6 +61,10 @@ function ReviewSelect({
   )
 }
 
+function focusReviewStatus(status: HTMLParagraphElement | null) {
+  status?.focus()
+}
+
 export function ClinicReviewSubmissionForm({
   copy,
   doctors,
@@ -74,7 +78,6 @@ export function ClinicReviewSubmissionForm({
   const [isSending, setIsSending] = useState(false)
   const [result, setResult] = useState<ClinicReviewSubmissionResult | null>(null)
   const sending = useRef(false)
-  const status = useRef<HTMLParagraphElement>(null)
   const validation = usePublicFormValidation({
     messages: {
       doctor: { valueMissing: copy.chooseDoctor },
@@ -83,10 +86,6 @@ export function ClinicReviewSubmissionForm({
       comment: { valueMissing: copy.enterComment },
     },
   })
-
-  useEffect(() => {
-    if (result === 'pending') status.current?.focus()
-  }, [result])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -141,7 +140,12 @@ export function ClinicReviewSubmissionForm({
 
   if (result === 'pending') {
     return (
-      <p ref={status} role="status" tabIndex={-1} className="rounded-lg bg-primary/5 p-4 text-sm text-secondary">
+      <p
+        ref={focusReviewStatus}
+        role="status"
+        tabIndex={-1}
+        className="rounded-lg bg-primary/5 p-4 text-sm text-secondary"
+      >
         {copy.success}
       </p>
     )

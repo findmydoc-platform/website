@@ -48,6 +48,8 @@ export const populateAuthors: FieldHook<Post, PopulatedAuthorsValue, Post> = asy
         id: data.id,
         depth: 0,
         select: POST_AUTHOR_FALLBACK_SELECT,
+        // Payload also runs afterRead for delete responses, when this post is already gone.
+        disableErrors: true,
         context: { ...requestContext, skipPopulateAuthorsFallback: true },
         overrideAccess: true,
         req,

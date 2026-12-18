@@ -1,7 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
 
 type PatientAuthFormDraft =
   | { form: 'login' | 'recovery'; email: string }
@@ -30,12 +30,18 @@ export function PatientAuthFormHandoffProvider({ children }: { children: ReactNo
     pending.current = null
   }, [])
 
-  useEffect(() => {
-    const next = pending.current
-    if (next && next.href !== window.location.pathname + window.location.search) clear()
-  }, [clear, pathname])
-
-  useEffect(() => clear, [clear])
+  const verifyHandoffTarget = useCallback(
+    (route: HTMLDivElement | null) => {
+      if (!route) return
+      const next = pending.current
+      if (next && next.href !== (pathname ?? window.location.pathname) + window.location.search) clear()
+      return () =>
+        queueMicrotask(() => {
+          if (!route.isConnected) clear()
+        })
+    },
+    [clear, pathname],
+  )
 
   const handoff = useMemo<PatientAuthFormHandoff>(
     () => ({
@@ -55,7 +61,13 @@ export function PatientAuthFormHandoffProvider({ children }: { children: ReactNo
     [clear],
   )
 
-  return <Handoff.Provider value={handoff}>{children}</Handoff.Provider>
+  return (
+    <Handoff.Provider value={handoff}>
+      <div ref={verifyHandoffTarget} className="contents">
+        {children}
+      </div>
+    </Handoff.Provider>
+  )
 }
 
 export function usePatientAuthFormHandoff() {

@@ -173,6 +173,7 @@ export function ImmersiveVideoHero({
       {renderMode === 'dual-crossfade' ? (
         <>
           <video
+            key={`a:${videoSource}`}
             ref={videoARef}
             data-testid="hero-video-layer-a"
             data-video-source={videoSource}
@@ -198,6 +199,7 @@ export function ImmersiveVideoHero({
           </video>
 
           <video
+            key={`b:${videoSource}`}
             ref={videoBRef}
             data-testid="hero-video-layer-b"
             data-video-source={videoSource}
@@ -225,6 +227,7 @@ export function ImmersiveVideoHero({
 
       {renderMode === 'native' ? (
         <video
+          key={videoSource}
           ref={nativeVideoRef}
           data-testid="hero-video-native"
           data-video-source={videoSource}

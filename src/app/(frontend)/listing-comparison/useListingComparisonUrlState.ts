@@ -102,6 +102,74 @@ function buildFilterResetSignature(queryState: ListingComparisonQueryState, pric
   ].join('|')
 }
 
+type ListingDraft = { sort: SortOption; filters: ListingComparisonFilterDraft }
+
+function createListingUrlDraft(queryState: ListingComparisonQueryState, priceBounds: PriceBounds) {
+  const initial: ListingDraft = {
+    sort: queryState.sort,
+    filters: {
+      cities: queryState.cities,
+      specialty: normalizeSingleSpecialtySelection(queryState.specialties[0] ?? null),
+      treatments: queryState.treatments,
+      priceRange: [queryState.priceMin, queryState.priceMax],
+      rating: queryState.ratingMin,
+    },
+  }
+  let draft = initial
+  let timer: number | undefined
+  let notify: (() => void) | undefined
+
+  function query() {
+    const { filters, sort } = draft
+    const [priceMin, priceMax] = clampPriceRange(filters.priceRange, priceBounds)
+    return {
+      page: queryState.page,
+      sort,
+      cities: removeDuplicateSelections(filters.cities),
+      specialties: filters.specialty ? [filters.specialty] : [],
+      treatments: removeDuplicateSelections(filters.treatments),
+      ratingMin: filters.rating,
+      priceMin,
+      priceMax,
+    }
+  }
+
+  function cancel() {
+    if (timer !== undefined) window.clearTimeout(timer)
+    timer = undefined
+  }
+
+  function schedule(navigate: (queryState: ListingComparisonQueryState) => void) {
+    cancel()
+    const next = query()
+    if (isSameListingComparisonQueryState(next, queryState)) return
+    timer = window.setTimeout(() => {
+      timer = undefined
+      navigate({ ...next, page: 1 })
+    }, URL_UPDATE_DELAY_MS)
+  }
+
+  return {
+    query,
+    cancel,
+    getSnapshot: () => draft,
+    getServerSnapshot: () => initial,
+    subscribe(onChange: () => void, navigate: (state: ListingComparisonQueryState) => void) {
+      notify = onChange
+      schedule(navigate)
+      return () => {
+        notify = undefined
+        cancel()
+      }
+    },
+    update(next: (previous: ListingDraft) => ListingDraft, navigate: (state: ListingComparisonQueryState) => void) {
+      draft = next(draft)
+      schedule(navigate)
+      notify?.()
+    },
+  }
+}
+
 export function useListingComparisonUrlState({
   locale,
   previewRoot = '',
@@ -109,103 +177,66 @@ export function useListingComparisonUrlState({
   priceBounds,
 }: UseListingComparisonUrlStateArgs): UseListingComparisonUrlStateResult {
   const router = useRouter()
-  const pendingFilterUpdate = React.useRef<number | null>(null)
-
-  const [sortSelection, setSortSelection] = React.useState<SortOption>(queryState.sort)
-  const [filterDraft, setFilterDraft] = React.useState<ListingComparisonFilterDraft>({
-    cities: queryState.cities,
-    specialty: normalizeSingleSpecialtySelection(queryState.specialties[0] ?? null),
-    treatments: queryState.treatments,
-    priceRange: [queryState.priceMin, queryState.priceMax],
-    rating: queryState.ratingMin,
-  })
-
-  const queryStateSignature = React.useMemo(() => buildQueryStateSignature(queryState), [queryState])
-  const filterResetSignature = React.useMemo(
-    () => buildFilterResetSignature(queryState, priceBounds),
-    [priceBounds, queryState],
-  )
-
-  React.useEffect(() => {
-    setSortSelection(queryState.sort)
-    setFilterDraft({
-      cities: queryState.cities,
-      specialty: normalizeSingleSpecialtySelection(queryState.specialties[0] ?? null),
-      treatments: queryState.treatments,
-      priceRange: [queryState.priceMin, queryState.priceMax],
-      rating: queryState.ratingMin,
-    })
-  }, [queryState, queryStateSignature])
-
-  const draftQueryState = React.useMemo<ListingComparisonQueryState>(() => {
-    const [priceMin, priceMax] = clampPriceRange(filterDraft.priceRange, priceBounds)
-    return {
-      page: queryState.page,
-      sort: sortSelection,
-      cities: removeDuplicateSelections(filterDraft.cities),
-      specialties: filterDraft.specialty ? [filterDraft.specialty] : [],
-      treatments: removeDuplicateSelections(filterDraft.treatments),
-      ratingMin: filterDraft.rating,
-      priceMin,
-      priceMax,
-    }
-  }, [filterDraft, priceBounds, queryState.page, sortSelection])
-  const hasFilterChanges = !isSameListingComparisonQueryState(draftQueryState, queryState)
-  const buildLanguageSwitchHref = (targetLocale: UiCopyLocale) =>
-    previewRoot +
-    buildListingComparisonHref(hasFilterChanges ? { ...draftQueryState, page: 1 } : queryState, {
-      locale: targetLocale,
-      priceMax: priceBounds.max,
-    })
-
-  const cancelPendingFilterUpdate = React.useCallback(() => {
-    if (pendingFilterUpdate.current === null) return
-    window.clearTimeout(pendingFilterUpdate.current)
-    pendingFilterUpdate.current = null
-  }, [])
-
+  const { max, min } = priceBounds
+  const draft = React.useMemo(() => createListingUrlDraft(queryState, { max, min }), [queryState, max, min])
+  const routerRef = React.useRef(router)
   const navigateToQueryState = React.useCallback(
     (nextState: ListingComparisonQueryState) => {
-      const href = buildListingComparisonHref(nextState, { locale, priceMax: priceBounds.max })
-      router.replace(previewRoot + href, { scroll: false })
+      const href = buildListingComparisonHref(nextState, { locale, priceMax: max })
+      routerRef.current.replace(previewRoot + href, { scroll: false })
     },
-    [locale, previewRoot, priceBounds.max, router],
+    [locale, previewRoot, max],
   )
 
-  React.useEffect(() => {
-    if (!hasFilterChanges) return
+  const subscribe = React.useCallback(
+    (onChange: () => void) => draft.subscribe(onChange, navigateToQueryState),
+    [draft, navigateToQueryState],
+  )
+  const { sort: sortSelection } = React.useSyncExternalStore(subscribe, draft.getSnapshot, draft.getServerSnapshot)
 
-    pendingFilterUpdate.current = window.setTimeout(() => {
-      pendingFilterUpdate.current = null
-      navigateToQueryState({ ...draftQueryState, page: 1 })
-    }, URL_UPDATE_DELAY_MS)
-
-    return cancelPendingFilterUpdate
-  }, [cancelPendingFilterUpdate, draftQueryState, hasFilterChanges, navigateToQueryState])
+  const setSortSelection = React.useCallback(
+    (action: React.SetStateAction<SortOption>) => {
+      draft.update(
+        (current) => ({ ...current, sort: typeof action === 'function' ? action(current.sort) : action }),
+        navigateToQueryState,
+      )
+    },
+    [draft, navigateToQueryState],
+  )
+  const setFilterDraft = React.useCallback(
+    (action: React.SetStateAction<ListingComparisonFilterDraft>) => {
+      draft.update(
+        (current) => ({ ...current, filters: typeof action === 'function' ? action(current.filters) : action }),
+        navigateToQueryState,
+      )
+    },
+    [draft, navigateToQueryState],
+  )
+  const buildLanguageSwitchHref = (targetLocale: UiCopyLocale) => {
+    const currentQuery = draft.query()
+    const languageQuery = isSameListingComparisonQueryState(queryState, currentQuery)
+      ? queryState
+      : { ...currentQuery, page: 1 }
+    return previewRoot + buildListingComparisonHref(languageQuery, { locale: targetLocale, priceMax: max })
+  }
 
   const buildPageHref = (targetPage: number) =>
-    previewRoot + buildListingComparisonHref({ ...queryState, page: targetPage }, { locale, priceMax: priceBounds.max })
+    previewRoot + buildListingComparisonHref({ ...queryState, page: targetPage }, { locale, priceMax: max })
 
   const clearSpecialtySelection = React.useCallback(() => {
-    const nextState: ListingComparisonQueryState = {
-      ...queryState,
-      page: 1,
-      specialties: [],
-      treatments: [],
-    }
-    cancelPendingFilterUpdate()
-    navigateToQueryState(nextState)
-  }, [cancelPendingFilterUpdate, navigateToQueryState, queryState])
+    draft.cancel()
+    navigateToQueryState({ ...queryState, page: 1, specialties: [], treatments: [] })
+  }, [draft, navigateToQueryState, queryState])
 
   return {
     sortSelection,
     setSortSelection,
     setFilterDraft,
-    filterResetSignature,
-    resultViewSignature: queryStateSignature,
+    filterResetSignature: buildFilterResetSignature(queryState, priceBounds),
+    resultViewSignature: buildQueryStateSignature(queryState),
     buildPageHref,
     clearSpecialtySelection,
     buildLanguageSwitchHref,
-    cancelPendingFilterUpdate,
+    cancelPendingFilterUpdate: draft.cancel,
   }
 }

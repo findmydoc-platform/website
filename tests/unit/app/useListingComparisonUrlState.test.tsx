@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -33,11 +32,13 @@ function HookHarness({
     priceBounds: { min: 0, max: 20000 },
   })
 
-  React.useEffect(() => {
-    onState(state)
-  }, [onState, state])
-
-  return null
+  return (
+    <div
+      ref={(node) => {
+        if (node) onState(state)
+      }}
+    />
+  )
 }
 
 function getQueryParamsFromHref(href: string): URLSearchParams {

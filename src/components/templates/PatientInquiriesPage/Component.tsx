@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
-import * as React from 'react'
+import type { ComponentProps, Ref } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'
 import { Button } from '@/components/atoms/button'
@@ -38,10 +38,12 @@ export type PatientInquiriesPageActions = {
   updateMessage: (text: string) => void
 }
 
-type PatientInquiryQueueProps = React.ComponentProps<typeof PatientInquiryQueue>
+type PatientInquiryQueueProps = ComponentProps<typeof PatientInquiryQueue>
 
 type PatientInquiriesPageProps = {
   actions: PatientInquiriesPageActions
+  inboxRef?: Ref<HTMLDivElement>
+  queueRef?: Ref<HTMLDivElement>
   detailView?: PatientInquiryDetailView
   locale?: UiCopyLocale
   loginHref: string
@@ -52,8 +54,14 @@ type PatientInquiriesPageProps = {
   preparations?: PatientInquiryQueueProps['preparations']
 }
 
+function focusSessionHeading(heading: HTMLHeadingElement | null) {
+  heading?.focus()
+}
+
 export function PatientInquiriesPage({
   actions,
+  inboxRef,
+  queueRef,
   detailView,
   locale = 'en',
   loginHref,
@@ -65,11 +73,6 @@ export function PatientInquiriesPage({
 }: PatientInquiriesPageProps) {
   const t = useTranslations('website.inquiry')
   const accessibleFeatureColors = '[--destructive:#b91c1c] [--muted-foreground:#666666] [--success:196_70%_28%]'
-  const sessionHeadingRef = React.useRef<HTMLHeadingElement>(null)
-
-  React.useEffect(() => {
-    if (state.sessionEnded) sessionHeadingRef.current?.focus()
-  }, [state.sessionEnded])
 
   if (state.sessionEnded) {
     return (
@@ -79,7 +82,7 @@ export function PatientInquiriesPage({
           className="mx-auto flex min-h-[32rem] max-w-2xl flex-col items-center justify-center rounded-xl border border-border bg-card px-6 text-center shadow-xs"
         >
           <Heading
-            ref={sessionHeadingRef}
+            ref={focusSessionHeading}
             as="h1"
             align="center"
             size="h2"
@@ -103,7 +106,7 @@ export function PatientInquiriesPage({
   const splitView = hasDetail || hasSelectableInquiry
 
   return (
-    <div className={cn(accessibleFeatureColors, 'bg-site-section px-4 py-8 sm:px-6 lg:py-10')}>
+    <div ref={inboxRef} className={cn(accessibleFeatureColors, 'bg-site-section px-4 py-8 sm:px-6 lg:py-10')}>
       <div className="mx-auto max-w-[90rem]">
         {mode === 'detail' ? (
           <Heading as="h1" align="left" className="sr-only lg:hidden" size="h1">
@@ -120,7 +123,7 @@ export function PatientInquiriesPage({
         <div
           className={cn(splitView ? 'lg:grid lg:grid-cols-[28rem_minmax(0,1fr)] lg:items-start lg:gap-7' : 'max-w-2xl')}
         >
-          <div className={cn(mode === 'detail' && 'hidden lg:block')}>
+          <div ref={queueRef} className={cn(mode === 'detail' && 'hidden lg:block')}>
             <PatientInquiryQueue
               inquiryHref={inquiryHref}
               locale={locale}

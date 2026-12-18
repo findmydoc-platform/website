@@ -23,12 +23,15 @@ vi.mock('payload-admin-bar', () => ({
     onAuthChange?: (user: { id: string } | null) => void
     onPreviewExit?: () => void | Promise<void>
   }) => {
-    React.useEffect(() => {
-      onAuthChange?.({ id: 'user-1' })
-    }, [onAuthChange])
+    const signIn = React.useCallback(
+      (bar: HTMLButtonElement | null) => {
+        if (bar) onAuthChange?.({ id: 'user-1' })
+      },
+      [onAuthChange],
+    )
 
     return (
-      <button type="button" onClick={() => void onPreviewExit?.()}>
+      <button ref={signIn} type="button" onClick={() => void onPreviewExit?.()}>
         Exit preview
       </button>
     )

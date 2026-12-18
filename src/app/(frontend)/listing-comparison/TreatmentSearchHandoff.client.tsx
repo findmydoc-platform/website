@@ -1,21 +1,30 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 
 type TreatmentSearchHandoff = { href: string; value: string }
 
-const PendingSearch = createContext<RefObject<TreatmentSearchHandoff | null> | null>(null)
+const PendingSearch = createContext<{
+  pending: TreatmentSearchHandoff | null
+  save: (pending: TreatmentSearchHandoff | null) => void
+} | null>(null)
 
 export function TreatmentSearchHandoffProvider({ children }: { children: ReactNode }) {
-  const pendingSearch = useRef<TreatmentSearchHandoff | null>(null)
   const pathname = usePathname()
+  const [handoff, setHandoff] = useState<{ pathname: string; pending: TreatmentSearchHandoff | null }>({
+    pathname,
+    pending: null,
+  })
+  if (handoff.pathname !== pathname) {
+    const pending = handoff.pending?.href.split('?')[0] === pathname ? handoff.pending : null
+    setHandoff({ pathname, pending })
+  }
+  const save = useCallback((pending: TreatmentSearchHandoff | null) => {
+    setHandoff((current) => (current.pending === pending ? current : { ...current, pending }))
+  }, [])
 
-  useEffect(() => {
-    pendingSearch.current = null
-  }, [pathname])
-
-  return <PendingSearch.Provider value={pendingSearch}>{children}</PendingSearch.Provider>
+  return <PendingSearch.Provider value={{ pending: handoff.pending, save }}>{children}</PendingSearch.Provider>
 }
 
 export function useTreatmentSearchHandoff() {

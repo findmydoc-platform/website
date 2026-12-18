@@ -35,6 +35,7 @@ export type ListingComparisonProps = {
   resultsContext?: React.ReactNode
   resultsFooter?: React.ReactNode
   renderResultCornerAction?: (data: ListingCardData) => React.ReactNode
+  resultsRef?: React.Ref<HTMLElement>
   onResultElement?: (id: string | number, element: HTMLElement | null) => void
 }
 
@@ -52,6 +53,7 @@ export function ListingComparison({
   resultsFooter,
   renderResultCornerAction,
   onResultElement,
+  resultsRef,
 }: ListingComparisonProps) {
   const filtersContainerId = 'listing-comparison-filters'
   const visibleCount = results.length
@@ -107,6 +109,7 @@ export function ListingComparison({
 
               <section
                 id="clinic-results"
+                ref={resultsRef}
                 className="order-2 min-w-0 space-y-4 lg:order-2"
                 aria-label={copy?.results ?? 'Clinic results'}
               >

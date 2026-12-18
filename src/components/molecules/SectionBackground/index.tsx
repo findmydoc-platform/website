@@ -167,37 +167,43 @@ export const SectionBackground: React.FC<SectionBackgroundProps> = ({
   const Tag = as
 
   const overlayClassName = overlayClasses(overlay)
-  const hasParallax = Boolean(parallax)
+  const mediaLayer = (
+    <>
+      {media && (
+        <Media
+          className="relative h-full w-full"
+          fill
+          priority={media.priority}
+          imgClassName={cn('object-cover', media.imgClassName)}
+          src={media.src}
+          alt={media.alt}
+          width={media.width}
+          height={media.height}
+        />
+      )}
+      {overlayClassName && <div className={cn('absolute inset-0', overlayClassName)} />}
+    </>
+  )
+  const mediaClassName = 'pointer-events-none absolute inset-0 select-none'
 
   return (
     <Tag className={cn('relative overflow-hidden', className)} data-section-background-root={id}>
-      {(media || overlayClassName || hasParallax) && (
-        <div
+      {parallax ? (
+        <SectionBackgroundParallax
+          {...parallax}
+          targetId={id}
           className={cn(
-            'pointer-events-none absolute inset-0 select-none',
-            hasParallax &&
-              'translate-x-(--fmd-section-bg-x) translate-y-(--fmd-section-bg-y) scale-(--fmd-section-bg-scale) transform-gpu will-change-transform',
+            mediaClassName,
+            'translate-x-(--fmd-section-bg-x) translate-y-(--fmd-section-bg-y) scale-(--fmd-section-bg-scale) transform-gpu will-change-transform',
           )}
-          data-section-background-media={id}
         >
-          {media && (
-            <Media
-              className="relative h-full w-full"
-              fill
-              priority={media.priority}
-              imgClassName={cn('object-cover', media.imgClassName)}
-              src={media.src}
-              alt={media.alt}
-              width={media.width}
-              height={media.height}
-            />
-          )}
-
-          {overlayClassName && <div className={cn('absolute inset-0', overlayClassName)} />}
+          {mediaLayer}
+        </SectionBackgroundParallax>
+      ) : media || overlayClassName ? (
+        <div className={mediaClassName} data-section-background-media={id}>
+          {mediaLayer}
         </div>
-      )}
-
-      {hasParallax && <SectionBackgroundParallax targetId={id} {...parallax} />}
+      ) : null}
 
       <div className={cn('relative z-10', contentClassName)}>{children}</div>
     </Tag>

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, Menu, X } from 'lucide-react'
 import { cn } from '@/utilities/ui'
@@ -105,13 +105,15 @@ const MobileMenu: React.FC<{
   navItems: HeaderNavItem[]
   open: boolean
   onClose: () => void
+  menuRef: React.Ref<HTMLElement>
   label: string
-}> = ({ navItems, open, onClose, label }) => {
+}> = ({ navItems, open, onClose, menuRef, label }) => {
   if (!open) return null
 
   return (
     <nav
       id={mobileMenuId}
+      ref={menuRef}
       className="fixed inset-x-0 top-[var(--site-header-height)] bottom-0 z-[60] border-t border-site-divider/70 bg-site-chrome/98 shadow-lg backdrop-blur lg:hidden"
       aria-label={label}
     >
@@ -185,12 +187,12 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
 }) => {
   const items = navItems || []
   const hasMobileMenuItems = items.length > 0
-  const desktopNavRef = useRef<HTMLElement>(null)
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
   const closeDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const getHeaderLogoLink = useCallback(() => document.querySelector<HTMLAnchorElement>('header a[data-site-home]'), [])
   const {
+    attachMobileNavigation,
     close: closeMobileMenu,
     isOpen: isMobileMenuOpen,
     toggle: toggleMobileMenu,
@@ -226,24 +228,28 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
     [clearCloseDelay],
   )
 
-  useEffect(() => clearCloseDelay, [clearCloseDelay])
-
-  useEffect(() => {
-    if (openIndex === null) return
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (desktopNavRef.current?.contains(target)) return
-      closeDropdown()
-    }
-
-    document.addEventListener('click', handleClickOutside)
-    return () => document.removeEventListener('click', handleClickOutside)
-  }, [closeDropdown, openIndex])
+  const hasOpenDropdown = openIndex !== null
+  const attachDesktopNavigation = useCallback(
+    (navigation: HTMLElement | null) => {
+      if (!navigation) return
+      const document = navigation.ownerDocument
+      const handleClickOutside = (event: MouseEvent) => {
+        const target = event.target
+        if (!(target instanceof Node) || navigation.contains(target)) return
+        closeDropdown()
+      }
+      if (hasOpenDropdown) document.addEventListener('click', handleClickOutside)
+      return () => {
+        if (hasOpenDropdown) document.removeEventListener('click', handleClickOutside)
+        clearCloseDelay()
+      }
+    },
+    [clearCloseDelay, closeDropdown, hasOpenDropdown],
+  )
 
   return (
     <>
-      <nav ref={desktopNavRef} className="hidden items-center gap-4 lg:flex lg:gap-6" aria-label={copy.main}>
+      <nav ref={attachDesktopNavigation} className="hidden items-center gap-4 lg:flex lg:gap-6" aria-label={copy.main}>
         {items.map((item, i) => {
           const itemKey = getNavItemKey(item, i)
 
@@ -297,7 +303,13 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
       ) : null}
 
       {hasMobileMenuItems ? (
-        <MobileMenu navItems={items} open={isMobileMenuOpen} onClose={closeMobileMenu} label={copy.mobile} />
+        <MobileMenu
+          menuRef={attachMobileNavigation}
+          navItems={items}
+          open={isMobileMenuOpen}
+          onClose={closeMobileMenu}
+          label={copy.mobile}
+        />
       ) : null}
     </>
   )

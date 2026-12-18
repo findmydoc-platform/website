@@ -28,6 +28,10 @@ import { getStepTransitionClassName, StepContentFrame } from './components/StepC
 import { StepContextPanel } from './components/StepContextPanel'
 import { SplitStepShell } from './components/SplitStepShell'
 
+function subscribeToHydration() {
+  return () => {}
+}
+
 export function ClinicRegistrationFunnel({
   className,
   copy,
@@ -58,13 +62,16 @@ export function ClinicRegistrationFunnel({
     if (validRequestedIds.length > 0) return validRequestedIds
     return treatmentCategories[0]?.id ? [treatmentCategories[0].id] : []
   })
-  const [isHydrated, setIsHydrated] = React.useState(false)
+  const isHydrated = React.useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  )
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
   const publicFormValidation = usePublicFormValidation({
     messages: copy.validation,
   })
-  const stepHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const previousStepRef = React.useRef(step)
   const pendingErrorFieldRef = React.useRef<string | null>(null)
 
@@ -163,29 +170,27 @@ export function ClinicRegistrationFunnel({
     }
   }
 
-  React.useEffect(() => {
-    setIsHydrated(true)
-  }, [])
-
-  React.useEffect(() => {
-    const stepChanged = previousStepRef.current !== step
-    previousStepRef.current = step
-
-    const heading = stepHeadingRef.current
-    const fieldName = pendingErrorFieldRef.current
-    if (fieldName) {
-      if (isSubmitting) return
-      pendingErrorFieldRef.current = null
-      const escapedName = globalThis.CSS?.escape?.(fieldName) ?? fieldName.replaceAll('"', '\\"')
-      const field = heading
-        ?.closest('form')
-        ?.querySelector<HTMLElement>(`[name="${escapedName}"], [data-field-name="${escapedName}"]`)
-      const focusTarget = field ?? heading
-      focusTarget?.focus()
-    } else if (stepChanged) {
-      heading?.focus()
-    }
-  }, [isSubmitting, step])
+  const stepHeadingRef = React.useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      if (!heading) return
+      const stepChanged = previousStepRef.current !== step
+      previousStepRef.current = step
+      const fieldName = pendingErrorFieldRef.current
+      if (fieldName) {
+        if (isSubmitting) return
+        pendingErrorFieldRef.current = null
+        const escapedName = globalThis.CSS?.escape?.(fieldName) ?? fieldName.replaceAll('"', '\\"')
+        const field = heading
+          .closest('form')
+          ?.querySelector<HTMLElement>(`[name="${escapedName}"], [data-field-name="${escapedName}"]`)
+        const focusTarget = field ?? heading
+        focusTarget.focus()
+      } else if (stepChanged) {
+        heading.focus()
+      }
+    },
+    [isSubmitting, step],
+  )
 
   if (treatmentCategories.length === 0) {
     return (

@@ -29,7 +29,9 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
   const [filterCue, setFilterCue] = React.useState(0)
   const searchRef = React.useRef<HTMLInputElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
-  React.useEffect(() => cancelClinicMotionOnReduce(() => setFilterCue(0)), [])
+  const observeMotion = React.useCallback((directory: HTMLDivElement | null) => {
+    if (directory) return cancelClinicMotionOnReduce(() => setFilterCue(0))
+  }, [])
   const { type, items, selectedId, onSelect, onOpen, inPanel } = props
   const categories = [
     ...new Set(
@@ -61,7 +63,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
     searchRef.current?.focus({ preventScroll: true })
   }
   return (
-    <div>
+    <div ref={observeMotion}>
       {!inPanel ? (
         <Heading
           as="h2"

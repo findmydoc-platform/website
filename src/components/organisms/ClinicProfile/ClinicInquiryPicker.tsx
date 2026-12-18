@@ -106,8 +106,8 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
   const searchPlaceholder = kind === 'doctor' ? copy.directory.searchDoctorOptions : copy.listing.searchTreatments
   React.useImperativeHandle(ref, () => trigger.current!, [])
 
-  React.useEffect(() => {
-    if (!open) return
+  const observeViewport = React.useCallback((content: HTMLDivElement | null) => {
+    if (!content) return
     const viewport = window.visualViewport
     const resize = () => {
       if (trigger.current) makeRoomForOptions(trigger.current)
@@ -118,7 +118,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
       window.removeEventListener('resize', resize)
       viewport?.removeEventListener('resize', resize)
     }
-  }, [open])
+  }, [])
 
   const updateQuery = (next: string) => {
     setQuery(next)
@@ -162,6 +162,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={observeViewport}
         aria-label={searchLabel}
 
         align="start"

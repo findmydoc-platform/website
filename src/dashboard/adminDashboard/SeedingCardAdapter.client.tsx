@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { ConfirmationModal, toast, useAuth, useModal } from '@payloadcms/ui'
 
 import {
@@ -303,13 +303,15 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   const [loading, setLoading] = useState(false)
   const [run, setRun] = useState<SeedRunSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [userType, setUserType] = useState<DashboardUserType>(props.forcedUserType ?? 'unknown')
   const [baselineSeededThisSession, setBaselineSeededThisSession] = useState(false)
   const [demoSeededThisSession, setDemoSeededThisSession] = useState(false)
   const requestLockRef = useRef(false)
 
   const { user } = useAuth()
   const { openModal } = useModal()
+  const signedInUserType = user?.userType
+  const userType: DashboardUserType =
+    props.forcedUserType ?? (isDashboardUserType(signedInUserType) ? signedInUserType : 'unknown')
 
   const controls = normalizeSeedingWidgetControls(props.controls)
 
@@ -348,7 +350,10 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   }, [])
 
   const loadSeedRun = useCallback(
-    async (requestedRunId?: string | null, options?: { restoreTerminal?: boolean }): Promise<SeedRunSummary | null> => {
+    async (
+      requestedRunId?: string | null,
+      options?: { restoreTerminal?: boolean; signal?: AbortSignal },
+    ): Promise<SeedRunSummary | null> => {
       setError(null)
 
       try {
@@ -358,7 +363,8 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
         }
 
         const query = params.toString()
-        const data = await fetchJSON(query.length > 0 ? `/api/seed?${query}` : '/api/seed')
+        const data = await fetchJSON(query.length > 0 ? `/api/seed?${query}` : '/api/seed', { signal: options?.signal })
+        if (options?.signal?.aborted) return null
         const snapshot = parseSeedRunViewModel(data)
         if (snapshot) {
           if (options?.restoreTerminal === false && isTerminalRunStatus(snapshot.status)) {
@@ -377,6 +383,7 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
 
         throw new Error('Unexpected response')
       } catch (loadError: unknown) {
+        if (options?.signal?.aborted) return null
         const message = loadError instanceof Error ? loadError.message : String(loadError)
         setError(message)
         if (requestedRunId) {
@@ -438,51 +445,50 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   const activeRunId = run?.runId ?? null
   const activeRunStatus = run?.status ?? null
 
-  useEffect(() => {
-    if (props.forcedUserType) {
-      if (userType !== props.forcedUserType) setUserType(props.forcedUserType)
-      return
-    }
+  const restoreActiveSeedRun = useCallback(
+    (card: HTMLDivElement | null) => {
+      if (!card || !isPlatform) return
+      const scope = new AbortController()
 
-    if (!user?.userType) {
-      if (userType !== 'unknown') setUserType('unknown')
-      return
-    }
-
-    const nextType: DashboardUserType = isDashboardUserType(user.userType) ? user.userType : 'unknown'
-    if (userType !== nextType) setUserType(nextType)
-  }, [props.forcedUserType, user?.userType, userType])
-
-  useEffect(() => {
-    if (!isPlatform) return
-
-    const storedRunId = readStoredRunId()
-
-    if (!storedRunId) {
-      applyRunSnapshot(null)
-      return
-    }
-
-    void loadSeedRun(storedRunId, { restoreTerminal: false }).then((snapshot) => {
-      if (snapshot) {
-        void advanceSeedRunIfIdle(snapshot)
-      }
-    })
-  }, [advanceSeedRunIfIdle, applyRunSnapshot, isPlatform, loadSeedRun])
-
-  useEffect(() => {
-    if (!activeRunId || !activeRunStatus || isTerminalRunStatus(activeRunStatus)) {
-      return
-    }
-
-    const timer = window.setInterval(() => {
-      void loadSeedRun(activeRunId).then((snapshot) => {
-        void advanceSeedRunIfIdle(snapshot)
+      void Promise.resolve().then(() => {
+        if (scope.signal.aborted) return
+        const storedRunId = readStoredRunId()
+        if (!storedRunId) {
+          applyRunSnapshot(null)
+          return
+        }
+        void loadSeedRun(storedRunId, { restoreTerminal: false, signal: scope.signal }).then((snapshot) => {
+          if (!scope.signal.aborted && snapshot) void advanceSeedRunIfIdle(snapshot)
+        })
       })
-    }, POLL_INTERVAL_MS)
+      return () => scope.abort()
+    },
+    [advanceSeedRunIfIdle, applyRunSnapshot, isPlatform, loadSeedRun],
+  )
 
-    return () => window.clearInterval(timer)
-  }, [advanceSeedRunIfIdle, activeRunId, activeRunStatus, loadSeedRun])
+  const monitorSeedRun = useCallback(
+    (widget: HTMLDivElement | null) => {
+      if (!widget || !isPlatform || !activeRunId || !activeRunStatus || isTerminalRunStatus(activeRunStatus)) return
+      const scope = new AbortController()
+      let polling = false
+      const timer = window.setInterval(async () => {
+        if (polling) return
+        polling = true
+        try {
+          const snapshot = await loadSeedRun(activeRunId, { signal: scope.signal })
+          if (!scope.signal.aborted) await advanceSeedRunIfIdle(snapshot)
+        } finally {
+          polling = false
+        }
+      }, POLL_INTERVAL_MS)
+
+      return () => {
+        scope.abort()
+        window.clearInterval(timer)
+      }
+    },
+    [advanceSeedRunIfIdle, activeRunId, activeRunStatus, isPlatform, loadSeedRun],
+  )
 
   const runSeed = useCallback(
     async (type: SeedRunType, opts?: { reset?: boolean }) => {
@@ -649,8 +655,9 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   }, [controls, error, logLines, run])
 
   return (
-    <>
+    <div ref={monitorSeedRun} style={{ display: 'contents' }}>
       <SeedingCardView
+        cardRef={restoreActiveSeedRun}
         mode={mode}
         userType={userType}
         isPlatformUser={isPlatform}
@@ -697,7 +704,7 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
         modalSlug={demoResetModalSlug}
         onConfirm={onConfirmDemoReset}
       />
-    </>
+    </div>
   )
 }
 

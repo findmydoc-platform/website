@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useAuth, useConfig, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
 import { ClinicGroupMovementPanel, type MovementGroup } from './Panel'
 
@@ -19,38 +19,19 @@ export function ClinicGroupMovement() {
         ? Number(savedGroup.id)
         : null
   const allowed = user?.collection === 'platformStaff' && (user.role === 'admin' || user.role === 'support')
-  const [groups, setGroups] = useState<MovementGroup[]>([])
-  const [loading, setLoading] = useState(true)
   const [moving, setMoving] = useState(false)
   const [error, setError] = useState<string>()
   const api = config.routes.api
-  useEffect(() => {
-    if (!allowed || !id || !sourceGroupId) return
-    const controller = new AbortController()
-    async function load() {
-      try {
-        const options: MovementGroup[] = []
-        for (let page = 1; ; page++) {
-          const response = await fetch(`${api}/clinicGroups?depth=0&limit=100&sort=name,id&page=${page}`, {
-            credentials: 'same-origin',
-            cache: 'no-store',
-            signal: controller.signal,
-          })
-          if (!response.ok) throw new Error('Group choices are unavailable. Reload this clinic.')
-          const result = (await response.json()) as { docs: MovementGroup[]; hasNextPage: boolean }
-          options.push(...result.docs.map(({ id, name }) => ({ id, name })))
-          if (!result.hasNextPage) break
-        }
-        setGroups(options)
-      } catch {
-        if (!controller.signal.aborted) setError('Group choices are unavailable. Reload this clinic.')
-      } finally {
-        if (!controller.signal.aborted) setLoading(false)
-      }
-    }
-    void load()
-    return () => controller.abort()
-  }, [allowed, id, sourceGroupId, api])
+  const choices = useMemo(
+    () => createGroupChoicesStore(allowed && id && sourceGroupId && apiURL ? api : null),
+    [allowed, api, apiURL, id, sourceGroupId],
+  )
+  const {
+    groups,
+    loading,
+    error: loadError,
+  } = useSyncExternalStore(choices.subscribe, choices.getSnapshot, getInitialGroupChoices)
+
   if (!allowed || !id || !sourceGroupId || !apiURL) return null
   const move = async (toGroupId: number | null) => {
     if (dirty || processing || moving || loading) return
@@ -86,8 +67,52 @@ export function ClinicGroupMovement() {
       groups={groups}
       dirty={dirty}
       busy={loading || moving || processing}
-      error={error}
+      error={error ?? loadError}
       onMove={move}
     />
   )
+}
+
+type GroupChoices = { groups: MovementGroup[]; loading: boolean; error?: string }
+
+const initialGroupChoices: GroupChoices = { groups: [], loading: true }
+const getInitialGroupChoices = () => initialGroupChoices
+const unavailableGroups = 'Group choices are unavailable. Reload this clinic.'
+
+async function loadGroupChoices(api: string, signal: AbortSignal) {
+  const groups: MovementGroup[] = []
+  for (let page = 1; ; page += 1) {
+    const response = await fetch(`${api}/clinicGroups?depth=0&limit=100&sort=name,id&page=${page}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    })
+    if (!response.ok) throw new Error(unavailableGroups)
+    const result = (await response.json()) as { docs: MovementGroup[]; hasNextPage: boolean }
+    groups.push(...result.docs.map(({ id, name }) => ({ id, name })))
+    if (!result.hasNextPage) return groups
+  }
+}
+
+function createGroupChoicesStore(api: string | null) {
+  let snapshot = initialGroupChoices
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(onChange: () => void) {
+      if (!api || !snapshot.loading) return () => {}
+
+      const request = new AbortController()
+      const publish = (next: GroupChoices) => {
+        if (request.signal.aborted) return
+        snapshot = next
+        onChange()
+      }
+      void loadGroupChoices(api, request.signal).then(
+        (groups) => publish({ groups, loading: false }),
+        () => publish({ groups: [], loading: false, error: unavailableGroups }),
+      )
+
+      return () => request.abort()
+    },
+  }
 }

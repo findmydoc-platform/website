@@ -18,103 +18,93 @@ const VIEWPORT_MARGIN_PX = 16
 const VISIBILITY_DELAY_MS = 180
 const LARGE_VIEWPORT_QUERY = '(min-width: 1024px)'
 
+function subscribeToDesktopViewport(onChange: () => void) {
+  const viewport = window.matchMedia?.(LARGE_VIEWPORT_QUERY)
+  viewport?.addEventListener('change', onChange)
+  return () => viewport?.removeEventListener('change', onChange)
+}
+
+const isDesktopViewport = () => window.matchMedia?.(LARGE_VIEWPORT_QUERY).matches ?? false
+const isServerDesktopViewport = () => false
+
 export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: ListingFiltersJumpBarProps) {
-  const [isLargeViewport, setIsLargeViewport] = React.useState(false)
-  const [isTargetVisible, setIsTargetVisible] = React.useState(true)
+  const isLargeViewport = React.useSyncExternalStore(
+    subscribeToDesktopViewport,
+    isDesktopViewport,
+    isServerDesktopViewport,
+  )
   const [isDelayedVisible, setIsDelayedVisible] = React.useState(false)
   const [hasFocus, setHasFocus] = React.useState(false)
-  const isVisible = isDelayedVisible || hasFocus
   const [placement, setPlacement] = React.useState<BarPlacement>({
     left: VIEWPORT_MARGIN_PX,
     width: 320,
   })
 
-  React.useEffect(() => {
-    if (typeof window.matchMedia !== 'function') {
-      setIsLargeViewport(false)
-      return
-    }
+  const bindTargetGeometry = React.useCallback(
+    (bar: HTMLDivElement | null) => {
+      if (!bar || !isLargeViewport) return
+      const target = document.getElementById(targetId)
+      if (!target) return
 
-    const query = window.matchMedia(LARGE_VIEWPORT_QUERY)
-    const updateViewportState = () => {
-      setIsLargeViewport(query.matches)
-    }
+      const updatePlacement = () => {
+        const rect = target.getBoundingClientRect()
+        const width = Math.max(0, Math.round(rect.width))
+        const maxLeft = window.innerWidth - width - VIEWPORT_MARGIN_PX
+        const nextLeft = Math.min(Math.max(VIEWPORT_MARGIN_PX, Math.round(rect.left)), maxLeft)
 
-    updateViewportState()
-    query.addEventListener('change', updateViewportState)
+        setPlacement((current) => {
+          if (current.left === nextLeft && current.width === width) {
+            return current
+          }
 
-    return () => {
-      query.removeEventListener('change', updateViewportState)
-    }
-  }, [])
+          return {
+            left: nextLeft,
+            width,
+          }
+        })
+      }
 
-  React.useEffect(() => {
-    if (!isLargeViewport) return
-
-    const target = document.getElementById(targetId)
-    if (!target) return
-
-    const updatePlacement = () => {
-      const rect = target.getBoundingClientRect()
-      const width = Math.max(0, Math.round(rect.width))
-      const maxLeft = window.innerWidth - width - VIEWPORT_MARGIN_PX
-      const nextLeft = Math.min(Math.max(VIEWPORT_MARGIN_PX, Math.round(rect.left)), maxLeft)
-
-      setPlacement((current) => {
-        if (current.left === nextLeft && current.width === width) {
-          return current
-        }
-
-        return {
-          left: nextLeft,
-          width,
-        }
-      })
-    }
-
-    updatePlacement()
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setIsTargetVisible(entry?.isIntersecting ?? true)
-      },
-      {
-        threshold: 0.05,
-      },
-    )
-
-    observer.observe(target)
-
-    const resizeObserver = new ResizeObserver(() => {
       updatePlacement()
-    })
-    resizeObserver.observe(target)
 
-    window.addEventListener('resize', updatePlacement)
+      let timer: number | undefined
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          window.clearTimeout(timer)
+          timer = window.setTimeout(
+            () => setIsDelayedVisible(entry ? !entry.isIntersecting : false),
+            VISIBILITY_DELAY_MS,
+          )
+        },
+        {
+          threshold: 0.05,
+        },
+      )
 
-    return () => {
-      observer.disconnect()
-      resizeObserver.disconnect()
-      window.removeEventListener('resize', updatePlacement)
-    }
-  }, [isLargeViewport, targetId])
+      observer.observe(target)
 
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setIsDelayedVisible(!isTargetVisible)
-    }, VISIBILITY_DELAY_MS)
+      const resizeObserver = new ResizeObserver(() => {
+        updatePlacement()
+      })
+      resizeObserver.observe(target)
 
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [isTargetVisible])
+      window.addEventListener('resize', updatePlacement)
 
-  if (!isLargeViewport || placement.width <= 0) {
-    return null
-  }
+      return () => {
+        window.clearTimeout(timer)
+        observer.disconnect()
+        resizeObserver.disconnect()
+        window.removeEventListener('resize', updatePlacement)
+      }
+    },
+    [isLargeViewport, targetId],
+  )
+
+  const isVisible = placement.width > 0 && (isDelayedVisible || hasFocus)
+  if (!isLargeViewport) return null
 
   return (
     <div
+      ref={bindTargetGeometry}
       className={cn(
         'fixed top-4 right-auto z-40 hidden transition-all duration-200 ease-out lg:block',
         isVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',

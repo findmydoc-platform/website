@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useRef } from 'react'
 
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { UiLink } from '@/components/molecules/Link'
@@ -147,20 +147,24 @@ export function ClinicDetailClientAdapter({
   const hasTreatments = treatments.length > 0
   const verification = trust.verification
 
-  useEffect(() => {
-    const key = `${clinicId}:${clinicSlug}`
-    if (preview || !isAnalyticsReady || trackedProfile.current === key) return
+  const trackProfileView = useCallback(
+    (profile: HTMLDivElement | null) => {
+      if (!profile) return
+      const key = `${clinicId}:${clinicSlug}`
+      if (preview || !isAnalyticsReady || trackedProfile.current === key) return
 
-    const accepted = clinicDetailAnalytics.onProfileViewed({
-      clinicId: String(clinicId),
-      clinicSlug,
-      hasDoctors,
-      hasTreatments,
-      pagePath,
-      verificationTier: verification,
-    })
-    if (accepted) trackedProfile.current = key
-  }, [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, preview, verification])
+      const accepted = clinicDetailAnalytics.onProfileViewed({
+        clinicId: String(clinicId),
+        clinicSlug,
+        hasDoctors,
+        hasTreatments,
+        pagePath,
+        verificationTier: verification,
+      })
+      if (accepted) trackedProfile.current = key
+    },
+    [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, preview, verification],
+  )
 
   const isMapAllowed = useCookieConsentToolAllowed('openstreetmap', cookieConsentConfig, cookieConsentInitialConsent)
   const viewMapHref = isMapAllowed ? buildOpenStreetMapViewHref(data.location) : undefined
@@ -178,6 +182,7 @@ export function ClinicDetailClientAdapter({
   return (
     <ClinicProfileAdapter
       key={clinicId}
+      profileRef={trackProfileView}
       data={data}
       locale={locale}
       copy={profileCopy}

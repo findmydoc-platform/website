@@ -29,7 +29,6 @@ export function AnimatedCountUp({
   threshold = 0.35,
 }: AnimatedCountUpProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
-  const spanRef = React.useRef<HTMLSpanElement | null>(null)
   const hasAnimatedRef = React.useRef(false)
   const tweenRef = React.useRef<gsap.core.Tween | null>(null)
 
@@ -47,87 +46,89 @@ export function AnimatedCountUp({
     [formatter, prefix, suffix],
   )
 
-  React.useEffect(() => {
-    const span = spanRef.current
-    if (!span) return
+  const animateVisibleCount = React.useCallback(
+    (span: HTMLSpanElement | null) => {
+      if (!span) return
 
-    const setText = (rawValue: number) => {
-      span.textContent = formatValue(rawValue)
-    }
+      const setText = (rawValue: number) => {
+        span.textContent = formatValue(rawValue)
+      }
 
-    if (prefersReducedMotion) {
-      hasAnimatedRef.current = true
-      setText(value)
-      return
-    }
-
-    if (hasAnimatedRef.current) {
-      tweenRef.current?.kill()
-      setText(value)
-      return
-    }
-
-    const start = () => {
-      if (hasAnimatedRef.current) return
-
-      tweenRef.current?.kill()
-
-      const durationSec = Math.max(durationMs, 0) / 1000
-      const state = { current: startValue }
-
-      setText(startValue)
-
-      if (durationSec === 0) {
+      if (prefersReducedMotion) {
         hasAnimatedRef.current = true
         setText(value)
         return
       }
 
-      tweenRef.current = gsap.to(state, {
-        current: value,
-        duration: durationSec,
-        ease: 'power3.out',
-        onUpdate: () => {
-          setText(state.current)
-        },
-        onComplete: () => {
+      if (hasAnimatedRef.current) {
+        tweenRef.current?.kill()
+        setText(value)
+        return
+      }
+
+      const start = () => {
+        if (hasAnimatedRef.current) return
+
+        tweenRef.current?.kill()
+
+        const durationSec = Math.max(durationMs, 0) / 1000
+        const state = { current: startValue }
+
+        setText(startValue)
+
+        if (durationSec === 0) {
           hasAnimatedRef.current = true
           setText(value)
-        },
-      })
-    }
+          return
+        }
 
-    if (typeof window.IntersectionObserver !== 'function') {
-      start()
+        tweenRef.current = gsap.to(state, {
+          current: value,
+          duration: durationSec,
+          ease: 'power3.out',
+          onUpdate: () => {
+            setText(state.current)
+          },
+          onComplete: () => {
+            hasAnimatedRef.current = true
+            setText(value)
+          },
+        })
+      }
+
+      if (typeof window.IntersectionObserver !== 'function') {
+        start()
+        return () => {
+          tweenRef.current?.kill()
+        }
+      }
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              observer.disconnect()
+              start()
+              break
+            }
+          }
+        },
+        { threshold },
+      )
+
+      observer.observe(span)
+
       return () => {
+        observer.disconnect()
         tweenRef.current?.kill()
       }
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            observer.disconnect()
-            start()
-            break
-          }
-        }
-      },
-      { threshold },
-    )
-
-    observer.observe(span)
-
-    return () => {
-      observer.disconnect()
-      tweenRef.current?.kill()
-    }
-  }, [durationMs, formatValue, prefersReducedMotion, startValue, threshold, value])
+    },
+    [durationMs, formatValue, prefersReducedMotion, startValue, threshold, value],
+  )
 
   return (
     <React.Fragment>
-      <span ref={spanRef} className={className} aria-hidden={true} />
+      <span ref={animateVisibleCount} className={className} aria-hidden={true} />
       <span className="sr-only">{formatValue(value)}</span>
     </React.Fragment>
   )

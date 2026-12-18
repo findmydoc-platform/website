@@ -21,8 +21,7 @@ export function CmsTranslationUnavailable({
   copy: Pick<Awaited<ReturnType<typeof getPublicErrorCopy>>, 'germanAvailable' | 'readGerman'>
 }) {
   return (
-    <div lang="en">
-      <CmsDocumentLanguage locale="en" />
+    <CmsDocumentLanguage locale="en">
       <CmsLanguageSwitchRoute locale="en" targets={{ de: germanPath }} />
       <BlogHero
         title={copy.germanAvailable}
@@ -36,6 +35,6 @@ export function CmsTranslationUnavailable({
           </Button>
         }
       />
-    </div>
+    </CmsDocumentLanguage>
   )
 }

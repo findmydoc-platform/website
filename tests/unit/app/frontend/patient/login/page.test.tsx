@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,7 +10,8 @@ function mockLoginRequest(locale: UiCopyLocale) {
   headers.mockResolvedValue(new Headers({ [UI_COPY_LOCALE_HEADER]: locale }))
 }
 
-;(globalThis as unknown as { React: typeof React }).React = React
+const jsxRuntime = { createElement, Fragment }
+;(globalThis as unknown as { React: typeof jsxRuntime }).React = jsxRuntime
 vi.mock('next/headers', () => ({ headers }))
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,

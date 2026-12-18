@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'
+import { afterNextPaint } from '@/utilities/after-next-paint'
 import { usePrefersReducedMotion } from '@/utilities/use-prefers-reduced-motion'
 import { cn } from '@/utilities/ui'
 
@@ -618,17 +619,14 @@ function buildProcessOrbitLayout({
 }
 
 function useSectionMotionActive() {
-  const ref = useRef<HTMLElement | null>(null)
   const [isActive, setIsActive] = useState(false)
 
-  useEffect(() => {
+  const ref = useCallback((element: HTMLElement | null) => {
+    if (!element) return
     if (typeof IntersectionObserver === 'undefined') {
       setIsActive(true)
       return
     }
-
-    const element = ref.current
-    if (!element) return
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -738,7 +736,6 @@ function ProcessRingGraphic({
   motionActive = true,
 }: ProcessRingGraphicProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
-  const canvasContainerRef = useRef<HTMLDivElement | null>(null)
   const [showFallback, setShowFallback] = useState(false)
 
   const resolved = useMemo(() => {
@@ -800,255 +797,262 @@ function ProcessRingGraphic({
 
   const animationEnabled = motionActive && !prefersReducedMotion && resolved.speed > 0.01
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
+  const startRingCanvas = useCallback(
+    (container: HTMLDivElement) => {
+      let disposed = false
+      let rafId = 0
+      let resizeObserver: ResizeObserver | null = null
 
-    const container = canvasContainerRef.current
-    if (!container) return
+      const canvas = document.createElement('canvas')
+      canvas.className = 'h-full w-full'
+      canvas.style.display = 'block'
+      canvas.style.width = '100%'
+      canvas.style.height = '100%'
 
-    let disposed = false
-    let rafId = 0
-    let resizeObserver: ResizeObserver | null = null
-
-    const canvas = document.createElement('canvas')
-    canvas.className = 'h-full w-full'
-    canvas.style.display = 'block'
-    canvas.style.width = '100%'
-    canvas.style.height = '100%'
-
-    const removeCanvas = () => {
-      if (container.contains(canvas)) {
-        container.removeChild(canvas)
-      }
-    }
-
-    const showCanvasFallback = () => {
-      removeCanvas()
-      setShowFallback(true)
-    }
-
-    const handleContextLost = (event: Event) => {
-      event.preventDefault()
-      disposed = true
-
-      if (rafId) {
-        window.cancelAnimationFrame(rafId)
+      const removeCanvas = () => {
+        if (container.contains(canvas)) {
+          container.removeChild(canvas)
+        }
       }
 
-      showCanvasFallback()
-    }
-
-    const handleContextCreationError = () => {
-      showCanvasFallback()
-    }
-
-    canvas.addEventListener('webglcontextlost', handleContextLost)
-    canvas.addEventListener('webglcontextcreationerror', handleContextCreationError)
-
-    if (!container.contains(canvas)) {
-      container.appendChild(canvas)
-    }
-
-    const gl =
-      canvas.getContext('webgl', {
-        alpha: true,
-        antialias: false,
-        depth: false,
-        powerPreference: 'default',
-        premultipliedAlpha: true,
-        preserveDrawingBuffer: false,
-        stencil: false,
-      }) ?? null
-
-    if (!gl) {
-      showCanvasFallback()
-      return () => {
-        canvas.removeEventListener('webglcontextlost', handleContextLost)
-        canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
+      const showCanvasFallback = () => {
         removeCanvas()
+        setShowFallback(true)
       }
-    }
 
-    const contextAttributes = gl.getContextAttributes()
+      const handleContextLost = (event: Event) => {
+        event.preventDefault()
+        disposed = true
 
-    if (!contextAttributes || gl.isContextLost() || !contextAttributes.alpha || !contextAttributes.premultipliedAlpha) {
-      showCanvasFallback()
-      return () => {
-        canvas.removeEventListener('webglcontextlost', handleContextLost)
-        canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
-        removeCanvas()
+        if (rafId) {
+          window.cancelAnimationFrame(rafId)
+        }
+
+        showCanvasFallback()
       }
-    }
 
-    const program = createProgram(gl, SHADER_VERTEX, SHADER_FRAGMENT)
-
-    if (!program) {
-      showCanvasFallback()
-      return () => {
-        canvas.removeEventListener('webglcontextlost', handleContextLost)
-        canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
-        removeCanvas()
+      const handleContextCreationError = () => {
+        showCanvasFallback()
       }
-    }
 
-    const positions = new Float32Array([-1, -1, 3, -1, -1, 3])
-    const uvs = new Float32Array([0, 0, 2, 0, 0, 2])
-    const positionBuffer = gl.createBuffer()
-    const uvBuffer = gl.createBuffer()
+      canvas.addEventListener('webglcontextlost', handleContextLost)
+      canvas.addEventListener('webglcontextcreationerror', handleContextCreationError)
 
-    if (!positionBuffer || !uvBuffer) {
-      gl.deleteProgram(program)
-      showCanvasFallback()
-
-      return () => {
-        canvas.removeEventListener('webglcontextlost', handleContextLost)
-        canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
-        removeCanvas()
+      if (!container.contains(canvas)) {
+        container.appendChild(canvas)
       }
-    }
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
-    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW)
-    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer)
-    gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW)
+      const gl =
+        canvas.getContext('webgl', {
+          alpha: true,
+          antialias: false,
+          depth: false,
+          powerPreference: 'default',
+          premultipliedAlpha: true,
+          preserveDrawingBuffer: false,
+          stencil: false,
+        }) ?? null
 
-    const positionLocation = gl.getAttribLocation(program, 'position')
-    const uvLocation = gl.getAttribLocation(program, 'uv')
-    const resolutionLocation = gl.getUniformLocation(program, 'iResolution')
-    const timeLocation = gl.getUniformLocation(program, 'iTime')
-    const speedLocation = gl.getUniformLocation(program, 'uSpeed')
-    const organicnessLocation = gl.getUniformLocation(program, 'uOrganicness')
-    const densityLocation = gl.getUniformLocation(program, 'uDensity')
-    const wobbleLocation = gl.getUniformLocation(program, 'uWobble')
-    const glowLocation = gl.getUniformLocation(program, 'uGlow')
-    const accentLocation = gl.getUniformLocation(program, 'uAccent')
-    const primaryLocation = gl.getUniformLocation(program, 'uPrimary')
-    const bridgeLocation = gl.getUniformLocation(program, 'uBridge')
-    const deepLocation = gl.getUniformLocation(program, 'uDeep')
-    const haloLocation = gl.getUniformLocation(program, 'uHalo')
-    const lightSurfaceLocation = gl.getUniformLocation(program, 'uLightSurface')
-    const flareTintLocation = gl.getUniformLocation(program, 'uFlareTint')
-    const lightSurfaceFadeLocation = gl.getUniformLocation(program, 'uLightSurfaceFade')
+      if (!gl) {
+        showCanvasFallback()
+        return () => {
+          canvas.removeEventListener('webglcontextlost', handleContextLost)
+          canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
+          removeCanvas()
+        }
+      }
 
-    const updateCanvasSize = () => {
-      const width = Math.max(1, Math.round(container.clientWidth))
-      const height = Math.max(1, Math.round(container.clientHeight))
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR)
+      const contextAttributes = gl.getContextAttributes()
 
-      canvas.width = Math.max(1, Math.round(width * dpr))
-      canvas.height = Math.max(1, Math.round(height * dpr))
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
-      gl.viewport(0, 0, canvas.width, canvas.height)
-    }
+      if (
+        !contextAttributes ||
+        gl.isContextLost() ||
+        !contextAttributes.alpha ||
+        !contextAttributes.premultipliedAlpha
+      ) {
+        showCanvasFallback()
+        return () => {
+          canvas.removeEventListener('webglcontextlost', handleContextLost)
+          canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
+          removeCanvas()
+        }
+      }
 
-    const draw = (elapsedTime: number) => {
-      if (disposed) return
+      const program = createProgram(gl, SHADER_VERTEX, SHADER_FRAGMENT)
 
-      gl.clearColor(0, 0, 0, 0)
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.useProgram(program)
+      if (!program) {
+        showCanvasFallback()
+        return () => {
+          canvas.removeEventListener('webglcontextlost', handleContextLost)
+          canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
+          removeCanvas()
+        }
+      }
 
-      gl.uniform3f(resolutionLocation, canvas.width, canvas.height, canvas.width / Math.max(canvas.height, 1))
-      gl.uniform1f(timeLocation, elapsedTime)
-      gl.uniform1f(speedLocation, lerp(0.18, 1.18, resolved.speed))
-      gl.uniform1f(organicnessLocation, resolved.organicness)
-      gl.uniform1f(densityLocation, resolved.density)
-      gl.uniform1f(wobbleLocation, resolved.wobble)
-      gl.uniform1f(glowLocation, resolved.glow)
-      gl.uniform3f(accentLocation, ...colors.accentVec)
-      gl.uniform3f(primaryLocation, ...colors.primaryVec)
-      gl.uniform3f(bridgeLocation, ...colors.bridgeVec)
-      gl.uniform3f(deepLocation, ...colors.deepVec)
-      gl.uniform3f(haloLocation, ...colors.haloVec)
-      gl.uniform1f(lightSurfaceLocation, lightSurface)
-      gl.uniform1f(flareTintLocation, resolved.flareTint)
-      gl.uniform1f(lightSurfaceFadeLocation, resolved.lightSurfaceFade)
+      const positions = new Float32Array([-1, -1, 3, -1, -1, 3])
+      const uvs = new Float32Array([0, 0, 2, 0, 0, 2])
+      const positionBuffer = gl.createBuffer()
+      const uvBuffer = gl.createBuffer()
+
+      if (!positionBuffer || !uvBuffer) {
+        gl.deleteProgram(program)
+        showCanvasFallback()
+
+        return () => {
+          canvas.removeEventListener('webglcontextlost', handleContextLost)
+          canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
+          removeCanvas()
+        }
+      }
 
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
-      gl.enableVertexAttribArray(positionLocation)
-      gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0)
+      gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW)
       gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer)
-      gl.enableVertexAttribArray(uvLocation)
-      gl.vertexAttribPointer(uvLocation, 2, gl.FLOAT, false, 0, 0)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
-    }
+      gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW)
 
-    updateCanvasSize()
-    setShowFallback(false)
+      const positionLocation = gl.getAttribLocation(program, 'position')
+      const uvLocation = gl.getAttribLocation(program, 'uv')
+      const resolutionLocation = gl.getUniformLocation(program, 'iResolution')
+      const timeLocation = gl.getUniformLocation(program, 'iTime')
+      const speedLocation = gl.getUniformLocation(program, 'uSpeed')
+      const organicnessLocation = gl.getUniformLocation(program, 'uOrganicness')
+      const densityLocation = gl.getUniformLocation(program, 'uDensity')
+      const wobbleLocation = gl.getUniformLocation(program, 'uWobble')
+      const glowLocation = gl.getUniformLocation(program, 'uGlow')
+      const accentLocation = gl.getUniformLocation(program, 'uAccent')
+      const primaryLocation = gl.getUniformLocation(program, 'uPrimary')
+      const bridgeLocation = gl.getUniformLocation(program, 'uBridge')
+      const deepLocation = gl.getUniformLocation(program, 'uDeep')
+      const haloLocation = gl.getUniformLocation(program, 'uHalo')
+      const lightSurfaceLocation = gl.getUniformLocation(program, 'uLightSurface')
+      const flareTintLocation = gl.getUniformLocation(program, 'uFlareTint')
+      const lightSurfaceFadeLocation = gl.getUniformLocation(program, 'uLightSurfaceFade')
 
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
-        updateCanvasSize()
-        if (!animationEnabled) draw(0)
-      })
+      const updateCanvasSize = () => {
+        const width = Math.max(1, Math.round(container.clientWidth))
+        const height = Math.max(1, Math.round(container.clientHeight))
+        const dpr = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR)
 
-      resizeObserver.observe(container)
-    } else {
-      window.addEventListener('resize', updateCanvasSize)
-    }
+        canvas.width = Math.max(1, Math.round(width * dpr))
+        canvas.height = Math.max(1, Math.round(height * dpr))
+        canvas.style.width = `${width}px`
+        canvas.style.height = `${height}px`
+        gl.viewport(0, 0, canvas.width, canvas.height)
+      }
 
-    let startedAt = 0
+      const draw = (elapsedTime: number) => {
+        if (disposed) return
 
-    const frame = (timestamp: number) => {
-      if (disposed) return
+        gl.clearColor(0, 0, 0, 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.useProgram(program)
 
-      if (document.visibilityState === 'hidden') {
+        gl.uniform3f(resolutionLocation, canvas.width, canvas.height, canvas.width / Math.max(canvas.height, 1))
+        gl.uniform1f(timeLocation, elapsedTime)
+        gl.uniform1f(speedLocation, lerp(0.18, 1.18, resolved.speed))
+        gl.uniform1f(organicnessLocation, resolved.organicness)
+        gl.uniform1f(densityLocation, resolved.density)
+        gl.uniform1f(wobbleLocation, resolved.wobble)
+        gl.uniform1f(glowLocation, resolved.glow)
+        gl.uniform3f(accentLocation, ...colors.accentVec)
+        gl.uniform3f(primaryLocation, ...colors.primaryVec)
+        gl.uniform3f(bridgeLocation, ...colors.bridgeVec)
+        gl.uniform3f(deepLocation, ...colors.deepVec)
+        gl.uniform3f(haloLocation, ...colors.haloVec)
+        gl.uniform1f(lightSurfaceLocation, lightSurface)
+        gl.uniform1f(flareTintLocation, resolved.flareTint)
+        gl.uniform1f(lightSurfaceFadeLocation, resolved.lightSurfaceFade)
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
+        gl.enableVertexAttribArray(positionLocation)
+        gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer)
+        gl.enableVertexAttribArray(uvLocation)
+        gl.vertexAttribPointer(uvLocation, 2, gl.FLOAT, false, 0, 0)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+      }
+
+      updateCanvasSize()
+      setShowFallback(false)
+
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          updateCanvasSize()
+          if (!animationEnabled) draw(0)
+        })
+
+        resizeObserver.observe(container)
+      } else {
+        window.addEventListener('resize', updateCanvasSize)
+      }
+
+      let startedAt = 0
+
+      const frame = (timestamp: number) => {
+        if (disposed) return
+
+        if (document.visibilityState === 'hidden') {
+          rafId = window.requestAnimationFrame(frame)
+          return
+        }
+
+        if (!startedAt) {
+          startedAt = timestamp
+        }
+
+        draw((timestamp - startedAt) / 1000)
         rafId = window.requestAnimationFrame(frame)
-        return
       }
 
-      if (!startedAt) {
-        startedAt = timestamp
+      if (animationEnabled) {
+        rafId = window.requestAnimationFrame(frame)
+      } else {
+        draw(0)
       }
 
-      draw((timestamp - startedAt) / 1000)
-      rafId = window.requestAnimationFrame(frame)
-    }
+      return () => {
+        disposed = true
 
-    if (animationEnabled) {
-      rafId = window.requestAnimationFrame(frame)
-    } else {
-      draw(0)
-    }
+        if (rafId) {
+          window.cancelAnimationFrame(rafId)
+        }
 
-    return () => {
-      disposed = true
+        resizeObserver?.disconnect()
+        window.removeEventListener('resize', updateCanvasSize)
+        gl.deleteBuffer(positionBuffer)
+        gl.deleteBuffer(uvBuffer)
+        gl.deleteProgram(program)
 
-      if (rafId) {
-        window.cancelAnimationFrame(rafId)
+        canvas.removeEventListener('webglcontextlost', handleContextLost)
+        canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
+        removeCanvas()
+
+        gl.getExtension('WEBGL_lose_context')?.loseContext()
       }
-
-      resizeObserver?.disconnect()
-      window.removeEventListener('resize', updateCanvasSize)
-      gl.deleteBuffer(positionBuffer)
-      gl.deleteBuffer(uvBuffer)
-      gl.deleteProgram(program)
-
-      canvas.removeEventListener('webglcontextlost', handleContextLost)
-      canvas.removeEventListener('webglcontextcreationerror', handleContextCreationError)
-      removeCanvas()
-
-      gl.getExtension('WEBGL_lose_context')?.loseContext()
-    }
-  }, [
-    animationEnabled,
-    colors.accentVec,
-    colors.bridgeVec,
-    colors.deepVec,
-    colors.haloVec,
-    colors.primaryVec,
-    lightSurface,
-    resolved.density,
-    resolved.flareTint,
-    resolved.glow,
-    resolved.haloLightness,
-    resolved.haloSaturation,
-    resolved.lightSurfaceFade,
-    resolved.organicness,
-    resolved.speed,
-    resolved.wobble,
-  ])
+    },
+    [
+      animationEnabled,
+      colors.accentVec,
+      colors.bridgeVec,
+      colors.deepVec,
+      colors.haloVec,
+      colors.primaryVec,
+      lightSurface,
+      resolved.density,
+      resolved.flareTint,
+      resolved.glow,
+      resolved.lightSurfaceFade,
+      resolved.organicness,
+      resolved.speed,
+      resolved.wobble,
+    ],
+  )
+  const attachRingCanvas = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (container) return afterNextPaint(() => startRingCanvas(container))
+    },
+    [startRingCanvas],
+  )
 
   const wrapperStyle =
     typeof size === 'number'
@@ -1065,7 +1069,7 @@ function ProcessRingGraphic({
 
   return (
     <div className="relative" style={wrapperStyle} data-testid="landing-process-ring-graphic">
-      <div ref={canvasContainerRef} className="absolute inset-0" aria-hidden="true" />
+      <div ref={attachRingCanvas} className="absolute inset-0" aria-hidden="true" />
       {showFallback ? (
         <ProcessRingFallback accent={colors.accent} primary={colors.primary} bridge={colors.bridge} />
       ) : null}

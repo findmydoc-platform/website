@@ -2,11 +2,7 @@ import React from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-import {
-  CmsDocumentLanguage,
-  DocumentLanguage,
-  HoldingDocumentLanguage,
-} from '@/features/uiCopy/DocumentLanguage.client'
+import { CmsDocumentLanguage, DocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 
 const route = vi.hoisted(() => ({ pathname: '/pflege/deutschland' }))
 
@@ -34,7 +30,7 @@ it('matches the rendered CMS language in client navigation and restores the ordi
   route.pathname = '/pflege/deutschland'
   rerender(
     <DocumentLanguage>
-      <CmsDocumentLanguage locale="de" />
+      <CmsDocumentLanguage locale="de">Deutscher Inhalt</CmsDocumentLanguage>
     </DocumentLanguage>,
   )
   expect(document.documentElement.lang).toBe('de')
@@ -42,7 +38,7 @@ it('matches the rendered CMS language in client navigation and restores the ordi
   route.pathname = '/posts/old-english-link'
   rerender(
     <DocumentLanguage>
-      <CmsDocumentLanguage locale="en" />
+      <CmsDocumentLanguage locale="en">English content</CmsDocumentLanguage>
     </DocumentLanguage>,
   )
   expect(document.documentElement.lang).toBe('en')
@@ -64,7 +60,7 @@ it('updates the Holding document language during navigation and clears it when l
   route.pathname = '/'
   const { rerender } = render(
     <DocumentLanguage initialLocale="de">
-      <HoldingDocumentLanguage locale="de" />
+      <CmsDocumentLanguage locale="de">Deutscher Inhalt</CmsDocumentLanguage>
     </DocumentLanguage>,
   )
   expect(document.documentElement.lang).toBe('de')
@@ -72,7 +68,7 @@ it('updates the Holding document language during navigation and clears it when l
   route.pathname = '/tr'
   rerender(
     <DocumentLanguage>
-      <HoldingDocumentLanguage locale="tr" />
+      <CmsDocumentLanguage locale="tr">Türkçe içerik</CmsDocumentLanguage>
     </DocumentLanguage>,
   )
   expect(document.documentElement.lang).toBe('tr')
@@ -80,7 +76,7 @@ it('updates the Holding document language during navigation and clears it when l
   route.pathname = '/en'
   rerender(
     <DocumentLanguage>
-      <HoldingDocumentLanguage locale="en" />
+      <CmsDocumentLanguage locale="en">English content</CmsDocumentLanguage>
     </DocumentLanguage>,
   )
   expect(document.documentElement.lang).toBe('en')
@@ -88,7 +84,7 @@ it('updates the Holding document language during navigation and clears it when l
   route.pathname = '/'
   rerender(
     <DocumentLanguage>
-      <HoldingDocumentLanguage locale="de" />
+      <CmsDocumentLanguage locale="de">Deutscher Inhalt</CmsDocumentLanguage>
     </DocumentLanguage>,
   )
   expect(document.documentElement.lang).toBe('de')

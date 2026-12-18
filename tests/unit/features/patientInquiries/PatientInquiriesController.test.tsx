@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -39,13 +39,13 @@ const item: InquiryListItemDTO = {
   unread: { count: 1, isUnread: true },
 }
 
-const clinicReply: Extract<InquiryTimelineItemDTO, { kind: 'external-message' }> = {
+const clinicReply = {
   actor: { displayName: 'Izmir Coast Dental', isCurrentActor: false, kind: 'clinic' },
   createdAt: '2026-08-24T10:06:00.000Z',
   id: 'message:1',
   kind: 'external-message',
   text: 'Would Tuesday work?',
-}
+} satisfies Extract<InquiryTimelineItemDTO, { kind: 'external-message' }>
 
 const detail: InquiryDetailDTO = {
   ...item,
@@ -279,6 +279,43 @@ describe('PatientInquiriesController', () => {
       inquiryId: 'inquiry-1',
       mode: 'read',
     })
+  })
+
+  it('scrolls to the first unread reply even if the read confirmation commits before the frame', async () => {
+    const frames = new Map<number, FrameRequestCallback>()
+    let frameId = 0
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.set(++frameId, callback)
+      return frameId
+    })
+    const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id)
+    })
+    try {
+      const receipt = deferred<Awaited<ReturnType<PatientInquiriesApi['updateReadPosition']>>>()
+      const api = createApi({ updateReadPosition: vi.fn(() => receipt.promise) })
+      const { container } = render(
+        <PatientInquiriesController api={api} initialInquiryId={item.id} loginHref="/login/patient" mode="detail" />,
+      )
+
+      await screen.findAllByText(clinicReply.text)
+      await waitFor(() => expect(api.updateReadPosition).toHaveBeenCalledOnce())
+      const unreadReply = container.querySelector<HTMLElement>('[data-first-unread="true"]')!
+      const scrollToReply = vi.fn()
+      unreadReply.scrollIntoView = scrollToReply
+
+      await act(async () => receipt.resolve({ unread: { count: 0, isUnread: false } }))
+      expect(container.querySelector('[data-first-unread="true"]')).toBeNull()
+      expect(scrollToReply).not.toHaveBeenCalled()
+
+      act(() => {
+        for (const callback of [...frames.values()]) callback(0)
+      })
+      expect(scrollToReply).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
+    } finally {
+      requestFrame.mockRestore()
+      cancelFrame.mockRestore()
+    }
   })
 
   it('refreshes the visible inbox and conversation on reconnect without marking new replies read', async () => {

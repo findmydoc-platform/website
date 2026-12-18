@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { z } from 'zod'
@@ -32,6 +32,7 @@ type PasswordState = z.infer<typeof passwordSchema>
 function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: string; error?: string }) {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
+  const sessionFromLink = useRef<ReturnType<typeof hydrateSessionFromHash> | undefined>(undefined)
   const [isSessionReady, setSessionReady] = useState(false)
   const [loginTarget, setLoginTarget] = useState<PasswordResetLoginTarget>(() =>
     resolvePasswordResetLoginTarget(undefined, clinicLoginHref),
@@ -52,44 +53,51 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
     success: false,
   })
 
-  useEffect(() => {
-    let active = true
+  const verifyInviteSession = useCallback(
+    (form: HTMLFormElement | null) => {
+      if (!form) return
+      let active = true
 
-    const checkSession = async () => {
-      if (error) {
-        router.replace(expiredRecoveryHref)
-        return
-      }
-
-      try {
-        await hydrateSessionFromHash(supabase)
-      } catch (_setSessionError) {
-        if (active) {
+      const checkSession = async () => {
+        if (error) {
           router.replace(expiredRecoveryHref)
+          return
         }
-        return
+
+        try {
+          sessionFromLink.current ??= hydrateSessionFromHash(supabase)
+          await sessionFromLink.current
+        } catch (_setSessionError) {
+          if (active) {
+            router.replace(expiredRecoveryHref)
+          }
+          return
+        }
+
+        const {
+          data: { session },
+        } = await supabase.auth.getSession()
+        if (!active) return
+
+        if (!session) {
+          router.replace(expiredRecoveryHref)
+          return
+        }
+
+        setLoginTarget(resolvePasswordResetLoginTarget(session.user.app_metadata?.user_type, clinicLoginHref))
+        setSessionReady(true)
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession()
-      if (!active) return
+      queueMicrotask(() => {
+        if (active) void checkSession()
+      })
 
-      if (!session) {
-        router.replace(expiredRecoveryHref)
-        return
+      return () => {
+        active = false
       }
-
-      setLoginTarget(resolvePasswordResetLoginTarget(session.user.app_metadata?.user_type, clinicLoginHref))
-      setSessionReady(true)
-    }
-
-    void checkSession()
-
-    return () => {
-      active = false
-    }
-  }, [clinicLoginHref, error, router, supabase])
+    },
+    [clinicLoginHref, error, router, supabase],
+  )
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -144,7 +152,13 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
           <CardDescription className="text-center">Set a password to finish creating your account.</CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
-          <form className="space-y-4" onSubmit={handleSubmit} onInvalid={formValidation.handleInvalid} noValidate>
+          <form
+            ref={verifyInviteSession}
+            className="space-y-4"
+            onSubmit={handleSubmit}
+            onInvalid={formValidation.handleInvalid}
+            noValidate
+          >
             {formState.error && <Alert variant="error">{formState.error}</Alert>}
             {formState.success && (
               <Alert className="space-y-2" variant="success" role="status">

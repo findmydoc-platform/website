@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -21,111 +21,111 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 
 export const SectionBackgroundParallax = ({
   targetId,
+  className,
+  children,
   mode = 'scroll',
   rangePx = 40,
   scale = 1.06,
-}: SectionBackgroundParallaxProps) => {
+}: SectionBackgroundParallaxProps & { className: string; children: ReactNode }) => {
   const prefersReducedMotion = usePrefersReducedMotion()
 
-  const rootRef = useRef<HTMLElement | null>(null)
-  const mediaRef = useRef<HTMLElement | null>(null)
+  const attachParallaxMedia = useCallback(
+    (media: HTMLDivElement | null) => {
+      const root = media?.parentElement
+      if (!media || !root) return
 
-  useEffect(() => {
-    const root = document.querySelector<HTMLElement>(`[data-section-background-root="${targetId}"]`)
-    const media = document.querySelector<HTMLElement>(`[data-section-background-media="${targetId}"]`)
+      const setImmediateVars = (xPx: number, yPx: number, nextScale: number) => {
+        gsap.set(media, {
+          '--fmd-section-bg-x': `${xPx.toFixed(2)}px`,
+          '--fmd-section-bg-y': `${yPx.toFixed(2)}px`,
+          '--fmd-section-bg-scale': `${nextScale}`,
+        })
+      }
 
-    rootRef.current = root
-    mediaRef.current = media
+      if (prefersReducedMotion) {
+        setImmediateVars(0, 0, 1)
+        return
+      }
 
-    if (!root || !media) return
+      gsap.set(media, { '--fmd-section-bg-scale': `${scale}` })
 
-    const setImmediateVars = (xPx: number, yPx: number, nextScale: number) => {
-      gsap.set(media, {
-        '--fmd-section-bg-x': `${xPx.toFixed(2)}px`,
-        '--fmd-section-bg-y': `${yPx.toFixed(2)}px`,
-        '--fmd-section-bg-scale': `${nextScale}`,
-      })
-    }
+      setImmediateVars(0, 0, scale)
+      let scrollTrigger: ScrollTrigger | null = null
 
-    if (prefersReducedMotion) {
-      setImmediateVars(0, 0, 1)
-      return
-    }
+      const updateScrollTarget = () => {
+        const rect = root.getBoundingClientRect()
+        const viewportH = window.innerHeight || 0
 
-    gsap.set(media, { '--fmd-section-bg-scale': `${scale}` })
+        if (!viewportH) return
 
-    setImmediateVars(0, 0, scale)
-    let scrollTrigger: ScrollTrigger | null = null
+        const center = rect.top + rect.height / 2
+        const normalized = center / viewportH
+        const delta = clamp(0.5 - normalized, -0.5, 0.5)
 
-    const updateScrollTarget = () => {
-      const rect = root.getBoundingClientRect()
-      const viewportH = window.innerHeight || 0
+        gsap.set(media, { '--fmd-section-bg-y': `${(delta * rangePx).toFixed(2)}px` })
+      }
 
-      if (!viewportH) return
+      const supportsFinePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches ?? false
 
-      const center = rect.top + rect.height / 2
-      const normalized = center / viewportH
-      const delta = clamp(0.5 - normalized, -0.5, 0.5)
+      const onPointerMove = (event: PointerEvent) => {
+        const rect = root.getBoundingClientRect()
+        const normalizedX = clamp((event.clientX - rect.left) / rect.width, 0, 1)
+        const normalizedY = clamp((event.clientY - rect.top) / rect.height, 0, 1)
 
-      gsap.set(media, { '--fmd-section-bg-y': `${(delta * rangePx).toFixed(2)}px` })
-    }
+        gsap.to(media, {
+          '--fmd-section-bg-x': `${((normalizedX - 0.5) * rangePx).toFixed(2)}px`,
+          '--fmd-section-bg-y': `${((normalizedY - 0.5) * rangePx).toFixed(2)}px`,
+          duration: 0.35,
+          ease: 'power2.out',
+        })
+      }
 
-    const supportsFinePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches ?? false
+      const onPointerLeave = () => {
+        gsap.to(media, {
+          '--fmd-section-bg-x': '0px',
+          '--fmd-section-bg-y': '0px',
+          duration: 0.4,
+          ease: 'power2.out',
+        })
+      }
 
-    const onPointerMove = (event: PointerEvent) => {
-      const rect = root.getBoundingClientRect()
-      const normalizedX = clamp((event.clientX - rect.left) / rect.width, 0, 1)
-      const normalizedY = clamp((event.clientY - rect.top) / rect.height, 0, 1)
+      const wantsScroll = mode === 'scroll' || mode === 'both'
+      const wantsPointer = (mode === 'pointer' || mode === 'both') && supportsFinePointer
 
-      gsap.to(media, {
-        '--fmd-section-bg-x': `${((normalizedX - 0.5) * rangePx).toFixed(2)}px`,
-        '--fmd-section-bg-y': `${((normalizedY - 0.5) * rangePx).toFixed(2)}px`,
-        duration: 0.35,
-        ease: 'power2.out',
-      })
-    }
-
-    const onPointerLeave = () => {
-      gsap.to(media, {
-        '--fmd-section-bg-x': '0px',
-        '--fmd-section-bg-y': '0px',
-        duration: 0.4,
-        ease: 'power2.out',
-      })
-    }
-
-    const wantsScroll = mode === 'scroll' || mode === 'both'
-    const wantsPointer = (mode === 'pointer' || mode === 'both') && supportsFinePointer
-
-    if (wantsScroll) {
-      updateScrollTarget()
-      scrollTrigger = ScrollTrigger.create({
-        trigger: root,
-        start: 'top bottom',
-        end: 'bottom top',
-        onUpdate: updateScrollTarget,
-      })
-    }
-
-    if (wantsPointer) {
-      root.addEventListener('pointermove', onPointerMove)
-      root.addEventListener('pointerleave', onPointerLeave)
-    }
-
-    return () => {
       if (wantsScroll) {
-        scrollTrigger?.kill()
+        updateScrollTarget()
+        scrollTrigger = ScrollTrigger.create({
+          trigger: root,
+          start: 'top bottom',
+          end: 'bottom top',
+          onUpdate: updateScrollTarget,
+        })
       }
 
       if (wantsPointer) {
-        root.removeEventListener('pointermove', onPointerMove)
-        root.removeEventListener('pointerleave', onPointerLeave)
+        root.addEventListener('pointermove', onPointerMove)
+        root.addEventListener('pointerleave', onPointerLeave)
       }
 
-      rootRef.current = null
-      mediaRef.current = null
-    }
-  }, [mode, prefersReducedMotion, rangePx, scale, targetId])
+      return () => {
+        if (wantsScroll) {
+          scrollTrigger?.kill()
+        }
 
-  return null
+        if (wantsPointer) {
+          root.removeEventListener('pointermove', onPointerMove)
+          root.removeEventListener('pointerleave', onPointerLeave)
+        }
+
+        gsap.killTweensOf(media)
+      }
+    },
+    [mode, prefersReducedMotion, rangePx, scale],
+  )
+
+  return (
+    <div ref={attachParallaxMedia} className={className} data-section-background-media={targetId}>
+      {children}
+    </div>
+  )
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 
 import { Heading } from '@/components/atoms/Heading'
@@ -108,17 +108,16 @@ const TeamSpotlight: React.FC<{
   copy: TeamCopy
   contact: ContactLink
 }> = ({ member, index, id, labelledBy, spotlightRef, copy, contact }) => {
-  const [imageReady, setImageReady] = useState(false)
+  const [image, setImage] = useState({ src: member.image.src, ready: false })
+  if (image.src !== member.image.src) setImage({ src: member.image.src, ready: false })
+  const imageReady = image.src === member.image.src && image.ready
+  const revealImage = () => setImage((current) => ({ ...current, ready: true }))
   const details = copy.members[index] ?? {
     label: copy.defaultRole,
     owns: member.whatWeDo,
     decisionBoundary: copy.decision,
     protects: copy.protection,
   }
-
-  useEffect(() => {
-    setImageReady(false)
-  }, [member.image.src])
 
   return (
     <article
@@ -148,8 +147,8 @@ const TeamSpotlight: React.FC<{
                   sizes={spotlightImageSizes}
                   quality={member.image.quality ?? 75}
                   loading={index === 0 ? undefined : 'eager'}
-                  onError={() => setImageReady(true)}
-                  onLoad={() => setImageReady(true)}
+                  onError={revealImage}
+                  onLoad={revealImage}
                   priority={index === 0}
                   style={resolveImageObjectPositionStyle(member.image)}
                 />

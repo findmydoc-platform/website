@@ -120,10 +120,17 @@ describe('FavoriteClinicsList', () => {
   })
 
   it('moves focus to the next saved clinic and announces successful removal', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 41 }))
+    const fetchMock = vi.fn(async () => jsonResponse({ id: 41 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<FavoriteClinicsList messages={initialMessages} initialItems={savedClinicItems} />)
+    const lastClinic = {
+      ...savedClinicItems[0]!,
+      favoriteId: 43,
+      clinicId: 103,
+      href: '/clinics/hamburg-medical-center',
+      name: 'Hamburg Medical Center',
+    }
+    render(<FavoriteClinicsList messages={initialMessages} initialItems={[...savedClinicItems, lastClinic]} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Berlin University Hospital from saved clinics' }))
 
@@ -134,6 +141,15 @@ describe('FavoriteClinicsList', () => {
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'View details for Munich Medical Center' })).toHaveFocus(),
     )
+
+    const removeLast = screen.getByRole('button', { name: 'Remove Hamburg Medical Center from saved clinics' })
+    removeLast.focus()
+    fireEvent.click(removeLast)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Hamburg Medical Center' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'View details for Munich Medical Center' })).toHaveFocus()
+    })
   })
 
   it('transitions to the empty state after removing the last saved clinic', async () => {

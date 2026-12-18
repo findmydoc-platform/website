@@ -1,6 +1,6 @@
 'use client'
 
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 import { Button } from '@/components/atoms/button'
@@ -48,11 +48,14 @@ export function PatientLogout({
     })
   }, [exitPreviewPath, router, signOutAction])
 
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    signOut()
-  }, [signOut])
+  const startLogout = useCallback(
+    (status: HTMLParagraphElement | null) => {
+      if (!status || started.current) return
+      started.current = true
+      signOut()
+    },
+    [signOut],
+  )
 
   return (
     <div className="flex flex-col items-center justify-center gap-6 p-6 md:p-10">
@@ -77,7 +80,7 @@ export function PatientLogout({
             <Heading as="h1" align="center" size="h4" className="text-2xl font-semibold">
               {title}
             </Heading>
-            <p role="status" className="text-foreground">
+            <p ref={startLogout} role="status" className="text-foreground">
               {description}
             </p>
           </>

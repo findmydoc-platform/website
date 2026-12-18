@@ -30,7 +30,6 @@ export function ClinicProfileFavoriteButton({
   placement?: 'hero' | 'inquiry'
 }) {
   const copy = useClinicProfileCopy()
-  const loginLink = React.useRef<HTMLAnchorElement>(null)
   const intent = React.useRef<boolean | null>(null)
   const [feedback, setFeedback] = React.useState<'saved' | 'removed' | null>(null)
   const id = React.useId()
@@ -39,21 +38,27 @@ export function ClinicProfileFavoriteButton({
     setFeedback(intent.current === favorite.saved ? (favorite.saved ? 'saved' : 'removed') : null)
     intent.current = null
   }, [favorite.saved])
-  React.useEffect(() => {
-    if (favorite.error) intent.current = null
-  }, [favorite.error])
-  React.useEffect(
-    () =>
-      cancelClinicMotionOnReduce(() => {
-        intent.current = null
-        setFeedback(null)
-      }),
-    [],
+  const clearRejectedIntent = React.useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (button && favorite.error) intent.current = null
+    },
+    [favorite.error],
   )
 
-  React.useEffect(() => {
-    if (placement === 'hero' && favorite.requiresLoginLabel) loginLink.current?.focus()
-  }, [favorite.requiresLoginLabel, placement])
+  const observeHeartAnimation = React.useCallback((icon: SVGSVGElement | null) => {
+    if (!icon) return
+    return cancelClinicMotionOnReduce(() => {
+      intent.current = null
+      setFeedback(null)
+    })
+  }, [])
+
+  const focusLoginLink = React.useCallback(
+    (link: HTMLAnchorElement | null) => {
+      if (placement === 'hero' && favorite.requiresLoginLabel) link?.focus()
+    },
+    [favorite.requiresLoginLabel, placement],
+  )
 
   const isInquiryAction = placement === 'inquiry'
   const actionCopy = isInquiryAction ? copy.favorite : copy.favoriteControls
@@ -61,6 +66,7 @@ export function ClinicProfileFavoriteButton({
   const content = (
     <>
       <svg
+        ref={observeHeartAnimation}
         aria-hidden="true"
         viewBox="0 0 24 24"
         data-saved={favorite.saved}
@@ -101,7 +107,7 @@ export function ClinicProfileFavoriteButton({
 
   if (favorite.loginHref) {
     return (
-      <UiLink href={favorite.loginHref} appearance="ghost" className={className} ref={loginLink}>
+      <UiLink href={favorite.loginHref} appearance="ghost" className={className} ref={focusLoginLink}>
         {content}
       </UiLink>
     )
@@ -109,6 +115,7 @@ export function ClinicProfileFavoriteButton({
 
   return (
     <Button
+      ref={clearRejectedIntent}
       type="button"
       variant="ghost"
       className={className}

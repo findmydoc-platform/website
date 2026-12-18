@@ -117,9 +117,12 @@ export function ReviewEntry({
   const name = review.authorName?.trim() || reviewCopy.patient
   const responseBody = React.useRef<HTMLDivElement>(null)
   const responseMotion = React.useRef<Animation | undefined>(undefined)
-  React.useEffect(() => () => responseMotion.current?.cancel(), [])
+  const cancelResponseMotionOnDetach = React.useCallback((entry: HTMLElement | null) => {
+    if (entry) return () => responseMotion.current?.cancel()
+  }, [])
   return (
     <article
+      ref={cancelResponseMotionOnDetach}
       className={
         preview
           ? 'space-y-3 py-2 not-first:border-t not-first:border-border not-first:pt-5 sm:pt-2 sm:pr-6 sm:not-first:border-t-0 sm:not-first:pt-2 sm:even:pr-0 sm:even:pl-6'
@@ -221,10 +224,11 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
   const [page, setPage] = React.useState(1)
   const [filtersOpen, setFiltersOpen] = React.useState(false)
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const ratingRef = React.useRef<HTMLSelectElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
   const resultMotion = React.useRef<Animation | undefined>(undefined)
-  React.useEffect(() => () => resultMotion.current?.cancel(), [])
+  const cancelFilterMotionOnDetach = React.useCallback((results: HTMLElement | null) => {
+    if (results) return () => resultMotion.current?.cancel()
+  }, [])
   const confirmFilter = () => {
     resultMotion.current?.cancel()
     const results = resultsRef.current
@@ -238,10 +242,11 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
     )
   }
   const filterId = React.useId()
-  React.useEffect(() => {
+  const watchFilterViewport = React.useCallback((ratingFilter: HTMLSelectElement | null) => {
+    if (!ratingFilter) return
     const mobile = window.matchMedia('(max-width: 639px)')
     const keepFocusedFilterVisible = () => {
-      if (mobile.matches && document.activeElement === ratingRef.current) setFiltersOpen(true)
+      if (mobile.matches && document.activeElement === ratingFilter) setFiltersOpen(true)
     }
     mobile.addEventListener('change', keepFocusedFilterVisible)
     return () => mobile.removeEventListener('change', keepFocusedFilterVisible)
@@ -289,7 +294,7 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
   }
 
   return (
-    <section aria-labelledby={`${filterId}-heading`}>
+    <section ref={cancelFilterMotionOnDetach} aria-labelledby={`${filterId}-heading`}>
       <Heading id={`${filterId}-heading`} as="h2" size="h4" align="left" className="text-secondary">
         {copy.reviews.tab}
       </Heading>
@@ -360,7 +365,7 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
                 >
                   {copy.trust.rating}
                   <select
-                    ref={ratingRef}
+                    ref={watchFilterViewport}
                     aria-label={copy.reviews.filterRating}
                     className="mt-2 block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring"
                     value={rating}

@@ -44,7 +44,6 @@ export function useClinicInquiry({
   consentEvidence,
   preview,
   clinicId,
-  clinicSlug,
   doctors,
   treatments,
   initialContactFormFields,
@@ -79,32 +78,10 @@ export function useClinicInquiry({
   const contactSubmitLockedRef = React.useRef(false)
   const contactIdempotencyKeyRef = React.useRef<string | null>(null)
 
-  React.useEffect(() => {
-    setSelectedDoctorId('')
+  if (selectedDoctorId && !doctors.some((doctor) => doctor.id === selectedDoctorId)) setSelectedDoctorId('')
+  if (selectedTreatmentId && !treatments.some((treatment) => treatment.id === selectedTreatmentId)) {
     setSelectedTreatmentId('')
-    setContactFormFields(initialContactFormFields)
-    setNotice(null)
-    setContactFormMessageTone('success')
-    setContactFormSelectionError(null)
-    setIsSubmittingContact(false)
-    setHasSubmittedContact(false)
-    setIsPhoneLocked(inquiryCreation.kind === 'authenticated' && Boolean(inquiryCreation.account.phoneNumber))
-    setRequiresReauthentication(false)
-    setSubmittedInquiryHref(null)
-    setPreparationRegistrationHref(null)
-    contactSubmitLockedRef.current = false
-    contactIdempotencyKeyRef.current = null
-  }, [clinicSlug, initialContactFormFields, inquiryCreation])
-
-  React.useEffect(() => {
-    if (selectedDoctorId && !doctors.some((doctor) => doctor.id === selectedDoctorId)) setSelectedDoctorId('')
-  }, [doctors, selectedDoctorId])
-
-  React.useEffect(() => {
-    if (selectedTreatmentId && !treatments.some((treatment) => treatment.id === selectedTreatmentId)) {
-      setSelectedTreatmentId('')
-    }
-  }, [selectedTreatmentId, treatments])
+  }
 
   const handleContactFieldChange = React.useCallback(
     <K extends keyof ContactFormFields>(field: K, value: ContactFormFields[K]) => {

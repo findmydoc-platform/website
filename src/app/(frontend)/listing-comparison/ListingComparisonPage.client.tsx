@@ -177,14 +177,13 @@ export function ListingComparisonPageClient({
     priceBounds: normalizedPriceBounds,
   })
   const [treatmentSearch, setTreatmentSearch] = React.useState('')
-  const pendingTreatmentSearch = useTreatmentSearchHandoff()
+  const { pending, save } = useTreatmentSearchHandoff() ?? {}
   const handoffTreatmentSearch = React.useCallback(
     (href: string) => {
       cancelPendingFilterUpdate()
-      if (!pendingTreatmentSearch) return
-      pendingTreatmentSearch.current = treatmentSearch ? { href, value: treatmentSearch } : null
+      save?.(treatmentSearch ? { href, value: treatmentSearch } : null)
     },
-    [cancelPendingFilterUpdate, pendingTreatmentSearch, treatmentSearch],
+    [cancelPendingFilterUpdate, save, treatmentSearch],
   )
   useLanguageSwitchRoute({
     locale,
@@ -196,13 +195,12 @@ export function ListingComparisonPageClient({
   })
 
   React.useLayoutEffect(() => {
-    const handoff = pendingTreatmentSearch?.current
-    if (!handoff || handoff.href !== currentPath) return
-    setTreatmentSearch(handoff.value)
-    pendingTreatmentSearch.current = null
-  }, [currentPath, pendingTreatmentSearch])
+    if (!pending || pending.href !== currentPath) return
+    setTreatmentSearch(pending.value)
+    save?.(null)
+  }, [currentPath, pending, save])
 
-  const onResultElement = useListingResultImpressions(resultViewSignature)
+  const { observeResults, onResultElement } = useListingResultImpressions(resultViewSignature)
 
   return (
     <ListingComparison
@@ -243,6 +241,7 @@ export function ListingComparisonPageClient({
       totalResultsCount={pagination.totalResults}
       results={results}
       onResultElement={previewRoot ? undefined : onResultElement}
+      resultsRef={previewRoot ? undefined : observeResults}
       renderResultCornerAction={(data) => {
         const clinicId = Number(data.id)
         if (!Number.isFinite(clinicId)) return null

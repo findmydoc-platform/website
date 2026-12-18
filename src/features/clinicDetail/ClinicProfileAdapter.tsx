@@ -22,7 +22,25 @@ type ClinicProfileAdapterProps = Omit<ClinicProfileCompleteProps, 'inquiry'> & {
   onSubmitContactRequest: ClinicContactRequestSubmitter
 }
 
-export function ClinicProfileAdapter({
+export function ClinicProfileAdapter(props: ClinicProfileAdapterProps) {
+  const account = props.inquiryCreation.kind === 'authenticated' ? props.inquiryCreation.account : null
+  const context = JSON.stringify([
+    props.data.clinicSlug,
+    account?.id,
+    account?.firstName,
+    account?.lastName,
+    account?.email,
+    account?.phoneNumber,
+    props.inquiryCreation.kind === 'authenticated' ? props.inquiryCreation.loginHref : undefined,
+  ])
+  const [formSession, setFormSession] = React.useState({ context, revision: 0 })
+  if (formSession.context !== context) {
+    setFormSession({ context, revision: formSession.revision + 1 })
+  }
+  return <ClinicProfileInquiryContext key={formSession.revision} {...props} />
+}
+
+function ClinicProfileInquiryContext({
   data,
   locale = 'en',
   copy,

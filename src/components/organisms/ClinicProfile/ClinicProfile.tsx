@@ -90,22 +90,28 @@ export function ClinicProfile({
     detailsTrigger.current = event.currentTarget
     setDetailsOpen(true)
   }
-  React.useEffect(() => {
-    if (!map.allowed) setMapOpen(false)
-  }, [map.allowed])
-  React.useEffect(() => {
-    if (shareStatus !== 'copied') return
-    const timeout = window.setTimeout(() => setShareStatus('idle'), 2000)
-    return () => window.clearTimeout(timeout)
-  }, [shareStatus])
-  React.useEffect(
-    () =>
-      cancelClinicMotionOnReduce(() => {
-        copyFeedbackRequest.current = null
-        setCopyFeedback(null)
-      }),
-    [],
+  if (!map.allowed && mapOpen) setMapOpen(false)
+
+  const displayCopyStatus = React.useCallback(
+    (status: HTMLParagraphElement | null) => {
+      if (!status || shareStatus !== 'copied') return
+      const timeout = window.setTimeout(() => setShareStatus('idle'), 2000)
+      return () => window.clearTimeout(timeout)
+    },
+    [shareStatus],
   )
+
+  const observeShareMotion = React.useCallback((popover: HTMLDivElement | null) => {
+    if (!popover) return
+    const unsubscribe = cancelClinicMotionOnReduce(() => {
+      copyFeedbackRequest.current = null
+      setCopyFeedback(null)
+    })
+    return () => {
+      unsubscribe()
+      shareRequest.current += 1
+    }
+  }, [])
   const ReviewEvidence = onReviewsClick ? Button : 'span'
   const evidenceCount =
     Number(data.trust.ratingValue !== null && data.trust.reviewCount > 0) +
@@ -255,7 +261,7 @@ export function ClinicProfile({
                 <span>{copy.share.action}</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent aria-label={copy.share.title} align="end" className="w-72">
+            <PopoverContent ref={observeShareMotion} aria-label={copy.share.title} align="end" className="w-72">
               <Button
                 type="button"
                 variant="secondary"
@@ -313,7 +319,11 @@ export function ClinicProfile({
                   />
                 </label>
               ) : null}
-              <p role="status" className={shareStatus === 'failed' ? 'mt-2 text-sm' : 'sr-only'}>
+              <p
+                ref={displayCopyStatus}
+                role="status"
+                className={shareStatus === 'failed' ? 'mt-2 text-sm' : 'sr-only'}
+              >
                 {shareStatus === 'copied' ? copy.share.success : shareStatus === 'failed' ? copy.share.failure : null}
                 {shareStatus === 'native-failed' ? copy.share.manual : null}
               </p>

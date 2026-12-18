@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import React from 'react'
+import React, { createElement, Fragment } from 'react'
 import { vi } from 'vitest'
 import { userEvent as browserUserEvent } from 'vitest/browser'
 import * as a11yAddonAnnotations from '@storybook/addon-a11y/preview'
@@ -8,7 +8,7 @@ import { imageConfigDefault } from 'next/dist/shared/lib/image-config'
 import { IMAGE_LOCAL_PATTERNS, IMAGE_QUALITIES, applyNextImageConfigGlobals } from '../src/imageConfig.js'
 
 if (typeof window !== 'undefined') {
-  window.React = React
+  window.React = { createElement, Fragment }
 
   if (typeof process === 'undefined') {
     window.process = { env: { NODE_ENV: 'test' } }

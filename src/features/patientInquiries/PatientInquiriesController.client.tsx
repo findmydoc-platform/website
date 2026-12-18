@@ -107,7 +107,11 @@ function PatientInquiriesInteraction({
   preparationError,
 }: Omit<PatientInquiriesControllerProps, 'messages'>) {
   const t = useTranslations('website.inquiry')
-  const { refresh: refreshPreparations, ...preparations } = useInquiryPreparationHandoff({
+  const {
+    refresh: refreshPreparations,
+    reconcileInitialPreparations,
+    ...preparations
+  } = useInquiryPreparationHandoff({
     initialItems: initialPreparations,
     initialError: preparationError,
     locale,
@@ -226,55 +230,75 @@ function PatientInquiriesInteraction({
     [api, endSession],
   )
 
-  React.useEffect(() => {
-    void loadQueue()
-    if (initialInquiryId) {
-      void loadDetail(initialInquiryId).then((inquiry) => {
-        if (inquiry) void markVisibleDetailRead(inquiry)
+  const loadInbox = React.useCallback(
+    (inbox: HTMLDivElement | null) => {
+      if (!inbox) return
+      let attached = true
+      queueMicrotask(() => {
+        if (!attached || stateRef.current.sessionEnded) return
+        void loadQueue()
+        if (initialInquiryId) {
+          void loadDetail(initialInquiryId).then((inquiry) => {
+            if (attached && inquiry) void markVisibleDetailRead(inquiry)
+          })
+        }
       })
-    }
-  }, [initialInquiryId, loadDetail, loadQueue, markVisibleDetailRead])
+      return () => {
+        attached = false
+        detailRequestIdRef.current += 1
+        queueRequestIdRef.current += 1
+      }
+    },
+    [initialInquiryId, loadDetail, loadQueue, markVisibleDetailRead],
+  )
 
-  React.useEffect(() => {
-    if (mode !== 'index' || state.queue.status !== 'ready') return
-    let inquiryId: string | null = null
-    try {
-      inquiryId = window.sessionStorage.getItem(FOCUS_RETURN_KEY)
-      if (inquiryId) window.sessionStorage.removeItem(FOCUS_RETURN_KEY)
-    } catch {
-      return
-    }
-    if (!inquiryId) return
-    window.requestAnimationFrame(() => {
-      if (document.activeElement === document.body) findInquiryRow(inquiryId)?.focus()
-    })
-  }, [mode, state.queue.data, state.queue.status])
+  const restoreInboxFocus = React.useCallback(
+    (queue: HTMLDivElement | null) => {
+      if (!queue || mode !== 'index' || state.queue.status !== 'ready') return
+      let inquiryId: string | null = null
+      try {
+        inquiryId = window.sessionStorage.getItem(FOCUS_RETURN_KEY)
+        if (inquiryId) window.sessionStorage.removeItem(FOCUS_RETURN_KEY)
+      } catch {
+        return
+      }
+      if (!inquiryId) return
+      const frame = window.requestAnimationFrame(() => {
+        if (document.activeElement === document.body && queue.isConnected) findInquiryRow(inquiryId)?.focus()
+      })
+      return () => window.cancelAnimationFrame(frame)
+    },
+    [mode, state.queue.status],
+  )
 
-  React.useEffect(() => {
-    if (state.sessionEnded) return
-    const refreshVisibleData = (event?: Event) => {
-      if (document.visibilityState !== 'visible' || navigator.onLine === false) return
-      void loadQueue()
-      if (event?.type !== 'patient-inquiries-updated') void refreshPreparations()
-      const inquiryId = stateRef.current.selectedInquiryId
-      if (inquiryId) void loadDetail(inquiryId)
-    }
-    const interval = window.setInterval(refreshVisibleData, pollIntervalMs)
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') refreshVisibleData()
-    }
-    window.addEventListener('focus', refreshVisibleData)
-    window.addEventListener('online', refreshVisibleData)
-    window.addEventListener('patient-inquiries-updated', refreshVisibleData)
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      window.clearInterval(interval)
-      window.removeEventListener('focus', refreshVisibleData)
-      window.removeEventListener('online', refreshVisibleData)
-      window.removeEventListener('patient-inquiries-updated', refreshVisibleData)
-      document.removeEventListener('visibilitychange', handleVisibility)
-    }
-  }, [loadDetail, loadQueue, pollIntervalMs, state.sessionEnded, refreshPreparations])
+  const pollInbox = React.useCallback(
+    (inbox: HTMLDivElement | null) => {
+      if (!inbox || state.sessionEnded) return
+      const refreshVisibleData = (event?: Event) => {
+        if (document.visibilityState !== 'visible' || navigator.onLine === false) return
+        void loadQueue()
+        if (event?.type !== 'patient-inquiries-updated') void refreshPreparations()
+        const inquiryId = stateRef.current.selectedInquiryId
+        if (inquiryId) void loadDetail(inquiryId)
+      }
+      const interval = window.setInterval(refreshVisibleData, pollIntervalMs)
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible') refreshVisibleData()
+      }
+      window.addEventListener('focus', refreshVisibleData)
+      window.addEventListener('online', refreshVisibleData)
+      window.addEventListener('patient-inquiries-updated', refreshVisibleData)
+      document.addEventListener('visibilitychange', handleVisibility)
+      return () => {
+        window.clearInterval(interval)
+        window.removeEventListener('focus', refreshVisibleData)
+        window.removeEventListener('online', refreshVisibleData)
+        window.removeEventListener('patient-inquiries-updated', refreshVisibleData)
+        document.removeEventListener('visibilitychange', handleVisibility)
+      }
+    },
+    [loadDetail, loadQueue, pollIntervalMs, state.sessionEnded, refreshPreparations],
+  )
 
   const detailView = React.useMemo<PatientInquiryDetailView | undefined>(() => {
     if (!state.detail.data) return undefined
@@ -465,9 +489,25 @@ function PatientInquiriesInteraction({
   )
 
   const resolvedMode = state.selectedInquiryId ? 'detail' : mode
+  const attachInbox = React.useCallback(
+    (inbox: HTMLDivElement | null) => {
+      if (!inbox) return
+      const cancelLoad = loadInbox(inbox)
+      const cancelPreparation = reconcileInitialPreparations(inbox)
+      const stopPolling = pollInbox(inbox)
+      return () => {
+        stopPolling?.()
+        cancelPreparation?.()
+        cancelLoad?.()
+      }
+    },
+    [loadInbox, pollInbox, reconcileInitialPreparations],
+  )
 
   return (
     <PatientInquiriesPage
+      inboxRef={attachInbox}
+      queueRef={restoreInboxFocus}
       actions={{
         clearFailedMessage,
         goBack,

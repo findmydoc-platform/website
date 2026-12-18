@@ -33,7 +33,7 @@ type DecisionPrecondition = { applicationId: number; applicationRevision: string
 type Decision = { outcome: 'approved' } | { outcome: 'rejected'; reason: string }
 
 const revisionConflict = () =>
-  new McpOnboardingError('The application has changed. Read the latest version before deciding.', 409)
+  new McpOnboardingError('The application has changed. Read the latest version before deciding.', 409, 'stale_revision')
 
 async function persistDecision(
   req: PayloadRequest,
@@ -67,10 +67,18 @@ async function persistDecision(
         await readBoundStagedNewStaff(transactionReq, application, binding, 'pending')
       } else if (decision.outcome === 'approved') {
         if (!clinic.internalPrimaryContact?.firstName?.trim()) {
-          throw new McpOnboardingError('Correct the first contact’s given name before approval.', 409)
+          throw new McpOnboardingError(
+            'Correct the first contact’s given name before approval.',
+            409,
+            'missing_contact_given_name',
+          )
         }
         if (!(await readEligibleExistingClinicStaff(transactionReq, { clinicStaffId }))) {
-          throw new McpOnboardingError('The selected staff account is unavailable or ineligible.', 409)
+          throw new McpOnboardingError(
+            'The selected staff account is unavailable or ineligible.',
+            409,
+            'staff_ineligible',
+          )
         }
       }
 

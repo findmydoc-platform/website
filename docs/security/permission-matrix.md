@@ -21,8 +21,8 @@ An Admin entry describes expected administrative access or authority. It does no
 - MCP onboarding applications keep their intake, decision, and links under the onboarding workflow. Hooks reject
   direct changes to those fields and prevent deletion of the application. Hooks also protect the pending first staff
   account and the clinic's first contact. While an application is submitted, the linked clinic cannot be trashed or
-  permanently deleted through Admin, native APIs, or older MCP grants. Authorized staff can still edit the clinic
-  profile and manage publication in Payload Admin. [Clinic onboarding](../integrations/mcp.md#clinic-onboarding)
+  permanently deleted through Payload Admin or native APIs. Authorized staff can still edit the clinic profile and
+  manage publication in Payload Admin. [Clinic onboarding](../integrations/mcp.md#clinic-onboarding)
 - The [`uiCopyDelivery` Global](../../src/globals/UiCopyDelivery/config.ts) is outside the collection matrix.
   It denies ordinary reads and updates, including those by platform admins. It has no REST or GraphQL endpoints.
   The Website loader reads the active reference server-side. Only the [authorized ui-copy workflow](../frontend/runtime-product-ui-copy.md#one-time-initialization)

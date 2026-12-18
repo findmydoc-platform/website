@@ -108,3 +108,4 @@ When adding a new ADR:
 - [043 — Fixed language routes for the Holding landing pages](./043-adr-holding-language-routes.md)
 - [044 — Website runtime delivery of Product UI Copy](./044-adr-website-runtime-product-ui-copy.md)
 - [045 — Optional German in Payload Admin](./045-adr-optional-german-payload-admin.md) _(Draft)_
+- [046 — Serializable transactions for MCP Post draft changes](./046-adr-mcp-post-draft-transactions.md)

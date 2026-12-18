@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { APIError, type PayloadRequest } from 'payload'
+import type { PayloadRequest } from 'payload'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { platformClinicTrustAccess } from '@/access/fieldAccess'
 import { findDuplicateClinicApplication } from '@/collections/clinicApplications/findDuplicateApplication'
@@ -18,6 +18,9 @@ import { withMcpOnboardingWrite } from './stagedWriteGuards'
 import { releaseAbandonedClinicStaffEmail } from './staffEmailReservation'
 import { getStagedOnboardingBinding, readBoundStagedClinic, readBoundStagedNewStaff } from './stagedBinding'
 import { getStagedOnboardingIdentity } from './stagedIdentity'
+import { McpOnboardingError } from './publicError'
+
+export { McpOnboardingError } from './publicError'
 
 const admissionKey = 'notification-authorization:clinic-onboarding-admission'
 
@@ -35,12 +38,6 @@ type StageInput = { requestKey: string } & (
       })
 )
 type Correction = Partial<Intake> & { applicationId: number; clinicStaffId?: number }
-
-export class McpOnboardingError extends APIError {
-  constructor(message: string, status: number) {
-    super(message, status, undefined, true)
-  }
-}
 
 export async function requireClinicOnboardingOperator(req: PayloadRequest) {
   if (!(await platformClinicTrustAccess({ req }))) {

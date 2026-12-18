@@ -18,6 +18,7 @@ import {
 } from '@/auth/utilities/supabaseProvision'
 import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssignments'
 import { withMcpOnboardingWrite } from '@/features/clinicOnboarding/stagedWriteGuards'
+import { sendMcpRequest } from '../../fixtures/mcpRequest'
 import {
   asClinicScopedPayloadUser,
   asPayloadStaffUser,
@@ -57,13 +58,13 @@ describe('MCP clinic onboarding', () => {
   })
 
   async function createKey(
-    clinicOnboarding: { create?: boolean; read?: boolean; correct?: boolean; decide?: boolean },
+    clinicOnboardingTasks: { create?: boolean; read?: boolean; correct?: boolean; decide?: boolean },
     user = ownerId,
   ) {
     const apiKey = randomUUID()
     const key = await payload.create({
       collection: 'payload-mcp-api-keys',
-      data: { user, enableAPIKey: true, apiKey, label: name, clinicOnboarding },
+      data: { user, enableAPIKey: true, apiKey, label: name, clinicOnboardingTasks },
       overrideAccess: true,
     })
     keyIds.push(key.id)
@@ -75,29 +76,13 @@ describe('MCP clinic onboarding', () => {
     args: Record<string, unknown>,
     bearer = token,
   ): Promise<{ data: unknown; error: unknown }> {
-    const endpoint = payload.config.endpoints.find((entry) => entry.path === '/mcp' && entry.method === 'post')
-    if (!endpoint) throw new Error('Expected the MCP POST endpoint')
-    const request = new Request('http://localhost:3000/api/mcp', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${bearer}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    const { result, error } = await sendMcpRequest(payload, bearer, {
+      method: 'tools/call',
+      params: { name, arguments: args },
     })
-    const req = await createLocalReq(
-      { req: { method: request.method, url: request.url, headers: request.headers, body: request.body } },
-      payload,
-    )
-    const response = await endpoint.handler(req)
-    expect(response.status).toBe(200)
-    const text = await response.text()
-    const dataLine = text.split('\n').find((line) => line.startsWith('data:'))
-    const { result, error } = JSON.parse(dataLine ? dataLine.slice(5).trim() : text)
-    const content = result?.content?.[0]?.text
-    if (error || result?.isError) return { data: undefined, error: error?.message ?? content }
-    return { data: JSON.parse(content), error: undefined }
+    if (error || result?.isError)
+      return { data: undefined, error: result?.structuredContent ?? error?.message ?? result?.content?.[0]?.text }
+    return { data: result?.structuredContent, error: undefined }
   }
 
   function intake() {
@@ -149,6 +134,82 @@ describe('MCP clinic onboarding', () => {
     )
     return endpoint.handler(req)
   }
+
+  it('ignores legacy onboarding grants in discovery and execution', async () => {
+    const apiKey = randomUUID()
+    const key = await payload.create({
+      collection: 'payload-mcp-api-keys',
+      data: {
+        user: ownerId,
+        enableAPIKey: true,
+        apiKey,
+        clinicOnboarding: { create: true, read: true, correct: true, decide: true },
+      },
+      overrideAccess: true,
+    })
+    keyIds.push(key.id)
+
+    expect(await sendMcpRequest(payload, apiKey, { method: 'tools/list' })).toMatchObject({ result: { tools: [] } })
+    expect((await call('stageClinicOnboarding', intake(), apiKey)).error).toBeDefined()
+  })
+
+  it('advertises only the onboarding tools granted to the key', async () => {
+    const grants = [
+      [{ create: true }, ['stageClinicOnboarding']],
+      [{ read: true }, ['findEligibleClinicOnboardingStaff', 'readClinicOnboarding']],
+      [{ correct: true }, ['correctClinicOnboarding']],
+      [{ decide: true }, ['approveClinicOnboarding', 'rejectClinicOnboarding']],
+    ] as const
+    for (const [grant, expectedTools] of grants) {
+      const key = await createKey(grant)
+      const reply = await sendMcpRequest(payload, key, { method: 'tools/list' })
+      expect(reply.result?.tools?.map(({ name }) => name).sort()).toEqual(expectedTools)
+    }
+  })
+
+  it('looks up main medical specialties with a separately granted catalog', async () => {
+    const apiKey = randomUUID()
+    const key = await payload.create({
+      collection: 'payload-mcp-api-keys',
+      data: { user: ownerId, enableAPIKey: true, apiKey, referenceData: { specialties: true } },
+      overrideAccess: true,
+    })
+    keyIds.push(key.id)
+    const nested = await payload.create({
+      collection: 'medical-specialties',
+      data: { name: `${name} nested specialty`, iconKey: 'fallback', parentSpecialty: specialtyId },
+      overrideAccess: true,
+    })
+
+    try {
+      const discovery = await sendMcpRequest(payload, apiKey, { method: 'tools/list' })
+      expect(discovery.result?.tools).toEqual([
+        expect.objectContaining({
+          name: 'searchReferenceData',
+          inputSchema: expect.objectContaining({ properties: { action: { type: 'string', enum: ['specialties'] } } }),
+        }),
+      ])
+      const search = { action: 'specialties', query: name }
+      expect((await call('searchReferenceData', { ...search, mainOnly: true }, apiKey)).data).toEqual({
+        catalog: 'specialties',
+        items: [{ id: specialtyId, label: `${name} specialty` }],
+        nextPage: null,
+      })
+      expect((await call('searchReferenceData', { ...search, id: nested.id, mainOnly: true }, apiKey)).data).toEqual({
+        catalog: 'specialties',
+        items: [],
+        nextPage: null,
+      })
+      expect((await call('searchReferenceData', { ...search, id: nested.id }, apiKey)).data).toEqual({
+        catalog: 'specialties',
+        items: [{ id: nested.id, label: nested.name }],
+        nextPage: null,
+      })
+      expect((await call('searchReferenceData', search)).error).toBeDefined()
+    } finally {
+      await payload.delete({ collection: 'medical-specialties', id: nested.id, overrideAccess: true })
+    }
+  })
 
   it('stages one private clinic and pending account and replays the same IDs', async () => {
     vi.mocked(createInitialClinicSupabaseAccount).mockClear()
@@ -377,7 +438,7 @@ describe('MCP clinic onboarding', () => {
     const decisionKey = await createKey({ decide: true })
     expect(
       (await call('approveClinicOnboarding', { applicationId, applicationRevision }, decisionKey)).error,
-    ).toBeDefined()
+    ).toMatchObject({ code: 'conflict', reason: 'missing_contact_given_name', message: expect.any(String) })
     expect(await readClinicAccessState(payload, staff.id)).toBeNull()
     expect((await call('readClinicOnboarding', { applicationId })).data).toMatchObject({
       decisionStatus: 'submitted',
@@ -464,10 +525,10 @@ describe('MCP clinic onboarding', () => {
 
     const decisionKey = await createKey({ decide: true })
     const stale = { applicationId, applicationRevision }
-    expect((await call('approveClinicOnboarding', stale, decisionKey)).error).toContain('application has changed')
+    expect((await call('approveClinicOnboarding', stale, decisionKey)).error).toMatchObject({ code: 'conflict' })
     expect(
       (await call('rejectClinicOnboarding', { ...stale, reason: 'No longer available.' }, decisionKey)).error,
-    ).toContain('application has changed')
+    ).toMatchObject({ code: 'conflict' })
     expect((await call('readClinicOnboarding', { applicationId })).data).toMatchObject({
       clinicGroupId: group.id,
       decisionStatus: 'submitted',
@@ -1247,10 +1308,10 @@ describe('MCP clinic onboarding', () => {
         })
       ).docs,
     ).toEqual([])
-    const { applicationId } = stagedIds((await call('stageClinicOnboarding', input)).data)
+    stagedIds((await call('stageClinicOnboarding', input)).data)
     const duplicate = await call('stageClinicOnboarding', { ...input, requestKey: randomUUID() })
     expect(duplicate.data).toBeUndefined()
-    expect(duplicate.error).toBeDefined()
-    expect(String(duplicate.error)).not.toContain(String(applicationId))
+    expect(duplicate.error).toMatchObject({ code: 'conflict' })
+    expect(duplicate.error).not.toHaveProperty('applicationId')
   })
 })

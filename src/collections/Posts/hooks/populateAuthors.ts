@@ -1,6 +1,7 @@
 import type { PlatformStaff, PlatformStaffSelect, Post, PostsSelect } from '@/payload-types'
 import type { FieldHook } from 'payload'
 import { resolveMediaDescriptorFromRelation } from '@/utilities/media/relationMedia'
+import { mcpPostDraftTransactionKey } from '../mcpDraftWriteContext'
 
 type PopulatedAuthorsValue = Post['populatedAuthors']
 type PopulatedAuthor = NonNullable<NonNullable<PopulatedAuthorsValue>[number]>
@@ -32,7 +33,7 @@ export const populateAuthors: FieldHook<Post, PopulatedAuthorsValue, Post> = asy
   req,
   req: { payload },
 }) => {
-  if (!data) return []
+  if (!data || req.context?.[mcpPostDraftTransactionKey] !== undefined) return []
 
   let rawAuthors: RawAuthorRelation[] | undefined = Array.isArray(data.authors) ? data.authors : undefined
   const requestContext = req.context ?? {}

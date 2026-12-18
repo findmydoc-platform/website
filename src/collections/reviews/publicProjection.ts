@@ -68,7 +68,7 @@ const isReviewResponsePubliclyVisible = (review: ReviewProjectionRecord): boolea
   return isVisibleReviewResponsePubliclyReadable(review)
 }
 
-export const isVisibleReviewResponsePubliclyReadable = (review: ReviewProjectionRecord): boolean => {
+const isVisibleReviewResponsePubliclyReadable = (review: ReviewProjectionRecord): boolean => {
   const measure = getReviewPublicMeasure(review)
   return measure === 'none' || measure === 'context' || measure === 'redaction'
 }
@@ -103,6 +103,44 @@ export const projectVisiblePublicReviewText = (review: ReviewProjectionRecord): 
 
 export const projectPublicReviewText = (review: ReviewProjectionRecord): PublicReviewTextProjection | null =>
   isReviewPubliclyVisible(review) ? projectVisiblePublicReviewText(review) : null
+
+type VisiblePublicReviewContent =
+  | { kind: 'text'; comment: string; notice?: { kind: 'context'; text: string } | { kind: 'redaction' } }
+  | { kind: 'placeholder' }
+
+export function projectVisiblePublicReviewContent(review: ReviewProjectionRecord): VisiblePublicReviewContent | null {
+  const projection = projectVisiblePublicReviewText(review)
+  if (!projection || typeof review.reviewDate !== 'string' || !review.reviewDate) return null
+  if (projection.kind === 'placeholder') return { kind: 'placeholder' }
+  const notice =
+    getReviewPublicMeasure(review) === 'redaction'
+      ? { kind: 'redaction' as const }
+      : projection.notice
+        ? { kind: 'context' as const, text: projection.notice }
+        : undefined
+  return { kind: 'text', comment: projection.text, ...(notice ? { notice } : {}) }
+}
+
+export function canShowPublicReviewReferences(content: VisiblePublicReviewContent): boolean {
+  return content.kind === 'text' && content.notice?.kind !== 'redaction'
+}
+
+export function projectVisiblePublicReviewResponse(
+  review: ReviewProjectionRecord,
+  response: { body?: string | null; approvedAt?: string | null; isBlocked?: boolean | null } | null | undefined,
+) {
+  if (
+    !isVisibleReviewResponsePubliclyReadable(review) ||
+    typeof response?.body !== 'string' ||
+    !response.body.trim() ||
+    typeof response.approvedAt !== 'string' ||
+    !response.approvedAt ||
+    response.isBlocked === true
+  ) {
+    return undefined
+  }
+  return { body: response.body, approvedAt: response.approvedAt }
+}
 
 export const buildPublicReviewWhere = (...additionalConditions: Where[]): Where => ({
   and: [

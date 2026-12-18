@@ -2,6 +2,8 @@ import type { Access } from 'payload'
 
 import { doctorSourceAccess } from '@/features/doctorProfiles/authorization'
 
+export const doctorMediaPublicClinicStatus = 'approved'
+
 export const doctorMediaReadAccess: Access = async ({ req, isReadingStaticFile }) => {
   const scopedAccess = await doctorSourceAccess(['clinic', 'doctor.clinic'])({ req })
   if (!isReadingStaticFile) {
@@ -17,7 +19,7 @@ export const doctorMediaReadAccess: Access = async ({ req, isReadingStaticFile }
   if (isAnonymous || isPatientUser) {
     return {
       'clinic.status': {
-        equals: 'approved',
+        equals: doctorMediaPublicClinicStatus,
       },
     }
   }

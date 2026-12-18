@@ -13,31 +13,44 @@ function isSerializationConflict(error: unknown): boolean {
   return false
 }
 
-export async function runMcpSerializableWrite<T>(req: PayloadRequest, command: () => Promise<T>): Promise<T> {
+export async function runMcpPostDraftWrite<T>(
+  req: PayloadRequest,
+  command: (assertOwned: () => void) => Promise<T>,
+): Promise<T> {
   if (req.transactionID !== undefined) throw new McpTaskError('unavailable')
+  const { db } = req.payload
   const callerContext = req.context
-  const transactionID = await req.payload.db.beginTransaction({
+  const transactionID = await db.beginTransaction({
     accessMode: 'read write',
     isolationLevel: 'serializable',
   })
   if (transactionID == null) throw new McpTaskError('unavailable')
 
+  // Payload removes the transaction ID from the shared request when a nested operation aborts.
+  const assertOwned = () => {
+    if (req.transactionID !== transactionID) throw new McpTaskError('write_indeterminate')
+  }
+
   req.transactionID = transactionID
   req.context = { ...callerContext }
+  let committing = false
   try {
-    const result = await command()
-    const { sessions } = req.payload.db
-    if ((await req.transactionID) !== transactionID || !sessions || !Object.hasOwn(sessions, transactionID)) {
-      throw new McpTaskError('write_indeterminate')
-    }
-    await req.payload.db.commitTransaction(transactionID)
+    const result = await command(assertOwned)
+    assertOwned()
+    committing = true
+    await db.commitTransaction(transactionID)
     return result
   } catch (error) {
-    await req.payload.db.rollbackTransaction(transactionID)
+    try {
+      await db.rollbackTransaction(transactionID)
+    } catch {
+      throw new McpTaskError('write_indeterminate')
+    }
     if (isSerializationConflict(error)) throw new McpTaskError('conflict')
+    if (committing) throw new McpTaskError('write_indeterminate')
     throw error
   } finally {
     req.context = callerContext
-    if ((await req.transactionID) === transactionID) delete req.transactionID
+    if (req.transactionID === transactionID) delete req.transactionID
   }
 }

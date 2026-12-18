@@ -325,6 +325,76 @@ describe('MCP Post drafts', () => {
     await expect(read(key, id, 'de')).resolves.toMatchObject({ data: { title: expectedTitle } })
   })
 
+  it('does not save a draft after a nested Payload operation rolls back the owning request', async () => {
+    const key = await createKey({ read: true, createDraft: true, editDraft: true })
+    const { id } = await createDraft(key, { title: 'Original draft' })
+    const { revision } = await read(key, id, 'de')
+    const hooks = payload.collections.posts.config.hooks.afterRead
+    let lookupError: unknown
+    hooks.push(async ({ doc, req }) => {
+      if (doc.id === id && req.transactionID) {
+        try {
+          await req.payload.findByID({ collection: 'posts', id: 2147483647, req })
+        } catch (error) {
+          lookupError = error
+        }
+      }
+    })
+    try {
+      await expect(
+        callTool(key, 'managePostDraft', {
+          action: 'edit',
+          id,
+          locale: 'de',
+          expectedRevision: revision,
+          data: { title: 'Edit after rollback' },
+        }),
+      ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'write_indeterminate' } } })
+    } finally {
+      hooks.pop()
+    }
+    expect(lookupError).toMatchObject({ status: 404 })
+    await expect(read(key, id, 'de')).resolves.toMatchObject({ data: { title: 'Original draft' }, revision })
+  })
+
+  it('rejects MCP publication when a native Payload draft save wins after the revision check', async () => {
+    const key = await createKey({ read: true, createDraft: true, publish: true })
+    const slug = `${prefix}-native-draft-wins`
+    const { id } = await createDraft(key, {
+      title: 'Draft previewed in MCP',
+      slug,
+      excerpt: 'Draft summary',
+      content: buildRichText('Draft text'),
+    })
+    const { revision } = await read(key, id, 'de')
+    const hooks = payload.collections.posts.config.hooks.beforeChange
+    hooks.push(async ({ originalDoc, req }) => {
+      if (originalDoc?.id === id && req.user?.id === ownerId) {
+        await payload.update({
+          collection: 'posts',
+          id,
+          locale: 'de',
+          draft: true,
+          data: { title: 'Native editor saved a new draft' },
+        })
+      }
+    })
+    try {
+      await expect(
+        callTool(key, 'publishPost', { id, locale: 'de', expectedRevision: revision }),
+      ).resolves.toMatchObject({
+        result: { isError: true, structuredContent: { code: 'conflict' } },
+      })
+    } finally {
+      hooks.pop()
+    }
+    await expect(read(key, id, 'de')).resolves.toMatchObject({
+      status: 'draft',
+      data: { title: 'Native editor saved a new draft' },
+    })
+    await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toBeNull()
+  })
+
   it('reports a native validation failure in one language and keeps the successful publication', async () => {
     const key = await createKey({ read: true, createDraft: true, editDraft: true, publish: true })
     const deSlug = `${prefix}-complete`

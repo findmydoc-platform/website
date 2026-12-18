@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 
+import { runMcpPostDraftWrite } from './mcpPostDraftWrite'
 import {
   missingEnglishDraftAdvisory,
   postDraftRevision,
@@ -9,7 +10,6 @@ import {
   readEnglishDraftAdvisory,
   readPostDraftState,
 } from './postDraftState'
-import { runMcpSerializableWrite } from './serializableWrite'
 import { taskId } from './taskInputs'
 import { defineGroupedTaskTool, defineTaskAction, McpTaskError, type TaskGrantSection } from './taskTools'
 
@@ -128,12 +128,13 @@ export const managePostDraft = defineGroupedTaskTool(
       ['postEditorial.editDraft'],
       updateInput,
       (req, { data, expectedRevision, id, locale }) =>
-        runMcpSerializableWrite(req, async () => {
+        runMcpPostDraftWrite(req, async (assertOwned) => {
           const draft = await readPostDraftState(req, id, locale)
           if (draft.revision !== expectedRevision) throw new McpTaskError('conflict')
           if (data.relatedPosts?.includes(id)) throw new McpTaskError('invalid_input')
           await verifyAttachments(req, data)
           const germanSaveAdvisory = locale === 'de' ? await readEnglishDraftAdvisory(req, id) : undefined
+          assertOwned()
           const post = await req.payload.update({
             collection: 'posts',
             id,

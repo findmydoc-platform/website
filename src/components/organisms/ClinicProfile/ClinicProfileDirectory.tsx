@@ -28,7 +28,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
   const [page, setPage] = React.useState(1)
   const [filterCue, setFilterCue] = React.useState(0)
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const resultsRef = React.useRef<HTMLParagraphElement>(null)
+  const pendingPageFocus = React.useRef<number | null>(null)
   const observeMotion = React.useCallback((directory: HTMLDivElement | null) => {
     if (directory) return cancelClinicMotionOnReduce(() => setFilterCue(0))
   }, [])
@@ -50,6 +50,14 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
   })
   const pages = Math.ceil(filtered.length / 6)
   const currentPage = Math.min(page, Math.max(1, pages))
+  const focusPageResults = React.useCallback(
+    (results: HTMLParagraphElement | null) => {
+      if (!results || pendingPageFocus.current !== currentPage) return
+      pendingPageFocus.current = null
+      results.focus()
+    },
+    [currentPage],
+  )
   const shown = inPanel ? filtered : filtered.slice((currentPage - 1) * 6, currentPage * 6)
   const label = type === 'doctors' ? copy.doctors.tab : copy.treatments.heading
   const confirmFilter = () => {
@@ -152,7 +160,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
             </label>
           </div>
           <p
-            ref={resultsRef}
+            ref={focusPageResults}
             tabIndex={-1}
             role="status"
             className="mt-4 text-[11px] leading-relaxed text-foreground/80"
@@ -274,8 +282,8 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
               pageCount={pages}
               label={type === 'doctors' ? copy.directory.doctorPages : copy.directory.treatmentPages}
               onChange={(nextPage) => {
+                pendingPageFocus.current = nextPage
                 setPage(nextPage)
-                requestAnimationFrame(() => resultsRef.current?.focus())
               }}
             />
           ) : null}

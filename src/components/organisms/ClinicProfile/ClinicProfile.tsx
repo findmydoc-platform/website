@@ -15,6 +15,7 @@ import { ClinicProfileFavoriteButton, type ClinicProfileFavorite } from './Clini
 import motion from './ClinicProfileMotion.module.css'
 import { verificationTone } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
+import { expireCopiedFeedback } from './share-feedback'
 
 const evidenceItemClass =
   'relative flex min-h-11 min-w-0 items-center gap-1.5 px-2 text-left focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset max-[374px]:gap-1 max-[374px]:px-1.5 md:gap-2 md:px-2.5 min-[1200px]:gap-3 min-[1200px]:px-4'
@@ -95,8 +96,7 @@ export function ClinicProfile({
   const displayCopyStatus = React.useCallback(
     (status: HTMLParagraphElement | null) => {
       if (!status || shareStatus !== 'copied') return
-      const timeout = window.setTimeout(() => setShareStatus('idle'), 2000)
-      return () => window.clearTimeout(timeout)
+      return expireCopiedFeedback(() => setShareStatus('idle'))
     },
     [shareStatus],
   )

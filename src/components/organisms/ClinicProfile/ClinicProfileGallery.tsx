@@ -216,8 +216,15 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
 
   const releaseFadedPhoto = React.useCallback((layer: HTMLDivElement | null) => {
     if (!layer) return
-    const timeout = window.setTimeout(() => setPrevious(null), 180)
-    return () => window.clearTimeout(timeout)
+    const release = (event: AnimationEvent) => {
+      if (event.target === layer) setPrevious(null)
+    }
+    layer.addEventListener('animationend', release)
+    layer.addEventListener('animationcancel', release)
+    return () => {
+      layer.removeEventListener('animationend', release)
+      layer.removeEventListener('animationcancel', release)
+    }
   }, [])
 
   const watchPhotoMotion = React.useCallback((viewer: HTMLDivElement | null) => {
@@ -291,7 +298,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
           return (
             <div
               key={layer.key}
-              ref={layer.key === previous?.key ? releaseFadedPhoto : undefined}
+              ref={currentLayer && previous ? releaseFadedPhoto : undefined}
               aria-hidden={!currentLayer || failed}
               className={`absolute inset-0 bg-site-canvas ${layer.key === pending?.key ? 'opacity-0' : ''} ${currentLayer && previous ? motion.photoEntry : ''}`}
             >

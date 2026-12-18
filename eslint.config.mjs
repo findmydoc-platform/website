@@ -1,4 +1,5 @@
 import noReactUseEffect from './scripts/eslint/no-react-use-effect.mjs'
+import restrictNativeTimers from './scripts/eslint/restrict-native-timers.mjs'
 import storybook from 'eslint-plugin-storybook'
 
 import css from '@eslint/css'
@@ -7,11 +8,86 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 import eslintConfigPrettier from 'eslint-config-prettier/flat'
 
+const nativeTimerOwners = [
+  {
+    files: [
+      'src/auth/actions/passwordRecoveryRequests.ts',
+      'src/auth/actions/protocol/http.ts',
+      'src/auth/actions/websiteRecoveryExecution.ts',
+      'src/endpoints/seed/utils/upsert.ts',
+      'src/features/clinicDashboard/gallery/cleanup.ts',
+      'src/features/clinicDashboard/reporting/posthog-v3.ts',
+      'src/features/inquiryPreparations/InquiryPreparationHandoff.client.tsx',
+      'src/features/languageSwitch/PatientAuthFormHandoff.client.tsx',
+      'src/features/transactionalEmail/lettermintDelivery.ts',
+      'src/features/transactionalEmail/webhookDeadline.ts',
+      'src/features/transactionalEmail/worker.ts',
+      'src/posthog/server.ts',
+    ],
+    rules: { 'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['setTimeout'] }] },
+  },
+  {
+    files: [
+      'src/app/(frontend)/listing-comparison/useListingComparisonUrlState.ts',
+      'src/components/organisms/ClinicProfile/share-feedback.ts',
+      'src/components/templates/Header/Nav/close-after-hover.ts',
+      'src/components/templates/ListingComparison/ListingFiltersJumpBar.client.tsx',
+    ],
+    rules: { 'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['setTimeout'] }] },
+  },
+  {
+    files: ['src/dashboard/adminDashboard/observe-seed-run.ts'],
+    rules: { 'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['setInterval'] }] },
+  },
+  {
+    files: [
+      'src/components/molecules/ImmersiveVideoHero/index.tsx',
+      'src/components/organisms/ClinicProfile/ClinicProfileTabs.tsx',
+      'src/components/organisms/Heroes/HeroImageDisclosureFrame.client.tsx',
+      'src/components/organisms/Landing/LandingProcessRing.tsx',
+      'src/components/organisms/Landing/LandingTestimonialsCarousel.tsx',
+      'src/components/organisms/PatientInquiryConversation/Component.tsx',
+      'src/components/templates/AboutPage/AccountabilitySection.tsx',
+      'src/components/templates/ClinicProfileComplete/ClinicProfileComplete.tsx',
+    ],
+    rules: { 'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['requestAnimationFrame'] }] },
+  },
+  {
+    files: ['src/components/molecules/ImmersiveVideoHero/logic.ts'],
+    rules: { 'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['setTimeout', 'setInterval'] }] },
+  },
+  {
+    files: ['src/components/organisms/AboutTrustSystemStory/index.tsx', 'src/utilities/after-next-paint.ts'],
+    rules: {
+      'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['setTimeout', 'requestAnimationFrame'] }],
+    },
+  },
+  {
+    files: ['src/features/patientInquiries/PatientInquiriesController.client.tsx'],
+    rules: {
+      'findmydoc/restrict-native-timers': ['error', { allowDirectCalls: ['setInterval'] }],
+    },
+  },
+]
+
 const eslintConfig = [
+  {
+    files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
+    ignores: [
+      'src/**/{__fixtures__,__mocks__,__tests__,fixtures,generated,migrations,stories,testing}/**',
+      'src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+    ],
+    rules: { 'findmydoc/restrict-native-timers': 'error' },
+  },
+  ...nativeTimerOwners,
   {
     files: ['**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
     linterOptions: { noInlineConfig: true },
-    plugins: { findmydoc: { rules: { 'no-react-use-effect': noReactUseEffect } } },
+    plugins: {
+      findmydoc: {
+        rules: { 'no-react-use-effect': noReactUseEffect, 'restrict-native-timers': restrictNativeTimers },
+      },
+    },
     rules: {
       'findmydoc/no-react-use-effect': 'error',
       'no-restricted-syntax': [

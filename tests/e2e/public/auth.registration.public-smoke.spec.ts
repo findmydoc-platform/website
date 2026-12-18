@@ -344,7 +344,7 @@ for (const variant of patientRegistrationLocales) {
     const loginDestination = `${variant.prefix}/login/patient?message=patient-check-email`
     await expect(page).toHaveURL(new URL(loginDestination, baseURL).href)
     await expect(page.locator('html')).toHaveAttribute('lang', variant.locale)
-    await expect(page.getByRole('status').filter({ hasText: /\S/ })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: /\S/ })).toBeVisible()
 
     const submission = {
       method: 'POST',

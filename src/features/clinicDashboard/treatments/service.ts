@@ -1,7 +1,8 @@
+import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { guardNotificationAuthorizationSession } from '@/features/clinicNotifications/authorizationBarrier'
 import { assertClinicTreatmentTarget } from './authorization'
-import type { PayloadRequest } from 'payload'
+import { createLocalReq, type PayloadRequest } from 'payload'
 
 import { richTextToPlainText } from '@/features/clinicDashboard/profile/richText'
 import { dispatchClinicTreatmentChangeRevalidation } from '@/hooks/revalidateClinicSurfaces'
@@ -27,6 +28,11 @@ export class ClinicTreatmentServiceError extends Error {
 }
 
 type RelationId = number | string
+type TreatmentAccess = { overrideAccess: boolean }
+type ClinicTreatmentUpdateIntent = Pick<ClinicTreatmentUpdateInput, 'offeringId' | 'expectedRevision'> &
+  ({ active: boolean; priceEUR?: number } | { active?: boolean; priceEUR: number })
+
+const dashboardAccess = { overrideAccess: true }
 
 const relationId = (value: unknown): RelationId | null => {
   if (typeof value === 'number' && Number.isSafeInteger(value)) return value
@@ -220,38 +226,44 @@ export const readClinicTreatmentSnapshot = async (
   }
 }
 
+async function assertTreatmentWriteTarget(req: PayloadRequest, clinicId: RelationId, access: TreatmentAccess) {
+  await assertClinicTreatmentTarget(req, clinicId)
+  if (!access.overrideAccess) {
+    const currentPrincipal = await createLocalReq({ user: req.user ?? undefined }, req.payload)
+    await requireCurrentPlatformStaff(currentPrincipal, { propagateDatabaseFailure: true })
+  }
+}
+
 export const createClinicTreatment = async (
   req: PayloadRequest,
   clinicId: RelationId,
   input: ClinicTreatmentCreateInput,
+  access: TreatmentAccess = dashboardAccess,
 ): Promise<ClinicTreatmentOfferingDTO> => {
   try {
-    const result = await runSerializableTransaction(
-      req,
-      async () => {
-        await assertClinicTreatmentTarget(req, clinicId)
-        const treatment = await req.payload.findByID({
-          collection: 'treatments',
-          depth: 0,
-          id: payloadId(input.treatmentId),
-          overrideAccess: true,
-          req,
-        })
-        if (!treatment.name.trim())
-          throw new ClinicTreatmentServiceError('invalid-input', 'The selected treatment is unavailable.')
-        const offering = await req.payload.create({
-          collection: 'clinictreatments',
-          context: { disableRevalidate: true },
-          data: { active: false, clinic: numericClinicId(clinicId), price: input.priceEUR, treatment: treatment.id },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-        await assertClinicTreatmentTarget(req, clinicId)
-        return { offering, treatment }
-      },
-      { allowSerializationRetry: false },
-    )
+    const create = async () => {
+      await assertTreatmentWriteTarget(req, clinicId, access)
+      const treatment = await req.payload.findByID({
+        collection: 'treatments',
+        depth: 0,
+        id: payloadId(input.treatmentId),
+        overrideAccess: access.overrideAccess,
+        req,
+      })
+      if (!treatment.name.trim())
+        throw new ClinicTreatmentServiceError('invalid-input', 'The selected treatment is unavailable.')
+      const offering = await req.payload.create({
+        collection: 'clinictreatments',
+        context: { disableRevalidate: true },
+        data: { active: false, clinic: numericClinicId(clinicId), price: input.priceEUR, treatment: treatment.id },
+        depth: 0,
+        overrideAccess: access.overrideAccess,
+        req,
+      })
+      await assertTreatmentWriteTarget(req, clinicId, access)
+      return { offering, treatment }
+    }
+    const result = await runSerializableTransaction(req, create, { allowSerializationRetry: false })
     await dispatchClinicTreatmentChangeRevalidation({ doc: result.offering, req })
     return offeringDTO(result.offering, clinicId, result.treatment)
   } catch (error: unknown) {
@@ -267,15 +279,16 @@ export const createClinicTreatment = async (
 export const updateClinicTreatment = async (
   req: PayloadRequest,
   clinicId: RelationId,
-  input: ClinicTreatmentUpdateInput,
+  input: ClinicTreatmentUpdateIntent,
+  access: TreatmentAccess = dashboardAccess,
 ): Promise<ClinicTreatmentOfferingDTO> => {
-  const result = await runSerializableTransaction(req, async () => {
-    await assertClinicTreatmentTarget(req, clinicId)
+  const update = async () => {
+    await assertTreatmentWriteTarget(req, clinicId, access)
     const existing = await req.payload.find({
       collection: 'clinictreatments',
       depth: 0,
       limit: 1,
-      overrideAccess: true,
+      overrideAccess: access.overrideAccess,
       pagination: false,
       req,
       where: {
@@ -295,17 +308,30 @@ export const updateClinicTreatment = async (
       collection: 'treatments',
       depth: 0,
       id: treatmentId,
-      overrideAccess: true,
+      overrideAccess: access.overrideAccess,
       req,
     })
 
-    const result = await req.payload.update({
-      collection: 'clinictreatments',
+    const options = {
+      collection: 'clinictreatments' as const,
       context: { disableRevalidate: true },
-      data: { active: input.active, price: input.priceEUR },
+      data: {
+        ...(input.active === undefined ? {} : { active: input.active }),
+        ...(input.priceEUR === undefined ? {} : { price: input.priceEUR }),
+      },
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: access.overrideAccess,
       req,
+    }
+
+    if (!access.overrideAccess) {
+      const updated = await req.payload.update({ ...options, id: current.id })
+      await assertTreatmentWriteTarget(req, clinicId, access)
+      return { current, treatment, updated }
+    }
+
+    const result = await req.payload.update({
+      ...options,
       where: {
         and: [
           { id: { equals: current.id } },
@@ -319,9 +345,10 @@ export const updateClinicTreatment = async (
       throw new ClinicTreatmentServiceError('conflict', 'The clinic treatment changed.')
     }
 
-    await assertClinicTreatmentTarget(req, clinicId)
+    await assertTreatmentWriteTarget(req, clinicId, access)
     return { current, treatment, updated }
-  })
+  }
+  const result = await runSerializableTransaction(req, update)
 
   await dispatchClinicTreatmentChangeRevalidation({
     doc: result.updated,

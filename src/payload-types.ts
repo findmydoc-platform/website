@@ -3880,7 +3880,7 @@ export interface Import {
   focalY?: number | null;
 }
 /**
- * API keys control which collections, resources, tools, and prompts MCP clients can access
+ * API keys grant access to specific MCP tasks.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-mcp-api-keys".
@@ -3900,32 +3900,109 @@ export interface PayloadMcpApiKey {
    */
   description?: string | null;
   pages?: {
-    /**
-     * Allow clients to find pages.
-     */
+    find?: boolean | null;
+  };
+  clinicGroups?: {
+    find?: boolean | null;
+  };
+  clinicMedia?: {
+    find?: boolean | null;
+  };
+  doctorMedia?: {
+    find?: boolean | null;
+  };
+  cities?: {
+    find?: boolean | null;
+  };
+  reviews?: {
     find?: boolean | null;
   };
   posts?: {
-    /**
-     * Find posts and read available drafts.
-     */
     find?: boolean | null;
-    /**
-     * Start a German draft or create a post directly.
-     */
     create?: boolean | null;
-    /**
-     * Revise drafts and publish the selected language.
-     */
+    update?: boolean | null;
+  };
+  clinics?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  doctors?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  treatments?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  medicalSpecialties?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  accreditation?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  categories?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  tags?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  countries?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  clinictreatments?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  doctortreatments?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  doctorspecialties?: {
+    find?: boolean | null;
+    create?: boolean | null;
     update?: boolean | null;
   };
   blogMedia?: {
-    /**
-     * Upload an image with alt text. Limit of 3.1 MB per file.
-     */
     upload?: boolean | null;
   };
   clinicOnboarding?: {
+    read?: boolean | null;
+    create?: boolean | null;
+    correct?: boolean | null;
+    decide?: boolean | null;
+  };
+  'payload-mcp-tool'?: {
+    trashClinic?: boolean | null;
+    trashDoctor?: boolean | null;
+    deleteClinicTreatment?: boolean | null;
+    deleteDoctorTreatment?: boolean | null;
+    deleteDoctorSpecialty?: boolean | null;
+    publishClinicGalleryImage?: boolean | null;
+    uploadClinicGalleryImage?: boolean | null;
+    uploadDoctorImage?: boolean | null;
+    readDoctorImage?: boolean | null;
+    updateDoctorImage?: boolean | null;
+    deleteClinicImage?: boolean | null;
+    deleteDoctorImage?: boolean | null;
+    readClinicGallery?: boolean | null;
+    saveClinicGallery?: boolean | null;
+  };
+  clinicOnboardingTasks?: {
     /**
      * View intake and status. Find eligible existing staff accounts.
      */
@@ -3943,247 +4020,201 @@ export interface PayloadMcpApiKey {
      */
     decide?: boolean | null;
   };
-  clinics?: {
+  clinicGallery?: {
     /**
-     * View profile details and public listing status.
+     * Read the ordered selection, draft metadata and selected image files.
      */
-    find?: boolean | null;
+    read?: boolean | null;
     /**
-     * Create a standalone profile. Use Onboarding to include the first staff member.
+     * Add image files to the clinic as drafts.
+     */
+    upload?: boolean | null;
+    /**
+     * Edit the selection, order, alternative text and captions.
+     */
+    update?: boolean | null;
+    /**
+     * Use with Edit gallery to add images to the visible selection.
+     */
+    publish?: boolean | null;
+    /**
+     * Permanently remove an unreferenced clinic image file.
+     */
+    delete?: boolean | null;
+  };
+  clinicProfiles?: {
+    /**
+     * Find clinics and read profile fields and accreditation labels.
+     */
+    read?: boolean | null;
+    /**
+     * Edit address, hours, public contact, languages, and description.
+     */
+    edit?: boolean | null;
+    /**
+     * Assign or remove an existing accreditation for the selected clinic.
+     */
+    accreditation?: boolean | null;
+  };
+  clinicTreatmentOfferings?: {
+    /**
+     * See current prices, availability and revisions.
+     */
+    read?: boolean | null;
+    /**
+     * Add an existing Treatment to one clinic as inactive.
      */
     create?: boolean | null;
     /**
-     * Change address, opening hours, website and other public details.
+     * Set the EUR price for an existing offering.
      */
-    update?: boolean | null;
+    updatePrice?: boolean | null;
+    /**
+     * Make an existing offering available to the public.
+     */
+    activate?: boolean | null;
+    /**
+     * Hide an offering and retain its price.
+     */
+    deactivate?: boolean | null;
   };
-  clinicGroups?: {
+  doctorProfiles?: {
     /**
-     * Allow clients to find clinicGroups.
+     * See the clinic team and scoped doctor profiles.
      */
-    find?: boolean | null;
-  };
-  doctors?: {
+    read?: boolean | null;
     /**
-     * Allow clients to find doctors.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create doctors.
+     * Add a doctor to a selected clinic as inactive.
      */
     create?: boolean | null;
     /**
-     * Allow clients to update doctors.
+     * Update identity, qualifications, biography or spoken languages.
      */
-    update?: boolean | null;
+    edit?: boolean | null;
+    /**
+     * Activate or deactivate an existing doctor profile.
+     */
+    visibility?: boolean | null;
   };
-  clinicMedia?: {
+  doctorAssignments?: {
     /**
-     * Allow clients to find clinicMedia.
+     * See current assignments within a selected clinic and doctor.
      */
-    find?: boolean | null;
+    read?: boolean | null;
+    /**
+     * Maintain the specialty assigned to a doctor.
+     */
+    manageSpecialty?: boolean | null;
+    /**
+     * Maintain the Treatment assigned to a doctor.
+     */
+    manageTreatment?: boolean | null;
+    /**
+     * Unlink a medical specialty from a doctor.
+     */
+    removeSpecialty?: boolean | null;
+    /**
+     * Unlink a Treatment from a doctor.
+     */
+    removeTreatment?: boolean | null;
   };
-  doctorMedia?: {
+  doctorImages?: {
     /**
-     * Allow clients to find doctorMedia.
+     * See image metadata, profile image selection and file exposure.
      */
-    find?: boolean | null;
+    read?: boolean | null;
+    /**
+     * Retrieve image bytes for the selected doctor and clinic.
+     */
+    readFile?: boolean | null;
+    /**
+     * Assign or remove the profile image.
+     */
+    select?: boolean | null;
+    /**
+     * Edit the localized alt text of an owned image.
+     */
+    editAlt?: boolean | null;
+    /**
+     * Create a doctor-owned image file.
+     */
+    upload?: boolean | null;
+    /**
+     * Permanently remove an unreferenced doctor-owned image file.
+     */
+    delete?: boolean | null;
   };
-  treatments?: {
+  postEditorial?: {
     /**
-     * Allow clients to find treatments.
+     * Find posts and read the selected draft language.
      */
-    find?: boolean | null;
+    read?: boolean | null;
     /**
-     * Allow clients to create treatments.
+     * Start a new German draft.
      */
-    create?: boolean | null;
+    createDraft?: boolean | null;
     /**
-     * Allow clients to update treatments.
+     * Save a German or English draft on an existing post.
      */
-    update?: boolean | null;
+    editDraft?: boolean | null;
+    /**
+     * Publish the selected language of a post.
+     */
+    publish?: boolean | null;
+    /**
+     * Upload an image with alt text, up to 3.1 MB.
+     */
+    uploadImage?: boolean | null;
   };
-  medicalSpecialties?: {
+  referenceData?: {
     /**
-     * Allow clients to find medical-specialties.
+     * Find existing countries by name, ISO code or ID.
      */
-    find?: boolean | null;
+    countries?: boolean | null;
     /**
-     * Allow clients to create medical-specialties.
+     * Find existing cities by name or ID, optionally within a country and by localized name.
      */
-    create?: boolean | null;
+    cities?: boolean | null;
     /**
-     * Allow clients to update medical-specialties.
+     * Find existing accreditations by name, abbreviation, country or ID.
      */
-    update?: boolean | null;
+    accreditations?: boolean | null;
+    /**
+     * Find medical specialty IDs for clinic applications and doctor assignments.
+     */
+    specialties?: boolean | null;
+    /**
+     * Find existing Treatments by ID or name.
+     */
+    treatments?: boolean | null;
+    /**
+     * Find existing post categories by ID or title in the selected language.
+     */
+    categories?: boolean | null;
+    /**
+     * Find existing post tags by ID or name.
+     */
+    tags?: boolean | null;
+    /**
+     * Find existing editorial images by ID, filename, or alternative text.
+     */
+    editorialImages?: boolean | null;
+    /**
+     * Find Post author references by ID or display name.
+     */
+    authors?: boolean | null;
   };
-  accreditation?: {
+  reviewSearch?: {
     /**
-     * Allow clients to find accreditation.
+     * Read review status and their public website content.
      */
-    find?: boolean | null;
-    /**
-     * Allow clients to create accreditation.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update accreditation.
-     */
-    update?: boolean | null;
+    read?: boolean | null;
   };
-  categories?: {
+  reviewCases?: {
     /**
-     * Allow clients to find categories.
+     * Read case numbers, statuses, clinics, and structured categories.
      */
-    find?: boolean | null;
-    /**
-     * Allow clients to create categories.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update categories.
-     */
-    update?: boolean | null;
-  };
-  tags?: {
-    /**
-     * Allow clients to find tags.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create tags.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update tags.
-     */
-    update?: boolean | null;
-  };
-  countries?: {
-    /**
-     * Allow clients to find countries.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create countries.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update countries.
-     */
-    update?: boolean | null;
-  };
-  cities?: {
-    /**
-     * Allow clients to find cities.
-     */
-    find?: boolean | null;
-  };
-  clinictreatments?: {
-    /**
-     * Allow clients to find clinictreatments.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create clinictreatments.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update clinictreatments.
-     */
-    update?: boolean | null;
-  };
-  doctortreatments?: {
-    /**
-     * Allow clients to find doctortreatments.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create doctortreatments.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update doctortreatments.
-     */
-    update?: boolean | null;
-  };
-  doctorspecialties?: {
-    /**
-     * Allow clients to find doctorspecialties.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create doctorspecialties.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update doctorspecialties.
-     */
-    update?: boolean | null;
-  };
-  reviews?: {
-    /**
-     * Allow clients to find reviews.
-     */
-    find?: boolean | null;
-  };
-  'payload-mcp-tool'?: {
-    /**
-     * Move one Clinic to the trash using the current staff member’s access rights.
-     */
-    trashClinic?: boolean | null;
-    /**
-     * Move one Doctor to the trash using the current staff member’s access rights.
-     */
-    trashDoctor?: boolean | null;
-    /**
-     * Delete one Clinic treatment link using the current staff member’s access rights.
-     */
-    deleteClinicTreatment?: boolean | null;
-    /**
-     * Delete one Doctor treatment link using the current staff member’s access rights.
-     */
-    deleteDoctorTreatment?: boolean | null;
-    /**
-     * Delete one Doctor specialty link using the current staff member’s access rights.
-     */
-    deleteDoctorSpecialty?: boolean | null;
-    /**
-     * Add one owned clinic image to its clinic profile gallery.
-     */
-    publishClinicGalleryImage?: boolean | null;
-    /**
-     * Upload a clinic-owned draft image for its profile gallery.
-     */
-    uploadClinicGalleryImage?: boolean | null;
-    /**
-     * Upload an image owned by one doctor.
-     */
-    uploadDoctorImage?: boolean | null;
-    /**
-     * Read a doctor-owned image as base64 bytes and a MIME type.
-     */
-    readDoctorImage?: boolean | null;
-    /**
-     * Update the alternative text of a doctor-owned image.
-     */
-    updateDoctorImage?: boolean | null;
-    /**
-     * Permanently delete one unreferenced image using the current staff member’s access rights.
-     */
-    deleteClinicImage?: boolean | null;
-    /**
-     * Permanently delete one unreferenced image using the current staff member’s access rights.
-     */
-    deleteDoctorImage?: boolean | null;
-    /**
-     * Read the ordered gallery and revision, or pass a gallery media ID to receive its base64 image and MIME type.
-     */
-    readClinicGallery?: boolean | null;
-    /**
-     * Save the ordered clinic gallery using its current revision.
-     */
-    saveClinicGallery?: boolean | null;
+    read?: boolean | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -6682,44 +6713,10 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
     | {
         find?: T;
       };
-  posts?:
-    | T
-    | {
-        find?: T;
-        create?: T;
-        update?: T;
-      };
-  blogMedia?:
-    | T
-    | {
-        upload?: T;
-      };
-  clinicOnboarding?:
-    | T
-    | {
-        read?: T;
-        create?: T;
-        correct?: T;
-        decide?: T;
-      };
-  clinics?:
-    | T
-    | {
-        find?: T;
-        create?: T;
-        update?: T;
-      };
   clinicGroups?:
     | T
     | {
         find?: T;
-      };
-  doctors?:
-    | T
-    | {
-        find?: T;
-        create?: T;
-        update?: T;
       };
   clinicMedia?:
     | T
@@ -6730,6 +6727,37 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
     | T
     | {
         find?: T;
+      };
+  cities?:
+    | T
+    | {
+        find?: T;
+      };
+  reviews?:
+    | T
+    | {
+        find?: T;
+      };
+  posts?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  clinics?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  doctors?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
       };
   treatments?:
     | T
@@ -6773,11 +6801,6 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         create?: T;
         update?: T;
       };
-  cities?:
-    | T
-    | {
-        find?: T;
-      };
   clinictreatments?:
     | T
     | {
@@ -6799,10 +6822,18 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         create?: T;
         update?: T;
       };
-  reviews?:
+  blogMedia?:
     | T
     | {
-        find?: T;
+        upload?: T;
+      };
+  clinicOnboarding?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        correct?: T;
+        decide?: T;
       };
   'payload-mcp-tool'?:
     | T
@@ -6821,6 +6852,98 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         deleteDoctorImage?: T;
         readClinicGallery?: T;
         saveClinicGallery?: T;
+      };
+  clinicOnboardingTasks?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        correct?: T;
+        decide?: T;
+      };
+  clinicGallery?:
+    | T
+    | {
+        read?: T;
+        upload?: T;
+        update?: T;
+        publish?: T;
+        delete?: T;
+      };
+  clinicProfiles?:
+    | T
+    | {
+        read?: T;
+        edit?: T;
+        accreditation?: T;
+      };
+  clinicTreatmentOfferings?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        updatePrice?: T;
+        activate?: T;
+        deactivate?: T;
+      };
+  doctorProfiles?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        edit?: T;
+        visibility?: T;
+      };
+  doctorAssignments?:
+    | T
+    | {
+        read?: T;
+        manageSpecialty?: T;
+        manageTreatment?: T;
+        removeSpecialty?: T;
+        removeTreatment?: T;
+      };
+  doctorImages?:
+    | T
+    | {
+        read?: T;
+        readFile?: T;
+        select?: T;
+        editAlt?: T;
+        upload?: T;
+        delete?: T;
+      };
+  postEditorial?:
+    | T
+    | {
+        read?: T;
+        createDraft?: T;
+        editDraft?: T;
+        publish?: T;
+        uploadImage?: T;
+      };
+  referenceData?:
+    | T
+    | {
+        countries?: T;
+        cities?: T;
+        accreditations?: T;
+        specialties?: T;
+        treatments?: T;
+        categories?: T;
+        tags?: T;
+        editorialImages?: T;
+        authors?: T;
+      };
+  reviewSearch?:
+    | T
+    | {
+        read?: T;
+      };
+  reviewCases?:
+    | T
+    | {
+        read?: T;
       };
   updatedAt?: T;
   createdAt?: T;

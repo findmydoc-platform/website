@@ -59,7 +59,16 @@ describe('clinic profile current source scope', () => {
       },
       payload,
     )
-    const city = (await payload.find({ collection: 'cities', limit: 1, depth: 0, overrideAccess: true })).docs[0]!
+    const {
+      docs: [city],
+    } = await payload.find({
+      collection: 'cities',
+      where: { 'country.isoCode': { equals: 'TR' } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (!city) throw new Error('Expected a baseline city in Türkiye')
     clinicId = (await createClinicFixture(payload, city.id, { slugPrefix })).clinic.id
     secondClinicId = (await createClinicFixture(payload, city.id, { slugPrefix: `${slugPrefix}-second` })).clinic.id
     groupId = (

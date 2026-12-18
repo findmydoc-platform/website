@@ -56,7 +56,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
     delete: isPlatformStaff,
   },
   hooks: {
-    beforeOperation: [guardMcpTrash<'doctors'>('doctors'), guardDoctorOperation],
+    beforeOperation: [guardMcpTrash, guardDoctorOperation],
     afterOperation: [
       async (args) => {
         await verifyDoctorOperation({ ...args, result: args.result as unknown })

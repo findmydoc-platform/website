@@ -1,15 +1,15 @@
-import { APIError, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 
 import { standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
 import { getUnsupportedMediaFormatMessage } from '@/config/mediaUploadPolicy'
 import type { PlatformContentMedia } from '@/payload-types'
+import { defineTaskAction, defineTaskTool, McpTaskError } from './taskTools'
 
 const mcpImageLimit = 3_100_000
 const imageTooLarge = 'Image is too large. MCP accepts images up to 3.1 MB.'
 const invalidBase64 = 'Provide the image bytes as valid Base64.'
 
-const uploadEditorialImageSchema = z.object({
+const uploadEditorialImageSchema = z.strictObject({
   name: z
     .string()
     .trim()
@@ -28,24 +28,26 @@ const uploadEditorialImageSchema = z.object({
   alt: z.string().trim().min(1, 'Enter alternative text.').max(2_000),
 })
 
-export const uploadEditorialImageTool = {
-  name: 'uploadEditorialImage',
-  description:
-    'Upload an editorial image with alternative text. Supply Base64-encoded image bytes (up to 3.1 MB before encoding). The returned ID can be used in a Post draft.',
-  parameters: uploadEditorialImageSchema.shape,
-  handler: async (args: Record<string, unknown>, req: PayloadRequest) => {
-    const input = uploadEditorialImageSchema.parse(args)
-    const fileData = Buffer.from(input.base64, 'base64')
-    if (fileData.length > mcpImageLimit) throw new APIError(imageTooLarge, 413)
-    const media = await req.payload.create({
-      collection: 'platformContentMedia',
-      context: { disableRevalidate: true },
-      data: { alt: input.alt } as Pick<PlatformContentMedia, 'alt' | 'createdBy' | 'storagePath'>,
-      file: { name: input.name, mimetype: input.mimeType, size: fileData.length, data: fileData },
-      depth: 0,
-      overrideAccess: false,
-      req: { ...req },
-    })
-    return { content: [{ type: 'text' as const, text: JSON.stringify({ id: media.id }) }] }
-  },
-}
+export const uploadEditorialImageTool = defineTaskTool(
+  'uploadEditorialImage',
+  'Upload an editorial image with alternative text. Supply Base64-encoded image bytes (up to 3.1 MB before encoding). Use the returned ID in a Post draft.',
+  defineTaskAction(
+    ['postEditorial.uploadImage'],
+    uploadEditorialImageSchema,
+    async (req, input) => {
+      const fileData = Buffer.from(input.base64, 'base64')
+      if (fileData.length > mcpImageLimit) throw new McpTaskError('invalid_input', imageTooLarge)
+      const media = await req.payload.create({
+        collection: 'platformContentMedia',
+        context: { disableRevalidate: true },
+        data: { alt: input.alt } as Pick<PlatformContentMedia, 'alt' | 'createdBy' | 'storagePath'>,
+        file: { name: input.name, mimetype: input.mimeType, size: fileData.length, data: fileData },
+        depth: 0,
+        overrideAccess: false,
+        req: { ...req },
+      })
+      return { id: media.id }
+    },
+    { write: true },
+  ),
+)

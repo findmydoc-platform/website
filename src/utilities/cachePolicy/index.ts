@@ -77,6 +77,7 @@ export const CACHE_POLICY_COLLECTIONS = [
   'clinicStaff',
   'clinicGroups',
   'platformStaff',
+  'payload-mcp-api-keys',
   'clinicApplications',
   'clinicProfileDrafts',
   'patientClinicInquiries',
@@ -661,6 +662,7 @@ export const CACHE_POLICY_CATALOG = [
     pathFamilies: ['none'],
     collections: [
       'platformStaff',
+      'payload-mcp-api-keys',
       'clinicStaff',
       'clinicApplications',
       'clinicProfileDrafts',

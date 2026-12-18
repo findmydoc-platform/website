@@ -4,7 +4,7 @@ import { getPayload, type Payload } from 'payload'
 
 import config from '@payload-config'
 import { revalidatePath, revalidateTag } from 'next/cache'
-import type { PayloadMcpApiKey, PlatformContentMedia } from '@/payload-types'
+import type { PayloadMcpApiKey, PlatformContentMedia, UserProfileMedia } from '@/payload-types'
 import { findPostSitemapDocs, findPublishedPostsPage, findPublicPostRoute } from '@/utilities/content/serverData'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -403,7 +403,8 @@ describe('MCP Post drafts', () => {
     const user = { ...author, collection: 'platformStaff' as const }
     const avatar = await payload.create({
       collection: 'userProfileMedia',
-      data: { user: { relationTo: 'platformStaff', value: author.id } },
+      // The upload hook provides the generated storage path.
+      data: { user: { relationTo: 'platformStaff', value: author.id } } as UserProfileMedia,
       file: createTinyPngFile(`${prefix}-author-avatar.png`),
       user,
       overrideAccess: false,

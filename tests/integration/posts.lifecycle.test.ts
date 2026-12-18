@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, afterAll, vi } from 'vitest'
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 import type { Payload } from 'payload'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import config from '@payload-config'
@@ -9,6 +9,7 @@ import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { buildRichText, buildRichTextWithInternalPostLink } from '../fixtures/richText'
 import { testSlug } from '../fixtures/testSlug'
 import { slugify } from '@/utilities/slugify'
+import * as supabaseIdentity from '@/auth/utilities/jwtValidation'
 import {
   findPostBySlug,
   findPublicPostRoute,
@@ -825,9 +826,29 @@ describe('Posts integration - lifecycle and access', () => {
         id,
         deletedAt: expect.any(String),
       })
-    }
 
-    await payload.delete({ collection: 'posts', id, trash: state === 'trash' })
+      const { platformStaffId } = await createAuthor(`${slugPrefix}-delete-operator`)
+      const staff = await payload.findByID({ collection: 'platformStaff', id: platformStaffId })
+      if (!staff.supabaseUserId || !staff.email) throw new Error('Expected a provisioned platform staff identity.')
+      const identity = vi.spyOn(supabaseIdentity, 'extractSupabaseUserData').mockResolvedValueOnce({
+        supabaseUserId: staff.supabaseUserId,
+        userEmail: staff.email,
+        userType: 'platform',
+      })
+      try {
+        const url = new URL('/api/posts', 'https://payload-http-boundary.test')
+        url.searchParams.set('trash', 'true')
+        url.searchParams.set('where[and][0][id][equals]', String(id))
+        url.searchParams.set('where[and][1][deletedAt][exists]', 'true')
+        const response = await handleEndpoints({ config, request: new Request(url, { method: 'DELETE' }) })
+        expect(response.status).toBe(200)
+        await expect(response.json()).resolves.toMatchObject({ docs: [{ id }], errors: [] })
+      } finally {
+        identity.mockRestore()
+      }
+    } else {
+      await payload.delete({ collection: 'posts', id })
+    }
 
     await expect(payload.findByID({ collection: 'posts', id, trash: true, disableErrors: true })).resolves.toBeNull()
   })

@@ -254,6 +254,7 @@ const unitDomProject = defineProject({
     ...unitProject.test,
     name: 'unit-dom',
     environment: 'jsdom',
+    globalSetup: [],
     include: unitDomTests,
     exclude: unitExcludes,
   },

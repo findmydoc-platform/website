@@ -47,18 +47,6 @@ function getExtension(filePath) {
   return lastDot === -1 ? '' : filePath.slice(lastDot)
 }
 
-function packageJsonChangedOutsideScripts() {
-  const previous = git(['show', 'HEAD:package.json'], { allowFailure: true })
-  if (previous === null) return true
-
-  const previousManifest = JSON.parse(previous)
-  const stagedManifest = JSON.parse(git(['show', ':package.json']))
-  delete previousManifest.scripts
-  delete stagedManifest.scripts
-
-  return JSON.stringify(previousManifest) !== JSON.stringify(stagedManifest)
-}
-
 const stagedFiles = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR'])
   .split('\n')
   .map((filePath) => filePath.trim())
@@ -93,11 +81,8 @@ if (partiallyStagedFiles.length > 0) {
   process.exit(1)
 }
 
-const lockfileChanged = stagedFiles.includes('pnpm-lock.yaml')
-const manifestChangedOutsideScripts = stagedFiles.includes('package.json') && packageJsonChangedOutsideScripts()
-
-if (manifestChangedOutsideScripts && !lockfileChanged) {
-  console.error('pre-commit aborted because package.json changes outside scripts require pnpm-lock.yaml.')
+if (stagedFiles.includes('package.json') && !stagedFiles.includes('pnpm-lock.yaml')) {
+  console.error('pre-commit aborted because package.json is staged without pnpm-lock.yaml.')
   process.exit(1)
 }
 
@@ -106,7 +91,7 @@ if (stagedFiles.some((filePath) => /\.[cm]?[jt]sx?$/u.test(filePath))) {
   run('node', ['scripts/check-ui-copy.mjs', '--staged'])
 }
 
-if (manifestChangedOutsideScripts || lockfileChanged) {
+if (stagedFiles.some((filePath) => ['package.json', 'pnpm-lock.yaml'].includes(filePath))) {
   const dirtyDependencyFiles = ['package.json', 'pnpm-lock.yaml'].filter((filePath) => unstagedFiles.has(filePath))
   if (dirtyDependencyFiles.length > 0) {
     console.error(

@@ -49,9 +49,10 @@ virtual author projection so a missing avatar cannot detach the transaction when
 [Payload transaction API](https://payloadcms.com/docs/database/transactions)
 
 After a native mutation, the Website reads the same Post and language through the Local API with the owned
-request, access checks and locale fallback disabled. This checks for a transaction that PostgreSQL has aborted
-even when native version cleanup caught the original error. The Website returns success only after the owned commit
-returns. A stale revision or a database-reported
+request. The read enforces native access checks. Locale fallback is disabled. The read detects a transaction
+that PostgreSQL has aborted even when native version cleanup caught the original error.
+
+The Website returns success only after the owned commit returns. A stale revision or a database-reported
 serialization failure or deadlock returns a conflict. For a conflict the operator must review the current draft
 again. A commit or rollback whose outcome cannot be established returns an indeterminate write result and asks the
 operator to read the current Post. Neither case triggers automatic replay.

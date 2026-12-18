@@ -93,7 +93,6 @@ export const getDemoSeedPolicy = (args: {
 
 export type SeedingCardViewProps = {
   cardRef?: React.Ref<HTMLDivElement>
-  runStatusRef?: React.Ref<HTMLDivElement>
   mode: SeedingCardMode
   userType: DashboardUserType
   isPlatformUser: boolean
@@ -585,7 +584,7 @@ export const SeedingCardView: React.FC<SeedingCardViewProps> = (props) => {
         <div style={progressMetaStyle}>
           <div>{progressLabel}</div>
           <div style={progressMetaRightStyle}>
-            <div ref={props.runStatusRef}>{props.run ? `Status ${formatRunStatus(props.run.status)}` : 'Idle'}</div>
+            <div>{props.run ? `Status ${formatRunStatus(props.run.status)}` : 'Idle'}</div>
             {hasRetryableJobs ? (
               <PayloadButton
                 buttonStyle="subtle"

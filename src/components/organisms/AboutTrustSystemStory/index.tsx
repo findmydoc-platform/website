@@ -6,6 +6,7 @@ import { Heading } from '@/components/atoms/Heading'
 import { TrustAtom } from '@/components/atoms/TrustAtom'
 
 import type { AboutPageCopy } from '@/features/uiCopy/aboutPage'
+import { afterNextPaint } from '@/utilities/after-next-paint'
 
 import styles from './AboutTrustSystemStory.module.css'
 
@@ -671,11 +672,8 @@ export const AboutTrustSystemStory: React.FC<AboutTrustSystemStoryProps> = ({ fi
     [fixedProgress],
   )
 
-  const runStory = React.useCallback(
-    (story: HTMLElement | null) => {
-      if (!story) return
-      if (!runtimeEnabled) return activateNearViewport(story)
-
+  const startStory = React.useCallback(
+    (story: HTMLElement) => {
       const shell = shellRef.current
       const copyStack = copyStackRef.current
       const galaxyArea = galaxyAreaRef.current
@@ -693,7 +691,7 @@ export const AboutTrustSystemStory: React.FC<AboutTrustSystemStoryProps> = ({ fi
       const labels = signalLabelRefs.current
       const outcomeLabels = ringLabelRefs.current
 
-      if (!story || !shell || !copyStack || !galaxyArea || !rings || !centerOrb || cards.length === 0) return
+      if (!shell || !copyStack || !galaxyArea || !rings || !centerOrb || cards.length === 0) return
 
       const isActiveClass = styles.isActive!
       const isFadingClass = styles.isFading!
@@ -1118,13 +1116,20 @@ export const AboutTrustSystemStory: React.FC<AboutTrustSystemStoryProps> = ({ fi
         galaxyArea.classList.remove(isActiveClass, particlesHiddenClass)
       }
     },
-    [activateNearViewport, fixedProgress, runtimeEnabled],
+    [fixedProgress],
+  )
+  const attachStory = React.useCallback(
+    (story: HTMLElement | null) => {
+      if (!story) return
+      return runtimeEnabled ? afterNextPaint(() => startStory(story)) : activateNearViewport(story)
+    },
+    [activateNearViewport, runtimeEnabled, startStory],
   )
 
   return (
     <div className={styles.root}>
       <section
-        ref={runStory}
+        ref={attachStory}
         className={styles.story}
         aria-labelledby="about-trust-system-story-heading"
         data-testid="about-trust-system-story"

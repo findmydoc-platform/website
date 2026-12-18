@@ -467,8 +467,8 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   )
 
   const monitorSeedRun = useCallback(
-    (status: HTMLDivElement | null) => {
-      if (!status || !isPlatform || !activeRunId || !activeRunStatus || isTerminalRunStatus(activeRunStatus)) return
+    (widget: HTMLDivElement | null) => {
+      if (!widget || !isPlatform || !activeRunId || !activeRunStatus || isTerminalRunStatus(activeRunStatus)) return
       const scope = new AbortController()
       let polling = false
       const timer = window.setInterval(async () => {
@@ -655,10 +655,9 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   }, [controls, error, logLines, run])
 
   return (
-    <>
+    <div ref={monitorSeedRun} style={{ display: 'contents' }}>
       <SeedingCardView
         cardRef={restoreActiveSeedRun}
-        runStatusRef={monitorSeedRun}
         mode={mode}
         userType={userType}
         isPlatformUser={isPlatform}
@@ -705,7 +704,7 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
         modalSlug={demoResetModalSlug}
         onConfirm={onConfirmDemoReset}
       />
-    </>
+    </div>
   )
 }
 

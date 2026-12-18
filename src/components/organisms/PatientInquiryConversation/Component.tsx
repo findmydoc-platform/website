@@ -354,7 +354,11 @@ const Timeline = ({
         const hardDeleted = item.contentState === 'hard-deleted'
         const current = !hardDeleted && item.actor.isCurrentActor
         return (
-          <li key={item.id} data-first-unread={item.id === firstUnreadId ? 'true' : undefined}>
+          <li
+            key={item.id}
+            data-first-unread={item.id === firstUnreadId ? 'true' : undefined}
+            data-message-id={item.id}
+          >
             {showDay ? (
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
@@ -522,6 +526,7 @@ export function PatientInquiryConversation({
   const restrictionHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const timelineRef = React.useRef<HTMLDivElement>(null)
   const previousDetailRef = React.useRef<{ id?: string; length: number }>({ length: 0 })
+  const pendingUnreadRef = React.useRef<{ inquiryId: string; messageId?: string }>(undefined)
   const previousSendStatusRef = React.useRef(composer.sendStatus)
   const [announcement, setAnnouncement] = React.useState('')
   const [hasNewMessages, setHasNewMessages] = React.useState(false)
@@ -591,11 +596,25 @@ export function PatientInquiryConversation({
       const lastItem = detail.timeline.at(-1)
       const patientSent = lastItem?.kind === 'external-message' && lastItem.actor.isCurrentActor
       const nearEnd = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 72
-      previousDetailRef.current = { id: detail.id, length: detail.timeline.length }
+      if (changedInquiry) {
+        if (pendingUnreadRef.current?.inquiryId !== detail.id) {
+          pendingUnreadRef.current = { inquiryId: detail.id, messageId: firstUnreadId }
+        } else {
+          pendingUnreadRef.current.messageId ??= firstUnreadId
+        }
+      }
 
       const frame = window.requestAnimationFrame(() => {
+        if (timelineRef.current !== timeline) return
+        previousDetailRef.current = { id: detail.id, length: detail.timeline.length }
         if (changedInquiry) {
-          const unread = timeline.querySelector<HTMLElement>('[data-first-unread="true"]')
+          const messageId = pendingUnreadRef.current?.messageId
+          pendingUnreadRef.current = undefined
+          const unread = messageId
+            ? Array.from(timeline.querySelectorAll<HTMLElement>('[data-message-id]')).find(
+                (message) => message.dataset.messageId === messageId,
+              )
+            : undefined
           if (unread && typeof unread.scrollIntoView === 'function') unread.scrollIntoView({ block: 'start' })
           else timeline.scrollTop = timeline.scrollHeight
           setHasNewMessages(false)
@@ -611,7 +630,7 @@ export function PatientInquiryConversation({
         window.cancelAnimationFrame(frame)
       }
     },
-    [detail, scrollTimelineToEnd, status, t],
+    [detail, firstUnreadId, scrollTimelineToEnd, status, t],
   )
 
   if (status === 'loading' || status === 'idle') {

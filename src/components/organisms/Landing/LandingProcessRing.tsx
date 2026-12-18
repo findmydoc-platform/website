@@ -3,6 +3,7 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'
+import { afterNextPaint } from '@/utilities/after-next-paint'
 import { usePrefersReducedMotion } from '@/utilities/use-prefers-reduced-motion'
 import { cn } from '@/utilities/ui'
 
@@ -797,9 +798,7 @@ function ProcessRingGraphic({
   const animationEnabled = motionActive && !prefersReducedMotion && resolved.speed > 0.01
 
   const startRingCanvas = useCallback(
-    (container: HTMLDivElement | null) => {
-      if (!container) return
-
+    (container: HTMLDivElement) => {
       let disposed = false
       let rafId = 0
       let resizeObserver: ResizeObserver | null = null
@@ -1048,6 +1047,12 @@ function ProcessRingGraphic({
       resolved.wobble,
     ],
   )
+  const attachRingCanvas = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (container) return afterNextPaint(() => startRingCanvas(container))
+    },
+    [startRingCanvas],
+  )
 
   const wrapperStyle =
     typeof size === 'number'
@@ -1064,7 +1069,7 @@ function ProcessRingGraphic({
 
   return (
     <div className="relative" style={wrapperStyle} data-testid="landing-process-ring-graphic">
-      <div ref={startRingCanvas} className="absolute inset-0" aria-hidden="true" />
+      <div ref={attachRingCanvas} className="absolute inset-0" aria-hidden="true" />
       {showFallback ? (
         <ProcessRingFallback accent={colors.accent} primary={colors.primary} bridge={colors.bridge} />
       ) : null}

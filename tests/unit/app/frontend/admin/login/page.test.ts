@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { createElement, Fragment } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOLDING_VIEW_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import type { PlatformStaff } from '@/payload-types'
 
 type StaffUserOverrides = Partial<PlatformStaff>
-;(globalThis as unknown as { React: typeof React }).React = React
+const jsxRuntime = { createElement, Fragment }
+;(globalThis as unknown as { React: typeof jsxRuntime }).React = jsxRuntime
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),

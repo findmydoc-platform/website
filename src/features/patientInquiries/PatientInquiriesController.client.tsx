@@ -489,12 +489,24 @@ function PatientInquiriesInteraction({
   )
 
   const resolvedMode = state.selectedInquiryId ? 'detail' : mode
+  const attachInbox = React.useCallback(
+    (inbox: HTMLDivElement | null) => {
+      if (!inbox) return
+      const cancelLoad = loadInbox(inbox)
+      const cancelPreparation = reconcileInitialPreparations(inbox)
+      const stopPolling = pollInbox(inbox)
+      return () => {
+        stopPolling?.()
+        cancelPreparation?.()
+        cancelLoad?.()
+      }
+    },
+    [loadInbox, pollInbox, reconcileInitialPreparations],
+  )
 
   return (
     <PatientInquiriesPage
-      inboxRef={loadInbox}
-      prepareRef={reconcileInitialPreparations}
-      refreshRef={pollInbox}
+      inboxRef={attachInbox}
       queueRef={restoreInboxFocus}
       actions={{
         clearFailedMessage,

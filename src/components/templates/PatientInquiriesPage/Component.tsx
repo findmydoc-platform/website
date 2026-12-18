@@ -43,8 +43,6 @@ type PatientInquiryQueueProps = ComponentProps<typeof PatientInquiryQueue>
 type PatientInquiriesPageProps = {
   actions: PatientInquiriesPageActions
   inboxRef?: Ref<HTMLDivElement>
-  prepareRef?: Ref<HTMLDivElement>
-  refreshRef?: Ref<HTMLDivElement>
   queueRef?: Ref<HTMLDivElement>
   detailView?: PatientInquiryDetailView
   locale?: UiCopyLocale
@@ -63,8 +61,6 @@ function focusSessionHeading(heading: HTMLHeadingElement | null) {
 export function PatientInquiriesPage({
   actions,
   inboxRef,
-  prepareRef,
-  refreshRef,
   queueRef,
   detailView,
   locale = 'en',
@@ -111,13 +107,13 @@ export function PatientInquiriesPage({
 
   return (
     <div ref={inboxRef} className={cn(accessibleFeatureColors, 'bg-site-section px-4 py-8 sm:px-6 lg:py-10')}>
-      <div ref={refreshRef} className="mx-auto max-w-[90rem]">
+      <div className="mx-auto max-w-[90rem]">
         {mode === 'detail' ? (
           <Heading as="h1" align="left" className="sr-only lg:hidden" size="h1">
             {t('inbox.metadata.index.title')}
           </Heading>
         ) : null}
-        <div ref={prepareRef} className={cn('mb-6', mode === 'detail' && 'hidden lg:block')}>
+        <div className={cn('mb-6', mode === 'detail' && 'hidden lg:block')}>
           <p className="text-sm font-semibold text-primary sm:text-base">{t('inbox.account')}</p>
           <Heading as="h1" align="left" className="mt-2 text-3xl text-secondary" size="h3">
             {t('inbox.metadata.index.title')}

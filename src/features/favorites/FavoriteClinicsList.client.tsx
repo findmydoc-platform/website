@@ -245,7 +245,7 @@ export function FavoriteClinicsList({
 }) {
   const [{ items, focus }, updateList] = React.useState<{
     items: FavoriteClinicListItem[]
-    focus?: number | 'browse'
+    focus?: { target: number | 'browse' }
   }>({ items: initialItems })
   const [removedClinicName, setRemovedClinicName] = React.useState<string | null>(null)
   const translate = React.useMemo(() => createSavedClinicsListTranslator(locale, messages), [locale, messages])
@@ -256,9 +256,9 @@ export function FavoriteClinicsList({
 
   const focusNextFavorite = React.useCallback(
     (list: HTMLUListElement | null) => {
-      if (!list || typeof focus !== 'number') return
+      if (!list || typeof focus?.target !== 'number') return
       const nextItem = list.querySelector<HTMLElement>(
-        `[data-favorite-id="${focus}"] a, [data-favorite-id="${focus}"] button`,
+        `[data-favorite-id="${focus.target}"] a, [data-favorite-id="${focus.target}"] button`,
       )
       nextItem?.focus()
     },
@@ -266,7 +266,7 @@ export function FavoriteClinicsList({
   )
   const focusBrowse = React.useCallback(
     (link: HTMLAnchorElement | null) => {
-      if (focus === 'browse') link?.focus()
+      if (focus?.target === 'browse') link?.focus()
     },
     [focus],
   )
@@ -279,7 +279,7 @@ export function FavoriteClinicsList({
       const next = current.items[index + 1] ?? current.items[index - 1]
       return {
         items: current.items.filter((entry) => entry.favoriteId !== favoriteId),
-        focus: next?.favoriteId ?? 'browse',
+        focus: { target: next?.favoriteId ?? 'browse' },
       }
     })
   }, [])

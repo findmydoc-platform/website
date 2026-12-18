@@ -308,8 +308,21 @@ describe('MCP Post drafts', () => {
     const key = await createKey({ read: true, createDraft: true, editDraft: true })
     const { id } = await createDraft(key, { title: 'Gemeinsamer Anfang' })
     const { revision } = await read(key, id, 'de')
-    const responses = await Promise.all(
-      ['Erster Entwurf', 'Zweiter Entwurf'].map((title) =>
+    const hooks = payload.collections.posts.config.hooks.beforeChange
+    let releaseEdits!: () => void
+    const bothArrived = new Promise<void>((resolve) => {
+      releaseEdits = resolve
+    })
+    let arrivals = 0
+    hooks.push(async ({ originalDoc, req }) => {
+      if (originalDoc?.id !== id || req.user?.id !== ownerId) return
+      arrivals += 1
+      if (arrivals === 2) releaseEdits()
+      await bothArrived
+    })
+    const titles = ['Erster Entwurf', 'Zweiter Entwurf']
+    const edits = Promise.allSettled(
+      titles.map((title) =>
         callTool(key, 'managePostDraft', {
           action: 'edit',
           id,
@@ -319,10 +332,32 @@ describe('MCP Post drafts', () => {
         }),
       ),
     )
-    expect(responses.filter(({ result }) => result?.structuredContent?.status === 'draft')).toHaveLength(1)
-    expect(responses.filter(({ result }) => result?.structuredContent?.code === 'conflict')).toHaveLength(1)
-    const expectedTitle = responses[0]?.result?.isError ? 'Zweiter Entwurf' : 'Erster Entwurf'
-    await expect(read(key, id, 'de')).resolves.toMatchObject({ data: { title: expectedTitle } })
+    let arrivalDeadline: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        bothArrived,
+        new Promise<never>((_, reject) => {
+          arrivalDeadline = setTimeout(
+            () => reject(new Error('Both MCP edits must reach the native write hook')),
+            10_000,
+          )
+        }),
+      ])
+      const responses = (await edits).map((edit) => {
+        if (edit.status === 'rejected') throw edit.reason
+        return edit.value
+      })
+      expect(arrivals).toBe(2)
+      expect(responses.filter(({ result }) => result?.structuredContent?.status === 'draft')).toHaveLength(1)
+      expect(responses.filter(({ result }) => result?.structuredContent?.code === 'conflict')).toHaveLength(1)
+      const title = titles[responses.findIndex(({ result }) => result?.structuredContent?.status === 'draft')]
+      await expect(read(key, id, 'de')).resolves.toMatchObject({ data: { title } })
+    } finally {
+      clearTimeout(arrivalDeadline)
+      releaseEdits()
+      await edits
+      hooks.pop()
+    }
   })
 
   it('does not save a draft after a nested Payload operation rolls back the owning request', async () => {
@@ -355,6 +390,134 @@ describe('MCP Post drafts', () => {
     }
     expect(lookupError).toMatchObject({ status: 404 })
     await expect(read(key, id, 'de')).resolves.toMatchObject({ data: { title: 'Original draft' }, revision })
+  })
+
+  it('edits and publishes a draft while its author retains a trashed avatar', async () => {
+    const key = await createKey({ read: true, editDraft: true, publish: true })
+    const author = await createPlatformTestUser(payload, {
+      firstName: 'Alex',
+      lastName: 'Author',
+      emailPrefix: `${prefix}-trashed-avatar`,
+      createdStaffIds: staffIds,
+    })
+    const user = { ...author, collection: 'platformStaff' as const }
+    const avatar = await payload.create({
+      collection: 'userProfileMedia',
+      data: { user: { relationTo: 'platformStaff', value: author.id } },
+      file: createTinyPngFile(`${prefix}-author-avatar.png`),
+      user,
+      overrideAccess: false,
+    })
+    try {
+      await payload.update({
+        collection: 'platformStaff',
+        id: author.id,
+        data: { profileImage: avatar.id },
+        user,
+        overrideAccess: false,
+      })
+      const slug = `${prefix}-trashed-avatar`
+      const { id } = await payload.create({
+        collection: 'posts',
+        locale: 'de',
+        draft: true,
+        data: {
+          authors: [author.id],
+          title: 'Post with an author avatar',
+          slug,
+          excerpt: 'Draft summary',
+          content: buildRichText('Draft text'),
+        },
+      })
+      posts.push(id)
+      await payload.update({
+        collection: 'userProfileMedia',
+        id: avatar.id,
+        data: { deletedAt: new Date().toISOString() },
+        user,
+        overrideAccess: false,
+      })
+      await expect(
+        payload.findByID({ collection: 'platformStaff', id: author.id, depth: 0, select: { profileImage: true } }),
+      ).resolves.toMatchObject({ profileImage: avatar.id })
+      await expect(payload.findByID({ collection: 'userProfileMedia', id: avatar.id })).rejects.toMatchObject({
+        status: 404,
+      })
+
+      await expect(editDraft(key, id, 'de', { title: 'Edited without an avatar' })).resolves.toMatchObject({
+        status: 'draft',
+      })
+      const edited = await read(key, id, 'de')
+      expect(edited).toMatchObject({ data: { title: 'Edited without an avatar', authors: [author.id] } })
+      await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toBeNull()
+
+      await expect(publish(key, id, 'de', edited.revision)).resolves.toMatchObject({ status: 'published' })
+      await expect(findPublicPostRoute(payload, slug, 'de')).resolves.toMatchObject({
+        post: {
+          title: 'Edited without an avatar',
+          populatedAuthors: [{ id: String(author.id), name: 'Alex Author' }],
+        },
+      })
+    } finally {
+      await payload.delete({ collection: 'userProfileMedia', id: avatar.id, trash: true })
+    }
+  })
+
+  it('reports an indeterminate edit when native version cleanup leaves the database transaction aborted', async () => {
+    const key = await createKey({ read: true, createDraft: true, editDraft: true })
+    const { id } = await createDraft(key, { title: 'Draft before version cleanup' })
+    const { revision } = await read(key, id, 'de')
+    const versions = payload.collections.posts.config.versions
+    if (!versions) throw new Error('Expected native Post versions')
+    const maxPerDoc = versions.maxPerDoc
+    try {
+      // The native cleanup query sends this offset to PostgreSQL, where it is too large for bigint.
+      versions.maxPerDoc = Number.MAX_VALUE
+      await expect(
+        callTool(key, 'managePostDraft', {
+          action: 'edit',
+          id,
+          locale: 'de',
+          expectedRevision: revision,
+          data: { title: 'Draft with failed version cleanup' },
+        }),
+      ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'write_indeterminate' } } })
+    } finally {
+      versions.maxPerDoc = maxPerDoc
+    }
+    await expect(read(key, id, 'de')).resolves.toMatchObject({
+      revision,
+      data: { title: 'Draft before version cleanup' },
+    })
+  })
+
+  it('reports a lost commit response without replaying the committed edit', async () => {
+    const key = await createKey({ read: true, createDraft: true, editDraft: true })
+    const { id } = await createDraft(key, { title: 'Draft before a lost commit response' })
+    const { revision } = await read(key, id, 'de')
+    const nativeCommit = payload.db.commitTransaction.bind(payload.db)
+    const commit = vi.spyOn(payload.db, 'commitTransaction').mockImplementationOnce(async (transactionID) => {
+      await nativeCommit(transactionID)
+      throw new Error('Synthetic lost Post commit response')
+    })
+    try {
+      await expect(
+        callTool(key, 'managePostDraft', {
+          action: 'edit',
+          id,
+          locale: 'de',
+          expectedRevision: revision,
+          data: { title: 'Durable draft after a lost response' },
+        }),
+      ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'write_indeterminate' } } })
+      expect(commit).toHaveBeenCalledTimes(1)
+    } finally {
+      commit.mockRestore()
+    }
+    await expect(read(key, id, 'de')).resolves.toMatchObject({
+      status: 'draft',
+      data: { title: 'Durable draft after a lost response' },
+    })
   })
 
   it('rejects MCP publication when a native Payload draft save wins after the revision check', async () => {

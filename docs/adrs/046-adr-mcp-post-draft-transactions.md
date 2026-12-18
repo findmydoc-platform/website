@@ -43,10 +43,15 @@ of one Post language**. The Website starts it through `payload.db.beginTransacti
 `commitTransaction` or `rollbackTransaction`. Each MCP Local API call uses the original Payload request
 and retains native access checks, document locks, validation and hooks. A hook that derives a request for a public
 lookup carries the same transaction ID. A request that already carries a transaction is ineligible. A missing or
-replaced transaction ID stops the write before the next mutation or before commit.
+replaced transaction ID stops the write before mutation or commit. The Posts collection checks ownership
+again after its existing collection hooks that run before the write. The MCP mutations omit the optional
+virtual author projection so a missing avatar cannot detach the transaction when Payload reads the original Post.
 [Payload transaction API](https://payloadcms.com/docs/database/transactions)
 
-The Website returns success only after the owned commit returns. A stale revision or a database-reported
+After a native mutation, the Website reads the same Post and language through the Local API with the owned
+request, access checks and locale fallback disabled. This checks for a transaction that PostgreSQL has aborted
+even when native version cleanup caught the original error. The Website returns success only after the owned commit
+returns. A stale revision or a database-reported
 serialization failure or deadlock returns a conflict. For a conflict the operator must review the current draft
 again. A commit or rollback whose outcome cannot be established returns an indeterminate write result and asks the
 operator to read the current Post. Neither case triggers automatic replay.
@@ -80,5 +85,6 @@ mixed-isolation writers. [MCP Post regression tests](../../tests/integration/mcp
 
 Payload 3.94.2 removes the transaction ID from the shared request when a native Local API operation aborts.
 The documented commit method can return without reporting that a transaction was already gone. The Website checks
-the request identity before mutation and commit and relies on the native operation to detach the request on abort.
-Recheck that lifecycle and the real-database regressions when upgrading Payload or changing the Post write path.
+the request identity before mutation and commit and relies on native error cleanup to detach that request.
+The post-mutation read detects a database transaction that still exists but rejects queries. Recheck both
+failure paths and the real-database regressions when upgrading Payload or changing the Post write path.

@@ -5,6 +5,7 @@ import { Banner } from '../../blocks/Banner/config'
 import { MediaBlock } from '../../blocks/MediaBlock/config'
 import { generatePreviewPath } from '../../utilities/generatePreviewPath'
 import { populateAuthors } from './hooks/populateAuthors'
+import { requireMcpPostDraftTransaction } from './mcpDraftWriteContext'
 import {
   capturePostBeforeChange,
   capturePostBeforeDelete,
@@ -90,6 +91,7 @@ export const Posts: CollectionConfig<'posts'> = {
         publishedAtKey: 'publishedAt',
         publishedValue: 'published',
       }),
+      requireMcpPostDraftTransaction,
     ],
     beforeDelete: [capturePostBeforeDelete],
     afterChange: [revalidatePost],

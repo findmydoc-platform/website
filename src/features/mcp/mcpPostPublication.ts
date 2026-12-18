@@ -11,27 +11,13 @@ export const publishPost = defineTaskTool(
     ['postEditorial.publish'],
     z.strictObject({ id: taskId, locale: postLocale, expectedRevision: postDraftRevision }),
     (req, { id, locale, expectedRevision }) =>
-      runMcpPostDraftWrite(req, async (assertOwned) => {
+      runMcpPostDraftWrite(req, { id, locale, draft: false }, async (update) => {
         const draft = await readPostDraftState(req, id, locale)
         if (draft.revision !== expectedRevision) throw new McpTaskError('conflict')
         if (draft.status === 'missing_draft') return { id, locale, status: 'missing_draft' }
         if (draft.status === 'published') return { id, locale, status: 'already_published' }
 
-        assertOwned()
-        const post = await req.payload.update({
-          collection: 'posts',
-          id,
-          locale,
-          draft: false,
-          fallbackLocale: false,
-          publishSpecificLocale: locale,
-          publishAllLocales: false,
-          data: { _status: 'published' },
-          depth: 0,
-          overrideAccess: false,
-          overrideLock: false,
-          req,
-        })
+        const post = await update({ _status: 'published' })
         if (post._status !== 'published') throw new McpTaskError('conflict')
         return { id, locale, status: 'published' }
       }),

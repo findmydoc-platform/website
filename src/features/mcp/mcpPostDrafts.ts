@@ -128,25 +128,13 @@ export const managePostDraft = defineGroupedTaskTool(
       ['postEditorial.editDraft'],
       updateInput,
       (req, { data, expectedRevision, id, locale }) =>
-        runMcpPostDraftWrite(req, async (assertOwned) => {
+        runMcpPostDraftWrite(req, { id, locale, draft: true }, async (update) => {
           const draft = await readPostDraftState(req, id, locale)
           if (draft.revision !== expectedRevision) throw new McpTaskError('conflict')
           if (data.relatedPosts?.includes(id)) throw new McpTaskError('invalid_input')
           await verifyAttachments(req, data)
           const germanSaveAdvisory = locale === 'de' ? await readEnglishDraftAdvisory(req, id) : undefined
-          assertOwned()
-          const post = await req.payload.update({
-            collection: 'posts',
-            id,
-            data,
-            depth: 0,
-            draft: true,
-            fallbackLocale: false,
-            locale,
-            overrideAccess: false,
-            overrideLock: false,
-            req,
-          })
+          const post = await update(data)
           const advisory =
             locale === 'en' && postDraftStatus(post.title) === 'missing_draft'
               ? missingEnglishDraftAdvisory

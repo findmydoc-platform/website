@@ -31,9 +31,7 @@ export default function LogoutPage() {
           console.error('Logout identity reset error:', error)
         }
 
-        setTimeout(() => {
-          if (status.isConnected) router.replace(EXIT_PREVIEW_PATH)
-        }, 1000)
+        if (status.isConnected) router.replace(EXIT_PREVIEW_PATH)
       }
 
       void handleLogout()

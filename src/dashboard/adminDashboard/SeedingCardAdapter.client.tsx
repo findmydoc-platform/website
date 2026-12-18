@@ -15,6 +15,7 @@ import {
 } from '@/components/organisms/DeveloperDashboard/Seeding/SeedingCardView'
 import type { SeedRunSnapshot } from '@/endpoints/seed/utils/state'
 import { formatSeedRetryTitle, formatSeedRunTitle, formatSeedStepTitle } from '@/features/seeding/labels'
+import { observeSeedRun } from './observe-seed-run'
 
 type SeedRunType = SeedRunSummary['type']
 
@@ -25,7 +26,6 @@ type SeedingCardAdapterProps = {
 }
 
 const STORAGE_KEY = 'developer-dashboard:seed-run-id'
-const POLL_INTERVAL_MS = 1000
 
 const fetchJSON = async (url: string, opts?: RequestInit): Promise<unknown> => {
   const res = await fetch(url, { credentials: 'include', ...opts })
@@ -469,30 +469,14 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
   const monitorSeedRun = useCallback(
     (widget: HTMLDivElement | null) => {
       if (!widget || !isPlatform || !activeRunId || !activeRunStatus || isTerminalRunStatus(activeRunStatus)) return
-      const scope = new AbortController()
-      let polling = false
-      const timer = window.setInterval(async () => {
-        if (polling) return
-        polling = true
-        try {
-          const snapshot = await loadSeedRun(activeRunId, { signal: scope.signal })
-          if (!scope.signal.aborted) await advanceSeedRunIfIdle(snapshot)
-        } finally {
-          polling = false
-        }
-      }, POLL_INTERVAL_MS)
-
-      return () => {
-        scope.abort()
-        window.clearInterval(timer)
-      }
+      return observeSeedRun((signal) => loadSeedRun(activeRunId, { signal }), advanceSeedRunIfIdle)
     },
     [advanceSeedRunIfIdle, activeRunId, activeRunStatus, isPlatform, loadSeedRun],
   )
 
   const runSeed = useCallback(
     async (type: SeedRunType, opts?: { reset?: boolean }) => {
-      return runRequest(async () => {
+      const outcome = await runRequest(async () => {
         setError(null)
 
         const params = new URLSearchParams({ type })
@@ -513,34 +497,29 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
             `Seed run queued: ${formatSeedRunTitle(type, opts?.reset ?? false)} · ${snapshot.progress.total} job(s)`,
           )
 
-          if (!isTerminalRunStatus(snapshot.status)) {
-            setTimeout(() => {
-              void advanceSeedRunIfIdle(snapshot)
-            }, 0)
-          }
-
-          return snapshot
+          return { kind: 'queued', snapshot } as const
         } catch (seedError: unknown) {
           const message = seedError instanceof Error ? seedError.message : String(seedError)
           setError(message)
 
-          if (message.includes('already active')) {
-            setTimeout(() => {
-              void loadSeedRun(undefined)
-            }, 0)
-          }
-
           toast.error(`Seed failed: ${message}`)
-          return null
+          return message.includes('already active') ? ({ kind: 'existing' } as const) : null
         }
       })
+      if (outcome?.kind === 'existing') {
+        await loadSeedRun()
+        return null
+      }
+      if (!outcome) return null
+      await advanceSeedRunIfIdle(outcome.snapshot)
+      return outcome.snapshot
     },
     [advanceSeedRunIfIdle, applyRunSnapshot, loadSeedRun, runRequest],
   )
 
   const retrySeedRun = useCallback(
     async (runId: string, jobId?: string) => {
-      return runRequest(async () => {
+      const snapshot = await runRequest(async () => {
         setError(null)
 
         try {
@@ -560,12 +539,6 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
             `Retry queued: ${snapshot.title ?? formatSeedRetryTitle(formatSeedRunTitle(snapshot.type, snapshot.reset))} · ${snapshot.progress.total} job(s)`,
           )
 
-          if (!isTerminalRunStatus(snapshot.status)) {
-            setTimeout(() => {
-              void advanceSeedRunIfIdle(snapshot)
-            }, 0)
-          }
-
           return snapshot
         } catch (retryError: unknown) {
           const message = retryError instanceof Error ? retryError.message : String(retryError)
@@ -574,6 +547,8 @@ export const SeedingCardAdapter: React.FC<SeedingCardAdapterProps> = (props) => 
           return null
         }
       })
+      await advanceSeedRunIfIdle(snapshot)
+      return snapshot
     },
     [advanceSeedRunIfIdle, applyRunSnapshot, runRequest],
   )

@@ -8,6 +8,7 @@ import { UiLink } from '@/components/molecules/Link'
 import type { HeaderNavItem } from '@/utilities/normalizeNavItems'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/atoms/accordion'
 import { useMobileMenuState } from './useMobileMenuState'
+import { closeAfterHover } from './close-after-hover'
 
 const getNavItemKey = (item: HeaderNavItem, index: number): string =>
   item.href ?? `group-${index}-${item.label ?? 'item'}`
@@ -188,7 +189,7 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
   const items = navItems || []
   const hasMobileMenuItems = items.length > 0
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
-  const closeDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closeDelayRef = useRef<(() => void) | null>(null)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const getHeaderLogoLink = useCallback(() => document.querySelector<HTMLAnchorElement>('header a[data-site-home]'), [])
   const {
@@ -202,8 +203,7 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
   })
 
   const clearCloseDelay = useCallback(() => {
-    if (!closeDelayRef.current) return
-    clearTimeout(closeDelayRef.current)
+    closeDelayRef.current?.()
     closeDelayRef.current = null
   }, [])
 
@@ -214,10 +214,10 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
 
   const closeDropdownWithDelay = useCallback(() => {
     clearCloseDelay()
-    closeDelayRef.current = setTimeout(() => {
+    closeDelayRef.current = closeAfterHover(() => {
       setOpenIndex(null)
       closeDelayRef.current = null
-    }, 180)
+    })
   }, [clearCloseDelay])
 
   const openDropdownAtIndex = useCallback(

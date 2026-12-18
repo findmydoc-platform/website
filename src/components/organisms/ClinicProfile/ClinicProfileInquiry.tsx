@@ -26,14 +26,11 @@ type InquiryInputFields = Omit<ContactFormFields, 'consentAccepted' | 'accountAu
 
 function focusInquiryFeedback(target: HTMLElement | null) {
   if (!target) return
-  const frame = window.requestAnimationFrame(() => {
-    target.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      block: 'center',
-    })
-    target.focus({ preventScroll: true })
+  target.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'center',
   })
-  return () => window.cancelAnimationFrame(frame)
+  target.focus({ preventScroll: true })
 }
 
 export type ClinicProfileInquiryProps = {
@@ -172,9 +169,8 @@ export function ClinicProfileInquiry({
               ? treatmentSelectRef.current || doctorSelectRef.current
               : treatmentSelectRef.current
       }
-      const cancelFocus = focusInquiryFeedback(target)
+      focusInquiryFeedback(target)
       return () => {
-        cancelFocus?.()
         feedbackRef.current = null
       }
     },

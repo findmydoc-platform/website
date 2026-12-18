@@ -263,10 +263,7 @@ function PatientInquiriesInteraction({
         return
       }
       if (!inquiryId) return
-      const frame = window.requestAnimationFrame(() => {
-        if (document.activeElement === document.body && queue.isConnected) findInquiryRow(inquiryId)?.focus()
-      })
-      return () => window.cancelAnimationFrame(frame)
+      if (document.activeElement === document.body) findInquiryRow(inquiryId)?.focus()
     },
     [mode, state.queue.status],
   )

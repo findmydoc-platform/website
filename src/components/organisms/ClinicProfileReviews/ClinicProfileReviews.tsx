@@ -225,6 +225,7 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
   const [filtersOpen, setFiltersOpen] = React.useState(false)
   const searchRef = React.useRef<HTMLInputElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
+  const pendingPageFocus = React.useRef<number | null>(null)
   const resultMotion = React.useRef<Animation | undefined>(undefined)
   const cancelFilterMotionOnDetach = React.useCallback((results: HTMLElement | null) => {
     if (results) return () => resultMotion.current?.cancel()
@@ -277,12 +278,21 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
   }, [copy.locale, query, rating, reviewCopy, reviews.items, sort])
   const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
+  const focusPageResults = React.useCallback(
+    (region: HTMLParagraphElement | null) => {
+      resultsRef.current = region
+      if (!region || pendingPageFocus.current !== currentPage) return
+      pendingPageFocus.current = null
+      region.focus()
+    },
+    [currentPage],
+  )
   const start = (currentPage - 1) * PAGE_SIZE
   const visible = results.slice(start, start + PAGE_SIZE)
   const partial = reviews.totalCount > reviews.items.length || reviews.hasMore === true
   const changePage = (next: number) => {
+    pendingPageFocus.current = next
     setPage(next)
-    requestAnimationFrame(() => resultsRef.current?.focus())
   }
   const reset = () => {
     setQuery('')
@@ -410,7 +420,7 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
                 </label>
               </div>
               <p
-                ref={resultsRef}
+                ref={focusPageResults}
                 tabIndex={-1}
                 role="status"
                 aria-live="polite"

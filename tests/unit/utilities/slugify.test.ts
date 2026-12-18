@@ -1,7 +1,3 @@
-/**
- * Unit tests for slugify utility
- */
-
 import { describe, it, expect } from 'vitest'
 import { slugify } from '@/utilities/slugify'
 
@@ -66,12 +62,11 @@ describe('slugify', () => {
 
   it('should handle consecutive special characters', () => {
     expect(slugify('word!!!another')).toBe('wordanother')
-    expect(slugify('test---multiple')).toBe('test---multiple') // Hyphens are preserved
+    expect(slugify('test---multiple')).toBe('test---multiple')
     expect(slugify('mix@#$%test')).toBe('mixtest')
   })
 
   it('should handle accented characters', () => {
-    // Note: This function removes non-word characters, so accented chars will be removed
     expect(slugify('café')).toBe('caf')
     expect(slugify('naïve')).toBe('nave')
     expect(slugify('résumé')).toBe('rsum')

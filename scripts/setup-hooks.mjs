@@ -27,7 +27,6 @@ function readHooksPath() {
 }
 
 async function configureHooksPath() {
-  // Linked worktrees share the repository config and can run prepare concurrently.
   const retryDelaysMs = [50, 100, 200, 400]
   if (readHooksPath() === '.githooks') return
 

@@ -44,7 +44,6 @@ export const authorizeClinicMediaDelete: CollectionBeforeDeleteHook = async ({ i
   })
   const clinicId = relationId(original.clinic)
   if (clinicId === null) {
-    // Hard-deleted clinic relations become null. Privileged source cleanup still owns its native deletion.
     requireNotificationTransaction(req, await req.transactionID)
     if (req.user && req.user.collection !== 'platformStaff') throw new APIError('Media access denied.', 403)
     if (typeof req.context?.clinicGalleryCleanupTarget === 'string') throw new APIError('Media access denied.', 403)

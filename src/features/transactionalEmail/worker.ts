@@ -133,7 +133,6 @@ export function createTransactionalEmailWorker(req: PayloadRequest, options: Wor
   ) => {
     const result = await transaction(claim, async (storage) => {
       const record = await storage.read(Number(claim.operationId))
-      // Verified feedback can establish acceptance and clear the lease before this worker resumes.
       if (state === 'accepted' && record.providerMessageId) {
         if (record.providerMessageId !== providerMessageId) return 'provider-event-mismatch'
         if (['accepted', 'delivered', 'bounced', 'complained'].includes(record.state)) return record.state

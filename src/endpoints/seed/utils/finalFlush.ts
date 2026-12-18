@@ -55,7 +55,6 @@ const PUBLIC_GLOBALS = [
   'cookieConsent',
 ] as const satisfies readonly CachePolicyGlobal[]
 
-// Best-effort only: separate runtimes may execute the same idempotent flush.
 const activeFinalFlushRunIds = new Set<string>()
 
 const isFinalFlushComplete = (finalFlush: SeedRunFinalFlushRecord | undefined): boolean => {
@@ -70,7 +69,6 @@ const GLOBAL_FLUSH_SCOPE: Record<SeedGlobal, ScopeEntry> = {
   landingPages: { collections: ['pages'], surfaces: ['home'], sitemaps: ['pages'] },
   aboutLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
   partnerLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
-  // Cookie consent seeding can provision the managed privacy and imprint Pages.
   cookieConsent: { collections: ['pages'], surfaces: ['public-chrome'], sitemaps: ['pages'] },
 }
 

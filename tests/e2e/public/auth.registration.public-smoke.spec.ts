@@ -9,7 +9,7 @@ test.beforeEach(async ({ context }) => {
   await setCookieConsent(context)
 })
 
-const patientTestPassword = 'PatientPass123' // pragma: allowlist secret
+const patientTestPassword = 'PatientPass123'
 
 async function fulfillJson(route: Route, status: number, body: unknown, headers?: Record<string, string>) {
   await route.fulfill({
@@ -226,7 +226,7 @@ const patientRegistrationLocales = [
     firstName: 'Vorname',
     lastName: 'Nachname',
     email: 'E-Mail',
-    password: 'Passwort', // pragma: allowlist secret
+    password: 'Passwort',
     confirmation: 'Passwort bestätigen',
   },
   {
@@ -237,7 +237,7 @@ const patientRegistrationLocales = [
     firstName: 'First Name',
     lastName: 'Last Name',
     email: 'Email',
-    password: 'Password', // pragma: allowlist secret
+    password: 'Password',
     confirmation: 'Confirm Password',
   },
 ] as const
@@ -344,7 +344,7 @@ for (const variant of patientRegistrationLocales) {
     const loginDestination = `${variant.prefix}/login/patient?message=patient-check-email`
     await expect(page).toHaveURL(new URL(loginDestination, baseURL).href)
     await expect(page.locator('html')).toHaveAttribute('lang', variant.locale)
-    await expect(page.getByRole('status').filter({ hasText: /\S/ })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: /\S/ })).toBeVisible()
 
     const submission = {
       method: 'POST',
@@ -426,7 +426,7 @@ test('patient registration carries both forms across languages and asks before l
   const lastName = 'Lovelace'
   const registrationEmail = 'ada.incomplete@'
   const resendEmail = 'another.incomplete@'
-  const confirmationPassword = 'IncompleteFixture' // pragma: allowlist secret
+  const confirmationPassword = 'IncompleteFixture'
 
   await page.setViewportSize({ width: 320, height: 345 })
   const startingUrl = `${registration}?lang=en&inquiry=unverified-fixture${resendStep}`

@@ -1,7 +1,3 @@
-/**
- * Additional edge case tests for JWT validation utilities.
- */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   extractSupabaseUserData,
@@ -10,7 +6,6 @@ import {
 } from '@/auth/utilities/jwtValidation'
 import type { User } from '@supabase/supabase-js'
 
-// Mock the supabase client
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: vi.fn(),
 }))

@@ -46,7 +46,6 @@ async function find(req: PayloadRequest, collection: string, recordId: unknown):
   return (result.docs[0] as RecordSource | undefined) ?? null
 }
 
-/** The report event owns the recipient; current participant access owns delivery eligibility. */
 export function createModerationReportReceivedCatalogEntry(req: PayloadRequest): CatalogEntry<Command> {
   async function load(command: Command, actor?: string | null) {
     const event = await find(req, 'inquiryModerationEvents', command.moderationEventId)
@@ -111,7 +110,6 @@ export function createModerationReportReceivedCatalogEntry(req: PayloadRequest):
     )
       return terminal('recipient-changed')
     const recipient = await find(req, collection, recipientId)
-    // A moved staff participant is a binding change, even if their new clinic is not eligible.
     if (recipient && kind === 'clinic' && id(recipient.clinic) !== id(report.clinic))
       return terminal('recipient-changed')
     if (
@@ -126,7 +124,6 @@ export function createModerationReportReceivedCatalogEntry(req: PayloadRequest):
       return terminal('ineligible')
     if (kind === 'patient' && inquiry.retentionState !== 'available') return terminal('ineligible')
     if (kind === 'clinic') {
-      // Reject incomplete staff before the access reader's optional legacy evidence import path.
       if (!isClinicStaffAccessReady(recipient as unknown as ClinicStaff)) return terminal('ineligible')
       const access = await readClinicAccessState(req.payload, recipient.id, req)
       if (!access || id(access.clinic.id) !== id(report.clinic)) return terminal('ineligible')

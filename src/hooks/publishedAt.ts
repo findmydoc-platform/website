@@ -1,17 +1,5 @@
 import { getCurrentIsoTimestampString } from '@/utilities/timestamps'
 
-/**
- * Normalizes `publishedAt` as the first-publication timestamp for a status field.
- *
- * Rules:
- * - When status transitions into the `publishedValue`, set publishedAt (if absent) to now.
- * - When status transitions out of the `publishedValue`, keep any existing publishedAt value.
- * - When status stays published, keep the existing value unless a replacement is provided.
- *
- * @param statusKey - Field name for status (default: 'status')
- * @param publishedAtKey - Field name for publishedAt (default: 'publishedAt')
- * @param publishedValue - Published status value (default: 'published')
- */
 export function beforeChangePublishedAt(options?: {
   statusKey?: string
   publishedAtKey?: string

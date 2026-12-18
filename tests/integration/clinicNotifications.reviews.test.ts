@@ -391,7 +391,6 @@ describe('native review transitions to personal authorized notification feed', (
     const previous = { ...hooks }
     let legacyId!: number
     try {
-      // The old application wrote native source/version rows before notification producer hooks existed.
       hooks.beforeChange = previous.beforeChange?.slice(0, -1)
       hooks.beforeOperation = previous.beforeOperation?.slice(0, 1)
       hooks.afterChange = previous.afterChange?.slice(1)

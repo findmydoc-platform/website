@@ -75,7 +75,6 @@ export function McpPermissionGroup({
   permissions = true,
   readOnly,
 }: GroupFieldClientProps) {
-  // Mount the grants when the form mounts so they are in keyboard order as soon as the panel opens.
   return (
     <RenderFields
       fields={fields}

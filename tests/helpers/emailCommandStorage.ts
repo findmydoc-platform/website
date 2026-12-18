@@ -63,7 +63,6 @@ function matches(doc: Document, where: Document): boolean {
   })
 }
 
-/** Offline Local API adapter. Production collection hooks still authorize and validate every operation. */
 export function createEmailCommandStorage() {
   const collectionConfigs: Record<string, CollectionConfig> = {
     ...collections,

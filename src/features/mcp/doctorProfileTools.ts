@@ -143,7 +143,6 @@ export const doctorProfileManageActions = {
         >
         const doctor = await req.payload.create({
           collection: 'doctors',
-          // Payload fills both the full name and the slug in its collection hooks.
           data: data as DoctorCreateData,
           depth: 0,
           overrideAccess: false,

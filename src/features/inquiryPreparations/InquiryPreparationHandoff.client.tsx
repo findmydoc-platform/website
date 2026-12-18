@@ -20,9 +20,7 @@ function readPendingAttempts(): Record<string, string> {
         attemptKey?: unknown
         expiresAt?: unknown
       } | null
-    } catch {
-      // An invalid presentation marker cannot authorize a request.
-    }
+    } catch {}
     if (
       typeof stored?.attemptKey === 'string' &&
       typeof stored.expiresAt === 'string' &&
@@ -43,9 +41,7 @@ function rememberAttempt(reference: string, attemptKey: string, expiresAt: strin
 function forgetAttempt(reference: string) {
   try {
     window.sessionStorage.removeItem(ATTEMPT_STORAGE_PREFIX + reference)
-  } catch {
-    // A retained marker can only require another authoritative status read.
-  }
+  } catch {}
 }
 
 function settlesAttempt(result: PreparationReceipt, attemptKey?: string) {
@@ -115,7 +111,6 @@ async function submit(reference: string, retry: boolean, attemptKey: string): Pr
   return result
 }
 
-/** The account return owns the first POST. Reads and subsequent remounts never retry an earlier attempt. */
 export function useInquiryPreparationHandoff({
   initialItems,
   initialError,
@@ -130,7 +125,6 @@ export function useInquiryPreparationHandoff({
   const itemsRef = useRef(items)
   itemsRef.current = items
   const [announcement, setAnnouncement] = useState('')
-  // SSR and hydration stay conservative until the tab's earlier POST markers have been read.
   const initialUnresolved = (initialItems ?? [])
     .filter((item) => !['submitted', 'sign-in-required'].includes(item.status))
     .map((item) => item.reference)
@@ -180,7 +174,6 @@ export function useInquiryPreparationHandoff({
       setLoading((current) => [...current, reference])
       const attemptKey = crypto.randomUUID()
       try {
-        // Retain correlation before any request can escape this tab, including pre-admission failures.
         rememberAttempt(reference, attemptKey, expiresAt)
       } catch {
         applyResult(reference, null)
@@ -229,7 +222,6 @@ export function useInquiryPreparationHandoff({
     void readPreparations(reads.signal)
       .then(async (prepared) => {
         if (disposed) return
-        // Keep this handoff's completed slots, without resurfacing old receipts on a later visit.
         const reconciled = prepared.map((item) => {
           const attemptKey = pendingAttempts.current[item.reference]
           if (settlesAttempt(item, attemptKey)) {
@@ -314,7 +306,6 @@ export function useInquiryPreparationHandoff({
           applyResult(item.reference, result)
       }
     } catch {
-      // Keep the last known state when a passive status read is unavailable.
     } finally {
       refreshing.current = false
     }

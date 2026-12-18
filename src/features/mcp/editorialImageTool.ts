@@ -5,7 +5,6 @@ import { getUnsupportedMediaFormatMessage } from '@/config/mediaUploadPolicy'
 import type { PlatformContentMedia } from '@/payload-types'
 import { defineTaskAction, defineTaskTool, McpTaskError } from './taskTools'
 
-// Base64 and the JSON-RPC fields must fit the MCP transport's 4 MiB request body limit.
 const mcpImageLimit = 3_100_000
 const imageTooLarge = 'Image is too large. MCP accepts images up to 3.1 MB.'
 const invalidBase64 = 'Provide the image bytes as valid Base64.'
@@ -40,9 +39,7 @@ export const uploadEditorialImageTool = defineTaskTool(
       if (fileData.length > mcpImageLimit) throw new McpTaskError('invalid_input', imageTooLarge)
       const media = await req.payload.create({
         collection: 'platformContentMedia',
-        // A fresh asset has no public consumers. The referencing content owns revalidation.
         context: { disableRevalidate: true },
-        // The media collection sets the uploader and storage path during creation.
         data: { alt: input.alt } as Pick<PlatformContentMedia, 'alt' | 'createdBy' | 'storagePath'>,
         file: { name: input.name, mimetype: input.mimeType, size: fileData.length, data: fileData },
         depth: 0,

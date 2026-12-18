@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import { getListingFilterMessages } from '@/features/listingComparison/filterCopy'
 import '@testing-library/jest-dom'

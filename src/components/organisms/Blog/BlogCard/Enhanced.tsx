@@ -18,12 +18,6 @@ export type EnhancedProps = BlogCardBaseProps & {
   languageLabelLang?: string
 }
 
-/**
- * Enhanced variant: Homepage card with author avatar and arrow indicator (4:3 aspect ratio)
- * Used for: Homepage blog section (on blue background) or alternative blog grids
- * Visual: Category badge, author avatar with ring, arrow animates on hover
- * Variants: 'light' for white backgrounds, 'dark' for blue/dark backgrounds
- */
 export const Enhanced: React.FC<EnhancedProps> = ({
   title,
   excerpt,
@@ -81,7 +75,6 @@ export const Enhanced: React.FC<EnhancedProps> = ({
               quality={imageQuality}
             />
 
-            {/* Category badge */}
             {category && (
               <div className="absolute inset-x-4 top-4 flex justify-end">
                 <span
@@ -104,7 +97,6 @@ export const Enhanced: React.FC<EnhancedProps> = ({
               {languageLabel}
             </p>
           )}
-          {/* Title */}
           <Heading
             id={titleId}
             as="h3"
@@ -119,7 +111,6 @@ export const Enhanced: React.FC<EnhancedProps> = ({
             {title}
           </Heading>
 
-          {/* Excerpt */}
           <p
             className={cn(
               'line-clamp-2 min-h-[2.9rem] text-sm leading-relaxed',
@@ -132,7 +123,6 @@ export const Enhanced: React.FC<EnhancedProps> = ({
           </p>
         </div>
 
-        {/* Author Card with Arrow */}
         <div className="mt-auto flex items-center justify-between gap-3">
           <div
             className={cn(

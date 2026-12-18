@@ -92,7 +92,6 @@ describe('UserProfileMedia integration - lifecycle', () => {
     const created = (await payload.create({
       collection: 'userProfileMedia',
       data: {
-        // Owner is auto-derived from the authenticated requester when omitted.
         createdBy: { relationTo: 'patients', value: otherPatient.id },
       } as Partial<UserProfileMedia>,
       file: createTinyPngFile(`${slugPrefix}-profile.png`),

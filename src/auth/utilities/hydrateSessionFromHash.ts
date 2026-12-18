@@ -58,12 +58,6 @@ function consumeSupabaseAuthHashParams(): URLSearchParams | null {
   return params
 }
 
-/**
- * Hydrates a Supabase client session from access and refresh tokens present in the URL hash.
- *
- * This is used for flows like email invites where Supabase redirects to the app with
- * `#access_token` and `#refresh_token` in the URL instead of setting cookies directly.
- */
 export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<void> {
   if (typeof window === 'undefined') return
 

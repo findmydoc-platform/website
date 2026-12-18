@@ -1,22 +1,9 @@
-/**
- * Access validation utilities for authentication strategy.
- * Handles authorization and permission checks.
- */
-
 import type { AuthData, UserResult } from '@/auth/types/authTypes'
 import { VALID_USER_TYPES } from '@/auth/config/authConfig'
 import type { Payload, PayloadRequest } from 'payload'
 import { createScopedLogger, getRequestLogContext, type ServerLogger } from '@/utilities/logging/shared'
 import { readClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
 
-/**
- * Validates if a clinic user has authorized API access.
- * Clinic principals must be approved and assigned to a clinic.
- * @param payload - The PayloadCMS instance
- * @param authData - The authentication data
- * @param userResult - The user lookup result
- * @returns true if access is granted, false otherwise
- */
 export async function validateClinicAccess(
   payload: Payload,
   authData: AuthData,
@@ -30,7 +17,7 @@ export async function validateClinicAccess(
   })
 
   if (authData.userType !== 'clinic') {
-    return true // Non-clinic users don't need this validation
+    return true
   }
 
   const userId = userResult.user.id
@@ -63,11 +50,6 @@ export async function validateClinicAccess(
   }
 }
 
-/**
- * Validates user permissions based on user type.
- * @param authData - The authentication data
- * @returns true if user type has valid permissions
- */
 export function validateUserTypePermissions(authData: AuthData): boolean {
   if (!VALID_USER_TYPES.includes(authData.userType)) {
     return false
@@ -76,13 +58,6 @@ export function validateUserTypePermissions(authData: AuthData): boolean {
   return true
 }
 
-/**
- * Comprehensive access validation for authenticated users.
- * @param payload - The PayloadCMS instance
- * @param authData - The authentication data
- * @param userResult - The user lookup result
- * @returns true if all access validations pass
- */
 export async function validateUserAccess(
   payload: Payload,
   authData: AuthData,
@@ -90,12 +65,10 @@ export async function validateUserAccess(
   logger?: ServerLogger,
   req?: PayloadRequest,
 ): Promise<boolean> {
-  // Basic user type validation
   if (!validateUserTypePermissions(authData)) {
     return false
   }
 
-  // Clinic-specific access validation
   if (!(await validateClinicAccess(payload, authData, userResult, logger, req))) {
     return false
   }

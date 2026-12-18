@@ -60,7 +60,6 @@ const preflightSchema = z.strictObject({
     webhook: reference,
     tracking: reference,
   }),
-  // Expected Ops-owned configuration only; hosted convergence belongs to the release workflow.
   nativeMailSuppression: z
     .strictObject({
       instance: z.literal('production'),

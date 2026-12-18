@@ -7,15 +7,6 @@ import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
 import { getStoryImageSrc, storyClinicImages, storyPortraits } from '../../../../stories/fixtures/assets'
 import { withViewportStory } from '../../../../stories/utils/viewportMatrix'
 
-/**
- * BlogCard Compound Components
- *
- * Four specialized variants for different layout contexts:
- * - Overlay: Featured card with 21:9 aspect ratio for blog listing hero
- * - Simple: Grid card with 4:3 aspect ratio for blog listing grid
- * - Enhanced: Homepage card with author info (light/dark variants)
- * - Overview: Compact card with 16:10 aspect ratio for related posts
- */
 const meta = {
   title: 'Domain/Blog/Organisms/BlogCard',
   component: BlogCard.Simple,
@@ -82,13 +73,6 @@ const denseSimplePost: BlogCardBaseProps = {
   },
 }
 
-/**
- * Overlay Variant
- *
- * Featured card with full-bleed image (21:9 aspect ratio).
- * Used as hero card on blog listing page.
- * Features: gradient overlay, category badge top-left, large title.
- */
 export const Overlay: StoryObj<typeof BlogCard.Overlay> = {
   render: (args) => (
     <div style={{ maxWidth: '1200px' }}>
@@ -130,13 +114,6 @@ export const DenseOverlay: StoryObj<typeof BlogCard.Overlay> = {
   },
 }
 
-/**
- * Simple Variant
- *
- * Grid card with minimal design (4:3 aspect ratio).
- * Used in blog listing page grid (3 columns).
- * Features: category badge top-right, border-top author row.
- */
 export const Simple: Story = {
   render: (args) => (
     <div style={{ maxWidth: '400px' }}>
@@ -181,12 +158,6 @@ export const DenseSimple: Story = {
   },
 }
 
-/**
- * Enhanced Light Variant
- *
- * Homepage card with author info on white background (4:3 aspect ratio).
- * Features: author avatar with ring, arrow icon animation.
- */
 export const EnhancedLight: StoryObj<typeof BlogCard.Enhanced> = {
   render: (args) => (
     <div style={{ maxWidth: '400px' }}>
@@ -209,12 +180,6 @@ export const EnhancedLight: StoryObj<typeof BlogCard.Enhanced> = {
   },
 }
 
-/**
- * Enhanced Dark Variant
- *
- * Homepage card with author info on blue/dark background (4:3 aspect ratio).
- * Features: white text, author avatar with white ring.
- */
 export const EnhancedDark: StoryObj<typeof BlogCard.Enhanced> = {
   render: (args) => (
     <div style={{ maxWidth: '400px', padding: '2rem', backgroundColor: '#2563eb' }}>
@@ -236,12 +201,6 @@ export const EnhancedDark: StoryObj<typeof BlogCard.Enhanced> = {
   },
 }
 
-/**
- * Overview Variant
- *
- * Compact card for related posts section (16:10 aspect ratio).
- * Features: category pill below image, meta with Calendar/Clock icons.
- */
 export const Overview: StoryObj<typeof BlogCard.Overview> = {
   render: (args) => (
     <div style={{ maxWidth: '400px' }}>

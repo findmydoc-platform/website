@@ -75,7 +75,6 @@ export const WithoutAuthorAvatar: Story = {
     author: {
       name: 'Dr. Lisa Bauer',
       role: 'Fachärztin für Kardiologie',
-      // No avatar
     },
     publishedAt: '2026-01-02T09:00:00.000Z',
     readTime: '9 Min. Lesezeit',
@@ -109,7 +108,7 @@ export const LegacyFormat: Story = {
     categories: samplePost.categories
       ?.map((c) => (typeof c === 'object' && c !== null ? c.title : null))
       .filter((t): t is string => typeof t === 'string'),
-    authors: 'Dr. Maya Patel', // Old format - still works
+    authors: 'Dr. Maya Patel',
     publishedAt: samplePost.publishedAt || undefined,
     image: {
       src: samplePost.heroImage && typeof samplePost.heroImage === 'object' ? samplePost.heroImage.url || '' : '',

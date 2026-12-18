@@ -6,12 +6,6 @@ import type { AccessArgs } from 'payload'
 import type { MockPayload } from '../helpers/testHelpers'
 import type { DoctorMedia as DoctorMediaDoc } from '@/payload-types'
 
-/** DoctorMedia Access Rules Summary:
- *  read: platform -> true, clinic staff -> scoped filter, others -> false
- *  create: platform -> true; clinic staff only if doctor belongs to their clinic
- *  update/delete: platform -> true; clinic staff -> scoped filter; others false
- */
-
 describe('DoctorMedia Collection Access Control', () => {
   let mockPayload: MockPayload
   const clinicId = 77
@@ -121,7 +115,6 @@ describe('DoctorMedia Collection Access Control', () => {
 
     test('Clinic staff can create if doctor belongs to their clinic', async () => {
       const req = createMockReq(mockUsers.clinic(5, clinicId), mockPayload)
-      // getDoctorClinicId -> payload.findByID invoked; we mock via a helper method pattern used in hook path
       vi.mocked(mockPayload.findByID).mockResolvedValueOnce({ clinic: clinicId })
       const can = await DoctorMedia.access!.create!(
         createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, {

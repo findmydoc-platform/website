@@ -8,11 +8,6 @@ const normalizeSupabaseUserId = (value: unknown): string | null => {
   return normalized.length > 0 ? normalized : null
 }
 
-/**
- * Prevents a Supabase identity from being attached to more than one direct
- * authentication collection by checking each principal collection through the
- * Payload Local API before the write proceeds.
- */
 export const enforceSupabaseIdentityInvariant: CollectionBeforeChangeHook = async ({
   collection,
   data,

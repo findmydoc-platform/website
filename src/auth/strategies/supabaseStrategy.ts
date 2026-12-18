@@ -20,23 +20,6 @@ import { identifyPostHogActor, resolvePostHogActor } from '@/posthog/api'
 import { ensurePatientOnAuth } from '@/hooks/ensurePatientOnAuth'
 import { createScopedLogger, getRequestLogContext, hashLogValue, type ServerLogger } from '@/utilities/logging/shared'
 
-/**
- * Unified Supabase authentication strategy for direct staff principals and patients.
- * - PlatformStaff can access Payload Admin and authorized APIs.
- * - ClinicStaff can access authorized APIs but not Payload Admin.
- * - Patients can only access their own authorized APIs.
- * - Admin UI access is controlled by payload.config.ts admin.user setting
- * - API access is controlled by collection-level access rules
- * - User type validation is handled by the login API endpoints
- */
-
-/**
- * Create or find a user in the appropriate collection based on authentication data.
- * @param payload - The PayloadCMS instance.
- * @param authData - The extracted authentication data from Supabase.
- * @param req - The request object.
- * @returns The created or found user document.
- */
 async function createOrFindUser(
   payload: Payload,
   authData: AuthData,
@@ -58,7 +41,6 @@ async function createOrFindUser(
     return { user: patient, collection }
   }
 
-  // Staff principals are provisioned only through trusted operations. Never auto-create them at login.
   const existingUser = await findUserBySupabaseId(payload, authData, req, logger).catch((error: unknown) => {
     if (authData.userType === 'platform' && req) {
       recordPlatformPrincipalLookupFailure(req, isAuthFlowError(error) ? error.causeError : error)
@@ -144,7 +126,6 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
       'Supabase auth strategy started',
     )
 
-    // Extract user data from Supabase (supports both headers and cookies)
     const authData = await extractSupabaseUserData({ headers: args.headers, logger })
     if (!authData) {
       logger.debug(
@@ -178,7 +159,6 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
       return { user: null }
     }
 
-    // Create or find user in appropriate collection
     const result = await createOrFindUser(payload, authData, req, logger)
 
     logger.info(
@@ -190,7 +170,6 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
       'User found or created',
     )
 
-    // Validate user access (includes clinic approval check)
     const accessReq = req ?? (await createLocalReq({ req: { headers: args.headers } }, payload))
     const hasAccess = await validateUserAccess(payload, authData, result, logger, accessReq)
     if (!hasAccess) {
@@ -204,7 +183,6 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
       return { user: null }
     }
 
-    // Identify user in PostHog for session tracking
     const postHogActor = await resolvePostHogActor({ authData })
     await identifyPostHogActor(postHogActor)
 

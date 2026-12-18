@@ -291,7 +291,6 @@ async function clearTrashedUploadFilenames(options: {
     for (const doc of result.docs as Array<{ id: string | number }>) {
       const recoveryContext = {
         ...((req.context as Record<string, unknown> | undefined) ?? {}),
-        // This metadata-only repair must not ask the cloud adapter to upload a file.
         skipCloudStorage: true,
       }
       await payload.update({
@@ -303,8 +302,6 @@ async function clearTrashedUploadFilenames(options: {
         data: {
           filename: null,
         },
-        // Payload hooks can extend request context. Keep this one-off cloud
-        // suppression out of the following upload operation.
         req: cloneOperationReq(buildOperationReq(req, recoveryContext)),
       })
       cleared += 1
@@ -405,8 +402,6 @@ async function replaceSeedUploadDocument(
     filePath: string
   },
 ) {
-  // Delete through Payload so its lifecycle hooks remove the previous S3 object
-  // before the replacement claims the same stable ID and filename.
   await payload.delete({
     collection: params.collection,
     id: params.id,
@@ -451,9 +446,6 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     ...(options?.policy?.skipIfCurrentMatches ? { depth: 0 } : {}),
     where: { stableId: { equals: stableId } },
     limit: 1,
-    // If the document was soft-deleted (Trash), it may still exist and still
-    // hold a unique stableId. Include trashed docs so we update/restore instead
-    // of trying to create a duplicate that would violate unique constraints.
     trash: true,
     overrideAccess: true,
   })
@@ -563,7 +555,6 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     nextData.stableId = current.stableId
   }
 
-  // If found doc is trashed, restore it by clearing deletedAt.
   if (current.deletedAt) {
     nextData.deletedAt = null
   }

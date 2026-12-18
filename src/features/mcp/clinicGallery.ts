@@ -60,7 +60,6 @@ const galleryEdit = z.strictObject({
     .max(clinicGalleryConstraints.maxItems),
 })
 
-// Base64 and the other JSON-RPC fields must fit the MCP transport's 4 MiB request body limit.
 const maxUploadBytes = 3_100_000
 const uploadImage = z.strictObject({
   ...galleryTarget,

@@ -79,7 +79,6 @@ export const isRawReviewCommentPubliclyReadable = (review: ReviewProjectionRecor
   return measure === 'none' || measure === 'context'
 }
 
-/** Use only after the caller has enforced `buildPublicReviewWhere`. */
 export const projectVisiblePublicReviewText = (review: ReviewProjectionRecord): PublicReviewTextProjection | null => {
   const measure = getReviewPublicMeasure(review)
   if (measure === 'removed') return null
@@ -109,7 +108,6 @@ type VisiblePublicReviewContent =
   | { kind: 'text'; comment: string; notice?: { kind: 'context'; text: string } | { kind: 'redaction' } }
   | { kind: 'placeholder' }
 
-/** Use only after the caller has enforced `buildPublicReviewWhere` and the parent clinic is public. */
 export function projectVisiblePublicReviewContent(review: ReviewProjectionRecord): VisiblePublicReviewContent | null {
   const projection = projectVisiblePublicReviewText(review)
   if (!projection || typeof review.reviewDate !== 'string' || !review.reviewDate) return null

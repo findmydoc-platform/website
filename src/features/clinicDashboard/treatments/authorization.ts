@@ -41,7 +41,6 @@ export const clinicTreatmentCreateAccess: Access = async ({ req }) =>
 const denied = () => new APIError('Clinic treatment access is unavailable for this operation.', 403)
 const isMutation = (operation: string) => ['create', 'update', 'delete', 'restoreVersion'].includes(operation)
 
-/** Recheck the actual target independently of a previously rendered snapshot. */
 export async function assertClinicTreatmentTarget(req: PayloadRequest, clinicId: number | string): Promise<void> {
   const target = relationId(clinicId)
   if (!target) throw denied()
@@ -81,7 +80,6 @@ async function protect(req: PayloadRequest, clinicIds: readonly number[]): Promi
   requireNotificationTransaction(req, await req.transactionID)
 }
 
-/** Native Payload opens and owns the transaction before direct and bulk writes reach this hook. */
 export async function guardClinicTreatmentOperation({
   args,
   operation,

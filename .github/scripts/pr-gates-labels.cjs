@@ -1,22 +1,3 @@
-/**
- * PR Gates label automation
- *
- * Purpose
- * - Keep PR labels consistent with Conventional Commit titles (feat/fix/perf/etc).
- * - Automatically tag ADR changes so release notes can include a dedicated
- *   "Architecture Decision Records" section.
- *
- * How it works
- * - Derives a "managed" label from the PR title type (e.g. feat -> feature).
- * - Cleans up other managed labels so the PR has at most one of them.
- * - Adds an `adr` label when the PR touches `docs/adrs/**`.
- *
- * Notes
- * - Intended to run from `actions/github-script` in `pull_request_target`.
- * - ADR labeling is independent of the Conventional Commit type, so it still
- *   applies even if the PR title type is ignored (e.g. chore).
- */
-
 const ADR_LABEL = 'adr'
 const ADR_PATH_PREFIX = 'docs/adrs/'
 const DEPRECATED_LABEL = 'codex'
@@ -40,7 +21,6 @@ const MANAGED_LABELS = Array.from(new Set(Object.values(TYPE_TO_LABEL)))
 async function listAllPullFiles({ github, owner, repo, pull_number }) {
   const changedFiles = []
 
-  // GitHub API limit is 3000 files; we cap pages defensively.
   for (let page = 1; page <= 20; page++) {
     const { data } = await github.rest.pulls.listFiles({
       owner,
@@ -92,7 +72,6 @@ async function removeLabelIfPresent({ github, owner, repo, issue_number, name, c
     await github.rest.issues.removeLabel({ owner, repo, issue_number, name })
     core.info(`Removed label "${name}".`)
   } catch (e) {
-    // Removing a missing label yields 404; ignore.
     if (e?.status !== 404) {
       core.warning(`Failed to remove label ${name}: ${e.message}`)
     }
@@ -122,16 +101,13 @@ module.exports = async function run({ github, context, core }) {
 
   const title = String(pr.title ?? '').trim()
 
-  // Read current labels once and reuse for idempotent operations.
   const existingLabels = await getIssueLabels({ github, owner, repo, issue_number })
 
-  // 1) Cleanup deprecated labels.
   if (existingLabels.includes(DEPRECATED_LABEL)) {
     core.info(`Removing deprecated label "${DEPRECATED_LABEL}"`)
     await removeLabelIfPresent({ github, owner, repo, issue_number, name: DEPRECATED_LABEL, core })
   }
 
-  // 2) Conventional Commit derived label (feature/fix/performance/etc).
   const type = extractConventionalTypeFromTitle(title)
   if (!IGNORED_TYPES.has(type)) {
     const desired = TYPE_TO_LABEL[type]
@@ -167,7 +143,6 @@ module.exports = async function run({ github, context, core }) {
     core.info(`Type "${type}" is ignored; skipping Conventional Commit labeling.`)
   }
 
-  // 3) ADR label based on changed files.
   const changedFiles = await listAllPullFiles({ github, owner, repo, pull_number: issue_number })
   const touchesAdrs = changedFiles.some((p) => p.startsWith(ADR_PATH_PREFIX))
 

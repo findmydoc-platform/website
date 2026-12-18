@@ -18,7 +18,7 @@ const authOrigin = `http://127.0.0.1:${authPort}`
 const controlOrigin = 'http://127.0.0.1:3201'
 const databaseUri =
   process.env.INQUIRY_ACCEPTANCE_DATABASE_URI ??
-  'postgresql://postgres:password@127.0.0.1:5433/findmydoc-test-cross-app' // pragma: allowlist secret
+  'postgresql://postgres:password@127.0.0.1:5433/findmydoc-test-cross-app'
 const dashboardDirectory = process.env.INQUIRY_ACCEPTANCE_DASHBOARD_DIR
 
 if (!dashboardDirectory) throw new Error('INQUIRY_ACCEPTANCE_DASHBOARD_DIR is required')

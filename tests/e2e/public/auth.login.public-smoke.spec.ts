@@ -88,8 +88,8 @@ for (const copy of locales) {
     const form = page.getByRole('main').locator('form')
     const submit = form.locator('button[type="submit"]')
     const pending = form.getByRole('status')
-    const firstPassword = 'RejectedFixturePassword' // pragma: allowlist secret
-    const secondPassword = 'AcceptedFixturePassword' // pragma: allowlist secret
+    const firstPassword = 'RejectedFixturePassword'
+    const secondPassword = 'AcceptedFixturePassword'
 
     await expect(pending).toBeEmpty()
     await email.fill('patient@example.com')
@@ -190,7 +190,7 @@ test('patient login switches languages and confirms before discarding a password
 }, testInfo) => {
   const issues = createBrowserIssueCollector(page)
   const loginContext = '?next=%2Fpatient%2Finquiries&message=patient-check-email'
-  const enteredPassword = 'LanguageSwitchFixturePassword' // pragma: allowlist secret
+  const enteredPassword = 'LanguageSwitchFixturePassword'
 
   await page.setViewportSize({ width: 320, height: 500 })
   await page.goto(`${locales[0].path}${loginContext}`)

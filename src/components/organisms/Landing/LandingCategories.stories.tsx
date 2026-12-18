@@ -34,7 +34,6 @@ export const ViewAllClinicsHover: Story = {
     const cta = canvas.getByRole('link', { name: 'View all clinics' })
     await expect(cta).toHaveAttribute('href', '/listing-comparison')
 
-    // Ensure the slide-fill hover effect sets white text on hover.
     await expect(cta.className).toContain('hover:text-primary-foreground')
 
     await userEvent.hover(cta)

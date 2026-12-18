@@ -49,7 +49,6 @@ function occurrenceMember(occurrence: {
   return parsed.data
 }
 
-/** One fixed selection is acknowledged through one transaction, without automatic command retries. */
 export async function markClinicNotificationsRead(
   req: PayloadRequest,
   input: { notificationIds: readonly string[] },
@@ -152,7 +151,6 @@ export async function markClinicNotificationsRead(
         ...(currentAssignment?.scope === 'group' ? [clinicGroupAuthorizationKey(currentAssignment.groupId)] : []),
       ].filter((key) => !heldKeys.has(key))
       if (!missingKeys.length) break
-      // A grant committed before the barrier may add clinics; every candidate source needs its own held key.
       await lockNotificationAuthorization(transactionReq, missingKeys)
       for (const key of missingKeys) heldKeys.add(key)
       access = await readClinicPrincipalAccess(req.payload, req.user.id, transactionReq)
@@ -229,7 +227,6 @@ export async function markClinicNotificationsRead(
     for (const receipt of receipts)
       if (!(await finalProject(receipt.member, receipt.clinicId)).visible)
         throw new ClinicNotificationError('CONTENT_ACCESS_DENIED')
-    // Eligibility is decided once under the authorization locks before the native commit call.
     const eligibilityDecidedAt = Date.now()
     if (receipts.some((receipt) => Date.parse(receipt.expiresAt) <= eligibilityDecidedAt)) {
       await req.payload.db.rollbackTransaction(transactionID)

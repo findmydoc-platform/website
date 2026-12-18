@@ -55,7 +55,6 @@ export const AccordionContent = React.forwardRef<
     className="overflow-hidden data-[state=closed]:animate-[accordion-up_200ms_ease-out] data-[state=open]:animate-[accordion-down_200ms_ease-out]"
     {...props}
   >
-    {/* Using arbitrary animation values because Tailwind v4 theme tokens do not support this keyframe mapping yet. */}
     <div className={cn('border-t border-border pt-6 pb-6', className)}>{children}</div>
   </AccordionPrimitive.Content>
 ))

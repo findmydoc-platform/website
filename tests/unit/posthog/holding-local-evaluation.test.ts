@@ -38,7 +38,6 @@ vi.mock('@/posthog/server', () => ({
   schedulePostHogFeatureFlagServerIdleShutdown: () => undefined,
 }))
 
-// Keep concurrent dynamic CMS imports on the same mocked module exports.
 vi.mock('@/utilities/getGlobals', { spy: true })
 
 vi.mock('@/utilities/routing/requestCmsRedirect', () => ({ requestCmsRedirect: vi.fn(async () => null) }))

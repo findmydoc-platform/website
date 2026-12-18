@@ -26,8 +26,6 @@ export async function clearTrackedDoctorImageReferences(payload: Payload, mediaI
   }
 }
 
-// Shared cleanup helper for integration tests with tracked created ids.
-// Tasks run in caller-defined order to preserve collection dependency cleanup.
 export async function cleanupTrackedDocs(payload: Payload, tasks: CleanupTask[]): Promise<void> {
   for (const task of tasks) {
     while (task.ids.length) {

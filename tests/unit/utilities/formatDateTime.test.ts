@@ -1,7 +1,3 @@
-/**
- * Unit tests for formatDateTime utility
- */
-
 import { describe, it, expect, vi } from 'vitest'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
@@ -31,7 +27,6 @@ describe('formatDateTime', () => {
   })
 
   it('should use current date when timestamp is empty string', () => {
-    // Mock current date to be predictable
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2023-06-15T12:00:00.000Z'))
 
@@ -62,7 +57,7 @@ describe('formatDateTime', () => {
   })
 
   it('should handle leap year dates', () => {
-    const timestamp = '2024-02-29T12:00:00.000Z' // Leap year
+    const timestamp = '2024-02-29T12:00:00.000Z'
     const result = formatDateTime(timestamp)
     expect(result).toBe('02/29/2024')
   })
@@ -70,18 +65,14 @@ describe('formatDateTime', () => {
   it('should handle invalid date strings gracefully', () => {
     const timestamp = 'invalid-date-string'
     const result = formatDateTime(timestamp)
-    // Invalid date results in NaN values, which become "NaN/NaN/NaN"
     expect(result).toBe('NaN/NaN/NaN')
   })
 
   it('should handle various valid date formats', () => {
-    // ISO with milliseconds
     expect(formatDateTime('2023-09-15T10:30:45.123Z')).toBe('09/15/2023')
 
-    // ISO without milliseconds
     expect(formatDateTime('2023-09-15T10:30:45Z')).toBe('09/15/2023')
 
-    // ISO with timezone offset
     expect(formatDateTime('2023-09-15T10:30:45+00:00')).toBe('09/15/2023')
   })
 
@@ -89,7 +80,6 @@ describe('formatDateTime', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2023-11-22T09:15:30.000Z'))
 
-    // Test with falsy values that should trigger current date
     expect(formatDateTime('')).toBe('11/22/2023')
     expect(formatDateTime(null as unknown as string)).toBe('11/22/2023')
     expect(formatDateTime(0 as unknown as string)).toBe('11/22/2023')

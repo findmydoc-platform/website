@@ -52,7 +52,6 @@ export function localizedGalleryCaption(
   existing: ClinicMedia['localizedCaption'],
   captionText: string,
 ): ClinicMedia['localizedCaption'] {
-  // An explicit empty caption must suppress the English legacy caption fallback.
   if (!captionText) {
     return { root: { children: [], direction: null, format: '', indent: 0, type: 'root', version: 1 } }
   }

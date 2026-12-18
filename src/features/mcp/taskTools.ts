@@ -34,7 +34,6 @@ type TaskGrant = `${string}.${string}`
 type RequiredGrants = readonly [TaskGrant, ...TaskGrant[]]
 type TaskResult = Record<string, unknown>
 const imageBlock = Symbol('MCP image block')
-// Allow a 3.1 MB upload after Base64 encoding and reserve space for JSON-RPC and SSE framing.
 const maxImageResultBytes = 4_200_000
 
 export function taskImage(metadata: TaskResult, image: { data: string; mimeType: string }): TaskResult {
@@ -151,8 +150,6 @@ function publishableSchema(input: z.ZodType) {
 }
 
 function advertisedInput(schema: z.core.JSONSchema.JSONSchema): z.ZodType {
-  // The SDK validates this permissive object before the handler. The handler checks grants first,
-  // then strictly parses the selected action so unauthorized siblings are reported as denied.
   return z.looseObject({}).meta(schema)
 }
 

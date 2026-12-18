@@ -51,7 +51,6 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-  // Let the first response establish its HttpOnly group before another tab saves.
   const response = await (authenticated ? send() : navigator.locks.request('findmydoc-inquiry-preparations', send))
 
   if (!response.ok) {
@@ -190,9 +189,7 @@ export function ClinicDetailClientAdapter({
         if (preview || !isAnalyticsReady) return
         try {
           clinicDetailAnalytics.onInquiryStarted({ clinicId: String(clinicId) })
-        } catch {
-          // Analytics must never prevent a field edit or an operational submission.
-        }
+        } catch {}
       }}
       favorite={{
         isPatient: isPatient && !requiresLogin,

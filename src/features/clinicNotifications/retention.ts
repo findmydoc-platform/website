@@ -96,7 +96,6 @@ export async function runClinicNotificationRetention(
     })
     if (control.retentionLeaseToken !== token || Date.parse(control.retentionLeaseExpiresAt ?? '') <= Date.now())
       throw new RetentionFailure()
-    // The persisted mutation coordinates each batch with any replacement lease owner.
     return req.payload.update({
       collection: 'clinicNotificationControls',
       id: control.id,
@@ -277,9 +276,7 @@ export async function runClinicNotificationRetention(
             },
           })
         })
-      } catch {
-        /* A crashed or unavailable owner recovers through its bounded lease. */
-      }
+      } catch {}
     }
   }
   signal.elapsedMs = Math.max(0, Math.floor(Date.now() - started))

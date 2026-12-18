@@ -403,7 +403,6 @@ describe('MCP Post drafts', () => {
     const user = { ...author, collection: 'platformStaff' as const }
     const avatar = await payload.create({
       collection: 'userProfileMedia',
-      // The upload hook provides the generated storage path.
       data: { user: { relationTo: 'platformStaff', value: author.id } } as UserProfileMedia,
       file: createTinyPngFile(`${prefix}-author-avatar.png`),
       user,
@@ -472,7 +471,6 @@ describe('MCP Post drafts', () => {
     if (!versions) throw new Error('Expected native Post versions')
     const maxPerDoc = versions.maxPerDoc
     try {
-      // The native cleanup query sends this offset to PostgreSQL, where it is too large for bigint.
       versions.maxPerDoc = Number.MAX_VALUE
       await expect(
         callTool(key, 'managePostDraft', {

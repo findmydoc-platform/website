@@ -30,7 +30,6 @@ function parseIntegrationShard(value) {
 
 const collectionContract = 'tests/integration/contracts/collectionContractCoverage.test.ts'
 
-/** Vitest filters are substrings; only an exact native inventory authorizes partial coverage. */
 export function discoverIntegrationSelection(files) {
   const full = { mode: 'full', files: [] }
   if (!files.length || files.some((file) => typeof file !== 'string' || file.startsWith('-'))) return full
@@ -68,10 +67,6 @@ export function discoverIntegrationSelection(files) {
   }
 }
 
-/**
- * Native report replay cannot turn a failed suite into a successful job.
- * @param {{ run?: typeof runVitest, reportsDirectory: string, selection?: { mode: string, files: string[] }, shard?: { index: number, count: number }, shardArtifactsDirectory?: string, sourceRevision?: string }} options
- */
 export async function runIntegrationCoverage({
   run = runVitest,
   reportsDirectory,
@@ -121,7 +116,6 @@ export async function runIntegrationCoverage({
       path.join(shardArtifactsDirectory, `shard-${shard.index}.json`),
       `${JSON.stringify({ ...shard, sourceRevision })}\n`,
     )
-    // Only the collector can assert full-suite coverage after all native reports arrive.
     return suiteCode
   }
   const mergeCode = run(
@@ -214,7 +208,6 @@ export async function runIntegrationTests(files = []) {
   }
 }
 
-/** Verify complete native discovery and successful shard results before full coverage replay. */
 export async function mergeIntegrationShards({
   reportsDirectory = 'coverage/integration-shards',
   coverageDirectory = 'coverage/integration',

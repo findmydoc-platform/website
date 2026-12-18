@@ -16,7 +16,6 @@ const NEXT_PUBLIC_SERVER_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
 const SEED_ASSET_TRACING_INCLUDE = './src/endpoints/seed/assets/**/*'
 const SEARCH_ROBOTS_HEADER_VALUE = 'noindex, nofollow, noarchive'
 const publicDirectory = fileURLToPath(new URL('./public/', import.meta.url))
-// Resolve actual assets at build time. Generated robots/sitemaps retain their route policy.
 const publicStaticAssetPaths = readdirSync(publicDirectory, { recursive: true, withFileTypes: true })
   .filter(
     (entry) => entry.isFile() && /\.(?:avif|css|gif|ico|jpe?g|js|mp4|png|svg|webm|webp|woff2?)$/i.test(entry.name),
@@ -50,10 +49,8 @@ const allowedDevOrigins = getAllowedDevOrigins({
   networkInterfacesByName: networkInterfaces(),
 })
 
-/** @type {import('next').NextConfig} */
 const nextConfig = {
   env: { PUBLIC_STATIC_ASSET_PATHS: JSON.stringify(publicStaticAssetPaths) },
-  // Authentication callbacks arrive with one-time link material; never print their request query.
   logging: { incomingRequests: { ignore: [/^\/auth\/callback(?:\?|$)/] } },
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
   async headers() {
@@ -77,7 +74,7 @@ const nextConfig = {
     qualities: IMAGE_QUALITIES,
     unoptimized: isPreviewRuntime,
     remotePatterns: [
-      ...[NEXT_PUBLIC_SERVER_URL /* 'https://example.com' */].map((item) => {
+      ...[NEXT_PUBLIC_SERVER_URL].map((item) => {
         const url = new URL(item)
 
         return {
@@ -85,14 +82,12 @@ const nextConfig = {
           protocol: url.protocol.replace(':', ''),
         }
       }),
-      // Allow placeholder images used in stories/fixtures
       {
         protocol: 'https',
         hostname: 'placehold.co',
       },
     ],
   },
-  // Deployments supply runtime environment values; local env files must not be packaged.
   outputFileTracingExcludes: {
     '*': ['**/.env', '**/.env.*'],
   },

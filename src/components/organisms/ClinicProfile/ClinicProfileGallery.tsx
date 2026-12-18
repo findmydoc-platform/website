@@ -13,7 +13,6 @@ import motion from './ClinicProfileMotion.module.css'
 
 type PhotoSlot = 'lead' | 'side' | 'half-side'
 
-// These widths mirror the max width and responsive padding of ClinicProfile.
 const profileWidths = [
   { minWidth: '96rem', width: 'min(100vw, 1620px) - 16rem' },
   { minWidth: '80rem', width: '100vw - 10rem' },
@@ -34,7 +33,6 @@ function photoSizes(slot: PhotoSlot, photoCount: number) {
     if (slot === 'half-side') return `${condition} calc((${side} - 0.5rem) / 2)`
     return `${condition} calc(${side})`
   })
-  // Below 600px only the lead photo is visible.
   return [...widths, slot === 'lead' ? 'calc(100vw - 3rem)' : '1px'].join(', ')
 }
 

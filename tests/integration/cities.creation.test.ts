@@ -23,7 +23,6 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
 
-    // Get baseline country for city creation
     const countryRes = await payload.find({ collection: 'countries', limit: 1, overrideAccess: true, depth: 0 })
     const countryDoc = countryRes.docs[0]
     if (!countryDoc) throw new Error('Expected baseline country for city creation tests')
@@ -111,7 +110,6 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
         collection: 'cities',
         data: {
           name: `${slugPrefix}-invalid-city`,
-          // Missing required coordinates and country
         },
         overrideAccess: true,
         depth: 0,
@@ -125,7 +123,7 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
         collection: 'cities',
         data: {
           name: `${slugPrefix}-invalid-coords`,
-          coordinates: 'invalid' as unknown as [number, number], // Invalid coordinates format
+          coordinates: 'invalid' as unknown as [number, number],
           country: countryId,
         },
         overrideAccess: true,
@@ -198,7 +196,6 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
       depth: 0,
     })
 
-    // Query without overrideAccess to test public read access
     const result = await payload.find({
       collection: 'cities',
       where: { id: { equals: city.id } },

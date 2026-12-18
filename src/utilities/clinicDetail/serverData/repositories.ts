@@ -83,7 +83,6 @@ export async function findClinicBySlug(
         equals: slug,
       },
     },
-    // Keep the disabled before-and-after relationship out of public and preview product reads.
     select: {
       galleryEntries: false,
     },
@@ -280,8 +279,6 @@ export async function countApprovedClinicReviews(payload: Payload, clinicId: num
     limit: 1,
     page: 1,
     pagination: true,
-    // Trusted server query: field access intentionally hides withdrawal audit state from public REST,
-    // while this repository applies the complete public predicate before returning a scalar count.
     overrideAccess: true,
     where: buildPublicReviewWhere({ clinic: { equals: clinicId } }),
   })
@@ -300,7 +297,6 @@ export async function findApprovedClinicReviewsByClinicId(
     limit,
     page: 1,
     pagination: true,
-    // Trusted server query: the public predicate and downstream mapper are the output boundary.
     overrideAccess: true,
     sort: '-reviewDate',
     where: buildPublicReviewWhere({ clinic: { equals: clinicId } }),
@@ -395,7 +391,6 @@ export async function countApprovedDoctorReviews(payload: Payload, doctorIds: nu
         page,
         limit: QUERY_PAGE_SIZE,
         pagination: true,
-        // Trusted server query: only doctor ids from rows matching the complete public predicate leave this function.
         overrideAccess: true,
         where: buildPublicReviewWhere({ doctor: { in: doctorIdChunk } }),
         select: {

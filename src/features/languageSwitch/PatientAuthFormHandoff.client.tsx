@@ -31,7 +31,6 @@ export function PatientAuthFormHandoffProvider({ children }: { children: ReactNo
   }, [])
 
   useEffect(() => {
-    // Keep the intended draft available while the destination finishes mounting.
     const next = pending.current
     if (next && next.href !== window.location.pathname + window.location.search) clear()
   }, [clear, pathname])

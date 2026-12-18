@@ -167,7 +167,6 @@ const patientId = (req: PayloadRequest): RelationId => {
 const requestHash = (input: unknown): string => createHash('sha256').update(JSON.stringify(input)).digest('hex')
 
 const verifiedInquiryRequestHash = (input: VerifiedInquiryCreateInput) => {
-  // The first creation owns the locale and consent text, including when a retry crosses a deployment.
   const { journeyLocale: _locale, consentEvidence: _evidence, ...request } = input
   return requestHash(request)
 }
@@ -310,7 +309,6 @@ const findOne = async (
     limit: 1,
     overrideAccess: true,
     pagination: false,
-    // The Payload Local API assigns locale and query depth on the supplied request.
     req: localization ? { ...req, query: { ...req.query } } : req,
     where,
     ...localization,
@@ -652,7 +650,6 @@ const findClinicDescriptor = async (
     const groupId = relationId(clinic.group)
     if (groupId !== null)
       scopes.push({ and: [{ assignmentScope: { equals: 'group' } }, { group: { equals: groupId } }] })
-    // Availability uses current persisted grants, never the viewing actor's session or legacy activation token.
     const authorityReq = { ...req, user: null, headers: new Headers() }
     for (let page = 1; ; page++) {
       const candidates = await req.payload.find({
@@ -2760,7 +2757,6 @@ const cleanupAvailableAttachment = async (
   if (inquiryId === null) return false
 
   try {
-    // Read the committed state after acquiring the same lock as the retention commands.
     return await runCommandTransaction(
       req,
       async () => {
@@ -2776,8 +2772,6 @@ const cleanupAvailableAttachment = async (
 
           const now = Date.now()
           await storage.deleteObjects(keys)
-          // Leave fresh records eligible for the existing sweep, including reservations
-          // issued before the storage signer shared the recorded expiry.
           const finalCleanup =
             Date.parse(text(current.expiresAt)) <= now &&
             Date.parse(text(current.objectCreatedAt)) <= now - ATTACHMENT_SWEEP_AGE_MS
@@ -3575,7 +3569,6 @@ const preparationWhere = (binding: string): Where => ({
 const preparationRecords = (req: PayloadRequest, where: Where, options: { limit?: number; sort?: string } = {}) =>
   withPreparationStorage(req, () => findMany(req, 'inquiryPreparations', where, options))
 
-/** Visit a finite snapshot in bounded ID pages, even when each write changes the selection. */
 const visitInquiryPreparations = async (
   req: PayloadRequest,
   where: Where,
@@ -3621,7 +3614,6 @@ const preparationReceipt = async (req: PayloadRequest, record: StoredRecord): Pr
   }
 }
 
-/** Authorize immutable private content. This command creates no clinic work or notification. */
 export async function preparePatientInquiry(
   req: PayloadRequest,
   binding: string,
@@ -3697,7 +3689,6 @@ export async function preparePatientInquiry(
   )
 }
 
-/** Reads never attempt delivery. Anonymous callers receive only an unsent receipt and deadline. */
 export async function readInquiryPreparations(req: PayloadRequest, binding: string, cursor?: number) {
   const records = await preparationRecords(
     req,
@@ -3732,7 +3723,6 @@ export async function readInquiryPreparations(req: PayloadRequest, binding: stri
   return { preparations, nextCursor: records.length > 25 ? Number(items.at(-1)!.id) : null }
 }
 
-/** Only a newly established server action can retain an unbound origin context, without password authority. */
 export async function bindInquiryPreparationAccountAction(
   req: PayloadRequest,
   input: { binding: string; actionId: number; subject: string; email: string; actionCreatedAt: string },
@@ -3764,7 +3754,6 @@ export async function bindInquiryPreparationAccountAction(
   )
 }
 
-/** Only a successful password sign-in may bind an originating preparation to the current patient. */
 export async function bindInquiryPreparationPasswordSignIn(
   req: PayloadRequest,
   input: { binding: string; subject: string; patientId: number | string; email: string },
@@ -3795,7 +3784,6 @@ export async function bindInquiryPreparationPasswordSignIn(
   )
 }
 
-/** Called only by successful password-bearing identity creation, never by email reconciliation. */
 export async function bindInquiryPreparationRegistration(
   req: PayloadRequest,
   input: { binding: string; actionId: number; subject: string; email: string },
@@ -3830,7 +3818,6 @@ export async function bindInquiryPreparationRegistration(
   )
 }
 
-/** Confirmation establishes the cross-device context only through the verified action and subject. */
 export async function completeInquiryPreparationAccount(
   req: PayloadRequest,
   input: { actionId: number; subject: string; patientId: number | string },
@@ -3864,7 +3851,6 @@ export async function completeInquiryPreparationAccount(
   )
 }
 
-/** Registration prefills stay inside the proved origin context and never include inquiry content. */
 export async function readInquiryPreparationRegistration(req: PayloadRequest, binding: string, reference?: string) {
   const [record] = await preparationRecords(
     req,
@@ -3888,7 +3874,6 @@ export async function readInquiryPreparationRegistration(req: PayloadRequest, bi
     : null
 }
 
-/** Resend may move only an existing origin-proved binding, preserving password evidence and expiry. */
 export async function replaceInquiryPreparationAction(
   req: PayloadRequest,
   input: { binding: string; actionId: number; subject: string },
@@ -3940,7 +3925,6 @@ export async function submitInquiryPreparation(
   input: { reference: string; retry: boolean; attemptKey?: string },
 ): Promise<PreparationReceipt> {
   patientId(req)
-  // Current provider eligibility is checked before entering retryable database work.
   const provider = await createClient()
   const authorization = req.headers.get('authorization')
   const verified = await provider.auth.getUser(
@@ -3958,7 +3942,6 @@ export async function submitInquiryPreparation(
   )
     throw new InquiryCommunicationServiceError('access-denied', 'Verified patient access is required.')
   return withPreparationStorage(req, async () => {
-    // Persist the first attempt separately: an inquiry rollback must never enable automatic retry.
     const admission = await runRetryableCommand(
       req,
       async () => {
@@ -4066,7 +4049,6 @@ export async function submitInquiryPreparation(
         true,
       )
     } catch (error) {
-      // The exception alone is not settlement evidence. Re-read after acquiring the same command lock.
       try {
         await runRetryableCommand(
           req,
@@ -4090,15 +4072,12 @@ export async function submitInquiryPreparation(
           },
           true,
         )
-      } catch {
-        // A lost or unavailable settlement remains unknown; neither time nor a caught exception grants retry.
-      }
+      } catch {}
       throw error
     }
   })
 }
 
-/** Bounded deletion only. The scheduler never submits an inquiry. */
 export async function sweepExpiredInquiryPreparations(
   req: PayloadRequest,
   deadline = Date.now() + 5000,

@@ -24,7 +24,6 @@ type SyntheticUser = {
   email_confirmed_at?: string
 }
 
-/** Real Next/Payload journey runtime; only the external identity provider is synthetic. */
 export function registerInquiryPreparationRuntime({
   origin,
   artifacts,
@@ -106,8 +105,8 @@ export function registerInquiryPreparationRuntime({
       SUPABASE_SERVICE_ROLE_KEY: 'synthetic-preparation-admin',
       AUTH_VERIFICATION_CORRELATION_KEYS_JSON: JSON.stringify({
         environment: 'test',
-        keys: [{ version: 'browser-v1', secret: 'synthetic-preparation-browser-verification-key' }], // pragma: allowlist secret
-      }), // pragma: allowlist secret
+        keys: [{ version: 'browser-v1', secret: 'synthetic-preparation-browser-verification-key' }],
+      }),
     })
     if (process.env.FINDMYDOC_PLAYWRIGHT_PREPARED_DB === '1') {
       const database = deriveDatabaseConfig(process.env.DATABASE_URI)
@@ -130,7 +129,6 @@ export function registerInquiryPreparationRuntime({
         if (request.method === 'POST' && url.pathname === '/auth/v1/token') {
           const user = [...users.values()].find((item) => item.email === body.email)
           if (!user?.email_confirmed_at || body.password !== 'SyntheticPatient123') {
-            // pragma: allowlist secret
             response.writeHead(400, { 'Content-Type': 'application/json' })
             response.end(JSON.stringify({ msg: 'Invalid login credentials' }))
             return
@@ -222,7 +220,6 @@ export function registerInquiryPreparationRuntime({
     const log = createWriteStream(`${artifacts}/runtime.log`)
     const nextCli = createRequire(import.meta.url).resolve('next/dist/bin/next')
     const ownsProcessGroup = process.platform !== 'win32'
-    // The Next CLI forwards SIGTERM to its server and waits for it to release the dev lock.
     const next = spawn(process.execPath, [nextCli, 'dev', '--hostname', 'localhost', '--port', new URL(origin).port], {
       cwd: process.cwd(),
       env: {

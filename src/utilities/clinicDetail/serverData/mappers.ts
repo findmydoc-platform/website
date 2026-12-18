@@ -449,7 +449,6 @@ function mapReviews({
       }
 
       if (item.kind === 'text' && canShowPublicReviewReferences(content)) {
-        // Current public listings are the only verified source for these related names.
         const doctor = publicReviewReference(review.doctor, publicDoctorIds)
         const treatment = publicReviewReference(review.treatment, publicTreatmentIds)
         if (doctor) item.doctor = doctor

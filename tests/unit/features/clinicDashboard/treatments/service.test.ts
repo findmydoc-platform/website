@@ -183,7 +183,6 @@ describe('Clinic Dashboard treatment service', () => {
     req.payload.update = vi.fn(async () => {
       expect(req.context.retainedSourceFlag).toBe(true)
       if (!req.context.skipHooks) averagePrice = 120
-      // Native createLocalReq merges the average-price hook's nested skipHooks context into this request.
       req.context = { ...req.context, skipHooks: true }
       return { docs: [{ ...offering, price: 120 }] }
     }) as unknown as typeof req.payload.update

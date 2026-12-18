@@ -9,7 +9,7 @@ const E2E_TEST_STORAGE = {
   accessKeyId: 's3mock-access-key',
   bucket: 'findmydoc-test',
   region: 'us-east-1',
-  secretAccessKey: 's3mock-secret-key', // pragma: allowlist secret
+  secretAccessKey: 's3mock-secret-key',
 }
 
 const normalizeBaseUrl = (value) => {
@@ -25,7 +25,6 @@ export function loadLocalAndTestEnv({ cwd = process.cwd() } = {}) {
   dotenvConfig({ path: path.resolve(cwd, '.env.test'), override: true, quiet: true })
   dotenvConfig({ path: path.resolve(cwd, '.env.test.local'), override: true, quiet: true })
 
-  // Test infrastructure must not inherit a development storage backend from a local env file.
   process.env.DEPLOYMENT_ENVIRONMENT = 'test'
   process.env.NEXT_PUBLIC_DEPLOYMENT_ENV = 'test'
 
@@ -92,7 +91,6 @@ export function applyE2ERuntimeDefaults(env = process.env) {
   } else {
     env.DEPLOYMENT_ENVIRONMENT = 'test'
     env.NEXT_PUBLIC_DEPLOYMENT_ENV = 'test'
-    // Regular E2E flows cover the full public experience; the dedicated temporary landing lane evaluates PostHog.
     env.PUBLIC_SITE_FALLBACK_MODE ??= 'full'
     if (!env.PLAYWRIGHT_BASE_URL) {
       const authEnvironment = resolveE2EAuthEnvironment(env)
@@ -100,9 +98,7 @@ export function applyE2ERuntimeDefaults(env = process.env) {
         let hasMatchingKeys = false
         try {
           hasMatchingKeys = JSON.parse(env[key] ?? '').environment === authEnvironment
-        } catch {
-          // Generate an ephemeral key ring for the local Playwright server.
-        }
+        } catch {}
         if (!hasMatchingKeys) {
           env[key] = JSON.stringify({
             environment: authEnvironment,

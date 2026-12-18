@@ -3,7 +3,6 @@ import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaf
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { guardClinicAuthorizationKeys, notificationClinicAuthorizationKey } from './authorizationBarrier'
 
-/** Own the native clinic transaction before reading the records that a platform command will change. */
 export async function runPlatformClinicWrite<Result>(
   req: PayloadRequest,
   clinicId: number | string,

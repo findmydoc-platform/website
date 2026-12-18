@@ -39,18 +39,15 @@ export const Default: Story = {
       return JSON.parse(raw) as string[]
     }
 
-    // Initial state: only "Deutsch" is selected
     expect(getSelected()).toEqual(['Deutsch'])
 
     const deutsch = canvas.getByRole('checkbox', { name: 'Deutsch' })
     const englisch = canvas.getByRole('checkbox', { name: 'Englisch' })
 
-    // Select an additional option
     await userEvent.click(englisch)
     expect(getSelected()).toEqual(expect.arrayContaining(['Deutsch', 'Englisch']))
     expect(getSelected().length).toBe(2)
 
-    // Deselect the first option
     await userEvent.click(deutsch)
     expect(getSelected()).toEqual(['Englisch'])
   },

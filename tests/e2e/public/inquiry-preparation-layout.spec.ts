@@ -45,7 +45,7 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         }
         const registered = await context.request.post('/api/auth/register/patient', {
           headers: { Origin: origin },
-          data: { email, password: 'SyntheticPatient123', firstName: 'Layout', lastName: 'Patient' }, // pragma: allowlist secret
+          data: { email, password: 'SyntheticPatient123', firstName: 'Layout', lastName: 'Patient' },
         })
         expect(registered.status()).toBe(200)
         await runtime.fixtureCommand('worker')
@@ -53,7 +53,6 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         expect(link).toBeTruthy()
         const failingClinic = fails ? destinations.at(-1)! : undefined
         if (failingClinic) await runtime.fixtureCommand('pending', failingClinic.id)
-        // Record layout entries in the real browser, with the request owners left intact.
         await page.addInitScript(() => {
           const shifts: Array<{ value: number; time: number; recentInput: boolean; sources: string[] }> = []
           Object.assign(window, { inquiryLayoutShifts: shifts })

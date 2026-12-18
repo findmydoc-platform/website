@@ -3,7 +3,6 @@ import { clinicProfileMediaImageMimeTypes, standardMediaImageMimeTypes } from '@
 import type { ClinicMedia, DoctorMedia } from '@/payload-types'
 import { MEDIA_UPLOAD_MAX_BYTES } from '@/config/mediaUploadPolicy'
 
-/** Read an image through the collection's authorized storage adapter. */
 export async function readStoredImage(
   req: PayloadRequest,
   collection: 'clinicMedia' | 'doctorMedia',
@@ -27,7 +26,6 @@ export async function readStoredImage(
   return readAuthorizedImageFile(req, collection, media)
 }
 
-/** Read the storage locator of an already authorized document without resolving its ID again. */
 export async function readAuthorizedImageFile(
   req: PayloadRequest,
   collection: 'clinicMedia' | 'doctorMedia',

@@ -31,7 +31,6 @@ export default defineConfig({
     ],
     coverage: {
       ...base.test!.coverage,
-      // Partial seed/suite reports are checked against the unchanged thresholds only after native merging.
       thresholds: undefined,
       reportsDirectory: `${process.env.INTEGRATION_COVERAGE_DIRECTORY}/${stage}`,
       reporter: ['json'],

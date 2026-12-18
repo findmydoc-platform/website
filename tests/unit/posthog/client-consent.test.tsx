@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import '@testing-library/jest-dom'
 import React from 'react'
 import { locks } from 'node:worker_threads'
@@ -20,7 +18,6 @@ const profile = {
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()
-  // Keep the installed SDK implementation, with a fresh instance for each browser lifecycle.
   vi.doMock('posthog-js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('posthog-js')>()
     return { ...actual, default: new actual.PostHog() }

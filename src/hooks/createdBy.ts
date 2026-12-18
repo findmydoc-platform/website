@@ -1,10 +1,6 @@
 import type { CollectionBeforeChangeHook } from 'payload'
 import { extractRelationId } from '@/collections/common/mediaPathHelpers'
 
-/**
- * A reusable beforeChange hook that stamps `createdBy` from `req.user` on create operations.
- * Configure via options if your field or user collection differs.
- */
 export function beforeChangeCreatedBy(options?: {
   createdByField?: string
   userCollection?: string

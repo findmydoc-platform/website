@@ -102,7 +102,6 @@ async function readCatalog(commit: string, locale: UiCopyLocale, draft?: string)
 }
 
 function isDuplicateObject(error: unknown) {
-  // Supabase can return HTTP 400 for a storage conflict. Only a duplicate key permits a byte comparison.
   return (
     error instanceof StorageApiError &&
     error.code === 'KeyAlreadyExists' &&

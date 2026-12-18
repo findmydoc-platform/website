@@ -37,10 +37,6 @@ function byName(left: SpecialtyMeta, right: SpecialtyMeta): number {
   return left.name.localeCompare(right.name, 'en', { sensitivity: 'base' })
 }
 
-/**
- * Builds deterministic hierarchy options for a single-select specialty sidebar.
- * Options are emitted in pre-order traversal (parent before children).
- */
 export function buildSpecialtyFilterOptions(allSpecialties: SpecialtyMeta[]): SpecialtyFilterOption[] {
   const specialtyById = new Map(allSpecialties.map((specialty) => [specialty.id, specialty]))
   const specialtyTree = buildSpecialtyTree(allSpecialties)
@@ -75,7 +71,6 @@ export function buildSpecialtyFilterOptions(allSpecialties: SpecialtyMeta[]): Sp
 
   roots.forEach((root) => walk(root, 0, null))
 
-  // Safety net for cyclic or disconnected records.
   allSpecialties
     .filter((specialty) => !visited.has(specialty.id))
     .sort(byName)
@@ -84,9 +79,6 @@ export function buildSpecialtyFilterOptions(allSpecialties: SpecialtyMeta[]): Sp
   return options
 }
 
-/**
- * Resolves the full parent chain from root to a target specialty.
- */
 export function buildSpecialtyPath(
   specialtyId: number | null,
   specialtyById: Map<number, SpecialtyMeta>,

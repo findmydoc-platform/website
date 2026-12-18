@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import de from '@findmydoc-platform/ui-copy/de.json'

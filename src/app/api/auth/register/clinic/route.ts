@@ -213,7 +213,6 @@ const captureClinicRegistrationSubmittedSafely = async (
 const registrationFailureCode = (error: unknown): string =>
   error instanceof ClinicRegistrationSubmissionError ? error.code : 'clinic-registration-request-failed'
 
-// Public endpoint to submit a clinic application from the clinic registration funnel.
 export async function POST(req: NextRequest) {
   if (!hasJsonMediaType(req)) {
     return NextResponse.json({ error: 'Unsupported media type' }, { status: 415 })

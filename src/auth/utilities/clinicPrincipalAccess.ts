@@ -10,7 +10,6 @@ import { readClinicAccessState, type ClinicAccessState } from './clinicAccessSta
 
 export type ClinicPrincipalAccess = { staff: ClinicStaff; clinics: Clinic[] }
 
-/** Request-bound source policy. Identity claims and bootstrap snapshots never supply assignment grants. */
 export async function readClinicPrincipalAccess(
   payload: Payload,
   principalId: number | string,
@@ -35,7 +34,6 @@ export async function readClinicPrincipalAccess(
   )
     return null
   if (!isClinicPersonalIdentityReady(staff)) {
-    // Preserve the existing verified legacy activation boundary, never a readiness flag or assignment fallback.
     const legacy = await readClinicAccessState(payload, principalId, req)
     return legacy ? { staff: legacy.staff, clinics: [legacy.clinic] } : null
   }

@@ -33,10 +33,8 @@ export type ClinicDetailDoctor = {
 export type ClinicDetailTreatment = {
   id: string
   name: string
-  /** The clinic's estimated treatment price in EUR. Zero is a valid estimate. */
   priceFrom?: number
   category?: string
-  /** Doctors publicly listed for this treatment at the clinic. */
   doctorIds?: string[]
   comparisonLink?: {
     href: string
@@ -61,7 +59,6 @@ type ClinicDetailReviewBase = {
 
 export type ClinicDetailReviewReference = {
   id: string
-  /** A name already published with the review, available when the detail can no longer be opened. */
   publicName?: string
 }
 
@@ -115,7 +112,6 @@ export const clinicDetailWeekdays = [
 
 type ClinicDetailOpeningDay = { isClosed: true } | { isClosed: false; opensAt: string; closesAt: string }
 
-/** A complete Monday-to-Sunday schedule. Times use local HH:mm as entered by the clinic. */
 export type ClinicDetailOpeningHours = Record<(typeof clinicDetailWeekdays)[number], ClinicDetailOpeningDay>
 
 export type ClinicDetailGalleryImage = {
@@ -138,10 +134,6 @@ export type ClinicDetailData = {
   treatments: ClinicDetailTreatment[]
   doctors: ClinicDetailDoctor[]
   location: ClinicDetailLocation
-  /**
-   * The public clinic detail mapper should project a configured, validated Payload
-   * Clinic.openingHours week here. Omit unconfigured weeks and preserve explicit closures.
-   */
   openingHours?: ClinicDetailOpeningHours
   freshness: FreshnessSignals
   contact?: ClinicDetailContact

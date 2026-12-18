@@ -2,23 +2,11 @@ import type { ListingCardData } from '@/components/organisms/Listing'
 
 export type SortOption = 'rank' | 'price-asc' | 'price-desc' | 'rating-desc' | 'name-asc'
 
-/**
- * Sort listing comparison results based on the selected option.
- *
- * This function is intentionally UI-agnostic and handles sorting logic
- * for listing cards based on various criteria.
- */
 export function sortListingComparison(list: ListingCardData[], sortBy: SortOption): ListingCardData[] {
-  // Create a shallow copy to avoid mutating the original array
   const sorted = [...list]
 
   switch (sortBy) {
-    // 'rank' (best match) is handled via the default branch below. The
-    // upstream data source provides the preferred ordering, so we preserve
-    // the original array when the consumer selects the "best match" option.
     case 'price-asc':
-      // Sort by price ascending (lower prices first)
-      // Clinics without price go to the end
       return sorted.sort((a, b) => {
         const priceA = a.priceFrom?.value ?? Infinity
         const priceB = b.priceFrom?.value ?? Infinity
@@ -26,8 +14,6 @@ export function sortListingComparison(list: ListingCardData[], sortBy: SortOptio
       })
 
     case 'price-desc':
-      // Sort by price descending (higher prices first)
-      // Clinics without price go to the end
       return sorted.sort((a, b) => {
         const priceA = a.priceFrom?.value ?? -Infinity
         const priceB = b.priceFrom?.value ?? -Infinity
@@ -35,7 +21,6 @@ export function sortListingComparison(list: ListingCardData[], sortBy: SortOptio
       })
 
     case 'rating-desc':
-      // Sort by rating descending (highest rating first)
       return sorted.sort((a, b) => {
         const ratingA = a.rating?.value ?? 0
         const ratingB = b.rating?.value ?? 0
@@ -43,7 +28,6 @@ export function sortListingComparison(list: ListingCardData[], sortBy: SortOptio
       })
 
     case 'name-asc':
-      // Sort by name alphabetically (A-Z)
       return sorted.sort((a, b) => a.name.localeCompare(b.name))
 
     default:
@@ -51,9 +35,6 @@ export function sortListingComparison(list: ListingCardData[], sortBy: SortOptio
   }
 }
 
-/**
- * Get all available sort options with labels
- */
 export const SORT_OPTIONS: Array<{ value: SortOption; label: string }> = [
   { value: 'rank', label: 'Best match' },
   { value: 'price-asc', label: 'Price: Low to High' },

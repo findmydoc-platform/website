@@ -15,7 +15,6 @@ import { testSlug } from '../fixtures/testSlug'
 
 vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: async () => null }))
 
-// A bounded barrier forces both real transactions to validate the same persisted predecessor.
 function twoWriters() {
   let arrivals = 0
   let release!: () => void
@@ -305,7 +304,7 @@ describe('AuthActions private Local API lifecycle contract', () => {
         expect([new Date(start + 1000).toISOString(), new Date(start + 2000).toISOString()]).toContain(
           persisted!.terminalAt,
         )
-        expect(begin.mock.calls.length).toBeGreaterThanOrEqual(4) // Two contenders, a full retry and the final read.
+        expect(begin.mock.calls.length).toBeGreaterThanOrEqual(4)
         expect(begin.mock.calls.every(([options]) => options?.isolationLevel === 'serializable')).toBe(true)
       } finally {
         hooks.splice(hooks.indexOf(synchronize), 1)

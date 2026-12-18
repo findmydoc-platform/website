@@ -125,12 +125,10 @@ export async function patientVerificationAuthority() {
         }
       }
       if (!verified(user, expected)) invalid()
-      // Recheck the current action and identity after the external, non-retryable token consumption.
       const receipt = { ...context, stage: 'confirmed' as const, tokenHash: undefined }
       try {
         ;({ action } = await load(context.actionId, receipt))
       } catch (error) {
-        // Retain the already verified identity for technical retries, never for a rejected current authority.
         if (!(error instanceof InvalidPatientVerification)) await commitConfirmation?.()
         throw error
       }
@@ -150,7 +148,6 @@ export async function patientVerificationAuthority() {
       if (!patient || patient.supabaseUserId !== user.id) invalid()
       await actions.bindPrincipal({ id: action.id, principal: { relationTo: 'patients', value: patient.id } })
       await actions.transition({ id: action.id, to: 'completed' })
-      // Account completion is durable before any inquiry handoff is attempted.
       try {
         const binding = await completeInquiryPreparationAccount(req, {
           actionId: action.id,
@@ -159,7 +156,6 @@ export async function patientVerificationAuthority() {
         })
         if (binding) savePreparation?.(binding)
       } catch {
-        // Auth has completed. Retain its confirmed context for a separate inquiry continuation.
         preparationUnavailable?.()
       }
       return policy.completionRoute

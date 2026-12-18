@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- next-sitemap loads this config as CommonJS. */
 const { isPreviewRuntime } = require('./src/features/runtimePolicy/tooling.cjs')
 
 const SITE_URL =
@@ -40,7 +39,6 @@ const productionRobotsPolicies = [
   },
 ]
 
-/** @type {import('next-sitemap').IConfig} */
 module.exports = {
   siteUrl: SITE_URL,
   generateRobotsTxt: true,
@@ -55,7 +53,6 @@ module.exports = {
         : productionRobotsPolicies,
     ].flat(),
     additionalSitemaps: directSitemaps,
-    // next-sitemap also adds its generated index, which is not reachable in Holding.
     transformRobotsTxt: async (_config, robotsTxt) =>
       robotsTxt
         .split('\n')

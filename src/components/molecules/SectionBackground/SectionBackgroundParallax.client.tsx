@@ -13,9 +13,7 @@ export type SectionBackgroundParallaxMode = 'scroll' | 'pointer' | 'both'
 export type SectionBackgroundParallaxProps = {
   targetId: string
   mode?: SectionBackgroundParallaxMode
-  /** Max translation in px (per axis). Keep subtle. */
   rangePx?: number
-  /** Slight scale to prevent edge gaps when translating. */
   scale?: number
 }
 
@@ -56,7 +54,6 @@ export const SectionBackgroundParallax = ({
 
     gsap.set(media, { '--fmd-section-bg-scale': `${scale}` })
 
-    // Ensure a known baseline on mount.
     setImmediateVars(0, 0, scale)
     let scrollTrigger: ScrollTrigger | null = null
 

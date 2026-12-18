@@ -18,7 +18,6 @@ type Placement = {
   editable: boolean
 }
 
-// Keep feature-owned placements in separate files. The Website composes only the previews implemented by this build.
 export const copyUsage: readonly Placement[] = [
   ...passwordRecoveryUsage,
   ...publicChromeUsage,

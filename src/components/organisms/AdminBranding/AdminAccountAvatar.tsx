@@ -153,7 +153,6 @@ const AdminAccountAvatar: React.FC = () => {
 
   if (finalMediaURL && !imageFailed) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
       <img
         alt="account avatar"
         className={['fmd-admin-account-avatar', isOnAccountPage && 'fmd-admin-account-avatar--active']

@@ -402,7 +402,6 @@ const normalizeLandingCtaButtonLink = (
   const href = resolveHrefFromCMSLink(linkValue, isReference ? { locale, fallbackLocale: false } : undefined)
   const safeHref = normalizeSafeLandingHref(href, { allowInternalPath: true })
 
-  // Unpublished and trashed targets can appear as unresolved references in public reads.
   if (!safeHref && ((isReference && linkValue.reference) || (linkValue.type === 'custom' && linkValue.url == null)))
     return undefined
 

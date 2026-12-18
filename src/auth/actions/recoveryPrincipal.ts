@@ -10,7 +10,6 @@ export type RecoveryPrincipal =
   | { actionType: 'clinic-recovery'; collection: 'clinicStaff'; userType: 'clinic'; document: ClinicStaff }
   | { actionType: 'platform-recovery'; collection: 'platformStaff'; userType: 'platform'; document: PlatformStaff }
 
-/** Recovery admits existing principals, including staff who still need to complete their password. */
 function eligible(principal: RecoveryPrincipal) {
   const doc = principal.document
   const email = normalizeEmail(doc.email ?? '')
@@ -24,7 +23,6 @@ function eligible(principal: RecoveryPrincipal) {
   )
 }
 
-/** Six bounded queries reject duplicate emails and subjects across every authoritative collection. */
 export async function findRecoveryPrincipal(req: PayloadRequest, email: string): Promise<RecoveryPrincipal | null> {
   const candidates: RecoveryPrincipal[] = []
   for (const collection of ['patients', 'clinicStaff', 'platformStaff'] as const) {

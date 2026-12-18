@@ -1,7 +1,3 @@
-/**
- * Unit tests for getURL utilities
- */
-
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { getServerSideURL, getClientSideURL } from '@/utilities/getURL'
 
@@ -56,7 +52,6 @@ describe('getURL utilities', () => {
 
   describe('getClientSideURL', () => {
     it('should return fallback to Vercel URL when not in browser environment', () => {
-      // In Node.js test environment, canUseDOM is false, so it uses fallbacks
       process.env.VERCEL_PROJECT_PRODUCTION_URL = 'my-app.vercel.app'
       expect(getClientSideURL()).toBe('https://my-app.vercel.app')
     })
@@ -74,12 +69,11 @@ describe('getURL utilities', () => {
     })
 
     it('should handle environment variables correctly', () => {
-      // Test priority order in Node.js environment
       process.env.VERCEL_PROJECT_PRODUCTION_URL = 'vercel-app.vercel.app'
       process.env.NEXT_PUBLIC_SERVER_URL = 'https://custom-domain.com'
 
       const result = getClientSideURL()
-      expect(result).toBe('https://vercel-app.vercel.app') // Vercel URL has priority in fallback
+      expect(result).toBe('https://vercel-app.vercel.app')
     })
 
     it('should normalize Vercel URL that already includes protocol', () => {
@@ -87,9 +81,6 @@ describe('getURL utilities', () => {
 
       expect(getClientSideURL()).toBe('https://my-project.vercel.app')
     })
-
-    // Note: Browser environment tests would require a different test setup
-    // since canUseDOM is evaluated at import time
   })
 
   describe('environment integration', () => {
@@ -99,11 +90,10 @@ describe('getURL utilities', () => {
 
       const serverURL = getServerSideURL()
 
-      // In Node.js test environment, getClientSideURL uses fallback logic
       const clientURL = getClientSideURL()
 
       expect(serverURL).toBe(productionURL)
-      expect(clientURL).toBe(productionURL) // Falls back to NEXT_PUBLIC_SERVER_URL
+      expect(clientURL).toBe(productionURL)
     })
   })
 })

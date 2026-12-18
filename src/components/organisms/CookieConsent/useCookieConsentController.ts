@@ -65,15 +65,12 @@ export function useCookieConsentController({
     let currentConsent: CookieConsentState | null = null
     try {
       currentConsent = config?.enabled && !persistenceFailed.current ? readConsent(config.consentVersion) : null
-    } catch {
-      // Browser storage can be unavailable. Optional tools remain disabled.
-    }
+    } catch {}
     setClientState({ version: config?.consentVersion, consent: currentConsent })
     setCategoryDrafts(buildCategoryDraft(config?.categories ?? [], currentConsent?.categories))
   }, [config?.categories, config?.consentVersion, config?.enabled, readConsent])
 
   React.useEffect(() => {
-    // Reconcile storage before applying a decision, including when the manager remounts.
     if (clientState === null) return
     onAnalyticsConsentChange(isReady && isCookieConsentToolAllowed('posthog', config, consent?.categories))
   }, [clientState, config, consent, isReady, onAnalyticsConsentChange])
@@ -97,9 +94,7 @@ export function useCookieConsentController({
         if (JSON.stringify(storedConsent) === JSON.stringify(nextConsent)) {
           persistedConsent = storedConsent
         }
-      } catch {
-        // A failed write or read must not enable optional tools.
-      }
+      } catch {}
       persistenceFailed.current = persistedConsent === null
       setClientState({ version: config.consentVersion, consent: persistedConsent })
       setCategoryDrafts(buildCategoryDraft(config.categories, persistedConsent?.categories))

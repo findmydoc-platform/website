@@ -29,7 +29,6 @@ function legacyGrantGroup(name: string, grants: string[]): GroupField {
   }
 }
 
-// Keep the existing columns for the previous application version. Only task grants authorize tools.
 const legacyGrantFields = [
   ...legacyReadOnly.map((name) => legacyGrantGroup(name, ['find'])),
   ...legacyReadWrite.map((name) => legacyGrantGroup(name, ['find', 'create', 'update'])),
@@ -84,7 +83,6 @@ function taskGrantSection({ name, label, description, grants }: TaskGrantSection
 }
 
 export function buildMcpApiKeyFields(fields: Field[], taskSections: readonly TaskGrantSection[]): Field[] {
-  // Payload generates one checkbox per custom tool. The groups below store per-action grants instead.
   const keyFields = fields.filter(
     (field) =>
       field.type !== 'collapsible' ||

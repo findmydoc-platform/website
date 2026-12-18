@@ -11,7 +11,6 @@ export function hasClinicGroupChange(req: PayloadRequest): boolean {
   return Boolean(capability && typeof capability === 'object' && writes.has(capability))
 }
 
-/** Only this command can authorize a transfer; request flags and raw relationship writes cannot. */
 export function requireClinicGroupChange(
   req: PayloadRequest,
   clinicId: number,
@@ -26,7 +25,6 @@ export function requireClinicGroupChange(
     throw new APIError('Clinic group membership changed. Reload before trying again.', 409)
 }
 
-/** Native Payload owns the clinic barrier, current membership check, relationship write and commit. */
 export async function changeClinicGroup(req: PayloadRequest, clinicId: number, change: ClinicGroupChange) {
   if ((await platformClinicTrustAccess({ req })) !== true)
     throw new APIError('Clinic group management requires an authorized platform operator.', 403)
@@ -75,7 +73,6 @@ export const clinicGroupMembershipEndpoint: Endpoint = {
       const clinic = await changeClinicGroup(req, clinicId, body as ClinicGroupChange)
       return Response.json({ id: clinic.id, group: clinic.group ?? null }, { headers })
     } catch (error) {
-      // Native Payload merges request-owned headers when serializing the unchanged command error.
       req.responseHeaders ??= new Headers()
       req.responseHeaders.set('Cache-Control', headers['Cache-Control'])
       req.responseHeaders.append('Vary', headers.Vary)

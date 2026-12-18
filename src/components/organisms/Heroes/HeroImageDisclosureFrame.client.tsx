@@ -37,7 +37,6 @@ export function HeroImageDisclosureFrame({ className, ...props }: Omit<AiImageDi
       }
 
       const bounds = badge.getBoundingClientRect()
-      // Measure from the assigned corner, even while the badge is shifted.
       const restingTop = bounds.top - shift
       const restingBottom = bounds.bottom - shift
       const controls = [cookieLauncher, search]

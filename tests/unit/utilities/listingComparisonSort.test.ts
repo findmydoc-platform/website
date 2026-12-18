@@ -28,9 +28,6 @@ describe('sortListingComparison', () => {
     ]
 
     const result = sortListingComparison(clinics, 'rank')
-    // 'rank' maps to the UI label "Best match" and should preserve the
-    // upstream/default ordering rather than attempting to sort by a removed
-    // `rank` property.
     expect(result.map((c) => c.name)).toEqual(['Clinic C', 'Clinic A', 'Clinic B'])
   })
 

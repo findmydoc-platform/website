@@ -31,12 +31,6 @@ async function validateMediaOwnership(
   }
 }
 
-/**
- * Enforces required media relationships and validates referenced media ownership/publication state.
- * - Before and after media must both be present
- * - Verifies referenced media belong to the same clinic
- * - When entry status is published, requires both media to be published
- */
 export const beforeChangeClinicGalleryEntry: CollectionBeforeChangeHook<ClinicGalleryEntry> = async ({
   data,
   originalDoc,
@@ -69,8 +63,6 @@ export const beforeChangeClinicGalleryEntry: CollectionBeforeChangeHook<ClinicGa
   for (const id of mediaIds) {
     await validateMediaOwnership(req, id, clinicId, requirePublished)
   }
-
-  // publishedAt transition handled by a shared hook registered at the collection level
 
   return draft
 }

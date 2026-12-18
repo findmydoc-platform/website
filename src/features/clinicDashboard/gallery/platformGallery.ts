@@ -101,7 +101,6 @@ export async function uploadPlatformClinicGalleryDraft(
   return { clinicId, locale, ...describeGalleryMedia(media, locale) }
 }
 
-/** Add one existing clinic image through the same revision-protected gallery command as the dashboard. */
 export async function appendPlatformClinicGalleryMedia(
   req: PayloadRequest,
   mediaId: number,

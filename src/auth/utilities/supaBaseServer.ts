@@ -1,7 +1,6 @@
 import { clearAuthCookiesAtScopes, createServerClient, type CookieOptions } from '@supabase/ssr'
 import { cookies } from 'next/headers.js'
 
-// Common configuration for createServerClient
 const getSupabaseConfig = () => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -19,7 +18,6 @@ const getSupabaseConfig = () => {
 export async function createClient(signal?: AbortSignal) {
   const { url, key } = getSupabaseConfig()
   const cookieStore = await cookies()
-  // console.debug('createClient cookies:', cookieStore.getAll().map(c => c.name))
   return createServerClient(url, key, {
     ...(signal ? { global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', signal }) } } : {}),
     cookies: {
@@ -35,7 +33,6 @@ export async function createClient(signal?: AbortSignal) {
   })
 }
 
-/** Remove every chunk of the local SSR session after global recovery sign-out. */
 export async function clearLocalAuthSession() {
   const { url } = getSupabaseConfig()
   const storageKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`
@@ -50,13 +47,11 @@ export async function clearLocalAuthSession() {
   })
 }
 
-/** Revoke the verified recovery session globally without removing local cookies on a provider error. */
 export async function signOutRecoverySession(accessToken: string, signal?: AbortSignal) {
   const admin = await createAdminClient(signal)
   return admin.auth.admin.signOut(accessToken, 'global')
 }
 
-/** Verify a callback token before allowing its returned identity to write browser session cookies. */
 export function createVerificationClient(signal?: AbortSignal) {
   const { url, key } = getSupabaseConfig()
   const storageKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`
@@ -90,7 +85,6 @@ export function createVerificationClient(signal?: AbortSignal) {
   }
 }
 
-// Create a Supabase admin client for server-side admin operations
 export async function createAdminClient(signal?: AbortSignal) {
   const { url } = getSupabaseConfig()
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -105,9 +99,7 @@ export async function createAdminClient(signal?: AbortSignal) {
       getAll() {
         return []
       },
-      setAll() {
-        // Admin client doesn't need cookie management
-      },
+      setAll() {},
     },
   })
 }

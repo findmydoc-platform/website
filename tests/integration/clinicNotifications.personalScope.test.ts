@@ -27,9 +27,7 @@ import { testSlug } from '../fixtures/testSlug'
 
 const identity = vi.hoisted(() => ({ validate: vi.fn() }))
 const afterMock = vi.hoisted(() => vi.fn())
-// Direct native endpoint fixtures have no Next request scope for its external post-response scheduler.
 vi.mock('next/server.js', () => ({ after: afterMock }))
-// External Bearer identity is isolated; current principal, clinic rights and receipts use native Payload/Postgres.
 vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
   ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
   validateSupabaseBearerToken: identity.validate,
@@ -428,7 +426,6 @@ describe('personal notifications across current clinic assignments', () => {
         const filtered = await readClinicReviewPage(filteredRequest, String(second))
         expect(filtered.docs.map((item) => item.id)).not.toContain(exactId)
       }
-      // A local Payload user never substitutes for the endpoint's independently verified personal identity.
       for (const bearer of [null, foreignBearer]) {
         const denied = await detail(second, exactId, bearer)
         expect(denied.status).toBe(401)
@@ -439,7 +436,6 @@ describe('personal notifications across current clinic assignments', () => {
       expect(opened.headers.get('Cache-Control')).toContain('no-store')
       const body = await opened.json()
       expect(kind === 'inquiry' ? body.inquiry.id : body.data.id).toBe(exactId)
-      // Browser selection and an authorized fetch do not create notification receipts.
       expect(
         (await page()).items
           .find((item) => item.presentationId === fixed.presentationId)
@@ -452,8 +448,6 @@ describe('personal notifications across current clinic assignments', () => {
       await replaceClinicStaffAssignment(operator, Number(manager.user!.id), { scope: 'local', clinicId: first })
       try {
         expect((await detail(second, exactId)).status).toBe(403)
-        // The personal command filters inaccessible IDs while another clinic remains eligible.
-        // Its success envelope does not grant the exact target or create any receipt for it.
         await expect(markClinicNotificationsRead(manager, { notificationIds: selection })).resolves.toEqual({
           contractVersion: 'clinic-notifications-v1',
           serverTime: expect.any(String),

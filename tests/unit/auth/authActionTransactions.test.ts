@@ -39,7 +39,7 @@ describe('AuthAction owner over installed transaction controls', () => {
         payload: { logger: { error() {} } },
         drizzle: {
           transaction: async (work: (transaction: object) => Promise<void>) => {
-            await Promise.resolve() // A real driver acquires its session before invoking the callback.
+            await Promise.resolve()
             try {
               await work({})
             } catch (signal) {

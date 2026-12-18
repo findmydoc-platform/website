@@ -145,7 +145,6 @@ export const validateInquiryModerationCase: CollectionBeforeValidateHook = async
       originalDoc?.reporterKind === 'clinic' &&
       sameId(record.clinic, originalDoc.clinic) &&
       sameId(record.reporterClinicStaff, originalDoc.reporterClinicStaff)
-    // The reporter is historical evidence; validate current access only when binding a new reporter.
     if (!storedReporterUnchanged) {
       await validateClinicActor(
         req,

@@ -468,7 +468,6 @@ export function ListingComparisonFilters({
     normalizedTreatmentSearch.length > 0 ? t('noMatchingTreatments') : t('noScopedTreatments')
 
   const onChangeRef = React.useRef<typeof onChange>(onChange)
-  // Update ref synchronously during render (standard pattern for storing latest callback)
   onChangeRef.current = onChange
 
   const toggleOpenSection = React.useCallback((section: keyof typeof openSections) => {

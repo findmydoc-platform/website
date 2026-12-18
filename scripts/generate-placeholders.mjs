@@ -1,29 +1,3 @@
-/**
- * generate-placeholders.mjs
- *
- * Quick generator for lightweight placeholder SVGs used in Storybook and local scaffolding.
- * This script is explicit: pass one or more sizes and one or more output directories.
- * It will create SVG files named `<prefix>-<W>-<H>.svg` (default prefix: `placeholder`).
- *
- * Usage examples:
- *   node scripts/generate-placeholders.mjs --dir src/stories/assets --size 1440x900 --size 80x80
- *   node scripts/generate-placeholders.mjs --dir public/images --size 576x968 --force
- *   node scripts/generate-placeholders.mjs 1440x900 80x80 --dir src/stories/assets
- *
- * Options:
- *   --dir <path>        Output directory (repeatable)
- *   --size <WxH>        Size like 1440x900 (repeatable). Positional sizes also supported.
- *   --prefix <string>   Filename prefix (default: placeholder)
- *   --force             Overwrite existing SVGs
- *   -h, --help          Show this help
- *
- * Notes:
- * - The generator produces modest, stylized SVGs (rounded rect, subtle gradient and blobs)
- *   intended for placeholder/visual scaffolding only.
- * - This script intentionally does NOT scan directories for existing PNGs; pass explicit
- *   sizes and directories so outputs are deterministic.
- */
-
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -52,11 +26,8 @@ function buildSvg({
 }) {
   const rx = clamp(Math.round(Math.min(width, height) * 0.06), 12, 48)
   const baseFontSize = clamp(Math.round(Math.min(width, height) * 0.12), 18, 140)
-  // Estimate average character width relative to font-size. 0.55 is a reasonable average
-  // for UI sans fonts; we'll shrink font-size if the estimated text width would overflow.
   const avgCharWidthFactor = 0.55
 
-  // inset: fraction of width/height to reserve as padding (e.g., 0.06 -> 6%).
   const contentInset = clamp(Number(inset) || 0.06, 0, 0.3)
   const innerWidth = Math.round(width * (1 - 2 * contentInset))
   const innerHeight = Math.round(height * (1 - 2 * contentInset))
@@ -72,7 +43,6 @@ function buildSvg({
   const subFontSize = clamp(Math.round(fontSize * 0.28), 12, 32)
   const bigOpacity = 0.32
 
-  // Position decorative circles using the inset so visuals don't hit the edges.
   const circle1Cx = Math.round(width * (contentInset + 0.65 * (1 - contentInset)))
   const circle1Cy = Math.round(height * (contentInset + 0.2 * (1 - contentInset)))
   const circle1R = Math.round(Math.min(innerWidth, innerHeight) * 0.32)
@@ -81,24 +51,20 @@ function buildSvg({
   const circle2Cy = Math.round(height * (contentInset + 0.72 * (1 - contentInset)))
   const circle2R = Math.round(Math.min(innerWidth, innerHeight) * 0.4)
 
-  // Watermark placement: bottom-right inside inset area with even padding.
   let watermarkGroup = ''
   if (watermarkContent) {
     const wmFrac = clamp(Number(watermarkScale) || 0.08, 0.02, 0.5)
     const wmOpacity = Math.max(0, Math.min(1, Number(watermarkOpacity) || 0.5))
     const fillAttr = watermarkColor ? `fill="${watermarkColor}"` : 'fill="currentColor"'
 
-    // Default fallback viewBox if not provided
     const vb = watermarkViewBox || { minX: 0, minY: 0, width: 512, height: 512 }
     const s = (wmFrac * width) / (vb.width || 1)
-    // Use a single uniform pixel padding for both right and bottom to keep distances equal.
     const padPx = Math.round(Math.min(width, height) * contentInset)
     const scaledW = Math.round(s * (vb.width || 0))
     const scaledH = Math.round(s * (vb.height || 0))
     const wmX = width - padPx - scaledW
     const wmY = height - padPx - scaledH
 
-    // Normalize to viewBox origin, then scale, then place at bottom-right padding.
     watermarkGroup = `\n  <g transform="translate(${wmX}, ${wmY}) scale(${s}) translate(${-vb.minX || 0}, ${-vb.minY || 0})" opacity="${wmOpacity}" ${fillAttr}>\n    ${watermarkContent}\n  </g>`
   }
   const svgString = `<?xml version="1.0" encoding="UTF-8"?>
@@ -154,7 +120,6 @@ Options:
 }
 
 function parseArgs(argv) {
-  /** @type {{ dirs: string[]; sizes: string[]; prefix: string; label?: string; watermark?: string; watermarkOpacity?: string; watermarkScale?: string; watermarkColor?: string; gradStart?: string; gradEnd?: string; circle1Color?: string; circle1Opacity?: string; circle2Color?: string; circle2Opacity?: string; out?: string; force: boolean; help: boolean }} */
   const parsed = {
     dirs: [],
     sizes: [],
@@ -309,7 +274,6 @@ function parseArgs(argv) {
       continue
     }
 
-    // Allow positional sizes too.
     if (SIZE_RE.test(arg)) {
       parsed.sizes.push(arg)
       continue
@@ -355,14 +319,11 @@ async function main() {
   const dirs = parsed.dirs.map((dir) => path.resolve(process.cwd(), dir))
   const sizes = parsed.sizes.map(parseSize)
   const updates = []
-  // If watermark path provided, read and strip outer <svg> wrapper so it can be inlined.
   let watermarkContent = undefined
-  /** @type {{minX:number;minY:number;width:number;height:number}|undefined} */
   let watermarkViewBox = undefined
   if (parsed.watermark) {
     try {
       const raw = await fs.readFile(path.resolve(process.cwd(), parsed.watermark), 'utf8')
-      // Extract viewBox if present
       const vbMatch = raw.match(/viewBox\s*=\s*"([\d\.]+)\s+([\d\.]+)\s+([\d\.]+)\s+([\d\.]+)"/i)
       if (vbMatch) {
         watermarkViewBox = {
@@ -372,7 +333,6 @@ async function main() {
           height: Number(vbMatch[4]) || 0,
         }
       }
-      // remove outer <svg ...> and </svg>
       watermarkContent = raw
         .replace(/^[\s\S]*?<svg[^>]*>/i, '')
         .replace(/<\/svg>\s*$/i, '')
@@ -487,9 +447,7 @@ async function main() {
           try {
             await fs.access(svgPath)
             continue
-          } catch {
-            // Not present, proceed.
-          }
+          } catch {}
         }
 
         await fs.writeFile(svgPath, svg, 'utf8')

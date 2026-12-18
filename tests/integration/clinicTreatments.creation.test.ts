@@ -49,7 +49,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
   }, 60000)
 
   afterEach(async () => {
-    // Clean up created clinic treatments
     while (createdClinicTreatmentIds.length) {
       const id = createdClinicTreatmentIds.pop()
       if (!id) continue
@@ -193,7 +192,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         collection: 'clinictreatments',
         data: {
           clinic: clinic.id,
-          // Missing required treatment and price
         } as Partial<Clinictreatment>,
         overrideAccess: true,
         depth: 0,
@@ -260,7 +258,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
 
     createdClinicTreatmentIds.push(firstTreatment.id)
 
-    // Try to create duplicate clinic-treatment combination
     await expect(
       payload.create({
         collection: 'clinictreatments',
@@ -313,7 +310,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       slugPrefix: `${slugPrefix}-hook-update`,
     })
 
-    // Create initial clinic treatment
     const clinicTreatment = await payload.create({
       collection: 'clinictreatments',
       data: {
@@ -327,7 +323,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
 
     createdClinicTreatmentIds.push(clinicTreatment.id)
 
-    // Get treatment state after initial create
     const treatmentAfterCreate = await payload.findByID({
       collection: 'treatments',
       id: secondTreatmentId,
@@ -336,7 +331,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
 
     expect(treatmentAfterCreate.averagePrice).toBeCloseTo(3000, 5)
 
-    // Update clinic treatment price
     await payload.update({
       collection: 'clinictreatments',
       id: clinicTreatment.id,
@@ -347,7 +341,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       overrideAccess: true,
     })
 
-    // Check that the treatment's average price was updated by the hook
     const treatmentAfterUpdate = await payload.findByID({
       collection: 'treatments',
       id: secondTreatmentId,

@@ -1,7 +1,6 @@
 import { sql, type PostgresAdapterArgs } from '@payloadcms/db-postgres'
 import { uniqueIndex } from '@payloadcms/db-postgres/drizzle/pg-core'
 
-// Payload's native schema hook keeps the partial index in generated migration snapshots.
 export const transactionalEmailEventSchema: NonNullable<PostgresAdapterArgs['afterSchemaInit']>[number] = ({
   schema,
   extendTable,

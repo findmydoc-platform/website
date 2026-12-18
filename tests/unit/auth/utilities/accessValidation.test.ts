@@ -1,7 +1,3 @@
-/**
- * Simple unit tests for access validation utilities.
- */
-
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import {
   validateClinicAccess,
@@ -21,7 +17,6 @@ vi.mock('@/auth/utilities/clinicPrincipalAccess', () => accessStateMocks)
 type ClinicUser = PayloadClinicStaff
 type ClinicUserOverrides = Partial<ClinicUser> & { userType?: string }
 
-// Mock payload
 const mockPayload = {
   find: vi.fn(),
   logger: {
@@ -129,7 +124,7 @@ describe('accessValidation utilities', () => {
       const authData = {
         supabaseUserId: 'supabase-123',
         userEmail: 'test@example.com',
-        userType: 'invalid' as unknown as UserType, // Cast to bypass TypeScript for testing
+        userType: 'invalid' as unknown as UserType,
       }
 
       const result = validateUserTypePermissions(authData)
@@ -161,7 +156,7 @@ describe('accessValidation utilities', () => {
       const authData = {
         supabaseUserId: 'supabase-123',
         userEmail: 'test@example.com',
-        userType: 'invalid' as unknown as UserType, // Cast to bypass TypeScript for testing
+        userType: 'invalid' as unknown as UserType,
       }
 
       const userResult: UserResult = {

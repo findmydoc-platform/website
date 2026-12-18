@@ -4,7 +4,6 @@ import { InquiryCommunicationServiceError } from '@/features/inquiryCommunicatio
 import type { NotificationMember } from './contracts'
 import { readClinicReviewNotificationProjection } from './reviewProjection'
 
-/** Feed and acknowledgements share current notification authorization, independently of destination availability. */
 async function readNotificationSourceProjection(
   req: PayloadRequest,
   member: NotificationMember,
@@ -21,7 +20,6 @@ async function readNotificationSourceProjection(
   }
 }
 
-/** Deduplicates source reads inside one feed scan or locked command phase, never across requests or phases. */
 export function createNotificationSourceProjector(req: PayloadRequest) {
   const projections = new Map<string, ReturnType<typeof readNotificationSourceProjection>>()
   return (member: NotificationMember, clinicId: string) => {

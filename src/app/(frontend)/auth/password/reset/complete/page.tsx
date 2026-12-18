@@ -41,9 +41,7 @@ export default async function CompleteResetPage({
       inquiryContinuationPending =
         inquiry === 'continue' && context.flow === 'patient-recovery' && context.stage === 'signed-out'
     }
-  } catch {
-    /* Missing authority shares the safe invalid-link state. */
-  }
+  } catch {}
   const locale = uiCopyLocaleFromHeaders(await headers())
   const copy = await recoveryCompletionCopy(locale)
   return (

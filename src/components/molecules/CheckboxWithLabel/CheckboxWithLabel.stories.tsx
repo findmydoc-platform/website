@@ -32,14 +32,11 @@ export const Default: Story = {
     const checkbox = canvas.getByRole('checkbox', { name: 'Option' })
     const state = () => canvas.getByTestId('checked-state')
 
-    // Initial state is unchecked
     expect(state()).toHaveTextContent('unchecked')
 
-    // Toggle on
     await userEvent.click(checkbox)
     expect(state()).toHaveTextContent('checked')
 
-    // Toggle off
     await userEvent.click(checkbox)
     expect(state()).toHaveTextContent('unchecked')
   },
@@ -55,7 +52,6 @@ export const Disabled: Story = {
     const canvas = within(canvasElement)
     const checkbox = canvas.getByRole('checkbox', { name: 'Option' })
 
-    // Checkbox should be disabled and not respond to clicks
     expect(checkbox).toBeDisabled()
     await userEvent.click(checkbox)
   },

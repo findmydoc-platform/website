@@ -10,7 +10,6 @@ type Schedule = {
   processing?: boolean | null
 }
 type RequestContext = { req: PayloadRequest; creationFailed?: boolean; cancelled?: boolean }
-// Next.js can load the config and Admin action through separate server bundles.
 const contextKey = Symbol.for('findmydoc.post-scheduling.request.v1')
 const existingContext: unknown = Reflect.get(globalThis, contextKey)
 export const schedulingRequest = (existingContext ??
@@ -42,9 +41,7 @@ function fields(schedule: Schedule) {
   if (typeof input.timezone === 'string') {
     try {
       timezone = new Intl.DateTimeFormat('en', { timeZone: input.timezone }).resolvedOptions().timeZone
-    } catch {
-      /* Unknown timezone is omitted. */
-    }
+    } catch {}
   }
   return {
     collection: 'posts',
@@ -77,7 +74,6 @@ export function logSchedule(
   extra: Record<string, unknown> = {},
   error?: unknown,
 ) {
-  // Logging must not change native scheduling, deletion or publication outcomes.
   try {
     const context = getRequestLogContext({ req, headers: req?.headers })
     const logger = payload.logger.child(
@@ -95,9 +91,7 @@ export function logSchedule(
     }
     if (error === undefined) logger.info(entry, 'Post scheduling lifecycle')
     else logger.error(entry, 'Post scheduling lifecycle failed')
-  } catch {
-    /* Diagnostics must not replace the native result. */
-  }
+  } catch {}
 }
 
 async function schedules(req: PayloadRequest, where: Where): Promise<Schedule[] | undefined> {
@@ -167,7 +161,6 @@ async function observeDeletion<Result>(
   }
   return deletionRequest.run(observation, async () => {
     const result = await operation()
-    // Native deletion has returned, including its owned transaction commit and bulk outcomes.
     try {
       const request = observation.req
       if (!request || (!observation.pending.size && !observation.explicit.length)) return result
@@ -206,7 +199,6 @@ async function observeDeletion<Result>(
   })
 }
 
-/** Decorate native APIs after Payload has generated its scheduled publication task. */
 export function installPostSchedulingLogs(payload: Payload) {
   if (installed.has(payload)) return
   installed.add(payload)

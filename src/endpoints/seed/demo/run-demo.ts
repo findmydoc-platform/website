@@ -137,7 +137,6 @@ export async function runDemoSeeds(payload: Payload, options: { reset?: boolean 
     }
   }
 
-  // Apply related posts after all posts exist, so every stableId can resolve.
   try {
     const relationResult = await applyPostRelations(payload, resolvers)
     units.push(relationResult)

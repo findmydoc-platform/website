@@ -248,7 +248,6 @@ async function runDoctorImageStorageWrite<Context, Result>(
       return command(context)
     })
   } catch (error) {
-    // Payload's storage adapters can change the file before the database transaction commits.
     if (storageWriteStarted && error instanceof McpTaskError && error.code === 'conflict') {
       throw new McpTaskError('write_indeterminate')
     }
@@ -256,7 +255,6 @@ async function runDoctorImageStorageWrite<Context, Result>(
   }
 }
 
-// Base64 and the other JSON-RPC fields must fit the MCP transport's 4 MiB request body limit.
 const maxUploadBytes = 3_100_000
 
 export const doctorImageFileTools = [
@@ -296,7 +294,6 @@ export const doctorImageFileTools = [
             >
             const image = await req.payload.create({
               collection: 'doctorMedia',
-              // The native doctor-media hook generates the storage path.
               data: metadata as DoctorImageCreateData,
               file: { name, mimetype: mimeType, size: data.length, data },
               depth: 0,

@@ -203,7 +203,6 @@ describe('frontend sitemap routes', () => {
     expect(body.entries.find((entry: { loc: string }) => entry.loc === 'https://findmydoc.eu/')).toMatchObject({
       lastmod: '2026-01-01T00:00:00.000Z',
     })
-    // A CMS catch-all document cannot supply freshness for the dedicated About route.
     expect(
       body.entries.find((entry: { loc: string }) => entry.loc === 'https://findmydoc.eu/about'),
     ).not.toHaveProperty('lastmod')

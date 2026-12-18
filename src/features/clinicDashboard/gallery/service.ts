@@ -389,7 +389,6 @@ async function commitClinicGallery(
   const command = async () => {
     const context = await readGalleryContext(req, clinicId, !platform)
     if (platform) {
-      // The native command owns the computed media status and gallery linkage.
       const access = await currentClinicProfileAccess({ id: context.clinic.id, req })
       if (access !== true || !platformOnlyFieldAccess({ req }) || isPlatformStaff({ req }) !== true) {
         throw new APIError('Gallery access denied.', 403)
@@ -455,7 +454,6 @@ async function commitClinicGallery(
       const editDefaultAlt = platform?.locale === 'en' && !media.localizedAlt?.trim()
       const editDefaultCaption = platform?.locale === 'en' && media.localizedCaption == null
       const text = {
-        // Native publication still requires default alt. An existing English override stays localized.
         ...(!platform || !media.alt?.trim() || (altChanged && editDefaultAlt) ? { alt } : {}),
         ...(platform && altChanged && !editDefaultAlt ? { localizedAlt: alt } : {}),
         ...(captionText !== undefined && (!platform || (captionChanged && editDefaultCaption))
@@ -649,7 +647,6 @@ export const discardClinicGalleryDrafts = async (
   return ids
 }
 
-/** A protected image URL selects one stored media record; it never supplies authorization. */
 export async function readClinicGalleryImageSource(
   req: PayloadRequest,
   clinicId: RelationId,

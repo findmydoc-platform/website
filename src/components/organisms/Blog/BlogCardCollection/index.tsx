@@ -30,20 +30,6 @@ export type BlogCardCollectionProps = {
   }
 }
 
-/**
- * BlogCardCollection Component
- *
- * Section wrapper for displaying a collection of blog posts.
- * Integrated with SectionBackground for media backgrounds with parallax effects.
- *
- * Features:
- * - Grid layout (3 columns on desktop)
- * - Background image support with overlay/parallax
- * - Blue variant for dark backgrounds
- * - CTA button linking to full blog listing
- *
- * Used on: Homepage blog section
- */
 export const BlogCardCollection: React.FC<BlogCardCollectionProps> = ({
   posts = [],
   className,

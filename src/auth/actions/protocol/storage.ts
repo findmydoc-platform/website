@@ -48,7 +48,6 @@ const guardDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
   if (grant?.kind !== 'delete' || grant.id !== id) throw new APIError('Protocol storage is private.', 403)
 }
 
-/** Register only namespace guards on the generated native KV collection; its schema and denied CRUD stay unchanged. */
 export function protectAuthActionProtocolStorage(payload: Payload) {
   const config = payload.collections['payload-kv']?.config
   if (!config) throw new Error('Auth-action protocol storage unavailable.')

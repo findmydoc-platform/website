@@ -1,7 +1,3 @@
-/**
- * Unit tests for auth configuration module.
- */
-
 import { describe, it, expect } from 'vitest'
 import { VALID_USER_TYPES, USER_CONFIG, getUserConfig } from '@/auth/config/authConfig'
 
@@ -71,8 +67,7 @@ describe('authConfig', () => {
 
     it('should throw error for null', () => {
       expect(() => {
-        // @ts-expect-error - intentionally passing null for test
-        getUserConfig(null)
+        getUserConfig(null as unknown as string)
       }).toThrow('Invalid user type: null')
     })
   })

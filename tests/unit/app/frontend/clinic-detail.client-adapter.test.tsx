@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { locks } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 

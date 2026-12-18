@@ -25,7 +25,6 @@ export async function readEligibleExistingClinicStaff(
   ).docs[0]
   if (!visible?.email) return null
 
-  // Activation proof is private. Inspect it only for the exact staff record the caller can read.
   const staff = await req.payload.findByID({
     collection: 'clinicStaff',
     id: visible.id,

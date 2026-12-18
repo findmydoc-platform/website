@@ -15,7 +15,6 @@ type DoctorCollection = 'doctors' | 'doctorspecialties' | 'doctorMedia'
 const response = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: CLINIC_DASHBOARD_PRIVATE_LIVE_HEADERS })
 
-/** The path selects a clinic. Native collection access and hooks authorize every stored source and write. */
 function handler(
   collection: DoctorCollection,
   method: 'get' | 'post' | 'patch' | 'delete',
@@ -164,7 +163,6 @@ const doctorImageHandler: PayloadHandler = async (req) => {
     const source = new URL(media.url, getServerSideURL())
     if (source.origin !== new URL(getServerSideURL()).origin || !source.pathname.startsWith('/api/doctorMedia/file/'))
       throw new Error('Invalid doctor image source.')
-    // Use this Website invocation's identity after validating the stored destination.
     const deploymentToken = req.headers.get('x-vercel-oidc-token')
     const upstream = await fetch(source, {
       cache: 'no-store',

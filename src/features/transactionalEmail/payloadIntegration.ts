@@ -31,7 +31,6 @@ async function withStorage<Result>(
   if (!isActiveTransaction(req, transactionID)) throw new TransactionalEmailError('storage-unavailable')
   const capability = openStorageCapability(transactionID)
   try {
-    // Payload treats a promise-valued transaction ID as borrowed and leaves rollback to its owner.
     const internalReq = await createLocalReq(
       {
         context: capability.context,
@@ -212,7 +211,6 @@ function runTransactionalEmailTransactionWithRuntime<Result>(
   )
 }
 
-/** The Website integration owns this outer response boundary and repeats the whole business callback. */
 export function runTransactionalEmailTransaction<Result>(
   req: PayloadRequest,
   work: (transactionReq: PayloadRequest, commands: TransactionalEmailCommands) => Promise<Result>,

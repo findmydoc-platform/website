@@ -81,8 +81,6 @@ export async function readPostDraftState(req: PayloadRequest, id: number, locale
       image: post.meta?.image ? referenceId(post.meta.image) : null,
     },
   }
-  // The token compares the selected language and shared references. A write to another
-  // language alone does not invalidate this preview, even if the Post's updatedAt changes.
   const snapshot = { id, locale, status, data }
   const revision = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
   return { ...snapshot, revision }

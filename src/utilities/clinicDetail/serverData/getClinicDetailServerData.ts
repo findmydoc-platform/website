@@ -204,7 +204,6 @@ async function buildPublicProfileImages(payload: Payload, clinic: Clinic, locale
     depth: 0,
     limit: ids.length,
     pagination: false,
-    // Gallery files are publicly readable, but their REST documents remain staff-scoped.
     overrideAccess: true,
     locale,
     fallbackLocale: false,

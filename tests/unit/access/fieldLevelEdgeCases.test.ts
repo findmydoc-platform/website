@@ -2,15 +2,8 @@ import { describe, test, expect } from 'vitest'
 import { createMockReq } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
 
-// Import field access functions to test complex scenarios
 import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 
-/**
- * Field-Level Permission Edge Cases
- *
- * Tests verify field access scenarios for administrative field protection.
- * Core logic: Only Platform Staff can access status/admin fields.
- */
 describe('Field-Level Permission Edge Cases', () => {
   describe('Core Access Control', () => {
     test.each([
@@ -98,7 +91,6 @@ describe('Field-Level Permission Edge Cases', () => {
   describe('Security and Context Independence', () => {
     test('Additional context data should not affect field access decision', () => {
       const req = createMockReq(mockUsers.platform())
-      // Add extra context - should not affect the decision
       req.sessionId = 'test-session'
       req.operation = 'update'
       req.data = { status: 'approved' }
@@ -112,7 +104,6 @@ describe('Field-Level Permission Edge Cases', () => {
       const req = createMockReq({
         id: 1,
         collection: 'unknown',
-        // Malicious attempts to bypass checks
         isPlatform: true,
         adminAccess: true,
         permissions: ['all'],
@@ -120,23 +111,20 @@ describe('Field-Level Permission Edge Cases', () => {
       })
 
       const result = platformOnlyFieldAccess({ req })
-      expect(result).toBe(false) // Should be denied based on actual userType
+      expect(result).toBe(false)
     })
 
     test('Field access should be consistent regardless of operation context', () => {
       const platformUser = mockUsers.platform()
       const clinicUser = mockUsers.clinic()
 
-      // Test different operation contexts
       const operations = ['create', 'update', 'read']
 
       operations.forEach((operation) => {
-        // Platform should always have access
         const platformReq = createMockReq(platformUser)
         platformReq.operation = operation
         expect(platformOnlyFieldAccess({ req: platformReq })).toBe(true)
 
-        // Non-platform should always be denied
         const clinicReq = createMockReq(clinicUser)
         clinicReq.operation = operation
         expect(platformOnlyFieldAccess({ req: clinicReq })).toBe(false)

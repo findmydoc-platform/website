@@ -35,8 +35,6 @@ validate_deployment_metadata() {
 }
 
 build_preview_without_root_env_files() (
-  # Vercel adds root .env files to functions even when Next.js tracing excludes them.
-  # Preview values come from the pulled .vercel environment and the runner instead.
   environment_backup="$(mktemp -d)"
   restore_root_env_files() {
     local environment_file

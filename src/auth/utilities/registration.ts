@@ -1,7 +1,6 @@
 import { getLoggedSupabaseAdminClient } from './supabaseLogger'
 import { hashLogValue, type ServerLogger } from '@/utilities/logging/shared'
 
-// Registration data types
 export interface BaseRegistrationData {
   email: string
   password: string | null | undefined
@@ -9,7 +8,6 @@ export interface BaseRegistrationData {
   lastName: string
 }
 
-// Supabase user creation configuration
 export interface SupabaseUserConfig {
   email: string
   password: string
@@ -37,7 +35,6 @@ const getLoggedAdminClient = async (
   })
 }
 
-// Create a Supabase user with common error handling
 export async function createSupabaseUser(config: SupabaseUserConfig, logger?: ServerLogger) {
   const { activeLogger, supabase } = await getLoggedAdminClient(logger, {
     emailHash: hashLogValue(config.email),
@@ -81,7 +78,6 @@ export async function createSupabaseUser(config: SupabaseUserConfig, logger?: Se
   return data.user
 }
 
-//patient, clinic, platform
 export function createSupabaseUserConfig(
   data: BaseRegistrationData & { password: string },
   userType: string,

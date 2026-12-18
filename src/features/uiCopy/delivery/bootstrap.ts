@@ -16,7 +16,6 @@ type Proof = z.infer<typeof storedPreviewBootstrap>
 const bootstrapKey = 'ui-copy-delivery:preview-bootstrap'
 const initialCandidateKey = (commit: string) => bootstrapKey + ':candidate:' + commit
 
-// The original Preview initializer predated durable receipts. This exact proof is documented with its verified run.
 const historicalBootstrap: Proof = {
   pull: 20,
   commit: '6e08cba67609c2ebbd6db108f372369ac12904c2',

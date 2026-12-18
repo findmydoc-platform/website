@@ -77,7 +77,6 @@ export function ClinicProfileComplete({
     const target = event.target
     if (!event.currentTarget.contains(target)) return
     cancelAnimationFrame(focusFrame.current)
-    // The browser can scroll the focused control after dispatching its focus event.
     focusFrame.current = requestAnimationFrame(() => {
       const rail = inquiryRail.current
       if (!rail || rail.inert || rail.contains(target) || target !== document.activeElement) return

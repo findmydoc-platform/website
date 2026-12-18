@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'

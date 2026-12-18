@@ -17,7 +17,6 @@ export async function sweepTransactionalEmail(
 ): Promise<boolean> {
   const authority = { kind: 'sweep' as const, token: randomUUID(), now }
   const mayContinue = options.mayContinue ?? (() => true)
-  // Content removal precedes metadata deletion, including when a retained backlog exists.
   for (const phase of ['scrub', 'delete'] as const) {
     let afterId = 0
     while (true) {

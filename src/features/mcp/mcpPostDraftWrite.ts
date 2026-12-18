@@ -30,7 +30,6 @@ export async function runMcpPostDraftWrite<T>(
   })
   if (transactionID == null) throw new McpTaskError('unavailable')
 
-  // Payload removes the transaction ID from the shared request when a nested operation aborts.
   const assertOwned = () => {
     if (req.transactionID !== transactionID) throw new McpTaskError('write_indeterminate')
   }
@@ -56,8 +55,6 @@ export async function runMcpPostDraftWrite<T>(
         req,
       })
       assertOwned()
-      // Native version cleanup can catch a SQL error and leave PostgreSQL's transaction aborted.
-      // Issue a real Local API read before trusting an acknowledgment from commit.
       try {
         await req.payload.findByID({
           collection: 'posts',

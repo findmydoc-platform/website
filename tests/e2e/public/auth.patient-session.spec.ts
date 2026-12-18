@@ -10,14 +10,14 @@ if (new URL(origin).hostname !== 'localhost') throw new Error('The patient sessi
 
 const artifacts = 'output/playwright/patient-auth'
 const runtime = registerInquiryPreparationRuntime({ origin, artifacts, clinicCount: 0, templateKind: 'empty' })
-const patientPassword = 'SyntheticPatient123' // pragma: allowlist secret
+const patientPassword = 'SyntheticPatient123'
 const accountButton = /open account menu|kontomenü öffnen/i
 const signOut = /sign out|abmelden/i
 const signIn = /patient login|anmelden/i
 
 const cases = [
-  { locale: 'de', base: '', oppositeBase: '/en', emailLabel: 'E-Mail', passwordLabel: 'Passwort', submit: 'Anmelden' }, // pragma: allowlist secret
-  { locale: 'en', base: '/en', oppositeBase: '', emailLabel: 'Email', passwordLabel: 'Password', submit: 'Sign in' }, // pragma: allowlist secret
+  { locale: 'de', base: '', oppositeBase: '/en', emailLabel: 'E-Mail', passwordLabel: 'Passwort', submit: 'Anmelden' },
+  { locale: 'en', base: '/en', oppositeBase: '', emailLabel: 'Email', passwordLabel: 'Password', submit: 'Sign in' },
 ] as const
 
 test('patients can correct sign-in failures, continue, and sign out in both languages', async ({
@@ -56,7 +56,7 @@ test('patients can correct sign-in failures, continue, and sign out in both lang
       feedback.validation.add(await validation.innerText())
 
       await email.fill(patientEmail)
-      await password.fill('IncorrectFixturePassword') // pragma: allowlist secret
+      await password.fill('IncorrectFixturePassword')
       const denied = page.waitForResponse((response) => response.url().endsWith('/api/auth/login'))
       await submit.click()
       expect((await denied).status()).toBe(401)

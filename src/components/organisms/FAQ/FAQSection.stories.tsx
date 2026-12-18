@@ -34,7 +34,6 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Default: first answer visible
     const firstAnswer = canvas.getByText(
       'By presenting clinic-provided information, contact options, and listed services in one structured comparison environment.',
     )
@@ -46,7 +45,6 @@ export const Default: Story = {
     const q2 = canvas.getByRole('button', { name: 'Are the patient inquiries exclusive?' })
     await userEvent.click(q2)
 
-    // After selecting another question: trigger state and answer content update
     await expect(q1).toHaveAttribute('aria-expanded', 'false')
     await expect(q2).toHaveAttribute('aria-expanded', 'true')
     await expect(

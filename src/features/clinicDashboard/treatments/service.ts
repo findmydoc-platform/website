@@ -229,8 +229,6 @@ export const readClinicTreatmentSnapshot = async (
 async function assertTreatmentWriteTarget(req: PayloadRequest, clinicId: RelationId, access: TreatmentAccess) {
   await assertClinicTreatmentTarget(req, clinicId)
   if (!access.overrideAccess) {
-    // The clinic data and the shared average need the owner's Serializable snapshot. The current
-    // platform role must be read independently so the final check does not reuse that snapshot.
     const currentPrincipal = await createLocalReq({ user: req.user ?? undefined }, req.payload)
     await requireCurrentPlatformStaff(currentPrincipal, { propagateDatabaseFailure: true })
   }
@@ -326,8 +324,6 @@ export const updateClinicTreatment = async (
       req,
     }
 
-    // The existing owner serializes the aggregate across clinics. The direct operation
-    // preserves native access checks and reports update errors directly.
     if (!access.overrideAccess) {
       const updated = await req.payload.update({ ...options, id: current.id })
       await assertTreatmentWriteTarget(req, clinicId, access)

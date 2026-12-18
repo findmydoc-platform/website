@@ -13,7 +13,6 @@ describe('retired search storage contract', () => {
     const { connectionString } = deriveDatabaseConfig(process.env.DATABASE_URI)
     client = new Client({ connectionString })
     await client.connect()
-    // Payload pins older pg declarations; both clients expose the same runtime query interface.
     db = drizzle(client as unknown as NodePgClient)
     const schema = `search_contract_${randomUUID().replaceAll('-', '')}`
     await client.query(`BEGIN; CREATE SCHEMA "${schema}"; SET LOCAL search_path TO "${schema}";`)

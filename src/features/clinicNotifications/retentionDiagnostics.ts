@@ -53,9 +53,7 @@ async function emitRetentionDiagnostic(
   try {
     if (failed) logger.error(fields, 'Clinic notification retention needs recovery')
     else logger.info(fields, 'Clinic notification retention execution')
-  } catch {
-    /* Telemetry cannot change committed deletion. */
-  }
+  } catch {}
   if (failed) {
     try {
       await sendPostHogException(new Error('Clinic notification retention needs recovery'), {
@@ -70,8 +68,6 @@ async function emitRetentionDiagnostic(
           notification_retention_interrupted_run: fields.recoveredInterruptedRun,
         },
       })
-    } catch {
-      /* A bounded diagnostic sink cannot alter the command outcome. */
-    }
+    } catch {}
   }
 }

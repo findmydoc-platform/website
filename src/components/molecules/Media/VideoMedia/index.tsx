@@ -9,15 +9,11 @@ export const VideoMedia: React.FC<MediaProps> = (props) => {
   const { onClick, src, videoClassName } = props
 
   const videoRef = useRef<HTMLVideoElement>(null)
-  // const [showFallback] = useState<boolean>()
 
   useEffect(() => {
     const { current: video } = videoRef
     if (video) {
-      video.addEventListener('suspend', () => {
-        // setShowFallback(true);
-        // console.warn('Video was suspended, rendering fallback image.')
-      })
+      video.addEventListener('suspend', () => {})
     }
   }, [])
 

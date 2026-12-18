@@ -26,7 +26,6 @@ const writes = (existingBroker ?? new WeakMap<object, ProtectedWrite[]>()) as We
 if (!existingBroker)
   Object.defineProperty(globalThis, brokerKey, { value: writes, writable: false, configurable: false })
 
-/** Recognizes only the process-local trusted activation write, never a request-supplied flag. */
 export function isTrustedClinicAccountEvidenceWrite(req: PayloadRequest, id: number): boolean {
   const capability = req.context?.clinicAccountEvidenceCapability
   return Boolean(
@@ -68,8 +67,6 @@ export const guardClinicAccountEvidence: CollectionBeforeChangeHook<ClinicStaff>
   for (const field of ['accountCompletion', 'legacyAccess', 'activationReadiness'] as const) {
     if (!(field in data)) continue
     const empty = isEmptyEvidenceGroup(field, data[field])
-    // Payload passes an empty originalDoc on ordinary create and may materialize empty/default groups.
-    // A duplicate is also a create: it must never inherit another principal's evidence.
     if (operation === 'create') {
       if (empty) continue
       throw new APIError('Clinic account evidence is managed by the trusted Auth boundary.', 403)
@@ -191,7 +188,6 @@ async function writeEvidence(
   }
 }
 
-/** Trusted conversion preserves the immutable original completion and personal identity. */
 export async function convertClinicStaffLocalAccess(req: PayloadRequest, id: number): Promise<ClinicStaff> {
   const staff = await req.payload.findByID({ collection: 'clinicStaff', id, depth: 0, overrideAccess: true, req })
   if (staff.assignmentScope && staff.assignmentScope !== 'local')
@@ -265,7 +261,6 @@ const auditManifestSchema = z
   })
   .strict()
 
-/** Offline operator import only. The signature attests review against the installed provider's semantics and environment. */
 export async function importLegacyClinicPasswordEvidence(
   req: PayloadRequest,
   envelope: { manifest: string; signature: string },
@@ -312,7 +307,6 @@ export async function importLegacyClinicPasswordEvidence(
     req,
   })
   const clinicId = typeof staff.clinic === 'object' ? staff.clinic?.id : staff.clinic
-  // The signed review binds an existing principal and tenant, never an email or editable provider metadata.
   if (
     !staff.legacyAccess?.eligibleAt ||
     staff.legacyAccess.subject !== proof.subject ||
@@ -344,7 +338,6 @@ export async function importLegacyClinicPasswordEvidence(
   } satisfies Completion)
 }
 
-/** Password usability is observed now; this never asserts a historical initial completion time. */
 export async function establishLegacyClinicPasswordEvidence(
   req: PayloadRequest,
   staff: ClinicStaff,
@@ -381,7 +374,6 @@ export async function establishLegacyClinicPasswordEvidence(
   return true
 }
 
-/** Internal Auth integration. A completed identity-bound invitation and verified password authentication are both required. */
 export async function recordClinicInitialPasswordCompletion(
   req: PayloadRequest,
   input: { authActionId: number; token: string },
@@ -464,7 +456,6 @@ export async function recordClinicInitialPasswordCompletion(
   )
 }
 
-/** Migration-only snapshot. No completion proof is created and newly approved rows are never enrolled later. */
 export async function snapshotLegacyClinicAccess(req: PayloadRequest) {
   let afterId = 0
   for (;;) {

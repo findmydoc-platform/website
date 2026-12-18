@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 export default function permissionMatrixUnitGlobalSetup(): void {
   mkdirSync(resolve('tmp'), { recursive: true })
 
-  const res = spawnSync('pnpm', ['-s', 'dlx', 'tsx', 'scripts/permission-matrix/derive-json.ts', 'json'], {
+  const res = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/permission-matrix/derive-json.ts', 'json'], {
     stdio: 'inherit',
   })
 

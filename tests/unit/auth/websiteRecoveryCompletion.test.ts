@@ -51,7 +51,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   signOutRecoverySession: boundary.signOut,
 }))
 
-const key = { version: 'offline-v1', secret: 'offline-only-recovery-completion-material' } // pragma: allowlist secret
+const key = { version: 'offline-v1', secret: 'offline-only-recovery-completion-material' }
 const subject = '3525d8e2-0ff0-44cc-9f14-ad8a783a57dd'
 const origin = 'https://example.test'
 describe('Website recovery at the callback HTTP boundary', () => {
@@ -290,7 +290,7 @@ describe('Website recovery at the callback HTTP boundary', () => {
   })
   test('accepts a grant signed by a retained rotation key without renewing its expiry', async () => {
     const grant = await confirmed()
-    const rotated = { version: 'offline-v2', secret: 'offline-only-rotated-recovery-material' } // pragma: allowlist secret
+    const rotated = { version: 'offline-v2', secret: 'offline-only-rotated-recovery-material' }
     vi.stubEnv('AUTH_RECOVERY_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [rotated, key] }))
     vi.setSystemTime(Date.now() + 300000)
     boundary.signOut.mockResolvedValueOnce({ error: { status: 503 } })
@@ -573,7 +573,7 @@ describe('Website recovery at the callback HTTP boundary', () => {
     expect((await finish(grant)).status).toBe(503)
     const copied = await finish(grant, 'AnotherOfflinePassword123')
     expect(copied.status).toBe(200)
-    expect(boundary.update).toHaveBeenCalledExactlyOnceWith({ password: 'OfflineNewPassword123' }) // pragma: allowlist secret
+    expect(boundary.update).toHaveBeenCalledExactlyOnceWith({ password: 'OfflineNewPassword123' })
   })
   test.each(['weak_password', 'same_password'])(
     'corrects a definitive %s rejection with a new signed attempt and no expiry renewal',
@@ -928,7 +928,7 @@ describe('Website recovery at the callback HTTP boundary', () => {
           confirmPassword: password,
         }),
       }),
-    ) // pragma: allowlist secret
+    )
   }
   test.each([
     ['patients', '/login/patient?status=recovery-complete'],
@@ -945,7 +945,7 @@ describe('Website recovery at the callback HTTP boundary', () => {
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ redirectTo })
       expect(storage.rows.authActions!.get(grant.id)).toMatchObject({ state: 'completed' })
-      expect(boundary.update).toHaveBeenCalledWith({ password: 'OfflineNewPassword123' }) // pragma: allowlist secret
+      expect(boundary.update).toHaveBeenCalledWith({ password: 'OfflineNewPassword123' })
       expect(boundary.signOut).toHaveBeenCalledOnce()
       expect(boundary.clear).toHaveBeenCalledOnce()
       expect(response.cookies.get('findmydoc_website_recovery')?.maxAge).toBe(0)
@@ -955,7 +955,6 @@ describe('Website recovery at the callback HTTP boundary', () => {
   )
 })
 
-/** Synthetic database boundary; it cannot establish native PostgreSQL scheduling. */
 function recoveryPool() {
   const locks = new Set<string>()
   const clients: ReturnType<typeof recoveryConnection>[] = []

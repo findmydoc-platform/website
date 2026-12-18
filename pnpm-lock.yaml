@@ -18,7 +18,7 @@ overrides:
   '@payloadcms/graphql@3.94.2>graphql-scalars': 2.0.1
   '@payloadcms/storage-s3@3.94.2>@aws-sdk/lib-storage': 3.1152.0
 
-pnpmfileChecksum: sha256-tG4I1+4wPiiNovoiUxKz4D+Ob0HqhEW6UQ4a6NMEpJE=
+pnpmfileChecksum: sha256-8/MAjicm7Zf6QeDCzg/upeuxKv6hgFnPf2OppLjlubs=
 
 patchedDependencies:
   '@payloadcms/drizzle@3.94.2':

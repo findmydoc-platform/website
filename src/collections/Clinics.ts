@@ -144,8 +144,6 @@ const normalizeClinicOpeningHoursAfterRead: CollectionAfterReadHook<Clinic> = ({
 export const Clinics: CollectionConfig<'clinics'> = {
   slug: 'clinics',
   endpoints: [clinicGroupMembershipEndpoint],
-  // This config controls what's populated by default when a clinic is referenced
-  // via relationship fields or join results.
   defaultPopulate: {
     name: true,
     slug: true,
@@ -164,10 +162,10 @@ export const Clinics: CollectionConfig<'clinics'> = {
     description: 'Clinic profiles with address, contact details, and services',
   },
   access: {
-    read: currentClinicOrPublicRead, // Clinic staff: current eligible clinics; public: approved publication.
-    create: platformClinicTrustAccess, // Only Platform admin/support can create clinics
-    update: currentClinicProfileAccess, // Clinic staff: current local or group scope.
-    delete: isPlatformStaff, // Only Platform can delete clinics
+    read: currentClinicOrPublicRead,
+    create: platformClinicTrustAccess,
+    update: currentClinicProfileAccess,
+    delete: isPlatformStaff,
   },
   hooks: {
     beforeOperation: [
@@ -203,7 +201,7 @@ export const Clinics: CollectionConfig<'clinics'> = {
     afterDelete: [revalidateClinicDelete],
     afterRead: [normalizeClinicOpeningHoursAfterRead],
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     {
       name: 'group',
@@ -684,7 +682,6 @@ export const Clinics: CollectionConfig<'clinics'> = {
               admin: {
                 description: 'Public publication status',
                 condition: (data, siblingData, { user }) => {
-                  // Hide status field from non-platform users in admin UI
                   return Boolean(user && user.collection === 'platformStaff')
                 },
               },
@@ -716,7 +713,6 @@ export const Clinics: CollectionConfig<'clinics'> = {
               admin: {
                 description: 'Verification level',
                 condition: (data, siblingData, { user }) => {
-                  // Hide verification field from non-platform users in admin UI
                   return Boolean(user && user.collection === 'platformStaff')
                 },
               },

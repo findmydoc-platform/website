@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import en from '@findmydoc-platform/ui-copy/en.json'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

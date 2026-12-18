@@ -22,9 +22,7 @@ type LandingTestimonialsCarouselRootProps = {
   testimonials: LandingTestimonial[]
   copy?: TestimonialCarouselCopy
   className?: string
-  /** Accessible label for the carousel region. */
   ariaLabel?: string
-  /** Optional id of the section heading for aria-labelledby wiring. */
   labelledById?: string
   children: React.ReactNode
 }
@@ -33,9 +31,7 @@ type LandingTestimonialsCarouselClientProps = {
   testimonials: LandingTestimonial[]
   copy?: TestimonialCarouselCopy
   className?: string
-  /** Accessible label for the carousel region. */
   ariaLabel?: string
-  /** Optional id of the section heading for aria-labelledby wiring. */
   labelledById?: string
 }
 

@@ -312,8 +312,6 @@ describe('MCP clinic treatment offerings', () => {
     const firstWrite = change(first.id, firstId, firstPreview.revision, 140)
     let secondResult: Awaited<ReturnType<typeof change>>
     try {
-      // Both first aggregate reads run before either commit. Let the first command finish before the
-      // second resumes its write of the first aggregate result. Any legitimate retry reads afresh.
       await Promise.race([
         firstRead.reached.promise,
         firstWrite.then(() => {

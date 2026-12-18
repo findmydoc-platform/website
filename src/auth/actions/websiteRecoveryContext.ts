@@ -128,7 +128,6 @@ export function setWebsiteRecoveryContext(
   const key = keys[0]!
   const nonce = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(key.secret), nonce)
-  // Fixed-size ciphertext conceals action IDs, principal variant and pending/decoy differences.
   const plaintext = JSON.stringify(schema.parse(context)).padEnd(1024, ' ')
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
   const payload = Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString('base64url')

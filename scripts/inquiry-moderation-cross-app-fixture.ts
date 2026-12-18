@@ -9,7 +9,6 @@ import {
 import { readClinicNotifications } from '@/features/clinicNotifications/service'
 import { createPlatformTestUser } from '../tests/fixtures/testUsers'
 
-/** Local cross-app fixture calls the ordinary source commands against the isolated test database. */
 export async function inquiryModerationCrossAppFixture(input: {
   payload: Payload
   clinicId: number

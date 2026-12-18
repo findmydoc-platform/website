@@ -7,8 +7,6 @@ import { revalidateTreatmentChange, revalidateTreatmentDelete } from '@/hooks/re
 
 export const Treatments: CollectionConfig<'treatments'> = {
   slug: 'treatments',
-  // This config controls what's populated by default when a treatment is referenced
-  // via relationship fields or join results.
   defaultPopulate: {
     name: true,
     displayName: true,
@@ -34,7 +32,7 @@ export const Treatments: CollectionConfig<'treatments'> = {
     afterDelete: [revalidateTreatmentDelete],
   },
   timestamps: true,
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {

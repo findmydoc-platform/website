@@ -291,7 +291,6 @@ test.describe('published clinic overview languages', () => {
     await expect(location.getByRole('link', { name: 'Directions' })).toHaveCount(0)
     await expect(location.getByRole('link', { name: 'View map in OpenStreetMap' })).toHaveCount(0)
     await location.screenshot({
-      // Preserve form styles outside the screenshot while the page hydrates.
       caret: 'initial',
       path: testInfo.outputPath('clinic-location-address-only-en-mobile.png'),
     })
@@ -389,7 +388,6 @@ test.describe('published clinic overview languages', () => {
           await page.keyboard.press('Escape')
           await expect(browseDoctors).toBeFocused()
           await page.setViewportSize({ width, height: 760 })
-          // Playwright's default caret hiding mutates form attributes during React hydration.
           await page.screenshot({
             path: testInfo.outputPath(`clinic-browse-doctors-${locale}-320.png`),
             caret: 'initial',

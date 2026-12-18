@@ -78,7 +78,6 @@ export async function asClinicScopedPayloadUser(
   return withCollection(await completeLegacyClinicFixture(payload, accessReady, clinicId))
 }
 
-/** Synthetic legacy cohort, using native hooks and the signed offline import boundary. */
 export async function completeLegacyClinicFixture(
   payload: Payload,
   staff: ClinicStaff,
@@ -92,7 +91,6 @@ export async function completeLegacyClinicFixture(
     depth: 0,
   })
   const req = await createLocalReq({}, payload)
-  // Scope the migration scan to this fixture; all reads and writes still use native Payload and hooks.
   req.payload = new Proxy(payload, {
     get(target, key) {
       if (key === 'find')
@@ -209,7 +207,6 @@ export async function cleanupTrackedUsers(payload: Payload, options: CleanupTrac
   }
 }
 
-/** Trusted fixture reassignment through the same native operator boundary as back-office writes. */
 export async function replaceClinicTestUserAssignment(
   payload: Payload,
   id: number | string,

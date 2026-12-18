@@ -8,8 +8,6 @@ vi.mock('@/endpoints/seed/utils/load-json', () => ({
   loadSeedFile: vi.fn(async () => [{ stableId: 'clinic-one', name: { en: 'One', de: 'Eins', tr: 'Bir' } }]),
 }))
 
-// Keep Payload's real request-bound population loader at the native API boundary.
-// Its relationship reads must not attach a completed transaction to the seed caller.
 async function nativeBoundary(existing: boolean, activeTransaction?: string) {
   let nextTransaction = 0
   const writes: Partial<PayloadRequest>[] = []

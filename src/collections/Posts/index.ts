@@ -45,9 +45,6 @@ export const Posts: CollectionConfig<'posts'> = {
     readVersions: isPlatformStaff,
     update: ({ req }) => isPlatformStaff({ req }),
   },
-  // This config controls what's populated by default when a post is referenced
-  // https://payloadcms.com/docs/queries/select#defaultpopulate-collection-config-property
-  // Type safe if the collection slug generic is passed to `CollectionConfig` - `CollectionConfig<'posts'>
   defaultPopulate: {
     title: true,
     slug: true,
@@ -97,7 +94,7 @@ export const Posts: CollectionConfig<'posts'> = {
     afterChange: [revalidatePost],
     afterDelete: [revalidateDelete],
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {
@@ -214,10 +211,8 @@ export const Posts: CollectionConfig<'posts'> = {
             }),
             localizedField(MetaDescriptionField({})),
             PreviewField({
-              // if the `generateUrl` function is configured
               hasGenerateFn: true,
 
-              // field paths to match the target field for data
               titlePath: 'meta.title',
               descriptionPath: 'meta.description',
             }),
@@ -246,8 +241,6 @@ export const Posts: CollectionConfig<'posts'> = {
       maxDepth: 1,
       relationTo: 'platformStaff',
     },
-    // This virtual field projects safe public author metadata from `authors`.
-    // The underlying relation remains persisted on the post document.
     {
       name: 'populatedAuthors',
       type: 'array',

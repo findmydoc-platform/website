@@ -122,9 +122,7 @@ describe('Posts integration - lifecycle and access', () => {
       if (!id) continue
       try {
         await payload.delete({ collection: 'platformStaff', id, overrideAccess: true })
-      } catch {
-        // ignore cleanup errors
-      }
+      } catch {}
     }
   })
 

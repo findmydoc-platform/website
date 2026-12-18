@@ -172,9 +172,7 @@ export const resolvePostHogHoldingRequestContext = async ({
   let user: Awaited<ReturnType<NonNullable<typeof getVerifiedUser>>> = null
   try {
     user = (await getVerifiedUser?.()) ?? null
-  } catch {
-    // Browser targeting remains available when authentication is unavailable.
-  }
+  } catch {}
   const userId = typeof user?.id === 'string' ? user.id.trim() : ''
   const userType = user?.app_metadata?.user_type
   const trustedType = userType === 'patient' || userType === 'clinic' || userType === 'platform' ? userType : ''

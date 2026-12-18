@@ -2,7 +2,6 @@ import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { asPayloadStaffUser, createPatientTestUser, createPlatformTestUser } from '../tests/fixtures/testUsers'
 import type { ClinicStaff, Review, ReviewAppeal, ReviewResponse } from '../src/payload-types'
 
-/** Synthetic native source commands for the isolated two-application acceptance lane. */
 export function createReviewDecisionControl(input: {
   payload: Payload
   clinicId: number

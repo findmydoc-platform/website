@@ -7,7 +7,6 @@ import type {
   PostHogScalarProperty,
 } from './events'
 
-// Initialization, the site's consent decision, and SDK readiness have separate lifetimes.
 let isInitialized = false
 let isLoaded = false
 let desiredConsent = false
@@ -78,15 +77,11 @@ export function initializePostHog(): boolean {
           /\/api\/reviews\/\d+\/report(?:[/?#]|$)/.test(request.name) ? null : request,
       },
       capture_exceptions: true,
-      // Server code owns feature flag evaluation.
       advanced_disable_feature_flags: true,
       capture_pageview: true,
       capture_pageleave: true,
       mask_all_text: false,
       mask_all_element_attributes: false,
-      // These reporting events need clinic context and technical browser identity
-      // only. SDK URL/referrer, superproperties and person updates can contain
-      // search selections, so project the final SDK payload before transport.
       before_send: (capture) => {
         if (capture.event !== 'clinic_search_result_viewed' && capture.event !== 'clinic_inquiry_started')
           return capture
@@ -140,18 +135,14 @@ export function disablePostHog(): void {
 
 export function resetPostHogIdentity(): boolean {
   setReadiness(false)
-  // Do not let the SDK write consent for its uninitialized, empty token.
   if (!isInitialized || !isLoaded) return true
 
   try {
-    // reset() clears SDK consent. Reapply the site's decision after identity reset.
     posthog.reset()
   } catch {
     try {
       posthog.opt_out_capturing()
-    } catch {
-      // The application capture gate remains closed even if SDK storage fails.
-    }
+    } catch {}
     console.warn('PostHog identity reset failed.')
     return false
   }

@@ -2,6 +2,10 @@ import { findVariable, getStaticValue, ReferenceTracker } from '@eslint-communit
 
 const timers = ['setTimeout', 'setInterval', 'requestAnimationFrame']
 const globalObjects = new Set(['global', 'globalThis', 'self', 'window'])
+const nodeLoaders = new Map([
+  ['module', 'require'],
+  ['process', 'getBuiltinModule'],
+])
 const timerModules = new Set(['node:timers', 'node:timers/promises', 'timers', 'timers/promises'])
 const globalTimers = Object.fromEntries(timers.map((name) => [name, { [ReferenceTracker.READ]: true }]))
 const transparentExpressions = new Set([
@@ -81,41 +85,72 @@ const restrictNativeTimers = {
       return findObjectLiteral(definition.init, seen)
     }
 
+    function isGlobalBinding(pattern, name) {
+      if (pattern.type === 'Identifier') return pattern.name === name
+      if (pattern.type === 'AssignmentPattern') return isGlobalBinding(pattern.left, name)
+      if (pattern.type !== 'ObjectPattern') return false
+      return pattern.properties.some(
+        (property) =>
+          property.type === 'Property' &&
+          globalObjects.has(keyOf(property.key, property.computed)) &&
+          isGlobalBinding(property.value, name),
+      )
+    }
+
     function isGlobalReceiver(value, seen = new Set()) {
       const node = unwrap(value)
-      if (!node) return false
+      if (!node || seen.has(node)) return false
+      const path = new Set(seen).add(node)
       if (node.type === 'Identifier') {
         const variable = findVariable(sourceCode.getScope(node), node)
         if (!variable?.defs.length) return globalObjects.has(node.name)
-        if (seen.has(variable)) return false
-        seen.add(variable)
         return variable.defs.some(
           ({ node: definition }) =>
             definition.type === 'VariableDeclarator' &&
-            definition.id.type === 'Identifier' &&
-            isGlobalReceiver(definition.init, seen),
+            isGlobalBinding(definition.id, node.name) &&
+            isGlobalReceiver(definition.init, path),
         )
       }
       if (node.type !== 'MemberExpression') return false
       const object = findObjectLiteral(node.object)
       const name = keyOf(node.property, node.computed)
       if (typeof name !== 'string') return false
-      if (!object) return globalObjects.has(name) && isGlobalReceiver(node.object, seen)
+      if (!object) return globalObjects.has(name) && isGlobalReceiver(node.object, path)
       return object.properties.some(
         (property) =>
           property.type === 'Property' &&
           keyOf(property.key, property.computed) === name &&
-          isGlobalReceiver(property.value, seen),
+          isGlobalReceiver(property.value, path),
       )
     }
 
-    function checkDestructuring(pattern, source) {
-      if (pattern.type !== 'ObjectPattern' || !isGlobalReceiver(source)) return
+    function checkGlobalPattern(pattern) {
+      if (pattern.type === 'AssignmentPattern') pattern = pattern.left
+      if (pattern.type !== 'ObjectPattern') return
       for (const property of pattern.properties) {
         if (property.type !== 'Property') continue
         const name = keyOf(property.key, property.computed)
         if (timers.includes(name)) report(property.key, name)
+        else if (globalObjects.has(name)) checkGlobalPattern(property.value)
       }
+    }
+
+    function checkDestructuring(pattern, source) {
+      if (pattern.type === 'ObjectPattern' && isGlobalReceiver(source)) checkGlobalPattern(pattern)
+    }
+
+    function isNodeLoader(callee) {
+      const node = unwrap(callee)
+      if (node.type === 'Identifier') {
+        return node.name === 'require' && !findVariable(sourceCode.getScope(node), node)?.defs.length
+      }
+      if (node.type !== 'MemberExpression') return false
+      const receiver = unwrap(node.object)
+      if (receiver.type !== 'Identifier' || !nodeLoaders.has(receiver.name)) return false
+      return (
+        keyOf(node.property, node.computed) === nodeLoaders.get(receiver.name) &&
+        !findVariable(sourceCode.getScope(receiver), receiver)?.defs.length
+      )
     }
 
     return {
@@ -187,9 +222,7 @@ const restrictNativeTimers = {
         }
       },
       CallExpression(node) {
-        if (node.callee.type !== 'Identifier' || node.callee.name !== 'require') return
-        if (findVariable(sourceCode.getScope(node), node.callee)?.defs.length) return
-        if (isTimerModule(node.arguments[0])) report(node, 'timerModule')
+        if (isNodeLoader(node.callee) && isTimerModule(node.arguments[0])) report(node, 'timerModule')
       },
     }
   },

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, afterAll, vi } from 'vitest'
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 import type { Payload } from 'payload'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import config from '@payload-config'
@@ -9,6 +9,7 @@ import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { buildRichText, buildRichTextWithInternalPostLink } from '../fixtures/richText'
 import { testSlug } from '../fixtures/testSlug'
 import { slugify } from '@/utilities/slugify'
+import * as supabaseIdentity from '@/auth/utilities/jwtValidation'
 import {
   findPostBySlug,
   findPublicPostRoute,
@@ -808,40 +809,46 @@ describe('Posts integration - lifecycle and access', () => {
     expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)).toContain('surface:posts-list')
   })
 
-  it('soft deletes a post (trash functionality)', async () => {
-    const title = `${slugPrefix} trash post`
-
-    const created = await payload.create({
+  it.each(['draft', 'trash'] as const)('permanently deletes a post with no authors from %s', async (state) => {
+    const title = `${slugPrefix} delete from ${state}`
+    const { id } = await payload.create({
       collection: 'posts',
-      data: buildPostData({ title, status: 'draft' }),
+      data: buildPostData({ title }),
       draft: true,
-      overrideAccess: true,
-      context: { disableRevalidate: true },
     })
 
-    await payload.delete({
-      collection: 'posts',
-      id: created.id,
-      overrideAccess: true,
-      context: { disableRevalidate: true },
-    })
+    if (state === 'trash') {
+      await payload.update({ collection: 'posts', id, data: { deletedAt: new Date().toISOString() } })
+      await expect(payload.findByID({ collection: 'posts', id, disableErrors: true })).resolves.toBeNull()
+      await expect(payload.findByID({ collection: 'posts', id, trash: true })).resolves.toMatchObject({
+        id,
+        deletedAt: expect.any(String),
+      })
 
-    const findResult = await payload.find({
-      collection: 'posts',
-      where: { id: { equals: created.id } },
-      overrideAccess: true,
-    })
+      const { platformStaffId } = await createAuthor(`${slugPrefix}-delete-operator`)
+      const staff = await payload.findByID({ collection: 'platformStaff', id: platformStaffId })
+      if (!staff.supabaseUserId || !staff.email) throw new Error('Expected a provisioned platform staff identity.')
+      const identity = vi.spyOn(supabaseIdentity, 'extractSupabaseUserData').mockResolvedValueOnce({
+        supabaseUserId: staff.supabaseUserId,
+        userEmail: staff.email,
+        userType: 'platform',
+      })
+      try {
+        const url = new URL('/api/posts', 'https://payload-http-boundary.test')
+        url.searchParams.set('trash', 'true')
+        url.searchParams.set('where[and][0][id][equals]', String(id))
+        url.searchParams.set('where[and][1][deletedAt][exists]', 'true')
+        const response = await handleEndpoints({ config, request: new Request(url, { method: 'DELETE' }) })
+        expect(response.status).toBe(200)
+        await expect(response.json()).resolves.toMatchObject({ docs: [{ id }], errors: [] })
+      } finally {
+        identity.mockRestore()
+      }
+    } else {
+      await payload.delete({ collection: 'posts', id })
+    }
 
-    expect(findResult.docs).toHaveLength(1)
-    expect(findResult.docs[0]?.id).toBe(created.id)
-
-    const publicFindResult = await payload.find({
-      collection: 'posts',
-      where: { id: { equals: created.id } },
-      overrideAccess: false,
-    })
-
-    expect(publicFindResult.docs).toHaveLength(0)
+    await expect(payload.findByID({ collection: 'posts', id, trash: true, disableErrors: true })).resolves.toBeNull()
   })
 
   it('allows public read for published posts but blocks unauthenticated create', async () => {

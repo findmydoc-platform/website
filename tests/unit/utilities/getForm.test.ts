@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { Form } from '@/payload-types'
 import { getForm } from '@/utilities/getForm'
 
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
+
+const contactForm = {
+  id: 1,
+  title: 'Public Contact',
+  slug: 'public-contact',
+  fields: [{ blockType: 'email', name: 'email', required: true }],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+} satisfies Form
 
 describe('getForm', () => {
   let originalEnv: NodeJS.ProcessEnv
@@ -20,22 +30,16 @@ describe('getForm', () => {
     vi.clearAllMocks()
   })
 
-  it('fetches form by slug successfully', async () => {
+  it('returns the complete Payload form for the requested slug', async () => {
     process.env.NEXT_PUBLIC_SERVER_URL = 'https://example.com'
-    const form = { id: 1, title: 'Public Contact', slug: 'public-contact' }
+    mockFetch.mockResolvedValue(Response.json({ docs: [contactForm] }))
 
-    mockFetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({ docs: [form] }),
-    })
-
-    const result = await getForm('public-contact')
+    const result = await getForm(' public-contact ')
 
     expect(mockFetch).toHaveBeenCalledWith(
       'https://example.com/api/forms?where%5Bslug%5D%5Bequals%5D=public-contact&limit=1&depth=0',
     )
-    expect(result).toEqual(form)
+    expect(result).toEqual(contactForm)
   })
 
   it('keeps server-prepared deployment access and application authentication on the same origin', async () => {
@@ -142,6 +146,21 @@ describe('getForm', () => {
     })
 
     await expect(getForm('missing-form')).resolves.toBeNull()
+  })
+
+  it.each([
+    ['a null body', null],
+    ['a missing document list', {}],
+    ['a non-array document list', { docs: contactForm }],
+    ['a missing form ID', { docs: [{ title: 'Contact', slug: 'public-contact' }] }],
+    ['a non-numeric form ID', { docs: [{ ...contactForm, id: {} }] }],
+    ['a fractional form ID', { docs: [{ ...contactForm, id: 1.5 }] }],
+    ['a missing title', { docs: [{ id: 1, slug: 'public-contact' }] }],
+    ['a different slug', { docs: [{ ...contactForm, slug: 'other-contact' }] }],
+  ])('returns null for a successful response with %s', async (_, body) => {
+    mockFetch.mockResolvedValue(Response.json(body))
+
+    await expect(getForm('public-contact')).resolves.toBeNull()
   })
 
   it('returns null for empty slug', async () => {

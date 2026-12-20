@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import type { Form } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
 
@@ -10,7 +12,14 @@ type SameOriginRequestContext = {
   origin: string
 }
 
-export async function getForm(slug: string, requestContext?: SameOriginRequestContext): Promise<Form | null> {
+const formResponse = z.object({
+  docs: z.array(z.looseObject({ id: z.int().positive(), title: z.string().min(1), slug: z.string() })),
+})
+
+export async function getForm(
+  slug: string,
+  requestContext?: SameOriginRequestContext,
+): Promise<Pick<Form, 'id' | 'title' | 'slug'> | null> {
   const baseUrl = requestContext?.origin ?? getServerSideURL()
   const trimmedSlug = slug.trim()
 
@@ -38,8 +47,7 @@ export async function getForm(slug: string, requestContext?: SameOriginRequestCo
     throw new Error('Could not load form')
   }
 
-  const body = (await response.json()) as { docs?: Form[] }
-  const docs = Array.isArray(body.docs) ? body.docs : []
-
-  return docs[0] ?? null
+  const body: unknown = await response.json()
+  const form = formResponse.safeParse(body).data?.docs[0]
+  return form?.slug === trimmedSlug ? form : null
 }

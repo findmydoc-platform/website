@@ -2,6 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useAuth, useConfig, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
+import { isObject } from '@/utilities/deepMerge'
+import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
 import { ClinicGroupMovementPanel, type MovementGroup } from './Panel'
 
 export function ClinicGroupMovement() {
@@ -47,10 +49,9 @@ export function ClinicGroupMovement() {
         body: JSON.stringify({ fromGroupId: sourceGroupId, toGroupId }),
       })
       if (!response.ok) {
-        const result = (await response.json().catch(() => undefined)) as
-          { errors?: Array<{ message?: string }> } | undefined
+        const result: unknown = await response.json().catch(() => undefined)
         throw new Error(
-          result?.errors?.[0]?.message ?? 'The clinic could not be moved. Reload and check its current group.',
+          firstPayloadErrorMessage(result) ?? 'The clinic could not be moved. Reload and check its current group.',
         )
       }
       window.location.reload()
@@ -79,6 +80,14 @@ const initialGroupChoices: GroupChoices = { groups: [], loading: true }
 const getInitialGroupChoices = () => initialGroupChoices
 const unavailableGroups = 'Group choices are unavailable. Reload this clinic.'
 
+function readMovementGroup(value: unknown): MovementGroup {
+  if (!isObject(value)) throw new Error(unavailableGroups)
+  const { id, name } = value
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw new Error(unavailableGroups)
+  if (typeof name !== 'string' || !name.trim() || name.length > 200) throw new Error(unavailableGroups)
+  return { id, name }
+}
+
 async function loadGroupChoices(api: string, signal: AbortSignal) {
   const groups: MovementGroup[] = []
   for (let page = 1; ; page += 1) {
@@ -88,8 +97,11 @@ async function loadGroupChoices(api: string, signal: AbortSignal) {
       signal,
     })
     if (!response.ok) throw new Error(unavailableGroups)
-    const result = (await response.json()) as { docs: MovementGroup[]; hasNextPage: boolean }
-    groups.push(...result.docs.map(({ id, name }) => ({ id, name })))
+    const result: unknown = await response.json()
+    if (!isObject(result) || !Array.isArray(result.docs) || typeof result.hasNextPage !== 'boolean') {
+      throw new Error(unavailableGroups)
+    }
+    groups.push(...result.docs.map(readMovementGroup))
     if (!result.hasNextPage) return groups
   }
 }

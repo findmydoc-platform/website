@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import type { MovementGroup } from './groupChoices'
+import type { MovementGroup } from './contracts'
 import './index.scss'
 
 export function ClinicGroupMovementPanel({

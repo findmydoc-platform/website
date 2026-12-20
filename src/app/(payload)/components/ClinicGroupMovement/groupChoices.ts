@@ -1,6 +1,6 @@
 import { isObject } from '@/utilities/deepMerge'
+import type { MovementGroup } from './contracts'
 
-export type MovementGroup = { id: number; name: string }
 export const unavailableGroups = 'Group choices are unavailable. Reload this clinic.'
 
 function readMovementGroup(value: unknown): MovementGroup {

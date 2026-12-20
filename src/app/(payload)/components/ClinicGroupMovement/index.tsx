@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useAuth, useConfig, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
-import { loadGroupChoices, type MovementGroup, unavailableGroups } from './groupChoices'
+import type { MovementGroup } from './contracts'
+import { loadGroupChoices, unavailableGroups } from './groupChoices'
 import { ClinicGroupMovementPanel } from './Panel'
 import { submitGroupMovement } from './submitGroupMovement'
 

@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { Heart } from 'lucide-react'
 
 import { Button } from '@/components/atoms/button'

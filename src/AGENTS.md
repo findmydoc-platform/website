@@ -67,6 +67,9 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 
 ### Frontend Baseline
 
+- Use `NavigationLink` for Next.js navigation and `UiLink` for styled links. Keep route prefetching off by default.
+- Add an entry to `src/components/molecules/Link/prefetchApprovals.ts` only with explicit user approval for a named use case and its exact relative URL. Pass the approved key only to the link covered by that approval.
+- Route prefetching belongs in this link policy. Preserve the import and router-call lint restrictions when adding an exception.
 - Prefer RSC by default; use client components only at interaction leaves.
 - Use Tailwind + shadcn atoms in `src/components/atoms`.
 - Component stories must live beside the source they document under `src/**`.

@@ -3,7 +3,7 @@ import germanMessages from '@findmydoc-platform/ui-copy/de.json'
 import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
 import { patientInquiryStoryMessages } from '@/stories/fixtures/patientInquiryCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { useReducer } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 

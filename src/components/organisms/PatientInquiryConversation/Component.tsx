@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import * as React from 'react'
 
 import { Heading } from '@/components/atoms/Heading'

@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { BookmarkCheck, CircleUserRound, Heart, MapPin, Star } from 'lucide-react'
 
 import { Button } from '@/components/atoms/button'

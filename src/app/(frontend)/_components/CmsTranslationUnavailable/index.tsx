@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 
 import { Button } from '@/components/atoms/button'
 import type { BreadcrumbItem } from '@/components/molecules/Breadcrumb'
@@ -29,7 +29,7 @@ export function CmsTranslationUnavailable({
         breadcrumbs={breadcrumbs}
         action={
           <Button asChild size="lg" className="hover:bg-primary-hover">
-            <Link href={germanPath} hrefLang="de" prefetch={false}>
+            <Link href={germanPath} hrefLang="de">
               {copy.readGerman}
             </Link>
           </Button>

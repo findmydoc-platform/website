@@ -117,7 +117,6 @@ export function PatientVerificationView({
         <UiLink
           href={copy.resendHref}
           appearance={state === 'invalid' ? 'default' : 'inline'}
-          prefetch={false}
           className={
             state === 'invalid'
               ? 'h-auto min-h-11 w-full text-center whitespace-normal no-underline hover:bg-primary-hover'

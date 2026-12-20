@@ -81,6 +81,10 @@ function subscribeToHydration() {
   return () => {}
 }
 
+function focusRejectedPassword(input: HTMLInputElement | null) {
+  input?.focus()
+}
+
 export function RecoveryPasswordView({
   available,
   copy,
@@ -126,8 +130,6 @@ export function RecoveryPasswordView({
     if (result === 'password-rejected') {
       setPasswordRejected(true)
       setState('idle')
-      const passwordField = form.elements.namedItem('password')
-      if (passwordField instanceof HTMLInputElement) passwordField.focus()
     } else {
       if (result === 'inquiry-continuation') setAccountCompleted(true)
       setState(result)
@@ -207,6 +209,7 @@ export function RecoveryPasswordView({
                     </p>
                   )}
                   <Input
+                    ref={passwordRejected && !disabled ? focusRejectedPassword : undefined}
                     id={`${id}-password`}
                     name="password"
                     type="password"

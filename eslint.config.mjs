@@ -1,5 +1,10 @@
 import noReactUseEffect from './scripts/eslint/no-react-use-effect.mjs'
 import restrictNativeTimers from './scripts/eslint/restrict-native-timers.mjs'
+import {
+  frameworkLinkRestriction,
+  routePrefetchOwner,
+  routePrefetchRestrictions,
+} from './scripts/eslint/route-prefetch.mjs'
 import storybook from 'eslint-plugin-storybook'
 
 import css from '@eslint/css'
@@ -7,6 +12,13 @@ import nextPlugin from '@next/eslint-plugin-next'
 import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 import eslintConfigPrettier from 'eslint-config-prettier/flat'
+
+const sourceCommentRestriction = {
+  selector: 'Program[comments.length>0]:not([comments.length=1][comments.0.type="Shebang"])',
+  message: 'Keep source code free of comments.',
+}
+
+const routePrefetchFiles = ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}']
 
 const nativeTimerOwners = [
   {
@@ -90,12 +102,22 @@ const eslintConfig = [
     },
     rules: {
       'findmydoc/no-react-use-effect': 'error',
+      'no-restricted-syntax': ['error', sourceCommentRestriction],
+    },
+  },
+  {
+    files: routePrefetchFiles,
+    rules: { 'no-restricted-syntax': ['error', sourceCommentRestriction, ...routePrefetchRestrictions] },
+  },
+  {
+    files: routePrefetchFiles,
+    ignores: [routePrefetchOwner],
+    rules: {
       'no-restricted-syntax': [
         'error',
-        {
-          selector: 'Program[comments.length>0]:not([comments.length=1][comments.0.type="Shebang"])',
-          message: 'Keep source code free of comments.',
-        },
+        sourceCommentRestriction,
+        ...routePrefetchRestrictions,
+        frameworkLinkRestriction,
       ],
     },
   },

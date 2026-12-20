@@ -204,6 +204,7 @@ const unitDomTests = [
   'tests/unit/components/listingComparisonTemplate.test.tsx',
   'tests/unit/components/listingFilters.test.tsx',
   'tests/unit/components/loginForm.test.tsx',
+  'tests/unit/components/navigationLinks.test.tsx',
   'tests/unit/components/onboardingDecision.test.tsx',
   'tests/unit/components/paginationMolecule.test.tsx',
   'tests/unit/components/personalGroupInvitation.test.tsx',

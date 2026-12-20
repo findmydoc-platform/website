@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { useRouter } from 'next/navigation'
 import { z } from 'zod'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/atoms/card'

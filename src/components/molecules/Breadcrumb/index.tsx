@@ -1,5 +1,5 @@
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { cn } from '@/utilities/ui'
 
 export type BreadcrumbItem = {

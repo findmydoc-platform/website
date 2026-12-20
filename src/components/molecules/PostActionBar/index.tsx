@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { ArrowLeft, Share2 } from 'lucide-react'
 import { Container } from '@/components/molecules/Container'
 import { cn } from '@/utilities/ui'

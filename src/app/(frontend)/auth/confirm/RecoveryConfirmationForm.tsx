@@ -27,7 +27,6 @@ export function RecoveryRequestLink({
     <UiLink
       href={href}
       appearance={prominent ? 'default' : 'inline'}
-      prefetch={false}
       className={
         prominent
           ? 'h-auto min-h-11 w-full text-center whitespace-normal no-underline hover:bg-primary-hover'

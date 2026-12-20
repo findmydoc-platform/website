@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import React from 'react'
 import { headers } from 'next/headers'
 

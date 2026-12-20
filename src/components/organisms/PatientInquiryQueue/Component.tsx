@@ -2,7 +2,7 @@ import { useTranslations } from 'next-intl'
 import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { AlertCircle, ChevronRight, Inbox, LoaderCircle, LockKeyhole } from 'lucide-react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import * as React from 'react'
 
 import { Heading } from '@/components/atoms/Heading'

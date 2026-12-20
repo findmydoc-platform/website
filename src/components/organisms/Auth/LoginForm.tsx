@@ -15,7 +15,7 @@ import {
   usePublicFormValidation,
 } from '@/components/molecules/PublicFormValidation'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { handleLogin } from '@/auth/utilities/loginHandler'
 import {
   UserType,

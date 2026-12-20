@@ -10,14 +10,14 @@ import { Input } from '@/components/atoms/input'
 import { Label } from '@/components/atoms/label'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
 import { RECOVERY_PASSWORD_MAX_LENGTH, RECOVERY_PASSWORD_MIN_LENGTH } from '@/auth/actions/websiteRecoveryPassword'
+import { completePasswordReset, type RecoveryPasswordInput } from '@/auth/browser/completePasswordReset'
 import { createPasswordResetCompleteFlash, writeAuthFlash } from '@/auth/utilities/authFlash'
 import { resetPostHogBrowserIdentity } from '@/posthog/client-api'
 import type { RecoveryCompletionCopy } from '@/features/uiCopy/passwordRecovery'
-import { RECOVERY_COMPLETION_PATH, localizedPatientAuthPath } from '@/i18n/patientAuthPath'
+import { PATIENT_LOGIN_PATH, RECOVERY_COMPLETION_PATH, localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { RecoveryRequestLink, RecoverySafeError, type RecoveryState } from '../../../confirm/RecoveryConfirmationForm'
 
-type PasswordInput = { password?: string; confirmPassword?: string }
 export type RecoveryPasswordResult = 'completed' | 'retry' | 'invalid' | 'password-rejected' | 'inquiry-continuation'
 export function ResetPasswordCompleteForm({
   copy,
@@ -32,36 +32,24 @@ export function ResetPasswordCompleteForm({
   resume?: boolean
   inquiryContinuationPending?: boolean
 }>) {
-  async function complete(input: PasswordInput): Promise<RecoveryPasswordResult> {
+  async function complete(input: RecoveryPasswordInput): Promise<RecoveryPasswordResult> {
+    if (!csrf) return 'invalid'
+    const outcome = await completePasswordReset(csrf, input)
+    if (outcome.status !== 'completed') return outcome.status
     try {
-      const response = await fetch('/auth/password/complete', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf, ...input }),
-        redirect: 'error',
-      })
-      const body = await response.json().catch(() => null)
-      if (
-        response.ok &&
-        (body?.redirectTo === '/login/patient?status=recovery-complete' ||
-          body?.redirectTo === '/admin/login?status=recovery-complete')
-      ) {
-        resetPostHogBrowserIdentity()
-        if (body.inquiryContinuationPending) {
-          const completionPath = localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale)
-          window.location.assign(`${completionPath}?inquiry=continue`)
-          return 'inquiry-continuation'
-        }
-        writeAuthFlash(createPasswordResetCompleteFlash())
-        const signInPath =
-          body.redirectTo === '/login/patient?status=recovery-complete'
-            ? `${localizedPatientAuthPath('/login/patient', locale)}?status=recovery-complete`
-            : body.redirectTo
-        window.location.assign(signInPath)
-        return 'completed'
+      resetPostHogBrowserIdentity()
+      if (outcome.destination === 'inquiry-continuation') {
+        const completionPath = localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale)
+        window.location.assign(`${completionPath}?inquiry=continue`)
+        return 'inquiry-continuation'
       }
-      return response.status === 503 ? 'retry' : response.status === 422 ? 'password-rejected' : 'invalid'
+      writeAuthFlash(createPasswordResetCompleteFlash())
+      const signInPath =
+        outcome.destination === 'patient'
+          ? `${localizedPatientAuthPath(PATIENT_LOGIN_PATH, locale)}?status=recovery-complete`
+          : '/admin/login?status=recovery-complete'
+      window.location.assign(signInPath)
+      return 'completed'
     } catch {
       return 'retry'
     }
@@ -95,7 +83,7 @@ export function RecoveryPasswordView({
   available: boolean
   copy: RecoveryCompletionCopy
   resume?: boolean
-  onComplete: (input: PasswordInput) => Promise<RecoveryPasswordResult>
+  onComplete: (input: RecoveryPasswordInput) => Promise<RecoveryPasswordResult>
   initialState?: RecoveryState | 'inquiry-continuation'
 }>) {
   const [state, setState] = useState<RecoveryState | 'inquiry-continuation'>(available ? initialState : 'invalid')

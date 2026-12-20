@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmPasswordRecovery } from '@/auth/browser/confirmPasswordRecovery'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
@@ -44,20 +45,14 @@ export function RecoveryConfirmationForm({
 }: Readonly<{ copy: RecoveryConfirmationCopy; csrf: string | null; locale: UiCopyLocale }>) {
   const [state, setState] = useState<RecoveryState>(csrf ? 'idle' : 'invalid')
   async function confirm() {
+    if (!csrf) return setState('invalid')
     setState('pending')
+    const result = await confirmPasswordRecovery(csrf)
+    if (result !== 'confirmed') return setState(result)
+
+    setState('completed')
     try {
-      const response = await fetch('/auth/callback?flow=recovery', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf }),
-        redirect: 'error',
-      })
-      const body = await response.json().catch(() => null)
-      if (response.ok && body?.redirectTo === RECOVERY_COMPLETION_PATH) {
-        setState('completed')
-        window.location.assign(localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale))
-      } else setState(response.status === 503 ? 'retry' : 'invalid')
+      window.location.assign(localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale))
     } catch {
       setState('retry')
     }

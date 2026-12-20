@@ -2,6 +2,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 
 const formatExtensions = new Set([
   '.cjs',
@@ -47,6 +48,27 @@ function getExtension(filePath) {
   return lastDot === -1 ? '' : filePath.slice(lastDot)
 }
 
+function readManifest(revision) {
+  const contents = git(['show', revision], { allowFailure: true })
+  if (!contents) return null
+  try {
+    const manifest = JSON.parse(contents)
+    return typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : null
+  } catch {
+    return null
+  }
+}
+
+function onlyScriptsChanged() {
+  const head = readManifest('HEAD:package.json')
+  const index = readManifest(':package.json')
+  if (!head || !index) return false
+
+  const { scripts: previousScripts, ...previous } = head
+  const { scripts: stagedScripts, ...staged } = index
+  return !isDeepStrictEqual(previousScripts, stagedScripts) && isDeepStrictEqual(previous, staged)
+}
+
 const stagedFiles = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR'])
   .split('\n')
   .map((filePath) => filePath.trim())
@@ -81,7 +103,8 @@ if (partiallyStagedFiles.length > 0) {
   process.exit(1)
 }
 
-if (stagedFiles.includes('package.json') && !stagedFiles.includes('pnpm-lock.yaml')) {
+const lockfileStaged = stagedFiles.includes('pnpm-lock.yaml')
+if (stagedFiles.includes('package.json') && !lockfileStaged && !onlyScriptsChanged()) {
   console.error('pre-commit aborted because package.json is staged without pnpm-lock.yaml.')
   process.exit(1)
 }
@@ -91,7 +114,7 @@ if (stagedFiles.some((filePath) => /\.[cm]?[jt]sx?$/u.test(filePath))) {
   run('node', ['scripts/check-ui-copy.mjs', '--staged'])
 }
 
-if (stagedFiles.some((filePath) => ['package.json', 'pnpm-lock.yaml'].includes(filePath))) {
+if (lockfileStaged) {
   const dirtyDependencyFiles = ['package.json', 'pnpm-lock.yaml'].filter((filePath) => unstagedFiles.has(filePath))
   if (dirtyDependencyFiles.length > 0) {
     console.error(

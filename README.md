@@ -75,7 +75,8 @@ Hook setup:
 
 - `pnpm install` configures `.githooks` automatically in local Git worktrees.
 - `pnpm hooks:install` reapplies hook setup manually if needed.
-- `pre-commit` runs `pnpm deps:dedupe:check` when `package.json` or `pnpm-lock.yaml` is staged. Only an explicit pnpm dedupe finding triggers `pnpm dedupe --lockfile-only --ignore-scripts`; the cleaned lockfile joins the same commit. Authentication, network, and other check failures stop the commit without attempting a repair. Partially staged files and unstaged manifest or lockfile changes must be staged or stashed first.
+- Stage `pnpm-lock.yaml` with `package.json` unless only the top-level `scripts` field changed. The hook compares the staged manifest with `HEAD` and rejects partially staged files before formatting.
+- When you stage `pnpm-lock.yaml`, `pre-commit` runs `pnpm deps:dedupe:check`. Stage or stash any remaining manifest or lockfile changes first. Only an explicit pnpm dedupe finding triggers `pnpm dedupe --lockfile-only --ignore-scripts`. The hook stages the cleaned lockfile in the same commit. Authentication, network, and other check failures stop the commit without attempting a repair.
 - `pre-push` runs `pnpm deadcode:check` on every push, including documentation-only changes. It does not inspect changed paths or remote refs first. Findings and configuration or loader errors stop the push.
 - Knip analyzes the Payload config and admin importmap statically to avoid executing server and JSX modules during configuration loading.
 - `pnpm deadcode:report:production` is advisory. When it reports a finding, check for operator scripts, tests, and

@@ -1,5 +1,5 @@
 import type { Payload } from 'payload'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { findPatientFavoriteClinicListItems } from '@/features/favorites/server'
 
@@ -30,7 +30,7 @@ function matchesClause(doc: Record<string, unknown>, clause: Record<string, unkn
 
 function createMockPayload(data: MockData): Payload {
   return {
-    find: async (args: { collection: keyof MockData; where?: Record<string, unknown> }) => {
+    find: vi.fn(async (args: { collection: keyof MockData; where?: Record<string, unknown> }) => {
       const source = data[args.collection] ?? []
       const docs = args.where ? source.filter((doc) => matchesClause(doc, args.where ?? {})) : source
 
@@ -46,11 +46,28 @@ function createMockPayload(data: MockData): Payload {
         nextPage: null,
         pagingCounter: 1,
       }
-    },
+    }),
   } as unknown as Payload
 }
 
 describe('findPatientFavoriteClinicListItems', () => {
+  it.each([
+    ['de', 'Klinikeingang', 201],
+    ['de', 'Klinikeingang', { id: 201, filename: 'favorite.webp', alt: 'Default entrance' }],
+    ['en', 'Clinic entrance', 201],
+    ['en', 'Clinic entrance', { id: 201, filename: 'favorite.webp', alt: 'Default entrance' }],
+  ] as const)('uses the %s thumbnail description for a relation (%s)', async (locale, localizedAlt, thumbnail) => {
+    const payload = createMockPayload({
+      favoriteclinics: [{ id: 1, patient: 99, clinic: { id: 101, name: 'Clinic', slug: 'clinic', thumbnail } }],
+      clinicMedia: [{ id: 201, filename: 'favorite.webp', alt: 'Default entrance', localizedAlt }],
+    })
+    const items = await findPatientFavoriteClinicListItems({ payload, patientId: 99, locale })
+    expect(items[0]?.media.alt).toBe(localizedAlt)
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'clinicMedia', locale, fallbackLocale: false }),
+    )
+  })
+
   it('resolves clinic thumbnails by relation id', async () => {
     const payload = createMockPayload({
       favoriteclinics: [

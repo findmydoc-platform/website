@@ -161,7 +161,7 @@ export function mapListingCardResults(
       [resolvedImage?.src, resolvedMedia?.url],
       options.availableClinicMediaFiles,
     )
-    const mediaAltCandidate = resolvedImage?.alt ?? resolvedMedia?.alt
+    const mediaAltCandidate = descriptorFromLookup?.alt ?? resolvedImage?.alt ?? resolvedMedia?.alt
     const mediaAlt =
       typeof mediaAltCandidate === 'string' && mediaAltCandidate.trim().length > 0 ? mediaAltCandidate : undefined
     const tags =

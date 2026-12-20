@@ -103,6 +103,26 @@ describe('dependency commit hook', () => {
     expect(calls().map((args) => args[0])).toEqual(['exec'])
   })
 
+  it('formats a scripts-only manifest change without checking or staging the lockfile', () => {
+    commit('package.json', '{"private":true,"dependencies":{"example":"1.0.0"},"scripts":{"lint":"eslint src"}}\n')
+    write('package.json', '{"scripts":{"lint":"eslint ."},"dependencies":{"example":"1.0.0"},"private":true}\n')
+    git('add', '--', 'package.json')
+    const result = runHook('pre-commit', '', { CHECK_ERROR: 'ERR_PNPM_DEDUPE_CHECK_ISSUES' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(calls().map((args) => args.slice(0, 2))).toEqual([['exec', 'prettier']])
+    expect(git('diff', '--cached', '--name-only')).toBe('package.json')
+  })
+
+  it('rejects a scripts-only manifest change when the lockfile is removed from the index', () => {
+    write('package.json', '{"scripts":{"lint":"eslint ."},"dependencies":{"example":"1.0.0"}}\n')
+    git('add', '--', 'package.json')
+    git('rm', '--cached', '--', 'pnpm-lock.yaml')
+    const result = runHook('pre-commit')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('package.json is staged without pnpm-lock.yaml')
+    expect(calls()).toEqual([])
+  })
+
   it('checks dependency changes and stages a successful repair in the same commit', () => {
     write('package.json', '{"dependencies":{"example":"1.1.0"}}\n')
     write('pnpm-lock.yaml', "lockfileVersion: '9.0'\n# dependency change\n")
@@ -175,10 +195,29 @@ describe('dependency commit hook', () => {
     expect(calls()).toEqual([])
   })
 
-  it('preserves the staged manifest-without-lockfile guard', () => {
-    write('package.json', '{"dependencies":{"example":"2.0.0"}}\n')
+  it('requires a staged lockfile when the initial commit adds a manifest containing only scripts', () => {
+    git('symbolic-ref', 'HEAD', 'refs/heads/initial')
+    git('read-tree', '--empty')
+    write('package.json', '{"scripts":{"lint":"eslint ."}}\n')
     git('add', '--', 'package.json')
-    expect(runHook('pre-commit').stderr).toContain('package.json is staged without pnpm-lock.yaml')
+    const result = runHook('pre-commit')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('package.json is staged without pnpm-lock.yaml')
+    expect(calls()).toEqual([])
+  })
+
+  it.each([
+    ['a dependency change', '{"dependencies":{"example":"2.0.0"}}'],
+    ['a script and dependency change', '{"scripts":{"lint":"eslint ."},"dependencies":{"example":"2.0.0"}}'],
+    ['a script and metadata change', '{"scripts":{},"private":true,"dependencies":{"example":"1.0.0"}}'],
+    ['formatting alone', '{ "dependencies": {"example":"1.0.0"} }'],
+    ['an invalid manifest', '{"scripts":'],
+  ])('requires a staged lockfile for %s', (_, manifest) => {
+    write('package.json', manifest + '\n')
+    git('add', '--', 'package.json')
+    const result = runHook('pre-commit')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('package.json is staged without pnpm-lock.yaml')
     expect(calls()).toEqual([])
   })
 })

@@ -1,0 +1,26 @@
+import { z } from 'zod'
+import { inquiryIdSchema } from '@/features/inquiryAggregate/contracts'
+
+const timestamp = z.iso.datetime({ offset: true })
+
+export const preparationReceiptSchema = z
+  .object({
+    reference: z.uuid(),
+    authorizedAt: timestamp,
+    expiresAt: timestamp,
+    status: z.enum(['saved-not-sent', 'sign-in-required', 'try-again', 'outcome-unknown', 'submitted']),
+    clinicName: z.string().optional(),
+    inquiryId: inquiryIdSchema.optional(),
+    firstAttemptAt: timestamp.optional(),
+    attemptKey: z.uuid().optional(),
+  })
+  .refine((receipt) => (receipt.status === 'submitted') === (receipt.inquiryId !== undefined))
+  .refine((receipt) => receipt.status !== 'try-again' || Boolean(receipt.firstAttemptAt && receipt.attemptKey))
+  .refine((receipt) => receipt.status !== 'saved-not-sent' || (!receipt.firstAttemptAt && !receipt.attemptKey))
+
+export type PreparationReceipt = z.infer<typeof preparationReceiptSchema>
+
+export const preparationPageSchema = z.object({
+  preparations: z.array(preparationReceiptSchema).max(25),
+  nextCursor: z.int().positive().nullable(),
+})

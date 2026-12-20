@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl'
 import { useCallback, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { PreparationReceipt } from './contracts'
+import { preparationPageSchema, preparationReceiptSchema, type PreparationReceipt } from './responses'
 
 const ATTEMPT_STORAGE_PREFIX = 'patient-inquiries:submission-attempt:'
 
@@ -68,10 +68,14 @@ async function readPreparations(
           signal,
         })
         if (!response.ok) throw new Error('Could not read inquiry preparations.')
-        const page = (await response.json()) as { preparations: PreparationReceipt[]; nextCursor: number | null }
+        const page = preparationPageSchema.parse(await response.json())
+        if (cursor !== null && page.nextCursor !== null && page.nextCursor <= cursor)
+          throw new Error('Inquiry preparation cursor did not advance.')
         items.push(...page.preparations)
         cursor = page.nextCursor
       } while (cursor)
+      if (new Set(items.map((item) => item.reference)).size !== items.length)
+        throw new Error('Duplicate inquiry preparation reference.')
       latest = items
       if (accepts(items)) return items
     } catch (error) {
@@ -101,13 +105,8 @@ async function submit(reference: string, retry: boolean, attemptKey: string): Pr
     body: JSON.stringify({ reference, retry, attemptKey }),
   })
   if (!response.ok) throw new Error('Submission outcome needs reconciliation.')
-  const result = (await response.json()) as PreparationReceipt
-  if (
-    result?.reference !== reference ||
-    !['saved-not-sent', 'sign-in-required', 'try-again', 'outcome-unknown', 'submitted'].includes(result.status) ||
-    (result.status === 'submitted' && !result.inquiryId)
-  )
-    throw new Error('Submission outcome needs reconciliation.')
+  const result = preparationReceiptSchema.parse(await response.json())
+  if (result.reference !== reference) throw new Error('Submission outcome needs reconciliation.')
   return result
 }
 

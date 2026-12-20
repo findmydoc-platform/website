@@ -3,6 +3,7 @@
 import { Button, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
 import { useState } from 'react'
 import type { readOnboardingStatus } from '@/features/clinicOnboarding/stagedApplication'
+import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
 
 type Review = Pick<
   Awaited<ReturnType<typeof readOnboardingStatus>>,
@@ -40,9 +41,8 @@ export function OnboardingDecision({ review, reviewedUpdatedAt }: { review: Revi
         }),
       })
       if (!response.ok) {
-        const result = (await response.json().catch(() => undefined)) as
-          { errors?: Array<{ message?: string }> } | undefined
-        throw new Error(result?.errors?.[0]?.message ?? 'Reload the application and try the decision again.')
+        const result: unknown = await response.json().catch(() => undefined)
+        throw new Error(firstPayloadErrorMessage(result) ?? 'Reload the application and try the decision again.')
       }
       window.location.reload()
     } catch (error) {

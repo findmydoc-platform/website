@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 

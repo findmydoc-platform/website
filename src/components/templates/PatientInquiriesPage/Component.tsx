@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import type { ComponentProps, Ref } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'

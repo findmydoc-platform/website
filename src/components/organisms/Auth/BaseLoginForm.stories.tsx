@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import type { LoginResponse, LoginError, LoginRequest } from '@/components/organisms/Auth/types/loginTypes'
 import { withMockRouter } from '@/stories/utils/routerDecorator'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const mockPendingLoginHandler = (_data: LoginRequest): Promise<LoginResponse> => new Promise(() => undefined)

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { tokenHashDestinations, type TokenHashFlow } from '@/auth/utilities/tokenHashDestinations'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'

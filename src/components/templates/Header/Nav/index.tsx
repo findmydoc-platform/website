@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useCallback, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { ChevronDown, Menu, X } from 'lucide-react'
 import { cn } from '@/utilities/ui'
 import { UiLink } from '@/components/molecules/Link'

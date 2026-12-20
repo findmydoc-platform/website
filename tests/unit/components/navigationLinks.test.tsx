@@ -7,7 +7,7 @@ import { UiLink } from '@/components/molecules/Link'
 import NavigationLink, { type NavigationLinkProps } from '@/components/molecules/Link/NavigationLink'
 
 vi.mock('@/components/molecules/Link/prefetchApprovals', () => ({
-  prefetchApprovals: { selectedArticle: '/posts/selected' },
+  prefetchApprovals: { selectedArticle: '/posts/selected', external: '//example.com/posts/selected' },
 }))
 
 vi.mock('next/link', () => ({
@@ -34,10 +34,25 @@ describe('navigation links', () => {
     ['/posts/selected', 'selectedArticle', 'auto'],
     ['/posts/other', 'selectedArticle', 'false'],
     ['/posts/selected', 'unknown', 'false'],
+    ['//example.com/posts/selected', 'external', 'false'],
   ])('prefetches %s only with its matching approval', (href, approval, expected) => {
     const prefetchApproval = approval as NonNullable<NavigationLinkProps['prefetchApproval']>
     render(
       <NavigationLink href={href} prefetchApproval={prefetchApproval}>
+        Example article
+      </NavigationLink>,
+    )
+
+    expect(screen.getByRole('link', { name: 'Example article' })).toHaveAttribute('data-prefetch', expected)
+  })
+
+  it.each([
+    ['/posts/selected', 'auto'],
+    ['/posts/other', 'false'],
+  ])('prefetches a link displayed as %s only when it matches the approved URL', (as, expected) => {
+    const prefetchApproval = 'selectedArticle' as NonNullable<NavigationLinkProps['prefetchApproval']>
+    render(
+      <NavigationLink href="/posts/selected" as={as} prefetchApproval={prefetchApproval}>
         Example article
       </NavigationLink>,
     )

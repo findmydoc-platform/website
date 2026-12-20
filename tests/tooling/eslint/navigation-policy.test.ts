@@ -9,7 +9,12 @@ describe('route prefetch policy', () => {
   it.each([
     ["export { default as Link } from 'next/link'", 'Import NavigationLink'],
     ["import Link from 'next/link'; export const ClinicLink = Link", 'Import NavigationLink'],
+    ["import Link from 'next/link.js'; export const ClinicLink = Link", 'Import NavigationLink'],
+    ["export { default as Link } from 'next/dist/client/app-dir/link'", 'Import NavigationLink'],
     ["export const loadLink = () => import('next/link')", 'Import NavigationLink'],
+    ['export const loadLink = () => import(`next/link`)', 'Import NavigationLink'],
+    ["import Form from 'next/form'; export const SearchForm = Form", 'Use a native form'],
+    ["export { default as Form } from 'next/dist/client/app-dir/form.js'", 'Use a native form'],
     [
       "export const warm = (router: { prefetch: (href: string) => void }) => router.prefetch('/posts')",
       'Use an approved',
@@ -43,5 +48,18 @@ describe('route prefetch policy', () => {
     const [result] = await eslint.lintFiles(routePrefetchOwner)
 
     expect(result?.errorCount).toBe(0)
+  })
+
+  it('rejects programmatic prefetch in the link owner too', async () => {
+    const [result] = await eslint.lintText(
+      "export const warm = (router: { prefetch: (href: string) => void }) => router.prefetch('/posts')",
+      { filePath: routePrefetchOwner },
+    )
+
+    expect(result?.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ severity: 2, message: expect.stringContaining('Use an approved') }),
+      ]),
+    )
   })
 })

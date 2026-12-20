@@ -25,7 +25,7 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 - Payload is the source of truth for CMS-backed data across `src/**`.
 - Presentational UI under `src/components/**` must stay Payload-free and must not import `@/payload-types`.
 - Atoms and molecules are presentation-only. Reusable UI owns no business logic, data fetching, route access, or transport.
-- Keep molecules router-agnostic; pass navigation callbacks as props.
+- Keep molecules router-agnostic and pass navigation callbacks as props. `NavigationLink` is the shared Next.js link adapter used by `UiLink`.
 - Normalize Payload unions such as links, media, and relations in adapter layers before passing props into reusable UI.
 - Shared UI contracts: links use `{ href: string; label?: string | null; newTab?: boolean }`; rich text uses `ReactNode`; media uses `{ src?: string; width?: number; height?: number; alt?: string }`.
 - Across the Server–Client boundary, pass serializable data or Server Actions. Create browser callback ports in the owning client adapter at the interaction leaf; reusable UI remains transport-free.
@@ -69,7 +69,7 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 
 - Use `NavigationLink` for Next.js navigation and `UiLink` for styled links. Keep route prefetching off by default.
 - Add an entry to `src/components/molecules/Link/prefetchApprovals.ts` only with explicit user approval for a named use case and its exact relative URL. Pass the approved key only to the link covered by that approval.
-- Route prefetching belongs in this link policy. Preserve the import and router-call lint restrictions when adding an exception.
+- Route prefetching belongs in this link policy. Use native forms for form navigation. Preserve the import and router-call lint restrictions when adding an exception.
 - Prefer RSC by default; use client components only at interaction leaves.
 - Use Tailwind + shadcn atoms in `src/components/atoms`.
 - Component stories must live beside the source they document under `src/**`.

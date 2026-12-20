@@ -1,6 +1,10 @@
 import noReactUseEffect from './scripts/eslint/no-react-use-effect.mjs'
 import restrictNativeTimers from './scripts/eslint/restrict-native-timers.mjs'
-import { routePrefetchOwner, routePrefetchRestrictions } from './scripts/eslint/route-prefetch.mjs'
+import {
+  frameworkLinkRestriction,
+  routePrefetchOwner,
+  routePrefetchRestrictions,
+} from './scripts/eslint/route-prefetch.mjs'
 import storybook from 'eslint-plugin-storybook'
 
 import css from '@eslint/css'
@@ -13,6 +17,8 @@ const sourceCommentRestriction = {
   selector: 'Program[comments.length>0]:not([comments.length=1][comments.0.type="Shebang"])',
   message: 'Keep source code free of comments.',
 }
+
+const routePrefetchFiles = ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}']
 
 const nativeTimerOwners = [
   {
@@ -100,9 +106,20 @@ const eslintConfig = [
     },
   },
   {
-    files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
-    ignores: [routePrefetchOwner],
+    files: routePrefetchFiles,
     rules: { 'no-restricted-syntax': ['error', sourceCommentRestriction, ...routePrefetchRestrictions] },
+  },
+  {
+    files: routePrefetchFiles,
+    ignores: [routePrefetchOwner],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        sourceCommentRestriction,
+        ...routePrefetchRestrictions,
+        frameworkLinkRestriction,
+      ],
+    },
   },
   {
     ...nextPlugin.configs['core-web-vitals'],

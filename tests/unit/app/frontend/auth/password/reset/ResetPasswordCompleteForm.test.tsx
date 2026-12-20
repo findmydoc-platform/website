@@ -2,7 +2,8 @@ import '@testing-library/jest-dom'
 import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import de from '@findmydoc-platform/ui-copy/de.json'
 import en from '@findmydoc-platform/ui-copy/en.json'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ResetPasswordCompleteForm } from '@/app/(frontend)/auth/password/reset/complete/ResetPasswordCompleteForm'
 
@@ -27,6 +28,47 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 describe('Website recovery password completion form', () => {
+  test.each([false, true])('enables password completion only after hydration (resume=%s)', async (resume) => {
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetch)
+    const view = <ResetPasswordCompleteForm copy={englishCopy} locale="en" csrf="fixture" resume={resume} />
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(view)
+    const page = within(container)
+    const submit = page.getByRole('button')
+    const form = submit.closest('form')
+    const inputs = container.querySelectorAll('input[type="password"]')
+
+    expect(form).toHaveAttribute('method', 'post')
+    expect(form).toHaveAttribute('action', '/auth/password/complete')
+    expect(form?.querySelector('[formmethod], [formaction]')).toBeNull()
+    expect(form).toHaveAttribute('aria-busy', 'false')
+    expect(page.queryByRole('status')).toBeNull()
+    expect(inputs).toHaveLength(resume ? 0 : 2)
+    const controls = [...inputs, submit]
+    for (const control of controls) expect(control).toBeDisabled()
+
+    document.body.appendChild(container)
+    render(view, { container, hydrate: true })
+    for (const control of controls) expect(control).toBeEnabled()
+    const password = 'OfflinePassword123'
+    for (const input of inputs) fireEvent.change(input, { target: { value: password } })
+    fireEvent.click(submit)
+    expect(form).toHaveAttribute('aria-busy', 'true')
+    expect(page.getByRole('status')).toBeInTheDocument()
+    for (const control of controls) expect(control).toBeDisabled()
+    await page.findByRole('alert')
+    for (const control of controls) expect(control).toBeEnabled()
+    expect(fetch).toHaveBeenCalledWith(
+      '/auth/password/complete',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(resume ? { csrf: 'fixture' } : { csrf: 'fixture', password, confirmPassword: password }),
+      }),
+    )
+  })
+
   test('announces validation and retries with supplied German wording', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
     vi.stubGlobal('fetch', fetch)

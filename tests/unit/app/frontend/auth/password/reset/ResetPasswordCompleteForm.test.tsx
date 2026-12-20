@@ -94,6 +94,8 @@ describe('Website recovery password completion form', () => {
     fireEvent.click(submit)
     expect(submit.closest('form')).toHaveAttribute('aria-busy', 'true')
     expect(progress).toBeInTheDocument()
+    expect(progress).toHaveAttribute('aria-live', 'polite')
+    expect(progress).toHaveAttribute('aria-atomic', 'true')
     expect(progress?.closest('[aria-busy="true"]')).toBeNull()
     expect(progress).toHaveTextContent(copy.pending)
 

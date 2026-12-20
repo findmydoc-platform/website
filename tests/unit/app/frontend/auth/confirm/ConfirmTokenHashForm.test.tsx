@@ -23,6 +23,41 @@ test.each([
   const assign = confirm(type, Response.json({ redirectTo }))
 
   await waitFor(() => expect(assign).toHaveBeenCalledWith(redirectTo))
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/auth/callback',
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      redirect: 'error',
+    }),
+  )
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test.each([
+  ['a network error', vi.fn().mockRejectedValueOnce(new TypeError('offline'))],
+  ['an invitation destination', vi.fn().mockResolvedValueOnce(Response.json({ redirectTo: '/auth/invite/complete' }))],
+] as const)('waits for a manual recovery retry after %s', async (_reason, fetch) => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { assign })
+  fetch.mockResolvedValueOnce(Response.json({ redirectTo: '/auth/password/reset/complete' }))
+  vi.stubGlobal('fetch', fetch)
+  render(<ConfirmTokenHashForm type="recovery" />)
+  const button = screen.getByRole('button')
+
+  expect(fetch).not.toHaveBeenCalled()
+  fireEvent.click(button)
+  expect(button).toBeDisabled()
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(button).toBeEnabled()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(assign).not.toHaveBeenCalled()
+
+  fireEvent.click(button)
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/password/reset/complete'))
+  expect(fetch).toHaveBeenCalledTimes(2)
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 

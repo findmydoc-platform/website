@@ -67,7 +67,7 @@ With pnpm 10.28.2, duplicate bins from the two packages select the higher `types
 Key quality commands:
 
 - `pnpm deadcode:check`
-- `pnpm deps:graph:check`
+- `pnpm deps:graph:check` runs after lint in `pnpm check` and the required CI Static Checks job. The deep lane also runs it.
 - `pnpm deps:dedupe:check`
 - `pnpm deps:audit`
 

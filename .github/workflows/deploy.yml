@@ -161,6 +161,10 @@ jobs:
         id: lint
         run: pnpm lint
 
+      - name: Check dependency graph
+        id: dependency_graph
+        run: pnpm deps:graph:check
+
       - name: Run tooling and data integrity tests
         run: pnpm vitest --project tooling --project data-integrity --run
 
@@ -214,6 +218,7 @@ jobs:
             echo "## Static Checks Summary"
             echo "- **UI copy**: ${{ steps.copy.outcome }}"
             echo "- **Lint**: ${{ steps.lint.outcome }}"
+            echo "- **Dependency graph**: ${{ steps.dependency_graph.outcome }}"
             echo "- **Type check**: ${{ steps.typecheck.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"
 

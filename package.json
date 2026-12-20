@@ -19,7 +19,7 @@
     "typegen": "cross-env NODE_OPTIONS=--no-deprecation next typegen",
     "typecheck": "pnpm run typegen && node ./node_modules/typescript/lib/tsc.js --noEmit",
     "copy:check": "node scripts/check-ui-copy.mjs",
-    "check": "cross-env NODE_OPTIONS=--no-deprecation pnpm run tests:sense-check && pnpm run auth:native-calls:check && pnpm run copy:check && pnpm run lint && pnpm run check:payload-types && pnpm run typecheck",
+    "check": "cross-env NODE_OPTIONS=--no-deprecation pnpm run tests:sense-check && pnpm run auth:native-calls:check && pnpm run copy:check && pnpm run lint && pnpm run deps:graph:check && pnpm run check:payload-types && pnpm run typecheck",
     "auth:native-calls:check": "node scripts/check-supabase-native-auth-calls.mjs",
     "tests": "cross-env NODE_OPTIONS=--no-deprecation NODE_ENV=test vitest run",
     "tests:unit": "cross-env NODE_OPTIONS=--no-deprecation NODE_ENV=test vitest run --project 'unit*'",

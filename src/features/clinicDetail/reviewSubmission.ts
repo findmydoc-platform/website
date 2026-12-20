@@ -1,3 +1,5 @@
+import { isObject } from '@/utilities/deepMerge'
+
 export type ClinicReviewFields = {
   doctorId: number
   treatmentId: number
@@ -30,8 +32,9 @@ export async function submitClinicReview(
     if (response.status === 400 || response.status === 409 || response.status === 422) return 'invalid'
     if (!response.ok) return 'failed'
 
-    const result = (await response.json()) as { doc?: { id?: unknown; status?: unknown } }
-    return typeof result.doc?.id === 'number' && result.doc.status === 'pending' ? 'pending' : 'failed'
+    const result: unknown = await response.json()
+    if (!isObject(result) || !isObject(result.doc)) return 'failed'
+    return Number.isFinite(result.doc.id) && result.doc.status === 'pending' ? 'pending' : 'failed'
   } catch {
     return 'failed'
   }

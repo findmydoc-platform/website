@@ -2,6 +2,8 @@
 
 import { useAuth, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
 import { useCallback, useState } from 'react'
+import { isObject } from '@/utilities/deepMerge'
+import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
 import { ClinicMediaGalleryActionPanel } from './Panel'
 import { clinicMediaGalleryActionUrl } from './actionUrl'
 
@@ -47,10 +49,12 @@ export function ClinicMediaGalleryAction() {
         headers: { 'Content-Type': 'application/json' },
       })
       if (!response.ok) {
-        const result = (await response.json().catch(() => undefined)) as
-          { error?: unknown; errors?: Array<{ message?: unknown }> } | undefined
-        const message = typeof result?.error === 'string' ? result.error : result?.errors?.[0]?.message
-        throw new Error(typeof message === 'string' && message.trim() ? message : fallbackError)
+        const result: unknown = await response.json().catch(() => undefined)
+        const message =
+          isObject(result) && typeof result.error === 'string' && result.error.trim()
+            ? result.error
+            : (firstPayloadErrorMessage(result) ?? fallbackError)
+        throw new Error(message)
       }
       try {
         sessionStorage.setItem(successKey, String(id))

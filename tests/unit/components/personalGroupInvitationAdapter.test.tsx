@@ -69,19 +69,26 @@ describe('personal group invitation native Admin transport', () => {
     })
   })
 
-  it('announces each supported invitation outcome with a distinct status', async () => {
-    const outcomes = ['completed', 'prepared', 'inactive', 'ineligible', 'deferred']
+  it('announces each supported invitation outcome with its corresponding status', async () => {
+    const outcomes = [
+      { invitation: 'completed', expectedStatus: /already completed/i },
+      { invitation: 'prepared', expectedStatus: /prepared for delivery/i },
+      { invitation: 'inactive', expectedStatus: /delivery is inactive/i },
+      { invitation: 'ineligible', expectedStatus: /no new invitation/i },
+      { invitation: 'deferred', expectedStatus: /awaits .*scheduler/i },
+    ]
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     render(<PersonalGroupInvitation />)
     enterPerson()
     const prepare = screen.getByRole('button', { name: 'Prepare personal invitation' })
     const messages = new Set<string>()
-    for (const invitation of outcomes) {
+    for (const { invitation, expectedStatus } of outcomes) {
       fetcher.mockResolvedValueOnce(Response.json({ staffId: 8, invitation }))
       fireEvent.click(prepare)
       const status = await screen.findByRole('status')
       expect(status).toBeVisible()
+      expect(status.textContent, invitation).toMatch(expectedStatus)
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       messages.add(status.textContent.trim())
     }

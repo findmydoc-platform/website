@@ -56,6 +56,27 @@ describe('permanent CMS redirects', () => {
     expect(response.headers.get('location')).toBeNull()
   })
 
+  it.each([
+    ['a null result', null],
+    ['an array of redirects', [{ status: 301, path: '/en/posts/new-article' }]],
+    ['a non-string path', { status: 301, path: ['/en/posts/new-article'] }],
+    ['a string status', { status: '301', path: '/en/posts/new-article' }],
+    ['an unsupported status', { status: 307, path: '/en/posts/new-article' }],
+    ['a redirect to the same path', { status: 301, path: '/en/posts/old-article' }],
+    ['a redirect to another locale', { status: 301, path: '/posts/new-article' }],
+    ['a redirect to another collection', { status: 302, path: '/en/new-page' }],
+    ['an English translation source', { status: 200, path: '/en/posts/new-article' }],
+  ])('keeps normal routing when a successful lookup returns %s', async (_, body) => {
+    vi.stubEnv('VERCEL_ENV', 'test')
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(body))
+
+    const response = await proxy(new NextRequest(`${origin}/en/posts/old-article`))
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('location')).toBeNull()
+    expect(response.headers.get('x-robots-tag')).toBeNull()
+  })
+
   it('returns an HTTP 301 to the current canonical URL in the original locale', async () => {
     const response = await proxy(new NextRequest(`${origin}/en/posts/old-article`))
 

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const admin = vi.hoisted(() => ({ dirty: false, role: 'support', processing: vi.fn(), apiURL: '/api/clinicGroups/4' }))
 vi.mock('@payloadcms/ui', () => ({
@@ -103,13 +103,11 @@ describe('personal group invitation native Admin transport', () => {
     { issue: 'a non-string error', response: Response.json({ errors: [{ message: 9 }] }, { status: 409 }) },
     { issue: 'a missing error', response: Response.json({ invitation: 'prepared' }, { status: 409 }) },
   ])('keeps the same retry guidance after $issue as after an unreadable error', async ({ response }) => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(new Response('unreadable', { status: 503 }))
-        .mockResolvedValueOnce(response),
-    )
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('unreadable', { status: 503 }))
+      .mockResolvedValueOnce(response)
+    vi.stubGlobal('fetch', fetcher)
     render(<PersonalGroupInvitation />)
     enterPerson()
     const prepare = screen.getByRole('button', { name: 'Prepare personal invitation' })
@@ -118,9 +116,12 @@ describe('personal group invitation native Admin transport', () => {
     expect(guidance).toMatch(/\S/u)
 
     fireEvent.click(prepare)
-    expect((await screen.findByRole('alert')).textContent).toBe(guidance)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(prepare).toBeEnabled())
+
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2)
+    expect(screen.getByRole('alert').textContent).toBe(guidance)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(prepare).toBeEnabled()
   })
 
   it('retains the same personal input for retry after an unconfirmed outcome', async () => {

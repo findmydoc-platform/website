@@ -1,15 +1,13 @@
 import type { LoginError, LoginRequest, LoginResponse, UserType } from '@/components/organisms/Auth/types/loginTypes'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isObject } from '@/utilities/deepMerge'
 
 const hasText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
 function readLoginSuccess(data: unknown, allowedUserTypes: UserType[]): LoginResponse | undefined {
-  if (!isRecord(data) || data.success !== true || 'error' in data || 'message' in data || 'details' in data) return
+  if (!isObject(data) || data.success !== true || 'error' in data || 'message' in data || 'details' in data) return
 
   const { user } = data
-  if (!isRecord(user) || !hasText(user.id) || !hasText(user.email)) return
+  if (!isObject(user) || !hasText(user.id) || !hasText(user.email)) return
   const { userType } = user
   if (userType !== 'patient' && userType !== 'platform') return
   if (!allowedUserTypes.includes(userType)) return
@@ -20,7 +18,7 @@ function readLoginSuccess(data: unknown, allowedUserTypes: UserType[]): LoginRes
 }
 
 function readLoginError(data: unknown): LoginError | undefined {
-  if (!isRecord(data) || !hasText(data.error) || 'success' in data || 'redirectUrl' in data || 'user' in data) return
+  if (!isObject(data) || !hasText(data.error) || 'success' in data || 'redirectUrl' in data || 'user' in data) return
 
   const failure: LoginError = { error: data.error }
   if (data.message !== undefined) {
@@ -31,7 +29,7 @@ function readLoginError(data: unknown): LoginError | undefined {
     if (!Array.isArray(data.details)) return
     failure.details = []
     for (const detail of data.details) {
-      if (!isRecord(detail) || !hasText(detail.message)) return
+      if (!isObject(detail) || !hasText(detail.message)) return
       if (detail.field !== 'email' && detail.field !== 'password') return
       failure.details.push({ field: detail.field, message: detail.message })
     }

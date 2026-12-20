@@ -68,6 +68,16 @@ export async function expiredCopyArtifact(req: PayloadRequest, input: Artifact) 
   return row ? registeredArtifact.parse(row.data).state !== 'ready' : false
 }
 
+export async function protectExistingTeamCopyArtifact(req: PayloadRequest, commit: string) {
+  const key = artifactKey({ commit: commitSha.parse(commit) })
+  const row = await findCopyRecord(req, key)
+  if (!row) return
+  const artifact = registeredArtifact.parse(row.data)
+  if (artifact.state === 'ready' && artifact.unprotectedSince !== null) {
+    await setCopyRecord(req, key, { ...artifact, unprotectedSince: null })
+  }
+}
+
 function newlyDiscoveredArtifact(input: Artifact): Registered {
   return { ...input, unprotectedSince: null, state: 'ready' }
 }

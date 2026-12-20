@@ -296,7 +296,15 @@ describe('SeedingCardAdapter', () => {
     })
 
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining(error))
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/seed', expect.objectContaining({ credentials: 'include' }))
+    const requests = fetchMock.mock.calls.map(([url, init]) => ({
+      url,
+      method: (init?.method ?? 'GET').toUpperCase(),
+      credentials: init?.credentials,
+    }))
+    expect(requests).toEqual([
+      { url: '/api/seed?type=baseline', method: 'POST', credentials: 'include' },
+      { url: '/api/seed', method: 'GET', credentials: 'include' },
+    ])
     expect(screen.getByTestId('seed-view')).toHaveTextContent('running')
     expect(window.localStorage.getItem('developer-dashboard:seed-run-id')).toBe('run-1')
   })

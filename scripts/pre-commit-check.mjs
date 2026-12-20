@@ -59,7 +59,9 @@ function readManifest(revision) {
   }
 }
 
-function onlyScriptsChanged() {
+function canSkipLockfileUpdate() {
+  if (git(['cat-file', '-t', ':pnpm-lock.yaml'], { allowFailure: true }) !== 'blob') return false
+
   const head = readManifest('HEAD:package.json')
   const index = readManifest(':package.json')
   if (!head || !index) return false
@@ -104,7 +106,7 @@ if (partiallyStagedFiles.length > 0) {
 }
 
 const lockfileStaged = stagedFiles.includes('pnpm-lock.yaml')
-if (stagedFiles.includes('package.json') && !lockfileStaged && !onlyScriptsChanged()) {
+if (stagedFiles.includes('package.json') && !lockfileStaged && !canSkipLockfileUpdate()) {
   console.error('pre-commit aborted because package.json is staged without pnpm-lock.yaml.')
   process.exit(1)
 }

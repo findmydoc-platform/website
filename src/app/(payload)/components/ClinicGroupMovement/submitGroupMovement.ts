@@ -3,7 +3,9 @@ import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
 type GroupMovementRequest = { apiURL: string; fromGroupId: number; toGroupId: number | null }
 
 export async function submitGroupMovement({ apiURL, fromGroupId, toGroupId }: GroupMovementRequest): Promise<void> {
-  const response = await fetch(`${apiURL}/group-membership`, {
+  const movementURL = new URL(apiURL, window.location.origin)
+  movementURL.pathname = `${movementURL.pathname.replace(/\/$/u, '')}/group-membership`
+  const response = await fetch(movementURL.href, {
     method: 'POST',
     credentials: 'same-origin',
     cache: 'no-store',

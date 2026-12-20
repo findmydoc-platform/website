@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 const admin = vi.hoisted(() => ({
+  apiURL: '/api/clinics/4',
   dirty: false,
   user: { collection: 'platformStaff', role: 'support' },
   processing: false,
@@ -10,7 +11,7 @@ const admin = vi.hoisted(() => ({
 vi.mock('@payloadcms/ui', () => ({
   useAuth: () => ({ user: admin.user }),
   useConfig: () => ({ config: { routes: { api: '/api' } } }),
-  useDocumentInfo: () => ({ id: 4, apiURL: '/api/clinics/4', data: { group: 1 }, initialData: { group: 99 } }),
+  useDocumentInfo: () => ({ id: 4, apiURL: admin.apiURL, data: { group: 1 }, initialData: { group: 99 } }),
   useForm: () => ({ setProcessing: admin.setProcessing }),
   useFormModified: () => admin.dirty,
   useFormProcessing: () => admin.processing,
@@ -21,6 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 beforeEach(() => {
+  admin.apiURL = '/api/clinics/4'
   admin.dirty = false
   admin.processing = false
   admin.user = { collection: 'platformStaff', role: 'support' }
@@ -31,7 +33,8 @@ const destination = { id: 2, name: 'Destination network' }
 
 function stubReload() {
   const reload = vi.fn()
-  vi.stubGlobal('window', Object.create(window, { location: { value: { reload } } }))
+  const { origin } = window.location
+  vi.stubGlobal('window', Object.create(window, { location: { value: { origin, reload } } }))
   return reload
 }
 
@@ -122,7 +125,7 @@ describe('Clinic group movement transport', () => {
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(fetcher).toHaveBeenCalledWith(
-      '/api/clinics/4/group-membership',
+      new URL('/api/clinics/4/group-membership', window.location.origin).href,
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ fromGroupId: 1, toGroupId: 37 }) }),
     )
   })
@@ -153,6 +156,32 @@ describe('Clinic group movement transport', () => {
     )
   })
 
+  it.each([
+    { query: 'an empty query', apiURL: '/api/clinics/4?', search: '' },
+    { query: 'a locale', apiURL: '/api/clinics/4?locale=de', search: '?locale=de' },
+    { query: 'a draft and locale', apiURL: '/api/clinics/4/?draft=true&locale=de', search: '?draft=true&locale=de' },
+  ])('moves the clinic when the document URL has $query', async ({ apiURL, search }) => {
+    admin.apiURL = apiURL
+    const reload = stubReload()
+    const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
+      options?.method === 'POST'
+        ? Response.json({ id: 4, group: 2 })
+        : Response.json({ docs: [destination], hasNextPage: false }),
+    )
+    vi.stubGlobal('fetch', fetcher)
+
+    await submitMove()
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    const request = fetcher.mock.calls.find(([, options]) => options?.method === 'POST')
+    assert.isDefined(request)
+    expect(new URL(request[0], window.location.origin)).toMatchObject({
+      origin: window.location.origin,
+      pathname: '/api/clinics/4/group-membership',
+      search,
+    })
+  })
+
   it('detaches a clinic with a null destination and locks the form until the request completes', async () => {
     admin.user.role = 'admin'
     const reload = stubReload()
@@ -172,7 +201,7 @@ describe('Clinic group movement transport', () => {
     expect(select).toBeDisabled()
     expect(admin.setProcessing).toHaveBeenCalledWith(true)
     expect(fetcher).toHaveBeenCalledWith(
-      '/api/clinics/4/group-membership',
+      new URL('/api/clinics/4/group-membership', window.location.origin).href,
       expect.objectContaining({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -208,7 +237,7 @@ describe('Clinic group movement transport', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Synthetic clinic membership conflict 208.'),
     )
     expect(fetcher).toHaveBeenCalledWith(
-      '/api/clinics/4/group-membership',
+      new URL('/api/clinics/4/group-membership', window.location.origin).href,
       expect.objectContaining({
         method: 'POST',
         credentials: 'same-origin',

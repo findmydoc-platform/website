@@ -34,7 +34,11 @@ import {
 import { copyDraftBaseArtifact, readCopyDraftBase } from '@/features/uiCopy/author/base'
 import { currentCopyAuthor, type CopyAuthor } from '@/features/uiCopy/author/session'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
-import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
+import {
+  expiredCopyArtifact,
+  protectExistingTeamCopyArtifact,
+  registerCopyArtifact,
+} from '@/features/uiCopy/delivery/retention'
 import { readProductionCopy } from '@/features/uiCopy/delivery/published'
 import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
 import { copyEditorBrowserMode } from '@/features/uiCopy/editorOrigins'
@@ -391,7 +395,10 @@ async function openDraft(req: PayloadRequest, author: CopyAuthor) {
         )
         const baseLabel = activeResetLabel(base)
         await registerCopyArtifact(req, baseArtifact)
-        if (saved) await registerCopyArtifact(req, { draft: id, commit: saved.commit })
+        if (saved) {
+          await registerCopyArtifact(req, { draft: id, commit: saved.commit })
+          await protectExistingTeamCopyArtifact(req, saved.commit)
+        }
         const lease = await reopenCopyDraft(req, current, author)
         return Response.json({
           id,

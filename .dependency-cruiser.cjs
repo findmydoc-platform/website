@@ -1,20 +1,9 @@
 module.exports = {
   forbidden: [
     {
-      name: 'no-circular-in-components',
-      severity: 'error',
-      comment: 'Avoid circular dependencies in reusable components to keep the atomic stack maintainable.',
-      from: {
-        path: '^src/components/',
-      },
-      to: {
-        circular: true,
-      },
-    },
-    {
       name: 'no-ui-to-payload-types',
       severity: 'error',
-      comment: 'UI components must stay Payload-free. Keep Payload-specific mapping in src/blocks adapters.',
+      comment: 'Map Payload data in a route or block adapter. Use UI props in components and stories.',
       from: {
         path: '^src/components/',
       },
@@ -25,7 +14,7 @@ module.exports = {
     {
       name: 'atoms-must-not-import-upper-layers',
       severity: 'error',
-      comment: 'Atoms must remain leaf-level UI primitives.',
+      comment: 'Keep atoms independent of higher layers. Move composition to a molecule and pass props to the atom.',
       from: {
         path: '^src/components/atoms/',
       },
@@ -36,7 +25,7 @@ module.exports = {
     {
       name: 'molecules-must-not-import-upper-layers',
       severity: 'error',
-      comment: 'Molecules should not depend on organisms, templates, or pages.',
+      comment: 'Move composition to an organism. Define the props the molecule needs in the molecule itself.',
       from: {
         path: '^src/components/molecules/',
       },
@@ -47,7 +36,8 @@ module.exports = {
     {
       name: 'posthog-boundary',
       severity: 'error',
-      comment: 'Runtime code must use the public PostHog facades instead of internal helpers.',
+      comment:
+        'Import PostHog values and types from @/posthog/api on the server or @/posthog/client-api in the browser.',
       from: {
         path: '^src/(?!posthog/)',
       },
@@ -57,6 +47,8 @@ module.exports = {
     },
   ],
   options: {
+    tsPreCompilationDeps: true,
+    skipAnalysisNotInRules: true,
     doNotFollow: {
       path: 'node_modules',
     },

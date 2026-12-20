@@ -51,14 +51,23 @@ describe('personal group invitation native Admin transport', () => {
     })
   })
 
-  it.each(['inactive', 'ineligible'])('announces the %s delivery outcome', async (invitation) => {
-    const fetcher = vi.fn(async () => Response.json({ staffId: 8, invitation }))
+  it('announces each supported invitation outcome with a distinct status', async () => {
+    const outcomes = ['completed', 'prepared', 'inactive', 'ineligible', 'deferred']
+    const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     render(<PersonalGroupInvitation />)
     enterPerson()
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare personal invitation' }))
-    expect(await screen.findByRole('status')).toBeVisible()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    const prepare = screen.getByRole('button', { name: 'Prepare personal invitation' })
+    const messages = new Set<string>()
+    for (const invitation of outcomes) {
+      fetcher.mockResolvedValueOnce(Response.json({ staffId: 8, invitation }))
+      fireEvent.click(prepare)
+      const status = await screen.findByRole('status')
+      expect(status).toBeVisible()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      messages.add(status.textContent.trim())
+    }
+    expect(messages.size).toBe(outcomes.length)
     expect(fetcher).toHaveBeenCalledWith(
       new URL('/api/clinicGroups/4/personal-invitation', window.location.origin).href,
       expect.objectContaining({
@@ -70,6 +79,50 @@ describe('personal group invitation native Admin transport', () => {
     )
     expect(admin.processing).toHaveBeenLastCalledWith(false)
   })
+
+  it('shows the first server error when preparation fails', async () => {
+    const message = 'Group 4 cannot accept this invitation.'
+    const body = { errors: [{ message }, { message: 'Later error' }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status: 409 })))
+    render(<PersonalGroupInvitation />)
+    enterPerson()
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare personal invitation' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { issue: 'an unknown outcome', response: Response.json({ staffId: 8, invitation: 'unknown' }) },
+    { issue: 'a non-string outcome', response: Response.json({ staffId: 8, invitation: ['prepared'] }) },
+    { issue: 'a missing outcome', response: Response.json({ staffId: 8 }) },
+    { issue: 'an empty response', response: new Response(null, { status: 204 }) },
+    { issue: 'a null response', response: Response.json(null) },
+    { issue: 'a conflicting error', response: Response.json({ staffId: 8, invitation: 'prepared', errors: [{}] }) },
+    { issue: 'a blank error', response: Response.json({ errors: [{ message: '  ' }] }, { status: 409 }) },
+    { issue: 'a non-string error', response: Response.json({ errors: [{ message: 9 }] }, { status: 409 }) },
+    { issue: 'a missing error', response: Response.json({ invitation: 'prepared' }, { status: 409 }) },
+  ])('keeps the same retry guidance after $issue as after an unreadable error', async ({ response }) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response('unreadable', { status: 503 }))
+        .mockResolvedValueOnce(response),
+    )
+    render(<PersonalGroupInvitation />)
+    enterPerson()
+    const prepare = screen.getByRole('button', { name: 'Prepare personal invitation' })
+    fireEvent.click(prepare)
+    const guidance = (await screen.findByRole('alert')).textContent
+    expect(guidance).toMatch(/\S/u)
+
+    fireEvent.click(prepare)
+    expect((await screen.findByRole('alert')).textContent).toBe(guidance)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(prepare).toBeEnabled()
+  })
+
   it('retains the same personal input for retry after an unconfirmed outcome', async () => {
     const fetcher = vi
       .fn()

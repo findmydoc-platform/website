@@ -1,4 +1,5 @@
 import noReactUseEffect from './scripts/eslint/no-react-use-effect.mjs'
+import noUiFetch from './scripts/eslint/no-ui-fetch.mjs'
 import noUncheckedJsonAssertion from './scripts/eslint/no-unchecked-json-assertion.mjs'
 import restrictNativeTimers from './scripts/eslint/restrict-native-timers.mjs'
 import {
@@ -88,6 +89,13 @@ const productionIgnores = [
   'src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
 ]
 
+const uiFetchIgnores = [
+  ...productionIgnores,
+  'src/**/{browser,server,serverData}/**',
+  'src/**/*.server.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+  'src/app/**/api/**',
+]
+
 const eslintConfig = [
   {
     files: ['src/**/*.{cts,mts,ts,tsx}'],
@@ -98,6 +106,20 @@ const eslintConfig = [
         { additionalBodyTypes: [{ module: 'payload', exportName: 'PayloadRequest' }] },
       ],
     },
+  },
+  {
+    files: ['src/{app,blocks,dashboard,features,globals}/**/*.{jsx,tsx}'],
+    ignores: uiFetchIgnores,
+    rules: { 'findmydoc/no-ui-fetch': ['error', { requireClientDirective: true }] },
+  },
+  {
+    files: [
+      'src/components/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+      'src/features/**/{components,hooks}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+      'src/{app,dashboard,features,utilities}/**/{use[A-Z]*,use-*}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+    ],
+    ignores: uiFetchIgnores,
+    rules: { 'findmydoc/no-ui-fetch': ['error', { requireClientDirective: false }] },
   },
   {
     files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
@@ -112,6 +134,7 @@ const eslintConfig = [
       findmydoc: {
         rules: {
           'no-react-use-effect': noReactUseEffect,
+          'no-ui-fetch': noUiFetch,
           'no-unchecked-json-assertion': noUncheckedJsonAssertion,
           'restrict-native-timers': restrictNativeTimers,
         },

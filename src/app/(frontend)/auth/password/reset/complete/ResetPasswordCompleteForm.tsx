@@ -154,6 +154,8 @@ export function RecoveryPasswordView({
         ) : (
           <form
             noValidate
+            method="post"
+            action="/auth/password/complete"
             onSubmit={submit}
             onInvalid={validation.handleInvalid}
             className="space-y-4"

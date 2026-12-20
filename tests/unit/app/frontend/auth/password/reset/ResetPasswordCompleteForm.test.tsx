@@ -3,6 +3,7 @@ import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import de from '@findmydoc-platform/ui-copy/de.json'
 import en from '@findmydoc-platform/ui-copy/en.json'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ResetPasswordCompleteForm } from '@/app/(frontend)/auth/password/reset/complete/ResetPasswordCompleteForm'
 
@@ -27,6 +28,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 describe('Website recovery password completion form', () => {
+  test('posts passwords only to the same-origin completion endpoint before hydration', () => {
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(<ResetPasswordCompleteForm copy={englishCopy} locale="en" csrf="fixture" />)
+    const form = container.querySelector<HTMLInputElement>('input[type="password"]')?.form
+
+    expect(form).toHaveAttribute('method', 'post')
+    expect(form).toHaveAttribute('action', '/auth/password/complete')
+    expect(form?.querySelector('[formmethod], [formaction]')).toBeNull()
+  })
+
   test('announces validation and retries with supplied German wording', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
     vi.stubGlobal('fetch', fetch)

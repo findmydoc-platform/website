@@ -1,7 +1,7 @@
 name: Lint Policy Report
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
 
 permissions:
@@ -53,6 +53,12 @@ jobs:
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
+          if [[ ! -f .github/scripts/ci/report-lint-policy.py ]]; then
+            printf '## Lint policy changes\n\nThe reporter is unavailable on the base commit. Reporting starts once the script lands on the base branch.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
           python3 -I .github/scripts/ci/report-lint-policy.py "$HEAD_SHA" \
             --config eslint.config.mjs --config .eslintignore --config eslint-suppressions.json \
             --rules scripts/eslint

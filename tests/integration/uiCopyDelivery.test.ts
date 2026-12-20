@@ -305,8 +305,10 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const englishCommit = 'd'.repeat(40)
   const sharedGermanCommit = '1'.repeat(40)
   const sharedCommit = 'ab'.repeat(20)
+  const moderationCommit = 'cd'.repeat(20)
   const resetKey = 'auth.passwordRecovery.request.submit'
   const sharedKey = 'website.chrome.navigation.clinicPartners'
+  const moderationKey = 'website.inquiry.inbox.moderation.category.harassment-threats'
   const sharedLabel = 'Explore our partner clinics'
   const germanShared = 'Unser Partnernetz finden'
   function copyCandidate(label: string) {
@@ -394,6 +396,15 @@ it('shows only successfully prepared saves to the author, fixes team review and 
             placeholders: [],
           },
           {
+            key: moderationKey,
+            values: {
+              de: JSON.parse(source.de).website.inquiry.inbox.moderation.category['harassment-threats'],
+              en: JSON.parse(source.en).website.inquiry.inbox.moderation.category['harassment-threats'],
+            },
+            description: 'Moderation category',
+            placeholders: [],
+          },
+          {
             key: 'website.test.withoutPreview',
             values: { de: 'Test ohne Ziel', en: 'Text without a target' },
             description: 'Fixture placeholder',
@@ -412,6 +423,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         const bundle = JSON.parse(prior[locale as 'de' | 'en'])
         if (key === resetKey) bundle.auth.passwordRecovery.request.submit = label
         if (key === sharedKey) bundle.website.chrome.navigation.clinicPartners = label
+        if (key === moderationKey) bundle.website.inquiry.inbox.moderation.category['harassment-threats'] = label
         catalog.files[locale as 'de' | 'en'] = JSON.stringify(bundle)
         if (key === sharedKey && locale === 'de') {
           const fallback = JSON.parse(prior.en)
@@ -433,7 +445,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
               ? englishCommit
               : expectedCommit === englishCommit
                 ? sharedGermanCommit
-                : sharedCommit
+                : expectedCommit === sharedGermanCommit
+                  ? sharedCommit
+                  : moderationCommit
       preparedCatalogs.set(commit, catalog.files)
       return Response.json({ ...catalog, commit })
     }
@@ -728,6 +742,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     const saveShared = (key = sharedKey) =>
       editCopy({ expectedCommit: sharedGermanCommit, locale: 'en', key, label: sharedLabel })
     expect((await saveShared('cookieConsent.settings.title')).status).toBe(422)
+    expect((await saveShared('website.__proto__.title')).status).toBe(422)
     expect((await saveShared('website.inquiry.form.consent')).status).toBe(422)
     expect((await saveShared('website.chrome.footer.disclaimer')).status).toBe(422)
     expect((await saveShared('website.chrome.footer.copyright')).status).toBe(422)
@@ -757,6 +772,17 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       ]),
     )
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+
+    const moderation = await editCopy({
+      expectedCommit: sharedCommit,
+      locale: 'en',
+      key: moderationKey,
+      label: 'Report harassment',
+    })
+    expect(await moderation.json()).toEqual({ commit: moderationCommit, label: 'Report harassment' })
+    expect(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en')).toMatchObject({
+      website: { inquiry: { inbox: { moderation: { category: { 'harassment-threats': 'Report harassment' } } } } },
+    })
 
     preparedCatalogs.set(published.commit, published.files)
     vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', productionReader)

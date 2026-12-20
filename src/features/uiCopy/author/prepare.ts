@@ -25,7 +25,7 @@ const labelSchema = z
 const keySchema = z
   .string()
   .max(200)
-  .regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/)
+  .regex(/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/)
   .refine((key) => key.split('.').every((part) => !['__proto__', 'prototype', 'constructor'].includes(part)))
 const messageSchema = z
   .string()

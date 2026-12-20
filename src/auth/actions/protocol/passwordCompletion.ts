@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
-import type { User } from '@supabase/supabase-js'
 import type { AuthAction } from '@/payload-types'
 import { bindProtocolStorage } from './storage'
 
@@ -14,7 +13,7 @@ const successSchema = z
     outcome: z.literal('password-updated'),
   })
   .strict()
-type PasswordResult = { error: { status?: number; code?: string } | null; data: { user: User | null } }
+type PasswordResult = { error: { status?: number; code?: string } | null; data: { user: { id: string } | null } }
 
 export function bindProtocolPasswordCompletion(req: PayloadRequest, environment: string) {
   const namespace = `auth-action-password:v1:${environment}:`

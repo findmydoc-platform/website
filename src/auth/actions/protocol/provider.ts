@@ -46,7 +46,7 @@ export async function updateProtocolPassword(accessToken: string, password: stri
   }
   const identity = z.object({ id: z.uuid() }).safeParse(body)
   if (!identity.success) throw new Error('Auth-action protocol unavailable.')
-  return { data: { user: body as User }, error: null }
+  return { data: { user: identity.data }, error: null }
 }
 
 export async function authenticateProtocolPassword(email: string, password: string) {

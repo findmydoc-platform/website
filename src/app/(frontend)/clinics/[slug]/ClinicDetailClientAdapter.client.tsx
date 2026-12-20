@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useRef } from 'react'
-import { iso } from 'zod/mini'
+import { iso, uuid } from 'zod/mini'
 
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { UiLink } from '@/components/molecules/Link'
@@ -45,6 +45,7 @@ const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
   },
 }
 
+const preparationReference = uuid()
 const preparationExpiration = iso.datetime({ offset: true })
 
 export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (payload, authenticated) => {
@@ -73,11 +74,11 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
   }
 
   if (!authenticated) {
-    const { status, reference } = body
+    const reference = preparationReference.safeParse(body.reference)
     const expiresAt = preparationExpiration.safeParse(body.expiresAt)
-    if (status !== 'saved-not-sent' || typeof reference !== 'string' || !reference.trim() || !expiresAt.success)
+    if (body.status !== 'saved-not-sent' || !reference.success || !expiresAt.success)
       throw new ClinicContactRequestError('unconfirmedSave')
-    return { id: reference, preparation: { reference, expiresAt: expiresAt.data } }
+    return { id: reference.data, preparation: { reference: reference.data, expiresAt: expiresAt.data } }
   }
   if ('status' in body && body.status !== 'submitted') throw new ClinicContactRequestError('unconfirmedSend')
   const inquiry = 'inquiry' in body ? body.inquiry : body

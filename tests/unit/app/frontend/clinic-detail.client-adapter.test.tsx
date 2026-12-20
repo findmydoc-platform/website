@@ -18,6 +18,11 @@ const requestPayload: ClinicContactRequestPayload = {
   consent: true,
 }
 
+const guestPreparation = {
+  reference: 'd2a4b456-80eb-4f3d-a6bf-6c8fe8106b9a',
+  expiresAt: '2027-01-14T12:00:00.000Z',
+}
+
 afterEach(() => {
   global.fetch = originalFetch
   vi.clearAllMocks()
@@ -25,11 +30,7 @@ afterEach(() => {
 
 describe('ClinicDetailClientAdapter', () => {
   it.each([
-    [
-      false,
-      '/api/patient/inquiry-preparations',
-      { status: 'saved-not-sent', reference: '42', expiresAt: '2026-11-14T12:00:00.000Z' },
-    ],
+    [false, '/api/patient/inquiry-preparations', { status: 'saved-not-sent', ...guestPreparation }],
     [true, '/api/patient/inquiries', { inquiry: { id: 43 } }],
   ])('submits through the route-owned endpoint for authenticated=%s', async (authenticated, endpoint, responseBody) => {
     const fetchMock = vi.fn(
@@ -42,8 +43,8 @@ describe('ClinicDetailClientAdapter', () => {
     global.fetch = fetchMock
 
     await expect(submitClinicContactRequest(requestPayload, authenticated)).resolves.toEqual({
-      id: authenticated ? '43' : '42',
-      ...(!authenticated ? { preparation: { reference: '42', expiresAt: '2026-11-14T12:00:00.000Z' } } : {}),
+      id: authenticated ? '43' : guestPreparation.reference,
+      ...(!authenticated ? { preparation: guestPreparation } : {}),
     })
     expect(fetchMock).toHaveBeenCalledWith(endpoint, {
       method: 'POST',
@@ -86,7 +87,7 @@ describe('ClinicDetailClientAdapter', () => {
     { defect: 'pending outcome', body: { id: '42', status: 'outcome-unknown' } },
     {
       defect: 'guest preparation',
-      body: { id: '42', status: 'saved-not-sent', reference: '42', expiresAt: '2026-11-14T12:00:00.000Z' },
+      body: { id: '42', status: 'saved-not-sent', ...guestPreparation },
     },
     { defect: 'null receipt', body: null },
   ])('leaves a send with a $defect unconfirmed without retrying it', async ({ body }) => {
@@ -112,12 +113,13 @@ describe('ClinicDetailClientAdapter', () => {
     { defect: 'missing reference', change: { reference: undefined } },
     { defect: 'blank reference', change: { reference: '  ' } },
     { defect: 'numeric reference', change: { reference: 42 } },
+    { defect: 'non-UUID reference', change: { reference: '42' } },
     { defect: 'non-string expiration', change: { expiresAt: true } },
     { defect: 'malformed expiration', change: { expiresAt: 'not-a-date' } },
     { defect: 'nonexistent date', change: { expiresAt: '2026-02-31T12:00:00.000Z' } },
     { defect: 'pending outcome', change: { status: 'outcome-unknown' } },
   ])('leaves a guest save with a $defect unconfirmed without retrying it', async ({ change }) => {
-    const body = { status: 'saved-not-sent', reference: '42', expiresAt: '2026-11-14T12:00:00.000Z', ...change }
+    const body = { status: 'saved-not-sent', ...guestPreparation, ...change }
     global.fetch = vi.fn(async () => Response.json(body, { status: 201 }))
 
     await expect(submitClinicContactRequest(requestPayload, false)).rejects.toMatchObject({

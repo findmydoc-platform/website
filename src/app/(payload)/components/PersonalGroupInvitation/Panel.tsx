@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import type { PersonalInvitationContact } from './preparePersonalGroupInvitation'
+import type { PersonalInvitationContact } from './contracts'
 import './index.scss'
 
 export function PersonalGroupInvitationPanel({

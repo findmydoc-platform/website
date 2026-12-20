@@ -1,10 +1,10 @@
 import { isObject } from '@/utilities/deepMerge'
 import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
+import type { PersonalInvitationContact } from './contracts'
 
 const outcomes = ['completed', 'prepared', 'inactive', 'ineligible', 'deferred'] as const
 const retryGuidance = 'Preparation is unconfirmed. Retry the same person.'
 
-export type PersonalInvitationContact = { email: string; firstName: string; lastName: string }
 export type PersonalInvitationOutcome = (typeof outcomes)[number]
 
 type InvitationResult = { invitation: PersonalInvitationOutcome } | { error: string }

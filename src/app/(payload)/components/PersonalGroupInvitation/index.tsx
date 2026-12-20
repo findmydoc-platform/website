@@ -2,12 +2,9 @@
 
 import { useState } from 'react'
 import { useAuth, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
+import type { PersonalInvitationContact } from './contracts'
 import { PersonalGroupInvitationPanel } from './Panel'
-import {
-  preparePersonalGroupInvitation,
-  type PersonalInvitationContact,
-  type PersonalInvitationOutcome,
-} from './preparePersonalGroupInvitation'
+import { preparePersonalGroupInvitation, type PersonalInvitationOutcome } from './preparePersonalGroupInvitation'
 
 const invitationMessages: Record<PersonalInvitationOutcome, string> = {
   completed: 'This person has already completed their personal invitation.',

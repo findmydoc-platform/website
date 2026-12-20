@@ -155,6 +155,7 @@ const selectedThresholds = coverageThresholds[resolvedScope]
 const coverageThresholdConfig = selectedThresholds ? { ...selectedThresholds } : undefined
 const unitDomTests = [
   'tests/unit/app/frontend/admin-bar.client-adapter.test.tsx',
+  'tests/unit/app/frontend/auth/confirm/ConfirmTokenHashForm.test.tsx',
   'tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx',
   'tests/unit/app/frontend/auth/password/reset/RecoveryConfirmationForm.test.tsx',
   'tests/unit/app/frontend/auth/password/reset/ResetPasswordCompleteForm.test.tsx',

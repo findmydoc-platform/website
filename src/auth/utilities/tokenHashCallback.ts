@@ -1,13 +1,9 @@
 import type { NextRequest, NextResponse } from 'next/server'
+import { tokenHashDestinations as destinations, type TokenHashFlow } from './tokenHashDestinations'
+
+export type { TokenHashFlow } from './tokenHashDestinations'
 
 export const TOKEN_HASH_CALLBACK_COOKIE = 'findmydoc_auth_token_hash'
-
-const destinations = {
-  invite: '/auth/invite/complete',
-  recovery: '/auth/password/reset/complete',
-} as const
-
-export type TokenHashFlow = keyof typeof destinations
 
 export type PendingTokenHashCallback = Readonly<{
   next: (typeof destinations)[TokenHashFlow]

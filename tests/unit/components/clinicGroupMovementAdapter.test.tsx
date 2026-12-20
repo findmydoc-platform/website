@@ -51,8 +51,12 @@ describe('Clinic group movement transport', () => {
       page: { docs: [{ id: Number.MAX_SAFE_INTEGER + 1, name: 'Third group' }], hasNextPage: false },
     },
     { issue: 'a non-string name', page: { docs: [{ id: 3, name: 7 }], hasNextPage: false } },
-    { issue: 'a blank name', page: { docs: [{ id: 3, name: '  ' }], hasNextPage: false } },
+    { issue: 'an empty name', page: { docs: [{ id: 3, name: '' }], hasNextPage: false } },
     { issue: 'an overlong name', page: { docs: [{ id: 3, name: 'n'.repeat(201) }], hasNextPage: false } },
+    {
+      issue: 'an overlong whitespace-only name',
+      page: { docs: [{ id: 3, name: ' '.repeat(201) }], hasNextPage: false },
+    },
   ])('discards all choices when a later page has $issue', async ({ page }) => {
     const fetcher = vi
       .fn()
@@ -66,6 +70,40 @@ describe('Clinic group movement transport', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u)
     expect(screen.queryByRole('option', { name: 'Earlier network' })).not.toBeInTheDocument()
     expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('requires fresh confirmation when switching to a group with a whitespace-only name', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('window', Object.create(window, { location: { value: { reload } } }))
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ docs: [destination], hasNextPage: true }))
+      .mockResolvedValueOnce(Response.json({ docs: [{ id: 37, name: ' \t ' }], hasNextPage: false }))
+      .mockResolvedValueOnce(Response.json({ id: 4, group: 37 }))
+    vi.stubGlobal('fetch', fetcher)
+
+    render(<ClinicGroupMovement />)
+
+    const named = await screen.findByRole<HTMLOptionElement>('option', { name: destination.name })
+    const unnamed = screen.getByRole<HTMLOptionElement>('option', { name: 'Unnamed group (ID 37)' })
+    const select = screen.getByRole('combobox')
+    const confirmation = screen.getByRole('checkbox')
+    const action = screen.getByRole('button', { name: 'Move clinic' })
+    fireEvent.change(select, { target: { value: named.value } })
+    fireEvent.click(confirmation)
+    expect(action).toBeEnabled()
+
+    fireEvent.change(select, { target: { value: unnamed.value } })
+    expect(confirmation).not.toBeChecked()
+    expect(action).toBeDisabled()
+    fireEvent.click(confirmation)
+    fireEvent.click(action)
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/clinics/4/group-membership',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ fromGroupId: 1, toGroupId: 37 }) }),
+    )
   })
 
   it('loads all pages with the operator session and reloads after a successful move', async () => {

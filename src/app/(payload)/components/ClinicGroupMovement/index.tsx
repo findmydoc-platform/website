@@ -84,8 +84,8 @@ function readMovementGroup(value: unknown): MovementGroup {
   if (!isObject(value)) throw new Error(unavailableGroups)
   const { id, name } = value
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw new Error(unavailableGroups)
-  if (typeof name !== 'string' || !name.trim() || name.length > 200) throw new Error(unavailableGroups)
-  return { id, name }
+  if (typeof name !== 'string' || name.length === 0 || name.length > 200) throw new Error(unavailableGroups)
+  return { id, name: name.trim() ? name : `Unnamed group (ID ${id})` }
 }
 
 async function loadGroupChoices(api: string, signal: AbortSignal) {

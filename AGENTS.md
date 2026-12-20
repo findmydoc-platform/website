@@ -13,6 +13,10 @@
 
 - Stable command guardrails live in `.codex/rules/`; Codex hooks are intentionally not part of the v1 repo-local Codex setup.
 
+## Code exploration
+
+When CodeGraph is available, start with a focused `codegraph_explore` query for unfamiliar call chains, indirect consumers, or flows across Website and Clinic Dashboard. Verify decisive links in source and use targeted `rg` searches for gaps. For straightforward edits confined to a known file, read it directly.
+
 ## Documentation scope
 
 - Document supported behavior and durable technical decisions in the repository. Keep task plans, investigation reports, execution chronology and cleanup evidence in the relevant issue or pull request; commit such documentation only when the user explicitly requests an exception.

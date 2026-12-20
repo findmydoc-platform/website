@@ -5,7 +5,11 @@ import en from '@findmydoc-platform/ui-copy/en.json'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ResetPasswordCompleteForm } from '@/app/(frontend)/auth/password/reset/complete/ResetPasswordCompleteForm'
+import {
+  RecoveryPasswordView,
+  ResetPasswordCompleteForm,
+  type RecoveryPasswordResult,
+} from '@/app/(frontend)/auth/password/reset/complete/ResetPasswordCompleteForm'
 
 const catalog = en.auth.passwordRecovery
 const englishCopy = {
@@ -38,26 +42,30 @@ describe('Website recovery password completion form', () => {
     const submit = page.getByRole('button')
     const form = submit.closest('form')
     const inputs = container.querySelectorAll('input[type="password"]')
+    const progress = container.querySelector('[aria-live="polite"]')
 
     expect(form).toHaveAttribute('method', 'post')
     expect(form).toHaveAttribute('action', '/auth/password/complete')
     expect(form?.querySelector('[formmethod], [formaction]')).toBeNull()
     expect(form).toHaveAttribute('aria-busy', 'false')
     expect(page.queryByRole('status')).toBeNull()
+    expect(progress).toBeEmptyDOMElement()
     expect(inputs).toHaveLength(resume ? 0 : 2)
     const controls = [...inputs, submit]
     for (const control of controls) expect(control).toBeDisabled()
 
     document.body.appendChild(container)
     render(view, { container, hydrate: true })
+    expect(progress).toBeEmptyDOMElement()
     for (const control of controls) expect(control).toBeEnabled()
     const password = 'OfflinePassword123'
     for (const input of inputs) fireEvent.change(input, { target: { value: password } })
     fireEvent.click(submit)
     expect(form).toHaveAttribute('aria-busy', 'true')
-    expect(page.getByRole('status')).toBeInTheDocument()
+    expect(progress?.textContent).toMatch(/\S/)
     for (const control of controls) expect(control).toBeDisabled()
     await page.findByRole('alert')
+    expect(progress).toBeEmptyDOMElement()
     for (const control of controls) expect(control).toBeEnabled()
     expect(fetch).toHaveBeenCalledWith(
       '/auth/password/complete',
@@ -67,6 +75,31 @@ describe('Website recovery password completion form', () => {
         body: JSON.stringify(resume ? { csrf: 'fixture' } : { csrf: 'fixture', password, confirmPassword: password }),
       }),
     )
+  })
+
+  test('announces progress outside the busy form until completion', async () => {
+    let finish!: (result: RecoveryPasswordResult) => void
+    const response = new Promise<RecoveryPasswordResult>((resolve) => {
+      finish = resolve
+    })
+    const copy = { ...englishCopy, pending: 'Saving the new password' }
+    const { container } = render(<RecoveryPasswordView available copy={copy} onComplete={() => response} />)
+    const progress = container.querySelector('[aria-live="polite"]')
+    expect(progress).toBeEmptyDOMElement()
+    expect(progress).toHaveAttribute('aria-atomic', 'true')
+
+    for (const label of ['New password', 'Confirm password'])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: 'OfflinePassword123' } })
+    const submit = screen.getByRole('button')
+    fireEvent.click(submit)
+    expect(submit.closest('form')).toHaveAttribute('aria-busy', 'true')
+    expect(progress).toBeInTheDocument()
+    expect(progress?.closest('[aria-busy="true"]')).toBeNull()
+    expect(progress).toHaveTextContent(copy.pending)
+
+    finish('completed')
+    expect(await screen.findByRole('status')).toBeVisible()
+    expect(progress).toBeEmptyDOMElement()
   })
 
   test('announces validation and retries with supplied German wording', async () => {

@@ -69,15 +69,24 @@ describe('FavoriteClinicButton', () => {
     )
   })
 
-  it('creates a favorite and reflects the saved state', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 55 }))
+  it.each([{ id: 55 }, { doc: { id: '55' } }])('saves the clinic and reports the favorite ID from %j', async (body) => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(body))
+    const onFavoriteChange = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<FavoriteClinicButton clinicId={12} isPatient={true} loginHref="/login/patient?next=%2Fclinics%2Fabc" />)
+    render(
+      <FavoriteClinicButton
+        clinicId={12}
+        isPatient={true}
+        loginHref="/login/patient?next=%2Fclinics%2Fabc"
+        onFavoriteChange={onFavoriteChange}
+      />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(onFavoriteChange).toHaveBeenCalledWith({ isFavorite: true, favoriteId: 55 })
     expect(fetchMock).toHaveBeenCalledWith('/api/favoriteclinics', expect.objectContaining({ method: 'POST' }))
   })
 
@@ -118,10 +127,13 @@ describe('FavoriteClinicButton', () => {
     expect(button.querySelector('svg')).toBeNull()
   })
 
-  it('reconciles duplicate creates by refetching the existing favorite', async () => {
+  it.each([
+    { reason: 'a duplicate create', status: 409, body: { message: 'duplicate' } },
+    { reason: 'an empty success response', status: 201, body: undefined },
+  ])('looks up the saved clinic after $reason', async ({ status, body }) => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ message: 'duplicate' }, { status: 409 }))
+      .mockResolvedValueOnce(jsonResponse(body, { status }))
       .mockResolvedValueOnce(jsonResponse({ docs: [{ id: 91 }] }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -133,11 +145,19 @@ describe('FavoriteClinicButton', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, expect.stringContaining('/api/favoriteclinics?'), expect.any(Object))
   })
 
-  it('keeps the previous state and shows an inline error when saving fails', async () => {
+  it.each([
+    { reason: 'the save fails', status: 500, body: { message: 'Network unavailable' }, docs: [] },
+    {
+      reason: 'the lookup returns an object instead of a list',
+      status: 201,
+      body: { message: 'Created', doc: null },
+      docs: { 0: { id: 91 } },
+    },
+  ])('keeps the clinic unsaved and shows an inline error when $reason', async ({ status, body, docs }) => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ message: 'Network unavailable' }, { status: 500 }))
-      .mockResolvedValueOnce(jsonResponse({ docs: [] }))
+      .mockResolvedValueOnce(jsonResponse(body, { status }))
+      .mockResolvedValueOnce(jsonResponse({ docs }))
     vi.stubGlobal('fetch', fetchMock)
 
     render(
@@ -152,7 +172,7 @@ describe('FavoriteClinicButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Synthetic save error'))
-    expect(screen.queryByText('Network unavailable')).not.toBeInTheDocument()
+    expect(screen.queryByText(body.message)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'false')
   })
 

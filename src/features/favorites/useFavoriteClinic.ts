@@ -2,6 +2,8 @@
 
 import * as React from 'react'
 
+import { isObject } from '@/utilities/deepMerge'
+
 export type FavoriteClinicButtonChange = {
   isFavorite: boolean
   favoriteId: number | null
@@ -11,17 +13,6 @@ export type FavoriteClinicButtonApi = {
   createFavorite?: (clinicId: number) => Promise<number>
   deleteFavorite?: (favoriteId: number) => Promise<void>
   findExistingFavoriteId?: (clinicId: number) => Promise<number | null>
-}
-
-type FavoriteClinicApiDoc = {
-  id?: unknown
-  doc?: {
-    id?: unknown
-  }
-}
-
-type FavoriteClinicApiListResponse = {
-  docs?: FavoriteClinicApiDoc[]
 }
 
 function toFavoriteId(value: unknown): number | null {
@@ -34,8 +25,9 @@ function toFavoriteId(value: unknown): number | null {
   return null
 }
 
-function toFavoriteIdFromDoc(value: FavoriteClinicApiDoc | null | undefined): number | null {
-  return toFavoriteId(value?.id) ?? toFavoriteId(value?.doc?.id)
+function toFavoriteIdFromDoc(value: unknown): number | null {
+  if (!isObject(value)) return null
+  return toFavoriteId(value.id) ?? (isObject(value.doc) ? toFavoriteId(value.doc.id) : null)
 }
 
 class FavoriteRequestError extends Error {
@@ -58,9 +50,9 @@ async function findExistingFavoriteId(clinicId: number): Promise<number | null> 
 
   if (!response.ok) return null
 
-  const body = (await response.json().catch(() => null)) as FavoriteClinicApiListResponse | null
-  const firstDoc = body?.docs?.[0]
-  return toFavoriteIdFromDoc(firstDoc)
+  const body: unknown = await response.json().catch(() => null)
+  if (!isObject(body) || !Array.isArray(body.docs)) return null
+  return toFavoriteIdFromDoc(body.docs[0])
 }
 
 async function createFavorite(
@@ -77,7 +69,7 @@ async function createFavorite(
   })
 
   if (response.ok) {
-    const body = (await response.json().catch(() => null)) as FavoriteClinicApiDoc | null
+    const body: unknown = await response.json().catch(() => null)
     const favoriteId = toFavoriteIdFromDoc(body)
     if (favoriteId) return favoriteId
   }

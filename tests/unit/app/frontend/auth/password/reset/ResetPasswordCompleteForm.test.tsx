@@ -152,6 +152,28 @@ describe('Website recovery password completion form', () => {
       }),
     )
   })
+  test('returns focus to the editable password field after each password rejection', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 422, json: async () => ({ code: 'PASSWORD_REJECTED' }) }),
+    )
+    render(<ResetPasswordCompleteForm copy={englishCopy} locale="en" csrf="offline-csrf" />)
+    const password = screen.getByLabelText('New password')
+    const confirmation = screen.getByLabelText('Confirm password')
+    const submit = screen.getByRole('button', { name: 'Update password' })
+    expect(password).not.toHaveFocus()
+
+    for (const value of ['OfflinePassword123', 'DifferentPassword123']) {
+      fireEvent.change(password, { target: { value } })
+      fireEvent.change(confirmation, { target: { value } })
+      submit.focus()
+      fireEvent.click(submit)
+      expect(password).toBeDisabled()
+      await screen.findByRole('alert')
+      expect(password).toBeEnabled()
+      expect(password).toHaveFocus()
+    }
+  })
   test('discards password fields and provider details after a definitive link rejection', async () => {
     vi.stubGlobal(
       'fetch',

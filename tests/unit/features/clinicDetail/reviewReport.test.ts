@@ -22,13 +22,18 @@ describe('reportClinicReview', () => {
     },
   )
 
+  it('rejects a valid report receipt when the server returns HTTP 503', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ data: { status: 'received' } }, { status: 503 }))
+
+    await expect(reportClinicReview('42', 'Duplicate review')).resolves.toBe('failed')
+  })
+
   it.each([
     [400, 'invalid'],
     [401, 'reauthenticate'],
     [403, 'reauthenticate'],
     [404, 'unavailable'],
     [429, 'rateLimited'],
-    [503, 'failed'],
   ])('maps HTTP %i to %s', async (status, result) => {
     vi.stubGlobal('fetch', async () => new Response(null, { status }))
 

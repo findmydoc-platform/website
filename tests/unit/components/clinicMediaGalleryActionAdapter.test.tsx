@@ -49,13 +49,11 @@ describe('clinic media gallery action', () => {
     { issue: 'a non-string message', body: { errors: [{ message: 42 }] } },
     { issue: 'a null response', body: null },
   ])('shows the same fallback for $issue as for an unreadable response', async ({ body }) => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(new Response('unreadable', { status: 422 }))
-        .mockResolvedValueOnce(Response.json(body, { status: 422 })),
-    )
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('unreadable', { status: 422 }))
+      .mockResolvedValueOnce(Response.json(body, { status: 422 }))
+    vi.stubGlobal('fetch', fetcher)
     render(<ClinicMediaGalleryAction />)
     const add = screen.getByRole('button', { name: 'Add to clinic gallery' })
     fireEvent.click(add)
@@ -64,7 +62,11 @@ describe('clinic media gallery action', () => {
     expect(add).toBeEnabled()
 
     fireEvent.click(add)
-    expect((await screen.findByRole('alert')).textContent).toBe(fallback)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(add).toBeEnabled())
+
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2)
+    expect(screen.getByRole('alert').textContent).toBe(fallback)
   })
 
   it('reloads after a successful gallery request and shows the confirmation only once', async () => {

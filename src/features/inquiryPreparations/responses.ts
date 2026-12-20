@@ -20,7 +20,9 @@ export const preparationReceiptSchema = z
 
 export type PreparationReceipt = z.infer<typeof preparationReceiptSchema>
 
+export const PREPARATION_PAGE_SIZE = 25
+
 export const preparationPageSchema = z.object({
-  preparations: z.array(preparationReceiptSchema).max(25),
+  preparations: z.array(preparationReceiptSchema).max(PREPARATION_PAGE_SIZE),
   nextCursor: z.int().positive().nullable(),
 })

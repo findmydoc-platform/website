@@ -1,7 +1,8 @@
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 import { createClient } from '@/auth/utilities/supaBaseServer'
 import { PREPARATION_LIFETIME, withPreparationStorage } from '@/features/inquiryPreparations/context'
-import { preparationInputSchema, type PreparationReceipt } from '@/features/inquiryPreparations/contracts'
+import { preparationInputSchema } from '@/features/inquiryPreparations/contracts'
+import { PREPARATION_PAGE_SIZE, type PreparationReceipt } from '@/features/inquiryPreparations/responses'
 import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { isClinicParticipationApproved } from '@/auth/utilities/clinicParticipation'
 import { isClinicPersonalIdentityReady } from '@/auth/utilities/clinicStaffAssignment'
@@ -3699,9 +3700,9 @@ export async function readInquiryPreparations(req: PayloadRequest, binding: stri
         ...(cursor ? [{ id: { greater_than: cursor } }] : []),
       ],
     },
-    { limit: 26, sort: 'id' },
+    { limit: PREPARATION_PAGE_SIZE + 1, sort: 'id' },
   )
-  const items = records.slice(0, 25)
+  const items = records.slice(0, PREPARATION_PAGE_SIZE)
   const authorized = req.user?.collection === 'patients'
   const preparations: PreparationReceipt[] = []
   for (const item of items) {
@@ -3720,7 +3721,7 @@ export async function readInquiryPreparations(req: PayloadRequest, binding: stri
         status: 'saved-not-sent',
       })
   }
-  return { preparations, nextCursor: records.length > 25 ? Number(items.at(-1)!.id) : null }
+  return { preparations, nextCursor: records.length > PREPARATION_PAGE_SIZE ? Number(items.at(-1)!.id) : null }
 }
 
 export async function bindInquiryPreparationAccountAction(

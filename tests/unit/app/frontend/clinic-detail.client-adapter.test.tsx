@@ -1,8 +1,7 @@
 import { locks } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import type { ClinicContactRequestPayload } from '@/features/clinicDetail/contracts'
-import { ClinicContactRequestError } from '@/features/clinicDetail/contracts'
+import type { ClinicContactRequestFailure, ClinicContactRequestPayload } from '@/features/clinicDetail/contracts'
 
 import { submitClinicContactRequest } from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
 
@@ -53,59 +52,77 @@ describe('ClinicDetailClientAdapter', () => {
     })
   })
 
-  it('marks an expired patient session for reauthentication', async () => {
-    global.fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ error: { code: 'INQUIRY_UNAUTHORIZED' } }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    )
+  it('accepts a submitted inquiry with a direct string ID', async () => {
+    global.fetch = vi.fn(async () => Response.json({ id: 'inquiry-43', status: 'submitted' }, { status: 201 }))
 
-    const result = submitClinicContactRequest(requestPayload, true)
-
-    await expect(result).rejects.toMatchObject({
-      reason: 'sessionExpired',
-    } satisfies Partial<ClinicContactRequestError>)
+    await expect(submitClinicContactRequest(requestPayload, true)).resolves.toEqual({ id: 'inquiry-43' })
   })
 
-  it('reports a failed private save without asking a guest to renew a patient session', async () => {
-    global.fetch = vi.fn(async () => new Response(null, { status: 401 }))
+  it.each([
+    [true, 401, null, 'sessionExpired'],
+    [true, 403, { error: { code: 'INQUIRY_ACCESS_DENIED' } }, 'sessionExpired'],
+    [true, 403, { error: { code: 'INQUIRY_UNAUTHORIZED' } }, 'sessionExpired'],
+    [false, 401, null, 'failed'],
+    [true, 400, { error: { code: 'INQUIRY_INVALID_INPUT', field: 'doctor' } }, 'doctorUnavailable'],
+    [false, 400, { error: 'Invalid input', field: 'treatment' }, 'treatmentUnavailable'],
+    [false, 422, { error: { field: 'doctor' } }, 'doctorUnavailable'],
+    [true, 400, { error: { field: ['doctor'] } }, 'failed'],
+  ] satisfies [boolean, number, unknown, ClinicContactRequestFailure][])(
+    'maps authenticated=%s HTTP %i with %j to %s',
+    async (authenticated, status, body, reason) => {
+      global.fetch = vi.fn(async () =>
+        body === null ? new Response(null, { status }) : Response.json(body, { status }),
+      )
+
+      await expect(submitClinicContactRequest(requestPayload, authenticated)).rejects.toMatchObject({ reason })
+    },
+  )
+
+  it.each([
+    { defect: 'blank ID', body: { inquiry: { id: '   ' } } },
+    { defect: 'nonpositive ID', body: { inquiry: { id: 0 } } },
+    { defect: 'fractional ID', body: { id: 1.5 } },
+    { defect: 'malformed inquiry', body: { inquiry: null, id: 'other' } },
+    { defect: 'pending outcome', body: { id: '42', status: 'outcome-unknown' } },
+    {
+      defect: 'guest preparation',
+      body: { id: '42', status: 'saved-not-sent', reference: '42', expiresAt: '2026-11-14T12:00:00.000Z' },
+    },
+    { defect: 'null receipt', body: null },
+  ])('leaves a send with a $defect unconfirmed without retrying it', async ({ body }) => {
+    global.fetch = vi.fn(async () => Response.json(body, { status: 201 }))
+
+    await expect(submitClinicContactRequest(requestPayload, true)).rejects.toMatchObject({
+      reason: 'unconfirmedSend',
+    })
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [true, 'unconfirmedSend'],
+    [false, 'unconfirmedSave'],
+  ] as const)('leaves invalid JSON unconfirmed for authenticated=%s', async (authenticated, reason) => {
+    global.fetch = vi.fn(async () => new Response('{', { status: 201 }))
+
+    await expect(submitClinicContactRequest(requestPayload, authenticated)).rejects.toMatchObject({ reason })
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { defect: 'missing reference', change: { reference: undefined } },
+    { defect: 'blank reference', change: { reference: '  ' } },
+    { defect: 'numeric reference', change: { reference: 42 } },
+    { defect: 'non-string expiration', change: { expiresAt: true } },
+    { defect: 'malformed expiration', change: { expiresAt: 'not-a-date' } },
+    { defect: 'nonexistent date', change: { expiresAt: '2026-02-31T12:00:00.000Z' } },
+    { defect: 'pending outcome', change: { status: 'outcome-unknown' } },
+  ])('leaves a guest save with a $defect unconfirmed without retrying it', async ({ change }) => {
+    const body = { status: 'saved-not-sent', reference: '42', expiresAt: '2026-11-14T12:00:00.000Z', ...change }
+    global.fetch = vi.fn(async () => Response.json(body, { status: 201 }))
 
     await expect(submitClinicContactRequest(requestPayload, false)).rejects.toMatchObject({
-      reason: 'failed',
-    })
-  })
-
-  it('identifies an unavailable doctor through the API error field without forcing reauthentication', async () => {
-    global.fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ error: { code: 'INQUIRY_INVALID_INPUT', field: 'doctor' } }), {
-          status: 422,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    )
-
-    const result = submitClinicContactRequest(requestPayload, false)
-
-    await expect(result).rejects.toMatchObject({
-      reason: 'doctorUnavailable',
-    } satisfies Partial<ClinicContactRequestError>)
-  })
-
-  it('rejects a successful response that cannot identify the created request', async () => {
-    global.fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({}), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    )
-
-    const result = submitClinicContactRequest(requestPayload, false)
-
-    await expect(result).rejects.toMatchObject({
       reason: 'unconfirmedSave',
-    } satisfies Partial<ClinicContactRequestError>)
+    })
+    expect(global.fetch).toHaveBeenCalledTimes(1)
   })
 })

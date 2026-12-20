@@ -109,10 +109,14 @@ describe('patient verification public forms', () => {
   ] as const)('waits for the saved inquiry before navigating in %s', async (locale, path) => {
     const assign = vi.fn()
     vi.stubGlobal('location', { assign })
+    let finishContinuation!: (response: Response) => void
+    const continuation = new Promise<Response>((resolve) => {
+      finishContinuation = resolve
+    })
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ redirectTo: '/patient/inquiries', inquiryContinuationPending: true }))
-      .mockResolvedValueOnce(Response.json({ redirectTo: '/patient/inquiries' }))
+      .mockReturnValueOnce(continuation)
     vi.stubGlobal('fetch', fetch)
     render(<PatientVerificationForm copy={confirmationCopy} csrf="offline-csrf" locale={locale} />)
 
@@ -120,9 +124,18 @@ describe('patient verification public forms', () => {
     fireEvent.click(screen.getByRole('button', { name: confirmationCopy.confirm }))
     const resume = await screen.findByRole('button', { name: confirmationCopy.continueAction })
     expect(screen.getByRole('status')).toHaveTextContent(confirmationCopy.inquiryContinuation)
+    expect(fetch).toHaveBeenCalledTimes(1)
     expect(assign).not.toHaveBeenCalled()
 
     fireEvent.click(resume)
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/auth/callback',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ csrf: 'offline-csrf' }) }),
+    )
+    expect(assign).not.toHaveBeenCalled()
+
+    finishContinuation(Response.json({ redirectTo: '/patient/inquiries' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(confirmationCopy.completed))
     expect(assign).toHaveBeenCalledWith(path)
   })

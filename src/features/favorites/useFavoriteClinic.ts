@@ -16,13 +16,8 @@ export type FavoriteClinicButtonApi = {
 }
 
 function toFavoriteId(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-
-  return null
+  const id = typeof value === 'string' && /^[1-9]\d*$/u.test(value) ? Number(value) : value
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
 function toFavoriteIdFromDoc(value: unknown): number | null {

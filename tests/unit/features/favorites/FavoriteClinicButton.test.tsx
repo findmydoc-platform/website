@@ -130,23 +130,43 @@ describe('FavoriteClinicButton', () => {
   it.each([
     { reason: 'a duplicate create', status: 409, body: { message: 'duplicate' } },
     { reason: 'an empty success response', status: 201, body: undefined },
+    { reason: 'a negative ID', status: 201, body: { id: -1 } },
+    { reason: 'a fractional ID', status: 201, body: { id: 1.5 } },
+    { reason: 'a hexadecimal ID', status: 201, body: { doc: { id: '0x10' } } },
+    { reason: 'an unsafe integer ID', status: 201, body: { id: Number.MAX_SAFE_INTEGER + 1 } },
+    { reason: 'an unsafe decimal ID', status: 201, body: { doc: { id: '9007199254740993' } } },
   ])('looks up the saved clinic after $reason', async ({ status, body }) => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(body, { status }))
       .mockResolvedValueOnce(jsonResponse({ docs: [{ id: 91 }] }))
+    const onFavoriteChange = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
 
-    render(<FavoriteClinicButton clinicId={12} isPatient={true} loginHref="/login/patient?next=%2Fclinics%2Fabc" />)
+    render(
+      <FavoriteClinicButton
+        clinicId={12}
+        isPatient={true}
+        loginHref="/login/patient?next=%2Fclinics%2Fabc"
+        onFavoriteChange={onFavoriteChange}
+      />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(onFavoriteChange).toHaveBeenCalledWith({ isFavorite: true, favoriteId: 91 })
     expect(fetchMock).toHaveBeenNthCalledWith(2, expect.stringContaining('/api/favoriteclinics?'), expect.any(Object))
   })
 
   it.each([
     { reason: 'the save fails', status: 500, body: { message: 'Network unavailable' }, docs: [] },
+    {
+      reason: 'the lookup also returns an invalid ID',
+      status: 201,
+      body: { message: 'Created', id: 0 },
+      docs: [{ id: '1e2' }],
+    },
     {
       reason: 'the lookup returns an object instead of a list',
       status: 201,

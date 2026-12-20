@@ -281,6 +281,60 @@ describe('SeedingCardAdapter', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('recovers the current run after a conflicting start without starting another one', async () => {
+    const active = createSeedSnapshot({ status: 'running', activeJob: true })
+    const error = 'A seed run is already active.'
+    const fetchMock = vi
+      .mocked(global.fetch)
+      .mockResolvedValueOnce(createJsonResponse({ error, runId: active.runId, run: active }, 409))
+      .mockResolvedValueOnce(createJsonResponse(active))
+
+    render(<SeedingCardAdapter forcedUserType="platform" />)
+    await flushMicrotasks()
+    await act(async () => {
+      await (lastSeedingCardViewProps?.onSeedBaseline as () => Promise<unknown>)()
+    })
+
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining(error))
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/seed', expect.objectContaining({ credentials: 'include' }))
+    expect(screen.getByTestId('seed-view')).toHaveTextContent('running')
+    expect(window.localStorage.getItem('developer-dashboard:seed-run-id')).toBe('run-1')
+  })
+
+  it('aborts an in-flight poll on unmount and ignores its late result', async () => {
+    const pending = createDeferred<Response>()
+    const fetchMock = vi
+      .mocked(global.fetch)
+      .mockResolvedValueOnce(createJsonResponse(createSeedSnapshot({ status: 'running', activeJob: true })))
+      .mockReturnValueOnce(pending.promise)
+    window.localStorage.setItem('developer-dashboard:seed-run-id', 'run-1')
+
+    const { unmount } = render(<SeedingCardAdapter forcedUserType="platform" />)
+    await flushMicrotasks()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    const signal = fetchMock.mock.calls[1]?.[1]?.signal
+    expect(signal?.aborted).toBe(false)
+    unmount()
+    expect(signal?.aborted).toBe(true)
+
+    pending.resolve(createJsonResponse(createSeedSnapshot({ status: 'completed' })))
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(window.localStorage.getItem('developer-dashboard:seed-run-id')).toBe('run-1')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves stored runs untouched for clinic staff', async () => {
+    window.localStorage.setItem('developer-dashboard:seed-run-id', 'run-1')
+    render(<SeedingCardAdapter forcedUserType="clinic" />)
+    await flushMicrotasks()
+
+    expect(global.fetch).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem('developer-dashboard:seed-run-id')).toBe('run-1')
+  })
+
   it('does not restore a finished run after reload', async () => {
     const completedSnapshot = createSeedSnapshot({ status: 'completed' })
 

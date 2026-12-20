@@ -222,6 +222,7 @@ const unitDomTests = [
   'tests/unit/features/cookieConsent.test.ts',
   'tests/unit/features/favorites/FavoriteClinicButton.test.tsx',
   'tests/unit/features/favorites/FavoriteClinicsList.test.tsx',
+  'tests/unit/features/inquiryPreparations/InquiryPreparationHandoff.test.tsx',
   'tests/unit/features/patientInquiries/PatientInquiriesController.test.tsx',
   'tests/unit/hooks/useClinicInquiry.test.tsx',
   'tests/unit/i18n/runtimeCopyHydration.test.tsx',

@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
@@ -76,6 +76,11 @@ export function ResetPasswordCompleteForm({
     />
   )
 }
+
+function subscribeToHydration() {
+  return () => {}
+}
+
 export function RecoveryPasswordView({
   available,
   copy,
@@ -129,7 +134,13 @@ export function RecoveryPasswordView({
       if (result === 'invalid' || result === 'completed') form.reset()
     }
   }
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  )
   const busy = state === 'pending' || state === 'completed'
+  const disabled = !isHydrated || busy
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
@@ -203,7 +214,7 @@ export function RecoveryPasswordView({
                     required
                     minLength={RECOVERY_PASSWORD_MIN_LENGTH}
                     maxLength={RECOVERY_PASSWORD_MAX_LENGTH}
-                    disabled={busy}
+                    disabled={disabled}
                     onChange={validation.handleFieldChange}
                     {...validation.getFieldProps('password')}
                     aria-describedby={
@@ -225,7 +236,7 @@ export function RecoveryPasswordView({
                     autoComplete="new-password"
                     required
                     maxLength={RECOVERY_PASSWORD_MAX_LENGTH}
-                    disabled={busy}
+                    disabled={disabled}
                     onChange={validation.handleFieldChange}
                     {...validation.getFieldProps('confirmPassword')}
                   />
@@ -235,7 +246,7 @@ export function RecoveryPasswordView({
                 </Field>
               </>
             )}
-            <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal" disabled={busy}>
+            <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal" disabled={disabled}>
               {state === 'pending'
                 ? copy.finishing
                 : state === 'completed'

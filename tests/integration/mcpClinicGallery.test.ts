@@ -303,6 +303,37 @@ describe('MCP clinic gallery', () => {
     expect(await readGallery(otherClinicId)).toMatchObject({ drafts: [{ id: foreignId }] })
   }, 60_000)
 
+  it('requires an English default before publishing a German gallery draft', async () => {
+    const clinicId = await createClinic()
+    const mediaId = await uploadDraft(await uploadInput(clinicId, 'de'), { alt: 'Haupteingang' })
+    const german = await readGallery(clinicId, 'de')
+    expect(
+      await call(workflowToken, 'updateClinicGallery', {
+        action: 'publish',
+        clinicId,
+        locale: 'de',
+        expectedRevision: german.revision,
+        expectedMediaRevisions: mediaRevisions(german),
+        items: [{ mediaId }],
+      }),
+    ).toMatchObject(taskError('invalid_input'))
+    expect(await readGallery(clinicId, 'de')).toEqual(german)
+
+    const english = await readGallery(clinicId, 'en')
+    expect(
+      await call(workflowToken, 'updateClinicGallery', {
+        action: 'publish',
+        clinicId,
+        locale: 'en',
+        expectedRevision: english.revision,
+        expectedMediaRevisions: mediaRevisions(english),
+        items: [{ mediaId, alt: 'Main entrance' }],
+      }),
+    ).toMatchObject({ result: { structuredContent: { items: [{ id: mediaId, alt: 'Main entrance' }] } } })
+    expect(await readGallery(clinicId, 'de')).toMatchObject({ items: [{ id: mediaId, alt: 'Haupteingang' }] })
+    expect(await readGallery(clinicId, 'en')).toMatchObject({ items: [{ id: mediaId, alt: 'Main entrance' }] })
+  }, 60_000)
+
   it('prepares publication with effective localized text and rejects an independently edited draft', async () => {
     const clinicId = await createClinic()
     const mediaId = await uploadDraft(await uploadInput(clinicId), { alt: 'Entrance', captionText: 'Main door' })

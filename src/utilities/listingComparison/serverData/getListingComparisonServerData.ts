@@ -167,7 +167,7 @@ export const getCachedListingComparisonServerData = async (
 
       return getListingComparisonServerData(payload, searchParams, locale)
     },
-    ['listing-comparison-server-data-v2', locale, cacheKey],
+    ['listing-comparison-server-data-v3', locale, cacheKey],
     {
       tags: buildListingComparisonDataCacheTags(),
     },
@@ -463,6 +463,7 @@ export async function getListingComparisonServerData(
   const mediaByClinicId = await buildClinicThumbnailDescriptorsByClinicId({
     payload,
     clinics: pageRows.map((row) => row.clinic),
+    locale,
   })
 
   const results = mapListingCardResults(pageRows, reviewCounts, {

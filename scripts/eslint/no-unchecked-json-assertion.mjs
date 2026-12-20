@@ -15,13 +15,33 @@ function promised(source) {
 const noUncheckedJsonAssertion = {
   meta: {
     type: 'problem',
-    schema: [],
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          additionalBodyTypes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                module: { type: 'string', minLength: 1 },
+                exportName: { type: 'string', minLength: 1 },
+              },
+              required: ['module', 'exportName'],
+              additionalProperties: false,
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+    ],
     messages: {
       unchecked:
         'Receive JSON as unknown. Validate it with a feature schema or runtime guard and handle invalid data. Do not cast it or suppress this rule.',
     },
   },
   create(context) {
+    const additionalBodyTypes = context.options[0]?.additionalBodyTypes ?? []
     const returns = new WeakMap()
     const assertions = []
 
@@ -95,7 +115,13 @@ const noUncheckedJsonAssertion = {
       }
       if (type.type !== 'TSTypeReference') return false
       if (bodyTypes.has(webName(type.typeName))) return true
-      const alias = binding(type.typeName)?.defs[0]?.node
+      const def = binding(type.typeName)?.defs[0]
+      if (def?.type === 'ImportBinding' && def.node.type === 'ImportSpecifier') {
+        return additionalBodyTypes.some(
+          ({ module, exportName }) => module === def.parent.source.value && exportName === def.node.imported.name,
+        )
+      }
+      const alias = def?.node
       return alias?.type === 'TSTypeAliasDeclaration' && isBodyType(alias.typeAnnotation, seen)
     }
 

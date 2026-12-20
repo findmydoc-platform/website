@@ -27,6 +27,25 @@ describe(rule, () => {
     },
   )
 
+  it('reports an unchecked cast from an aliased Payload request type', async () => {
+    const code = `import type { PayloadRequest as EndpointRequest } from 'payload'
+      export async function handle(req: EndpointRequest) {
+        return (await req.json?.()) as Item
+      }`
+    expect(await lint(code, 'src/endpoints/read.ts')).toMatchObject([{ ruleId: rule, line: 3 }])
+  })
+
+  it('allows Payload endpoints to validate unknown JSON with safeParse', async () => {
+    const code = `import type { PayloadRequest } from 'payload'
+      export async function handle(req: PayloadRequest) {
+        const body: unknown = await req.json?.()
+        const parsed = schema.safeParse(body)
+        if (!parsed.success) return new Response(null, { status: 400 })
+        return Response.json(parsed.data)
+      }`
+    expect(await lint(code, 'src/endpoints/read.ts')).toEqual([])
+  })
+
   it.each([
     'type Input = Request | Response; async function read(input: Input) { return <T>await input.json() }',
     'import type { NextRequest as Input } from "next/server"; const read = (input: Input) => input.json() as Promise<T>',
@@ -58,6 +77,8 @@ describe(rule, () => {
     'const json = getKey(); new Request(url)[json]() as T',
     'const response = { json: serialize }; response.json() as T',
     'import type { Response } from "express"; const write = (res: Response) => res.json() as T',
+    'import type { PayloadRequest } from "adapter"; const write = (res: PayloadRequest) => res.json() as T',
+    'import type { Adapter as PayloadRequest } from "payload"; const write = (res: PayloadRequest) => res.json() as T',
     'const send = () => adapter; const res = await send(); res.json() as T',
     'function fetch() { return adapter }; (await fetch().json()) as T',
     'class Request { json() { return value } }; new Request().json() as T',

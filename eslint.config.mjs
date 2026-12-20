@@ -92,7 +92,12 @@ const eslintConfig = [
   {
     files: ['src/**/*.{cts,mts,ts,tsx}'],
     ignores: productionIgnores,
-    rules: { 'findmydoc/no-unchecked-json-assertion': 'error' },
+    rules: {
+      'findmydoc/no-unchecked-json-assertion': [
+        'error',
+        { additionalBodyTypes: [{ module: 'payload', exportName: 'PayloadRequest' }] },
+      ],
+    },
   },
   {
     files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],

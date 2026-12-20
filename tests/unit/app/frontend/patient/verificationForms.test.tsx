@@ -55,8 +55,9 @@ describe('patient verification public forms', () => {
     fireEvent.click(screen.getByRole('button', { name: confirmationCopy.confirm }))
     expect(screen.getByRole('status')).toHaveTextContent(confirmationCopy.announcementPending)
     expect(screen.getByRole('button', { name: confirmationCopy.confirming })).toBeDisabled()
-    finish({ ok: false, status: 503, json: async () => ({}) })
+    finish(Response.json({ code: 'VERIFICATION_TEMPORARILY_UNAVAILABLE' }, { status: 503 }))
     await waitFor(() => expect(screen.getByRole('button', { name: confirmationCopy.retryAction })).toBeEnabled())
+    expect(screen.getByRole('alert')).toHaveTextContent(confirmationCopy.retry)
   })
   test('announces resend while the controlled email request is pending', async () => {
     let finish!: () => void
@@ -102,18 +103,42 @@ describe('patient verification public forms', () => {
     )
     expect(email).toHaveValue('')
   })
-  test('keeps a temporary confirmation failure retryable on the current page', async () => {
-    const fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-      json: async () => ({ code: 'VERIFICATION_TEMPORARILY_UNAVAILABLE' }),
-    })
+  test.each([
+    ['de', '/patient/inquiries'],
+    ['en', '/en/patient/inquiries'],
+  ] as const)('waits for the saved inquiry before navigating in %s', async (locale, path) => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ redirectTo: '/patient/inquiries', inquiryContinuationPending: true }))
+      .mockResolvedValueOnce(Response.json({ redirectTo: '/patient/inquiries' }))
+    vi.stubGlobal('fetch', fetch)
+    render(<PatientVerificationForm copy={confirmationCopy} csrf="offline-csrf" locale={locale} />)
+
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: confirmationCopy.confirm }))
+    const resume = await screen.findByRole('button', { name: confirmationCopy.continueAction })
+    expect(screen.getByRole('status')).toHaveTextContent(confirmationCopy.inquiryContinuation)
+    expect(assign).not.toHaveBeenCalled()
+
+    fireEvent.click(resume)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(confirmationCopy.completed))
+    expect(assign).toHaveBeenCalledWith(path)
+  })
+  test('keeps a network failure retryable and stops on an expired link', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(Response.json({ code: 'INVALID_OR_EXPIRED_LINK' }, { status: 400 }))
     vi.stubGlobal('fetch', fetch)
     render(<PatientVerificationForm copy={confirmationCopy} csrf="offline-csrf" />)
     fireEvent.click(screen.getByRole('button', { name: confirmationCopy.confirm }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(confirmationCopy.retry))
     fireEvent.click(screen.getByRole('button', { name: confirmationCopy.retryAction }))
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(confirmationCopy.invalid))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledTimes(2)
     expect(fetch).toHaveBeenLastCalledWith(
       '/auth/callback',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ csrf: 'offline-csrf' }) }),

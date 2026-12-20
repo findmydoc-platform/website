@@ -1,8 +1,9 @@
 'use client'
 
 import { useId, useState } from 'react'
+import type { PersonalInvitationContact } from './preparePersonalGroupInvitation'
 import './index.scss'
-export type PersonalInvitationContact = { email: string; firstName: string; lastName: string }
+
 export function PersonalGroupInvitationPanel({
   onInvite,
   busy = false,

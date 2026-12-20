@@ -1,9 +1,15 @@
 import '@testing-library/jest-dom'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-const admin = vi.hoisted(() => ({ dirty: false, role: 'support', processing: vi.fn(), apiURL: '/api/clinicGroups/4' }))
+const admin = vi.hoisted(() => ({
+  collection: 'platformStaff',
+  dirty: false,
+  role: 'support',
+  processing: vi.fn(),
+  apiURL: '/api/clinicGroups/4',
+}))
 vi.mock('@payloadcms/ui', () => ({
-  useAuth: () => ({ user: { collection: 'platformStaff', role: admin.role } }),
+  useAuth: () => ({ user: { collection: admin.collection, role: admin.role } }),
   useDocumentInfo: () => ({ id: 4, apiURL: admin.apiURL }),
   useForm: () => ({ setProcessing: admin.processing }),
   useFormModified: () => admin.dirty,
@@ -16,6 +22,7 @@ afterEach(() => {
 })
 beforeEach(() => {
   admin.apiURL = '/api/clinicGroups/4'
+  admin.collection = 'platformStaff'
   admin.dirty = false
   admin.role = 'support'
   admin.processing.mockClear()
@@ -27,8 +34,19 @@ function enterPerson() {
   fireEvent.click(screen.getByRole('checkbox'))
 }
 describe('personal group invitation native Admin transport', () => {
+  it.each([
+    { collection: 'platformStaff', role: 'content-manager' },
+    { collection: 'clinicStaff', role: 'admin' },
+  ])('hides invitation controls for $collection with role $role', ({ collection, role }) => {
+    admin.collection = collection
+    admin.role = role
+    render(<PersonalGroupInvitation />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('posts to the invitation action when the native document URL contains query parameters', async () => {
-    admin.apiURL = '/api/clinicGroups/4?locale=en&draft=true#edit'
+    admin.role = 'admin'
+    admin.apiURL = '/api/clinicGroups/4/?locale=en&draft=true#edit'
     const requestedURLs: URL[] = []
     vi.stubGlobal(
       'fetch',
@@ -74,6 +92,7 @@ describe('personal group invitation native Admin transport', () => {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ email: 'manager@example.test', firstName: 'New', lastName: 'Manager' }),
       }),
     )
@@ -99,6 +118,10 @@ describe('personal group invitation native Admin transport', () => {
     { issue: 'an empty response', response: new Response(null, { status: 204 }) },
     { issue: 'a null response', response: Response.json(null) },
     { issue: 'a conflicting error', response: Response.json({ staffId: 8, invitation: 'prepared', errors: [{}] }) },
+    {
+      issue: 'a conflicting error message',
+      response: Response.json({ staffId: 8, invitation: 'prepared', errors: [{ message: 'Contradictory result' }] }),
+    },
     { issue: 'a blank error', response: Response.json({ errors: [{ message: '  ' }] }, { status: 409 }) },
     { issue: 'a non-string error', response: Response.json({ errors: [{ message: 9 }] }, { status: 409 }) },
     { issue: 'a missing error', response: Response.json({ invitation: 'prepared' }, { status: 409 }) },
@@ -132,10 +155,13 @@ describe('personal group invitation native Admin transport', () => {
     vi.stubGlobal('fetch', fetcher)
     render(<PersonalGroupInvitation />)
     enterPerson()
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare personal invitation' }))
+    const prepare = screen.getByRole('button', { name: 'Prepare personal invitation' })
+    fireEvent.click(prepare)
+    expect(prepare).toBeDisabled()
+    expect(admin.processing).toHaveBeenLastCalledWith(true)
     await screen.findByRole('alert')
     expect(screen.getByLabelText('Personal email')).toHaveValue('manager@example.test')
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare personal invitation' }))
+    fireEvent.click(prepare)
     expect(await screen.findByRole('status')).toBeVisible()
     expect(fetcher.mock.calls[0]).toEqual(fetcher.mock.calls[1])
   })

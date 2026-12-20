@@ -4,13 +4,15 @@ import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClinicMediaGalleryAction } from '@/app/(payload)/components/ClinicMediaGalleryAction'
 
+const useAuth = vi.hoisted(() => vi.fn(() => ({ user: { collection: 'platformStaff' } })))
+
 vi.mock('@payloadcms/ui', () => ({
   Button: ({ children, disabled, onClick }: Pick<ComponentProps<'button'>, 'children' | 'disabled' | 'onClick'>) => (
     <button type="button" disabled={disabled} onClick={onClick}>
       {children}
     </button>
   ),
-  useAuth: () => ({ user: { collection: 'platformStaff' } }),
+  useAuth,
   useDocumentInfo: () => ({ id: 4, apiURL: '/api/clinicMedia/4' }),
   useForm: () => ({ setProcessing: vi.fn() }),
   useFormModified: () => false,
@@ -25,7 +27,20 @@ afterEach(() => {
 const galleryError = 'The gallery action rejected this fixture image.'
 const unavailableError = 'The gallery service paused writes for this fixture.'
 
+function stubReload() {
+  const reload = vi.fn()
+  vi.stubGlobal('window', Object.create(window, { location: { value: { origin: window.location.origin, reload } } }))
+  return reload
+}
+
 describe('clinic media gallery action', () => {
+  it('hides the gallery action from clinic staff', () => {
+    useAuth.mockReturnValueOnce({ user: { collection: 'clinicStaff' } })
+    render(<ClinicMediaGalleryAction />)
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it.each([
     { body: { error: galleryError }, message: galleryError, status: 422 },
     { body: { error: galleryError, errors: [{ message: unavailableError }] }, message: galleryError, status: 409 },
@@ -36,11 +51,13 @@ describe('clinic media gallery action', () => {
       status: 503,
     },
   ])('shows the server message for a rejected $status response', async ({ body, message, status }) => {
+    const reload = stubReload()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status })))
     render(<ClinicMediaGalleryAction />)
     fireEvent.click(screen.getByRole('button', { name: 'Add to clinic gallery' }))
 
     expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(reload).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -70,15 +87,17 @@ describe('clinic media gallery action', () => {
   })
 
   it('reloads after a successful gallery request and shows the confirmation only once', async () => {
-    const reload = vi.fn()
+    const reload = stubReload()
     const request = vi.fn().mockResolvedValue(new Response())
-    vi.stubGlobal('window', Object.create(window, { location: { value: { origin: window.location.origin, reload } } }))
     vi.stubGlobal('fetch', request)
     const action = render(<ClinicMediaGalleryAction />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add to clinic gallery' }))
+    const add = screen.getByRole('button', { name: 'Add to clinic gallery' })
+    fireEvent.click(add)
 
+    expect(add).toBeDisabled()
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(request).toHaveBeenCalledOnce()
     expect(request).toHaveBeenCalledWith(
       `${window.location.origin}/api/clinicMedia/4/profile-gallery`,
       expect.objectContaining({

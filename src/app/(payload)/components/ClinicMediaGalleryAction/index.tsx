@@ -2,13 +2,10 @@
 
 import { useAuth, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
 import { useCallback, useState } from 'react'
-import { isObject } from '@/utilities/deepMerge'
-import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
 import { ClinicMediaGalleryActionPanel } from './Panel'
-import { clinicMediaGalleryActionUrl } from './actionUrl'
+import { addImageToClinicGallery, galleryErrorFallback } from './addImageToClinicGallery'
 
 const successKey = 'clinic-media-gallery-action-success'
-const fallbackError = 'The image could not be added to the clinic gallery.'
 
 export function ClinicMediaGalleryAction() {
   const { id, apiURL } = useDocumentInfo()
@@ -42,20 +39,7 @@ export function ClinicMediaGalleryAction() {
     setError(undefined)
     setStatus(undefined)
     try {
-      const response = await fetch(clinicMediaGalleryActionUrl(apiURL, window.location.origin), {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-      })
-      if (!response.ok) {
-        const result: unknown = await response.json().catch(() => undefined)
-        const message =
-          isObject(result) && typeof result.error === 'string' && result.error.trim()
-            ? result.error
-            : (firstPayloadErrorMessage(result) ?? fallbackError)
-        throw new Error(message)
-      }
+      await addImageToClinicGallery(apiURL)
       try {
         sessionStorage.setItem(successKey, String(id))
       } catch {
@@ -63,7 +47,7 @@ export function ClinicMediaGalleryAction() {
       }
       window.location.reload()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : fallbackError)
+      setError(cause instanceof Error ? cause.message : galleryErrorFallback)
     } finally {
       setSaving(false)
       setProcessing(false)

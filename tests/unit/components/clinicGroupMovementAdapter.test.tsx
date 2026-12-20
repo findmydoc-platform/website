@@ -129,23 +129,23 @@ describe('Clinic group movement transport', () => {
     { issue: 'a blank first message', body: { errors: [{ message: '  ' }, { message: 'Later error' }] } },
     { issue: 'a non-array errors field', body: { errors: { 0: { message: 'Invalid error' } } } },
   ])('shows the same move guidance for $issue as for an unreadable response', async ({ body }) => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(Response.json({ docs: [destination], hasNextPage: false }))
-        .mockResolvedValueOnce(new Response('unreadable', { status: 409 }))
-        .mockResolvedValueOnce(Response.json(body, { status: 409 })),
-    )
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ docs: [destination], hasNextPage: false }))
+      .mockResolvedValueOnce(new Response('unreadable', { status: 409 }))
+      .mockResolvedValueOnce(Response.json(body, { status: 409 }))
+    vi.stubGlobal('fetch', fetcher)
     const action = await submitMove()
     const guidance = (await screen.findByRole('alert')).textContent
     expect(guidance).toMatch(/\S/u)
     expect(action).toBeEnabled()
 
     fireEvent.click(action)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(action).toBeEnabled())
 
-    expect((await screen.findByRole('alert')).textContent).toBe(guidance)
-    expect(action).toBeEnabled()
+    expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2)
+    expect(screen.getByRole('alert').textContent).toBe(guidance)
   })
 
   it('keeps pending clinic form edits out of the separate membership command', async () => {

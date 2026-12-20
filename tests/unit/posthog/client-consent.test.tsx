@@ -399,7 +399,11 @@ describe('browser consent with the installed PostHog SDK', () => {
           JSON.stringify(
             authenticated
               ? { id: 'synthetic-inquiry' }
-              : { status: 'saved-not-sent', reference: 'synthetic-inquiry', expiresAt: '2026-11-14T12:00:00.000Z' },
+              : {
+                  status: 'saved-not-sent',
+                  reference: 'd2a4b456-80eb-4f3d-a6bf-6c8fe8106b9a',
+                  expiresAt: '2026-11-14T12:00:00.000Z',
+                },
           ),
           { status: 200 },
         )

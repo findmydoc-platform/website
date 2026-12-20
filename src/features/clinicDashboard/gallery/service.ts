@@ -431,6 +431,9 @@ async function commitClinicGallery(
       if (!alt.trim() && !retainsNativeAlt) {
         throw new ClinicGalleryServiceError('invalid-input', 'Gallery images require alt text.')
       }
+      if (platform?.locale === 'de' && !media.alt?.trim()) {
+        throw new ClinicGalleryServiceError('invalid-input', 'Publish with English default alt text first.')
+      }
       const captionText = platform ? item.captionText?.trim() : (item.captionText?.trim() ?? '')
       return { media, alt, captionText, previousText }
     })

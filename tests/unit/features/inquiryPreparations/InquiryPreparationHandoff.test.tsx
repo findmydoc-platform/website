@@ -166,10 +166,10 @@ describe('inquiry preparation handoff', () => {
     const reads: number[] = []
     request
       .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))
-      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(submitted, { status: 503 }))
       .mockImplementation(async () => {
         reads.push(Date.now() - start)
-        return new Response(null, { status: 503 })
+        return Response.json({ preparations: [submitted], nextCursor: null }, { status: 503 })
       })
 
     const result = await openInbox()

@@ -62,3 +62,4 @@ jobs:
           python3 -I .github/scripts/ci/report-lint-policy.py "$HEAD_SHA" \
             --config eslint.config.mjs --config .eslintignore --config eslint-suppressions.json \
             --rules scripts/eslint
+          printf '\n%s\n' 'This summary is advisory. A pull request that changes this workflow can also change the summary. Review changes to the workflow and reporter in the pull request diff.' >> "$GITHUB_STEP_SUMMARY"

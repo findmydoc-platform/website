@@ -64,7 +64,7 @@
     "cleanup": "node scripts/cleanup.mjs",
     "deadcode:check": "cross-env NODE_OPTIONS=\"--no-deprecation -r tsconfig-paths/register\" knip --include files,exports",
     "deadcode:report:production": "cross-env NODE_OPTIONS=\"--no-deprecation -r tsconfig-paths/register\" knip --production --strict --include files,exports --no-exit-code",
-    "deps:graph:check": "depcruise --config .dependency-cruiser.cjs \"src/**/*.ts\" \"src/**/*.tsx\"",
+    "deps:graph:check": "depcruise --config .dependency-cruiser.cjs --output-type err-long \"src/**/*.ts\" \"src/**/*.tsx\" && depcruise --config .dependency-cruiser.runtime.mjs --output-type err-long \"src/**/*.ts\" \"src/**/*.tsx\"",
     "deps:dedupe:check": "pnpm dedupe --check --lockfile-only",
     "deps:audit": "audit-ci --config ./audit-ci.jsonc --high --package-manager pnpm --report-type summary",
     "deps:outdated": "pnpm outdated --recursive",

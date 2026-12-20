@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server'
 import { resolveServerRuntimeEnvironment } from '@/features/runtimePolicy'
 import { getServerSideURL } from '@/utilities/getURL'
 import { parseCmsRedirectPath, type CmsRedirectSource } from '@/utilities/content/cmsRedirectPaths'
+import { isObject } from '@/utilities/deepMerge'
 import { fallbackConsoleLogger } from '@/utilities/logging/consoleLogger'
 import { CMS_REDIRECT_RESOLVER_PATH, cmsRedirectRequestToken, type CmsRedirectResult } from './cmsRedirectRequest'
 
@@ -67,8 +68,8 @@ export async function requestCmsRedirect(
     if (response.status === 204) return null
     if (!response.ok) throw new Error('CMS redirect lookup failed')
 
-    const result = (await response.json()) as { status?: unknown; path?: unknown } | null
-    if (typeof result?.path !== 'string') return null
+    const result: unknown = await response.json()
+    if (!isObject(result) || typeof result.path !== 'string') return null
     const { status, path } = result
     if (status !== 200 && status !== 301 && status !== 302) return null
     if (status !== 301 && source.locale !== 'en') return null

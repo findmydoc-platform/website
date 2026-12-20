@@ -161,6 +161,9 @@ export function RecoveryPasswordView({
           </CardDescription>
         )}
       </CardHeader>
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {state === 'pending' ? copy.pending : null}
+      </p>
       <CardContent className="space-y-4">
         {state === 'invalid' ? (
           <RecoverySafeError message={copy.shared.invalidLink} />
@@ -174,11 +177,6 @@ export function RecoveryPasswordView({
             className="space-y-4"
             aria-busy={busy}
           >
-            {state === 'pending' && (
-              <p role="status" className="sr-only">
-                {copy.pending}
-              </p>
-            )}
             {state === 'retry' && (
               <Alert variant="warning" role="alert">
                 {copy.unavailable}

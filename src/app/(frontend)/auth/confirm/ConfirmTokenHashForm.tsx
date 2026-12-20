@@ -2,11 +2,11 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { tokenHashDestinations, type TokenHashFlow } from '@/auth/utilities/tokenHashDestinations'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/atoms/card'
-
-type TokenHashFlow = 'invite' | 'recovery'
+import { isObject } from '@/utilities/deepMerge'
 
 export function ConfirmTokenHashForm({ type }: Readonly<{ type: TokenHashFlow }>) {
   const [pending, setPending] = useState(false)
@@ -23,12 +23,13 @@ export function ConfirmTokenHashForm({ type }: Readonly<{ type: TokenHashFlow }>
         method: 'POST',
         redirect: 'error',
       })
-      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>
-      if (!response.ok || typeof body.redirectTo !== 'string' || !body.redirectTo.startsWith('/')) {
+      const body: unknown = await response.json()
+      const destination = tokenHashDestinations[type]
+      if (!response.ok || !isObject(body) || body.redirectTo !== destination) {
         setError(true)
         return
       }
-      window.location.assign(body.redirectTo)
+      window.location.assign(destination)
     } catch {
       setError(true)
     } finally {

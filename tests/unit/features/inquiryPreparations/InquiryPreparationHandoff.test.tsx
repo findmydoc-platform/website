@@ -15,7 +15,9 @@ const saved = {
 } satisfies PreparationReceipt
 
 const submitted = {
-  ...saved,
+  reference: saved.reference,
+  authorizedAt: saved.authorizedAt,
+  expiresAt: saved.expiresAt,
   status: 'submitted',
   firstAttemptAt: '2026-11-15T12:01:00.000Z',
   attemptKey: '9c62f249-6343-4f4b-9eb3-6807b9d6cb1b',

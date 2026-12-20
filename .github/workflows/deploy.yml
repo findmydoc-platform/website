@@ -157,6 +157,10 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_READ_TOKEN }}
         run: node scripts/assert-email-template-package-access.mjs && pnpm install --frozen-lockfile --strict-peer-dependencies
 
+      - name: Lint
+        id: lint
+        run: pnpm lint
+
       - name: Run tooling and data integrity tests
         run: pnpm vitest --project tooling --project data-integrity --run
 
@@ -198,10 +202,6 @@ jobs:
       - name: Check UI copy keys
         id: copy
         run: pnpm copy:check
-
-      - name: Lint
-        id: lint
-        run: pnpm lint
 
       - name: Type check
         id: typecheck

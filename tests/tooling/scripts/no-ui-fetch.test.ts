@@ -1,3 +1,6 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
 import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
 import noUiFetch from '../../../scripts/eslint/no-ui-fetch.mjs'
@@ -7,6 +10,7 @@ const eslint = new ESLint({ ruleFilter: ({ ruleId }) => ruleId === rule })
 
 async function lint(code: string, filePath = 'src/components/organisms/ClinicProfile/ClinicProfile.tsx') {
   const [result] = await eslint.lintText(code, { filePath })
+  assert(result, `ESLint returned no result for ${filePath}`)
   return result.messages
 }
 
@@ -62,6 +66,13 @@ describe(rule, () => {
     'src/app/(frontend)/listing-comparison/useListingComparisonUrlState.ts',
   ])('enforces the rule in UI components and hooks at %s', async (filePath) => {
     expect(await lint('fetch(url)', filePath)).toMatchObject([{ ruleId: rule }])
+  })
+
+  it('enforces the rule in the shared patient registration form content', async () => {
+    const filePath = 'src/features/patientRegistration/components/PatientRegistrationFormContent.tsx'
+    const source = await readFile(filePath, 'utf8')
+
+    expect(await lint(`${source}\nfetch(url)`, filePath)).toMatchObject([{ ruleId: rule }])
   })
 
   it.each([

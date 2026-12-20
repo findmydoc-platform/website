@@ -11,6 +11,7 @@ import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } f
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { listOpenCopyDraftReferences } from '@/features/uiCopy/author/drafts'
 import { personalRuntimeMessages, runtimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
 import {
   collectCopyArtifacts,
@@ -493,7 +494,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       previewPath: `/ui-copy-preview/${draft.id}/session/${draft.lease}`,
     })
 
-    const originalIdentity = `${draft.id}/session/${draft.lease}`
+    let originalIdentity = `${draft.id}/session/${draft.lease}`
     const draftMessages = (login = cookie, identity = originalIdentity, locale: 'de' | 'en' = 'de') =>
       sessions.run(login, () =>
         requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: identity }), () =>
@@ -582,6 +583,47 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     storage.blocked.clear()
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
+
+    const retentionReq = await createLocalReq({}, payload)
+    const day = 86_400_000
+    const retentionStart = Date.now()
+    const otherReviews = evidencePulls(await copyArtifacts(retentionReq))
+      .filter((pull) => pull !== review.pull)
+      .map((pull) => ({ pull, head: active.commit, state: 'open' as const }))
+    const closedReview = (at: number) => [
+      ...otherReviews,
+      {
+        pull: review.pull,
+        head: firstCommit,
+        state: 'closed' as const,
+        closedAt: retentionStart - day,
+        closureId: 1,
+        observedAt: at,
+      },
+    ]
+    expect((await editorRequest(`drafts/${draft.id}/end`, { cookie, lease: draft.lease, body: {} })).status).toBe(204)
+    await collectCopyArtifacts(
+      retentionReq,
+      closedReview(retentionStart),
+      await listOpenCopyDraftReferences(retentionReq),
+      retentionStart,
+    )
+    const reopenedOnce = await editorRequest(`drafts/${draft.id}/open`, { cookie, body: {} })
+    expect(reopenedOnce.status).toBe(200)
+    draft.lease = (await reopenedOnce.json()).lease
+    expect((await editorRequest(`drafts/${draft.id}/end`, { cookie, lease: draft.lease, body: {} })).status).toBe(204)
+    await collectCopyArtifacts(
+      retentionReq,
+      closedReview(retentionStart + 30 * day),
+      await listOpenCopyDraftReferences(retentionReq),
+      retentionStart + 30 * day,
+    )
+    expect(label(await teamMessages())).toBe('Erste Fassung')
+    const reopenedTwice = await editorRequest(`drafts/${draft.id}/open`, { cookie, body: {} })
+    expect(reopenedTwice.status).toBe(200)
+    draft.lease = (await reopenedTwice.json()).lease
+    originalIdentity = `${draft.id}/session/${draft.lease}`
+
     const delivery = await editorRequest(`drafts/${draft.id}/delivery-status`, {
       cookie,
       lease: draft.lease,

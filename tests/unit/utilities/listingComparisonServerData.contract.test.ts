@@ -23,6 +23,7 @@ type MockCollectionData = {
   clinics: Array<Record<string, unknown>>
   clinictreatments: Array<Record<string, unknown>>
   reviews: Array<Record<string, unknown>>
+  clinicMedia?: Array<Record<string, unknown>>
 }
 
 const baseData: MockCollectionData = {
@@ -235,6 +236,24 @@ function createMockPayload(data: MockCollectionData): MockPayload {
 }
 
 describe('getListingComparisonServerData (contract)', () => {
+  it.each([
+    ['de', 'Klinikeingang', 501],
+    ['de', 'Klinikeingang', { id: 501, filename: 'clinic.webp', alt: 'Default entrance' }],
+    ['en', 'Clinic entrance', 501],
+    ['en', 'Clinic entrance', { id: 501, filename: 'clinic.webp', alt: 'Default entrance' }],
+  ] as const)('uses the %s thumbnail description for a relation (%s)', async (locale, localizedAlt, thumbnail) => {
+    const payload = createMockPayload({
+      ...baseData,
+      clinics: baseData.clinics.map((clinic) => (clinic.id === 201 ? { ...clinic, thumbnail } : clinic)),
+      clinicMedia: [{ id: 501, filename: 'clinic.webp', alt: 'Default entrance', localizedAlt }],
+    })
+    const result = await getListingComparisonServerData(payload, {}, locale)
+    expect(result.results.find(({ id }) => id === 201)?.media.alt).toBe(localizedAlt)
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'clinicMedia', locale, fallbackLocale: false }),
+    )
+  })
+
   it('defines stable public Data Cache keys and canonical listing tags', () => {
     const cacheFacets = {
       cityDocs: baseData.cities,

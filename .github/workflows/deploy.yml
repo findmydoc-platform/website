@@ -157,6 +157,14 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_READ_TOKEN }}
         run: node scripts/assert-email-template-package-access.mjs && pnpm install --frozen-lockfile --strict-peer-dependencies
 
+      - name: Lint
+        id: lint
+        run: pnpm lint
+
+      - name: Check dependency graph
+        id: dependency_graph
+        run: pnpm deps:graph:check
+
       - name: Run tooling and data integrity tests
         run: pnpm vitest --project tooling --project data-integrity --run
 
@@ -199,10 +207,6 @@ jobs:
         id: copy
         run: pnpm copy:check
 
-      - name: Lint
-        id: lint
-        run: pnpm lint
-
       - name: Type check
         id: typecheck
         run: pnpm typecheck
@@ -214,6 +218,7 @@ jobs:
             echo "## Static Checks Summary"
             echo "- **UI copy**: ${{ steps.copy.outcome }}"
             echo "- **Lint**: ${{ steps.lint.outcome }}"
+            echo "- **Dependency graph**: ${{ steps.dependency_graph.outcome }}"
             echo "- **Type check**: ${{ steps.typecheck.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"
 

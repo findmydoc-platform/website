@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
@@ -10,14 +10,14 @@ import { Input } from '@/components/atoms/input'
 import { Label } from '@/components/atoms/label'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
 import { RECOVERY_PASSWORD_MAX_LENGTH, RECOVERY_PASSWORD_MIN_LENGTH } from '@/auth/actions/websiteRecoveryPassword'
+import { completePasswordReset, type RecoveryPasswordInput } from '@/auth/browser/completePasswordReset'
 import { createPasswordResetCompleteFlash, writeAuthFlash } from '@/auth/utilities/authFlash'
 import { resetPostHogBrowserIdentity } from '@/posthog/client-api'
 import type { RecoveryCompletionCopy } from '@/features/uiCopy/passwordRecovery'
-import { RECOVERY_COMPLETION_PATH, localizedPatientAuthPath } from '@/i18n/patientAuthPath'
+import { PATIENT_LOGIN_PATH, RECOVERY_COMPLETION_PATH, localizedPatientAuthPath } from '@/i18n/patientAuthPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { RecoveryRequestLink, RecoverySafeError, type RecoveryState } from '../../../confirm/RecoveryConfirmationForm'
 
-type PasswordInput = { password?: string; confirmPassword?: string }
 export type RecoveryPasswordResult = 'completed' | 'retry' | 'invalid' | 'password-rejected' | 'inquiry-continuation'
 export function ResetPasswordCompleteForm({
   copy,
@@ -32,36 +32,24 @@ export function ResetPasswordCompleteForm({
   resume?: boolean
   inquiryContinuationPending?: boolean
 }>) {
-  async function complete(input: PasswordInput): Promise<RecoveryPasswordResult> {
+  async function complete(input: RecoveryPasswordInput): Promise<RecoveryPasswordResult> {
+    if (!csrf) return 'invalid'
+    const outcome = await completePasswordReset(csrf, input)
+    if (outcome.status !== 'completed') return outcome.status
     try {
-      const response = await fetch('/auth/password/complete', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf, ...input }),
-        redirect: 'error',
-      })
-      const body = await response.json().catch(() => null)
-      if (
-        response.ok &&
-        (body?.redirectTo === '/login/patient?status=recovery-complete' ||
-          body?.redirectTo === '/admin/login?status=recovery-complete')
-      ) {
-        resetPostHogBrowserIdentity()
-        if (body.inquiryContinuationPending) {
-          const completionPath = localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale)
-          window.location.assign(`${completionPath}?inquiry=continue`)
-          return 'inquiry-continuation'
-        }
-        writeAuthFlash(createPasswordResetCompleteFlash())
-        const signInPath =
-          body.redirectTo === '/login/patient?status=recovery-complete'
-            ? `${localizedPatientAuthPath('/login/patient', locale)}?status=recovery-complete`
-            : body.redirectTo
-        window.location.assign(signInPath)
-        return 'completed'
+      resetPostHogBrowserIdentity()
+      if (outcome.destination === 'inquiry-continuation') {
+        const completionPath = localizedPatientAuthPath(RECOVERY_COMPLETION_PATH, locale)
+        window.location.assign(`${completionPath}?inquiry=continue`)
+        return 'inquiry-continuation'
       }
-      return response.status === 503 ? 'retry' : response.status === 422 ? 'password-rejected' : 'invalid'
+      writeAuthFlash(createPasswordResetCompleteFlash())
+      const signInPath =
+        outcome.destination === 'patient'
+          ? `${localizedPatientAuthPath(PATIENT_LOGIN_PATH, locale)}?status=recovery-complete`
+          : '/admin/login?status=recovery-complete'
+      window.location.assign(signInPath)
+      return 'completed'
     } catch {
       return 'retry'
     }
@@ -76,6 +64,15 @@ export function ResetPasswordCompleteForm({
     />
   )
 }
+
+function subscribeToHydration() {
+  return () => {}
+}
+
+function focusRejectedPassword(input: HTMLInputElement | null) {
+  input?.focus()
+}
+
 export function RecoveryPasswordView({
   available,
   copy,
@@ -86,7 +83,7 @@ export function RecoveryPasswordView({
   available: boolean
   copy: RecoveryCompletionCopy
   resume?: boolean
-  onComplete: (input: PasswordInput) => Promise<RecoveryPasswordResult>
+  onComplete: (input: RecoveryPasswordInput) => Promise<RecoveryPasswordResult>
   initialState?: RecoveryState | 'inquiry-continuation'
 }>) {
   const [state, setState] = useState<RecoveryState | 'inquiry-continuation'>(available ? initialState : 'invalid')
@@ -121,15 +118,19 @@ export function RecoveryPasswordView({
     if (result === 'password-rejected') {
       setPasswordRejected(true)
       setState('idle')
-      const passwordField = form.elements.namedItem('password')
-      if (passwordField instanceof HTMLInputElement) passwordField.focus()
     } else {
       if (result === 'inquiry-continuation') setAccountCompleted(true)
       setState(result)
       if (result === 'invalid' || result === 'completed') form.reset()
     }
   }
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  )
   const busy = state === 'pending' || state === 'completed'
+  const disabled = !isHydrated || busy
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
@@ -148,22 +149,22 @@ export function RecoveryPasswordView({
           </CardDescription>
         )}
       </CardHeader>
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {state === 'pending' ? copy.pending : null}
+      </p>
       <CardContent className="space-y-4">
         {state === 'invalid' ? (
           <RecoverySafeError message={copy.shared.invalidLink} />
         ) : (
           <form
             noValidate
+            method="post"
+            action="/auth/password/complete"
             onSubmit={submit}
             onInvalid={validation.handleInvalid}
             className="space-y-4"
             aria-busy={busy}
           >
-            {state === 'pending' && (
-              <p role="status" className="sr-only">
-                {copy.pending}
-              </p>
-            )}
             {state === 'retry' && (
               <Alert variant="warning" role="alert">
                 {copy.unavailable}
@@ -194,6 +195,7 @@ export function RecoveryPasswordView({
                     </p>
                   )}
                   <Input
+                    ref={passwordRejected && !disabled ? focusRejectedPassword : undefined}
                     id={`${id}-password`}
                     name="password"
                     type="password"
@@ -201,7 +203,7 @@ export function RecoveryPasswordView({
                     required
                     minLength={RECOVERY_PASSWORD_MIN_LENGTH}
                     maxLength={RECOVERY_PASSWORD_MAX_LENGTH}
-                    disabled={busy}
+                    disabled={disabled}
                     onChange={validation.handleFieldChange}
                     {...validation.getFieldProps('password')}
                     aria-describedby={
@@ -223,7 +225,7 @@ export function RecoveryPasswordView({
                     autoComplete="new-password"
                     required
                     maxLength={RECOVERY_PASSWORD_MAX_LENGTH}
-                    disabled={busy}
+                    disabled={disabled}
                     onChange={validation.handleFieldChange}
                     {...validation.getFieldProps('confirmPassword')}
                   />
@@ -233,7 +235,7 @@ export function RecoveryPasswordView({
                 </Field>
               </>
             )}
-            <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal" disabled={busy}>
+            <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal" disabled={disabled}>
               {state === 'pending'
                 ? copy.finishing
                 : state === 'completed'

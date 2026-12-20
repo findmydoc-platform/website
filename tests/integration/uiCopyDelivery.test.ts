@@ -11,6 +11,7 @@ import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } f
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { listOpenCopyDraftReferences } from '@/features/uiCopy/author/drafts'
 import { personalRuntimeMessages, runtimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
 import {
   collectCopyArtifacts,
@@ -305,8 +306,10 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const englishCommit = 'd'.repeat(40)
   const sharedGermanCommit = '1'.repeat(40)
   const sharedCommit = 'ab'.repeat(20)
+  const moderationCommit = 'cd'.repeat(20)
   const resetKey = 'auth.passwordRecovery.request.submit'
   const sharedKey = 'website.chrome.navigation.clinicPartners'
+  const moderationKey = 'website.inquiry.inbox.moderation.category.harassment-threats'
   const sharedLabel = 'Explore our partner clinics'
   const germanShared = 'Unser Partnernetz finden'
   function copyCandidate(label: string) {
@@ -394,6 +397,15 @@ it('shows only successfully prepared saves to the author, fixes team review and 
             placeholders: [],
           },
           {
+            key: moderationKey,
+            values: {
+              de: JSON.parse(source.de).website.inquiry.inbox.moderation.category['harassment-threats'],
+              en: JSON.parse(source.en).website.inquiry.inbox.moderation.category['harassment-threats'],
+            },
+            description: 'Moderation category',
+            placeholders: [],
+          },
+          {
             key: 'website.test.withoutPreview',
             values: { de: 'Test ohne Ziel', en: 'Text without a target' },
             description: 'Fixture placeholder',
@@ -412,6 +424,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         const bundle = JSON.parse(prior[locale as 'de' | 'en'])
         if (key === resetKey) bundle.auth.passwordRecovery.request.submit = label
         if (key === sharedKey) bundle.website.chrome.navigation.clinicPartners = label
+        if (key === moderationKey) bundle.website.inquiry.inbox.moderation.category['harassment-threats'] = label
         catalog.files[locale as 'de' | 'en'] = JSON.stringify(bundle)
         if (key === sharedKey && locale === 'de') {
           const fallback = JSON.parse(prior.en)
@@ -433,7 +446,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
               ? englishCommit
               : expectedCommit === englishCommit
                 ? sharedGermanCommit
-                : sharedCommit
+                : expectedCommit === sharedGermanCommit
+                  ? sharedCommit
+                  : moderationCommit
       preparedCatalogs.set(commit, catalog.files)
       return Response.json({ ...catalog, commit })
     }
@@ -479,7 +494,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       previewPath: `/ui-copy-preview/${draft.id}/session/${draft.lease}`,
     })
 
-    const originalIdentity = `${draft.id}/session/${draft.lease}`
+    let originalIdentity = `${draft.id}/session/${draft.lease}`
     const draftMessages = (login = cookie, identity = originalIdentity, locale: 'de' | 'en' = 'de') =>
       sessions.run(login, () =>
         requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: identity }), () =>
@@ -568,6 +583,47 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     storage.blocked.clear()
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
+
+    const retentionReq = await createLocalReq({}, payload)
+    const day = 86_400_000
+    const retentionStart = Date.now()
+    const otherReviews = evidencePulls(await copyArtifacts(retentionReq))
+      .filter((pull) => pull !== review.pull)
+      .map((pull) => ({ pull, head: active.commit, state: 'open' as const }))
+    const closedReview = (at: number) => [
+      ...otherReviews,
+      {
+        pull: review.pull,
+        head: firstCommit,
+        state: 'closed' as const,
+        closedAt: retentionStart - day,
+        closureId: 1,
+        observedAt: at,
+      },
+    ]
+    expect((await editorRequest(`drafts/${draft.id}/end`, { cookie, lease: draft.lease, body: {} })).status).toBe(204)
+    await collectCopyArtifacts(
+      retentionReq,
+      closedReview(retentionStart),
+      await listOpenCopyDraftReferences(retentionReq),
+      retentionStart,
+    )
+    const reopenedOnce = await editorRequest(`drafts/${draft.id}/open`, { cookie, body: {} })
+    expect(reopenedOnce.status).toBe(200)
+    draft.lease = (await reopenedOnce.json()).lease
+    expect((await editorRequest(`drafts/${draft.id}/end`, { cookie, lease: draft.lease, body: {} })).status).toBe(204)
+    await collectCopyArtifacts(
+      retentionReq,
+      closedReview(retentionStart + 30 * day),
+      await listOpenCopyDraftReferences(retentionReq),
+      retentionStart + 30 * day,
+    )
+    expect(label(await teamMessages())).toBe('Erste Fassung')
+    const reopenedTwice = await editorRequest(`drafts/${draft.id}/open`, { cookie, body: {} })
+    expect(reopenedTwice.status).toBe(200)
+    draft.lease = (await reopenedTwice.json()).lease
+    originalIdentity = `${draft.id}/session/${draft.lease}`
+
     const delivery = await editorRequest(`drafts/${draft.id}/delivery-status`, {
       cookie,
       lease: draft.lease,
@@ -728,6 +784,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     const saveShared = (key = sharedKey) =>
       editCopy({ expectedCommit: sharedGermanCommit, locale: 'en', key, label: sharedLabel })
     expect((await saveShared('cookieConsent.settings.title')).status).toBe(422)
+    expect((await saveShared('website.__proto__.title')).status).toBe(422)
     expect((await saveShared('website.inquiry.form.consent')).status).toBe(422)
     expect((await saveShared('website.chrome.footer.disclaimer')).status).toBe(422)
     expect((await saveShared('website.chrome.footer.copyright')).status).toBe(422)
@@ -757,6 +814,17 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       ]),
     )
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+
+    const moderation = await editCopy({
+      expectedCommit: sharedCommit,
+      locale: 'en',
+      key: moderationKey,
+      label: 'Report harassment',
+    })
+    expect(await moderation.json()).toEqual({ commit: moderationCommit, label: 'Report harassment' })
+    expect(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en')).toMatchObject({
+      website: { inquiry: { inbox: { moderation: { category: { 'harassment-threats': 'Report harassment' } } } } },
+    })
 
     preparedCatalogs.set(published.commit, published.files)
     vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', productionReader)

@@ -3,12 +3,13 @@
 import { useRouter } from 'next/navigation'
 
 import { AdminBar } from '@/components/organisms/AdminBar'
+import { exitPreview } from '@/features/preview/browser/exitPreview'
 
 export function AdminBarClientAdapter({ preview }: { preview: boolean }) {
   const router = useRouter()
 
   const onPreviewExit = async () => {
-    await fetch('/next/exit-preview')
+    await exitPreview()
     router.push('/')
     router.refresh()
   }

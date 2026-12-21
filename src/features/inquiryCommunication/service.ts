@@ -3591,28 +3591,40 @@ const visitInquiryPreparations = async (
   }
 }
 
-const preparationReceipt = async (req: PayloadRequest, record: StoredRecord): Promise<PreparationReceipt> => {
+const preparationReceipt = async (
+  req: PayloadRequest,
+  record: StoredRecord,
+  pairsByClinic?: Map<number, ActivePairs>,
+): Promise<PreparationReceipt> => {
   const submitted = relationId(record.submittedInquiry)
   const clinicId = relationId(record.clinic)
   const clinic = clinicId ? await findOne(req, 'clinics', { id: { equals: clinicId } }) : null
-  return {
+  const receipt = {
     reference: text(record.reference),
     authorizedAt: text(record.authorizedAt),
     expiresAt: text(record.expiresAt),
-    status: submitted
-      ? 'submitted'
-      : record.patient && !record.passwordEstablishedAt
-        ? 'sign-in-required'
-        : record.firstAttemptAt
-          ? record.lastAttemptKey && record.lastAttemptSettledAt
-            ? 'try-again'
-            : 'outcome-unknown'
-          : 'saved-not-sent',
-    ...(submitted ? { inquiryId: String(submitted) } : {}),
     ...(clinic ? { clinicName: text(clinic.name) } : {}),
     ...(record.firstAttemptAt ? { firstAttemptAt: text(record.firstAttemptAt) } : {}),
     ...(record.lastAttemptKey ? { attemptKey: text(record.lastAttemptKey) } : {}),
   }
+  if (submitted) return { ...receipt, status: 'submitted', inquiryId: String(submitted) }
+  if (record.patient && !record.passwordEstablishedAt) return { ...receipt, status: 'sign-in-required' }
+  if (record.firstAttemptAt && !(record.lastAttemptKey && record.lastAttemptSettledAt))
+    return { ...receipt, status: 'outcome-unknown' }
+
+  if (pairsByClinic && typeof clinicId === 'number' && clinic?.status === 'approved') {
+    let pairs = pairsByClinic.get(clinicId)
+    if (!pairs) {
+      pairs = (await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })).active
+      pairsByClinic.set(clinicId, pairs)
+    }
+    const field = invalidSelection(pairs, {
+      doctorId: relationId(record.doctor) ?? undefined,
+      treatmentId: relationId(record.treatment) ?? undefined,
+    })
+    if (field) return { ...receipt, status: 'selection-invalid', field }
+  }
+  return { ...receipt, status: record.firstAttemptAt ? 'try-again' : 'saved-not-sent' }
 }
 
 export async function preparePatientInquiry(
@@ -3705,6 +3717,7 @@ export async function readInquiryPreparations(req: PayloadRequest, binding: stri
   const items = records.slice(0, PREPARATION_PAGE_SIZE)
   const authorized = req.user?.collection === 'patients'
   const preparations: PreparationReceipt[] = []
+  const pairsByClinic = new Map<number, ActivePairs>()
   for (const item of items) {
     if (authorized) {
       if (
@@ -3712,7 +3725,7 @@ export async function readInquiryPreparations(req: PayloadRequest, binding: stri
         item.subject !== (req.user && 'supabaseUserId' in req.user ? req.user.supabaseUserId : null)
       )
         continue
-      preparations.push(await preparationReceipt(req, item))
+      preparations.push(await preparationReceipt(req, item, pairsByClinic))
     } else if (!item.submittedInquiry)
       preparations.push({
         reference: text(item.reference),

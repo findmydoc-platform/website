@@ -18,6 +18,7 @@ const { getPayload, cachedResults } = vi.hoisted(() => ({
 }))
 
 vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('next-intl/server', () => ({ getMessages: async () => messages }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
   getPayload,
@@ -355,6 +356,9 @@ function matchesClause(doc: Record<string, unknown>, clause: Record<string, unkn
     if (field === 'and' && Array.isArray(rule)) {
       return rule.every((inner) => matchesClause(doc, inner as Record<string, unknown>))
     }
+    if (field === 'or' && Array.isArray(rule)) {
+      return rule.some((inner) => matchesClause(doc, inner as Record<string, unknown>))
+    }
 
     if (!rule || typeof rule !== 'object') return true
 
@@ -369,6 +373,10 @@ function matchesClause(doc: Record<string, unknown>, clause: Record<string, unkn
 
     if ('equals' in rule) {
       return relationValue === (rule as { equals?: unknown }).equals
+    }
+
+    if ('contains' in rule && typeof rule.contains === 'string') {
+      return typeof relationValue === 'string' && relationValue.toLowerCase().includes(rule.contains.toLowerCase())
     }
 
     if ('in' in rule) {
@@ -469,7 +477,154 @@ it('formats catalog-dependent clinic details anew after reading the same warmed 
   expect(calls).toHaveLength(callsAfterWarmup)
 })
 
+it('serves an older published review with its approved response through the clinic directory', async () => {
+  const slug = 'clinic-with-older-reviews'
+  const recent = Array.from({ length: 18 }, (_, index) => ({
+    ...mockData.reviews[1],
+    id: 7000 + index,
+    treatment: 301,
+    reviewDate: `2026-03-${String(20 - index).padStart(2, '0')}T12:00:00.000Z`,
+  }))
+  getPayload.mockResolvedValue(
+    createMockPayload({
+      ...mockData,
+      clinics: [{ ...mockData.clinics[0], slug }],
+      reviews: [...recent, { ...mockData.reviews[0], treatment: 302 }, mockData.reviews[2]!],
+    }),
+  )
+  const { POST } = await import('@/app/(frontend)/en/clinics/[slug]/reviews/route')
+  const response = await POST(
+    new Request(`https://example.test/en/clinics/${slug}/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ page: 4, sort: 'newest', query: '', doctor: 'all', rating: 'all', treatment: 'all' }),
+    }),
+    { params: Promise.resolve({ slug }) },
+  )
+
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toContain('no-store')
+  expect(await response.json()).toMatchObject({
+    page: 4,
+    totalCount: 19,
+    items: [
+      {
+        id: '1001',
+        doctor: { id: '601' },
+        treatment: { id: '302' },
+        response: { body: 'Thank you for the review. We are glad the explanations and aftercare were helpful.' },
+      },
+    ],
+  })
+})
+
+it('filters the directory across all pages without revealing a moderated or non-public reference', async () => {
+  const slug = 'clinic-with-moderated-reviews'
+  const original = { ...mockData.reviews[0], doctor: 602, treatment: 302 }
+  getPayload.mockResolvedValue(
+    createMockPayload({
+      ...mockData,
+      clinics: [{ ...mockData.clinics[0], slug }],
+      reviews: [
+        ...Array.from({ length: 18 }, (_, index) => ({ ...mockData.reviews[1], id: 7000 + index, treatment: 301 })),
+        { ...original, id: 9, publicMeasure: 'redaction', publicComment: 'Edited.' },
+        { ...original, id: 10, publicMeasure: 'placeholder' },
+        { ...original, id: 11, withdrawalState: 'withdrawn' },
+        { ...original, id: 12, status: 'pending' },
+        { ...original, id: 13, doctor: 603, treatment: 303 },
+        { ...original, id: 14, publicMeasure: 'context', publicNotice: 'Public note.' },
+      ],
+    }),
+  )
+  const { POST } = await import('@/app/(frontend)/clinics/[slug]/reviews/route')
+  const filter = async (doctor: string, treatment: string) => {
+    const response = await POST(
+      new Request(`https://example.test/clinics/${slug}/reviews`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page: 1, sort: 'newest', query: '', doctor, rating: 'all', treatment }),
+      }),
+      { params: Promise.resolve({ slug }) },
+    )
+    return response.json()
+  }
+  await expect(filter('602', 'all')).resolves.toMatchObject({ totalCount: 1, items: [{ id: '14' }] })
+  await expect(filter('all', '302')).resolves.toMatchObject({ totalCount: 1, items: [{ id: '14' }] })
+  await expect(filter('603', '303')).resolves.toMatchObject({ totalCount: 0, items: [] })
+})
+
+it('searches only the text and notices that moderation made public', async () => {
+  const slug = 'clinic-with-redactions'
+  const original = { ...mockData.reviews[0], comment: 'Withheld original' }
+  getPayload.mockResolvedValue(
+    createMockPayload({
+      ...mockData,
+      clinics: [{ ...mockData.clinics[0], slug }],
+      reviews: [
+        { ...original, id: 9, publicMeasure: 'redaction', publicComment: 'Patient feedback' },
+        { ...original, id: 10, publicMeasure: 'placeholder' },
+        { ...original, id: 11, publicMeasure: 'removed' },
+        { ...original, id: 12, status: 'pending' },
+        {
+          ...original,
+          id: 13,
+          comment: 'Follow-up appointment',
+          publicMeasure: 'context',
+          publicNotice: 'Correction about the date',
+        },
+      ],
+    }),
+  )
+  const { POST } = await import('@/app/(frontend)/en/clinics/[slug]/reviews/route')
+  const search = async (query: string) => {
+    const response = await POST(
+      new Request(`https://example.test/en/clinics/${slug}/reviews`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page: 1, sort: 'newest', query, doctor: 'all', rating: 'all', treatment: 'all' }),
+      }),
+      { params: Promise.resolve({ slug }) },
+    )
+    return response.json()
+  }
+  await expect(search('Withheld')).resolves.toMatchObject({ totalCount: 0, items: [] })
+  await expect(search('feedback')).resolves.toMatchObject({
+    totalCount: 1,
+    items: [{ id: '9', comment: 'Patient feedback' }],
+  })
+  await expect(search('correction')).resolves.toMatchObject({ totalCount: 1, items: [{ id: '13' }] })
+})
+
 describe('getClinicDetailServerData (contract)', () => {
+  it('sends one page of published reviews with the clinic total and preserves earlier public pairs', async () => {
+    const reviews = Array.from({ length: 19 }, (_, index) => ({
+      ...mockData.reviews[0],
+      id: 7000 + index,
+      doctor: index === 18 ? 602 : 601,
+      treatment: index === 18 ? 302 : 301,
+      reviewDate: `2026-03-${String(20 - index).padStart(2, '0')}T12:00:00.000Z`,
+    }))
+    const result = await getClinicDetailServerData(
+      createMockPayload({
+        ...mockData,
+        reviews: [
+          ...reviews,
+          { ...reviews[0], id: 7020, treatment: 302, publicMeasure: 'redaction', publicComment: 'Public.' },
+          { ...reviews[0], id: 7021, treatment: 302, publicMeasure: 'placeholder' },
+          { ...reviews[0], id: 7022, treatment: 302, status: 'pending' },
+          { ...reviews[0], id: 7023, treatment: 302, clinic: 2 },
+        ],
+      }),
+      'berlin-health-clinic',
+      { draft: false, locale: 'en' },
+    )
+
+    expect(result?.reviews.totalCount).toBe(21)
+    expect(result?.reviews.items).toHaveLength(6)
+    expect(result?.reviews.hasMore).toBe(true)
+    expect(result?.reviews.doctorsByTreatment).toEqual({ '301': ['601'], '302': ['602'] })
+  })
+
   it('associates active clinic offers with their own public doctors', async () => {
     const result = await getClinicDetailServerData(
       createMockPayload({

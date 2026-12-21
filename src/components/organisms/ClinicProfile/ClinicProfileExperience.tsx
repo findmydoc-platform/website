@@ -59,7 +59,7 @@ export type ClinicProfileExperienceProps = Omit<
   onInquiry?: () => void
   privacyPolicyHref?: string
   profileNotice?: React.ReactNode
-  reviews?: ProfileSlot
+  reviews?: React.ReactNode | ((actions: ClinicProfileBrowseActions & { inPanel: boolean }) => React.ReactNode)
   reviewSubmission?: React.ReactNode
 }
 
@@ -169,7 +169,8 @@ export function ClinicProfileExperience({
     showPrivacy: (event) => open({ type: 'privacy' }, event.currentTarget),
     openDetail,
   }
-  const reviewContent = typeof reviews === 'function' ? reviews(browseActions) : reviews
+  const reviewContent = (inPanel: boolean) =>
+    typeof reviews === 'function' ? reviews({ ...browseActions, inPanel }) : reviews
 
   const selectFromPanel = (select: () => void) => {
     pendingPanelSelection.current = select
@@ -243,7 +244,7 @@ export function ClinicProfileExperience({
       case 'doctors':
         return directory(destination.type, true)
       case 'reviews':
-        return reviewContent
+        return reviewContent(true)
       case 'privacy':
         return (
           <div
@@ -629,7 +630,7 @@ export function ClinicProfileExperience({
     if (tab === 'reviews') {
       return (
         <div className="space-y-8">
-          {reviewContent}
+          {reviewContent(false)}
           {reviewSubmission}
         </div>
       )

@@ -81,7 +81,22 @@ export type ClinicDetailReview = ClinicDetailReviewBase &
       }
   )
 
+export const clinicReviewPageSize = 6
+
+export type ClinicReviewQuery = {
+  page: number
+  query: string
+  treatment: string
+  doctor: string
+  rating: string
+  sort: string
+}
+
+export type ClinicReviewPage = { items: ClinicDetailReview[]; page: number; totalCount: number }
+export type LoadClinicReviews = (request: ClinicReviewQuery, signal: AbortSignal) => Promise<ClinicReviewPage>
+
 export type ClinicDetailReviews = {
+  doctorsByTreatment?: Record<string, string[]>
   totalCount: number
   items: ClinicDetailReview[]
   hasMore?: boolean

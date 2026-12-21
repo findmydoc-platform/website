@@ -39,6 +39,15 @@ const locales = [
     comment: 'Bewertungstext',
     submit: 'Bewertung absenden',
     reviewsTab: 'Bewertungen',
+    overview: 'Übersicht',
+    read: 'Bewertungen lesen',
+    back: 'Zurück',
+    toggleFilters: 'Filter',
+    byDoctor: 'Nach Ärztin oder Arzt filtern',
+    byTreatment: 'Nach Behandlung filtern',
+    byRating: 'Nach Sternen filtern',
+    sort: 'Bewertungen sortieren',
+    clear: 'Filter zurücksetzen',
     readResponse: 'Antwort der Klinik lesen',
     report: 'Inhalt melden',
     reportReason: 'Grund',
@@ -57,6 +66,15 @@ const locales = [
     comment: 'Review text',
     submit: 'Submit review',
     reviewsTab: 'Reviews',
+    overview: 'Overview',
+    read: 'Read reviews',
+    back: 'Back',
+    toggleFilters: 'Filters',
+    byDoctor: 'Filter reviews by doctor',
+    byTreatment: 'Filter reviews by treatment',
+    byRating: 'Filter reviews by rating',
+    sort: 'Sort reviews',
+    clear: 'Clear filters',
     readResponse: 'Read the clinic’s response',
     report: 'Report content',
     reportReason: 'Reason',
@@ -65,6 +83,114 @@ const locales = [
 ] as const
 
 for (const labels of locales) {
+  test(`browses the complete review directory in ${labels.locale}`, async ({ page }) => {
+    const errors = createBrowserIssueCollector(page)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto(`${labels.prefix}/clinics/${fixture.slug}`)
+    await page.getByRole('tab', { name: new RegExp(`^${labels.reviewsTab}`) }).click()
+    const reviews = page.getByRole('tabpanel', { name: labels.reviewsTab })
+    await expect(reviews.getByRole('article')).toHaveCount(6)
+    const pageFour = reviews.getByRole('button', { name: /^(Seite|Page) 4$/ })
+    await pageFour.press('Enter')
+    await expect(reviews.getByText(fixture.olderReview)).toBeVisible()
+    await expect(reviews.getByRole('article')).toHaveCount(1)
+    await expect(reviews.getByRole('status').and(page.locator(':focus'))).toBeVisible()
+    const capture = async (state: string) => {
+      await reviews.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 88))
+      await page.screenshot({
+        path: `${artifacts}/${labels.locale}-${state}.png`,
+        animations: 'disabled',
+        style: 'nextjs-portal { display: none; }',
+      })
+    }
+    await capture('page-four')
+    const sort = reviews.getByRole('combobox', { name: labels.sort })
+    const older = reviews.getByText(fixture.olderReview)
+    const toggle = reviews.getByRole('button', { name: new RegExp('^' + labels.toggleFilters) })
+    const doctor = reviews.getByRole('combobox', { name: labels.byDoctor })
+    const treatment = reviews.getByRole('combobox', { name: labels.byTreatment })
+    const rating = reviews.getByRole('combobox', { name: labels.byRating })
+    const search = reviews.getByRole('searchbox')
+    await toggle.press('Enter')
+    await expect(toggle).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(treatment).toBeFocused()
+    await doctor.selectOption(String(fixture.earlierDoctor))
+    await expect(older).toBeVisible()
+    await expect(reviews.getByRole('article')).toHaveCount(1)
+    await doctor.selectOption('all')
+    await expect(reviews.getByRole('article')).toHaveCount(6)
+    await treatment.selectOption(String(fixture.earlierTreatment))
+    await expect(older).toBeVisible()
+    await expect(reviews.getByRole('article')).toHaveCount(1)
+    await expect(doctor.getByRole('option')).toHaveCount(2)
+    await doctor.selectOption(String(fixture.earlierDoctor))
+    await expect(older).toBeVisible()
+    await capture('expanded')
+    await toggle.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(doctor).toBeHidden()
+    await expect(reviews.getByRole('list').filter({ hasText: 'Fraser' }).first()).toBeVisible()
+    await capture('collapsed')
+    for (const width of [320, 375, 640, 667, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: width === 667 ? 375 : 812 })
+      await expect(older).toBeVisible()
+      expect(await reviews.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+      await capture(`filtered-${width}`)
+    }
+    await page.setViewportSize({ width: 375, height: 812 })
+    await toggle.press('Enter')
+    await doctor.selectOption('all')
+    await treatment.selectOption('all')
+    await sort.selectOption('lowest')
+    await expect(reviews.getByRole('article').first()).toContainText(fixture.olderReview)
+    await rating.selectOption('3')
+    await expect(reviews.getByRole('article')).toHaveCount(1)
+    await search.fill('follow-up')
+    await expect(older).toBeVisible()
+    await search.fill('private')
+    await reviews.getByRole('button', { name: labels.clear }).click()
+    await expect(search).toBeFocused()
+    await expect(sort).toHaveValue('lowest')
+    await expect(reviews.getByRole('article').first()).toContainText(fixture.olderReview)
+    await search.fill('Fraser')
+    await expect(reviews.getByRole('article')).toHaveCount(1)
+    await expect(older).toBeVisible()
+    await page.getByRole('tab', { name: labels.overview }).click()
+    const read = page.getByRole('button', { name: labels.read, exact: true })
+    await read.click()
+    const panel = page.getByRole('dialog')
+    await expect(panel.getByRole('searchbox')).toHaveValue('')
+    await expect(panel.getByRole('article')).toHaveCount(6)
+    await expect(panel.getByRole('button', { name: /^(Seite|Page) 4$/ })).toHaveCount(0)
+    for (const count of [12, 18, 19]) {
+      await panel.getByRole('article').last().scrollIntoViewIfNeeded()
+      await expect(panel.getByRole('article')).toHaveCount(count)
+    }
+    await expect(panel.getByText(fixture.olderReview)).toBeVisible()
+    const profile = panel.getByRole('button', { name: /Fraser/ })
+    await profile.press('Enter')
+    await panel.getByRole('button', { name: labels.back, exact: true }).press('Enter')
+    await expect(profile).toBeFocused()
+    await expect(panel.getByRole('article')).toHaveCount(19)
+    await page.setViewportSize({ width: 667, height: 375 })
+    await panel.getByRole('searchbox').fill('follow-up')
+    await expect(panel.getByRole('article')).toHaveCount(1)
+    await expect(panel.getByText(fixture.olderReview)).toBeVisible()
+    await panel.screenshot({
+      path: `${artifacts}/${labels.locale}-panel-short.png`,
+      animations: 'disabled',
+      style: 'nextjs-portal { display: none; }',
+    })
+    await page.keyboard.press('Escape')
+    await expect(read).toBeFocused()
+    await page.getByRole('tab', { name: new RegExp(`^${labels.reviewsTab}`) }).click()
+    await expect(search).toHaveValue('Fraser')
+    await search.fill('%')
+    await expect(reviews.getByRole('button', { name: labels.clear })).toBeVisible()
+    await expectNoBrowserIssues(errors)
+  })
+
   test(`reports a published review for moderation in ${labels.locale}`, async ({ page, request }) => {
     const { locale, prefix } = labels
     const profilePath = `${prefix}/clinics/${fixture.slug}`
@@ -92,7 +218,7 @@ for (const labels of locales) {
     await reviewsTab.click()
     const reviews = page.getByRole('tabpanel', { name: labels.reviewsTab })
     const entry = reviews.getByRole('article').filter({ hasText: fixture.originalReview })
-    await expect(reviews.getByRole('button', { name: labels.report, exact: true })).toHaveCount(1)
+    await expect(entry.getByRole('button', { name: labels.report, exact: true })).toHaveCount(1)
     await entry.getByRole('button', { name: labels.report, exact: true }).click()
     const form = entry.getByRole('form', { name: labels.report })
     const reason = form.getByRole('textbox', { name: labels.reportReason })

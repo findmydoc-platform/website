@@ -172,6 +172,7 @@ export async function renderClinicProfile(
         }}
         inquiryCreation={inquiryCreation}
         reviewSubmissionAccess={draft ? undefined : { isPatient: favoriteAuthContext.isPatient, loginHref }}
+        reviewDirectoryEnabled={!draft}
         cookieConsentConfig={cookieConsentConfig}
         cookieConsentInitialConsent={cookieConsentInitialConsent}
       />

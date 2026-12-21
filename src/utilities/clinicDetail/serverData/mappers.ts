@@ -412,7 +412,7 @@ function publicReviewReference(
   return id !== null && publicIds.has(id) ? { id: String(id) } : undefined
 }
 
-function mapReviews({
+export function mapReviews({
   clinicReviewCount,
   approvedClinicReviews,
   reviewResponses,
@@ -557,6 +557,7 @@ export function mapClinicToClinicDetailSourceData({
   approvedClinicReviews,
   reviewResponses,
   doctorReviewCounts,
+  reviewPairs,
   accreditations,
   cities,
 }: ClinicDetailMappingArgs): ClinicDetailSourceData {
@@ -589,14 +590,25 @@ export function mapClinicToClinicDetailSourceData({
       clinicReviewCount,
       accreditations,
     }),
-    reviews: mapReviews({
-      clinicReviewCount,
-      approvedClinicReviews,
-      reviewResponses,
-      clinicName: clinic.name,
-      publicDoctorIds,
-      publicTreatmentIds,
-    }),
+    reviews: {
+      doctorsByTreatment: Object.fromEntries(
+        Array.from(reviewPairs).flatMap(([treatmentId, doctorIds]) => {
+          if (!publicTreatmentIds.has(treatmentId)) return []
+          const visible = Array.from(doctorIds)
+            .filter((id) => publicDoctorIds.has(id))
+            .map(String)
+          return visible.length ? [[String(treatmentId), visible]] : []
+        }),
+      ),
+      ...mapReviews({
+        clinicReviewCount,
+        approvedClinicReviews,
+        reviewResponses,
+        clinicName: clinic.name,
+        publicDoctorIds,
+        publicTreatmentIds,
+      }),
+    },
     treatments: mapTreatments(clinicTreatments, visibleAssignments, locale),
     doctors: mapDoctors({
       doctors,

@@ -14,7 +14,8 @@ import { requestPasswordRecovery } from '@/auth/actions/passwordRecoveryRequests
 import { dashboardRecoveryContext } from '@/auth/actions/recoveryContext'
 import { readWebsiteRecoveryContext } from '@/auth/actions/websiteRecoveryContext'
 import { POST as completePassword } from '@/app/auth/password/complete/route'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 
@@ -140,10 +141,9 @@ describe('existing account inquiry continuation HTTP boundary', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: testSlug('existing-preparation') })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('existing-preparation') })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
-    await payload.update({ collection: 'clinics', id: clinicId, data: { status: 'approved' }, overrideAccess: true })
     provider.user = {
       id: crypto.randomUUID(),
       email: 'existing-preparation@example.test',
@@ -155,6 +155,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
     }
   })
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.destroy()
   })
 

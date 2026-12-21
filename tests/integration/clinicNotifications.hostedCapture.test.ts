@@ -10,7 +10,8 @@ import { withTestCaptureAuthority } from '@/features/clinicNotifications/testCap
 import { activateClinicNotificationsForTest } from '@/features/clinicNotifications/capture'
 import { submitGuestClinicInquiry } from '@/features/inquiryCommunication/service'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { asPayloadStaffUser, createPlatformTestUser } from '../fixtures/testUsers'
 import { testSlug } from '../fixtures/testSlug'
 
@@ -58,6 +59,7 @@ describe('hosted capture native ownership and source ordering', () => {
     vi.useRealTimers()
     if (payload) {
       await fixtureBoundary(initial?.active ?? false, initial?.activatedAt ?? null)
+      if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
       await payload.db.destroy?.()
     }
   })
@@ -121,7 +123,9 @@ describe('hosted capture native ownership and source ordering', () => {
   it('creates the cold native boundary and retains the first activation time on prepared replay', async () => {
     expect(initial).toBeUndefined()
     const cities = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })
-    const fixture = await createClinicFixture(payload, cities.docs[0]!.id, { slugPrefix: testSlug('hosted-capture') })
+    const fixture = await createPublicClinicFixture(payload, cities.docs[0]!.id, {
+      slugPrefix: testSlug('hosted-capture'),
+    })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     operator = await createLocalReq(

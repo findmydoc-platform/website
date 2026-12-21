@@ -88,14 +88,7 @@ export async function cleanupClinicFixture(payload: Payload, clinicId: number) {
     }
     await payload.delete({ collection: 'doctors', id: doctor.id, trash: true })
   }
-  const images = await payload.find({
-    collection: 'clinicMedia',
-    where: { clinic: { equals: clinicId } },
-    pagination: false,
-    depth: 0,
-    trash: true,
-  })
-  for (const image of images.docs) await payload.delete({ collection: 'clinicMedia', id: image.id, trash: true })
+  await deleteClinicImages(payload, clinicId)
   await payload.delete({ collection: 'clinics', id: clinicId, trash: true })
 }
 
@@ -192,4 +185,26 @@ export async function cleanupTestEntities(payload: Payload, collection: TestColl
   for (const doc of docs) {
     await payload.delete({ collection: collection as CollectionSlug, id: doc.id, overrideAccess: true })
   }
+}
+
+async function deleteClinicImages(payload: Payload, clinicId: number) {
+  const images = await payload.find({
+    collection: 'clinicMedia',
+    where: { clinic: { equals: clinicId } },
+    pagination: false,
+    depth: 0,
+    trash: true,
+  })
+  for (const image of images.docs) await payload.delete({ collection: 'clinicMedia', id: image.id, trash: true })
+}
+
+export async function cleanupPublicClinicImages(payload: Payload, clinicId: number) {
+  await payload.update({
+    collection: 'clinics',
+    id: clinicId,
+    data: { status: 'pending', profileGallery: [] },
+    depth: 0,
+    trash: true,
+  })
+  await deleteClinicImages(payload, clinicId)
 }

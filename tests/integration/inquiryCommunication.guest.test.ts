@@ -5,6 +5,7 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
 import { POST as prepareClinicInquiry } from '@/app/api/clinic-contact-requests/route'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
@@ -51,6 +52,7 @@ describe('anonymous clinic contact HTTP preparation', () => {
   }, 60_000)
 
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.destroy()
   })
 

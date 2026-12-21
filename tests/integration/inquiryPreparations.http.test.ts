@@ -9,7 +9,8 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { createPatientTestUser, createPlatformTestUser } from '../fixtures/testUsers'
@@ -121,10 +122,9 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     await ensureBaseline(payload)
     await activateClinicNotificationsForTest(await createLocalReq({}, payload))
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: testSlug('inquiryPreparations') })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('inquiryPreparations') })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
-    await payload.update({ collection: 'clinics', id: clinicId, data: { status: 'approved' }, overrideAccess: true })
     const platform = await createPlatformTestUser(payload, { emailPrefix: testSlug('platform-preparation') })
     const patient = await createPatientTestUser(payload, { emailPrefix: testSlug('patient-preparation') })
     const otherPatient = await createPatientTestUser(payload, { emailPrefix: testSlug('other-patient-preparation') })
@@ -147,6 +147,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
     }
   })
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.destroy()
   })
   async function openVerificationMail(token: string) {

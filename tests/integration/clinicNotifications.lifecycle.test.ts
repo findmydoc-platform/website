@@ -12,7 +12,8 @@ import {
   down as scopeMigrationDown,
 } from '@/migrations/20261013_234505_clinic_notification_scope'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture, cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import {
   replaceClinicTestUserAssignment,
   asClinicScopedPayloadUser,
@@ -41,7 +42,7 @@ describe('clinic notification source-to-feed lifecycle', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
     const cities = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })
-    const fixture = await createClinicFixture(payload, cities.docs[0]!.id, {
+    const fixture = await createPublicClinicFixture(payload, cities.docs[0]!.id, {
       slugPrefix: testSlug('clinicNotifications.lifecycle.test.ts'),
     })
     clinicId = fixture.clinic.id
@@ -60,6 +61,7 @@ describe('clinic notification source-to-feed lifecycle', () => {
   }, 60_000)
 
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.db.destroy?.()
   })
 
@@ -1295,7 +1297,7 @@ describe('clinic notification source-to-feed lifecycle', () => {
 
   it('preserves scalar occurrence history when a clinic is permanently deleted after its source records', async () => {
     const cities = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })
-    const fixture = await createClinicFixture(payload, cities.docs[0]!.id, {
+    const fixture = await createPublicClinicFixture(payload, cities.docs[0]!.id, {
       clinicIndex: 2,
       doctorIndex: 2,
       slugPrefix: 'notification-deleted-clinic',
@@ -1337,8 +1339,7 @@ describe('clinic notification source-to-feed lifecycle', () => {
       overrideAccess: true,
       depth: 0,
     })
-    await payload.delete({ collection: 'doctors', id: fixture.doctor.id, overrideAccess: true, depth: 0 })
-    await payload.delete({ collection: 'clinics', id: fixture.clinic.id, overrideAccess: true, depth: 0 })
+    await cleanupClinicFixture(payload, fixture.clinic.id)
     const after = await payload.findByID({
       collection: 'clinicNotificationOccurrences',
       id: before.id,

@@ -50,7 +50,7 @@ export async function readClinicPairs({ payload, req, clinicIds }: PairRead) {
           page,
           collection: 'treatments',
           where: { id: { in: treatmentIds } },
-          select: { updatedAt: true },
+          select: { updatedAt: true, name: true },
         }),
       )
     : []
@@ -72,7 +72,7 @@ export async function readClinicPairs({ payload, req, clinicIds }: PairRead) {
     ...pair,
     assignmentId: assignment.id,
   }))
-  return { doctors, offers: liveOffers, assignments, linked, active: linked.filter((pair) => pair.active) }
+  return { doctors, offers: liveOffers, assignments, treatments, linked, active: linked.filter((pair) => pair.active) }
 }
 
 export async function publicPairAccess(

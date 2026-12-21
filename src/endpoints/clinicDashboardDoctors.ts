@@ -13,6 +13,7 @@ import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clini
 import { CLINIC_DASHBOARD_PRIVATE_LIVE_HEADERS } from './clinicDashboardBootstrap'
 import {
   clinicDashboardDoctorTreatmentsGetHandler,
+  clinicDashboardPairChangeHandler,
   clinicDashboardDoctorTreatmentsPostHandler,
 } from './clinicDashboardTreatments'
 
@@ -225,6 +226,11 @@ const doctorImageHandler: PayloadHandler = async (req) => {
 }
 
 export const clinicDashboardDoctorEndpoints: Endpoint[] = [
+  {
+    path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments/change',
+    method: 'post',
+    handler: clinicDashboardPairChangeHandler,
+  },
   {
     path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments',
     method: 'get',

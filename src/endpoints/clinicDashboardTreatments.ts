@@ -1,3 +1,6 @@
+import { pairChangeInput } from '@/features/clinicPairs/contracts'
+import { changeClinicPair } from '@/features/clinicPairs/changes'
+import { LastClinicPair } from '@/features/clinicPairs/impact'
 import { AssignmentRequired } from '@/features/clinicPairs/activation'
 import type { PayloadHandler, PayloadRequest } from 'payload'
 import type { ZodType } from 'zod'
@@ -23,6 +26,7 @@ import {
 } from './clinicDashboardBootstrap'
 import { CLINIC_SCOPE_CONTRACT_HEADER, hasClinicScopeContract } from '@/features/clinicDashboard/contractNegotiation'
 
+const pairContractHeader = 'X-Findmydoc-Clinic-Pairs-Contract'
 const treatmentsContractHeader = 'X-Findmydoc-Clinic-Treatments-Contract'
 const treatmentsContract = 'clinic-treatments-v2'
 
@@ -235,3 +239,40 @@ const doctorTreatmentHandler =
 
 export const clinicDashboardDoctorTreatmentsGetHandler = doctorTreatmentHandler('get')
 export const clinicDashboardDoctorTreatmentsPostHandler = doctorTreatmentHandler('post')
+
+export const clinicDashboardPairChangeHandler: PayloadHandler = async (req) => {
+  const json = (body: unknown, status = 200) => {
+    const response = clinicDashboardPrivateJsonResponse(body, status)
+    response.headers.append('Vary', pairContractHeader)
+    return response
+  }
+  if (req.headers.get(pairContractHeader) !== 'clinic-pairs-v1' || req.searchParams.size)
+    return json({ error: { code: CLINIC_TREATMENT_ERROR_CODES.invalidInput } }, 400)
+  const authorization = await authorizeClinic(req, 'clinic-treatments:edit')
+  if (!authorization.ok) return authorization.response
+  const input = await readBody(req, pairChangeInput)
+  if (input instanceof Response) return input
+  try {
+    const result = await changeClinicPair({ req, clinicId: Number(authorization.clinicId), ...input })
+    if (result.status === 'preview') {
+      const { revision, affected } = result
+      return json(
+        {
+          error: {
+            code: input.confirmation ? 'PAIR_CONFIRMATION_STALE' : 'PAIR_CONFIRMATION_REQUIRED',
+            preview: { revision, affected },
+          },
+        },
+        409,
+      )
+    }
+    return json({ clinicId: authorization.clinicId, status: 'applied' })
+  } catch (error) {
+    if (error instanceof LastClinicPair) return json({ error: { code: 'LAST_PAIR_REQUIRED' } }, 409)
+    if (error && typeof error === 'object' && 'status' in error) {
+      if (error.status === 409) return json({ error: { code: 'PAIR_CONFLICT' } }, 409)
+      if (error.status === 404) return json({ error: { code: CLINIC_TREATMENT_ERROR_CODES.notFound } }, 404)
+    }
+    return unexpectedErrorResponse(req, error, 'pair_change')
+  }
+}

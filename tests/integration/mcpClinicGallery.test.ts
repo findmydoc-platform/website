@@ -6,6 +6,9 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@payload-config'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
 import { readClinicGallerySnapshot, saveClinicGallery } from '@/features/clinicDashboard/gallery/service'
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
@@ -25,7 +28,6 @@ describe('MCP clinic gallery', () => {
   const staffIds: Array<number | string> = []
   const keyIds: number[] = []
   const clinicIds: number[] = []
-  const mediaIds: number[] = []
   const readToken = randomUUID()
   const editToken = randomUUID()
   const workflowToken = randomUUID()
@@ -56,12 +58,7 @@ describe('MCP clinic gallery', () => {
 
   afterAll(async () => {
     if (!payload) return
-    for (const id of clinicIds) {
-      await payload.update({ collection: 'clinics', id, data: { profileGallery: [] }, overrideAccess: true })
-    }
-    for (const id of mediaIds)
-      await payload.delete({ collection: 'clinicMedia', id, overrideAccess: true, trash: true })
-    for (const id of clinicIds) await payload.delete({ collection: 'clinics', id, overrideAccess: true })
+    for (const id of clinicIds) await cleanupClinicFixture(payload, id)
     for (const id of keyIds) await payload.delete({ collection: 'payload-mcp-api-keys', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { staffIds })
   })
@@ -135,7 +132,6 @@ describe('MCP clinic gallery', () => {
   async function uploadDraft(input: Awaited<ReturnType<typeof uploadInput>>, metadata = {}) {
     const { result } = await call(workflowToken, 'uploadClinicGalleryImage', { ...input, ...metadata })
     const id = result?.structuredContent?.id
-    if (typeof id === 'number') mediaIds.push(id)
     expect(result).toMatchObject({
       structuredContent: { id: expect.any(Number), clinicId: input.clinicId, status: 'draft', ...metadata },
     })
@@ -298,7 +294,6 @@ describe('MCP clinic gallery', () => {
     expect(await deleteFile(workflowToken, mediaId, refreshed)).toMatchObject({
       result: { structuredContent: { clinicId, mediaId, deleted: true } },
     })
-    mediaIds.splice(mediaIds.indexOf(mediaId), 1)
     expect(await readGallery(clinicId)).toMatchObject({ items: [], drafts: [] })
     expect(await readGallery(otherClinicId)).toMatchObject({ drafts: [{ id: foreignId }] })
   }, 60_000)
@@ -384,7 +379,6 @@ describe('MCP clinic gallery', () => {
         data: { clinic: clinicId, status: 'published', alt, caption: buildRichText(captionText) },
         file: { name: randomUUID() + '.png', data: bytes, size: bytes.length, mimetype: 'image/png' },
       } as Parameters<Payload['create']>[0])) as ClinicMedia
-      mediaIds.push(image.id)
       published.push({ id: image.id, alt, captionText })
     }
     await payload.update({
@@ -440,7 +434,7 @@ describe('MCP clinic gallery', () => {
       data: {
         name: 'Localized Gallery Clinic',
         slug,
-        status: 'approved',
+        status: 'pending',
         supportedLanguages: ['english', 'german'],
         address: { country: city.country, city: city.id, street: 'Main St', houseNumber: '1', zipCode: '12345' },
         internalPrimaryContact: {
@@ -498,6 +492,9 @@ describe('MCP clinic gallery', () => {
         structuredContent: { items: [{ id: mediaId, alt: 'Published alt', captionText: 'Published caption' }] },
       },
     })
+    await createActiveClinicPair(payload, clinic.id)
+    await prepareClinicGalleryAndHours(payload, clinic.id, mediaId)
+    await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
     const initiallyPublished = await currentEnglish()
     expect([initiallyPublished.localizedAlt ?? null, initiallyPublished.localizedCaption ?? null]).toEqual([null, null])
     await changeFromDashboard('Dashboard alt', 'Dashboard caption')

@@ -8,6 +8,8 @@ import { reviewModerationPostHandler } from '@/collections/reviews/endpoints'
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import type { Review, ReviewResponse } from '@/payload-types'
 import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
+import { createActiveClinicPair, createClinicPair } from '../fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -44,8 +46,6 @@ describe('MCP review search', () => {
 
   const keyIds: number[] = []
   const clinicIds: number[] = []
-  const doctorIds: number[] = []
-  const offeringIds: number[] = []
   const reviewIds: number[] = []
   const responseIds: number[] = []
   const staffIds: Array<number | string> = []
@@ -80,8 +80,6 @@ describe('MCP review search', () => {
     await cleanupTrackedDocs(payload, [
       { collection: 'reviewResponses', ids: responseIds },
       { collection: 'reviews', ids: reviewIds },
-      { collection: 'clinictreatments', ids: offeringIds },
-      { collection: 'doctors', ids: doctorIds },
       { collection: 'clinics', ids: clinicIds },
       { collection: 'payload-mcp-api-keys', ids: keyIds },
     ])
@@ -143,25 +141,36 @@ describe('MCP review search', () => {
     await ensureBaseline(payload)
     const [city, treatment] = await Promise.all([
       payload.find({ collection: 'cities', limit: 1 }),
-      payload.find({ collection: 'treatments', limit: 1 }),
+      payload.find({ collection: 'treatments', limit: 2 }),
     ])
-    if (!city.docs[0] || !treatment.docs[0]) throw new Error('Expected baseline city and Treatment')
+    if (!city.docs[0] || !treatment.docs[0] || !treatment.docs[1])
+      throw new Error('Expected baseline city and Treatment')
     treatmentId = treatment.docs[0].id
     visibleClinic = await createClinicFixture(payload, city.docs[0].id, { slugPrefix: slugPrefix + '-public' })
-    hiddenClinic = await createClinicFixture(payload, city.docs[0].id, { slugPrefix: slugPrefix + '-hidden' })
-    for (const { clinic, doctor } of [visibleClinic, hiddenClinic]) {
-      clinicIds.push(clinic.id)
-      doctorIds.push(doctor.id)
-    }
-    await payload.update({ collection: 'clinics', id: visibleClinic.clinic.id, data: { status: 'approved' } })
-    await payload.update({ collection: 'clinics', id: hiddenClinic.clinic.id, data: { status: 'draft' } })
-    const offering = await payload.create({
-      collection: 'clinictreatments',
-      data: { clinic: visibleClinic.clinic.id, treatment: treatmentId, active: true, price: 250 },
-      overrideAccess: true,
+    const clinicId = visibleClinic.clinic.id
+    clinicIds.push(clinicId)
+    const { offer } = await createClinicPair(payload, {
+      clinicId,
+      doctorId: visibleClinic.doctor.id,
+      treatmentId,
+      active: 'both',
+      price: 250,
     })
-    offeringId = offering.id
-    offeringIds.push(offering.id)
+    offeringId = offer.id
+    const second = await createActiveClinicPair(payload, clinicId, treatment.docs[1].id)
+    await createClinicPair(payload, { clinicId, doctorId: second.doctor.id, offerId: offeringId })
+    await prepareClinicGalleryAndHours(payload, clinicId)
+    await payload.update({ collection: 'clinics', id: clinicId, data: { status: 'approved' } })
+
+    hiddenClinic = await createClinicFixture(payload, city.docs[0].id, { slugPrefix: slugPrefix + '-hidden' })
+    clinicIds.push(hiddenClinic.clinic.id)
+    await createClinicPair(payload, {
+      clinicId: hiddenClinic.clinic.id,
+      doctorId: hiddenClinic.doctor.id,
+      treatmentId,
+      active: 'both',
+    })
+    await payload.update({ collection: 'clinics', id: hiddenClinic.clinic.id, data: { status: 'draft' } })
     const clinicStaff = await createClinicTestUser(payload, {
       emailPrefix: slugPrefix + '-clinic',
       createdStaffIds: staffIds,

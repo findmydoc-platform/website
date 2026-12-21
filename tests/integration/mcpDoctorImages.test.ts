@@ -4,6 +4,8 @@ import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import config from '@payload-config'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
+import { createPublicClinicFixture, prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { cleanupTrackedDocs, clearTrackedDoctorImageReferences } from '../fixtures/cleanupTrackedDocs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import type { DoctorMedia } from '@/payload-types'
@@ -34,22 +36,7 @@ describe('MCP doctor images', () => {
       docs: [city],
     } = await payload.find({ collection: 'cities', depth: 0, limit: 1 })
     if (!city) throw new Error('Expected a baseline city')
-    const clinic = await payload.create({
-      collection: 'clinics',
-      data: {
-        name: 'Image Test Clinic',
-        slug: suffix,
-        status: 'approved',
-        address: { country: city.country, city: city.id, street: 'Main St', houseNumber: '1', zipCode: '12345' },
-        internalPrimaryContact: {
-          firstName: 'Test',
-          lastName: 'Contact',
-          email: 'doctor-images@example.test',
-          role: 'Clinic Management',
-        },
-        supportedLanguages: ['english'],
-      },
-    })
+    const { clinic } = await createPublicClinicFixture(payload, city.id, { slugPrefix: suffix })
     clinicId = clinic.id
     clinicIds.push(clinicId)
     doctorId = await createDoctor(clinicId, 'Ada')
@@ -307,6 +294,8 @@ describe('MCP doctor images', () => {
       },
     })
     clinicIds.push(clinic.id)
+    await createActiveClinicPair(payload, clinic.id)
+    await prepareClinicGalleryAndHours(payload, clinic.id)
     const target = { clinicId: clinic.id, doctorId: await createDoctor(clinic.id, 'Dora') }
     const preview = await listImages(token, target)
     expect(preview).toMatchObject({ imageFilesCanBePublic: false })

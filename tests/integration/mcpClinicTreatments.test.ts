@@ -7,6 +7,8 @@ import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewC
 import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
 import config from '@payload-config'
 import type { PayloadMcpApiKey } from '@/payload-types'
+import { createClinicPair } from '../fixtures/clinicPair'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { buildRichText } from '../fixtures/richText'
@@ -19,7 +21,6 @@ describe('MCP clinic treatment offerings', () => {
   const keyIds: number[] = []
   const clinicIds: number[] = []
   const treatmentIds: number[] = []
-  const offeringIds: number[] = []
   const priceToken = randomUUID()
   const activationToken = randomUUID()
   const readToken = randomUUID()
@@ -60,7 +61,6 @@ describe('MCP clinic treatment offerings', () => {
   afterAll(async () => {
     if (!payload) return
     await cleanupTrackedDocs(payload, [
-      { collection: 'clinictreatments', ids: offeringIds },
       { collection: 'clinics', ids: clinicIds },
       { collection: 'treatments', ids: treatmentIds },
       { collection: 'payload-mcp-api-keys', ids: keyIds },
@@ -120,23 +120,7 @@ describe('MCP clinic treatment offerings', () => {
     } = await payload.find({ collection: 'cities', depth: 0, limit: 1 })
     if (!city) throw new Error('Expected a baseline city')
     const name = 'MCP offering ' + randomUUID()
-    const clinic = await payload.create({
-      collection: 'clinics',
-      data: {
-        name,
-        slug: name.toLowerCase().replaceAll(' ', '-'),
-        status: 'approved',
-        address: { country: city.country, city: city.id, street: 'Main St', houseNumber: '1', zipCode: '12345' },
-        internalPrimaryContact: {
-          firstName: 'Test',
-          lastName: 'Contact',
-          email: 'mcp-fixture@example.test',
-          role: 'Clinic Management',
-        },
-        supportedLanguages: ['english'],
-      },
-      overrideAccess: true,
-    })
+    const { clinic, doctor } = await createPublicClinicFixture(payload, city.id, { slugPrefix: name })
     clinicIds.push(clinic.id)
     const treatment = await payload.create({
       collection: 'treatments',
@@ -144,10 +128,10 @@ describe('MCP clinic treatment offerings', () => {
       overrideAccess: true,
     })
     treatmentIds.push(treatment.id)
-    return { clinic, treatment, name }
+    return { clinic, doctor, treatment, name, cityId: city.id }
   }
 
-  async function createInactiveOffering(clinicId: number, treatmentId: number) {
+  async function createInactiveOffering(clinicId: number, doctorId: number, treatmentId: number) {
     const { result } = await call(workflowToken, 'manageClinicTreatment', {
       action: 'createInactive',
       clinicId,
@@ -155,11 +139,11 @@ describe('MCP clinic treatment offerings', () => {
       priceEUR: 100,
     })
     const offeringId = result?.structuredContent?.offeringId
-    if (typeof offeringId === 'number') offeringIds.push(offeringId)
     expect(result).toMatchObject({
       structuredContent: { clinicId, offeringId: expect.any(Number), treatmentId, active: false, priceEUR: 100 },
     })
     if (typeof offeringId !== 'number') throw new Error('Expected an inactive offering ID')
+    await createClinicPair(payload, { clinicId, doctorId, offerId: offeringId })
     return offeringId
   }
 
@@ -178,14 +162,14 @@ describe('MCP clinic treatment offerings', () => {
   }
 
   it('finds a Treatment, creates an inactive offering and commits only the confirmed public price', async () => {
-    const { clinic, treatment, name } = await createReferenceFixture()
+    const { clinic, doctor, treatment, name } = await createReferenceFixture()
     expect(
       await call(workflowToken, 'searchReferenceData', { action: 'treatments', query: name, limit: 1 }),
     ).toMatchObject({ result: { structuredContent: { items: [{ id: treatment.id, label: name }], nextPage: null } } })
     expect(
       await call(workflowToken, 'searchReferenceData', { action: 'treatments', collection: 'clinics' }),
     ).toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
-    const offeringId = await createInactiveOffering(clinic.id, treatment.id)
+    const offeringId = await createInactiveOffering(clinic.id, doctor.id, treatment.id)
     const initial = await readOffering(clinic.id, offeringId)
     expect(initial).toMatchObject({
       clinicId: clinic.id,
@@ -253,22 +237,13 @@ describe('MCP clinic treatment offerings', () => {
   })
 
   it('publishes the final average for concurrent price changes in two clinics sharing a Treatment', async () => {
-    const { clinic: first, treatment } = await createReferenceFixture()
-    const name = 'Second offering clinic ' + randomUUID()
-    const second = await payload.create({
-      collection: 'clinics',
-      data: {
-        name,
-        slug: name.toLowerCase().replaceAll(' ', '-'),
-        status: 'approved',
-        address: first.address,
-        internalPrimaryContact: first.internalPrimaryContact,
-        supportedLanguages: ['english'],
-      },
+    const { clinic: first, doctor, treatment, cityId } = await createReferenceFixture()
+    const { clinic: second, doctor: secondDoctor } = await createPublicClinicFixture(payload, cityId, {
+      slugPrefix: randomUUID(),
     })
     clinicIds.push(second.id)
-    const firstId = await createInactiveOffering(first.id, treatment.id)
-    const secondId = await createInactiveOffering(second.id, treatment.id)
+    const firstId = await createInactiveOffering(first.id, doctor.id, treatment.id)
+    const secondId = await createInactiveOffering(second.id, secondDoctor.id, treatment.id)
     const firstPreview = await readOffering(first.id, firstId)
     const secondPreview = await readOffering(second.id, secondId)
     const change = (clinicId: number, offeringId: number, expectedRevision: string, priceEUR: number) =>
@@ -359,8 +334,8 @@ describe('MCP clinic treatment offerings', () => {
   }, 60_000)
 
   it('allows only one write from the same revision and enforces a grant change made after discovery', async () => {
-    const { clinic, treatment } = await createReferenceFixture()
-    const offeringId = await createInactiveOffering(clinic.id, treatment.id)
+    const { clinic, doctor, treatment } = await createReferenceFixture()
+    const offeringId = await createInactiveOffering(clinic.id, doctor.id, treatment.id)
     const initial = await readOffering(clinic.id, offeringId)
     const target = { clinicId: clinic.id, offeringId, expectedRevision: initial.revision }
     const results = await Promise.all(

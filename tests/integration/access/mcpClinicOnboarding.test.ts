@@ -253,7 +253,7 @@ describe('MCP clinic onboarding', () => {
         data: {
           name: 'Previous clinic',
           slug: `previous-clinic-${randomUUID()}`,
-          status: 'approved',
+          status: 'pending',
           address: { country: country.id, city: city.id, street: 'Fixture street', houseNumber: '1', zipCode: '10115' },
           supportedLanguages: ['german'],
           internalPrimaryContact: {

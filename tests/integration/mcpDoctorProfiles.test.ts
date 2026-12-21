@@ -3,6 +3,8 @@ import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import config from '@payload-config'
+import { createClinicPair } from '../fixtures/clinicPair'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { sendMcpRequest } from '../fixtures/mcpRequest'
@@ -11,11 +13,12 @@ import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUse
 describe('MCP doctor profiles', () => {
   let payload: Payload
   let clinicId: number
+  let publicDoctorId: number
+  let offerId: number
   let otherClinicId: number
   const staffIds: Array<number | string> = []
   const keyIds: number[] = []
   const clinicIds: number[] = []
-  const doctorIds: number[] = []
   const workflowToken = randomUUID()
   const editToken = randomUUID()
 
@@ -38,22 +41,9 @@ describe('MCP doctor profiles', () => {
       docs: [city],
     } = await payload.find({ collection: 'cities', depth: 0, limit: 1 })
     if (!city) throw new Error('Expected a baseline city')
-    const clinic = await payload.create({
-      collection: 'clinics',
-      data: {
-        name: 'MCP doctor clinic',
-        slug: randomUUID(),
-        status: 'approved',
-        address: { country: city.country, city: city.id, street: 'Main St', houseNumber: '1', zipCode: '12345' },
-        internalPrimaryContact: {
-          firstName: 'Test',
-          lastName: 'Contact',
-          email: 'doctor-clinic@example.test',
-          role: 'Clinic Management',
-        },
-        supportedLanguages: ['english'],
-      },
-    })
+    const { clinic, doctor, offer } = await createPublicClinicFixture(payload, city.id, { slugPrefix: randomUUID() })
+    publicDoctorId = doctor.id
+    offerId = offer.id
     clinicId = clinic.id
     clinicIds.push(clinicId)
     const otherClinic = await payload.create({
@@ -67,7 +57,6 @@ describe('MCP doctor profiles', () => {
   afterAll(async () => {
     if (!payload) return
     await cleanupTrackedDocs(payload, [
-      { collection: 'doctors', ids: doctorIds },
       { collection: 'clinics', ids: clinicIds },
       { collection: 'payload-mcp-api-keys', ids: keyIds },
     ])
@@ -89,11 +78,11 @@ describe('MCP doctor profiles', () => {
       languages: ['german'],
     })
     const doctorId = result?.structuredContent?.doctorId
-    if (typeof doctorId === 'number') doctorIds.push(doctorId)
     expect(result).toMatchObject({
       structuredContent: { clinicId, doctorId: expect.any(Number), fullName: `${firstName} Example`, active: false },
     })
     if (typeof doctorId !== 'number') throw new Error('Expected the inactive doctor ID')
+    await createClinicPair(payload, { clinicId, doctorId, offerId })
     return doctorId
   }
 
@@ -101,8 +90,15 @@ describe('MCP doctor profiles', () => {
     const doctorId = await createInactiveDoctor()
     const { result } = await call('readClinicDoctors', { action: 'list', clinicId })
     expect(result).toMatchObject({
-      structuredContent: { clinicId, doctors: [{ doctorId, clinicId, fullName: 'Ada Example', active: false }] },
+      structuredContent: {
+        clinicId,
+        doctors: expect.arrayContaining([
+          expect.objectContaining({ doctorId, clinicId, fullName: 'Ada Example', active: false }),
+          expect.objectContaining({ doctorId: publicDoctorId, clinicId, active: true }),
+        ]),
+      },
     })
+    expect(result?.structuredContent?.doctors).toHaveLength(2)
     expect(await call('readClinicDoctors', { action: 'list', clinicId: otherClinicId })).toMatchObject({
       result: { structuredContent: { clinicId: otherClinicId, doctors: [] } },
     })

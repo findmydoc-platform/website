@@ -538,15 +538,18 @@ aggregate hooks cannot suppress recomputation after an aborted attempt. The call
 Clinic, current group and personal staff barriers remain held
 through final source and active-session checks before commit. Direct `clinictreatments` writes use the same native
 barriers and current-source checks. Clinic staff cannot move an offering to another clinic, delete it, or modify the
-master catalogue. Removal from the clinic's public offerings remains `PATCH` with `active: false`.
+master catalogue. Use the [pair change command](#removing-an-assignment-or-deactivating-an-entry)
+to deactivate an offer. A direct `PATCH` with `active: false` cannot confirm additional deactivations
+or remove an approved clinic's last valid pair.
 
 Cache impact is `private-live` for the scoped Dashboard endpoint and `public-cached` for existing public clinic detail
 and listing comparison consumers. Focused creates and updates suppress in-transaction revalidation and dispatch the
 existing related-clinic plan after commit. Existing average-price hooks, previous/current clinic identity mapping,
 policy entries, canonical tags, planner owner and bounded public paths remain authoritative. This conversion adds no
 public cache class, tag, surface or invalidation owner. The public clinic profile shows populated offer sections only.
-Clinic text appears as entered in both languages. Labels and EUR formatting follow the visitor's locale. Active offers
-become visible after the offer transaction commits, independently of profile drafts.
+Clinic text appears as entered in both languages. Labels and EUR formatting follow the visitor's locale. After commit
+and revalidation, visitors see saved changes to offers that meet the [public pair rule](#doctor-treatment-assignments).
+This does not require publishing a profile draft.
 
 Apply [the offer migration](../../src/migrations/20261221_080348_clinic_offer_details.ts) before deploying the Website
 provider, then update the Dashboard consumer. It adds five nullable columns and two ordered child tables to

@@ -42,7 +42,9 @@ erDiagram
   [Clinic groups](../security/clinic-groups.md) ·
   [Staff assignments](../security/clinic-staff-assignments.md)
 - A treatment is a shared definition. Each clinic treatment offering carries that clinic's price and availability.
-  Doctor treatment and specialty records describe a doctor's practice independently of a clinic's offers.
+  A doctor treatment assignment links the doctor to a catalogue treatment. The Website resolves the
+  [assigned offer](../integrations/clinic-dashboard-api.md#doctor-treatment-assignments) by that treatment
+  and the doctor's clinic. A specialty record alone creates no assignment.
   [Treatment definitions](../../GLOSSARY.md#treatments)
 
 ## Patient interactions and reviews

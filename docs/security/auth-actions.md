@@ -30,6 +30,18 @@ from authorization. These records are absent from clinic work lists, conversatio
 Collection REST, GraphQL, Admin browsing and ordinary Local API access are denied, including privileged calls
 without the inquiry owner's request capability. The collection uses the existing `private-live` cache policy.
 
+The [inquiry service](../../src/features/inquiryCommunication/service.ts) checks clinic approval and
+[current public pairs](../features.md#public-clinic-profiles) when preparing an inquiry, resuming an unsent
+preparation and creating the inquiry at submission. A patient can choose an eligible doctor alone, an eligible
+treatment alone or both together. Choosing both requires the exact assignment, even when each entry still has
+another active counterpart. The treatment selection identifies the catalogue treatment within the chosen clinic.
+
+If a choice becomes unavailable, the patient can correct it in the clinic form before preparing the inquiry.
+For an invalid saved selection, My inquiries shows `selection-invalid` as a localized explanation for the
+doctor, treatment or combination and directs the patient to start a new inquiry. The original preparation
+stays unsent. The correction identifies the affected field without returning the private message or contact
+details. The public clinic cache holds no patient selections or preparation receipts.
+
 The originating browser holds a signed, environment-bound HttpOnly same-site group cookie. Registration reuses
 the entered first name, last name and email. A successful server-side password-bearing identity creation supplies
 password evidence. For an existing unconfirmed identity, only an action newly reserved by that server operation can

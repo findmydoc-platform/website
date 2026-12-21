@@ -19,6 +19,36 @@ stores the bytes. Local and hybrid development use S3Mock. [Storage modes](./int
 | Editorial and marketing forms | [Form Bridge](../src/app/api/form-bridge) resolves Payload forms by their unique slug and forwards submissions to Payload without changing identities. |
 | Clinic-profile contact requests | The [clinic contact endpoint](../src/app/api/clinic-contact-requests/route.ts) stores a private, unsent preparation after the visitor authorizes account creation and later submission. A [verified patient handoff](./security/auth-actions.md#prepared-inquiry-handoff) submits the inquiry to the clinic. |
 
+## Public clinic profiles
+
+A valid pair links an active doctor to an active offer for a live catalogue treatment at the same clinic.
+At an approved clinic, only doctors and offers with at least one such pair appear in public directories,
+counts, detail links and inquiry choices. The overview previews up to four eligible offers, prioritizing
+different specialties. The full directory includes every eligible offer.
+
+[Public approval](../src/collections/clinics/validateApproval.ts) requires a complete address, the internal
+primary contact and at least one clinic language. On entry into approved status, the Website also checks
+opening hours for the whole week, at least one published clinic image in the profile gallery and a valid pair.
+Staff must establish a replacement before [removing the last pair](./integrations/clinic-dashboard-api.md#removing-an-assignment-or-deactivating-an-entry).
+
+Publishing a Dashboard profile draft updates profile fields without granting public approval. Visitors see
+published facilities, accessibility, arrival and transfer details where supplied. Languages for coordination,
+written plans and interpretation are separate from clinic and doctor languages. Eligible offers show saved
+clinic-specific details and a non-binding EUR estimate for a typical case, including zero, after cache refresh.
+Offer edits need no profile publication.
+
+Patients can switch between matching entries and the full directory. Changing the treatment clears an
+incompatible doctor preference and explains why. The [inquiry handoff](./security/auth-actions.md#prepared-inquiry-handoff)
+checks the selection again. Doctor and treatment filters in the review directory cover all published reviews,
+including later pages. Links to doctors and offers depend on their current public visibility.
+
+The [inquiry browser fixture](../scripts/inquiry-preparation-browser-fixture.ts) starts with an approved
+clinic and a valid pair. Its additional treatment uses the [pair helper](../tests/fixtures/clinicPair.ts)
+to assign the new offer to the clinic's active doctor before activating the offer.
+
+For the joint Website and Dashboard rollout, verify that the environment's [active catalogue](./adrs/044-adr-website-runtime-product-ui-copy.md)
+supports the German and English keys and placeholders in the Website's `@findmydoc-platform/ui-copy` 1.6.0 dependency.
+
 ## Editorial content
 
 The [Page](../src/collections/Pages/index.ts) and [Post](../src/collections/Posts/index.ts) definitions own the editing

@@ -5,6 +5,7 @@ import {
   clinicTreatmentUpdateAccess,
   clinicTreatmentReadAccess,
   guardClinicTreatmentOperation,
+  guardOfferDelete,
   guardClinicTreatmentChange,
   verifyClinicTreatmentOperation,
 } from '@/features/clinicDashboard/treatments/authorization'
@@ -37,6 +38,7 @@ export const ClinicTreatments: CollectionConfig = {
   hooks: {
     beforeOperation: [guardClinicTreatmentOperation],
     beforeChange: [stableIdBeforeChangeHook, guardClinicTreatmentChange],
+    beforeDelete: [guardOfferDelete],
     afterOperation: [verifyClinicTreatmentOperation],
     afterChange: [updateAveragePriceAfterChange, revalidateClinicTreatmentChange],
     afterDelete: [updateAveragePriceAfterDelete, revalidateClinicTreatmentDelete],

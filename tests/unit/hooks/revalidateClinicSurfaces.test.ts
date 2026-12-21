@@ -6,6 +6,7 @@ const afterMock = vi.hoisted(() => vi.fn())
 vi.mock('next/server', () => ({ after: afterMock }))
 
 import {
+  dispatchClinicPairChangeRevalidation,
   dispatchClinicTreatmentChangeRevalidation,
   revalidateClinicChange,
   revalidateClinicDelete,
@@ -57,6 +58,28 @@ describe('clinic surface revalidation hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     afterMock.mockImplementation((callback: () => unknown) => callback())
+  })
+
+  it('refreshes both locales, directory entries and listing after a confirmed unlink', () => {
+    const clinic = { id: 52, slug: 'test-clinic' }
+    const changes = [
+      { collection: 'doctortreatments', id: 12 },
+      { collection: 'doctors', id: 34 },
+      { collection: 'clinictreatments', id: 56 },
+    ] as const
+    dispatchClinicPairChangeRevalidation(buildReq({ disableRevalidate: true }), clinic, changes)
+    expect(getTagCalls()).toHaveLength(0)
+    dispatchClinicPairChangeRevalidation(buildReq(), clinic, changes)
+    expect(getPathCalls()).toEqual(expect.arrayContaining(['/clinics/test-clinic', '/en/clinics/test-clinic']))
+    expect(getTagCalls()).toEqual(
+      expect.arrayContaining([
+        'entity:doctortreatments:12',
+        'entity:doctors:34',
+        'entity:clinictreatments:56',
+        'surface:clinic-detail:52',
+        'surface:listing-comparison',
+      ]),
+    )
   })
 
   it('revalidates approved clinic detail paths and listing tags', () => {

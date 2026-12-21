@@ -1,17 +1,15 @@
+import { guardPairLoss, scopePairOperation, verifyPairLoss } from '@/features/clinicPairs/native'
+import { protectCatalogueOffer } from '@/features/clinicPairs/catalogue'
+import type { CollectionBeforeDeleteHook } from 'payload'
 import { publicPairAccess } from '@/features/clinicPairs/eligibility'
 import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'
 import { APIError, type Access, type PayloadRequest, type CollectionBeforeChangeHook, type Where } from 'payload'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
-import {
-  guardClinicAuthorizationKeys,
-  guardNotificationAuthorizationSession,
-  notificationClinicAuthorizationKey,
-  clinicGroupAuthorizationKey,
-  clinicStaffAuthorizationKey,
-} from '@/features/clinicNotifications/authorizationBarrier'
+import { guardNotificationAuthorizationSession } from '@/features/clinicNotifications/authorizationBarrier'
+import { protectClinicTreatments as protect } from '@/features/clinicPairs/authorization'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { normalizeNativeFinalWriteOperation } from '@/access/nativeFinalOperation'
-import { readClinicPrincipalAccess, readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
+import { readClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 
 async function currentClinics(req: PayloadRequest): Promise<number[]> {
@@ -43,15 +41,7 @@ export const clinicTreatmentCreateAccess: Access = async ({ req }) =>
 const denied = () => new APIError('Clinic treatment access is unavailable for this operation.', 403)
 const isMutation = (operation: string) => ['create', 'update', 'delete', 'restoreVersion'].includes(operation)
 
-export async function assertClinicTreatmentTarget(req: PayloadRequest, clinicId: number | string): Promise<void> {
-  const target = relationId(clinicId)
-  if (!target) throw denied()
-  if (req.routeParams && Object.hasOwn(req.routeParams, 'clinicId') && relationId(req.routeParams.clinicId) !== target)
-    throw denied()
-  if (req.user?.collection === 'clinicStaff') {
-    if (!(await readClinicTargetAccess(req.payload, req.user.id, target, req))) throw denied()
-  } else if (req.user && !isPlatformStaff({ req })) throw denied()
-}
+export { assertClinicTreatmentTarget } from '@/features/clinicPairs/authorization'
 
 async function creationClinic(req: PayloadRequest): Promise<number | null> {
   if (req.user?.collection !== 'clinicStaff') return null
@@ -63,23 +53,6 @@ async function creationClinic(req: PayloadRequest): Promise<number | null> {
   if (access.staff.assignmentScope === 'group' || access.staff.assignmentScope === 'unassigned') return null
   const local = relationId(access.staff.clinic)
   return access.clinics.some(({ id }) => id === local) ? local : null
-}
-
-async function protect(req: PayloadRequest, clinicIds: readonly number[]): Promise<void> {
-  requireNotificationTransaction(req, await req.transactionID)
-  if (!clinicIds.length) throw denied()
-  const ids = [...new Set(clinicIds)]
-  const keys = ids.map(notificationClinicAuthorizationKey)
-  if (req.user?.collection === 'clinicStaff') keys.push(clinicStaffAuthorizationKey(req.user.id))
-  for (const id of ids) {
-    const clinic = await req.payload.findByID({ collection: 'clinics', id, depth: 0, overrideAccess: true, req })
-    const group = relationId(clinic.group)
-    if (group) keys.push(clinicGroupAuthorizationKey(group))
-  }
-  await guardClinicAuthorizationKeys(req, keys)
-  for (const id of ids) await assertClinicTreatmentTarget(req, id)
-  await guardNotificationAuthorizationSession({ req })
-  requireNotificationTransaction(req, await req.transactionID)
 }
 
 export async function guardClinicTreatmentOperation({
@@ -97,6 +70,7 @@ export async function guardClinicTreatmentOperation({
   const input = args as { id?: string | number; where?: Where; data?: Record<string, unknown> }
   const ids: number[] = []
   const activations: ActivationTarget[] = []
+  const candidates: number[] = []
   if (operation !== 'create') {
     for (let page = 1; ; page++) {
       const result = await req.payload.find({
@@ -109,6 +83,7 @@ export async function guardClinicTreatmentOperation({
         where: input.id != null ? { id: { equals: input.id } } : input.where,
       })
       for (const record of result.docs) {
+        candidates.push(record.id)
         const id = relationId(record.clinic)
         if (!id) throw denied()
         ids.push(id)
@@ -132,6 +107,7 @@ export async function guardClinicTreatmentOperation({
     ids.push(id)
   }
   if (ids.length) await protect(req, ids)
+  scopePairOperation(input, operation, candidates)
   if (activations.length) await guardConditionalActivation(req, 'clinictreatments', activations)
 }
 
@@ -142,8 +118,30 @@ export const guardClinicTreatmentChange: CollectionBeforeChangeHook = async ({ d
   if (!target || (operation === 'update' && !previous)) throw denied()
   if (req.user?.collection === 'clinicStaff' && previous && previous !== target) throw denied()
   await protect(req, previous ? [previous, target] : [target])
-  await guardPairChange(req, 'clinictreatments', target, originalDoc, { ...originalDoc, ...data })
+  const draft = { ...originalDoc, ...data }
+  if (originalDoc && previous) await guardPairLoss(req, 'clinictreatments', previous, originalDoc, draft)
+  const treatment = relationId(draft.treatment)
+  if (treatment && treatment !== relationId(originalDoc?.treatment)) await protectCatalogueOffer(req, treatment)
+  await guardPairChange(req, 'clinictreatments', target, originalDoc, draft)
   return { ...data, clinic: target }
+}
+
+export const guardOfferDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const [record] = (
+    await req.payload.find({
+      collection: 'clinictreatments',
+      depth: 0,
+      limit: 1,
+      req,
+      overrideAccess: true,
+      where: { id: { equals: id } },
+    })
+  ).docs
+  if (!record) return
+  const clinicId = relationId(record.clinic)
+  if (!clinicId) throw denied()
+  await protect(req, [clinicId])
+  await guardPairLoss(req, 'clinictreatments', clinicId, { id: record.id })
 }
 
 export async function verifyClinicTreatmentOperation<Result>({
@@ -156,6 +154,7 @@ export async function verifyClinicTreatmentOperation<Result>({
   result: Result
 }): Promise<Result> {
   if (!normalizeNativeFinalWriteOperation(operation)) return result
+  await verifyPairLoss(req, 'clinictreatments', result)
   requireNotificationTransaction(req, await req.transactionID)
   await guardNotificationAuthorizationSession({ req })
   const records =

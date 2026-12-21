@@ -424,6 +424,44 @@ Patients can see a doctor or offer only through a live assignment between an act
 offer for a live catalogue treatment at the same approved clinic. Each public link must satisfy that rule.
 The doctor default applies only to new records. Existing activation settings stay unchanged.
 
+### Removing an assignment or deactivating an entry
+
+Send `POST /api/clinic-dashboard/clinics/:clinicId/doctor-treatments/change` with the scope header,
+`X-Findmydoc-Clinic-Pairs-Contract: clinic-pairs-v1` and the staff Bearer token. Each action requires
+`clinic-treatments:edit`. The endpoint accepts no query parameters. Save profile fields and prices separately.
+
+The JSON body has one `change` and an optional `confirmation`. IDs are positive decimal strings.
+Use the offer ID and the ISO revision returned by the clinic treatment snapshot.
+
+```ts
+type Change =
+  | { kind: 'unlink'; assignmentId: string; doctorId: string; offeringId: string }
+  | { kind: 'deactivateDoctor'; doctorId: string }
+  | { kind: 'deactivateOffer'; offeringId: string; expectedRevision: string }
+```
+
+A change that needs no additional deactivations returns HTTP 200 with `{ clinicId, status: 'applied' }`.
+Refresh the doctor and treatment lists after every success. All responses are private and uncached.
+
+The following HTTP 409 responses leave the clinic unchanged.
+
+| `error.code` | Required action |
+| --- | --- |
+| `PAIR_CONFIRMATION_REQUIRED` | Show every entry in `error.preview.affected`. Each has a `kind` of `doctor` or `offer`, an `id` and a `name`. On confirmation, repeat the change with `confirmation` set to `error.preview.revision`. Cancel locally. |
+| `PAIR_CONFIRMATION_STALE` | Replace the preview and ask again, even if the new list is empty. |
+| `LAST_PAIR_REQUIRED` | Assign and activate a replacement doctor and offer before removing the last active pair of a published clinic. |
+| `PAIR_CONFLICT` | Refresh the target and its revision. |
+
+In one Payload transaction, the Website locks the clinic and its authorization records, checks access again,
+and reads the current assignments. Only entries losing their last active counterpart appear in the preview.
+The revision binds the staff identity, clinic, operation, target and affected entries. The Website repeats the
+checks when staff confirm, verifies the stored result before commit and refreshes public caches after commit.
+The same confirmation applies to pending clinics. Only approved clinics must keep their last active pair.
+
+Native writes and earlier API versions cannot trigger additional deactivations. Review those changes through
+the scoped command. Remove a catalogue treatment's clinic offers before deleting it or moving it to trash.
+Release the visibility rules and these write protections together.
+
 ## Clinic Treatment Contract
 
 The treatment capability uses one focused custom Payload endpoint rather than generic collection REST:

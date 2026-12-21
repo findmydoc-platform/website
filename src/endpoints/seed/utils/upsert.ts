@@ -10,6 +10,8 @@ export type UpsertResult = {
 }
 
 export type SeedUpsertPolicy = {
+  initialState?: { status: 'pending' } | { active: false }
+  updateOnlyField?: 'status' | 'active' | 'profileGallery' | 'profileImage'
   reconcileByUniqueFields?: string[]
   recreateUploadOnRelationDrift?: string[]
   skipIfCurrentMatches?: boolean
@@ -441,6 +443,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
   }
 
   const stableId = data.stableId
+  const { initialState, updateOnlyField } = options?.policy ?? {}
   let existing = await payload.find({
     collection,
     ...(options?.policy?.skipIfCurrentMatches ? { depth: 0 } : {}),
@@ -487,12 +490,14 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
   const operationReq = buildOperationReq(options?.req, operationContext)
 
   if (existing.totalDocs === 0) {
+    if (updateOnlyField) throw new Error(`Missing ${collection}:${stableId} for ${updateOnlyField} update`)
+    const createData = initialState ? { ...data, ...initialState } : data
     try {
       await withTransientUploadRetry(
         () =>
           payload.create({
             collection,
-            data,
+            data: createData,
             overrideAccess: true,
             context: operationContext,
             req: cloneOperationReq(operationReq),
@@ -523,7 +528,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
         () =>
           payload.create({
             collection,
-            data,
+            data: createData,
             overrideAccess: true,
             context: operationContext,
             req: cloneOperationReq(operationReq),
@@ -545,7 +550,11 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     slug?: unknown
     stableId?: unknown
   }
-  const nextData: Record<string, unknown> = { ...data }
+  if (updateOnlyField && (current.deletedAt || data[updateOnlyField] === undefined)) {
+    throw new Error(`Cannot update ${updateOnlyField} for ${collection}:${stableId}`)
+  }
+  const nextData: Record<string, unknown> = updateOnlyField ? { [updateOnlyField]: data[updateOnlyField] } : { ...data }
+  for (const field of Object.keys(initialState ?? {})) delete nextData[field]
 
   if (reconciledByUniqueFields) {
     if (typeof current.stableId !== 'string' || current.stableId.length === 0) {

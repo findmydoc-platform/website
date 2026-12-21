@@ -103,16 +103,13 @@ export async function runDemoSeeds(payload: Payload, options: { reset?: boolean 
       let req: Partial<PayloadRequest> | undefined
       if ('reqUserStableId' in step && step.reqUserStableId) {
         const userId = await resolvers.resolveIdByStableId('platformStaff', step.reqUserStableId)
-        if (!userId) {
-          warnings.push(`Missing platformStaff for demo seed reqUserStableId: ${step.reqUserStableId}`)
-        } else {
-          const userDoc = (await payload.findByID({
-            collection: 'platformStaff',
-            id: userId,
-            overrideAccess: true,
-          })) as PlatformStaff
-          req = { user: { ...userDoc, collection: 'platformStaff' } as NonNullable<PayloadRequest['user']> }
-        }
+        if (!userId) throw new Error(`Missing platformStaff for demo seed step ${step.name}`)
+        const userDoc = (await payload.findByID({
+          collection: 'platformStaff',
+          id: userId,
+          overrideAccess: true,
+        })) as PlatformStaff
+        req = { user: { ...userDoc, collection: 'platformStaff' } as NonNullable<PayloadRequest['user']> }
       }
 
       const result = await importCollection({

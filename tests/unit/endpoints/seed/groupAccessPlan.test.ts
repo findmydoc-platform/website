@@ -117,3 +117,40 @@ it('rejects direct demo group imports in Production while retaining baseline ref
     vi.unstubAllEnvs()
   }
 })
+
+it('stages new clinic profiles without retracting a published clinic on a repeated import', async () => {
+  const { importCollection } = await import('@/endpoints/seed/utils/import-collection')
+  const { createStableIdResolvers } = await import('@/endpoints/seed/utils/resolvers')
+  const jobs = await buildSeedQueueJobs({ runId: 'staged', type: 'demo', reset: false, queue: 'seed:staged' })
+  const writes: Record<string, unknown>[] = []
+  const stableId = 'seed-clinic-antalya-medvista'
+  const save = async ({ data }: { data: Record<string, unknown> }) => {
+    writes.push(data)
+    return { id: 1 }
+  }
+  const payload = {
+    find: async ({ collection }: { collection: string }) => {
+      if (collection !== 'clinics') return { docs: [{ id: 42 }], totalDocs: 1 }
+      const docs = writes.length ? [{ id: 1, stableId, status: 'approved' }] : []
+      return { docs, totalDocs: docs.length }
+    },
+    create: save,
+    update: save,
+  } as unknown as import('payload').Payload
+  const clinics = jobs.filter(({ input }) => input.collection === 'clinics')
+  for (const step of [clinics[0]!, ...clinics]) {
+    const result = await importCollection({
+      payload,
+      kind: 'demo',
+      collection: 'clinics',
+      fileName: step.input.fileName!,
+      mapping: step.input.mapping,
+      upsertPolicy: step.input.upsertPolicy,
+      resolvers: createStableIdResolvers(payload),
+      stableIds: [stableId],
+    })
+    expect(result.failures).toEqual([])
+  }
+  expect(writes[0]).toMatchObject({ status: 'pending', participationStatus: 'approved' })
+  for (const write of writes.slice(1)) expect(write).not.toHaveProperty('status')
+})

@@ -223,6 +223,7 @@ export const demoPlan: SeedPlanStep[] = [
     collection: 'clinics',
     fileName: 'clinics',
     reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { initialState: { status: 'pending' } },
     mapping: [
       {
         sourceField: 'groupStableId',
@@ -278,6 +279,7 @@ export const demoPlan: SeedPlanStep[] = [
     collection: 'clinics',
     fileName: 'clinics',
     reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'profileGallery', skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'profileGalleryStableIds',
@@ -292,6 +294,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctors',
     collection: 'doctors',
     fileName: 'doctors',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { initialState: { active: false } },
     mapping: [
       {
         sourceField: 'clinicStableId',
@@ -327,6 +331,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-profile-images',
     collection: 'doctors',
     fileName: 'doctors',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'profileImage', skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'profileImageStableId',
@@ -340,6 +346,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'clinic-treatments',
     collection: 'clinictreatments',
     fileName: 'clinicTreatments',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { initialState: { active: false } },
     mapping: [
       {
         sourceField: 'clinicStableId',
@@ -360,6 +368,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-specialties',
     collection: 'doctorspecialties',
     fileName: 'doctorSpecialties',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'doctorStableId',
@@ -380,6 +390,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-treatments',
     collection: 'doctortreatments',
     fileName: 'doctorTreatments',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'doctorStableId',
@@ -394,6 +406,30 @@ export const demoPlan: SeedPlanStep[] = [
         required: true,
       },
     ],
+  },
+  {
+    kind: 'collection',
+    name: 'doctor-activation',
+    collection: 'doctors',
+    fileName: 'doctors',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'active', skipIfCurrentMatches: true },
+  },
+  {
+    kind: 'collection',
+    name: 'clinic-treatment-activation',
+    collection: 'clinictreatments',
+    fileName: 'clinicTreatments',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'active', skipIfCurrentMatches: true },
+  },
+  {
+    kind: 'collection',
+    name: 'clinic-publication',
+    collection: 'clinics',
+    fileName: 'clinics',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'status', skipIfCurrentMatches: true },
   },
   {
     kind: 'collection',

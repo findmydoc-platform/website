@@ -1,5 +1,6 @@
 import { guardTreatmentDelete, guardTreatmentTrash, scopeCatalogueRemoval } from '@/features/clinicPairs/catalogue'
 import { CollectionConfig } from 'payload'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
 import { anyone } from '@/access/anyone'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -30,7 +31,7 @@ export const Treatments: CollectionConfig<'treatments'> = {
   hooks: {
     beforeOperation: [scopeCatalogueRemoval],
     beforeChange: [stableIdBeforeChangeHook, guardTreatmentTrash],
-    beforeDelete: [guardTreatmentDelete],
+    beforeDelete: [guardTreatmentDelete, guardPreparedSelection],
     afterChange: [revalidateTreatmentChange],
     afterDelete: [revalidateTreatmentDelete],
   },

@@ -3612,10 +3612,11 @@ const preparationReceipt = async (
   if (record.firstAttemptAt && !(record.lastAttemptKey && record.lastAttemptSettledAt))
     return { ...receipt, status: 'outcome-unknown' }
 
-  if (pairsByClinic && typeof clinicId === 'number' && clinic?.status === 'approved') {
-    let pairs = pairsByClinic.get(clinicId)
-    if (!pairs) {
-      pairs = (await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })).active
+  if (pairsByClinic) {
+    let pairs: ActivePairs = []
+    if (typeof clinicId === 'number' && clinic?.status === 'approved') {
+      const current = pairsByClinic.get(clinicId)
+      pairs = current ?? (await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })).active
       pairsByClinic.set(clinicId, pairs)
     }
     const field = invalidSelection(pairs, {

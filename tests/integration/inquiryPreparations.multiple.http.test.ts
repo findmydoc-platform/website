@@ -467,6 +467,11 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       data: { status: 'pending' },
       overrideAccess: true,
     })
+    expect((await readAll(cookie))[1]).toMatchObject({
+      reference: second.receipt.reference,
+      status: 'selection-invalid',
+      field: 'doctor',
+    })
     const outcomes = await Promise.all([
       send(first.receipt),
       send(first.receipt),
@@ -481,7 +486,12 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       }
     }
     const receipts = await readAll(cookie)
-    expect(receipts.map((item) => item.status)).toEqual(['submitted', 'try-again', 'submitted'])
+    expect(receipts.map((item) => item.status)).toEqual(['submitted', 'selection-invalid', 'submitted'])
+    expect(receipts[1]).toMatchObject({
+      field: 'doctor',
+      attemptKey: expect.any(String),
+      firstAttemptAt: expect.any(String),
+    })
     expect(receipts.map((item) => item.expiresAt)).toEqual([
       first.receipt.expiresAt,
       second.receipt.expiresAt,
@@ -496,6 +506,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       data: { status: 'approved' },
       overrideAccess: true,
     })
+    expect((await readAll(cookie))[1]).toMatchObject({ status: 'try-again', attemptKey: receipts[1]?.attemptKey })
     expect(await (await send(second.receipt)).json()).toMatchObject({ status: 'try-again' })
     expect((await send(second.receipt, true)).status).toBe(200)
     const reconciled = await Promise.all([send(second.receipt, true), send(first.receipt, true)])

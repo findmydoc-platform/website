@@ -128,7 +128,7 @@ const getCachedPublicClinicDetailServerDataByIdentity = ({ id, slug }: PublicCli
 
       return readClinicDetailSourceData(payload, slug, { draft: false, locale })
     },
-    ['clinic-detail-server-data-v9', String(id), slug, locale],
+    ['clinic-detail-server-data-v10', String(id), slug, locale],
     {
       tags: buildClinicDetailDataCacheTags({ id, slug }),
     },

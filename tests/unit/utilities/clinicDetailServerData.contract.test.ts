@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 import messages from '@findmydoc-platform/ui-copy/en.json'
 import { describe, expect, it, vi } from 'vitest'
+import type { ClinicReviewQuery } from '@/features/clinicDetail/contracts'
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { getClinicProfileTranslator } from '@/stories/fixtures/clinicProfileCopy'
 import type { ClinicDetailServerDataOptions } from '@/utilities/clinicDetail/serverData'
@@ -477,6 +478,46 @@ it('formats catalog-dependent clinic details anew after reading the same warmed 
   expect(calls).toHaveLength(callsAfterWarmup)
 })
 
+async function readDirectory(slug: string, filters: Partial<ClinicReviewQuery> = {}, locale: 'de' | 'en' = 'en') {
+  const { POST } =
+    locale === 'en'
+      ? await import('@/app/(frontend)/en/clinics/[slug]/reviews/route')
+      : await import('@/app/(frontend)/clinics/[slug]/reviews/route')
+  return POST(
+    new Request(`https://example.test${locale === 'en' ? '/en' : ''}/clinics/${slug}/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        page: 1,
+        sort: 'newest',
+        query: '',
+        doctor: 'all',
+        rating: 'all',
+        treatment: 'all',
+        ...filters,
+      }),
+    }),
+    { params: Promise.resolve({ slug }) },
+  )
+}
+
+it('rejects invalid review requests and hides unpublished clinic directories', async () => {
+  const slug = 'unpublished-review-clinic'
+  getPayload.mockResolvedValue(
+    createMockPayload({
+      ...mockData,
+      clinics: [{ ...mockData.clinics[0], status: 'pending', slug }],
+    }),
+  )
+  const invalid = await readDirectory(slug, { page: 0 })
+  expect(invalid.status).toBe(400)
+  const oversized = await readDirectory(slug, { query: 'x'.repeat(5000) })
+  expect(oversized.status).toBe(413)
+  const unavailable = await readDirectory(slug)
+  expect(unavailable.status).toBe(404)
+  expect(unavailable.headers.get('cache-control')).toContain('no-store')
+})
+
 it('serves an older published review with its approved response through the clinic directory', async () => {
   const slug = 'clinic-with-older-reviews'
   const recent = Array.from({ length: 18 }, (_, index) => ({
@@ -492,15 +533,7 @@ it('serves an older published review with its approved response through the clin
       reviews: [...recent, { ...mockData.reviews[0], treatment: 302 }, mockData.reviews[2]!],
     }),
   )
-  const { POST } = await import('@/app/(frontend)/en/clinics/[slug]/reviews/route')
-  const response = await POST(
-    new Request(`https://example.test/en/clinics/${slug}/reviews`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ page: 4, sort: 'newest', query: '', doctor: 'all', rating: 'all', treatment: 'all' }),
-    }),
-    { params: Promise.resolve({ slug }) },
-  )
+  const response = await readDirectory(slug, { page: 4 })
 
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toContain('no-store')
@@ -536,18 +569,8 @@ it('filters the directory across all pages without revealing a moderated or non-
       ],
     }),
   )
-  const { POST } = await import('@/app/(frontend)/clinics/[slug]/reviews/route')
-  const filter = async (doctor: string, treatment: string) => {
-    const response = await POST(
-      new Request(`https://example.test/clinics/${slug}/reviews`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ page: 1, sort: 'newest', query: '', doctor, rating: 'all', treatment }),
-      }),
-      { params: Promise.resolve({ slug }) },
-    )
-    return response.json()
-  }
+  const filter = async (doctor: string, treatment: string) =>
+    (await readDirectory(slug, { doctor, treatment }, 'de')).json()
   await expect(filter('602', 'all')).resolves.toMatchObject({ totalCount: 1, items: [{ id: '14' }] })
   await expect(filter('all', '302')).resolves.toMatchObject({ totalCount: 1, items: [{ id: '14' }] })
   await expect(filter('603', '303')).resolves.toMatchObject({ totalCount: 0, items: [] })
@@ -575,18 +598,7 @@ it('searches only the text and notices that moderation made public', async () =>
       ],
     }),
   )
-  const { POST } = await import('@/app/(frontend)/en/clinics/[slug]/reviews/route')
-  const search = async (query: string) => {
-    const response = await POST(
-      new Request(`https://example.test/en/clinics/${slug}/reviews`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ page: 1, sort: 'newest', query, doctor: 'all', rating: 'all', treatment: 'all' }),
-      }),
-      { params: Promise.resolve({ slug }) },
-    )
-    return response.json()
-  }
+  const search = async (query: string) => (await readDirectory(slug, { query })).json()
   await expect(search('Withheld')).resolves.toMatchObject({ totalCount: 0, items: [] })
   await expect(search('feedback')).resolves.toMatchObject({
     totalCount: 1,

@@ -54,6 +54,25 @@ rejection. Only approved reviews can enter the clinic response or appeal workflo
 Public output requires an approved, non-deleted, active review and a public measure other than `removed`. A pending or
 rejected review is not public, regardless of its moderation fields.
 
+## Public clinic review directory
+
+The public profile caches the first six published reviews, the clinic total and public doctor and treatment
+references with the clinic data. Review and response changes use the existing
+[clinic cache invalidation flow](./engineering/cache-revalidation-runtime.md#surface-ownership).
+
+The Reviews tab shows six results per page. The overview panel appends results as the reader scrolls. For larger
+directories, the browser sends the search and filters in a JSON body to `POST /clinics/[slug]/reviews` or
+`POST /en/clinics/[slug]/reviews`. The route resolves the public clinic by slug and returns a private, uncached
+page. The same query determines the page and its filtered total. Equal ratings sort by newest review date, then
+by descending review ID.
+
+Search covers the public author name, readable review text, public notices and linked doctor and treatment names.
+For a redaction, only the published replacement and its notice are searchable alongside the public author name.
+A placeholder contributes its notice and public author name. Neither exposes the original text or its doctor and
+treatment references. A review stays readable if a referenced profile becomes unavailable. Only current public
+targets appear as links and filter choices. The doctor filter includes current assignments and earlier public
+review pairs for the selected treatment.
+
 ## Patient Reports
 
 Signed-in patients can report a review with readable text on an approved clinic profile. The report command checks

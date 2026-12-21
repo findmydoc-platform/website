@@ -3,6 +3,7 @@ import {
   doctorCreateAccess,
   doctorPublicRead,
   guardDoctorOperation,
+  guardDoctorPairDelete,
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
@@ -58,13 +59,13 @@ export const Doctors: CollectionConfig<'doctors'> = {
   },
   hooks: {
     beforeOperation: [guardMcpTrash, guardDoctorOperation],
+    beforeDelete: [guardDoctorPairDelete, guardPreparedSelection],
     afterOperation: [
       async (args) => {
         await verifyDoctorOperation({ ...args, result: args.result as unknown })
         return args.result
       },
     ],
-    beforeDelete: [guardPreparedSelection],
     beforeChange: [stableIdBeforeChangeHook, guardDoctorChange, beforeChangeValidateDoctorProfileImage],
     afterChange: [revalidateDoctorChange],
     afterDelete: [revalidateDoctorDelete],

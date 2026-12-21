@@ -12,21 +12,16 @@ import {
 } from '@/features/clinicNotifications/authorizationBarrier'
 import { slugField } from '@/fields/slugField'
 import type { Clinic } from '@/payload-types'
-import type {
-  CollectionAfterReadHook,
-  CollectionBeforeChangeHook,
-  CollectionBeforeValidateHook,
-  CollectionConfig,
-} from 'payload'
-import { ValidationError, validations } from 'payload'
+import type { CollectionAfterReadHook, CollectionBeforeValidateHook, CollectionConfig } from 'payload'
+import { validations } from 'payload'
 import { clinicContactRoleOptions, languageOptions } from './common/selectionOptions'
-import { createConditionalRequiredValidator, toValidationFieldErrors } from './common/conditionalRequirements'
+import { createConditionalRequiredValidator } from './common/conditionalRequirements'
 import {
   CLINIC_APPROVAL_MARKER,
   clinicApprovalRequirements,
   clinicApprovalRequirementSet,
-  getMissingClinicApprovalRequirements,
 } from './clinics/approvalRequirements'
+import { validateApprovedClinicCompleteness } from './clinics/validateApproval'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { disabledClinicGalleryAccess } from '@/access/clinicGallery'
 import {
@@ -71,21 +66,6 @@ const getRelationshipId = (value: unknown): number | null => {
   }
 
   return null
-}
-
-const validateApprovedClinicCompleteness: CollectionBeforeChangeHook<Clinic> = ({ data, originalDoc, req }) => {
-  const missingRequirements = getMissingClinicApprovalRequirements(data, originalDoc)
-
-  if (missingRequirements.length > 0) {
-    throw new ValidationError({
-      collection: 'clinics',
-      errors: toValidationFieldErrors(missingRequirements),
-      id: originalDoc?.id,
-      req,
-    })
-  }
-
-  return data
 }
 
 const validateGalleryEntriesBeforeValidate: CollectionBeforeValidateHook<Clinic> = async ({
@@ -685,7 +665,8 @@ export const Clinics: CollectionConfig<'clinics'> = {
                 update: platformClinicTrustFieldAccess,
               },
               admin: {
-                description: 'Public publication status',
+                description:
+                  'To approve this clinic, add opening hours and a published gallery image. Link an active doctor to an active treatment offer at this clinic.',
                 condition: (data, siblingData, { user }) => {
                   return Boolean(user && user.collection === 'platformStaff')
                 },

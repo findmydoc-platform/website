@@ -1,3 +1,6 @@
+import { isCommandTarget } from '@/features/clinicPairs/changes'
+import { guardPairLoss, scopePairOperation, verifyPairLoss } from '@/features/clinicPairs/native'
+import type { CollectionBeforeDeleteHook } from 'payload'
 import { publicPairAccess } from '@/features/clinicPairs/eligibility'
 import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
@@ -160,6 +163,7 @@ export async function guardDoctorOperation({
   const input = args as { id?: number | string; where?: Where; data?: Record<string, unknown>; trash?: boolean }
   const ids: number[] = []
   const activations: ActivationTarget[] = []
+  const candidates: number[] = []
   if (operation !== 'create') {
     for (let page = 1; ; page++) {
       const result = await req.payload.find({
@@ -173,6 +177,7 @@ export async function guardDoctorOperation({
         where: input.id != null ? { id: { equals: input.id } } : input.where,
       })
       for (const record of result.docs) {
+        candidates.push(record.id)
         if (
           slug === 'doctorMedia' &&
           operation === 'update' &&
@@ -212,6 +217,7 @@ export async function guardDoctorOperation({
   }
   if (ids.length) await protectDoctorClinics(req, ids)
   else if (operation === 'create') throw denied()
+  if (slug === 'doctors' || slug === 'doctortreatments') scopePairOperation(input, operation, candidates)
   if (activations.length) await guardConditionalActivation(req, 'doctors', activations)
 }
 
@@ -232,7 +238,10 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
   const previous = originalDoc ? await sourceClinic(req, slug, originalDoc as Record<string, unknown>) : null
   if (req.user?.collection === 'clinicStaff' && previous && previous !== id) throw denied()
   await protectDoctorClinics(req, previous ? [previous, id] : [id])
-  if (slug === 'doctors' || slug === 'doctortreatments') await guardPairChange(req, slug, id, originalDoc, draft)
+  if (slug === 'doctors' || slug === 'doctortreatments') {
+    if (originalDoc && previous) await guardPairLoss(req, slug, previous, originalDoc, draft)
+    await guardPairChange(req, slug, id, originalDoc, draft)
+  }
   return {
     ...data,
     ...(slug === 'doctors' ? { clinic: id } : {}),
@@ -240,6 +249,28 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
       ? { doctor: relationId(data.doctor) }
       : {}),
   }
+}
+
+export const guardDoctorPairDelete: CollectionBeforeDeleteHook = async ({ id, collection: { slug }, req }) => {
+  if (slug !== 'doctors' && slug !== 'doctortreatments') throw denied()
+  const [record] = (
+    await req.payload.find({
+      collection: slug,
+      trash: true,
+      depth: 0,
+      limit: 1,
+      req,
+      overrideAccess: true,
+      where: { id: { equals: id } },
+    })
+  ).docs
+  if (!record || ('deletedAt' in record && record.deletedAt)) return
+  const source = record as unknown as Record<string, unknown>
+  const clinicId = await sourceClinic(req, slug, source)
+  if (!clinicId || (req.user?.collection === 'clinicStaff' && !isCommandTarget(req, slug, record.id, clinicId)))
+    throw denied()
+  await protectDoctorClinics(req, [clinicId])
+  await guardPairLoss(req, slug, clinicId, source)
 }
 
 export async function verifyDoctorOperation<Result>({
@@ -255,6 +286,7 @@ export async function verifyDoctorOperation<Result>({
 }): Promise<Result> {
   const finalOperation = normalizeNativeFinalWriteOperation(operation)
   if (!finalOperation) return result
+  await verifyPairLoss(req, collection.slug, result)
   await guardNotificationAuthorizationSession({ req })
   const records =
     result && typeof result === 'object' && 'docs' in result && Array.isArray(result.docs) ? result.docs : [result]

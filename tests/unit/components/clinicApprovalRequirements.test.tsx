@@ -3,13 +3,13 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const formState = vi.hoisted(() => ({
-  fields: {} as Record<string, { value?: unknown }>,
+  fields: {} as Record<string, { value?: unknown; valid?: boolean; errorMessage?: string }>,
 }))
 
 vi.mock('@payloadcms/ui', () => ({
   FieldError: ({ message, showError }: { message?: string; showError?: boolean }) =>
     showError ? <span>{message}</span> : null,
-  useFormFields: (selector: (context: [Record<string, { value?: unknown }>, unknown]) => unknown) =>
+  useFormFields: (selector: (context: [typeof formState.fields, unknown]) => unknown) =>
     selector([formState.fields, undefined]),
 }))
 
@@ -58,7 +58,7 @@ describe('ClinicApprovalRequirements', () => {
     expect(container.querySelector('p')).not.toBeInTheDocument()
   })
 
-  it('shows when every approval requirement is complete', () => {
+  it('shows missing approval checks even with complete contact, address and language fields', () => {
     formState.fields = {
       'address.city': { value: 1 },
       'address.country': { value: 1 },
@@ -73,9 +73,16 @@ describe('ClinicApprovalRequirements', () => {
       supportedLanguages: { value: ['english'] },
     }
 
-    render(<ClinicApprovalRequirements />)
-
+    const { rerender } = render(<ClinicApprovalRequirements />)
     expect(screen.getByRole('region')).toHaveClass('requirements-checklist--success')
-    expect(screen.getAllByRole('listitem')).toHaveLength(10)
+    formState.fields.openingHours = { valid: false, errorMessage: 'Enter the weekly schedule.' }
+    formState.fields.profileGallery = { valid: false, errorMessage: 'Select a published image.' }
+    formState.fields.status = { value: 'approved', valid: false, errorMessage: 'Assign an active offer.' }
+    rerender(<ClinicApprovalRequirements />)
+    const checklist = screen.getByRole('region')
+    expect(checklist).toHaveClass('requirements-checklist--warning')
+    expect(checklist).toHaveTextContent('Enter the weekly schedule.')
+    expect(checklist).toHaveTextContent('Select a published image.')
+    expect(checklist).toHaveTextContent('Assign an active offer.')
   })
 })

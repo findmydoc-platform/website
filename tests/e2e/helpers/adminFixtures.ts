@@ -1,17 +1,13 @@
 import { expect, type APIRequestContext } from '@playwright/test'
+import { createTinyPngFile } from '../../fixtures/mediaFile'
 import { buildRichText } from '../../fixtures/richText'
 import { getFirstCollectionDoc, getRecordId, type CollectionListResponse, type CreatedDocResponse } from './adminApi'
 
 export { createSessionBoundRequestContext, getFirstCollectionDoc, getRecordId } from './adminApi'
 
-const TINY_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=',
-  'base64',
-)
-
 const createUploadFixture = async (
   request: APIRequestContext,
-  collectionSlug: 'doctorMedia',
+  collectionSlug: 'doctorMedia' | 'clinicMedia',
   data: Record<string, unknown>,
   fileName: string,
 ) => {
@@ -19,7 +15,7 @@ const createUploadFixture = async (
     multipart: {
       _payload: JSON.stringify(data),
       file: {
-        buffer: TINY_PNG,
+        buffer: createTinyPngFile(fileName).data,
         mimeType: 'image/png',
         name: fileName,
       },
@@ -138,7 +134,7 @@ export const ensureClinicFixture = async (
         email: `journey-clinic-${uniqueSuffix}-primary@example.com`,
         role: 'Clinic Management',
       },
-      status: 'approved',
+      status: 'pending',
       supportedLanguages: ['english'],
     },
   })
@@ -146,10 +142,13 @@ export const ensureClinicFixture = async (
 
   const body = (await response.json()) as CreatedDocResponse
   const clinicId = getRecordId(body.doc?.id)
-  expect(clinicId).toBeTruthy()
+  if (clinicId === undefined) throw new Error('Pending clinic fixture has no ID')
+  await prepareClinicApproval(request, clinicId)
+  const approved = await request.patch(`/api/clinics/${clinicId}`, { data: { status: 'approved' } })
+  expect(approved.ok()).toBeTruthy()
 
   return {
-    clinicId: clinicId as string | number,
+    clinicId,
     clinicName,
   }
 }
@@ -379,6 +378,50 @@ export const ensureDoctorFixture = async (
   return {
     doctorId: doctorId as string | number,
     doctorFullName: `${firstName} ${lastName}`,
+  }
+}
+
+export async function prepareClinicApproval(request: APIRequestContext, clinicId: string | number) {
+  const weekday = { isClosed: false, opensAt: '09:00', closesAt: '17:00' }
+  const schedule = await request.patch(`/api/clinics/${clinicId}`, {
+    data: {
+      openingHours: {
+        monday: weekday,
+        tuesday: weekday,
+        wednesday: weekday,
+        thursday: weekday,
+        friday: weekday,
+        saturday: { isClosed: true },
+        sunday: { isClosed: true },
+      },
+    },
+  })
+  expect(schedule.ok()).toBeTruthy()
+
+  const mediaId = await createUploadFixture(
+    request,
+    'clinicMedia',
+    { clinic: clinicId, alt: 'Clinic entrance' },
+    `approval-${clinicId}.png`,
+  )
+  const gallery = await request.post(`/api/clinicMedia/${mediaId}/profile-gallery`, { data: {} })
+  expect(gallery.ok()).toBeTruthy()
+
+  const { doctorId } = await ensureDoctorFixture(request, { clinicId })
+  const { treatmentId } = await ensureTreatmentFixture(request, { reuseExisting: false, namePrefix: 'E2E Approval' })
+  const offer = await request.post('/api/clinictreatments', {
+    data: { clinic: clinicId, treatment: treatmentId, active: false, price: 250 },
+  })
+  expect(offer.ok()).toBeTruthy()
+  const offerId = getRecordId(((await offer.json()) as CreatedDocResponse).doc?.id)
+  if (offerId === undefined) throw new Error('Clinic offer fixture has no ID')
+  const assignment = await request.post('/api/doctortreatments', {
+    data: { doctor: doctorId, treatment: treatmentId, specializationLevel: 'specialist' },
+  })
+  expect(assignment.ok()).toBeTruthy()
+  for (const path of [`/api/doctors/${doctorId}`, `/api/clinictreatments/${offerId}`]) {
+    const activated = await request.patch(path, { data: { active: true } })
+    expect(activated.ok()).toBeTruthy()
   }
 }
 

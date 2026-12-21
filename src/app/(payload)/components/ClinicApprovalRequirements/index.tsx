@@ -30,6 +30,12 @@ export function ClinicApprovalRequirementError(props: GenericErrorProps) {
 export function ClinicApprovalRequirements() {
   const formSnapshot = useFormFields(([fields]) => ({
     status: fields.status?.value,
+    approvalErrors: ['openingHours', 'profileGallery', 'status'].flatMap((path) => {
+      const field = fields[path]
+      return field?.valid === false && field.errorMessage
+        ? [{ id: path, label: field.errorMessage, status: 'incomplete' as const }]
+        : []
+    }),
     values: clinicApprovalRequirementSet.requirements.map((requirement) => fields[requirement.path]?.value),
   }))
 
@@ -43,7 +49,8 @@ export function ClinicApprovalRequirements() {
     <RequirementsChecklist
       inactiveSummary="These values become required when the clinic status is Approved."
       isEnforced={formSnapshot.status === 'approved'}
-      items={items}
+      items={formSnapshot.status === 'approved' ? [...items, ...formSnapshot.approvalErrors] : items}
+      completeSummary="The address, contact and language fields are complete."
       title="Approval requirements"
     />
   )

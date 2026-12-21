@@ -5,7 +5,7 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
 import { POST as prepareClinicInquiry } from '@/app/api/clinic-contact-requests/route'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 
@@ -45,16 +45,9 @@ describe('anonymous clinic contact HTTP preparation', () => {
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for the anonymous clinic contact test.')
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
   }, 60_000)
 
   afterAll(async () => {

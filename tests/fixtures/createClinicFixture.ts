@@ -4,7 +4,6 @@ import doctorsJson from '@/endpoints/seed/data/demo/doctors.json'
 import type { Clinic, Doctor } from '@/payload-types'
 
 type ClinicLanguage = NonNullable<Clinic['supportedLanguages']>[number]
-type ClinicStatus = NonNullable<Clinic['status']>
 type ClinicContactRole = NonNullable<NonNullable<Clinic['internalPrimaryContact']>['role']>
 type DoctorTitle = NonNullable<Doctor['title']>
 type DoctorLanguage = Doctor['languages'][number]
@@ -29,7 +28,6 @@ type ClinicSeed = {
     role?: string
   }
   supportedLanguages?: string[]
-  status?: string
 }
 
 type DoctorSeed = {
@@ -59,7 +57,6 @@ const clinicLanguages: readonly ClinicLanguage[] = [
 
 const doctorLanguages: readonly DoctorLanguage[] = clinicLanguages
 
-const clinicStatuses: readonly ClinicStatus[] = ['draft', 'pending', 'approved', 'rejected']
 const clinicContactRoles: readonly ClinicContactRole[] = [
   'Medical Director',
   'Clinic Management',
@@ -151,7 +148,7 @@ export async function createClinicFixture(
         role: normalizeEnum(clinicData.internalPrimaryContact?.role, clinicContactRoles, 'Clinic Management'),
       },
       supportedLanguages: normalizeEnumArray(clinicData.supportedLanguages, clinicLanguages, ['english']),
-      status: normalizeEnum(clinicData.status, clinicStatuses, 'draft'),
+      status: 'pending',
       slug: `${slugBase}-clinic`,
     },
     overrideAccess: true,
@@ -161,7 +158,7 @@ export async function createClinicFixture(
   const doctor = await payload.create({
     collection: 'doctors',
     data: {
-      active: true,
+      active: false,
       title: normalizeEnum(doctorData.title, doctorTitles, 'dr'),
       gender: normalizeEnum(doctorData.gender, doctorGenders, 'male'),
       firstName: doctorData.firstName ?? 'Test',

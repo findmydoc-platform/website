@@ -4,7 +4,7 @@ import { createLocalReq, type Payload } from 'payload'
 import type { ReviewResponse } from '@/payload-types'
 import { reviewModerationPostHandler } from '@/collections/reviews/endpoints'
 import { buildRichText } from './richText'
-import { createClinicFixture } from './createClinicFixture'
+import { createPublicClinicFixture } from './createPublicClinicFixture'
 import {
   asClinicScopedPayloadUser,
   asPayloadStaffUser,
@@ -22,8 +22,6 @@ export async function createClinicReviewBrowserFixture(payload: Payload) {
     collection: 'cities',
     data: { name: 'Berlin', coordinates: [13.405, 52.52], country: country.id },
   })
-  const { clinic, doctor } = await createClinicFixture(payload, city.id, { slugPrefix: 'review-browser' })
-  await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
   const medicalSpecialty = await payload.create({
     collection: 'medical-specialties',
     data: { name: 'Diagnostics', displayName: 'Diagnostik', iconKey: 'fallback' },
@@ -45,9 +43,9 @@ export async function createClinicReviewBrowserFixture(payload: Payload) {
     data: { displayName: 'Ultrasound' },
     locale: 'en',
   })
-  await payload.create({
-    collection: 'clinictreatments',
-    data: { clinic: clinic.id, treatment: treatment.id, active: true, price: 100 },
+  const { clinic, doctor } = await createPublicClinicFixture(payload, city.id, {
+    slugPrefix: 'review-browser',
+    treatmentId: treatment.id,
   })
 
   const [author, otherAuthor, moderator, clinicStaff] = await Promise.all([

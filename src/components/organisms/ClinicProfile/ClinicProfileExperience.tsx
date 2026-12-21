@@ -1118,31 +1118,31 @@ function TreatmentPreview({
       <Button
         type="button"
         variant="outline"
-        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-1.5 rounded-2xl px-3.5 py-4 text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:px-6 sm:py-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
+        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-0 rounded-[20px] px-3.5 py-[17px] text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none min-[600px]:p-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
-        <span className="mb-2 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary sm:size-12">
-          <Icon className="size-5 sm:size-6" aria-hidden="true" />
+        <span className="mb-3.5 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary min-[600px]:mb-4 min-[600px]:size-[50px]">
+          <Icon className="size-5 min-[600px]:size-6" aria-hidden="true" />
         </span>
         {item.category ? (
-          <span className="max-w-full text-[10px] font-normal [overflow-wrap:anywhere] hyphens-auto text-foreground/80">
+          <span className="mb-1.5 max-w-full text-[9px] font-normal [overflow-wrap:anywhere] hyphens-auto text-foreground/80 min-[600px]:text-[10px]">
             {item.category}
           </span>
         ) : null}
-        <span className="max-w-full text-base leading-tight font-bold text-balance [overflow-wrap:anywhere] hyphens-auto text-secondary sm:text-lg">
+        <span className="max-w-full text-[15px] leading-[1.3] font-bold text-balance [overflow-wrap:anywhere] hyphens-auto text-secondary min-[375px]:text-base min-[600px]:text-[19px]">
           {item.name}
         </span>
         {item.offerDetails?.summary ? (
           <span
-            className={`${motion.quietText} mt-1 hidden max-w-full text-xs leading-[1.6] font-normal [overflow-wrap:anywhere] min-[600px]:line-clamp-3`}
+            className={`${motion.quietText} mt-2.5 hidden max-w-full text-xs leading-[1.6] font-normal [overflow-wrap:anywhere] min-[600px]:line-clamp-3`}
           >
             {item.offerDetails.summary}
           </span>
         ) : null}
-        {selected ? <span className="text-xs text-primary">{copy.inquiry.selected}</span> : null}
+        {selected ? <span className="mt-1.5 text-xs text-primary">{copy.inquiry.selected}</span> : null}
         <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-1.5 pt-[22px] min-[600px]:gap-4 min-[600px]:pt-5">
           {item.priceFrom != null ? (
-            <strong className="max-w-full min-w-0 pl-[3px] text-[17px] leading-[1.6] font-bold [overflow-wrap:anywhere] text-secondary min-[600px]:text-[19px]">
+            <strong className="max-w-full min-w-0 indent-[3px] text-[17px] leading-[1.6] font-bold [overflow-wrap:anywhere] text-secondary min-[600px]:text-[19px]">
               {copy.treatmentsPrice(item.priceFrom)}
             </strong>
           ) : (

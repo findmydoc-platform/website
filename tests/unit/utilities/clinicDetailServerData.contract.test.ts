@@ -201,6 +201,10 @@ const mockData: MockData = {
       updatedAt: '2026-01-12T00:00:00.000Z',
     },
   ],
+  doctortreatments: [
+    { doctor: 601, treatment: 301, updatedAt: '2026-01-08T00:00:00.000Z' },
+    { doctor: 602, treatment: 302, updatedAt: '2026-01-08T00:00:00.000Z' },
+  ],
   doctors: [
     {
       id: 601,
@@ -487,9 +491,9 @@ describe('getClinicDetailServerData (contract)', () => {
       { draft: false, locale: 'en' },
     )
 
-    expect(result?.treatments).toHaveLength(2)
+    expect(result?.treatments.map((entry) => entry.id)).toEqual(['301'])
     expect(result?.treatments.find(({ id }) => id === '301')?.doctorIds).toEqual(['601', '602'])
-    expect(result?.treatments.find(({ id }) => id === '302')).not.toHaveProperty('doctorIds')
+    expect(result?.doctors.map((entry) => entry.id)).toEqual(['601', '602'])
     expect(result?.freshness.updatedAt).toBe('2026-01-18T10:00:00.000Z')
     expect(result?.freshness.sourceCollections).toContain('doctortreatments')
   })

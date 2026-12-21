@@ -1,7 +1,7 @@
 import {
   doctorSourceAccess,
   doctorCreateAccess,
-  doctorRelatedPublicRead,
+  doctorAssignmentPublicRead,
   guardDoctorOperation,
   guardDoctorChange,
   verifyDoctorOperation,
@@ -24,7 +24,7 @@ export const DoctorTreatments: CollectionConfig = {
     defaultColumns: ['doctor', 'treatment', 'specializationLevel'],
   },
   access: {
-    read: doctorRelatedPublicRead,
+    read: doctorAssignmentPublicRead,
     create: doctorCreateAccess,
     update: doctorSourceAccess('doctor.clinic'),
     delete: isPlatformStaff,

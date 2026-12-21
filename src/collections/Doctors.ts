@@ -81,7 +81,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
     {
       name: 'active',
       type: 'checkbox',
-      defaultValue: true,
+      defaultValue: false,
       required: true,
       admin: {
         description: 'Show this doctor on public clinic pages',

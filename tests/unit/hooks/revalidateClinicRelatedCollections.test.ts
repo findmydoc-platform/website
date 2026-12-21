@@ -78,6 +78,8 @@ describe('clinic related collection revalidation hooks', () => {
       'surface:clinic-detail:13',
       'slug:clinics:berlin-health',
       'slug:clinics:munich-care',
+      'surface:listing-comparison',
+      'surface:sitemap:pages',
     ])
   })
 
@@ -99,6 +101,8 @@ describe('clinic related collection revalidation hooks', () => {
       'entity:doctortreatments:401',
       'surface:clinic-detail:13',
       'slug:clinics:munich-care',
+      'surface:listing-comparison',
+      'surface:sitemap:pages',
     ])
   })
 

@@ -83,6 +83,16 @@ describe('native group-access seed preservation', () => {
     }
   })
 
+  it('keeps new demo clinics pending while their gallery and active pair are missing', async () => {
+    const clinic = await payload.findByID({
+      collection: 'clinics',
+      id: await readId('clinics', ownClinic),
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(clinic).toMatchObject({ status: 'pending', participationStatus: 'approved' })
+  })
+
   it('reuses stable groups and clinics without changing a protected activated principal', async () => {
     const groupId = await readId('clinicGroups', 'seed-group-coastal')
     const clinicId = await readId('clinics', ownClinic)

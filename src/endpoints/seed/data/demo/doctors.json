@@ -8,7 +8,8 @@
     "clinicStableId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
     "profileImageStableId": "seed-doctor-media-1",
     "qualifications": ["DDS", "PhD"],
-    "languages": ["english", "turkish"]
+    "languages": ["english", "turkish"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-cem-soylu",
@@ -19,7 +20,8 @@
     "clinicStableId": "seed-clinic-istanbul-bosphorus",
     "profileImageStableId": "seed-doctor-media-2",
     "qualifications": ["MD", "Board Certified Plastic Surgeon"],
-    "languages": ["english", "turkish", "arabic"]
+    "languages": ["english", "turkish", "arabic"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-selin-ozkan",
@@ -30,7 +32,8 @@
     "clinicStableId": "seed-clinic-ankara-harmony",
     "profileImageStableId": "seed-doctor-media-3",
     "qualifications": ["DDS", "Orthodontics Residency"],
-    "languages": ["english", "turkish"]
+    "languages": ["english", "turkish"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-kaan-sahin",
@@ -41,7 +44,8 @@
     "clinicStableId": "seed-clinic-ankara-capital",
     "profileImageStableId": "seed-doctor-media-4",
     "qualifications": ["MD", "Dermatology Fellowship"],
-    "languages": ["english", "turkish", "russian"]
+    "languages": ["english", "turkish", "russian"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-elif-arslan",
@@ -52,7 +56,8 @@
     "clinicStableId": "seed-clinic-izmir-coast",
     "profileImageStableId": "seed-doctor-media-5",
     "qualifications": ["DDS", "MSc Implant Dentistry"],
-    "languages": ["english", "turkish", "german"]
+    "languages": ["english", "turkish", "german"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-mert-kilic",
@@ -63,7 +68,8 @@
     "clinicStableId": "seed-clinic-izmir-ege",
     "profileImageStableId": "seed-doctor-media-6",
     "qualifications": ["MD", "European Board of Plastic Surgery"],
-    "languages": ["english", "turkish"]
+    "languages": ["english", "turkish"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-zeynep-gunes",
@@ -74,7 +80,8 @@
     "clinicStableId": "seed-clinic-antalya-medvista",
     "profileImageStableId": "seed-doctor-media-7",
     "qualifications": ["MD", "Laser Dermatology Certification"],
-    "languages": ["english", "turkish", "russian"]
+    "languages": ["english", "turkish", "russian"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-yigit-kara",
@@ -85,7 +92,8 @@
     "clinicStableId": "seed-clinic-antalya-riviera",
     "profileImageStableId": "seed-doctor-media-8",
     "qualifications": ["MD", "Body Contouring Fellowship"],
-    "languages": ["english", "turkish"]
+    "languages": ["english", "turkish"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-derya-erdem",
@@ -96,7 +104,8 @@
     "clinicStableId": "seed-clinic-bursa-nova",
     "profileImageStableId": "seed-doctor-media-9",
     "qualifications": ["DDS", "Implant Prosthodontics"],
-    "languages": ["english", "turkish", "german"]
+    "languages": ["english", "turkish", "german"],
+    "active": true
   },
   {
     "stableId": "seed-doctor-baris-cetin",
@@ -107,6 +116,7 @@
     "clinicStableId": "seed-clinic-bursa-green",
     "profileImageStableId": "seed-doctor-media-10",
     "qualifications": ["MD", "Aesthetic Reconstruction"],
-    "languages": ["english", "turkish", "arabic"]
+    "languages": ["english", "turkish", "arabic"],
+    "active": true
   }
 ]

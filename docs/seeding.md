@@ -34,6 +34,18 @@ Demo units (current):
 - Reviews
 - Review responses and appeals, including native-version history fixtures
 
+The demo plan creates clinics with pending publication and approved Dashboard participation. It uploads
+clinic images, attaches the profile galleries, creates inactive doctors and sets their portraits. It then
+creates inactive clinic offers and links doctors to catalogue treatments offered by their own clinic.
+The platform seed operator activates doctors first and offers second. The last clinic step applies the
+publication status from the fixture before reviews are imported. Nine clinics have weekly hours, a
+published gallery image and at least one active pair. Bosphorus remains pending.
+
+The initial writes leave existing publication and activation states alone. Each follow-up looks up the
+live record by stable ID and updates only its gallery, portrait, activation or publication field. Missing
+records fail the follow-up. A repeated import skips matching follow-up values. A queued import includes
+both clinic details and the listing comparison in its final cache flush after doctor or assignment writes.
+
 Review workflow fixtures run in dependency order: reviews, safe interim review moderations, response end states,
 initial appeals, final review moderations, and final appeals. This keeps private source text non-public before related
 workflow records are created, preserves the required Review versions, and records an audited moderation after
@@ -58,6 +70,11 @@ Demo reset deletes collections in this order. Every phase runs sequentially and 
 | Other demo content | `posts` → `userProfileMedia` |
 | Baseline reset only | `treatments` → `categories` → `tags` → `accreditation` → `medical-specialties` → `cities` → `countries` |
 | Shared media, last | Demo-only `platformContentMedia`; baseline seed IDs are excluded |
+
+Before deleting doctor assignments, the reset moves approved clinics to pending and deactivates doctors
+and offers through the regular collection operations. A queued reset uses the requesting platform operator.
+A direct reset with public clinics or active entries requires the baseline platform seed operator.
+The reset checks that the operator is available before deleting files.
 
 Clinic media follows clinics because the media deletion guard rejects images still used by a clinic thumbnail or profile
 gallery. Doctor media precedes doctors because its owner relationship is required. Gallery entries precede gallery media.

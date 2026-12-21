@@ -52,9 +52,7 @@ const resolveSeedReqForJob = async (
 
   const resolvers = createStableIdResolvers(payload)
   const userId = await resolvers.resolveIdByStableId('platformStaff', input.reqUserStableId)
-  if (!userId) {
-    return undefined
-  }
+  if (!userId) throw new Error(`Missing platformStaff for seed step ${input.stepName}`)
 
   const userDoc = (await payload.findByID({
     collection: 'platformStaff',

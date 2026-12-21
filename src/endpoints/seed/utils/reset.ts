@@ -278,6 +278,55 @@ const collectResettablePlatformContentMediaStableIds = async (): Promise<string[
     .sort()
 }
 
+async function preparePairRetirement(payload: Payload, caller?: Partial<PayloadRequest>) {
+  const clinics = await payload.find({
+    collection: 'clinics',
+    where: { status: { equals: 'approved' } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { status: true },
+  })
+  const active = {
+    where: { active: { equals: true } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { active: true },
+  } as const
+  const doctors = await payload.find({ collection: 'doctors', ...active })
+  const offers = await payload.find({ collection: 'clinictreatments', ...active })
+  if (!clinics.docs.length && !doctors.docs.length && !offers.docs.length) return
+
+  let user = caller?.user
+  if (!caller) {
+    const { docs } = await payload.find({
+      collection: 'platformStaff',
+      where: { stableId: { equals: 'seed-platform-admin' } },
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    })
+    if (docs[0]) user = { ...docs[0], collection: 'platformStaff' }
+  }
+  if (user?.collection !== 'platformStaff') throw new Error('Seed reset requires a platform operator for clinic pairs.')
+  return { user, clinics: clinics.docs, doctors: doctors.docs, offers: offers.docs }
+}
+
+async function retireClinicPairs(payload: Payload, plan: Awaited<ReturnType<typeof preparePairRetirement>>) {
+  if (!plan) return
+  const options = { user: plan.user, depth: 0, context: { disableRevalidate: true }, overrideAccess: false } as const
+  for (const { id } of plan.clinics) {
+    await payload.update({ collection: 'clinics', id, data: { status: 'pending' }, ...options })
+  }
+  for (const { id } of plan.doctors) {
+    await payload.update({ collection: 'doctors', id, data: { active: false }, ...options })
+  }
+  for (const { id } of plan.offers) {
+    await payload.update({ collection: 'clinictreatments', id, data: { active: false }, ...options })
+  }
+}
+
 const clearDoctorProfileImages = async (payload: Payload, req: Partial<PayloadRequest>): Promise<void> => {
   const doctors = await payload.find({
     collection: 'doctors',
@@ -411,16 +460,19 @@ export async function resetCollections(
   const platformContentMediaStableIds = await collectResettablePlatformContentMediaStableIds()
   const plannedUserUpdates = await planProtectedUserRelationCleanup(payload, kind)
   const affectedPostSlugs = await collectPostSlugsBeforeReset(payload)
-  const req = buildResetRequest(payload, options.req)
+  const retirement = await preparePairRetirement(payload, options.req)
+  const req = buildResetRequest(payload, options.req ?? { user: retirement?.user })
   const result = { affectedPostSlugs }
 
   await options.onPrepared?.(result)
 
   await resetInquiryAttachmentFiles(payload, req)
   await clearProtectedUserRelations(payload, plannedUserUpdates, req)
-  await clearDoctorProfileImages(payload, req)
-
   for (const collection of resetOrder) {
+    if (collection === 'doctortreatments') {
+      await retireClinicPairs(payload, retirement)
+      await clearDoctorProfileImages(payload, req)
+    }
     if (collection === 'platformContentMedia' && platformContentMediaStableIds.length === 0) continue
     payload.logger.info(`Resetting ${collection} (${kind})`)
     await deleteCollection(payload, collection, buildResetWhere(collection, platformContentMediaStableIds), req)

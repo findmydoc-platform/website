@@ -87,24 +87,24 @@ export function useReviewDirectory(props: ClinicProfileReviewsProps) {
       return
     }
 
-    const controller = new AbortController()
+    let active = true
     setState({ query: next, data: appendTo, status: 'pending' })
     const start = () => {
-      void loadPage(next, controller.signal).then(
+      void loadPage(next).then(
         (page) => {
-          if (controller.signal.aborted) return
+          if (!active) return
           const data = appendTo ? appendPage(appendTo, page) : page
           setState({ query: next, status: 'ready', data })
         },
         () => {
-          if (!controller.signal.aborted) setState({ query: next, status: 'failed', data: appendTo })
+          if (active) setState({ query: next, status: 'failed', data: appendTo })
         },
       )
     }
     const cancelStart = typing ? afterNextPaint(start) : undefined
     cancel.current = () => {
       cancelStart?.()
-      controller.abort()
+      active = false
     }
     if (!typing) start()
   }

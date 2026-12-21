@@ -1,3 +1,4 @@
+import { writePairTarget } from './native'
 import { createHmac } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -82,20 +83,6 @@ async function verifySession(req: PayloadRequest, transactionID: string | number
   await guardNotificationAuthorizationSession({ req })
 }
 
-async function writeTarget(req: PayloadRequest, target: PairTarget) {
-  const options = { id: target.id, req, depth: 0 }
-  if (target.collection === 'doctortreatments') {
-    await req.payload.delete({ ...options, collection: target.collection, overrideAccess: true })
-  } else {
-    await req.payload.update({
-      ...options,
-      collection: target.collection,
-      data: { active: false },
-      overrideAccess: false,
-    })
-  }
-}
-
 function verifyChange(state: PairState, plan: ReturnType<typeof planChange>) {
   if (!isDeepStrictEqual(state.active, plan.remaining)) throw conflict()
   for (const { collection, id } of plan.writes) {
@@ -149,7 +136,7 @@ export async function changeClinicPair({
     }
     for (const entry of plan.writes) {
       await verifySession(req, transactionID)
-      await writeTarget(req, entry)
+      await writePairTarget(req, clinicId, entry)
     }
     await verifySession(req, transactionID)
     verifyChange(await readState(), plan)

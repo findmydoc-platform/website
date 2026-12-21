@@ -3,6 +3,7 @@ import {
   doctorCreateAccess,
   doctorAssignmentPublicRead,
   guardDoctorOperation,
+  guardDoctorPairDelete,
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
@@ -31,6 +32,7 @@ export const DoctorTreatments: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [guardDoctorOperation],
+    beforeDelete: [guardDoctorPairDelete],
     afterOperation: [verifyDoctorOperation],
     beforeChange: [stableIdBeforeChangeHook, guardDoctorChange],
     afterChange: [revalidateDoctorTreatmentChange],

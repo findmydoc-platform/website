@@ -1,3 +1,4 @@
+import { guardTreatmentDelete, guardTreatmentTrash } from '@/features/clinicPairs/catalogue'
 import { CollectionConfig } from 'payload'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
 import { anyone } from '@/access/anyone'
@@ -27,7 +28,8 @@ export const Treatments: CollectionConfig<'treatments'> = {
     delete: isPlatformStaff,
   },
   hooks: {
-    beforeChange: [stableIdBeforeChangeHook],
+    beforeChange: [stableIdBeforeChangeHook, guardTreatmentTrash],
+    beforeDelete: [guardTreatmentDelete],
     afterChange: [revalidateTreatmentChange],
     afterDelete: [revalidateTreatmentDelete],
   },

@@ -1,3 +1,4 @@
+import { projectClinicPairs } from './projection'
 import { APIError, type PayloadRequest } from 'payload'
 import type { readClinicPairs } from './eligibility'
 
@@ -13,7 +14,7 @@ export class LastClinicPair extends APIError {
   }
 }
 
-export function remainingPairs({ active }: PairState, target: PairTarget) {
+function remainingPairs({ active }: PairState, target: PairTarget) {
   return active.filter((pair) => {
     switch (target.collection) {
       case 'doctors':
@@ -42,8 +43,18 @@ export async function clinicForPairChange(req: PayloadRequest, clinicId: number)
   return clinic
 }
 
-export function pairImpact(state: PairState, target: PairTarget, published: boolean) {
+export function pairImpact(
+  state: PairState,
+  target: PairTarget,
+  published: boolean,
+  replacement?: { doctor: number; treatment: number },
+) {
   const remaining = remainingPairs(state, target)
+  if (replacement && target.collection === 'doctortreatments') {
+    for (const { assignment: _assignment, ...pair } of projectClinicPairs(state.doctors, state.offers, [replacement])) {
+      if (pair.active) remaining.push({ ...pair, assignmentId: target.id })
+    }
+  }
   if (published && state.active.length && !remaining.length) throw new LastClinicPair()
   const doctors = new Set(state.active.map((pair) => pair.doctorId))
   const offers = new Set(state.active.map((pair) => pair.offerId))

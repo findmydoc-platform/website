@@ -2,6 +2,10 @@ import type { ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 
 export const visibleSpecialty = (specialty?: string) => (specialty === 'General Practice' ? '' : (specialty ?? ''))
 
+export function matchesClinicSearch(terms: string[], query: string, locale: string) {
+  return terms.join(' ').toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale))
+}
+
 export function selectTreatmentPreview(treatments: readonly ClinicDetailTreatment[], locale: string) {
   const limit = 4
   const sorted = [...treatments].sort((a, b) => a.name.localeCompare(b.name, locale))

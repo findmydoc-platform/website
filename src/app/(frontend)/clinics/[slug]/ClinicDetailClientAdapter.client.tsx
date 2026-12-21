@@ -69,6 +69,7 @@ export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (
     )
       throw new ClinicContactRequestError('sessionExpired')
     const field = error?.field ?? body.field
+    if (field === 'pair') throw new ClinicContactRequestError('pairUnavailable')
     if (field === 'doctor') throw new ClinicContactRequestError('doctorUnavailable')
     if (field === 'treatment') throw new ClinicContactRequestError('treatmentUnavailable')
     throw new ClinicContactRequestError('failed')

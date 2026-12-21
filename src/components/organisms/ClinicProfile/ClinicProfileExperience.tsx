@@ -14,6 +14,7 @@ import {
   Eye,
   ExternalLink,
   Globe2,
+  MessageCircle,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -28,6 +29,7 @@ import { Media } from '@/components/molecules/Media'
 import { clinicDetailWeekdays, type ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
 import { cn } from '@/utilities/ui'
 import { ClinicProfile, type ClinicProfileProps } from './ClinicProfile'
+import { ClinicMatchContext, useClinicMatches } from './ClinicMatchFilter'
 import { ClinicProfileDirectory } from './ClinicProfileDirectory'
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
@@ -67,6 +69,7 @@ export type ClinicProfileExperienceProps = Omit<
 
 type PanelDestination =
   | { type: 'doctor' | 'treatment'; id: string }
+  | { type: 'doctors' | 'treatments'; matchId?: string }
   | {
       type:
         | 'about'
@@ -76,8 +79,6 @@ type PanelDestination =
         | 'facilities'
         | 'openingHours'
         | 'location'
-        | 'treatments'
-        | 'doctors'
         | 'reviews'
         | 'privacy'
     }
@@ -128,6 +129,12 @@ export function ClinicProfileExperience({
     current?.destination.type === 'doctor' ||
     current?.destination.type === 'treatment' ||
     current?.destination.type === 'facilities'
+  const selectedTreatment = data.treatments.find((item) => item.id === selectedTreatmentId)
+  const matches = useClinicMatches(
+    data.treatments,
+    data.doctors.find((item) => item.id === selectedDoctorId),
+    selectedTreatment,
+  )
   const previewTreatments = selectTreatmentPreview(data.treatments, copy.locale)
 
   React.useLayoutEffect(() => {
@@ -250,7 +257,13 @@ export function ClinicProfileExperience({
     switch (destination.type) {
       case 'treatments':
       case 'doctors':
-        return directory(destination.type, true)
+        return destination.matchId ? (
+          <MatchingDirectory data={data} type={destination.type} matchId={destination.matchId}>
+            {directory(destination.type, true)}
+          </MatchingDirectory>
+        ) : (
+          directory(destination.type, true)
+        )
       case 'reviews':
         return reviewContent(true)
       case 'privacy':
@@ -645,6 +658,7 @@ export function ClinicProfileExperience({
       case 'doctor': {
         const item = data.doctors.find((doctor) => doctor.id === destination.id)
         if (!item) return null
+        const conflict = selectedTreatment && !matches.doctor?.matches(item.id)
         const treatments = data.treatments.filter((treatment) => treatment.doctorIds?.includes(item.id))
         return (
           <div className="space-y-6 sm:space-y-7">
@@ -679,6 +693,34 @@ export function ClinicProfileExperience({
                 ) : null}
               </div>
             </div>
+            {conflict ? (
+              <div className="grid gap-3">
+                <p className="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm leading-relaxed [overflow-wrap:anywhere] text-amber-950">
+                  <MessageCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                  {copy.directory.doctorConflict(item.name, selectedTreatment.name)}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    shape="pill"
+                    className="h-auto min-h-12 whitespace-normal"
+                    onClick={(event) => open({ type: 'treatments', matchId: item.id }, event.currentTarget)}
+                  >
+                    {copy.inquiry.changeTreatment}
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    shape="pill"
+                    variant="outline"
+                    className="h-auto min-h-12 whitespace-normal"
+                    onClick={(event) => open({ type: 'doctors', matchId: selectedTreatment.id }, event.currentTarget)}
+                  >
+                    {copy.directory.showMatchingDoctors}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {item.description ? (
               <p className="text-sm leading-[1.8] text-foreground/75 sm:text-base">{item.description}</p>
             ) : null}
@@ -691,24 +733,26 @@ export function ClinicProfileExperience({
               }))}
               onOpen={(id, opener) => openDetail('treatment', id, opener)}
             />
-            <div className="border-t border-border pt-6">
-              {selectedDoctorId === item.id ? (
-                <p className="flex min-h-11 items-center gap-2 text-[13px] text-foreground/75">
-                  <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-                  {copy.inquiry.selected}
-                </p>
-              ) : (
-                <Button
-                  shape="pill"
-                  type="button"
-                  className={`${motion.primaryAction} min-h-11 w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
-                  onClick={() => selectFromPanel(() => onDoctorChange(item.id))}
-                >
-                  {copy.inquiry.chooseFor}{' '}
-                  <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
-                </Button>
-              )}
-            </div>
+            {!conflict && (
+              <div className="border-t border-border pt-6">
+                {selectedDoctorId === item.id ? (
+                  <p className="flex min-h-11 items-center gap-2 text-[13px] text-foreground/75">
+                    <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+                    {copy.inquiry.selected}
+                  </p>
+                ) : (
+                  <Button
+                    shape="pill"
+                    type="button"
+                    className={`${motion.primaryAction} min-h-11 w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none sm:text-sm`}
+                    onClick={() => selectFromPanel(() => onDoctorChange(item.id))}
+                  >
+                    {copy.inquiry.chooseFor}{' '}
+                    <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )
       }
@@ -803,6 +847,7 @@ export function ClinicProfileExperience({
                 <ClinicProfileDoctorCard
                   key={item.id}
                   item={item}
+                  incompatible={matches.doctor && !matches.doctor.matches(item.id)}
                   selected={selectedDoctorId === item.id}
                   onOpen={(element) => openDetail('doctor', item.id, element)}
                   onSelect={() => onDoctorChange(item.id)}
@@ -920,7 +965,7 @@ export function ClinicProfileExperience({
   )
 
   return (
-    <>
+    <ClinicMatchContext value={matches}>
       <ClinicProfile
         profileNotice={profileNotice}
         {...profile}
@@ -1054,8 +1099,27 @@ export function ClinicProfileExperience({
           </div>
         </DialogContent>
       </Dialog>
-    </>
+    </ClinicMatchContext>
   )
+}
+
+function MatchingDirectory({
+  data,
+  type,
+  matchId,
+  children,
+}: {
+  data: ClinicProfileExperienceProps['data']
+  type: 'doctors' | 'treatments'
+  matchId: string
+  children: React.ReactNode
+}) {
+  const matches = useClinicMatches(
+    data.treatments,
+    type === 'treatments' ? data.doctors.find((item) => item.id === matchId) : undefined,
+    type === 'doctors' ? data.treatments.find((item) => item.id === matchId) : undefined,
+  )
+  return <ClinicMatchContext value={matches}>{children}</ClinicMatchContext>
 }
 
 function RelatedClinicDetails({

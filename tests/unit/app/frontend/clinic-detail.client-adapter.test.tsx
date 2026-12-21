@@ -66,6 +66,8 @@ describe('ClinicDetailClientAdapter', () => {
     [false, 401, null, 'failed'],
     [true, 400, { error: { code: 'INQUIRY_INVALID_INPUT', field: 'doctor' } }, 'doctorUnavailable'],
     [false, 400, { error: 'Invalid input', field: 'treatment' }, 'treatmentUnavailable'],
+    [true, 400, { error: { code: 'INQUIRY_INVALID_INPUT', field: 'pair' } }, 'pairUnavailable'],
+    [false, 400, { field: 'pair' }, 'pairUnavailable'],
     [false, 422, { error: { field: 'doctor' } }, 'doctorUnavailable'],
     [true, 400, { error: { field: ['doctor'] } }, 'failed'],
   ] satisfies [boolean, number, unknown, ClinicContactRequestFailure][])(

@@ -203,6 +203,7 @@ export type ClinicDetailAnalyticsPort = {
 
 export type ClinicContactRequestFailure =
   | 'sessionExpired'
+  | 'pairUnavailable'
   | 'doctorUnavailable'
   | 'treatmentUnavailable'
   | 'unsupportedBrowser'

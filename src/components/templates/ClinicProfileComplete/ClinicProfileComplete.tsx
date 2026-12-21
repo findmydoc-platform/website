@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { ArrowRight, Check, X } from 'lucide-react'
+import { ArrowRight, Check, Info, X } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { RatingStars } from '@/components/molecules/RatingSummary'
 import { Button } from '@/components/atoms/button'
@@ -145,6 +145,10 @@ export function ClinicProfileComplete({
   }, [])
   const selectedDoctor = data.doctors.find((doctor) => doctor.id === inquiry.selectedDoctorId)
   const selectedTreatment = data.treatments.find((treatment) => treatment.id === inquiry.selectedTreatmentId)
+  const removalNotice =
+    inquiry.clearedDoctor && selectedTreatment && !inquiry.isSubmitted
+      ? copy.inquiry.doctorCleared(inquiry.clearedDoctor, selectedTreatment.name)
+      : null
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
     selectedTreatment?.priceFrom != null ? copy.treatmentsPrice(selectedTreatment.priceFrom) : undefined
@@ -204,7 +208,7 @@ export function ClinicProfileComplete({
   return (
     <div ref={attachProfileExperience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
       <p role="status" aria-atomic="true" className="sr-only">
-        {selectionAnnouncement}
+        {removalNotice ?? selectionAnnouncement}
       </p>
       <ClinicProfileExperience
         data={data}
@@ -345,6 +349,11 @@ export function ClinicProfileComplete({
                             onRemove={() => selectDoctor('')}
                           />
                         ) : null}
+                        {removalNotice && (
+                          <p className="text-xs leading-relaxed [overflow-wrap:anywhere] text-secondary">
+                            {removalNotice}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="mt-3 shrink-0 border-t border-border pt-4 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">
@@ -414,6 +423,7 @@ export function ClinicProfileComplete({
           aria-hidden={!mobileActionVisible}
           className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex min-h-[69px] items-center justify-between gap-3 border-t bg-background px-6 pt-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] shadow-lg min-[600px]:gap-[18px] min-[600px]:px-8 lg:hidden`}
         >
+          {removalNotice && <MobileRemovalNotice key={removalNotice} message={removalNotice} />}
           <div className="min-w-0 space-y-1 text-[11px] leading-tight font-semibold min-[600px]:text-xs">
             {selectedTreatment ? (
               <div className="flex items-start gap-1.5">
@@ -454,6 +464,18 @@ export function ClinicProfileComplete({
           </Button>
         </section>
       ) : null}
+    </div>
+  )
+}
+
+function MobileRemovalNotice({ message }: { message: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`${motion.removalNotice} pointer-events-none absolute bottom-full left-1/2 mb-6 flex w-max max-w-[min(37.5rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3 text-[11px] leading-relaxed text-secondary-foreground shadow-lg min-[600px]:text-xs`}
+    >
+      <Info className="size-4 shrink-0" />
+      <span className="[overflow-wrap:anywhere]">{message}</span>
     </div>
   )
 }

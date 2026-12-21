@@ -121,6 +121,7 @@ export const clinicUsage = [
       'selectFor',
       'teaser',
       'unnamed',
+      'viewAll',
       'viewAllCount',
     ],
     'clinic-treatments',
@@ -357,6 +358,16 @@ export const clinicUsage = [
   ...placements(
     'website.clinicProfile.directory.',
     [
+      'matchingDoctors',
+      'matchingTreatments',
+      'allDoctors',
+      'allTreatments',
+      'showMatchingDoctors',
+      'showMatchingTreatments',
+      'filtersApply',
+      'searchApplies',
+      'incompatibleDoctor',
+      'doctorConflict',
       'clearSearch',
       'doctorPages',
       'filterSpecialty',
@@ -381,6 +392,7 @@ export const clinicUsage = [
   ...placements(
     'website.clinicProfile.inquiry.',
     [
+      'doctorCleared',
       'accountAuthorization',
       'action',
       'addPhone',
@@ -486,6 +498,7 @@ export const clinicUsage = [
       'validation.lastName',
       'validation.message',
       'validation.phoneNumber',
+      'validation.pairUnavailable',
       'validation.selection',
       'validation.treatmentUnavailable',
     ],

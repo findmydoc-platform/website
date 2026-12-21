@@ -6,10 +6,11 @@ import { ArrowRight, Check, ChevronsUpDown, Search, SlidersHorizontal, Stethosco
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
+import { ClinicMatchContext, ClinicMatchFilter } from './ClinicMatchFilter'
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { ClinicProfilePagination } from './ClinicProfilePagination'
 import motion from './ClinicProfileMotion.module.css'
-import { visibleSpecialty } from './clinicProfileDisplay'
+import { matchesClinicSearch, visibleSpecialty } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 const treatmentCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor | undefined) =>
@@ -33,6 +34,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
     if (directory) return cancelClinicMotionOnReduce(() => setFilterCue(0))
   }, [])
   const { type, items, selectedId, onSelect, onOpen, inPanel } = props
+  const filter = React.useContext(ClinicMatchContext)[type === 'doctors' ? 'doctor' : 'treatment']
   const categories = [
     ...new Set(
       items.map((item) => ('image' in item ? visibleSpecialty(item.specialty) : item.category || '')).filter(Boolean),
@@ -42,10 +44,9 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
     const field = 'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
     const languages = 'languages' in item ? item.languages?.join(' ') || '' : ''
     return (
+      (!filter || filter.expanded || filter.matches(item.id)) &&
       (category === 'all' || category === field) &&
-      `${item.name} ${field} ${languages}`
-        .toLocaleLowerCase(copy.locale)
-        .includes(query.trim().toLocaleLowerCase(copy.locale))
+      matchesClinicSearch([item.name, field, languages], query, copy.locale)
     )
   })
   const pages = Math.ceil(filtered.length / 6)
@@ -89,7 +90,18 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
         </p>
       ) : (
         <>
-          <div className={`flex flex-col gap-3 sm:flex-row ${inPanel ? '' : 'mt-6'}`}>
+          {filter && (
+            <div className={inPanel ? undefined : 'mt-6'}>
+              <ClinicMatchFilter
+                filter={filter}
+                onToggle={() => {
+                  setPage(1)
+                  confirmFilter()
+                }}
+              />
+            </div>
+          )}
+          <div className={`flex flex-col gap-3 sm:flex-row ${inPanel || filter ? '' : 'mt-6'}`}>
             <div className="relative flex-1">
               <label>
                 <Search
@@ -186,6 +198,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                     key={item.id}
                     item={item}
                     compact
+                    incompatible={filter && !filter.matches(item.id)}
                     selected={selectedId === item.id}
                     onOpen={(element) => onOpen(item.id, element)}
                     onSelect={() => onSelect(item.id)}

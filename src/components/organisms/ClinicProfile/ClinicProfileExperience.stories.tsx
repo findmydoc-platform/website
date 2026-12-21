@@ -150,7 +150,13 @@ export const Sparse: Story = {
   },
 }
 
-const freeConsultation = { id: 'zero', name: 'Alpha consultation', category: 'Diagnostics', priceFrom: 0 }
+const freeConsultation = {
+  id: 'zero',
+  doctorIds: ['generic'],
+  name: 'Alpha consultation',
+  category: 'Diagnostics',
+  priceFrom: 0,
+}
 const discoveryData = {
   ...clinicDetailFixture,
   treatments: [freeConsultation, ...clinicDetailFixture.treatments],

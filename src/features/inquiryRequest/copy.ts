@@ -12,6 +12,7 @@ export function createInquiryFormFeedback(locale: UiCopyLocale, messages: Inquir
   const t = createInquiryFormTranslator(locale, messages)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'medium', timeZone: 'UTC' })
   return {
+    pairUnavailable: t('validation.pairUnavailable'),
     selection: t('validation.selection'),
     doctorUnavailable: t('validation.doctorUnavailable'),
     treatmentUnavailable: t('validation.treatmentUnavailable'),

@@ -45,6 +45,7 @@ export type ClinicProfileInquiryProps = {
   reauthenticationHref: string | null
   submittedInquiryHref: string | null
   preparationRegistrationHref?: string | null
+  clearedDoctor?: string
   selectedDoctorId: string
   selectedTreatmentId: string
   doctors: ClinicDetailDoctor[]
@@ -102,6 +103,7 @@ export function ClinicProfileInquiry({
   reauthenticationHref,
   submittedInquiryHref,
   preparationRegistrationHref,
+  clearedDoctor,
   selectedDoctorId,
   selectedTreatmentId,
   doctors,
@@ -127,11 +129,21 @@ export function ClinicProfileInquiry({
   const consentExplanationId = `${sectionId}-consent-explanation`
   const submitHintId = `${sectionId}-submit-hint`
   const estimatedPriceId = `${sectionId}-estimated-price`
-  const selectedPrice = treatments.find((treatment) => treatment.id === selectedTreatmentId)?.priceFrom
+  const selectedTreatment = treatments.find((treatment) => treatment.id === selectedTreatmentId)
+  const selectedPrice = selectedTreatment?.priceFrom
+  const removalNotice =
+    clearedDoctor && selectedTreatment ? copy.inquiry.doctorCleared(clearedDoctor, selectedTreatment.name) : null
   const selectionInstructionId = `${sectionId}-selection-instruction`
-  const doctorHasError = selectionError === 'selection' || selectionError === 'doctor'
-  const treatmentHasError = selectionError === 'selection' || selectionError === 'treatment'
-  const doctorDescribedBy = doctorHasError ? `${selectionInstructionId} ${feedbackId}` : selectionInstructionId
+  const doctorHasError = selectionError === 'pair' || selectionError === 'selection' || selectionError === 'doctor'
+  const treatmentHasError =
+    selectionError === 'pair' || selectionError === 'selection' || selectionError === 'treatment'
+  const doctorDescribedBy = [
+    selectionInstructionId,
+    removalNotice && `${sectionId}-doctor-cleared`,
+    doctorHasError && feedbackId,
+  ]
+    .filter(Boolean)
+    .join(' ')
   const treatmentDescribedBy = [
     selectionInstructionId,
     ...(treatmentHasError ? [feedbackId] : []),
@@ -321,6 +333,14 @@ export function ClinicProfileInquiry({
                   invalid={doctorHasError}
                   describedBy={doctorDescribedBy}
                 />
+                {removalNotice ? (
+                  <p
+                    id={`${sectionId}-doctor-cleared`}
+                    className="text-xs leading-relaxed [overflow-wrap:anywhere] text-secondary"
+                  >
+                    {removalNotice}
+                  </p>
+                ) : null}
                 {selectedDoctorId ? (
                   <Button
                     type="button"

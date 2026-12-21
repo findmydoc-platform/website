@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
 import { anyone } from '@/access/anyone'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -27,6 +28,7 @@ export const Treatments: CollectionConfig<'treatments'> = {
     delete: isPlatformStaff,
   },
   hooks: {
+    beforeDelete: [guardPreparedSelection],
     beforeChange: [stableIdBeforeChangeHook],
     afterChange: [revalidateTreatmentChange],
     afterDelete: [revalidateTreatmentDelete],

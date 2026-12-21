@@ -8,6 +8,7 @@ import {
 } from '@/features/doctorProfiles/authorization'
 import { slugField } from '@/fields/slugField'
 import { CollectionConfig } from 'payload'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
 import { languageOptions } from './common/selectionOptions'
 import { generateFullName } from '@/utilities/nameUtils'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
@@ -63,6 +64,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
         return args.result
       },
     ],
+    beforeDelete: [guardPreparedSelection],
     beforeChange: [stableIdBeforeChangeHook, guardDoctorChange, beforeChangeValidateDoctorProfileImage],
     afterChange: [revalidateDoctorChange],
     afterDelete: [revalidateDoctorDelete],

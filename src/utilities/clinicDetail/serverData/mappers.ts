@@ -127,7 +127,7 @@ function extractLexicalPlainText(content: unknown): string {
   return normalizeWhitespace(walk(content).join(' '))
 }
 
-function toLanguageLabel(value: unknown, locale: UiCopyLocale = 'en'): string | null {
+export function toLanguageLabel(value: unknown, locale: UiCopyLocale = 'en'): string | null {
   const code = typeof value === 'string' && Object.hasOwn(LANGUAGE_CODES, value) ? LANGUAGE_CODES[value] : undefined
   return code ? (languageLabels[locale].of(code) ?? null) : null
 }
@@ -617,6 +617,8 @@ export function mapClinicToClinicDetailSourceData({
     }),
     location: buildLocation(clinic, cityNameById, locale),
     ...(openingHours ? { openingHours } : {}),
+    arrival: clinic.visitInformation?.arrival,
+    internationalCare: clinic.visitInformation?.internationalCare,
     facilities: clinic.visitInformation?.facilities,
     freshness: mapClinicFreshness({
       clinic,

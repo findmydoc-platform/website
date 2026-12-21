@@ -74,9 +74,18 @@ export type ClinicTreatmentData = Omit<ClinicDetailTreatment, 'name' | 'comparis
 
 export type ClinicDetailSourceData = Omit<
   ClinicDetailData,
-  'breadcrumbs' | 'heroImage' | 'galleryImages' | 'doctors' | 'treatments' | 'facilities'
+  | 'breadcrumbs'
+  | 'heroImage'
+  | 'galleryImages'
+  | 'doctors'
+  | 'treatments'
+  | 'facilities'
+  | 'arrival'
+  | 'internationalCare'
 > &
   Pick<ClinicDetailMappingArgs, 'heroImage' | 'galleryImages'> & {
+    arrival?: NonNullable<Clinic['visitInformation']>['arrival']
+    internationalCare?: NonNullable<Clinic['visitInformation']>['internationalCare']
     facilities?: NonNullable<Clinic['visitInformation']>['facilities']
     doctors: ClinicDoctorData[]
     treatments: ClinicTreatmentData[]

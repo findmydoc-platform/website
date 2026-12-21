@@ -1,3 +1,4 @@
+import type { Clinic } from '@/payload-types'
 import type { Payload } from 'payload'
 import messages from '@findmydoc-platform/ui-copy/en.json'
 import { describe, expect, it, vi } from 'vitest'
@@ -608,6 +609,35 @@ it('searches only the text and notices that moderation made public', async () =>
 })
 
 describe('getClinicDetailServerData (contract)', () => {
+  it('keeps Wi-Fi and airport transfers independent and omits empty support groups', async () => {
+    const load = (visitInformation: NonNullable<Clinic['visitInformation']>) =>
+      getClinicDetailServerData(
+        createMockPayload({
+          ...mockData,
+          clinics: [{ ...mockData.clinics[0], visitInformation }],
+        }),
+        'berlin-health-clinic',
+        { draft: false, locale: 'en' },
+      )
+
+    const wifi = await load({
+      facilities: { attributes: ['wifi'] },
+      arrival: { airportTransfer: false, transferConditions: 'Old transfer', directions: '  ' },
+      internationalCare: { interpretationAvailable: false, interpretationLanguages: ['arabic'], supportNotes: '  ' },
+    })
+    expect(wifi?.facilities).toHaveLength(1)
+    expect(wifi?.arrival).toBeUndefined()
+    expect(wifi?.internationalCare).toBeUndefined()
+
+    const transfer = await load({
+      arrival: { airportTransfer: true, transferConditions: 'Reserve ahead', airportTravelMinutes: 0 },
+      internationalCare: { writtenPlanLanguages: ['french'] },
+    })
+    expect(transfer?.facilities).toBeUndefined()
+    expect(transfer?.arrival?.map((row) => row.value)).toEqual([expect.stringContaining('0'), 'Reserve ahead'])
+    expect(transfer?.internationalCare?.map((row) => row.value)).toEqual(['French'])
+  })
+
   it('sends one page of published reviews with the clinic total and preserves earlier public pairs', async () => {
     const reviews = Array.from({ length: 19 }, (_, index) => ({
       ...mockData.reviews[0],

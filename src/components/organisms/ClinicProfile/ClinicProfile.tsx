@@ -205,7 +205,7 @@ export function ClinicProfile({
       ) : null}
     </div>
   ) : null
-  const hasLocation = Boolean(data.location.fullAddress || data.location.coordinates)
+  const hasLocation = Boolean(data.location.fullAddress || data.location.coordinates || data.arrival?.length)
   return (
     <main className="mx-auto max-w-[1620px] px-6 pt-4 pb-8 text-secondary [--destructive:#b91c1c] sm:px-8 sm:pt-6 lg:px-12 xl:px-20 2xl:px-32">
       <Breadcrumb
@@ -408,7 +408,11 @@ export function ClinicProfile({
                 {copy.location.consentPlaceholder}
               </div>
             )
-          ) : map.allowed && data.location.fullAddress && locationActions && onMapClick ? (
+          ) : null}
+          {onMapClick &&
+          (data.location.coordinates
+            ? !LocationMap && data.arrival?.length
+            : data.arrival?.length || (map.allowed && data.location.fullAddress && locationActions)) ? (
             <Button
               type="button"
               variant="outline"

@@ -84,6 +84,23 @@ const supportedLanguagesSchema = z
   .max(clinicProfileSupportedLanguageValues.length)
   .refine((languages) => new Set(languages).size === languages.length)
 const visitInformationSchema = z.strictObject({
+  arrival: z
+    .strictObject({
+      airportTransfer: z.boolean(),
+      airportTravelMinutes: z.number().int().nonnegative().optional(),
+      directions: z.string().trim().max(1000).optional(),
+      transferConditions: z.string().trim().max(1000).optional(),
+    })
+    .optional(),
+  internationalCare: z
+    .strictObject({
+      coordinationLanguages: supportedLanguagesSchema,
+      writtenPlanLanguages: supportedLanguagesSchema,
+      interpretationAvailable: z.boolean(),
+      interpretationLanguages: supportedLanguagesSchema,
+      supportNotes: z.string().trim().max(1000).optional(),
+    })
+    .optional(),
   facilities: z
     .strictObject({
       attributes: z

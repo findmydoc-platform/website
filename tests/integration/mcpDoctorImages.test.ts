@@ -16,6 +16,7 @@ describe('MCP doctor images', () => {
   let payload: Payload
   let staffId: number
   let clinicId: number
+  let clinicName: string
   let doctorId: number
   const clinicIds: number[] = []
   const doctorIds: number[] = []
@@ -38,6 +39,7 @@ describe('MCP doctor images', () => {
     if (!city) throw new Error('Expected a baseline city')
     const { clinic } = await createPublicClinicFixture(payload, city.id, { slugPrefix: suffix })
     clinicId = clinic.id
+    clinicName = clinic.name
     clinicIds.push(clinicId)
     doctorId = await createDoctor(clinicId, 'Ada')
   }, 60_000)
@@ -96,7 +98,7 @@ describe('MCP doctor images', () => {
         structuredContent: {
           clinicId,
           doctorId,
-          clinicName: 'Image Test Clinic',
+          clinicName,
           fullName: 'Ada Example',
           active: false,
           isPubliclyVisible: false,

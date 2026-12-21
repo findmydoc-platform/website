@@ -446,11 +446,6 @@ describe('MCP clinic gallery', () => {
       },
     })
     clinicIds.push(clinic.id)
-    const staff = await createClinicTestUser(payload, { createdStaffIds: staffIds, emailPrefix: slug })
-    const dashboard = await createLocalReq(
-      { user: await asClinicScopedPayloadUser(payload, staff, clinic.id) },
-      payload,
-    )
     const mediaId = await uploadDraft(await uploadInput(clinic.id), {
       alt: 'Uploaded alt',
       captionText: 'Uploaded caption',
@@ -495,6 +490,11 @@ describe('MCP clinic gallery', () => {
     await createActiveClinicPair(payload, clinic.id)
     await prepareClinicGalleryAndHours(payload, clinic.id, mediaId)
     await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
+    const staff = await createClinicTestUser(payload, { createdStaffIds: staffIds, emailPrefix: slug })
+    const dashboard = await createLocalReq(
+      { user: await asClinicScopedPayloadUser(payload, staff, clinic.id) },
+      payload,
+    )
     const initiallyPublished = await currentEnglish()
     expect([initiallyPublished.localizedAlt ?? null, initiallyPublished.localizedCaption ?? null]).toEqual([null, null])
     await changeFromDashboard('Dashboard alt', 'Dashboard caption')

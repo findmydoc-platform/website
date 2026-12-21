@@ -18,6 +18,9 @@ import {
 } from '@/auth/utilities/supabaseProvision'
 import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssignments'
 import { withMcpOnboardingWrite } from '@/features/clinicOnboarding/stagedWriteGuards'
+import { cleanupClinicFixture } from '../../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../../fixtures/createPublicClinicFixture'
+import { buildRichText } from '../../fixtures/richText'
 import { sendMcpRequest } from '../../fixtures/mcpRequest'
 import {
   asClinicScopedPayloadUser,
@@ -32,6 +35,7 @@ describe('MCP clinic onboarding', () => {
   let payload: Payload
   let specialtyId: number
   let previousClinicId: number
+  let previousTreatmentId: number
   let ownerId: number
   let token: string
   const staffIds: Array<number | string> = []
@@ -54,6 +58,8 @@ describe('MCP clinic onboarding', () => {
   afterAll(async () => {
     if (!payload) return
     for (const id of keyIds) await payload.delete({ collection: 'payload-mcp-api-keys', id, overrideAccess: true })
+    if (previousClinicId) await cleanupClinicFixture(payload, previousClinicId)
+    if (previousTreatmentId) await payload.delete({ collection: 'treatments', id: previousTreatmentId })
     await cleanupTrackedUsers(payload, { staffIds })
   })
 
@@ -248,22 +254,18 @@ describe('MCP clinic onboarding', () => {
         data: { name: 'Fixture city', country: country.id, coordinates: [13.4, 52.5] },
         overrideAccess: true,
       })
-      const clinic = await payload.create({
-        collection: 'clinics',
+      const treatment = await payload.create({
+        collection: 'treatments',
         data: {
-          name: 'Previous clinic',
-          slug: `previous-clinic-${randomUUID()}`,
-          status: 'pending',
-          address: { country: country.id, city: city.id, street: 'Fixture street', houseNumber: '1', zipCode: '10115' },
-          supportedLanguages: ['german'],
-          internalPrimaryContact: {
-            firstName: 'Fixture',
-            lastName: 'Contact',
-            email: 'fixture@example.com',
-            role: 'Clinic Management',
-          },
+          name: 'Previous treatment',
+          description: buildRichText('Prior service'),
+          medicalSpecialty: specialtyId,
         },
-        overrideAccess: true,
+      })
+      previousTreatmentId = treatment.id
+      const { clinic } = await createPublicClinicFixture(payload, city.id, {
+        slugPrefix: 'previous-clinic',
+        treatmentId: treatment.id,
       })
       previousClinicId = clinic.id
     }

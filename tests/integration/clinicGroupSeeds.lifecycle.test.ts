@@ -6,6 +6,8 @@ import { demoPlan } from '@/endpoints/seed/utils/plan'
 import { createStableIdResolvers } from '@/endpoints/seed/utils/resolvers'
 import { changeClinicGroup } from '@/features/clinicGroups/membership'
 import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssignments'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import {
   asClinicScopedPayloadUser,
@@ -96,6 +98,15 @@ describe('native group-access seed preservation', () => {
   it('reuses stable groups and clinics without changing a protected activated principal', async () => {
     const groupId = await readId('clinicGroups', 'seed-group-coastal')
     const clinicId = await readId('clinics', ownClinic)
+    await createActiveClinicPair(payload, clinicId)
+    await prepareClinicGalleryAndHours(payload, clinicId)
+    await payload.update({
+      collection: 'clinics',
+      id: clinicId,
+      data: { status: 'approved' },
+      user: operator.user,
+      overrideAccess: false,
+    })
     const person = await asClinicScopedPayloadUser(
       payload,
       await createClinicTestUser(payload, { emailPrefix: `${prefix}-manager`, createdStaffIds: staffIds }),
@@ -113,6 +124,9 @@ describe('native group-access seed preservation', () => {
     expect((await seed('clinics', [ownClinic, 'seed-clinic-istanbul-bosphorus'])).failures).toEqual([])
     expect(await readId('clinicGroups', 'seed-group-coastal')).toBe(groupId)
     expect(await readId('clinics', ownClinic)).toBe(clinicId)
+    expect(await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })).toMatchObject({
+      status: 'approved',
+    })
     const after = await payload.findByID({
       collection: 'clinicStaff',
       id: Number(person.id),

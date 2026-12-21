@@ -17,7 +17,8 @@ import {
 } from '@/features/clinicNotifications/service'
 import type { InquiryAttachmentStorageGateway } from '@/features/inquiryCommunication/storage'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import {
   asClinicScopedPayloadUser,
   asPayloadPatientUser,
@@ -38,7 +39,7 @@ describe('complete personal patient message notifications', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
     const cities = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })
-    const fixture = await createClinicFixture(payload, cities.docs[0]!.id, {
+    const fixture = await createPublicClinicFixture(payload, cities.docs[0]!.id, {
       slugPrefix: testSlug('clinicNotifications.patientMessages.test.ts'),
     })
     clinicId = fixture.clinic.id
@@ -59,6 +60,7 @@ describe('complete personal patient message notifications', () => {
     await activateClinicNotificationsForTest(patientReq)
   }, 60000)
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.db.destroy?.()
   })
   const create = async () =>

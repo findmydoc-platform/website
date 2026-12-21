@@ -3,13 +3,14 @@ import { getPayload } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { createClinicPair } from '../fixtures/clinicPair'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { testSlug } from '../fixtures/testSlug'
 import { asClinicScopedPayloadUser, cleanupTrackedUsers, createClinicTestUser } from '../fixtures/testUsers'
 import type { Clinictreatment, Treatment } from '@/payload-types'
 
-const createdClinicTreatmentIds: Array<string | number> = []
 const createdStaffIds: Array<number | string> = []
 type PayloadCreateArgs = Parameters<Payload['create']>[0]
 
@@ -49,15 +50,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
   }, 60000)
 
   afterEach(async () => {
-    while (createdClinicTreatmentIds.length) {
-      const id = createdClinicTreatmentIds.pop()
-      if (!id) continue
-      try {
-        await payload.delete({ collection: 'clinictreatments', id, overrideAccess: true })
-      } catch {}
-    }
-
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
 
     await cleanupTrackedUsers(payload, { staffIds: createdStaffIds })
@@ -72,19 +64,17 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: clinic.id,
         treatment: treatmentId,
         price: 1500,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
       depth: 0,
     })
 
-    createdClinicTreatmentIds.push(clinicTreatment.id)
-
     expect(clinicTreatment.id).toBeDefined()
     expect(clinicTreatment.clinic).toBe(clinic.id)
     expect(clinicTreatment.treatment).toBe(treatmentId)
     expect(clinicTreatment.price).toBe(1500)
-    expect(clinicTreatment.active).toBe(true)
+    expect(clinicTreatment.active).toBe(false)
   })
 
   it('creates new clinic treatments as inactive when active is omitted', async () => {
@@ -103,7 +93,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       depth: 0,
     } as PayloadCreateArgs)) as Clinictreatment
 
-    createdClinicTreatmentIds.push(clinicTreatment.id)
     expect(clinicTreatment.active).toBe(false)
   })
 
@@ -111,8 +100,10 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
     const { clinic: ownClinic } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-read-scope-own`,
     })
-    const { clinic: foreignClinic } = await createClinicFixture(payload, cityId, {
+    const { clinic: foreignClinic, offer: foreignActive } = await createPublicClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-read-scope-foreign`,
+      treatmentId: secondTreatmentId,
+      price: 1700,
       clinicIndex: 1,
       doctorIndex: 1,
     })
@@ -139,19 +130,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       overrideAccess: true,
       depth: 0,
     })
-    const foreignActive = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        active: true,
-        clinic: foreignClinic.id,
-        price: 1700,
-        treatment: secondTreatmentId,
-      },
-      overrideAccess: true,
-      depth: 0,
-    })
-
-    createdClinicTreatmentIds.push(ownInactive.id, foreignInactive.id, foreignActive.id)
 
     const publicRead = await payload.find({
       collection: 'clinictreatments',
@@ -215,7 +193,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       overrideAccess: true,
       depth: 0,
     })
-    createdClinicTreatmentIds.push(clinicTreatment.id)
 
     const updated = await payload.update({
       collection: 'clinictreatments',
@@ -244,19 +221,17 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
   it('enforces unique constraint on clinic-treatment combination', async () => {
     const { clinic } = await createClinicFixture(payload, cityId, { slugPrefix })
 
-    const firstTreatment = await payload.create({
+    await payload.create({
       collection: 'clinictreatments',
       data: {
         clinic: clinic.id,
         treatment: treatmentId,
         price: 1000,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
       depth: 0,
     })
-
-    createdClinicTreatmentIds.push(firstTreatment.id)
 
     await expect(
       payload.create({
@@ -265,7 +240,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
           clinic: clinic.id,
           treatment: treatmentId,
           price: 2000,
-          active: true,
+          active: false,
         },
         overrideAccess: true,
         depth: 0,
@@ -283,7 +258,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
           clinic: 99999999,
           treatment: treatmentId,
           price: 1200,
-          active: true,
+          active: false,
         },
         overrideAccess: true,
         depth: 0,
@@ -297,7 +272,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
           clinic: clinic.id,
           treatment: 99999999,
           price: 1300,
-          active: true,
+          active: false,
         },
         overrideAccess: true,
         depth: 0,
@@ -306,22 +281,16 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
   })
 
   it('updates treatment average price after updating clinic treatment (hook test)', async () => {
-    const { clinic } = await createClinicFixture(payload, cityId, {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-hook-update`,
     })
-
-    const clinicTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        clinic: clinic.id,
-        treatment: secondTreatmentId,
-        price: 3000,
-        active: true,
-      },
-      overrideAccess: true,
+    const { offer: clinicTreatment } = await createClinicPair(payload, {
+      clinicId: clinic.id,
+      doctorId: doctor.id,
+      treatmentId: secondTreatmentId,
+      price: 3000,
+      active: 'offer',
     })
-
-    createdClinicTreatmentIds.push(clinicTreatment.id)
 
     const treatmentAfterCreate = await payload.findByID({
       collection: 'treatments',
@@ -336,7 +305,6 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       id: clinicTreatment.id,
       data: {
         price: 6000,
-        active: true,
       },
       overrideAccess: true,
     })
@@ -366,7 +334,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: clinic1.id,
         treatment: treatmentId,
         price: 1000,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
     })
@@ -377,12 +345,10 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: clinic2.id,
         treatment: treatmentId,
         price: 2000,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
     })
-
-    createdClinicTreatmentIds.push(ct1.id, ct2.id)
 
     expect(ct1.id).toBeDefined()
     expect(ct2.id).toBeDefined()
@@ -399,13 +365,11 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: clinic.id,
         treatment: treatmentId,
         price: 1200,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
       depth: 0,
     })
-
-    createdClinicTreatmentIds.push(clinicTreatment.id)
 
     const clinicUser = await createClinicUser(`${slugPrefix}-clinic-delete`, clinic.id as number)
 
@@ -428,14 +392,13 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       data: {
         treatment: treatmentId,
         price: 1700,
-        active: true,
+        active: false,
       } as Partial<Clinictreatment>,
       user: clinicUser,
       overrideAccess: false,
       depth: 0,
     } as PayloadCreateArgs)) as Clinictreatment
 
-    createdClinicTreatmentIds.push(created.id)
     expect(created.clinic).toBe(clinic.id)
   })
 
@@ -457,7 +420,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
           clinic: foreignClinic.id,
           treatment: treatmentId,
           price: 1900,
-          active: true,
+          active: false,
         },
         user: clinicUser,
         overrideAccess: false,
@@ -484,21 +447,18 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: ownClinic.id,
         treatment: treatmentId,
         price: 1600,
-        active: true,
+        active: false,
       },
       user: ownClinicUser,
       overrideAccess: false,
       depth: 0,
     })
 
-    createdClinicTreatmentIds.push(ownClinicTreatment.id)
-
     const updatedOwnClinicTreatment = await payload.update({
       collection: 'clinictreatments',
       id: ownClinicTreatment.id,
       data: {
         price: 1800,
-        active: true,
       },
       user: ownClinicUser,
       overrideAccess: false,
@@ -513,13 +473,11 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: foreignClinic.id,
         treatment: treatmentId,
         price: 2100,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
       depth: 0,
     })
-
-    createdClinicTreatmentIds.push(foreignClinicTreatment.id)
 
     await expect(
       payload.update({
@@ -527,7 +485,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         id: foreignClinicTreatment.id,
         data: {
           price: 2200,
-          active: true,
+          active: false,
         },
         user: ownClinicUser,
         overrideAccess: false,
@@ -547,13 +505,11 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: clinic.id,
         treatment: secondTreatmentId,
         price: 2200,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
       depth: 0,
     })
-
-    createdClinicTreatmentIds.push(clinicTreatment.id)
 
     const hydratedTreatment = (await payload.findByID({
       collection: 'treatments',
@@ -583,19 +539,16 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
         clinic: clinic.id,
         treatment: treatmentId,
         price: 1500,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
     })
-
-    createdClinicTreatmentIds.push(clinicTreatment.id)
 
     const updated = await payload.update({
       collection: 'clinictreatments',
       id: clinicTreatment.id,
       data: {
         price: 2500,
-        active: true,
       },
       overrideAccess: true,
     })

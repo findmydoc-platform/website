@@ -49,12 +49,6 @@ describe('authorized open inquiry inventory', () => {
     clinicId = local.clinic.id
     foreignClinicId = foreign.clinic.id
     doctorIds.push(local.doctor.id, foreign.doctor.id)
-    await payload.update({
-      collection: 'clinics',
-      id: foreignClinicId,
-      data: { status: 'approved' },
-      overrideAccess: true,
-    })
     operator = await createLocalReq(
       {
         user: asPayloadStaffUser(

@@ -1,4 +1,5 @@
 import type { CollectionSlug, Payload } from 'payload'
+import { cleanupClinicFixture, releaseClinicFixture } from './cleanupTestEntities'
 
 export type CleanupTask = {
   collection: CollectionSlug
@@ -28,10 +29,18 @@ export async function clearTrackedDoctorImageReferences(payload: Payload, mediaI
 
 export async function cleanupTrackedDocs(payload: Payload, tasks: CleanupTask[]): Promise<void> {
   for (const task of tasks) {
+    if (task.collection !== 'clinics') continue
+    for (const id of task.ids) await releaseClinicFixture(payload, Number(id))
+  }
+  for (const task of tasks) {
     while (task.ids.length) {
       const id = task.ids.pop()
       if (id === undefined) continue
 
+      if (task.collection === 'clinics') {
+        await cleanupClinicFixture(payload, Number(id))
+        continue
+      }
       try {
         await payload.delete({
           collection: task.collection,

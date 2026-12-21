@@ -8,7 +8,8 @@ import {
   readClinicInquiryDetail,
   sendClinicInquiryMessage,
 } from '@/features/inquiryCommunication/service'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -40,15 +41,8 @@ describe('inquiry communication native trash and restore', () => {
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for the trash and restore test.')
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
 
     const patient = await createPatientTestUser(payload, {
       createdPatientIds,
@@ -146,13 +140,7 @@ describe('inquiry communication native trash and restore', () => {
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true, trash: true })
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: clinicId } },
-    })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true, trash: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   it('hides trashed domain records and restores the same records to normal reads', async () => {

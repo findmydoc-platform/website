@@ -10,6 +10,8 @@ import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssig
 import { changeClinicGroup } from '@/features/clinicGroups/membership'
 import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { createClinicPair } from '../fixtures/clinicPair'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import {
   asClinicScopedPayloadUser,
@@ -26,9 +28,7 @@ describe('Current clinic treatment ownership and native ordering', () => {
   let cityId: number
   let masterId: number
   const clinics: number[] = []
-  const doctors: number[] = []
   const groups: number[] = []
-  const offerings: number[] = []
   const staff: Array<number | string> = []
   const operators: Array<number | string> = []
   const prefix = testSlug('clinicTreatmentScope.lifecycle.test.ts')
@@ -44,11 +44,8 @@ describe('Current clinic treatment ownership and native ordering', () => {
     await cleanupTrackedUsers(payload, { staffIds: operators })
   })
   afterEach(async () => {
-    for (const id of offerings.splice(0))
-      await payload.delete({ collection: 'clinictreatments', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { staffIds: staff })
-    for (const id of doctors.splice(0)) await payload.delete({ collection: 'doctors', id, overrideAccess: true })
-    for (const id of clinics.splice(0)) await payload.delete({ collection: 'clinics', id, overrideAccess: true })
+    for (const id of clinics.splice(0)) await cleanupClinicFixture(payload, id)
     for (const id of groups.splice(0))
       await payload.delete({ collection: 'clinicGroups', id, req: operator, overrideAccess: false })
   })
@@ -63,7 +60,6 @@ describe('Current clinic treatment ownership and native ordering', () => {
     async function clinic(suffix: string, grouped: boolean) {
       const item = await createClinicFixture(payload, cityId, { slugPrefix: `${prefix}-${suffix}` })
       clinics.push(item.clinic.id)
-      doctors.push(item.doctor.id)
       await payload.update({
         collection: 'clinics',
         id: item.clinic.id,
@@ -77,7 +73,6 @@ describe('Current clinic treatment ownership and native ordering', () => {
         depth: 0,
         overrideAccess: true,
       })
-      offerings.push(offering.id)
       return { ...item, offering }
     }
     const first = await clinic('first', true)
@@ -148,6 +143,11 @@ describe('Current clinic treatment ownership and native ordering', () => {
         ({ id }) => id,
       ),
     ).toEqual([String(f.second.offering.id)])
+    await createClinicPair(payload, {
+      clinicId: f.second.clinic.id,
+      doctorId: f.second.doctor.id,
+      offerId: f.second.offering.id,
+    })
     const updated = await updateClinicTreatment(await f.request(f.second.clinic.id), f.second.clinic.id, {
       offeringId: String(f.second.offering.id),
       expectedRevision: f.second.offering.updatedAt,
@@ -239,7 +239,6 @@ describe('Current clinic treatment ownership and native ordering', () => {
       treatmentId: String(master.id),
       priceEUR: 12.34,
     })
-    offerings.push(Number(created.id))
     expect(created).toMatchObject({ active: false, priceEUR: 12.34, treatment: { id: String(master.id) } })
     await expect(
       createClinicTreatment(await f.request(f.foreign.clinic.id), f.foreign.clinic.id, {
@@ -315,6 +314,11 @@ describe('Current clinic treatment ownership and native ordering', () => {
         clearTimeout(timer)
       }
     }
+    await createClinicPair(payload, {
+      clinicId: f.first.clinic.id,
+      doctorId: f.first.doctor.id,
+      offerId: f.first.offering.id,
+    })
     const businessHooks = payload.collections.clinictreatments.config.hooks
     const accessHooks = payload.collections[change === 'move' ? 'clinics' : 'clinicStaff'].config.hooks
     const controls = payload.collections.clinicNotificationControls.config.hooks

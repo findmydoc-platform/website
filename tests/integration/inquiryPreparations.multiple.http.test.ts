@@ -11,7 +11,8 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
@@ -115,12 +116,12 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     await ensureBaseline(payload)
     await activateClinicNotificationsForTest(await createLocalReq({}, payload))
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-inquiries') })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-inquiries') })
     clinicId = fixture.clinic.id
     doctors.set(clinicId, fixture.doctor.id)
-    await payload.update({ collection: 'clinics', id: clinicId, data: { status: 'approved' }, overrideAccess: true })
   })
   afterAll(async () => {
+    for (const id of doctors.keys()) await cleanupPublicClinicImages(payload, id)
     await payload?.destroy()
   })
 
@@ -423,14 +424,8 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     provider.session = false
     const email = 'multiple-mixed@example.test'
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixtureB = await createClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-clinic-b') })
+    const fixtureB = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-clinic-b') })
     doctors.set(fixtureB.clinic.id, fixtureB.doctor.id)
-    await payload.update({
-      collection: 'clinics',
-      id: fixtureB.clinic.id,
-      data: { status: 'approved' },
-      overrideAccess: true,
-    })
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(Date.now() - 604800001))
     let expired: Awaited<ReturnType<typeof prepare>>

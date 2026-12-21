@@ -3,11 +3,10 @@ import { getPayload } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { createClinicPair } from '../fixtures/clinicPair'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { testSlug } from '../fixtures/testSlug'
-
-const createdClinicTreatmentIds: Array<string | number> = []
 
 describe('Clinic treatment average price hooks', () => {
   let payload: Payload
@@ -31,39 +30,26 @@ describe('Clinic treatment average price hooks', () => {
   }, 60000)
 
   afterEach(async () => {
-    while (createdClinicTreatmentIds.length) {
-      const id = createdClinicTreatmentIds.pop()
-      if (!id) continue
-      try {
-        await payload.delete({ collection: 'clinictreatments', id, overrideAccess: true })
-      } catch {}
-    }
-
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
   })
 
-  it('recalculates average price when clinic treatments are created and deleted', async () => {
-    const { clinic: firstClinic } = await createClinicFixture(payload, cityId, {
+  it('recalculates average price when clinic treatments are activated and deleted', async () => {
+    const { clinic: firstClinic, doctor: firstDoctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-a`,
     })
-    const { clinic: secondClinic } = await createClinicFixture(payload, cityId, {
+    const { clinic: secondClinic, doctor: secondDoctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-b`,
       clinicIndex: 1,
       doctorIndex: 1,
     })
 
-    const firstTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        clinic: firstClinic.id,
-        treatment: treatmentId,
-        price: 100,
-        active: true,
-      },
-      overrideAccess: true,
+    const { offer: firstTreatment } = await createClinicPair(payload, {
+      clinicId: firstClinic.id,
+      doctorId: firstDoctor.id,
+      treatmentId,
+      price: 100,
+      active: 'offer',
     })
-    createdClinicTreatmentIds.push(firstTreatment.id)
 
     const treatmentAfterFirst = await payload.findByID({
       collection: 'treatments',
@@ -72,17 +58,13 @@ describe('Clinic treatment average price hooks', () => {
     })
     expect(treatmentAfterFirst.averagePrice).toBeCloseTo(100, 5)
 
-    const secondTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        clinic: secondClinic.id,
-        treatment: treatmentId,
-        price: 200,
-        active: true,
-      },
-      overrideAccess: true,
+    const { offer: secondTreatment } = await createClinicPair(payload, {
+      clinicId: secondClinic.id,
+      doctorId: secondDoctor.id,
+      treatmentId,
+      price: 200,
+      active: 'offer',
     })
-    createdClinicTreatmentIds.push(secondTreatment.id)
 
     const treatmentAfterSecond = await payload.findByID({
       collection: 'treatments',
@@ -92,7 +74,6 @@ describe('Clinic treatment average price hooks', () => {
     expect(treatmentAfterSecond.averagePrice).toBeCloseTo(150, 5)
 
     await payload.delete({ collection: 'clinictreatments', id: firstTreatment.id, overrideAccess: true })
-    createdClinicTreatmentIds.splice(createdClinicTreatmentIds.indexOf(firstTreatment.id), 1)
 
     const treatmentAfterDeleteOne = await payload.findByID({
       collection: 'treatments',
@@ -102,8 +83,6 @@ describe('Clinic treatment average price hooks', () => {
     expect(treatmentAfterDeleteOne.averagePrice).toBeCloseTo(200, 5)
 
     await payload.delete({ collection: 'clinictreatments', id: secondTreatment.id, overrideAccess: true })
-    const indexSecond = createdClinicTreatmentIds.indexOf(secondTreatment.id)
-    if (indexSecond !== -1) createdClinicTreatmentIds.splice(indexSecond, 1)
 
     const treatmentAfterDeleteTwo = await payload.findByID({
       collection: 'treatments',
@@ -114,36 +93,29 @@ describe('Clinic treatment average price hooks', () => {
   }, 60000)
 
   it('excludes inactive clinic treatments and recalculates when activation changes', async () => {
-    const { clinic: firstClinic } = await createClinicFixture(payload, cityId, {
+    const { clinic: firstClinic, doctor: firstDoctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-activation-a`,
     })
-    const { clinic: secondClinic } = await createClinicFixture(payload, cityId, {
+    const { clinic: secondClinic, doctor: secondDoctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-activation-b`,
       clinicIndex: 1,
       doctorIndex: 1,
     })
 
-    const activeTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        active: true,
-        clinic: firstClinic.id,
-        price: 100,
-        treatment: treatmentId,
-      },
-      overrideAccess: true,
+    const { offer: activeTreatment } = await createClinicPair(payload, {
+      clinicId: firstClinic.id,
+      doctorId: firstDoctor.id,
+      treatmentId,
+      price: 100,
+      active: 'offer',
     })
-    const inactiveTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        active: false,
-        clinic: secondClinic.id,
-        price: 300,
-        treatment: treatmentId,
-      },
-      overrideAccess: true,
+    const { offer: inactiveTreatment } = await createClinicPair(payload, {
+      clinicId: secondClinic.id,
+      doctorId: secondDoctor.id,
+      treatmentId,
+      price: 300,
+      active: 'neither',
     })
-    createdClinicTreatmentIds.push(activeTreatment.id, inactiveTreatment.id)
 
     await expect(
       payload.findByID({
@@ -185,28 +157,30 @@ describe('Clinic treatment average price hooks', () => {
   }, 60000)
 
   it('includes zero-priced clinic treatments in average calculation (integration)', async () => {
-    const { clinic: zeroClinic } = await createClinicFixture(payload, cityId, {
+    const { clinic: zeroClinic, doctor: zeroDoctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-zero`,
     })
-    const { clinic: hundredClinic } = await createClinicFixture(payload, cityId, {
+    const { clinic: hundredClinic, doctor: hundredDoctor } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-hundred`,
       clinicIndex: 1,
       doctorIndex: 1,
     })
 
-    const zeroTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: { active: true, clinic: zeroClinic.id, treatment: treatmentId, price: 0 },
-      overrideAccess: true,
+    const { offer: zeroTreatment } = await createClinicPair(payload, {
+      clinicId: zeroClinic.id,
+      doctorId: zeroDoctor.id,
+      treatmentId,
+      price: 0,
+      active: 'offer',
     })
-    createdClinicTreatmentIds.push(zeroTreatment.id)
 
-    const hundredTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: { active: true, clinic: hundredClinic.id, treatment: treatmentId, price: 100 },
-      overrideAccess: true,
+    const { offer: hundredTreatment } = await createClinicPair(payload, {
+      clinicId: hundredClinic.id,
+      doctorId: hundredDoctor.id,
+      treatmentId,
+      price: 100,
+      active: 'offer',
     })
-    createdClinicTreatmentIds.push(hundredTreatment.id)
 
     const treatmentAfter = await payload.findByID({ collection: 'treatments', id: treatmentId, overrideAccess: true })
     expect(treatmentAfter.averagePrice).toBeCloseTo(50, 5)

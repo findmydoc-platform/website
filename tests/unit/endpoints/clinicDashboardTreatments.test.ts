@@ -2,6 +2,8 @@ import type { PayloadRequest } from 'payload'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  clinicDashboardDoctorTreatmentsGetHandler,
+  clinicDashboardDoctorTreatmentsPostHandler,
   clinicDashboardTreatmentsGetHandler,
   clinicDashboardTreatmentsPatchHandler,
   clinicDashboardTreatmentsPostHandler,
@@ -75,6 +77,37 @@ describe('Clinic Dashboard treatment endpoints', () => {
     req.routeParams = { clinicId: '99' }
     expect((await clinicDashboardTreatmentsGetHandler(req)).status).toBe(403)
     expect(mocks.read).not.toHaveBeenCalled()
+  })
+
+  it('requires the selected clinic and explicit treatment permissions to read or assign offers', async () => {
+    const body = { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'specialist' }] }
+    const req = request(body)
+    req.routeParams = { clinicId: '9' }
+    expect((await clinicDashboardDoctorTreatmentsGetHandler(req)).status).toBe(403)
+    req.routeParams = { clinicId: '42' }
+    mocks.bootstrap.mockResolvedValue({
+      status: 'success',
+      data: { clinics: [{ id: '42', capabilities: ['clinic-treatments:view'] }] },
+    })
+    const denied = await clinicDashboardDoctorTreatmentsPostHandler(req)
+    expect(denied.status).toBe(403)
+    expect(denied.headers.get('cache-control')).toBe('private, no-store')
+    req.headers.delete('X-Findmydoc-Clinic-Scope-Contract')
+    expect((await clinicDashboardDoctorTreatmentsGetHandler(req)).status).toBe(400)
+  })
+
+  it.each([
+    { doctorId: '4', assignments: [] },
+    { doctorId: '4', assignments: [{ offeringId: '2' }] },
+    { doctorId: '4', assignments: [{ treatmentId: '2', specializationLevel: 'specialist' }] },
+    { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'expert' }] },
+    { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'specialist', active: true }] },
+    { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'specialist' }], remove: true },
+  ])('rejects invalid additions and write-through fields in %o', async (body) => {
+    const response = await clinicDashboardDoctorTreatmentsPostHandler(request(body))
+    expect(response.status).toBe(400)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await response.json()).toEqual({ error: { code: 'CLINIC_TREATMENT_INVALID_INPUT' } })
   })
 
   it('requires the scope contract and an explicit target rather than choosing the first clinic', async () => {

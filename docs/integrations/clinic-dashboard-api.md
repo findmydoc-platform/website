@@ -352,6 +352,35 @@ with the clinic detail source and formats the selected values in German or Engli
 The profile hides empty rows and omits the facilities panel when the clinic provides no details. A clinic can
 publish accessibility information independently of Wi-Fi, rooms and companion arrangements.
 
+## Doctor treatment assignments
+
+`GET /api/clinic-dashboard/clinics/:clinicId/doctor-treatments` returns the selected clinic's assignments,
+including inactive doctors and offers. `POST` on the same path adds offers to one doctor. Both operations
+require `X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1` and a current staff assignment to the selected
+clinic. GET requires `clinic-treatments:view` and POST requires `clinic-treatments:edit`. Responses are private
+and uncached. Neither operation accepts a query string.
+
+A POST body contains a doctor ID and one to 100 offers. Each offer requires an explicit specialization level
+of `general_practice`, `specialist` or `sub_specialist`.
+
+```json
+{
+  "doctorId": "14",
+  "assignments": [{ "offeringId": "31", "specializationLevel": "specialist" }]
+}
+```
+
+Both operations return `{ clinicId, assignments }`. Each assignment contains `id`, `doctorId`, `offeringId`
+and `specializationLevel`. IDs are decimal strings. The POST response includes all saved links for this doctor.
+The client sends the clinic offer ID. The server resolves its catalogue treatment and stores the existing
+`doctortreatments` relation under the clinic's authorization lock. An invalid doctor or offer, including an
+offer from another clinic in the same group, rejects the batch with 404. Missing fields or unsupported keys
+return 400. Lost access returns 403.
+
+Repeated and omitted offers keep their existing assignments and levels. Adding a link leaves both publication
+settings unchanged. After commit, the clinic detail cache refreshes for both languages. Public links between
+the doctor and treatment use the existing active records.
+
 ## Clinic Treatment Contract
 
 The treatment capability uses one focused custom Payload endpoint rather than generic collection REST:

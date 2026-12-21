@@ -264,7 +264,7 @@ barrier and stored ownership checks. Draft operations do not invalidate public o
 the existing Website-owned post-commit clinic revalidation plan. Profile writes do not retry automatically.
 
 Draft creation accepts only `{ expectedPublishedRevision }`. The server copies the current published name,
-description, public postal address, supported languages, and opening hours into revision `1`; callers cannot supply
+description, public postal address, supported languages, opening hours and visit information into revision `1`. Callers cannot supply
 initial field values or a clinic ID in the request body. Draft updates require the complete draft-owned field set plus
 `expectedPublishedRevision` and `expectedDraftRevision`.
 
@@ -292,6 +292,13 @@ type ClinicProfileSourceFieldsDTO = {
   }
   descriptionText: string
   name: string
+  visitInformation?: {
+    facilities?: {
+      attributes: Array<"wifi" | "privateRooms" | "companions">
+      accessibility: Array<"stepFreeEntrance" | "lift" | "accessibleToilet">
+      inpatientBeds?: number
+    }
+  }
   openingHours?: Record<
     "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday",
     { closesAt: string; isClosed: boolean; opensAt: string }
@@ -320,7 +327,18 @@ or stale draft base returns `409 CLINIC_PROFILE_CONFLICT`. A missing draft retur
 structurally valid but business-incomplete draft remains saveable and returns the same code with `422` only when
 publication is attempted.
 
-The draft owns only clinic name, description, public address, supported languages, and opening hours. Coordinates,
+The Dashboard sends `X-Findmydoc-Clinic-Profile-Contract: clinic-profile-v2` on all five profile operations.
+The response varies on this header. Without it, the API omits visit information from both snapshots and rejects
+visit fields in a save command. Unknown versions return 400. Omission preserves stored visit information.
+A supplied `visitInformation` replaces its contents. Send `{}` to clear the group. Both facility lists accept
+distinct values independently. Bed counts are optional nonnegative integers, including zero.
+
+Deploy the additive storage and Website provider before the Dashboard consumer. The `clinics` and
+`clinic_profile_drafts` tables each gain a nullable `visit_information_facilities_inpatient_beds` column and
+two ordered child tables with the suffixes `_facilities` and `_accessibility`. Existing records need no backfill.
+Roll back the Dashboard first and retain the additive storage.
+
+The draft owns only clinic name, description, public address, supported languages, opening hours and visit information. Coordinates,
 gallery entries, doctors, treatments, contact fields, trust state, and every other clinic field remain outside the
 draft and publish mutation. An unchanged description keeps its stored rich-text document exactly; deliberately changed
 plain text is stored as canonical rich-text paragraphs.
@@ -328,6 +346,11 @@ plain text is stored as canonical rich-text paragraphs.
 Draft read, create, update, and discard do not mutate `clinics` and do not trigger public revalidation. Publish checks
 and writes the clinic plus draft deletion in one database transaction. It then dispatches the existing clinic-surface
 revalidation event after commit.
+
+The public clinic detail loader reads facilities from the published clinic. It caches the structured choices
+with the clinic detail source and formats the selected values in German or English after the cache read.
+The profile hides empty rows and omits the facilities panel when the clinic provides no details. A clinic can
+publish accessibility information independently of Wi-Fi, rooms and companion arrangements.
 
 ## Clinic Treatment Contract
 
@@ -966,8 +989,8 @@ Pragma: no-cache
 Expires: 0
 ```
 
-Bootstrap varies by Authorization, the inquiry-domain contract and the clinic-scope contract headers. Unconverted
-clinic-profile routes retain their existing Authorization and inquiry-domain contract Vary values.
+Bootstrap varies by Authorization, the inquiry-domain contract and the clinic-scope contract headers.
+The profile endpoints also vary by the clinic-profile contract header.
 
 ## Environment Matrix
 

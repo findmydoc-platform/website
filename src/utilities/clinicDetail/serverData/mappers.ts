@@ -147,13 +147,6 @@ function resolveMedicalSpecialtyName(value: unknown): string | null {
   return specialty.displayName?.trim() || specialty.name?.trim() || null
 }
 
-function resolveTreatmentCategory(value: unknown): string | undefined {
-  if (!value || typeof value !== 'object') return undefined
-
-  const treatment = value as Partial<Treatment>
-  return resolveMedicalSpecialtyName(treatment.medicalSpecialty) ?? undefined
-}
-
 function buildTreatmentComparisonHref(treatmentId: number, locale: UiCopyLocale): string {
   return buildListingComparisonHref(
     {
@@ -274,13 +267,15 @@ function mapTreatments(
     const doctorIds = treatmentRelationId === null ? undefined : doctorIdsByTreatment.get(treatmentRelationId)
 
     const name = typeof treatment === 'object' ? treatment?.displayName?.trim() || treatment?.name?.trim() : undefined
+    const specialty = typeof treatment === 'object' ? treatment?.medicalSpecialty : undefined
 
     return {
       id: String(treatmentId),
       name: name || undefined,
       offerDetails: readOfferDetails(entry.offerDetails),
       priceFrom: Number.isFinite(entry.price) ? entry.price : undefined,
-      category: resolveTreatmentCategory(treatment),
+      category: resolveMedicalSpecialtyName(specialty) ?? undefined,
+      specialtyId: extractRelationId(specialty) ?? undefined,
       ...(doctorIds ? { doctorIds } : {}),
       comparisonHref:
         typeof treatmentRelationId === 'number' ? buildTreatmentComparisonHref(treatmentRelationId, locale) : undefined,
@@ -610,6 +605,7 @@ export function mapClinicToClinicDetailSourceData({
     }),
     location: buildLocation(clinic, cityNameById, locale),
     ...(openingHours ? { openingHours } : {}),
+    facilities: clinic.visitInformation?.facilities,
     freshness: mapClinicFreshness({
       clinic,
       clinicTreatments,

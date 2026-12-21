@@ -7,33 +7,33 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE TYPE "public"."enum_clinics_facilities" AS ENUM('wifi', 'privateRooms', 'companions');
   CREATE TYPE "public"."enum_clinics_accessibility" AS ENUM('stepFreeEntrance', 'lift', 'accessibleToilet');
   CREATE TABLE "clinic_profile_drafts_facilities" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinic_profile_drafts_facilities",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinic_profile_drafts_facilities",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinic_profile_drafts_accessibility" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinic_profile_drafts_accessibility",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinic_profile_drafts_accessibility",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinics_facilities" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinics_facilities",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinics_facilities",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinics_accessibility" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinics_accessibility",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinics_accessibility",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   ALTER TABLE "clinic_profile_drafts" ADD COLUMN "visit_information_facilities_inpatient_beds" numeric;
   ALTER TABLE "clinics" ADD COLUMN "visit_information_facilities_inpatient_beds" numeric;
   ALTER TABLE "clinic_profile_drafts_facilities" ADD CONSTRAINT "clinic_profile_drafts_facilities_parent_fk" FOREIGN KEY ("parent_id") REFERENCES "public"."clinic_profile_drafts"("id") ON DELETE cascade ON UPDATE no action;

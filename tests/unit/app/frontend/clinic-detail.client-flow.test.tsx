@@ -165,6 +165,63 @@ describe('ClinicDetailClientAdapter flow', () => {
     expect(screen.queryByRole('form', { name: 'Clinic appointment request' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    { categories: ['Dental', 'Dental', 'Eyes', 'Skin', 'Ears'], expected: ['A', 'C', 'D', 'E'] },
+    { categories: ['Dental', 'Dental', 'Dental', 'Eyes', 'Skin'], expected: ['A', 'D', 'E', 'B'] },
+    { categories: ['Dental', 'Dental', 'Dental', 'Dental', 'Eyes'], expected: ['A', 'E', 'B', 'C'] },
+    { categories: ['Dental', 'Dental', 'Dental', 'Dental', 'Dental'], expected: ['A', 'B', 'C', 'D'] },
+    { categories: ['Dental', 'Dental', 'Eyes'], expected: ['A', 'C', 'B'] },
+    { categories: [undefined, 'Dental', 'Dental', 'Eyes', 'Skin'], expected: ['B', 'D', 'E', 'A'] },
+  ])('previews one offer per specialty before filling remaining places for $categories', ({ categories, expected }) => {
+    const treatments = categories
+      .map((category, index) => ({
+        id: String(index),
+        name: `Offer ${'ABCDE'[index]}`,
+        category,
+      }))
+      .reverse()
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments }} />)
+
+    const overview = within(screen.getByRole('tabpanel'))
+    const preview = overview.getAllByRole('button', { name: /Offer [A-E]/ })
+    expect(preview).toHaveLength(expected.length)
+    expected.forEach((letter, index) => expect(preview[index]).toHaveTextContent(`Offer ${letter}`))
+  })
+
+  it('previews distinct specialties even when their localized names coincide', () => {
+    const treatments = [
+      { id: '1', name: 'Alignerberatung', category: 'Zahnmedizin', specialtyId: 10 },
+      { id: '2', name: 'Bisskorrektur', category: 'Zahnmedizin', specialtyId: 10 },
+      { id: '3', name: 'Computergestützte Kronenanpassung', category: 'Zahnmedizin', specialtyId: 11 },
+      { id: '4', name: 'Erweiterte Augenuntersuchung', category: 'Augenheilkunde', specialtyId: 12 },
+      { id: '5', name: 'Hautkrebsvorsorge', category: 'Dermatologie', specialtyId: 13 },
+    ]
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments }} locale="de" />)
+
+    const overview = within(screen.getByRole('tabpanel'))
+    expect(overview.getByRole('button', { name: /Kronenanpassung/ })).toBeVisible()
+  })
+
+  it.each([
+    { count: 4, action: 'Pick an offer' },
+    { count: 5, action: 'Browse 5 offers' },
+  ])('opens the full directory from an overview with $count public offers', async ({ count, action }) => {
+    const treatments = clinicDetailFixture.treatments.slice(0, count)
+    const input = getClinicProfileCopyInput('en')
+    const copyInput = {
+      ...input,
+      overview: {
+        ...input.overview,
+        treatments: { ...input.overview.treatments, choose: 'Pick an offer', viewAllCount: 'Browse {count} offers' },
+      },
+    }
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments }} copyInput={copyInput} />)
+
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: action }))
+    const directory = within(await screen.findByRole('dialog'))
+    expect(directory.getAllByRole('article')).toHaveLength(count)
+  })
+
   it('names the English comparison link for the treatment it compares', async () => {
     const treatment = clinicDetailFixture.treatments[0]!
     render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments: [treatment] }} locale="en" />)

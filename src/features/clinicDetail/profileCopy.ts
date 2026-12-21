@@ -40,6 +40,14 @@ export function createClinicProfileCopy(locale: UiCopyLocale, input: ClinicProfi
   return {
     locale,
     retry: input.retry,
+    facilities: {
+      label: t('facilities.label'),
+      subtitle: t('facilities.subtitle'),
+      title: t('facilities.title'),
+      intro: t('facilities.intro'),
+      note: t('facilities.note'),
+      action: t('facilities.action'),
+    },
     weekdays: {
       monday: t('location.weekdayMonday'),
       tuesday: t('location.weekdayTuesday'),
@@ -255,7 +263,8 @@ export function createClinicProfileCopy(locale: UiCopyLocale, input: ClinicProfi
       find: t('treatments.find'),
       offered: t('treatments.offered'),
       teaser: t('treatments.teaser'),
-      viewAll: t('treatments.viewAll'),
+      choose: t('treatments.choose'),
+      viewAllCount: (count: number) => t('treatments.viewAllCount', { count }),
       details: t('treatments.details'),
       detailsFor: (treatment: string) => t('treatments.detailsFor', { treatment }),
       estimatedPrice: t('treatments.estimatedPrice'),

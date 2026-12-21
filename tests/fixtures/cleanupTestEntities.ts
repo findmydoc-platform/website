@@ -23,12 +23,88 @@ function getPrefixQueryableField(collection: TestCollectionSlug): PrefixQueryabl
   return 'slug'
 }
 
+async function deactivateClinicPairs(payload: Payload, clinicId: number) {
+  const where = { clinic: { equals: clinicId } }
+  const doctors = await payload.find({ collection: 'doctors', where, depth: 0, pagination: false, trash: true })
+  const offers = await payload.find({ collection: 'clinictreatments', where, depth: 0, pagination: false })
+  for (const doctor of doctors.docs) {
+    if (doctor.active && !doctor.deletedAt) {
+      await payload.update({ collection: 'doctors', id: doctor.id, data: { active: false }, depth: 0 })
+    }
+  }
+  for (const offer of offers.docs) {
+    if (offer.active) {
+      await payload.update({ collection: 'clinictreatments', id: offer.id, data: { active: false }, depth: 0 })
+    }
+  }
+  return { doctors: doctors.docs, offers: offers.docs }
+}
+
+async function clearDoctorAssignments(payload: Payload, doctorIds: number[]) {
+  if (!doctorIds.length) return
+  const assignments = await payload.find({
+    collection: 'doctortreatments',
+    where: { doctor: { in: doctorIds } },
+    depth: 0,
+    pagination: false,
+  })
+  for (const assignment of assignments.docs) {
+    await payload.delete({ collection: 'doctortreatments', id: assignment.id })
+  }
+}
+
+export async function releaseClinicFixture(payload: Payload, clinicId: number) {
+  const clinic = await payload.findByID({
+    collection: 'clinics',
+    id: clinicId,
+    disableErrors: true,
+    depth: 0,
+    trash: true,
+  })
+  if (!clinic) return
+  if (clinic.status === 'approved' || clinic.profileGallery?.length || clinic.thumbnail) {
+    await payload.update({
+      collection: 'clinics',
+      id: clinicId,
+      data: { status: 'pending', profileGallery: [] },
+      trash: true,
+      depth: 0,
+    })
+  }
+  return deactivateClinicPairs(payload, clinicId)
+}
+
+export async function cleanupClinicFixture(payload: Payload, clinicId: number) {
+  const entries = await releaseClinicFixture(payload, clinicId)
+  if (!entries) return
+  await clearDoctorAssignments(
+    payload,
+    entries.doctors.map(({ id }) => id),
+  )
+  for (const offer of entries.offers) await payload.delete({ collection: 'clinictreatments', id: offer.id })
+  for (const doctor of entries.doctors) {
+    if (doctor.profileImage) {
+      await payload.update({ collection: 'doctors', id: doctor.id, data: { profileImage: null }, trash: true })
+    }
+    await payload.delete({ collection: 'doctors', id: doctor.id, trash: true })
+  }
+  const images = await payload.find({
+    collection: 'clinicMedia',
+    where: { clinic: { equals: clinicId } },
+    pagination: false,
+    depth: 0,
+    trash: true,
+  })
+  for (const image of images.docs) await payload.delete({ collection: 'clinicMedia', id: image.id, trash: true })
+  await payload.delete({ collection: 'clinics', id: clinicId, trash: true })
+}
+
 export async function cleanupTestEntities(payload: Payload, collection: TestCollectionSlug, slugPrefix: string) {
   if (collection === 'patientClinicInquiries') {
     const clinics = await payload.find({
       collection: 'clinics',
       where: { slug: { like: `${slugPrefix}%` } },
-      limit: 100,
+      pagination: false,
       overrideAccess: true,
       depth: 0,
     })
@@ -39,7 +115,7 @@ export async function cleanupTestEntities(payload: Payload, collection: TestColl
     const inquiries = await payload.find({
       collection: 'patientClinicInquiries',
       where: { clinic: { in: clinicIds } },
-      limit: 200,
+      pagination: false,
       overrideAccess: true,
       depth: 0,
     })
@@ -73,26 +149,20 @@ export async function cleanupTestEntities(payload: Payload, collection: TestColl
     const clinics = await payload.find({
       collection: 'clinics',
       where: { slug: { like: `${slugPrefix}%` } },
-      limit: 100,
+      pagination: false,
       overrideAccess: true,
       depth: 0,
     })
 
-    const clinicIds = clinics.docs.map((doc) => doc.id)
-    if (!clinicIds.length) return
-
-    const clinicTreatments = await payload.find({
-      collection: 'clinictreatments',
-      where: { clinic: { in: clinicIds } },
-      limit: 200,
-      overrideAccess: true,
-      depth: 0,
-    })
-
-    for (const doc of clinicTreatments.docs) {
-      await payload.delete({ collection: 'clinictreatments', id: doc.id, overrideAccess: true })
+    for (const clinic of clinics.docs) {
+      const entries = await releaseClinicFixture(payload, clinic.id)
+      if (!entries) continue
+      await clearDoctorAssignments(
+        payload,
+        entries.doctors.map(({ id }) => id),
+      )
+      for (const offer of entries.offers) await payload.delete({ collection: 'clinictreatments', id: offer.id })
     }
-
     return
   }
 
@@ -104,11 +174,21 @@ export async function cleanupTestEntities(payload: Payload, collection: TestColl
   const { docs } = await payload.find({
     collection: collection as CollectionSlug,
     where,
-    limit: 200,
+    pagination: false,
     overrideAccess: true,
     depth: 0,
   })
 
+  if (collection === 'clinics') {
+    for (const doc of docs) await cleanupClinicFixture(payload, Number(doc.id))
+    return
+  }
+  if (collection === 'doctors') {
+    await clearDoctorAssignments(
+      payload,
+      docs.map(({ id }) => Number(id)),
+    )
+  }
   for (const doc of docs) {
     await payload.delete({ collection: collection as CollectionSlug, id: doc.id, overrideAccess: true })
   }

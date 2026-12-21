@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import type { Payload } from 'payload'
+import { createInactiveDoctor } from './createClinicFixture'
 
 type PairOptions = {
   clinicId: number
@@ -45,4 +47,9 @@ export async function createClinicPair(payload: Payload, options: PairOptions) {
     offer = await payload.update({ collection: 'clinictreatments', id: offer.id, data: { active: true }, depth: 0 })
   }
   return { doctor, offer, treatmentId, assignment }
+}
+
+export async function createActiveClinicPair(payload: Payload, clinicId: number, treatmentId?: number) {
+  const doctor = await createInactiveDoctor(payload, clinicId, randomUUID())
+  return createClinicPair(payload, { clinicId, doctorId: doctor.id, treatmentId, active: 'both' })
 }

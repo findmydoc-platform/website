@@ -62,6 +62,18 @@ describe('inquiry preparation handoff', () => {
     vi.useRealTimers()
   })
 
+  it('reconciles an invalid selection between resume and automatic submission without a retry', async () => {
+    const invalid = { ...saved, status: 'selection-invalid', field: 'pair' }
+    request
+      .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))
+      .mockResolvedValueOnce(Response.json({ field: 'pair' }, { status: 400 }))
+    const result = await openInbox()
+    expect(result.current.items).toMatchObject([invalid])
+    expect(result.current.unknown).toEqual([])
+    expect(result.current.loading).toEqual([])
+    expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
+  })
+
   it.each([
     ['numeric ID', { ...submitted, inquiryId: 23 }],
     ['blank ID', { ...submitted, inquiryId: '  ' }],
@@ -164,6 +176,26 @@ describe('inquiry preparation handoff', () => {
     expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
     expect(result.current.error).toBeTruthy()
     expect(result.current.unknown).toEqual([saved.reference])
+  })
+
+  it('keeps an uncertain submission pending when a stale choice only refers to an earlier attempt', async () => {
+    const invalid = {
+      ...saved,
+      status: 'selection-invalid',
+      field: 'pair',
+      firstAttemptAt: submitted.firstAttemptAt,
+      attemptKey: submitted.attemptKey,
+    }
+    request
+      .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))
+      .mockRejectedValueOnce(new Error('Connection interrupted'))
+      .mockImplementation(async () => Response.json({ preparations: [invalid], nextCursor: null }))
+    const result = await openInbox()
+    expect(result.current.unknown).toEqual([saved.reference])
+    request.mockResolvedValueOnce(Response.json({ preparations: [submitted], nextCursor: null }))
+    await act(() => result.current.refresh())
+    expect(result.current.items).toMatchObject([{ status: 'submitted', inquiryId: '23' }])
+    expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
   })
 
   it('only offers a manual retry once the matching attempt has settled', async () => {

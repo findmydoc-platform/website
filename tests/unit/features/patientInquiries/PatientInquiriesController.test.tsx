@@ -116,6 +116,52 @@ describe('PatientInquiriesController', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['doctor', 'treatment', 'pair'] as const)(
+    'explains a stale %s on resume without sending it',
+    async (field) => {
+      const messages = structuredClone(patientInquiryStoryMessages.en)
+      const handoff = messages.website.inquiry.handoff!
+      handoff[`${field}Unavailable`] = `Fix synthetic ${field}`
+      const receipt = {
+        reference: '730dc63f-2998-47b6-bf13-350cf0e87494',
+        authorizedAt: '2026-11-15T12:00:00.000Z',
+        expiresAt: '2026-11-16T12:00:00.000Z',
+        status: 'selection-invalid' as const,
+        field,
+        clinicName: 'Sample Clinic',
+      }
+      const reads = vi.fn().mockResolvedValueOnce(Response.json({ preparations: [receipt], nextCursor: null }))
+      vi.stubGlobal('fetch', reads)
+      render(
+        <RuntimePatientInquiriesController
+          messages={messages}
+          api={createApi()}
+          loginHref="/login/patient"
+          mode="index"
+          initialPreparations={[receipt]}
+        />,
+      )
+      const notice = await screen.findByText(`Fix synthetic ${field}`)
+      expect(notice.closest('li')?.querySelector('button')).toBeNull()
+      expect(reads).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('keeps inbox links available after resuming an empty draft list without restarting the load', async () => {
+    const api = createApi()
+    const reads = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ preparations: [], nextCursor: null }))
+      .mockReturnValue(deferred<Response>().promise)
+    vi.stubGlobal('fetch', reads)
+    render(<PatientInquiriesController api={api} loginHref="/login/patient" mode="index" initialPreparations={[]} />)
+    const link = await screen.findByRole('link', { name: /Izmir Coast Dental/ })
+    expect(link.getAttribute('href')).toBe('/en/patient/inquiries/inquiry-1')
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(api.readQueue).toHaveBeenCalledTimes(1)
   })
 
   it.each([

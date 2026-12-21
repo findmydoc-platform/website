@@ -32,7 +32,7 @@ import { ClinicProfileDirectory } from './ClinicProfileDirectory'
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
 import motion from './ClinicProfileMotion.module.css'
-import { verificationTone, visibleSpecialty } from './clinicProfileDisplay'
+import { selectTreatmentPreview, verificationTone, visibleSpecialty } from './clinicProfileDisplay'
 import { ClinicProfileSectionHeading } from './ClinicProfileSectionHeading'
 import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
 
@@ -127,7 +127,7 @@ export function ClinicProfileExperience({
     current?.destination.type === 'doctor' ||
     current?.destination.type === 'treatment' ||
     current?.destination.type === 'facilities'
-  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
+  const previewTreatments = selectTreatmentPreview(data.treatments, copy.locale)
 
   React.useLayoutEffect(() => {
     if (!current) return
@@ -733,10 +733,12 @@ export function ClinicProfileExperience({
               type="button"
               variant="secondary"
               size="lg"
-              className="mt-6 gap-3 motion-reduce:transition-none"
+              className="mt-6 h-auto min-h-12 max-w-full gap-3 whitespace-normal motion-reduce:transition-none"
               onClick={browseActions.showTreatments}
             >
-              {copy.treatments.viewAll}{' '}
+              {previewTreatments.length === data.treatments.length
+                ? copy.treatments.choose
+                : copy.treatments.viewAllCount(data.treatments.length)}{' '}
               <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
             </Button>
           </section>
@@ -1120,8 +1122,12 @@ function TreatmentPreview({
         <span className="mb-2 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary sm:size-12">
           <Icon className="size-5 sm:size-6" aria-hidden="true" />
         </span>
-        {item.category ? <span className="text-[10px] font-normal text-foreground/80">{item.category}</span> : null}
-        <span className="max-w-full text-base leading-tight font-bold [overflow-wrap:anywhere] text-secondary sm:text-lg">
+        {item.category ? (
+          <span className="max-w-full text-[10px] font-normal [overflow-wrap:anywhere] hyphens-auto text-foreground/80">
+            {item.category}
+          </span>
+        ) : null}
+        <span className="max-w-full text-base leading-tight font-bold text-balance [overflow-wrap:anywhere] hyphens-auto text-secondary sm:text-lg">
           {item.name}
         </span>
         {selected ? <span className="text-xs text-primary">{copy.inquiry.selected}</span> : null}

@@ -9,7 +9,7 @@ import { cleanupTestEntities } from '../tests/fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../tests/fixtures/createClinicFixture'
 import { deriveDatabaseConfig } from './test-database-harness.mjs'
 
-type OverviewFixture = 'complete' | 'sparse' | 'unpublished'
+type OverviewFixture = 'complete' | 'sparse' | 'unpublished' | 'shortlist'
 
 function parseArgs(argv: string[]) {
   const [command, ...rest] = argv
@@ -38,8 +38,8 @@ function parseArgs(argv: string[]) {
 
     if (arg === '--overview') {
       const variant = rest[index + 1]
-      if (variant !== 'complete' && variant !== 'sparse' && variant !== 'unpublished') {
-        throw new Error('Expected --overview to be complete, sparse, or unpublished.')
+      if (variant !== 'complete' && variant !== 'sparse' && variant !== 'unpublished' && variant !== 'shortlist') {
+        throw new Error('Expected --overview to be complete, sparse, unpublished, or shortlist.')
       }
       overview = variant
       index += 1
@@ -60,7 +60,7 @@ function parseArgs(argv: string[]) {
     throw new Error(`Unknown argument: ${arg}`)
   }
 
-  if (!/^e2e-clinic-(?:map-\d{13}|overview-\d{13}(?:-(?:complete|sparse|unpublished))?)$/.test(prefix)) {
+  if (!/^e2e-clinic-(?:map-\d{13}|overview-\d{13}(?:-(?:complete|sparse|unpublished|shortlist))?)$/.test(prefix)) {
     throw new Error('Expected an isolated clinic E2E fixture prefix.')
   }
 
@@ -140,6 +140,8 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
     overrideAccess: true,
     depth: 0,
   })
+
+  if (overview === 'shortlist') await createShortlistOffers(prefix, clinic.id, doctor.id)
 
   if (overview === 'complete') {
     const editorialOptions = { overrideAccess: true, context: { disableRevalidate: true } } as const
@@ -273,6 +275,70 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
   process.stdout.write(
     `${JSON.stringify({ id: updatedClinic.id, slug: updatedClinic.slug, status: updatedClinic.status })}\n`,
   )
+}
+
+async function createShortlistOffers(prefix: string, clinic: number, doctor: number) {
+  const options = { overrideAccess: true, depth: 0, context: { disableRevalidate: true } } as const
+  const specialties = [
+    [
+      'Orthodontics',
+      'Zahnmedizin',
+      [
+        ['Aligner consultation', 'Alignerberatung'],
+        ['Braces adjustment', 'Bisskorrektur'],
+      ],
+    ],
+    ['Prosthodontics', 'Zahnmedizin', [['Crown fitting', 'Computergestützte Kronenanpassung']]],
+    ['Eye care', 'Augenheilkunde', [['Eye examination', 'Erweiterte Augenuntersuchung']]],
+    ['Dermatology', 'Dermatologie', [['Skin assessment', 'Hautkrebsvorsorge']]],
+  ] as const
+  for (const [english, german, offers] of specialties) {
+    const specialty = await payload.create({
+      collection: 'medical-specialties',
+      locale: 'en',
+      data: { name: `${prefix}-${english}`, displayName: english, iconKey: fallbackMedicalSpecialtyIconKey },
+      ...options,
+    })
+    await payload.update({
+      collection: 'medical-specialties',
+      id: specialty.id,
+      locale: 'de',
+      data: { displayName: german },
+      ...options,
+    })
+    for (const [name, translation] of offers) {
+      const treatment = await payload.create({
+        collection: 'treatments',
+        locale: 'en',
+        data: {
+          name: `${prefix}-${name}`,
+          displayName: name,
+          description: canonicalizeDescriptionText('Fixture treatment description') as NonNullable<
+            Clinic['description']
+          >,
+          medicalSpecialty: specialty.id,
+        },
+        ...options,
+      })
+      await payload.update({
+        collection: 'treatments',
+        id: treatment.id,
+        locale: 'de',
+        data: { displayName: translation },
+        ...options,
+      })
+      await payload.create({
+        collection: 'clinictreatments',
+        data: { clinic, treatment: treatment.id, active: true, price: 250 },
+        ...options,
+      })
+      await payload.create({
+        collection: 'doctortreatments',
+        data: { doctor, treatment: treatment.id, specializationLevel: 'specialist' },
+        ...options,
+      })
+    }
+  }
 }
 
 async function createTreatmentAssignmentFixtures(

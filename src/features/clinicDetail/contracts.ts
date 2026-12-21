@@ -35,6 +35,7 @@ export type ClinicDetailTreatment = {
   name: string
   priceFrom?: number
   category?: string
+  specialtyId?: number
   doctorIds?: string[]
   comparisonLink?: {
     href: string

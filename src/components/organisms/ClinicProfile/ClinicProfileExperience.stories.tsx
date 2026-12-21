@@ -89,8 +89,7 @@ export const OverviewTreatments: Story = {
     const canvas = within(canvasElement)
     const overview = canvas.getByRole('tabpanel', { name: 'Overview' })
     const treatmentName = 'Asthma Management Plan'
-    const viewAll = within(overview).getByRole('button', { name: 'View all treatments' })
-    const treatment = within(viewAll.closest('section')!).getByRole('button', {
+    const treatment = within(overview).getByRole('button', {
       name: (name) => name.includes(treatmentName),
     })
     await expect(treatment).toBeVisible()

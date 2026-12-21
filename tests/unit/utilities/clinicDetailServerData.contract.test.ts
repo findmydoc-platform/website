@@ -692,6 +692,7 @@ describe('getClinicDetailServerData (contract)', () => {
       name: 'Vorsorgeuntersuchung',
       priceFrom: 120,
       category: 'Kinderheilkunde',
+      specialtyId: 401,
       comparisonLink: { href: '/listing-comparison?treatment=301' },
     })
     expect(result?.doctors[0]).toMatchObject({

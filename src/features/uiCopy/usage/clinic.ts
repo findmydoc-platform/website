@@ -87,6 +87,7 @@ export const clinicUsage = [
   ...placements(
     'website.clinicProfile.treatments.',
     [
+      'choose',
       'compare',
       'comparisonAction',
       'comparisonActionFor',
@@ -101,7 +102,7 @@ export const clinicUsage = [
       'selectFor',
       'teaser',
       'unnamed',
-      'viewAll',
+      'viewAllCount',
     ],
     'clinic-treatments',
     'Treatments',

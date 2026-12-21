@@ -532,6 +532,34 @@ describe('demo review workflow seed integration', { concurrent: false }, () => {
     })
   }, 180_000)
 
+  it('publishes the nine complete clinics and keeps the remaining active pairs private', async () => {
+    const clinics = await payload.find({ collection: 'clinics', depth: 0, pagination: false, overrideAccess: false })
+    expect(clinics.docs).toHaveLength(9)
+    for (const clinic of clinics.docs) {
+      expect(clinic.openingHours).toBeTruthy()
+      expect(clinic.profileGallery).toHaveLength(1)
+    }
+    const doctors = await payload.find({ collection: 'doctors', depth: 0, pagination: false, overrideAccess: false })
+    const offers = await payload.find({
+      collection: 'clinictreatments',
+      depth: 0,
+      pagination: false,
+      overrideAccess: false,
+    })
+    expect(new Set(doctors.docs.map((doctor) => doctor.clinic))).toEqual(new Set(clinics.docs.map(({ id }) => id)))
+    expect(offers.docs).toHaveLength(28)
+    expect(offers.docs.every((offer) => clinics.docs.some((clinic) => clinic.id === offer.clinic))).toBe(true)
+    expect(
+      (
+        await payload.count({
+          collection: 'clinictreatments',
+          overrideAccess: true,
+          where: { active: { equals: true } },
+        })
+      ).totalDocs,
+    ).toBe(31)
+  })
+
   it('enforces central platform, clinic, tenant, and public visibility boundaries', async () => {
     const [clinicResult, platformResult] = await Promise.all([
       payload.find({
@@ -680,6 +708,9 @@ describe('demo review workflow seed integration', { concurrent: false }, () => {
     const result = await runDemoSeeds(payload)
 
     expect(result.failures).toEqual([])
+    for (const name of ['doctor-activation', 'clinic-treatment-activation', 'clinic-publication']) {
+      expect(result.units.find((unit) => unit.name === name)).toMatchObject({ created: 0, updated: 0 })
+    }
     expect(await readWorkflowHistory(payload)).toEqual(firstHistory)
 
     const persistedClinicStaff = await payload.findByID({

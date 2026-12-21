@@ -29,7 +29,7 @@ import { runDemoSeeds } from '@/endpoints/seed/demo'
 import { runBaselineSeeds } from '@/endpoints/seed/baseline'
 import * as provisioning from '@/auth/utilities/supabaseProvision'
 import { createTinyPngFile } from '../fixtures/mediaFile'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import {
   asClinicScopedPayloadUser,
@@ -55,7 +55,7 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
 
   it('removes complete demo aggregates and files, preserves accounts, and supports reseeding', async () => {
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const { clinic, doctor } = await createClinicFixture(payload, city.id, { slugPrefix: 'seed-reset' })
+    const { clinic, doctor } = await createPublicClinicFixture(payload, city.id, { slugPrefix: 'seed-reset' })
     const patient = await createPatientTestUser(payload, { emailPrefix: 'seed-reset-patient' })
     const req = await createLocalReq({ user: asPayloadPatientUser(patient) }, payload)
     const created = await createVerifiedPatientInquiry(req, {
@@ -332,6 +332,8 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       'clinicGalleryEntries',
       'clinicGalleryMedia',
       'clinics',
+      'doctortreatments',
+      'clinictreatments',
       'doctors',
       'doctorMedia',
       'clinicMedia',

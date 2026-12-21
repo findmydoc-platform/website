@@ -6,6 +6,8 @@ import { canonicalizeDescriptionText } from '../src/features/clinicDashboard/pro
 import { resolveServerRuntimeEnvironment } from '../src/features/runtimePolicy'
 import { createTinyPngFile } from '../tests/fixtures/mediaFile'
 import { cleanupTestEntities } from '../tests/fixtures/cleanupTestEntities'
+import { createClinicPair } from '../tests/fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../tests/fixtures/createPublicClinicFixture'
 import { createClinicFixture } from '../tests/fixtures/createClinicFixture'
 import { deriveDatabaseConfig } from './test-database-harness.mjs'
 
@@ -129,17 +131,29 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
     slugPrefix: prefix,
   })
 
-  const updatedClinic = await payload.update({
-    collection: 'clinics',
-    id: clinic.id,
-    data: {
-      status: overview === 'unpublished' ? 'pending' : 'approved',
-      ...(overview ? { description: null } : {}),
-      ...(overview !== 'sparse' ? { coordinates: [13.405, 52.52] } : {}),
-    },
-    overrideAccess: true,
-    depth: 0,
-  })
+  if (overview !== 'unpublished' && overview !== 'complete') {
+    await prepareClinicGalleryAndHours(payload, clinic.id)
+    if (overview !== 'shortlist') {
+      const specialty = await payload.create({
+        collection: 'medical-specialties',
+        data: { name: `${prefix}-specialty`, iconKey: fallbackMedicalSpecialtyIconKey },
+      })
+      const treatment = await payload.create({
+        collection: 'treatments',
+        data: {
+          name: `${prefix}-treatment`,
+          description: canonicalizeDescriptionText('Synthetic consultation') as NonNullable<Clinic['description']>,
+          medicalSpecialty: specialty.id,
+        },
+      })
+      await createClinicPair(payload, {
+        clinicId: clinic.id,
+        doctorId: doctor.id,
+        treatmentId: treatment.id,
+        active: 'both',
+      })
+    }
+  }
 
   if (overview === 'shortlist') await createShortlistOffers(prefix, clinic.id, doctor.id)
 
@@ -160,12 +174,12 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
       },
       ...editorialOptions,
     })
-    await payload.create({
+    const primaryOffer = await payload.create({
       collection: 'clinictreatments',
       data: {
         clinic: clinic.id,
         treatment: treatment.id,
-        active: true,
+        active: false,
         price: 1234.56,
         offerDetails: {
           summary: 'Our two-visit assessment',
@@ -267,7 +281,6 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
         id: clinic.id,
         locale,
         data: {
-          profileGallery: [image.id],
           visitInformation: {
             facilities: {
               attributes: ['wifi', 'privateRooms', 'companions'],
@@ -283,8 +296,21 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
         context: { disableRevalidate: true },
       })
     }
-    await createTreatmentAssignmentFixtures(prefix, city.id, clinic.id, doctor.id, treatment.id, specialty.id)
+    await prepareClinicGalleryAndHours(payload, clinic.id, image.id)
+    await createTreatmentAssignmentFixtures(prefix, clinic.id, doctor.id, primaryOffer.id, specialty.id)
   }
+
+  const updatedClinic = await payload.update({
+    collection: 'clinics',
+    id: clinic.id,
+    data: {
+      status: overview === 'unpublished' ? 'pending' : 'approved',
+      ...(overview ? { description: null } : {}),
+      ...(overview !== 'sparse' ? { coordinates: [13.405, 52.52] } : {}),
+    },
+    overrideAccess: true,
+    depth: 0,
+  })
 
   process.stdout.write(
     `${JSON.stringify({ id: updatedClinic.id, slug: updatedClinic.slug, status: updatedClinic.status })}\n`,
@@ -341,15 +367,12 @@ async function createShortlistOffers(prefix: string, clinic: number, doctor: num
         data: { displayName: translation },
         ...options,
       })
-      await payload.create({
-        collection: 'clinictreatments',
-        data: { clinic, treatment: treatment.id, active: true, price: 250 },
-        ...options,
-      })
-      await payload.create({
-        collection: 'doctortreatments',
-        data: { doctor, treatment: treatment.id, specializationLevel: 'specialist' },
-        ...options,
+      await createClinicPair(payload, {
+        clinicId: clinic,
+        doctorId: doctor,
+        treatmentId: treatment.id,
+        price: 250,
+        active: 'both',
       })
     }
   }
@@ -357,25 +380,13 @@ async function createShortlistOffers(prefix: string, clinic: number, doctor: num
 
 async function createTreatmentAssignmentFixtures(
   prefix: string,
-  cityId: number,
   clinicId: number,
   doctorId: number,
-  treatmentId: number,
+  offerId: number,
   specialtyId: number,
 ) {
   const options = { overrideAccess: true, depth: 0, context: { disableRevalidate: true } } as const
-  const { clinic: foreignClinic, doctor: foreignDoctor } = await createClinicFixture(payload, cityId, {
-    slugPrefix: `${prefix}-foreign`,
-    clinicIndex: 1,
-    doctorIndex: 1,
-  })
-  await payload.update({
-    collection: 'clinics',
-    id: foreignClinic.id,
-    data: { status: 'approved' },
-    ...options,
-  })
-  const createDoctor = (firstName: string, active: boolean) =>
+  const createDoctor = (firstName: string) =>
     payload.create({
       collection: 'doctors',
       data: {
@@ -385,17 +396,17 @@ async function createTreatmentAssignmentFixtures(
         gender: 'female',
         clinic: clinicId,
         slug: `${prefix}-doctor-${firstName.toLowerCase()}`,
-        active,
+        active: false,
         languages: ['english'],
         qualifications: ['E2E Medical Board Certificate'],
       },
       ...options,
     })
-  const secondDoctor = await createDoctor('Robin', true)
-  await createDoctor('Morgan', true)
-  const inactiveDoctor = await createDoctor('Jamie', false)
+  const robin = await createDoctor('Robin')
+  const morgan = await createDoctor('Morgan')
+  const jamie = await createDoctor('Jamie')
 
-  const createOffer = async (label: string, clinic: number, active: boolean, price = 250) => {
+  const createTreatment = async (label: string) => {
     const treatment = await payload.create({
       collection: 'treatments',
       data: {
@@ -414,34 +425,31 @@ async function createTreatmentAssignmentFixtures(
         ...options,
       })
     }
-    await payload.create({
-      collection: 'clinictreatments',
-      data: { clinic, treatment: treatment.id, active, price },
-      ...options,
-    })
     return treatment.id
   }
-  const secondTreatmentId = await createOffer('Fixture checkup', clinicId, true, 0)
-  const unassignedTreatmentId = await createOffer('Fixture consultation', clinicId, true)
-  const inactiveTreatmentId = await createOffer('Fixture inactive treatment', clinicId, false)
-  const foreignTreatmentId = await createOffer('Fixture foreign treatment', foreignClinic.id, true)
-
-  for (const [doctor, treatment] of [
-    [doctorId, treatmentId],
-    [secondDoctor.id, treatmentId],
-    [secondDoctor.id, secondTreatmentId],
-    [inactiveDoctor.id, treatmentId],
-    [doctorId, inactiveTreatmentId],
-    [doctorId, foreignTreatmentId],
-    [foreignDoctor.id, treatmentId],
-    [foreignDoctor.id, unassignedTreatmentId],
-  ] as const) {
-    await payload.create({
-      collection: 'doctortreatments',
-      data: { doctor, treatment, specializationLevel: 'specialist' },
-      ...options,
-    })
-  }
+  await createClinicPair(payload, { clinicId, doctorId, offerId, active: 'both' })
+  await createClinicPair(payload, { clinicId, doctorId: robin.id, offerId, active: 'doctor' })
+  await createClinicPair(payload, {
+    clinicId,
+    doctorId: robin.id,
+    treatmentId: await createTreatment('Fixture checkup'),
+    price: 0,
+    active: 'offer',
+  })
+  await createClinicPair(payload, {
+    clinicId,
+    doctorId: jamie.id,
+    treatmentId: await createTreatment('Fixture consultation'),
+    active: 'offer',
+  })
+  const inactive = await createClinicPair(payload, {
+    clinicId,
+    doctorId: morgan.id,
+    treatmentId: await createTreatment('Fixture inactive treatment'),
+    active: 'doctor',
+  })
+  await createClinicPair(payload, { clinicId, doctorId: jamie.id, offerId })
+  await createClinicPair(payload, { clinicId, doctorId, offerId: inactive.offer.id })
 }
 
 async function cleanupFixture(prefix: string) {
@@ -452,14 +460,9 @@ async function cleanupFixture(prefix: string) {
     depth: 0,
     overrideAccess: true,
     where: { slug: { like: `${prefix}%` } },
+    pagination: false,
   })
   for (const doctor of doctors.docs) {
-    await payload.delete({
-      collection: 'doctortreatments',
-      where: { doctor: { equals: doctor.id } },
-      overrideAccess: true,
-      context: { disableRevalidate: true },
-    })
     await payload.delete({
       collection: 'doctorspecialties',
       where: { doctor: { equals: doctor.id } },
@@ -482,26 +485,6 @@ async function cleanupFixture(prefix: string) {
     where: { name: { like: `${prefix}%` } },
     overrideAccess: true,
   })
-  const clinics = await payload.find({
-    collection: 'clinics',
-    depth: 0,
-    overrideAccess: true,
-    where: { slug: { like: `${prefix}%` } },
-  })
-  for (const clinic of clinics.docs) {
-    if (!clinic.profileGallery?.length) continue
-    await payload.update({
-      collection: 'clinics',
-      id: clinic.id,
-      data: { profileGallery: [] },
-      overrideAccess: true,
-      context: { disableRevalidate: true },
-    })
-    for (const mediaId of clinic.profileGallery) {
-      const id = extractRelationId(mediaId)
-      if (id !== null) await payload.delete({ collection: 'clinicMedia', id, overrideAccess: true })
-    }
-  }
   await cleanupTestEntities(payload, 'clinics', prefix)
   await cleanupTestEntities(payload, 'cities', prefix)
   await cleanupTestEntities(payload, 'countries', prefix)

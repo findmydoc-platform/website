@@ -469,6 +469,7 @@ test.describe('published clinic overview languages', () => {
           await expect(
             page.getByRole('dialog').getByRole('button', { name: labels.treatment, exact: true }),
           ).toBeVisible()
+          await expect(page.getByRole('dialog').getByRole('button', { name: /Fixture consultation/ })).toHaveCount(0)
           await page.keyboard.press('Escape')
           await expect(chooseTreatment).toBeFocused()
 
@@ -487,6 +488,7 @@ test.describe('published clinic overview languages', () => {
             /^(auto|scroll)$/,
           )
           if (locale === 'de') await page.setViewportSize({ width, height: 500 })
+          await expect(dialog.getByRole('button', { name: /Morgan Example|Jamie Example/ })).toHaveCount(0)
           const viewDoctor = dialog.getByRole('button', { name: labels.viewDoctor })
           await viewDoctor.scrollIntoViewIfNeeded()
           await expect(dialog.getByRole('button', { name: /^(Schließen|Close)$/i })).toBeInViewport({ ratio: 1 })
@@ -644,17 +646,8 @@ test.describe('published clinic overview languages', () => {
         )
 
         if (width === 375) {
-          await page
-            .getByRole('button', { name: /Fixture consultation/ })
-            .first()
-            .click()
-          const consultation = page.getByRole('dialog', { name: 'Fixture consultation' })
-          await expect(consultation.getByRole('list')).toHaveCount(0)
-          await page.keyboard.press('Escape')
-          await page.getByRole('button', { name: 'Morgan Example', exact: true }).click()
-          const morgan = page.getByRole('dialog', { name: 'Morgan Example' })
-          await expect(morgan.getByRole('list')).toHaveCount(0)
-          await page.keyboard.press('Escape')
+          await expect(page.getByRole('button', { name: /Fixture consultation/ })).toHaveCount(0)
+          await expect(page.getByRole('button', { name: 'Morgan Example', exact: true })).toHaveCount(0)
         }
 
         await treatment.press('Enter')

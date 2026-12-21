@@ -1,14 +1,12 @@
 import { expect, it } from 'vitest'
 
-import { loadSeedFile } from '@/endpoints/seed/utils/load-json'
+import clinics from '@/endpoints/seed/data/demo/clinics.json'
+import doctors from '@/endpoints/seed/data/demo/doctors.json'
+import offers from '@/endpoints/seed/data/demo/clinicTreatments.json'
+import assignments from '@/endpoints/seed/data/demo/doctorTreatments.json'
+import images from '@/endpoints/seed/data/demo/clinicMedia.json'
 
-it('provides local assignments for every active demo offer and a complete profile for each public clinic', async () => {
-  const clinics = await loadSeedFile('demo', 'clinics')
-  const doctors = await loadSeedFile('demo', 'doctors')
-  const offers = await loadSeedFile('demo', 'clinicTreatments')
-  const assignments = await loadSeedFile('demo', 'doctorTreatments')
-  const images = await loadSeedFile('demo', 'clinicMedia')
-
+it('provides local assignments for every active demo offer and a complete profile for each public clinic', () => {
   const covered = new Set<string>()
   for (const assignment of assignments) {
     const doctor = doctors.find((doc) => doc.stableId === assignment.doctorStableId)
@@ -24,6 +22,6 @@ it('provides local assignments for every active demo offer and a complete profil
     expect(offers.some((offer) => offer.clinicStableId === clinic.stableId && covered.has(offer.stableId))).toBe(true)
     const published = images.filter((image) => image.clinicStableId === clinic.stableId && image.status === 'published')
     const gallery = clinic.profileGalleryStableIds
-    expect(published.some((image) => Array.isArray(gallery) && gallery.includes(image.stableId))).toBe(true)
+    expect(published.some((image) => gallery.includes(image.stableId))).toBe(true)
   }
 })

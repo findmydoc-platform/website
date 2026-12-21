@@ -464,6 +464,23 @@ const dispatchRelatedClinicSurfaceRevalidation = ({
   dispatch()
 }
 
+export function dispatchClinicPairChangeRevalidation(
+  req: PayloadRequest,
+  clinic: ClinicIdentity,
+  targets: readonly { collection: 'doctors' | 'clinictreatments' | 'doctortreatments'; id: number }[],
+) {
+  if (isRevalidationDisabled(req)) return
+  for (const { collection, id } of targets)
+    dispatchRelatedClinicSurfaceRevalidation({
+      collection,
+      doc: { id },
+      currentClinics: [clinic],
+      operation: collection === 'doctortreatments' ? 'delete' : 'related-update',
+      req,
+      globalDetailImpact: collection === 'doctortreatments' ? false : undefined,
+    })
+}
+
 const revalidateRelatedClinicSurface = async (
   args: RelatedClinicSurfaceRevalidationArgs,
 ): Promise<RevalidatableDoc> => {

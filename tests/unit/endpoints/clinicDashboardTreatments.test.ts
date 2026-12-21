@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   clinicDashboardDoctorTreatmentsGetHandler,
+  clinicDashboardPairChangeHandler,
   clinicDashboardDoctorTreatmentsPostHandler,
   clinicDashboardTreatmentsGetHandler,
   clinicDashboardTreatmentsPatchHandler,
@@ -79,6 +80,20 @@ describe('Clinic Dashboard treatment endpoints', () => {
     req.routeParams = { clinicId: '99' }
     expect((await clinicDashboardTreatmentsGetHandler(req)).status).toBe(403)
     expect(mocks.read).not.toHaveBeenCalled()
+  })
+
+  it('requires an explicit pair contract, treatment edit access and a scoped intent', async () => {
+    const req = request({ change: { kind: 'deactivateDoctor', doctorId: '42' }, affected: [] })
+    expect((await clinicDashboardPairChangeHandler(req)).status).toBe(400)
+    req.headers.set('X-Findmydoc-Clinic-Pairs-Contract', 'clinic-pairs-v1')
+    expect((await clinicDashboardPairChangeHandler(req)).status).toBe(400)
+    mocks.bootstrap.mockResolvedValue({
+      status: 'success',
+      data: { clinics: [{ id: '42', capabilities: ['clinic-treatments:view'] }] },
+    })
+    const response = await clinicDashboardPairChangeHandler(req)
+    expect(response.status).toBe(403)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
   })
 
   it('requires the selected clinic and explicit treatment permissions to read or assign offers', async () => {

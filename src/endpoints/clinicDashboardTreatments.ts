@@ -6,6 +6,7 @@ import type { ClinicDashboardCapability } from '@/features/clinicDashboard/boots
 import {
   clinicTreatmentCreateInputSchema,
   clinicTreatmentUpdateInputSchema,
+  type ClinicTreatmentOfferingDTO,
 } from '@/features/clinicDashboard/treatments/contracts'
 import {
   ClinicTreatmentServiceError,
@@ -20,9 +21,19 @@ import {
 } from './clinicDashboardBootstrap'
 import { CLINIC_SCOPE_CONTRACT_HEADER, hasClinicScopeContract } from '@/features/clinicDashboard/contractNegotiation'
 
+const treatmentsContractHeader = 'X-Findmydoc-Clinic-Treatments-Contract'
+const treatmentsContract = 'clinic-treatments-v2'
+
+function projectOffering(offering: ClinicTreatmentOfferingDTO, includeDetails: boolean) {
+  if (includeDetails || !offering.offerDetails) return offering
+  const legacy = { ...offering }
+  delete legacy.offerDetails
+  return legacy
+}
+
 const clinicDashboardPrivateJsonResponse = (body: unknown, status = 200): Response => {
   const response = bootstrapPrivateJson(body, status)
-  response.headers.set('Vary', `Authorization, ${CLINIC_SCOPE_CONTRACT_HEADER}`)
+  response.headers.set('Vary', `Authorization, ${CLINIC_SCOPE_CONTRACT_HEADER}, ${treatmentsContractHeader}`)
   return response
 }
 
@@ -33,7 +44,7 @@ const CLINIC_TREATMENT_ERROR_CODES = {
 } as const
 
 type AuthorizedClinic =
-  | { ok: true; clinicId: string }
+  | { ok: true; clinicId: string; includeDetails: boolean }
   | {
       ok: false
       response: Response
@@ -44,7 +55,9 @@ const authorizeClinic = async (
   requiredCapability: ClinicDashboardCapability,
 ): Promise<AuthorizedClinic> => {
   const clinicId = req.routeParams?.clinicId
+  const version = req.headers.get(treatmentsContractHeader)
   if (
+    (version !== null && version !== treatmentsContract) ||
     !hasClinicScopeContract(req.headers) ||
     typeof clinicId !== 'string' ||
     !/^[1-9]\d*$/u.test(clinicId) ||
@@ -61,7 +74,7 @@ const authorizeClinic = async (
     case 'success': {
       const target = result.data.clinics.find((clinic) => clinic.id === clinicId)
       return target?.capabilities.includes(requiredCapability)
-        ? { ok: true, clinicId: target.id }
+        ? { ok: true, clinicId: target.id, includeDetails: version === treatmentsContract }
         : {
             ok: false,
             response: clinicDashboardPrivateJsonResponse(
@@ -142,7 +155,11 @@ export const clinicDashboardTreatmentsGetHandler: PayloadHandler = async (req) =
   if (!authorization.ok) return authorization.response
 
   try {
-    return clinicDashboardPrivateJsonResponse(await readClinicTreatmentSnapshot(req, authorization.clinicId), 200)
+    const snapshot = await readClinicTreatmentSnapshot(req, authorization.clinicId)
+    return clinicDashboardPrivateJsonResponse({
+      catalogue: snapshot.catalogue,
+      offerings: snapshot.offerings.map((offer) => projectOffering(offer, authorization.includeDetails)),
+    })
   } catch (error: unknown) {
     if (error instanceof ClinicTreatmentServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'read')
@@ -152,11 +169,17 @@ export const clinicDashboardTreatmentsGetHandler: PayloadHandler = async (req) =
 export const clinicDashboardTreatmentsPostHandler: PayloadHandler = async (req) => {
   const authorization = await authorizeClinic(req, 'clinic-treatments:edit')
   if (!authorization.ok) return authorization.response
-  const input = await readBody(req, clinicTreatmentCreateInputSchema)
+  const input = await readBody(
+    req,
+    authorization.includeDetails
+      ? clinicTreatmentCreateInputSchema
+      : clinicTreatmentCreateInputSchema.omit({ offerDetails: true }),
+  )
   if (input instanceof Response) return input
 
   try {
-    return clinicDashboardPrivateJsonResponse(await createClinicTreatment(req, authorization.clinicId, input), 201)
+    const created = await createClinicTreatment(req, authorization.clinicId, input)
+    return clinicDashboardPrivateJsonResponse(projectOffering(created, authorization.includeDetails), 201)
   } catch (error: unknown) {
     if (error instanceof ClinicTreatmentServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'create')
@@ -166,11 +189,17 @@ export const clinicDashboardTreatmentsPostHandler: PayloadHandler = async (req) 
 export const clinicDashboardTreatmentsPatchHandler: PayloadHandler = async (req) => {
   const authorization = await authorizeClinic(req, 'clinic-treatments:edit')
   if (!authorization.ok) return authorization.response
-  const input = await readBody(req, clinicTreatmentUpdateInputSchema)
+  const input = await readBody(
+    req,
+    authorization.includeDetails
+      ? clinicTreatmentUpdateInputSchema
+      : clinicTreatmentUpdateInputSchema.omit({ offerDetails: true }),
+  )
   if (input instanceof Response) return input
 
   try {
-    return clinicDashboardPrivateJsonResponse(await updateClinicTreatment(req, authorization.clinicId, input), 200)
+    const updated = await updateClinicTreatment(req, authorization.clinicId, input)
+    return clinicDashboardPrivateJsonResponse(projectOffering(updated, authorization.includeDetails))
   } catch (error: unknown) {
     if (error instanceof ClinicTreatmentServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'update')

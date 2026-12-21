@@ -34,6 +34,7 @@ import motion from './ClinicProfileMotion.module.css'
 import { verificationTone, visibleSpecialty } from './clinicProfileDisplay'
 import { ClinicProfileSectionHeading } from './ClinicProfileSectionHeading'
 import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
+import { ClinicOfferDetails } from './ClinicOfferDetails'
 
 type BrowseAction = (event: React.MouseEvent<HTMLElement>) => void
 type ClinicProfileBrowseActions = {
@@ -495,6 +496,7 @@ export function ClinicProfileExperience({
                 ) : null}
               </div>
             ) : null}
+            {item.offerDetails ? <ClinicOfferDetails details={item.offerDetails} /> : null}
             <RelatedClinicDetails
               title={copy.doctors.team}
               items={doctors.map((doctor) => ({
@@ -1060,17 +1062,24 @@ function TreatmentPreview({
         <span className="max-w-full text-base leading-tight font-bold [overflow-wrap:anywhere] text-secondary sm:text-lg">
           {item.name}
         </span>
+        {item.offerDetails?.summary ? (
+          <span
+            className={`${motion.quietText} mt-1 hidden max-w-full text-xs leading-[1.6] font-normal [overflow-wrap:anywhere] min-[600px]:line-clamp-3`}
+          >
+            {item.offerDetails.summary}
+          </span>
+        ) : null}
         {selected ? <span className="text-xs text-primary">{copy.inquiry.selected}</span> : null}
-        <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-x-1 gap-y-2 pt-4 sm:gap-x-2">
+        <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-1.5 pt-[22px] min-[600px]:gap-4 min-[600px]:pt-5">
           {item.priceFrom != null ? (
-            <strong className="max-w-full min-w-0 text-sm leading-tight font-bold [overflow-wrap:break-word] text-secondary sm:text-lg">
+            <strong className="max-w-full min-w-0 pl-[3px] text-[17px] leading-[1.6] font-bold [overflow-wrap:anywhere] text-secondary min-[600px]:text-[19px]">
               {copy.treatmentsPrice(item.priceFrom)}
             </strong>
           ) : (
             <span />
           )}
           <span
-            className={`${motion.treatmentArrow} ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-8`}
+            className={`${motion.treatmentArrow} flex size-[27px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground min-[600px]:size-8`}
           >
             <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[15px] min-[600px]:size-[18px]" />
           </span>

@@ -395,6 +395,10 @@ test.describe('published clinic overview languages', () => {
         }
 
         const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
+        if (width === 320 || width === 375 || width === 1280) {
+          await treatment.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+          await page.screenshot({ path: testInfo.outputPath(`clinic-offer-card-${locale}-${width}.png`) })
+        }
         await treatment.press('Enter')
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
         const treatmentTitle = treatmentDetails.getByRole('heading', { name: labels.treatment })
@@ -403,7 +407,26 @@ test.describe('published clinic overview languages', () => {
         await page.keyboard.press('Tab')
         await expect(close).toBeFocused()
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
-        const team = treatmentDetails.getByRole('list')
+        await expect(treatmentDetails.getByText('Our two-visit assessment')).toBeVisible()
+        await expect(treatmentDetails.getByText('Fixture treatment description')).toHaveCount(0)
+        const services = treatmentDetails.getByRole('list').filter({ hasText: 'Initial consultation' })
+        await expect(services.getByRole('listitem')).toHaveText(['Initial consultation', 'Written plan'])
+        const steps = treatmentDetails.getByRole('list').filter({ hasText: 'Send your reports' })
+        await expect(steps.getByRole('listitem')).toContainText(['Send your reports', 'Meet the specialist'])
+        for (const text of [
+          'Two appointments over three days',
+          'An English-speaking coordinator',
+          'Follow-up call after one week',
+          'Travel and accommodation',
+        ]) {
+          await expect(treatmentDetails.getByText(text, { exact: true })).toBeVisible()
+        }
+        if (width === 375 || width === 1280) {
+          await page.screenshot({ path: testInfo.outputPath(`clinic-offer-${locale}-${width}.png`) })
+          await steps.scrollIntoViewIfNeeded()
+          await page.screenshot({ path: testInfo.outputPath(`clinic-process-${locale}-${width}.png`) })
+        }
+        const team = treatmentDetails.getByRole('list').filter({ hasText: doctorName })
         await expect(team.getByRole('listitem')).toHaveCount(2)
         const adaTeamRow = team.getByRole('button', { name: new RegExp(doctorName) })
         await expect(adaTeamRow).toBeVisible()
@@ -431,6 +454,8 @@ test.describe('published clinic overview languages', () => {
         const openCheckup = offered.getByRole('button', { name: /^Fixture checkup/ })
         await openCheckup.click()
         const checkup = page.getByRole('dialog', { name: 'Fixture checkup' })
+        await expect(checkup.getByRole('group')).toContainText(locale === 'de' ? /0\s*€/ : /€0/)
+        await expect(checkup.getByText('Our two-visit assessment')).toBeHidden()
         await expect(checkup.getByRole('list').getByRole('listitem')).toHaveCount(1)
         await expect(checkup.getByRole('button', { name: 'Robin Example' })).toBeVisible()
         const back = { name: /^(Zurück|Back)$/i }

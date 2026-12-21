@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { offerDetailsSchema, type ClinicOfferDetails } from '@/features/clinicTreatments/offerDetails'
 
 const identifierSchema = z
   .string()
@@ -14,6 +15,7 @@ const revisionSchema = z.string().datetime({ offset: true })
 
 export const clinicTreatmentCreateInputSchema = z
   .object({
+    offerDetails: offerDetailsSchema.optional(),
     priceEUR: priceEURSchema,
     treatmentId: identifierSchema,
   })
@@ -23,6 +25,7 @@ export const clinicTreatmentUpdateInputSchema = z
   .object({
     active: z.boolean(),
     expectedRevision: revisionSchema,
+    offerDetails: offerDetailsSchema.optional(),
     offeringId: identifierSchema,
     priceEUR: priceEURSchema,
   })
@@ -40,6 +43,7 @@ export type ClinicTreatmentMasterDTO = {
 export type ClinicTreatmentOfferingDTO = {
   active: boolean
   id: string
+  offerDetails?: ClinicOfferDetails
   priceEUR: number
   revision: string
   treatment: ClinicTreatmentMasterDTO

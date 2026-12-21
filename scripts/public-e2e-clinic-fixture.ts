@@ -160,7 +160,21 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
     })
     await payload.create({
       collection: 'clinictreatments',
-      data: { clinic: clinic.id, treatment: treatment.id, active: true, price: 1234.56 },
+      data: {
+        clinic: clinic.id,
+        treatment: treatment.id,
+        active: true,
+        price: 1234.56,
+        offerDetails: {
+          summary: 'Our two-visit assessment',
+          includedServices: [{ text: 'Initial consultation' }, { text: 'Written plan' }],
+          processSteps: [{ text: 'Send your reports' }, { text: 'Meet the specialist' }],
+          duration: 'Two appointments over three days',
+          careCoordination: 'An English-speaking coordinator',
+          aftercare: 'Follow-up call after one week',
+          exclusions: 'Travel and accommodation',
+        },
+      },
       ...editorialOptions,
     })
     await payload.create({
@@ -308,7 +322,7 @@ async function createTreatmentAssignmentFixtures(
   await createDoctor('Morgan', true)
   const inactiveDoctor = await createDoctor('Jamie', false)
 
-  const createOffer = async (label: string, clinic: number, active: boolean) => {
+  const createOffer = async (label: string, clinic: number, active: boolean, price = 250) => {
     const treatment = await payload.create({
       collection: 'treatments',
       data: {
@@ -329,12 +343,12 @@ async function createTreatmentAssignmentFixtures(
     }
     await payload.create({
       collection: 'clinictreatments',
-      data: { clinic, treatment: treatment.id, active, price: 250 },
+      data: { clinic, treatment: treatment.id, active, price },
       ...options,
     })
     return treatment.id
   }
-  const secondTreatmentId = await createOffer('Fixture checkup', clinicId, true)
+  const secondTreatmentId = await createOffer('Fixture checkup', clinicId, true, 0)
   const unassignedTreatmentId = await createOffer('Fixture consultation', clinicId, true)
   const inactiveTreatmentId = await createOffer('Fixture inactive treatment', clinicId, false)
   const foreignTreatmentId = await createOffer('Fixture foreign treatment', foreignClinic.id, true)

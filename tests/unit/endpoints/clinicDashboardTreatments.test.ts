@@ -44,6 +44,7 @@ const request = (body?: unknown) =>
   ({
     headers: new Headers({ authorization: 'Bearer token', 'X-Findmydoc-Clinic-Scope-Contract': 'clinic-scope-v1' }),
     routeParams: { clinicId: '42' },
+    searchParams: new URLSearchParams(),
     json: vi.fn(async () => body),
     payload: { logger: { error: vi.fn() } },
   }) as unknown as PayloadRequest

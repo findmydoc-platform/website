@@ -364,11 +364,12 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
                   ref={searchRef}
                   type="search"
                   aria-label={copy.reviews.search}
+                  aria-description={copy.reviews.searchHint}
                   placeholder={copy.reviews.searchHint}
                   value={query}
                   maxLength={500}
                   onChange={(event) => update({ query: event.target.value })}
-                  className="h-12 appearance-none rounded-full bg-transparent pr-12 pl-11 text-sm font-normal text-ellipsis shadow-none placeholder:text-[13px] placeholder:text-foreground/65 placeholder-shown:pr-4 [&::-webkit-search-cancel-button]:hidden"
+                  className="h-12 appearance-none rounded-full bg-transparent pr-12 pl-11 text-sm font-normal text-ellipsis shadow-none placeholder:text-xs placeholder:tracking-[-0.025em] placeholder:text-foreground/65 placeholder-shown:pr-4 sm:placeholder:text-[13px] sm:placeholder:tracking-normal [&::-webkit-search-cancel-button]:hidden"
                 />
                 {query && (
                   <Button

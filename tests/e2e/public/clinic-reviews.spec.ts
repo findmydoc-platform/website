@@ -153,8 +153,34 @@ for (const labels of locales) {
     await expect(search).toBeFocused()
     await expect(sort).toHaveValue('lowest')
     await expect(reviews.getByRole('article').first()).toContainText(fixture.olderReview)
-    await search.fill('Fraser')
-    await expect(reviews.getByRole('article')).toHaveCount(1)
+    const directoryPath = `${labels.prefix}/clinics/${fixture.slug}/reviews`
+    let release!: () => void
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(
+      (url) => url.pathname === directoryPath,
+      async (route) => {
+        await delayed
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    const intercepted = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === directoryPath && request.postDataJSON().query === 'Routine',
+    )
+    await search.fill('Routine')
+    const firstSearch = await intercepted
+    try {
+      await search.fill('Fraser')
+      await expect(reviews.getByRole('article')).toHaveCount(1)
+    } finally {
+      release()
+    }
+    const completed = await firstSearch.response()
+    expect(completed?.status()).toBe(200)
+    await completed?.finished()
+    await expect(search).toHaveValue('Fraser')
     await expect(older).toBeVisible()
     await page.getByRole('tab', { name: labels.overview }).click()
     const read = page.getByRole('button', { name: labels.read, exact: true })

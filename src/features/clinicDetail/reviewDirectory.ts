@@ -3,12 +3,11 @@ import type { ClinicReviewPage, LoadClinicReviews } from './contracts'
 
 export const loadClinicReviews =
   (profilePath: string): LoadClinicReviews =>
-  async (request, signal) => {
+  async (request) => {
     const response = await fetch(`${profilePath}/reviews`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
-      signal,
       cache: 'no-store',
     })
     if (!response.ok) throw new Error('Review directory unavailable.')

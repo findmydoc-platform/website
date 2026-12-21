@@ -1,5 +1,5 @@
 import { publicPairAccess } from '@/features/clinicPairs/eligibility'
-import { guardPairChange } from '@/features/clinicPairs/activation'
+import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { APIError, type Access, type CollectionBeforeChangeHook, type PayloadRequest, type Where } from 'payload'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -159,6 +159,7 @@ export async function guardDoctorOperation({
   const slug = collection.slug as DoctorCollection
   const input = args as { id?: number | string; where?: Where; data?: Record<string, unknown>; trash?: boolean }
   const ids: number[] = []
+  const activations: ActivationTarget[] = []
   if (operation !== 'create') {
     for (let page = 1; ; page++) {
       const result = await req.payload.find({
@@ -186,6 +187,14 @@ export async function guardDoctorOperation({
           throw denied()
         }
         ids.push(id)
+        if (
+          slug === 'doctors' &&
+          'clinic' in record &&
+          operation === 'update' &&
+          input.id == null &&
+          (input.data?.active === true || input.data?.active === 'true')
+        )
+          activations.push(record)
       }
       if (!result.hasNextPage) break
     }
@@ -203,6 +212,7 @@ export async function guardDoctorOperation({
   }
   if (ids.length) await protectDoctorClinics(req, ids)
   else if (operation === 'create') throw denied()
+  if (activations.length) await guardConditionalActivation(req, 'doctors', activations)
 }
 
 export const guardDoctorChange: CollectionBeforeChangeHook = async ({

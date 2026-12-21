@@ -32,7 +32,7 @@ export async function guardPairChange(
       throw new APIError('Select an existing doctor and treatment offer from this clinic.', 422)
     return
   }
-  if (draft.active !== true || draft.deletedAt) return
+  if (draft.active !== true) return
   const moved =
     relationId(original?.clinic) !== clinicId ||
     (collection === 'clinictreatments' && relationId(original?.treatment) !== relationId(draft.treatment))
@@ -45,4 +45,19 @@ export async function guardPairChange(
     )
   )
     throw new AssignmentRequired(collection)
+}
+
+export type ActivationTarget = { id: number; clinic?: unknown; active?: boolean; deletedAt?: string | null }
+
+export async function guardConditionalActivation(
+  req: PayloadRequest,
+  collection: 'doctors' | 'clinictreatments',
+  records: readonly ActivationTarget[],
+) {
+  const targets = records.filter((record) => !record.active || record.deletedAt)
+  if (!targets.length) return
+  const clinicIds = [...new Set(targets.map((record) => relationId(record.clinic)).filter((id) => id !== null))]
+  const { linked } = await readClinicPairs({ payload: req.payload, req, clinicIds })
+  const eligible = new Set(linked.map((pair) => (collection === 'doctors' ? pair.doctorId : pair.offerId)))
+  if (targets.some((record) => !eligible.has(record.id))) throw new AssignmentRequired(collection)
 }

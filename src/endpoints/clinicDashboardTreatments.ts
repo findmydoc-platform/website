@@ -1,3 +1,4 @@
+import { AssignmentRequired } from '@/features/clinicPairs/activation'
 import type { PayloadHandler, PayloadRequest } from 'payload'
 import type { ZodType } from 'zod'
 
@@ -202,6 +203,8 @@ export const clinicDashboardTreatmentsPatchHandler: PayloadHandler = async (req)
     const updated = await updateClinicTreatment(req, authorization.clinicId, input)
     return clinicDashboardPrivateJsonResponse(projectOffering(updated, authorization.includeDetails))
   } catch (error: unknown) {
+    if (error instanceof AssignmentRequired)
+      return clinicDashboardPrivateJsonResponse({ error: { code: 'ASSIGNMENT_REQUIRED' } }, 422)
     if (error instanceof ClinicTreatmentServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'update')
   }

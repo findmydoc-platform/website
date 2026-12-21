@@ -1,3 +1,4 @@
+import { AssignmentRequired } from '@/features/clinicPairs/activation'
 import type { PayloadRequest } from 'payload'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -190,6 +191,15 @@ describe('Clinic Dashboard treatment endpoints', () => {
     )
     expect(rejected.status).toBe(400)
     expect(mocks.create).toHaveBeenCalledOnce()
+  })
+
+  it('returns an assignment error without exposing treatment details', async () => {
+    mocks.update.mockRejectedValueOnce(new AssignmentRequired('clinictreatments'))
+    const response = await clinicDashboardTreatmentsPatchHandler(
+      request({ active: true, expectedRevision: offering.revision, offeringId: offering.id, priceEUR: 0 }),
+    )
+    expect(response.status).toBe(422)
+    await expect(response.json()).resolves.toEqual({ error: { code: 'ASSIGNMENT_REQUIRED' } })
   })
 
   it('requires an expected revision for updates and maps conflicts to 409', async () => {

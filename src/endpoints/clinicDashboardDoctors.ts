@@ -1,3 +1,4 @@
+import { AssignmentRequired } from '@/features/clinicPairs/activation'
 import { getServerSideURL } from '@/utilities/getURL'
 import {
   addDataAndFileToRequest,
@@ -95,6 +96,7 @@ function handler(
         id ? await req.payload.update({ ...options, id, data }) : await req.payload.update({ ...options, where, data }),
       )
     } catch (error: unknown) {
+      if (error instanceof AssignmentRequired) return response({ error: { code: 'ASSIGNMENT_REQUIRED' } }, 422)
       const status =
         error instanceof APIError && [400, 403, 404, 409, 413, 415].includes(error.status) ? error.status : 503
       return response(

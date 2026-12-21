@@ -1,5 +1,5 @@
 import { publicPairAccess } from '@/features/clinicPairs/eligibility'
-import { guardPairChange } from '@/features/clinicPairs/activation'
+import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'
 import { APIError, type Access, type PayloadRequest, type CollectionBeforeChangeHook, type Where } from 'payload'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import {
@@ -96,6 +96,7 @@ export async function guardClinicTreatmentOperation({
   if (operation === 'delete' && req.user && !isPlatformStaff({ req })) throw denied()
   const input = args as { id?: string | number; where?: Where; data?: Record<string, unknown> }
   const ids: number[] = []
+  const activations: ActivationTarget[] = []
   if (operation !== 'create') {
     for (let page = 1; ; page++) {
       const result = await req.payload.find({
@@ -111,6 +112,12 @@ export async function guardClinicTreatmentOperation({
         const id = relationId(record.clinic)
         if (!id) throw denied()
         ids.push(id)
+        if (
+          operation === 'update' &&
+          input.id == null &&
+          (input.data?.active === true || input.data?.active === 'true')
+        )
+          activations.push(record)
       }
       if (!result.hasNextPage) break
     }
@@ -125,6 +132,7 @@ export async function guardClinicTreatmentOperation({
     ids.push(id)
   }
   if (ids.length) await protect(req, ids)
+  if (activations.length) await guardConditionalActivation(req, 'clinictreatments', activations)
 }
 
 export const guardClinicTreatmentChange: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {

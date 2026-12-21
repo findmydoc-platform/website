@@ -1,5 +1,9 @@
+import { updateClinicTreatment } from '@/features/clinicDashboard/treatments/service'
+import { createClinicFixture, createInactiveDoctor } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { beforeAll, afterEach, describe, expect, it } from 'vitest'
-import { getPayload, type Payload } from 'payload'
+import { getPayload, createLocalReq, type Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
@@ -7,7 +11,6 @@ import { testSlug } from '../fixtures/testSlug'
 describe('Eligibility of clinic doctors and offers', () => {
   let payload: Payload
   let city: number
-  let country: number
   let treatment: number
   const prefix = testSlug('clinicPairEligibility.test.ts')
   const clinics: number[] = []
@@ -16,53 +19,14 @@ describe('Eligibility of clinic doctors and offers', () => {
     await ensureBaseline(payload)
     const location = (await payload.find({ collection: 'cities', limit: 1, depth: 0 })).docs[0]!
     city = location.id
-    country = Number(location.country)
     treatment = (await payload.find({ collection: 'treatments', limit: 1, depth: 0, sort: '-id' })).docs[0]!.id
   })
   afterEach(async () => {
-    for (const id of clinics.splice(0)) {
-      await payload.delete({ collection: 'doctortreatments', where: { 'doctor.clinic': { equals: id } } })
-      await payload.delete({ collection: 'clinictreatments', where: { clinic: { equals: id } } })
-      await payload.delete({ collection: 'doctors', where: { clinic: { equals: id } } })
-      await payload.delete({ collection: 'clinics', id })
-    }
+    for (const id of clinics.splice(0)) await cleanupClinicFixture(payload, id)
   })
   async function setup(suffix: string) {
-    const slug = prefix + '-' + suffix
-    const clinic = await payload.create({
-      collection: 'clinics',
-      depth: 0,
-      data: {
-        name: slug,
-        slug,
-        status: 'pending',
-        address: { street: 'East', houseNumber: '2', zipCode: '12345', city, country },
-        contact: { phoneNumber: '+1000000000', email: slug + '@example.com' },
-        internalPrimaryContact: {
-          firstName: 'Test',
-          lastName: 'Staff',
-          email: slug + '@example.com',
-          role: 'Clinic Management',
-        },
-        supportedLanguages: ['english'],
-      },
-    })
+    const { clinic, doctor } = await createClinicFixture(payload, city, { slugPrefix: prefix + '-' + suffix })
     clinics.push(clinic.id)
-    const doctor = await payload.create({
-      collection: 'doctors',
-      depth: 0,
-      data: {
-        clinic: clinic.id,
-        slug,
-        firstName: 'Sam',
-        lastName: 'John',
-        fullName: 'Sam John',
-        gender: 'male',
-        languages: ['english'],
-        qualifications: ['MD'],
-        active: false,
-      },
-    })
     const offer = await payload.create({
       collection: 'clinictreatments',
       depth: 0,
@@ -79,6 +43,35 @@ describe('Eligibility of clinic doctors and offers', () => {
       await expect(payload.update({ collection, id, data: { active: true } })).rejects.toMatchObject({ status: 422 })
       expect((await payload.findByID({ collection, id })).active).toBe(false)
     }
+  })
+  it('keeps the previous price when the scoped offer activation has no assignment', async () => {
+    const { clinic, offer } = await setup('revision')
+    const req = await createLocalReq({}, payload)
+    await expect(
+      updateClinicTreatment(req, clinic.id, {
+        offeringId: String(offer.id),
+        expectedRevision: offer.updatedAt,
+        priceEUR: 137,
+        active: true,
+      }),
+    ).rejects.toMatchObject({ status: 422 })
+    expect(await payload.findByID({ collection: 'clinictreatments', id: offer.id, depth: 0 })).toMatchObject({
+      active: false,
+      price: 0,
+    })
+  })
+  it('does not partially activate a group containing an unassigned doctor', async () => {
+    const { clinic, doctor } = await setup('bulk')
+    await createInactiveDoctor(payload, clinic.id, prefix + '-extra')
+    await payload.create({
+      collection: 'doctortreatments',
+      data: { doctor: doctor.id, treatment, specializationLevel: 'specialist' },
+    })
+    await expect(
+      payload.update({ collection: 'doctors', where: { clinic: { equals: clinic.id } }, data: { active: true } }),
+    ).rejects.toMatchObject({ status: 422 })
+    const after = await payload.find({ collection: 'doctors', depth: 0, where: { clinic: { equals: clinic.id } } })
+    expect(after.docs.map((entry) => entry.active)).toEqual([false, false])
   })
   it.each(['doctors', 'clinictreatments'] as const)(
     'allows %s first and exposes neither side while pending',
@@ -109,6 +102,7 @@ describe('Eligibility of clinic doctors and offers', () => {
           expect(result.docs).toHaveLength(0)
         }
       }
+      await prepareClinicGalleryAndHours(payload, clinic.id)
       await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
       for (const [target, targetId] of [
         ['doctors', doctor.id],

@@ -82,7 +82,7 @@ describe('Doctor title integration', () => {
             role: 'Clinic Management',
           },
           supportedLanguages: ['english'],
-          status: 'approved',
+          status: 'pending',
           slug: `${slugPrefix}-fallback-clinic`,
         },
         overrideAccess: true,

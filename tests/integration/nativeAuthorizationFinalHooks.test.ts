@@ -4,8 +4,8 @@ import config from '@payload-config'
 import type { Doctor, Review } from '@/payload-types'
 import { submitGuestClinicInquiry } from '@/features/inquiryCommunication/service'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
-import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
+import { cleanupClinicFixture, cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import {
   asClinicScopedPayloadUser,
   asPayloadStaffUser,
@@ -47,7 +47,7 @@ describe('native authorization final hooks', () => {
       payload,
     )
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: prefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: prefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     const deleteDoctor = await payload.create({
@@ -61,7 +61,7 @@ describe('native authorization final hooks', () => {
         gender: 'male',
         qualifications: ['MD'],
         languages: ['english'],
-        active: true,
+        active: false,
       } as Doctor,
     })
     deleteDoctorId = deleteDoctor.id
@@ -70,7 +70,7 @@ describe('native authorization final hooks', () => {
       data: {
         name: `${prefix}-delete`,
         slug: `${prefix}-delete`,
-        status: 'approved',
+        status: 'pending',
         participationStatus: 'approved',
         address: {
           country: typeof city.country === 'number' ? city.country : city.country.id,
@@ -93,7 +93,7 @@ describe('native authorization final hooks', () => {
     await payload.update({
       collection: 'clinics',
       id: clinicId,
-      data: { participationStatus: 'approved', status: 'approved' },
+      data: { participationStatus: 'approved' },
       overrideAccess: true,
     })
     const principal = await createClinicTestUser(payload, { emailPrefix: prefix, createdStaffIds: staffIds })
@@ -112,11 +112,18 @@ describe('native authorization final hooks', () => {
       },
     })
     draftId = draft.id
-    const master = (await payload.find({ collection: 'treatments', limit: 1, overrideAccess: true })).docs[0]!
+    const master = (
+      await payload.find({
+        collection: 'treatments',
+        where: { id: { not_equals: fixture.treatmentId } },
+        limit: 1,
+        overrideAccess: true,
+      })
+    ).docs[0]!
     const offering = await payload.create({
       collection: 'clinictreatments',
       req: operator,
-      data: { clinic: clinicId, treatment: master.id, price: 100, active: true },
+      data: { clinic: clinicId, treatment: master.id, price: 100, active: false },
     })
     const inquiry = await submitGuestClinicInquiry(await createLocalReq({}, payload), {
       clinicId,
@@ -138,7 +145,7 @@ describe('native authorization final hooks', () => {
       data: {
         clinic: clinicId,
         doctor: doctorId,
-        treatment: master.id,
+        treatment: fixture.treatmentId,
         patient: patient.id,
         status: 'pending',
         starRating: 5,
@@ -165,7 +172,6 @@ describe('native authorization final hooks', () => {
       await payload.delete({ collection: 'reviews', id: reviewId, trash: true, req: operator, overrideAccess: true })
     if (clinicId) {
       await cleanupTestEntities(payload, 'patientClinicInquiries', prefix)
-      await cleanupTestEntities(payload, 'clinictreatments', prefix)
     }
     if (draftId) await payload.delete({ collection: 'clinicProfileDrafts', id: draftId, req: operator })
     for (const id of groupIds)
@@ -173,9 +179,7 @@ describe('native authorization final hooks', () => {
         await payload.delete({ collection: 'clinicGroups', id, req: operator, overrideAccess: false })
     for (const id of tagIds) await payload.delete({ collection: 'tags', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { staffIds, patientIds })
-    if (doctorId) await payload.delete({ collection: 'doctors', id: doctorId, overrideAccess: true })
-    if (deleteDoctorId) await payload.delete({ collection: 'doctors', id: deleteDoctorId, overrideAccess: true })
-    if (clinicId) await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    if (clinicId) await cleanupClinicFixture(payload, clinicId)
     if (deleteClinicId) await payload.delete({ collection: 'clinics', id: deleteClinicId, overrideAccess: true })
   })
 

@@ -33,6 +33,7 @@ describe('Current clinic doctor source permissions and native ordering', () => {
   const media: number[] = []
   const specialties: number[] = []
   const treatments: number[] = []
+  const offers: number[] = []
   const staff: Array<number | string> = []
   const prefix = testSlug('doctorClinicScope.lifecycle.test.ts')
   beforeAll(async () => {
@@ -54,6 +55,7 @@ describe('Current clinic doctor source permissions and native ordering', () => {
       await payload.delete({ collection: 'doctorspecialties', id, overrideAccess: true })
     for (const id of treatments.splice(0))
       await payload.delete({ collection: 'doctortreatments', id, overrideAccess: true })
+    for (const id of offers.splice(0)) await payload.delete({ collection: 'clinictreatments', id })
     for (const id of doctors.splice(0)) await payload.delete({ collection: 'doctors', id, overrideAccess: true })
     for (const id of clinics.splice(0)) await payload.delete({ collection: 'clinics', id, overrideAccess: true })
     for (const id of groups.splice(0))
@@ -249,6 +251,15 @@ describe('Current clinic doctor source permissions and native ordering', () => {
       }),
     ).rejects.toMatchObject({ status: 403 })
     const master = (await payload.find({ collection: 'treatments', limit: 1, overrideAccess: true })).docs[0]!
+    for (const { clinic } of [f.first, f.foreign]) {
+      const offer = await payload.create({
+        collection: 'clinictreatments',
+        data: { clinic: clinic.id, treatment: master.id, active: false, price: 100 },
+        req: operator,
+        overrideAccess: false,
+      })
+      offers.push(offer.id)
+    }
     const treatment = await payload.create({
       collection: 'doctortreatments',
       data: { doctor: f.first.doctor.id, treatment: master.id, specializationLevel: 'general_practice' },

@@ -4,6 +4,7 @@ import type { Payload } from 'payload'
 import config from '@payload-config'
 
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { createClinicPair } from '../fixtures/clinicPair'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { testSlug } from '../fixtures/testSlug'
@@ -76,7 +77,9 @@ describe('Medical network defaultPopulate', () => {
   })
 
   it('populates clinic and treatment relations with display defaults', async () => {
-    const { clinic } = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-clinic-treatment` })
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, {
+      slugPrefix: `${slugPrefix}-clinic-treatment`,
+    })
 
     const treatment = (await payload.create({
       collection: 'treatments',
@@ -133,18 +136,15 @@ describe('Medical network defaultPopulate', () => {
       depth: 0,
     })
 
-    const clinicTreatment = (await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        clinic: clinic.id,
-        treatment: treatment.id,
-        price: 2200,
-        active: true,
-      },
-      overrideAccess: true,
-      depth: 0,
-    })) as Clinictreatment
+    const { offer: clinicTreatment, assignment } = await createClinicPair(payload, {
+      clinicId: clinic.id,
+      doctorId: doctor.id,
+      treatmentId: treatment.id,
+      price: 2200,
+      active: 'offer',
+    })
 
+    createdDoctorTreatmentIds.push(assignment.id)
     createdClinicTreatmentIds.push(clinicTreatment.id)
 
     const hydrated = (await payload.findByID({
@@ -233,17 +233,13 @@ describe('Medical network defaultPopulate', () => {
       depth: 0,
     })
 
-    const doctorTreatment = (await payload.create({
-      collection: 'doctortreatments',
-      data: {
-        doctor: doctor.id,
-        treatment: treatment.id,
-        specializationLevel: 'specialist',
-      },
-      overrideAccess: true,
-      depth: 0,
-    })) as Doctortreatment
+    const { offer, assignment: doctorTreatment } = await createClinicPair(payload, {
+      clinicId: clinic.id,
+      doctorId: doctor.id,
+      treatmentId: treatment.id,
+    })
 
+    createdClinicTreatmentIds.push(offer.id)
     createdDoctorTreatmentIds.push(doctorTreatment.id)
 
     const hydrated = (await payload.findByID({

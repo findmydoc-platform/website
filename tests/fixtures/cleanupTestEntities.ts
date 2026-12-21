@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import type { Payload, CollectionSlug, Where } from 'payload'
+import { deactivateClinicDoctor } from '@/features/clinicPairs/changes'
+import { createPlatformTestUser } from './platformTestUser'
 
 export type TestCollectionSlug =
   | 'pages'
@@ -26,12 +29,24 @@ function getPrefixQueryableField(collection: TestCollectionSlug): PrefixQueryabl
 async function deactivateClinicPairs(payload: Payload, clinicId: number) {
   const where = { clinic: { equals: clinicId } }
   const doctors = await payload.find({ collection: 'doctors', where, depth: 0, pagination: false, trash: true })
-  const offers = await payload.find({ collection: 'clinictreatments', where, depth: 0, pagination: false })
-  for (const doctor of doctors.docs) {
-    if (doctor.active && !doctor.deletedAt) {
-      await payload.update({ collection: 'doctors', id: doctor.id, data: { active: false }, depth: 0 })
+  const activeDoctors = doctors.docs.filter((doctor) => doctor.active && !doctor.deletedAt)
+  if (activeDoctors.length) {
+    const operator = await createPlatformTestUser(payload, { emailPrefix: `cleanup-${randomUUID()}` })
+    try {
+      for (const doctor of activeDoctors) {
+        await deactivateClinicDoctor({
+          payload,
+          user: { ...operator, collection: 'platformStaff' },
+          clinicId,
+          doctorId: doctor.id,
+          disableRevalidate: true,
+        })
+      }
+    } finally {
+      await payload.delete({ collection: 'platformStaff', id: operator.id })
     }
   }
+  const offers = await payload.find({ collection: 'clinictreatments', where, depth: 0, pagination: false })
   for (const offer of offers.docs) {
     if (offer.active) {
       await payload.update({ collection: 'clinictreatments', id: offer.id, data: { active: false }, depth: 0 })

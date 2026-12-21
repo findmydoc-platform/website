@@ -154,8 +154,13 @@ export async function createClinicFixture(
     depth: 0,
   })
 
-  const doctor = await createInactiveDoctor(payload, clinic.id, slugBase, doctorIndex)
-  return { clinic, doctor }
+  try {
+    const doctor = await createInactiveDoctor(payload, clinic.id, slugBase, doctorIndex)
+    return { clinic, doctor }
+  } catch (error) {
+    await payload.delete({ collection: 'clinics', id: clinic.id })
+    throw error
+  }
 }
 
 export async function createInactiveDoctor(payload: Payload, clinicId: number, slugBase: string, doctorIndex = 0) {

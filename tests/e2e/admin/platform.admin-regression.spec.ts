@@ -52,7 +52,10 @@ test('platform staff sees and completes clinic approval requirements @regression
     captureHandler: async ({ step }) => {
       if (step.stepId !== 'assert-approval-validation' && step.stepId !== 'inspect-saved-approval-requirements') return
       const state = step.stepId === 'assert-approval-validation' ? 'missing' : 'approved'
-      if (state === 'missing') await openAdminTab(page, 'Details & Status')
+      if (state === 'missing') {
+        await openAdminTab(page, 'Details & Status')
+        await expect(page.getByRole('button', { name: 'Close toast' })).toHaveCount(0, { timeout: 10_000 })
+      }
       const checklist = page.getByRole('region', { name: 'Approval requirements' })
       for (const width of [320, 375, 640, 768, 1024, 1280]) {
         await page.setViewportSize({ width, height: 900 })

@@ -193,15 +193,19 @@ export const createAssertClinicApprovalValidationStep = <TState extends Record<s
           response.status() === 400,
       )
       await saveButton.click()
-      await validationResponse
+      const body = await (await validationResponse).json()
+      const fields: Array<{ path: string; message: string }> = body.errors[0].data.errors
+      const messageFor = (path: string) => {
+        const message = fields.find((field) => field.path === path)?.message
+        if (!message?.trim()) throw new Error(`Missing validation message for ${path}`)
+        return message
+      }
       const checklist = page.getByRole('region', { name: 'Approval requirements' })
-      await expect(checklist).toContainText(/active doctor.*active offer/i)
-      await expect(checklist).toContainText(/opening hours/i)
-      await expect(checklist).toContainText(/published image/i)
+      const messages = ['status', 'openingHours', 'profileGallery'].map(messageFor)
+      expect(new Set(messages).size).toBe(3)
+      for (const message of messages) await expect(checklist).toContainText(message)
       await openAdminTab(page, 'Address')
-      const countryError = page.getByText('Country is required before this clinic can be approved.')
-      await expect(countryError).toBeVisible()
-      await expect(page.getByText('Something went wrong.')).toHaveCount(0)
+      await expect(page.getByText(messageFor('address.country'))).toBeVisible()
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>

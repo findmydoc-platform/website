@@ -1,3 +1,5 @@
+import { publicPairAccess } from '@/features/clinicPairs/eligibility'
+import { guardPairChange } from '@/features/clinicPairs/activation'
 import { APIError, type Access, type PayloadRequest, type CollectionBeforeChangeHook, type Where } from 'payload'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import {
@@ -33,7 +35,7 @@ export const clinicTreatmentUpdateAccess: Access = async ({ req }) => {
 export const clinicTreatmentReadAccess: Access = (args) =>
   args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
     ? clinicTreatmentUpdateAccess(args)
-    : { active: { equals: true } }
+    : publicPairAccess(args.req, 'clinictreatments')
 
 export const clinicTreatmentCreateAccess: Access = async ({ req }) =>
   isPlatformStaff({ req }) || (await currentClinics(req)).length > 0
@@ -132,6 +134,7 @@ export const guardClinicTreatmentChange: CollectionBeforeChangeHook = async ({ d
   if (!target || (operation === 'update' && !previous)) throw denied()
   if (req.user?.collection === 'clinicStaff' && previous && previous !== target) throw denied()
   await protect(req, previous ? [previous, target] : [target])
+  await guardPairChange(req, 'clinictreatments', target, originalDoc, { ...originalDoc, ...data })
   return { ...data, clinic: target }
 }
 

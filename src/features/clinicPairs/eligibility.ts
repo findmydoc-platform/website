@@ -1,0 +1,110 @@
+import type { Payload, PayloadRequest } from 'payload'
+import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
+import { projectClinicPairs } from './projection'
+
+type PairRead = { payload: Payload; req?: PayloadRequest; clinicIds: readonly number[] }
+
+async function pages<T>(read: (page: number) => Promise<{ docs: T[]; hasNextPage: boolean }>) {
+  const docs: T[] = []
+  for (let page = 1; ; page++) {
+    const result = await read(page)
+    docs.push(...result.docs)
+    if (!result.hasNextPage) return docs
+  }
+}
+
+const options = { depth: 0, pagination: true, limit: 200, sort: 'id', overrideAccess: true } as const
+
+export async function readClinicPairs({ payload, req, clinicIds }: PairRead) {
+  const scope = { clinic: { in: [...clinicIds] } }
+  const doctors = clinicIds.length
+    ? await pages((page) =>
+        payload.find({
+          ...options,
+          req,
+          page,
+          collection: 'doctors',
+          where: scope,
+          select: { clinic: true, active: true, updatedAt: true, fullName: true },
+        }),
+      )
+    : []
+  const offers = clinicIds.length
+    ? await pages((page) =>
+        payload.find({
+          ...options,
+          req,
+          page,
+          collection: 'clinictreatments',
+          where: scope,
+          select: { clinic: true, treatment: true, active: true, updatedAt: true },
+        }),
+      )
+    : []
+  const treatmentIds = [...new Set(offers.map((offer) => relationId(offer.treatment)).filter((id) => id !== null))]
+  const treatments = treatmentIds.length
+    ? await pages((page) =>
+        payload.find({
+          ...options,
+          req,
+          page,
+          collection: 'treatments',
+          where: { id: { in: treatmentIds } },
+          select: { updatedAt: true },
+        }),
+      )
+    : []
+  const live = new Set(treatments.map((treatment) => treatment.id))
+  const liveOffers = offers.filter((offer) => live.has(relationId(offer.treatment) ?? 0))
+  const assignments = doctors.length
+    ? await pages((page) =>
+        payload.find({
+          ...options,
+          req,
+          page,
+          collection: 'doctortreatments',
+          where: { doctor: { in: doctors.map((doctor) => doctor.id) } },
+          select: { doctor: true, treatment: true, updatedAt: true },
+        }),
+      )
+    : []
+  const linked = projectClinicPairs(doctors, liveOffers, assignments).map(({ assignment, ...pair }) => ({
+    ...pair,
+    assignmentId: assignment.id,
+  }))
+  return { doctors, offers: liveOffers, assignments, linked, active: linked.filter((pair) => pair.active) }
+}
+
+export async function publicPairAccess(
+  req: PayloadRequest,
+  collection: 'doctors' | 'clinictreatments' | 'doctortreatments' | 'doctorspecialties',
+) {
+  const hint = req.context?.publicPairClinicIds
+  const clinicIds = Array.isArray(hint) ? hint.map(relationId).filter((id) => id !== null) : undefined
+  const ids = new Set<number>()
+  for (let page = 1; ; page++) {
+    const result = await req.payload.find({
+      ...options,
+      req,
+      page,
+      collection: 'clinics',
+      select: { status: true },
+      where: { status: { equals: 'approved' }, ...(clinicIds ? { id: { in: clinicIds } } : {}) },
+    })
+    const { active } = await readClinicPairs({ payload: req.payload, req, clinicIds: result.docs.map(({ id }) => id) })
+    for (const pair of active) {
+      ids.add(
+        collection === 'clinictreatments'
+          ? pair.offerId
+          : collection === 'doctortreatments'
+            ? pair.assignmentId
+            : pair.doctorId,
+      )
+    }
+    if (!result.hasNextPage) break
+  }
+  return {
+    [collection === 'doctorspecialties' ? 'doctor' : 'id']: ids.size ? { in: [...ids] } : { equals: -1 },
+    ...(collection === 'doctors' || collection === 'clinictreatments' ? { active: { equals: true } } : {}),
+  }
+}

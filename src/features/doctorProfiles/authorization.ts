@@ -1,3 +1,5 @@
+import { publicPairAccess } from '@/features/clinicPairs/eligibility'
+import { guardPairChange } from '@/features/clinicPairs/activation'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { APIError, type Access, type CollectionBeforeChangeHook, type PayloadRequest, type Where } from 'payload'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -63,11 +65,15 @@ export const doctorMediaCreateAccess: Access = async ({ req, data }) => {
 export const doctorPublicRead: Access = (args) =>
   args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
     ? doctorSourceAccess()(args)
-    : { active: { equals: true } }
+    : publicPairAccess(args.req, 'doctors')
 export const doctorRelatedPublicRead: Access = (args) =>
   args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
     ? doctorSourceAccess('doctor.clinic')(args)
-    : true
+    : publicPairAccess(args.req, 'doctorspecialties')
+export const doctorAssignmentPublicRead: Access = (args) =>
+  args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
+    ? doctorSourceAccess('doctor.clinic')(args)
+    : publicPairAccess(args.req, 'doctortreatments')
 
 async function sourceClinic(
   req: PayloadRequest,
@@ -216,6 +222,7 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
   const previous = originalDoc ? await sourceClinic(req, slug, originalDoc as Record<string, unknown>) : null
   if (req.user?.collection === 'clinicStaff' && previous && previous !== id) throw denied()
   await protectDoctorClinics(req, previous ? [previous, id] : [id])
+  if (slug === 'doctors' || slug === 'doctortreatments') await guardPairChange(req, slug, id, originalDoc, draft)
   return {
     ...data,
     ...(slug === 'doctors' ? { clinic: id } : {}),

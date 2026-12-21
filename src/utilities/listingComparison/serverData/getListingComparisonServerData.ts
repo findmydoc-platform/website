@@ -81,6 +81,8 @@ export const buildListingComparisonDataCacheTags = (): string[] => [
   buildSurfaceTag('listing-comparison'),
   buildCollectionTag('clinics'),
   buildCollectionTag('clinictreatments'),
+  buildCollectionTag('doctors'),
+  buildCollectionTag('doctortreatments'),
   buildCollectionTag('reviews'),
   buildCollectionTag('treatments'),
   buildCollectionTag('medical-specialties'),
@@ -167,7 +169,7 @@ export const getCachedListingComparisonServerData = async (
 
       return getListingComparisonServerData(payload, searchParams, locale)
     },
-    ['listing-comparison-server-data-v3', locale, cacheKey],
+    ['listing-comparison-server-data-v4', locale, cacheKey],
     {
       tags: buildListingComparisonDataCacheTags(),
     },
@@ -314,7 +316,16 @@ export async function getListingComparisonServerData(
       ...specialtyDocs.map((specialty) => specialty.updatedAt),
     ]),
     latestPatientReviewAt: latestApprovedReviewAt,
-    sourceCollections: ['clinics', 'clinictreatments', 'reviews', 'cities', 'treatments', 'medical-specialties'],
+    sourceCollections: [
+      'clinics',
+      'clinictreatments',
+      'doctors',
+      'doctortreatments',
+      'reviews',
+      'cities',
+      'treatments',
+      'medical-specialties',
+    ],
   })
 
   const cityMeta = toCityMetaFromDocs(cityDocs)

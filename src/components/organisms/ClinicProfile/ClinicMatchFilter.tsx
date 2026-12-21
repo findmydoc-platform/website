@@ -6,6 +6,7 @@ import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clini
 import { useClinicProfileCopy } from './clinicProfileCopy'
 
 type MatchFilter = {
+  referenceId: string
   label: string
   toggleLabel: string
   expanded: boolean
@@ -41,12 +42,14 @@ export function useClinicMatches(
   return {
     doctor: treatment && {
       ...doctorView,
+      referenceId: treatment.id,
       label: doctorView.expanded ? labels.allDoctors(treatment.name) : labels.matchingDoctors(treatment.name),
       toggleLabel: doctorView.expanded ? labels.showMatchingDoctors : copy.doctors.viewAll,
       matches: (id: string) => doctorIds.has(id),
     },
     treatment: doctor && {
       ...treatmentView,
+      referenceId: doctor.id,
       label: treatmentView.expanded ? labels.allTreatments(doctor.name) : labels.matchingTreatments(doctor.name),
       toggleLabel: treatmentView.expanded ? labels.showMatchingTreatments : copy.treatments.viewAll,
       matches: (id: string) => treatmentIds.has(id),

@@ -16,6 +16,9 @@ import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProf
 const treatmentCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor | undefined) =>
   item && 'category' in item ? item.category : undefined
 
+const directoryCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor) =>
+  'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
+
 type ClinicProfileDirectoryProps = {
   selectedId: string | null
   inPanel?: boolean
@@ -35,13 +38,20 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
   }, [])
   const { type, items, selectedId, onSelect, onOpen, inPanel } = props
   const filter = React.useContext(ClinicMatchContext)[type === 'doctors' ? 'doctor' : 'treatment']
-  const categories = [
-    ...new Set(
-      items.map((item) => ('image' in item ? visibleSpecialty(item.specialty) : item.category || '')).filter(Boolean),
-    ),
-  ].sort((a, b) => a.localeCompare(b, copy.locale))
+  const [referenceId, setReferenceId] = React.useState(filter?.referenceId)
+  if (referenceId !== filter?.referenceId) {
+    setReferenceId(filter?.referenceId)
+    setPage(1)
+    if (filter && category !== 'all') {
+      const available = items.filter((item) => filter.matches(item.id))
+      if (available.length && !available.some((item) => directoryCategory(item) === category)) setCategory('all')
+    }
+  }
+  const categories = [...new Set(items.map(directoryCategory).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, copy.locale),
+  )
   const filtered = items.filter((item) => {
-    const field = 'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
+    const field = directoryCategory(item)
     const languages = 'languages' in item ? item.languages?.join(' ') || '' : ''
     return (
       (!filter || filter.expanded || filter.matches(item.id)) &&

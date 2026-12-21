@@ -133,6 +133,33 @@ describe('ClinicDetailClientAdapter flow', () => {
     expect(doctor).toHaveAccessibleDescription(expect.stringContaining('Treatment B'))
   })
 
+  it('reconciles specialties only on a new treatment and keeps the doctor search', () => {
+    const doctors = [
+      { ...clinicDetailFixture.doctors[0]!, name: 'Dr. Care', specialty: 'Dental care' },
+      { ...clinicDetailFixture.doctors[1]!, name: 'Dr. View', specialty: 'Eye care' },
+    ]
+    const treatments = [
+      { id: 'a', name: 'Treatment A', doctorIds: [doctors[0]!.id] },
+      { id: 'b', name: 'Treatment B', doctorIds: [doctors[1]!.id] },
+    ]
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, doctors, treatments }} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Doctors/ }))
+    const directory = within(screen.getByRole('tabpanel'))
+    const search = directory.getByRole('searchbox')
+    const category = directory.getByRole('combobox')
+    fireEvent.change(search, { target: { value: 'Dr.' } })
+    fireEvent.change(category, { target: { value: 'Eye care' } })
+    const treatment = screen.getByRole('combobox', { name: 'Treatment' })
+    fireEvent.click(treatment)
+    fireEvent.click(screen.getByRole('option', { name: 'Treatment B' }))
+    expect(category).toHaveValue('Eye care')
+    fireEvent.click(treatment)
+    fireEvent.click(screen.getByRole('option', { name: 'Treatment A' }))
+    expect(category).toHaveValue('all')
+    expect(search).toHaveValue('Dr.')
+    expect(directory.getByRole('article')).toHaveTextContent('Dr. Care')
+  })
+
   it('preserves directory filters and a valid choice through a conflicting profile and back', async () => {
     const doctors = [
       { ...clinicDetailFixture.doctors[0]!, name: 'Dr. Care', specialty: 'Dental care' },

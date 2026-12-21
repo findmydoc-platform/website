@@ -215,7 +215,7 @@ const doctorTreatmentHandler =
       method === 'get' ? 'clinic-treatments:view' : 'clinic-treatments:edit',
     )
     if (!authorization.ok) return authorization.response
-    if (Object.keys(req.query ?? {}).length)
+    if (req.searchParams.size > 0)
       return clinicDashboardPrivateJsonResponse({ error: { code: CLINIC_TREATMENT_ERROR_CODES.invalidInput } }, 400)
     const clinicId = Number(authorization.clinicId)
     try {

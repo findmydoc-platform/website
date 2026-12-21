@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
+import { createLocalReq, getPayload, handleEndpoints, type Payload, type PayloadRequest } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
@@ -15,6 +15,12 @@ import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssig
 import { addDoctorTreatments, readDoctorTreatments } from '@/features/doctorProfiles/treatments'
 
 vi.mock('@payloadcms/storage-s3', () => ({ s3Storage: () => (incomingConfig: unknown) => incomingConfig }))
+const identity = vi.hoisted(() => ({ extract: vi.fn(), validate: vi.fn() }))
+vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
+  ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
+  extractSupabaseUserData: identity.extract,
+  validateSupabaseBearerToken: identity.validate,
+}))
 
 describe('Clinic Dashboard doctor assignments', () => {
   let payload: Payload
@@ -89,6 +95,48 @@ describe('Clinic Dashboard doctor assignments', () => {
     offerings.push(offering.id)
     return String(offering.id)
   }
+  it('serves query-free group requests over HTTP and rejects caller-supplied depth on reads and additions', async () => {
+    const f = await fixtures()
+    const clinicId = f.second.clinic.id
+    const doctorId = String(f.second.doctor.id)
+    await replaceClinicStaffAssignment(operator, f.principal.id, { scope: 'group', groupId: f.group.id })
+    const authData = { userType: 'clinic', supabaseUserId: f.principal.supabaseUserId, userEmail: f.principal.email }
+    identity.extract.mockResolvedValue(authData)
+    identity.validate.mockResolvedValue({ status: 'authenticated', authData })
+    const [treatment] = (await payload.find({ collection: 'treatments', limit: 1, depth: 0, overrideAccess: true }))
+      .docs
+    const offeringId = await offer(clinicId, treatment!.id)
+    const entry = { offeringId, specializationLevel: 'specialist' }
+    const endpoint = `https://clinic-dashboard.test/api/clinic-dashboard/clinics/${clinicId}/doctor-treatments`
+    const request = (method: 'GET' | 'POST', query = '') =>
+      handleEndpoints({
+        config,
+        request: new Request(endpoint + query, {
+          method,
+          headers: {
+            Authorization: 'Bearer synthetic-personal-token',
+            'X-Findmydoc-Clinic-Scope-Contract': 'clinic-scope-v1',
+            'Content-Type': 'application/json',
+          },
+          body: method === 'POST' ? JSON.stringify({ doctorId, assignments: [entry] }) : undefined,
+        }),
+      })
+    const invalidRead = await request('GET', '?depth=0')
+    const invalidWrite = await request('POST', '?depth=0')
+    const before = await request('GET')
+    const added = await request('POST')
+    const after = await request('GET')
+    const links = await readDoctorTreatments(await f.request(clinicId), clinicId)
+    treatments.push(...links.assignments.map(({ id }) => Number(id)))
+    expect([invalidRead.status, invalidWrite.status, before.status, added.status, after.status]).toEqual([
+      400, 400, 200, 200, 200,
+    ])
+    expect(await before.json()).toEqual({ clinicId: String(clinicId), assignments: [] })
+    expect(links.assignments).toEqual([{ ...entry, doctorId, id: expect.any(String) }])
+    expect(await added.json()).toEqual(links)
+    expect(await after.json()).toEqual(links)
+  })
+
   it('adds several inactive offers once and preserves earlier assignments and their levels', async () => {
     const f = await fixtures()
     const clinicId = f.first.clinic.id

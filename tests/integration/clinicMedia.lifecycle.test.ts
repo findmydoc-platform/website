@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import type { Payload, PayloadRequest, Where } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { testSlug } from '../fixtures/testSlug'
@@ -41,7 +42,6 @@ describe('ClinicMedia integration - lifecycle', () => {
       { collection: 'platformStaff', ids: createdStaffIds },
     ])
 
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
   })
 
@@ -308,41 +308,14 @@ describe('ClinicMedia integration - lifecycle', () => {
   })
 
   it('applies approved-clinic scoping for anonymous static-file reads', async () => {
-    const { clinic: approvedClinic } = await createClinicFixture(payload, cityId, {
+    const { mediaId } = await createPublicClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-public`,
     })
     const { clinic: pendingClinic } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-private`,
     })
 
-    await payload.update({
-      collection: 'clinics',
-      id: approvedClinic.id,
-      data: { status: 'approved' },
-      overrideAccess: true,
-      depth: 0,
-    } as PayloadUpdateArgs)
-
-    await payload.update({
-      collection: 'clinics',
-      id: pendingClinic.id,
-      data: { status: 'pending' },
-      overrideAccess: true,
-      depth: 0,
-    } as PayloadUpdateArgs)
-
-    const approvedMedia = (await payload.create({
-      collection: 'clinicMedia',
-      data: {
-        alt: 'Approved clinic media',
-        clinic: approvedClinic.id,
-        status: 'published',
-      } as Partial<ClinicMedia>,
-      file: createTinyPngFile(`${slugPrefix}-public-file.png`),
-      overrideAccess: true,
-      depth: 0,
-    } as PayloadCreateArgs)) as ClinicMedia
-
+    const approvedMedia = await payload.findByID({ collection: 'clinicMedia', id: mediaId, depth: 0 })
     const pendingMedia = (await payload.create({
       collection: 'clinicMedia',
       data: {
@@ -355,7 +328,7 @@ describe('ClinicMedia integration - lifecycle', () => {
       depth: 0,
     } as PayloadCreateArgs)) as ClinicMedia
 
-    createdMediaIds.push(approvedMedia.id, pendingMedia.id)
+    createdMediaIds.push(pendingMedia.id)
 
     const staticReadFilter = await ClinicMediaCollection.access!.read!({
       req: { payload, user: null } as unknown as PayloadRequest,

@@ -51,8 +51,8 @@ importers:
         specifier: 0.5.0
         version: 0.5.0(@payloadcms/ui@3.94.2(@types/react@19.3.3)(monaco-editor@0.52.2)(next@16.5.1(@babel/core@7.29.13)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(payload@3.94.2(patch_hash=876437259dc492d24b767b4c6da52ce62712547ec68653d7acc0d4fe8eeb2acd)(graphql@16.15.0)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@findmydoc-platform/ui-copy':
-        specifier: 1.5.0
-        version: 1.5.0
+        specifier: 1.6.0
+        version: 1.6.0
       '@formatjs/icu-messageformat-parser':
         specifier: 3.5.23
         version: 3.5.23
@@ -1104,8 +1104,8 @@ packages:
       react: ^19.3.1
       react-dom: ^19.3.1
 
-  '@findmydoc-platform/ui-copy@1.5.0':
-    resolution: {integrity: sha512-Giv3bf4uo2s3z8ZYz+RuhkAhOLm7A6KMEPYW0XlDBdBUYrnm2YvuVamnWEI2+RlWrLuRINTOosKragR+db6RKQ==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/ui-copy/1.5.0/17c3d0a80b919ac3e565c2703f8ff491c14cb0f9}
+  '@findmydoc-platform/ui-copy@1.6.0':
+    resolution: {integrity: sha512-XYTsgjjpDIYsPx46ufN6V6OAgKzRQsQoKNvEjHIJVqgJJ2djIITB7KSZKuPy/zEB9OHp7dmLPh88PRp/hYdJFw==, tarball: https://npm.pkg.github.com/download/@findmydoc-platform/ui-copy/1.6.0/c9e1c8708c019d4764840ac081dea8d39d010bc7}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -9349,7 +9349,7 @@ snapshots:
       - '@types/react-dom'
       - supports-color
 
-  '@findmydoc-platform/ui-copy@1.5.0': {}
+  '@findmydoc-platform/ui-copy@1.6.0': {}
 
   '@floating-ui/core@1.8.0':
     dependencies:

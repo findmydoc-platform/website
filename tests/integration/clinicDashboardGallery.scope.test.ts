@@ -113,7 +113,7 @@ describe('clinic gallery current source scope', () => {
     await payload.update({
       collection: 'clinics',
       id: foreignClinicId,
-      data: { status: 'approved', participationStatus: 'approved' },
+      data: { participationStatus: 'approved' },
       req: operator,
       overrideAccess: true,
     })

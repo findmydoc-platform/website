@@ -9,7 +9,9 @@ export function AdminBarClientAdapter({ preview }: { preview: boolean }) {
   const router = useRouter()
 
   const onPreviewExit = async () => {
-    await exitPreview()
+    const exited = await exitPreview()
+    if (!exited) return
+
     router.push('/')
     router.refresh()
   }

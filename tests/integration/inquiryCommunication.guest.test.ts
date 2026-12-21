@@ -5,6 +5,7 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
 import { POST as prepareClinicInquiry } from '@/app/api/clinic-contact-requests/route'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
 import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -123,6 +124,24 @@ describe('anonymous clinic contact HTTP preparation', () => {
       })
       expect(result.totalDocs).toBe(0)
     }
+  })
+
+  it('rejects a doctor and an offer that are public separately but have no assignment together', async () => {
+    const { docs } = await payload.find({ collection: 'treatments', sort: 'id', depth: 0, limit: 2 })
+    const other = await createActiveClinicPair(payload, clinicId, docs[1]!.id)
+    const { body, cookie, receipt } = await prepare('unmatched')
+    const response = await prepareClinicInquiry(
+      makeGuestRequest(
+        { ...body, idempotencyKey: `${slugPrefix}-unmatched-pair`, treatmentId: String(other.treatmentId) },
+        cookie,
+      ),
+    )
+
+    expect(response.status).toBe(400)
+    await expect(response.json()).resolves.toMatchObject({ field: 'pair' })
+    await expect((await readPreparations(cookie)).json()).resolves.toMatchObject({
+      preparations: [{ reference: receipt.reference }],
+    })
   })
 
   it('requires account authorization for each new attempt', async () => {

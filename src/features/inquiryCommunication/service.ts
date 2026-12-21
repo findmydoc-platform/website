@@ -2,7 +2,16 @@ import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEm
 import { createClient } from '@/auth/utilities/supaBaseServer'
 import { PREPARATION_LIFETIME, withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { preparationInputSchema } from '@/features/inquiryPreparations/contracts'
-import { PREPARATION_PAGE_SIZE, type PreparationReceipt } from '@/features/inquiryPreparations/responses'
+import { readClinicPairs } from '@/features/clinicPairs/eligibility'
+import {
+  lockNotificationAuthorization,
+  notificationClinicAuthorizationKey,
+} from '@/features/clinicNotifications/authorizationBarrier'
+import {
+  PREPARATION_PAGE_SIZE,
+  type InquirySelectionField,
+  type PreparationReceipt,
+} from '@/features/inquiryPreparations/responses'
 import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { isClinicParticipationApproved } from '@/auth/utilities/clinicParticipation'
 import { isClinicPersonalIdentityReady } from '@/auth/utilities/clinicStaffAssignment'
@@ -103,7 +112,7 @@ export class InquiryCommunicationServiceError extends Error {
     readonly kind: InquiryCommunicationServiceErrorKind,
     message: string,
     readonly current?: PatientInquiryDetailDTO,
-    readonly field?: 'doctor' | 'treatment',
+    readonly field?: InquirySelectionField,
   ) {
     super(message)
     this.name = 'InquiryCommunicationServiceError'
@@ -517,50 +526,41 @@ const readAuthorizedInquiry = async (
   return inquiry
 }
 
+type InquirySelection = { doctorId?: RelationId; treatmentId?: RelationId }
+type ActivePairs = Awaited<ReturnType<typeof readClinicPairs>>['active']
+
+const invalidSelection = (pairs: ActivePairs, input: InquirySelection): InquirySelectionField | undefined => {
+  const doctorId = input.doctorId && payloadId(input.doctorId)
+  const treatmentId = input.treatmentId && payloadId(input.treatmentId)
+  if (doctorId && !pairs.some((pair) => pair.doctorId === doctorId)) return 'doctor'
+  if (treatmentId && !pairs.some((pair) => pair.treatmentId === treatmentId)) return 'treatment'
+  if (!doctorId && !treatmentId) return 'pair'
+  if (doctorId && treatmentId && !pairs.some((pair) => pair.doctorId === doctorId && pair.treatmentId === treatmentId))
+    return 'pair'
+}
+
 const validateInquiryTarget = async (
   req: PayloadRequest,
-  input: { clinicId: number | string; doctorId?: number | string; treatmentId?: number | string },
+  input: InquirySelection & { clinicId: RelationId },
 ): Promise<void> => {
   const clinicId = payloadId(input.clinicId)
+  if (typeof clinicId !== 'number')
+    throw new InquiryCommunicationServiceError('not-found', 'The clinic does not exist.')
+  await lockNotificationAuthorization(req, [notificationClinicAuthorizationKey(clinicId)])
   const clinic = await findOne(req, 'clinics', {
     and: [{ id: { equals: clinicId } }, { status: { equals: 'approved' } }],
   })
   if (!clinic) throw new InquiryCommunicationServiceError('not-found', 'The clinic does not exist.')
 
-  if (input.doctorId) {
-    const doctor = await findOne(req, 'doctors', {
-      and: [
-        { id: { equals: payloadId(input.doctorId) } },
-        { clinic: { equals: clinicId } },
-        { active: { equals: true } },
-      ],
-    })
-    if (!doctor) {
-      throw new InquiryCommunicationServiceError(
-        'invalid-input',
-        'Doctor is not available for this clinic.',
-        undefined,
-        'doctor',
-      )
-    }
-  }
-
-  if (input.treatmentId) {
-    const treatment = await findOne(req, 'clinictreatments', {
-      and: [
-        { clinic: { equals: clinicId } },
-        { treatment: { equals: payloadId(input.treatmentId) } },
-        { active: { equals: true } },
-      ],
-    })
-    if (!treatment) {
-      throw new InquiryCommunicationServiceError(
-        'invalid-input',
-        'Treatment is not available for this clinic.',
-        undefined,
-        'treatment',
-      )
-    }
+  const { active } = await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })
+  const field = invalidSelection(active, input)
+  if (field) {
+    throw new InquiryCommunicationServiceError(
+      'invalid-input',
+      'The selected doctor or treatment is unavailable for this inquiry.',
+      undefined,
+      field,
+    )
   }
 }
 

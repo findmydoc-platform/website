@@ -1,9 +1,8 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  onExitError: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
 }))
@@ -16,76 +15,68 @@ vi.mock('next/navigation', () => ({
   }),
 }))
 
-vi.mock('payload-admin-bar', () => ({
-  PayloadAdminBar: ({
-    onAuthChange,
-    onPreviewExit,
-  }: {
-    onAuthChange?: (user: { id: string } | null) => void
-    onPreviewExit?: () => void | Promise<void>
-  }) => {
-    const signIn = React.useCallback(
-      (bar: HTMLButtonElement | null) => {
-        if (bar) onAuthChange?.({ id: 'user-1' })
-      },
-      [onAuthChange],
-    )
-
-    return (
-      <button
-        ref={signIn}
-        type="button"
-        onClick={() => void Promise.resolve(onPreviewExit?.()).catch(mocks.onExitError)}
-      >
-        Exit preview
-      </button>
-    )
-  },
-}))
-
 import { AdminBarClientAdapter } from '@/app/(frontend)/AdminBarClientAdapter.client'
 
-const originalFetch = global.fetch
+async function renderPreview() {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ user: { id: 'user-1' } }))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<AdminBarClientAdapter preview />)
+
+  const button = await screen.findByRole('button', { name: 'Exit preview mode' })
+  fetchMock.mockClear()
+  return { button, fetchMock }
+}
 
 afterEach(() => {
-  global.fetch = originalFetch
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
 })
 
 describe('AdminBarClientAdapter', () => {
-  it.each([200, 503])('returns home and refreshes after the preview endpoint responds with %i', async (status) => {
+  it('returns home and refreshes only after the preview endpoint succeeds', async () => {
     let respond!: (response: Response) => void
     const request = new Promise<Response>((resolve) => {
       respond = resolve
     })
-    const fetchMock = vi.fn(() => request)
-    global.fetch = fetchMock
+    const { button, fetchMock } = await renderPreview()
+    fetchMock.mockReturnValueOnce(request)
 
-    render(<AdminBarClientAdapter preview />)
+    fireEvent.click(button)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Exit preview' }))
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/next/exit-preview'))
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/next/exit-preview')
     expect(mocks.push).not.toHaveBeenCalled()
     expect(mocks.refresh).not.toHaveBeenCalled()
 
-    respond(new Response(null, { status }))
+    respond(new Response(null, { status: 200 }))
 
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce())
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/')
     expect(mocks.push).toHaveBeenCalledBefore(mocks.refresh)
   })
 
-  it('propagates a rejected preview request without navigating or refreshing', async () => {
-    const error = new TypeError('Failed to fetch')
-    global.fetch = vi.fn().mockRejectedValue(error)
+  it.each([
+    ['HTTP 503', () => Promise.resolve(new Response(null, { status: 503 }))],
+    ['network error', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ] as const)('keeps preview open on %s and lets the editor retry', async (reason, fail) => {
+    const { button, fetchMock } = await renderPreview()
+    const warn = vi.spyOn(console, 'warn')
+    fetchMock.mockImplementationOnce(fail).mockResolvedValueOnce(new Response(null, { status: 200 }))
 
-    render(<AdminBarClientAdapter preview />)
+    await act(async () => {
+      fireEvent.click(button)
+    })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Exit preview' }))
-
-    await waitFor(() => expect(mocks.onExitError).toHaveBeenCalledWith(error))
     expect(mocks.push).not.toHaveBeenCalled()
     expect(mocks.refresh).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(reason))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit preview mode' }))
+
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce())
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenLastCalledWith('/next/exit-preview')
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/')
+    expect(mocks.push).toHaveBeenCalledBefore(mocks.refresh)
   })
 })

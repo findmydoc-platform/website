@@ -721,6 +721,7 @@ export const createFillDoctorTreatmentStep = <
   },
 >(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
+  fromTreatment?: boolean
   stepId: string
 }) =>
   ({
@@ -732,19 +733,8 @@ export const createFillDoctorTreatmentStep = <
       const specializationLevel = state.specializationLevel || 'Specialist'
       state.specializationLevel = specializationLevel
 
-      if (state.doctorFullName) {
-        await selectComboboxOptionIfVisible(page, 'Doctor', state.doctorFullName)
-      }
-
-      if (state.treatmentName) {
-        await selectComboboxOptionIfVisible(page, 'Treatment', state.treatmentName)
-      } else {
-        const selectedTreatmentName = await selectFirstComboboxOptionIfVisible(page, 'Treatment')
-        if (selectedTreatmentName) {
-          state.treatmentName = selectedTreatmentName
-        }
-      }
-
+      await selectComboboxOption(page, 'Doctor', state.doctorFullName)
+      if (!options.fromTreatment) await selectComboboxOption(page, 'Treatment', state.treatmentName)
       await selectComboboxOption(page, 'Specialization Level', specializationLevel)
     },
     stepId: options.stepId,

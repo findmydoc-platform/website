@@ -169,6 +169,11 @@ test('platform staff can create a treatment and link clinic and doctor relations
   await expect(result.state.treatmentId).toBeTruthy()
   await expect(result.state.clinicTreatmentId).toBeTruthy()
   await expect(result.state.doctorTreatmentId).toBeTruthy()
+  const link = await page.request.get(`/api/doctortreatments/${result.state.doctorTreatmentId}?depth=0`)
+  await expect(link.json()).resolves.toMatchObject({
+    doctor: Number(result.state.doctorId),
+    treatment: Number(result.state.treatmentId),
+  })
   await openAdminTab(page, 'Treatment Details')
   await expect(getAdminFieldRoot(page, 'averagePrice').getByRole('spinbutton')).toHaveValue(result.state.price)
   await expectNoBrowserIssues(issues)

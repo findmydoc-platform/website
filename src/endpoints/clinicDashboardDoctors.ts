@@ -10,6 +10,10 @@ import {
 import { revalidateClinicDashboardTargetRequest } from '@/features/clinicDashboard/authorization'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 import { CLINIC_DASHBOARD_PRIVATE_LIVE_HEADERS } from './clinicDashboardBootstrap'
+import {
+  clinicDashboardDoctorTreatmentsGetHandler,
+  clinicDashboardDoctorTreatmentsPostHandler,
+} from './clinicDashboardTreatments'
 
 type DoctorCollection = 'doctors' | 'doctorspecialties' | 'doctorMedia'
 const response = (body: unknown, status = 200) =>
@@ -219,6 +223,16 @@ const doctorImageHandler: PayloadHandler = async (req) => {
 }
 
 export const clinicDashboardDoctorEndpoints: Endpoint[] = [
+  {
+    path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments',
+    method: 'get',
+    handler: clinicDashboardDoctorTreatmentsGetHandler,
+  },
+  {
+    path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments',
+    method: 'post',
+    handler: clinicDashboardDoctorTreatmentsPostHandler,
+  },
   { path: '/clinic-dashboard/clinics/:clinicId/doctors/:id/image', method: 'get', handler: doctorImageHandler },
   ...(['doctors', 'doctor-specialties', 'doctor-media'] as const).flatMap((path) => {
     const collection =

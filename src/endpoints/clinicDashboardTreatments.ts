@@ -15,6 +15,7 @@ import {
   updateClinicTreatment,
 } from '@/features/clinicDashboard/treatments/service'
 import { toLoggedError } from '@/utilities/logging/shared'
+import { addDoctorTreatments, doctorTreatmentInput, readDoctorTreatments } from '@/features/doctorProfiles/treatments'
 import {
   CLINIC_DASHBOARD_ERROR_CODES,
   clinicDashboardPrivateJsonResponse as bootstrapPrivateJson,
@@ -205,3 +206,29 @@ export const clinicDashboardTreatmentsPatchHandler: PayloadHandler = async (req)
     return unexpectedErrorResponse(req, error, 'update')
   }
 }
+
+const doctorTreatmentHandler =
+  (method: 'get' | 'post'): PayloadHandler =>
+  async (req) => {
+    const authorization = await authorizeClinic(
+      req,
+      method === 'get' ? 'clinic-treatments:view' : 'clinic-treatments:edit',
+    )
+    if (!authorization.ok) return authorization.response
+    if (Object.keys(req.query ?? {}).length)
+      return clinicDashboardPrivateJsonResponse({ error: { code: CLINIC_TREATMENT_ERROR_CODES.invalidInput } }, 400)
+    const clinicId = Number(authorization.clinicId)
+    try {
+      if (method === 'get') return clinicDashboardPrivateJsonResponse(await readDoctorTreatments(req, clinicId))
+      const input = await readBody(req, doctorTreatmentInput)
+      if (input instanceof Response) return input
+      return clinicDashboardPrivateJsonResponse(await addDoctorTreatments(req, clinicId, input))
+    } catch (error) {
+      if (error && typeof error === 'object' && 'status' in error && error.status === 404)
+        return clinicDashboardPrivateJsonResponse({ error: { code: CLINIC_TREATMENT_ERROR_CODES.notFound } }, 404)
+      return unexpectedErrorResponse(req, error, 'doctor_assignments')
+    }
+  }
+
+export const clinicDashboardDoctorTreatmentsGetHandler = doctorTreatmentHandler('get')
+export const clinicDashboardDoctorTreatmentsPostHandler = doctorTreatmentHandler('post')

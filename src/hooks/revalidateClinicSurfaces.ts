@@ -542,26 +542,40 @@ export const revalidateDoctorDelete: CollectionAfterDeleteHook = async ({ doc, r
 
 type DoctorJoinCollection = 'doctorspecialties' | 'doctortreatments'
 
+export async function dispatchDoctorJoinChangeRevalidation({
+  collection,
+  doc,
+  operation,
+  previousDoc,
+  req,
+}: {
+  collection: DoctorJoinCollection
+  doc: RevalidatableDoc
+  operation: 'create' | 'update'
+  previousDoc?: RevalidatableDoc
+  req: PayloadRequest
+}) {
+  if (isRevalidationDisabled(req)) return
+  const currentClinic = await resolveDoctorClinicIdentity(req, doc.doctor)
+  const previousClinic = await resolveDoctorClinicIdentity(req, previousDoc?.doctor)
+
+  dispatchRelatedClinicSurfaceRevalidation({
+    collection,
+    currentClinics: [currentClinic].filter(isClinicIdentity),
+    previousClinics: [previousClinic].filter(isClinicIdentity),
+    globalDetailImpact:
+      collection === 'doctortreatments' ? !currentClinic || (operation === 'update' && !previousClinic) : undefined,
+    doc,
+    operation: 'related-update',
+    req,
+  })
+}
+
 const revalidateDoctorJoinChange =
   (collection: DoctorJoinCollection): CollectionAfterChangeHook =>
   async ({ doc, operation, previousDoc, req }) => {
-    if (isRevalidationDisabled(req)) return doc
-
-    const current = doc as RevalidatableDoc
-    const previous = previousDoc as RevalidatableDoc | undefined
-    const currentClinic = await resolveDoctorClinicIdentity(req, current.doctor)
-    const previousClinic = await resolveDoctorClinicIdentity(req, previous?.doctor)
-
-    return revalidateRelatedClinicSurface({
-      collection,
-      currentClinics: [currentClinic].filter(isClinicIdentity),
-      previousClinics: [previousClinic].filter(isClinicIdentity),
-      globalDetailImpact:
-        collection === 'doctortreatments' ? !currentClinic || (operation === 'update' && !previousClinic) : undefined,
-      doc: current,
-      operation: 'related-update',
-      req,
-    })
+    await dispatchDoctorJoinChangeRevalidation({ collection, doc, operation, previousDoc, req })
+    return doc
   }
 
 const revalidateDoctorJoinDelete =

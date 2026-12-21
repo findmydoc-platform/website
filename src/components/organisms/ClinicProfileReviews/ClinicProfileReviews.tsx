@@ -368,7 +368,7 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
                   value={query}
                   maxLength={500}
                   onChange={(event) => update({ query: event.target.value })}
-                  className="h-12 appearance-none rounded-full bg-transparent pr-10 pl-11 text-sm font-normal shadow-none placeholder:truncate placeholder:text-foreground/65 [&::-webkit-search-cancel-button]:hidden"
+                  className="h-12 appearance-none rounded-full bg-transparent pr-12 pl-11 text-sm font-normal text-ellipsis shadow-none placeholder:text-[13px] placeholder:text-foreground/65 placeholder-shown:pr-4 [&::-webkit-search-cancel-button]:hidden"
                 />
                 {query && (
                   <Button

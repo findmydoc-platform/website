@@ -208,6 +208,70 @@ test.describe('public clinic interactions', () => {
   })
 })
 
+test('previews four specialties and opens every public offer in the directory @smoke', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const issues = createBrowserIssueCollector(page)
+  const prefix = `e2e-clinic-overview-${Date.now()}-shortlist`
+  await setCookieConsent(context)
+  try {
+    const output = runPublicClinicFixture(['create', '--prefix', prefix, '--overview', 'shortlist'])
+    const { slug } = JSON.parse(output.trim().split('\n').at(-1) ?? '{}') as { slug?: string }
+    if (!slug) throw new Error('Missing clinic fixture slug for the treatment preview')
+    for (const locale of ['de', 'en'] as const) {
+      const german = locale === 'de'
+      const browse = german ? 'Alle 5 Behandlungen ansehen' : 'View all 5 treatments'
+      const extra = german ? 'Bisskorrektur' : 'Braces adjustment'
+      const expected = german
+        ? ['Alignerberatung', 'Computergestützte Kronenanpassung', 'Erweiterte Augenuntersuchung', 'Hautkrebsvorsorge']
+        : ['Aligner consultation', 'Crown fitting', 'Eye examination', 'Skin assessment']
+      await page.goto(`${german ? '' : '/en'}/clinics/${slug}`)
+      const preview = page
+        .getByRole('tabpanel')
+        .locator('section')
+        .filter({ has: page.getByRole('button', { name: browse }) })
+      const viewAll = preview.getByRole('button', { name: browse })
+      for (const [width, height] of [
+        [320, 568],
+        [375, 812],
+        [640, 390],
+        [768, 1024],
+        [1024, 768],
+        [1280, 900],
+      ] as const) {
+        await page.setViewportSize({ width, height })
+        await expect(preview.getByRole('article')).toHaveCount(4)
+        await expect(preview.getByRole('article')).toContainText(expected)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        await preview.evaluate((section) => section.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await page.screenshot({
+          path: testInfo.outputPath(`clinic-shortlist-${locale}-${width}.png`),
+          style: 'nextjs-portal { visibility: hidden }',
+        })
+        await viewAll.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await expect(viewAll).toBeInViewport({ ratio: 1 })
+        if (width < 768) await viewAll.click()
+        else await viewAll.press('Enter')
+        const directory = page.getByRole('dialog')
+        await expect(directory.getByRole('article')).toHaveCount(5)
+        for (const name of [...expected, extra]) {
+          await expect(directory.getByRole('button', { name, exact: true })).toBeVisible()
+        }
+        const extraOffer = directory.getByRole('button', { name: extra, exact: true })
+        await extraOffer.press('Enter')
+        await expect(page.getByRole('dialog', { name: extra })).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(viewAll).toBeFocused()
+      }
+    }
+    await expectNoBrowserIssues(issues)
+  } finally {
+    runPublicClinicFixture(['cleanup', '--prefix', prefix])
+  }
+})
+
 test.describe('published clinic overview languages', () => {
   const prefix = `e2e-clinic-overview-${Date.now()}`
   const fixtureSlugs = new Map<string, string>()
@@ -361,6 +425,17 @@ test.describe('published clinic overview languages', () => {
         await page.goto(labels.pathname)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         if (width === 320) {
+          const chooseTreatment = page.getByRole('tabpanel').getByRole('button', {
+            name: locale === 'de' ? 'Behandlung auswählen' : 'Choose a treatment',
+            exact: true,
+          })
+          await chooseTreatment.press('Enter')
+          await expect(
+            page.getByRole('dialog').getByRole('button', { name: labels.treatment, exact: true }),
+          ).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(chooseTreatment).toBeFocused()
+
           const browseDoctors = page.getByRole('button', { name: labels.browseDoctors })
           await browseDoctors.scrollIntoViewIfNeeded()
           const bounds = (await browseDoctors.boundingBox())!

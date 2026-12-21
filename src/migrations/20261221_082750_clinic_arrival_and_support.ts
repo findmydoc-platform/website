@@ -9,47 +9,47 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE TYPE "public"."enum_clinics_written_plans" AS ENUM('german', 'english', 'french', 'spanish', 'italian', 'turkish', 'russian', 'arabic', 'chinese', 'japanese', 'korean', 'portuguese');
   CREATE TYPE "public"."enum_clinics_interpretation" AS ENUM('german', 'english', 'french', 'spanish', 'italian', 'turkish', 'russian', 'arabic', 'chinese', 'japanese', 'korean', 'portuguese');
   CREATE TABLE "clinic_profile_drafts_coordination" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinic_profile_drafts_coordination",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinic_profile_drafts_coordination",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinic_profile_drafts_written_plans" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinic_profile_drafts_written_plans",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinic_profile_drafts_written_plans",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinic_profile_drafts_interpretation" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinic_profile_drafts_interpretation",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinic_profile_drafts_interpretation",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinics_coordination" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinics_coordination",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinics_coordination",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinics_written_plans" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinics_written_plans",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinics_written_plans",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   CREATE TABLE "clinics_interpretation" (
-  	"order" integer NOT NULL,
-  	"parent_id" integer NOT NULL,
-  	"value" "enum_clinics_interpretation",
-  	"id" serial PRIMARY KEY NOT NULL
+    "order" integer NOT NULL,
+    "parent_id" integer NOT NULL,
+    "value" "enum_clinics_interpretation",
+    "id" serial PRIMARY KEY NOT NULL
   );
-  
+
   ALTER TABLE "clinic_profile_drafts" ADD COLUMN "visit_information_arrival_airport_travel_minutes" numeric;
   ALTER TABLE "clinic_profile_drafts" ADD COLUMN "visit_information_arrival_airport_transfer" boolean;
   ALTER TABLE "clinic_profile_drafts" ADD COLUMN "visit_information_arrival_transfer_conditions" varchar;

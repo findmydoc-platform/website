@@ -13,7 +13,7 @@ import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/Clinic
 import type { ReviewReporting } from '@/components/organisms/ClinicProfileReviews/ReviewReportForm'
 import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
 import { clinicInquirySectionId } from '@/i18n/clinicProfilePath'
-import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
+import type { ClinicDetailData, LoadClinicReviews } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
 import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
 import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
@@ -48,6 +48,7 @@ export type ClinicProfileCompleteProps = {
   profileNotice?: React.ReactNode
   reviewSubmission?: React.ReactNode
   reviewReporting?: ReviewReporting
+  reviewLoader?: LoadClinicReviews
 }
 
 export function ClinicProfileComplete({
@@ -63,6 +64,7 @@ export function ClinicProfileComplete({
   profileNotice,
   reviewSubmission,
   reviewReporting,
+  reviewLoader,
 }: ClinicProfileCompleteProps) {
   const copy = useClinicProfileCopy()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
@@ -217,10 +219,12 @@ export function ClinicProfileComplete({
         onDoctorChange={(id) => selectDoctor(id || '')}
         onTreatmentChange={(id) => selectTreatment(id || '')}
         onInquiry={jumpToInquiry}
-        reviews={({ openDetail }) => (
+        reviews={({ openDetail, inPanel }) => (
           <ClinicProfileReviews
             ratingValue={data.trust.ratingValue}
             reviews={data.reviews}
+            inPanel={inPanel}
+            loadPage={reviewLoader}
             navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
             reporting={reviewReporting}
           />

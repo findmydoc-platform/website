@@ -43,6 +43,7 @@ export type ClinicDetailMappingArgs = {
   approvedClinicReviews: Review[]
   reviewResponses: ReviewResponse[]
   doctorReviewCounts: Map<number, number>
+  reviewPairs: ReadonlyMap<number, ReadonlySet<number>>
   accreditations: Accreditation[]
   cities: City[]
 }

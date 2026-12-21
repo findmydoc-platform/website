@@ -12,8 +12,7 @@ import {
 import { REVIEW_PLACEHOLDER_NOTICE, REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
 import { reviewReportPostHandler } from '@/collections/reviews/reportEndpoint'
 import {
-  countApprovedClinicReviews,
-  countApprovedDoctorReviews,
+  readClinicReviewSummary,
   findApprovedClinicReviewsByClinicId,
 } from '@/utilities/clinicDetail/serverData/repositories'
 import {
@@ -249,9 +248,11 @@ describe('review public moderation and author withdrawal', () => {
 
     expect((await readPublicReview(review.id)).docs).toHaveLength(1)
     expect((await readPublicResponse(review.id)).docs).toHaveLength(1)
-    await expect(countApprovedClinicReviews(payload, clinicId)).resolves.toBe(1)
-    await expect(findApprovedClinicReviewsByClinicId(payload, clinicId)).resolves.toHaveLength(1)
-    await expect(countApprovedDoctorReviews(payload, [doctorId])).resolves.toEqual(new Map([[doctorId, 1]]))
+    const page = await findApprovedClinicReviewsByClinicId(payload, clinicId)
+    expect(page.totalDocs).toBe(1)
+    expect(page.docs).toHaveLength(1)
+    const summary = await readClinicReviewSummary(payload, clinicId)
+    expect(summary.doctorReviewCounts).toEqual(new Map([[doctorId, 1]]))
     await expect(findLatestApprovedReviewDateForClinics(payload, [clinicId])).resolves.toBe(review.reviewDate)
     await expect(countApprovedReviewsByClinic(payload, [clinicId])).resolves.toEqual(new Map([[clinicId, 1]]))
 

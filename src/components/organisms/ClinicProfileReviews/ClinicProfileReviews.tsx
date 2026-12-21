@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { ChevronDown, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Search, X } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import { Input } from '@/components/atoms/input'
@@ -12,19 +12,14 @@ import type {
   ClinicDetailReview,
   ClinicDetailReviewReference,
   ClinicDetailReviews,
+  LoadClinicReviews,
 } from '@/features/clinicDetail/contracts'
 import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
-import type { ClinicReviewsCopy } from '@/features/clinicDetail/reviewsCopy'
+import { getReviewNoticeText, useReviewDirectory } from './useReviewDirectory'
 import { ReviewReportForm, type ReviewReporting } from './ReviewReportForm'
+import { ReviewFilters } from './ReviewFilters'
 import motion from './ClinicProfileReviews.module.css'
 
-const PAGE_SIZE = 6
-
-function getReviewNoticeText(review: ClinicDetailReview, reviewCopy: ClinicReviewsCopy): string | undefined {
-  if (review.kind === 'placeholder') return reviewCopy.moderationPlaceholder
-  if (review.notice?.kind === 'context') return review.notice.text
-  if (review.notice?.kind === 'redaction') return reviewCopy.moderationRedaction
-}
 function animateReviewFeedback(element: HTMLElement | null, frames: Keyframe[], duration: number, id: string) {
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (!element || preference.matches) return
@@ -43,7 +38,7 @@ type ReviewDetailKind = 'doctor' | 'treatment'
 type ReviewDetailTarget = { id: string; name: string }
 export type ClinicReviewNavigation = {
   doctors: readonly ReviewDetailTarget[]
-  treatments: readonly ReviewDetailTarget[]
+  treatments: readonly (ReviewDetailTarget & { doctorIds?: readonly string[] })[]
   openDetail: (type: ReviewDetailKind, id: string, opener: HTMLElement) => void
 }
 
@@ -105,11 +100,15 @@ export function ReviewEntry({
   preview = false,
   navigation,
   reporting,
+  responseOpen,
+  onResponseToggle,
 }: {
   review: ClinicDetailReview
   preview?: boolean
   navigation?: ClinicReviewNavigation
   reporting?: ReviewReporting
+  responseOpen?: boolean
+  onResponseToggle?: (open: boolean) => void
 }) {
   const copy = useClinicProfileCopy()
   const reviewCopy = copy.review
@@ -152,7 +151,7 @@ export function ReviewEntry({
         <>
           <ReviewContext review={review} navigation={navigation} />
           <p
-            className={`leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line text-foreground/75 ${preview ? 'text-[13px]' : 'text-sm'}`}
+            className={`max-w-[76ch] leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line text-foreground/75 ${preview ? 'text-[13px]' : 'text-sm'}`}
           >
             {review.comment}
           </p>
@@ -160,7 +159,9 @@ export function ReviewEntry({
           {review.response && !preview ? (
             <details
               className={`${motion.response} rounded-xl bg-[#f6f9fd] text-xs leading-relaxed text-primary`}
+              open={responseOpen}
               onToggle={(event) => {
+                onResponseToggle?.(event.currentTarget.open)
                 responseMotion.current?.cancel()
                 if (event.currentTarget.open) {
                   responseMotion.current = animateReviewFeedback(
@@ -181,7 +182,9 @@ export function ReviewEntry({
                 <time className={clinicStyles.smallMetadata} dateTime={review.response.approvedAt}>
                   {reviewCopy.formatDate(review.response.approvedAt)}
                 </time>
-                <p className="leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line">{review.response.body}</p>
+                <p className="max-w-[76ch] leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-line">
+                  {review.response.body}
+                </p>
               </div>
             </details>
           ) : null}
@@ -211,25 +214,59 @@ function ReviewNotice({ notice, unavailable = false }: { notice: string; unavail
 export type ClinicProfileReviewsProps = {
   ratingValue: number | null
   reviews: ClinicDetailReviews
+  inPanel?: boolean
+  loadPage?: LoadClinicReviews
   navigation?: ClinicReviewNavigation
   reporting?: ReviewReporting
 }
 
-export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporting }: ClinicProfileReviewsProps) {
+function LoadMoreReviews({ onMore }: { onMore: () => void }) {
+  const copy = useClinicProfileCopy()
+  const ref = React.useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button || !window.IntersectionObserver) return
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) onMore()
+        },
+        { rootMargin: '200px' },
+      )
+      observer.observe(button)
+      return () => observer.disconnect()
+    },
+    [onMore],
+  )
+
+  return (
+    <Button ref={ref} type="button" variant="secondary" className="min-h-11 rounded-full" onClick={onMore}>
+      {copy.review.showMore}
+    </Button>
+  )
+}
+
+export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
+  const { ratingValue, reviews, navigation, reporting, loadPage, inPanel } = props
   const copy = useClinicProfileCopy()
   const reviewCopy = copy.review
-  const [query, setQuery] = React.useState('')
-  const [rating, setRating] = React.useState('all')
-  const [sort, setSort] = React.useState('newest')
-  const [page, setPage] = React.useState(1)
-  const [filtersOpen, setFiltersOpen] = React.useState(false)
+  const directory = useReviewDirectory(props)
+  const { query, rating, sort, doctor, treatment, page } = directory.query
+  const { pending, failed, total, start, visible, pageCount, stop } = directory
+  const [doctorCleared, setDoctorCleared] = React.useState(false)
+  const [responses, setResponses] = React.useState<ReadonlySet<string>>(new Set())
   const searchRef = React.useRef<HTMLInputElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
   const pendingPageFocus = React.useRef<number | null>(null)
   const resultMotion = React.useRef<Animation | undefined>(undefined)
-  const cancelFilterMotionOnDetach = React.useCallback((results: HTMLElement | null) => {
-    if (results) return () => resultMotion.current?.cancel()
-  }, [])
+  const cancelFilterMotionOnDetach = React.useCallback(
+    (results: HTMLElement | null) => {
+      if (results)
+        return () => {
+          resultMotion.current?.cancel()
+          stop()
+        }
+    },
+    [stop],
+  )
   const confirmFilter = () => {
     resultMotion.current?.cancel()
     const results = resultsRef.current
@@ -243,76 +280,55 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
     )
   }
   const filterId = React.useId()
-  const watchFilterViewport = React.useCallback((ratingFilter: HTMLSelectElement | null) => {
-    if (!ratingFilter) return
-    const mobile = window.matchMedia('(max-width: 639px)')
-    const keepFocusedFilterVisible = () => {
-      if (mobile.matches && document.activeElement === ratingFilter) setFiltersOpen(true)
-    }
-    mobile.addEventListener('change', keepFocusedFilterVisible)
-    return () => mobile.removeEventListener('change', keepFocusedFilterVisible)
-  }, [])
-  const results = React.useMemo(() => {
-    const term = query.trim().toLocaleLowerCase(copy.locale)
-    return reviews.items
-      .filter((review) => {
-        const publicText = [
-          review.authorName,
-          review.kind === 'text' ? review.comment : '',
-          getReviewNoticeText(review, reviewCopy),
-        ]
-          .filter(Boolean)
-          .join(' ')
-        return (
-          (rating === 'all' || review.ratingValue === Number(rating)) &&
-          publicText.toLocaleLowerCase(copy.locale).includes(term)
-        )
-      })
-      .sort((a, b) =>
-        sort === 'highest'
-          ? b.ratingValue - a.ratingValue
-          : sort === 'lowest'
-            ? a.ratingValue - b.ratingValue
-            : b.reviewDate.localeCompare(a.reviewDate),
-      )
-  }, [copy.locale, query, rating, reviewCopy, reviews.items, sort])
-  const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pageCount)
   const focusPageResults = React.useCallback(
     (region: HTMLParagraphElement | null) => {
       resultsRef.current = region
-      if (!region || pendingPageFocus.current !== currentPage) return
+      if (!region || pending || pendingPageFocus.current !== page) return
       pendingPageFocus.current = null
-      region.focus()
+      if (
+        !region.closest('[hidden]') &&
+        (document.activeElement === document.body || document.activeElement?.closest('nav'))
+      )
+        region.focus()
     },
-    [currentPage],
+    [page, pending],
   )
-  const start = (currentPage - 1) * PAGE_SIZE
-  const visible = results.slice(start, start + PAGE_SIZE)
-  const partial = reviews.totalCount > reviews.items.length || reviews.hasMore === true
+  const partial = !loadPage && (reviews.totalCount > reviews.items.length || reviews.hasMore === true)
   const changePage = (next: number) => {
     pendingPageFocus.current = next
-    setPage(next)
+    directory.navigate(next)
+  }
+  const update = (patch: Parameters<typeof directory.update>[0], cleared = false) => {
+    pendingPageFocus.current = null
+    setDoctorCleared(cleared)
+    directory.update(patch)
+    if (patch.query === undefined) confirmFilter()
+    else resultMotion.current?.cancel()
   }
   const reset = () => {
-    setQuery('')
-    setRating('all')
-    setSort('newest')
-    setPage(1)
+    update({ query: '', rating: 'all', doctor: 'all', treatment: 'all' })
     confirmFilter()
     searchRef.current?.focus({ preventScroll: true })
   }
 
   return (
-    <section ref={cancelFilterMotionOnDetach} aria-labelledby={`${filterId}-heading`}>
-      <Heading id={`${filterId}-heading`} as="h2" size="h4" align="left" className="text-secondary">
-        {copy.reviews.tab}
-      </Heading>
+    <section ref={cancelFilterMotionOnDetach} aria-labelledby={inPanel ? undefined : `${filterId}-heading`}>
+      {!inPanel && (
+        <Heading
+          id={`${filterId}-heading`}
+          as="h2"
+          size="h4"
+          align="left"
+          className="text-[26px] leading-[1.2] text-secondary lg:text-[32px]"
+        >
+          {copy.reviews.tab}
+        </Heading>
+      )}
       {reviews.totalCount === 0 ? (
         <p className="mt-6 text-sm leading-6 text-secondary/75">{copy.reviews.nonePublished}</p>
       ) : (
         <>
-          <div className="mt-6 flex flex-wrap items-center gap-5">
+          <div className={`flex flex-wrap items-center gap-5 ${inPanel ? '' : 'mt-6'}`}>
             {ratingValue !== null ? (
               <strong className="text-[46px] leading-none tracking-tight">
                 {reviewCopy.formatRating(ratingValue)}{' '}
@@ -326,7 +342,8 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
               <p className="text-xs text-secondary/75">{copy.reviews.patientCount(reviews.totalCount)}</p>
             </div>
           </div>
-          {reviews.items.some((review) => review.kind === 'text') ? (
+          {reviews.items.some((review) => review.kind === 'text') ||
+          visible.some((review) => review.kind === 'text') ? (
             <p className="mt-3 text-xs text-secondary/75">{reviewCopy.originalWording}</p>
           ) : null}
           {!reviews.items.length ? (
@@ -347,78 +364,48 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
                   ref={searchRef}
                   type="search"
                   aria-label={copy.reviews.search}
-                  placeholder={copy.reviews.search}
+                  placeholder={copy.reviews.searchHint}
                   value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    setPage(1)
-                    resultMotion.current?.cancel()
-                  }}
-                  className="h-12 appearance-none rounded-full bg-transparent pl-11 text-sm font-normal shadow-none placeholder:text-foreground/65"
+                  maxLength={500}
+                  onChange={(event) => update({ query: event.target.value })}
+                  className="h-12 appearance-none rounded-full bg-transparent pr-12 pl-11 text-sm font-normal text-ellipsis shadow-none placeholder:text-[13px] placeholder:text-foreground/65 placeholder-shown:pr-4 [&::-webkit-search-cancel-button]:hidden"
                 />
-              </div>
-              <div className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-3 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="col-start-1 row-start-1 min-h-12 gap-1.5 rounded-full bg-transparent font-normal text-secondary hover:bg-transparent motion-reduce:transition-none sm:hidden"
-                  aria-expanded={filtersOpen}
-                  aria-controls={`${filterId}-rating`}
-                  onClick={() => setFiltersOpen((open) => !open)}
-                >
-                  <SlidersHorizontal aria-hidden="true" className="size-4" /> {copy.listing.filters}
-                  {rating !== 'all' ? ` (${copy.number(1)})` : ''}
-                </Button>
-                <label
-                  id={`${filterId}-rating`}
-                  className={`${filtersOpen ? 'block' : 'hidden'} relative col-span-2 text-left text-xs font-normal text-secondary/75 sm:col-span-1 sm:block`}
-                >
-                  {copy.trust.rating}
-                  <select
-                    ref={watchFilterViewport}
-                    aria-label={copy.reviews.filterRating}
-                    className="mt-2 block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring"
-                    value={rating}
-                    onChange={(event) => {
-                      setRating(event.target.value)
-                      setPage(1)
-                      confirmFilter()
+                {query && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    shape="pill"
+                    className="absolute top-0.5 right-1 size-11 text-foreground hover:bg-transparent hover:text-foreground"
+                    aria-label={copy.directory.clearSearch}
+                    onClick={() => {
+                      update({ query: '' })
+                      searchRef.current?.focus({ preventScroll: true })
                     }}
                   >
-                    <option value="all">{copy.reviews.allRatings}</option>
-                    {[5, 4, 3, 2, 1].map((value) => (
-                      <option key={value} value={value}>
-                        {copy.reviews.stars(value)}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronsUpDown
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-4 bottom-4 size-4 text-secondary"
-                  />
-                </label>
-                <label className="relative col-start-2 row-start-1 text-left text-xs font-normal text-secondary/75 sm:col-auto sm:row-auto">
-                  <span className="sr-only sm:not-sr-only">{copy.reviews.sortBy}</span>
-                  <select
-                    aria-label={copy.reviews.sort}
-                    className="block h-12 w-full appearance-none rounded-full border border-input bg-transparent pr-9 pl-4 text-[13px] font-normal text-secondary focus-visible:ring-2 focus-visible:ring-ring sm:mt-2"
-                    value={sort}
-                    onChange={(event) => {
-                      setSort(event.target.value)
-                      setPage(1)
-                      confirmFilter()
-                    }}
-                  >
-                    <option value="newest">{copy.reviews.recent}</option>
-                    <option value="highest">{copy.listing.highestRated}</option>
-                    <option value="lowest">{copy.reviews.lowestRated}</option>
-                  </select>
-                  <ChevronsUpDown
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-4 bottom-4 size-4 text-secondary"
-                  />
-                </label>
+                    <X aria-hidden="true" strokeWidth={1.7} className="size-4" />
+                  </Button>
+                )}
               </div>
+              <ReviewFilters
+                navigation={navigation}
+                doctorsByTreatment={reviews.doctorsByTreatment}
+                doctor={doctor}
+                treatment={treatment}
+                rating={rating}
+                sort={sort}
+                onDoctor={(value) => update({ doctor: value })}
+                onTreatment={(value, clearDoctor) =>
+                  update({ treatment: value, doctor: clearDoctor ? 'all' : doctor }, clearDoctor)
+                }
+                onRating={(value) => update({ rating: value })}
+                onSort={(value) => update({ sort: value })}
+              />
+              {doctorCleared ? (
+                <p role="status" className="mt-3 max-w-[76ch] text-xs leading-relaxed text-secondary/75">
+                  {copy.reviews.doctorFilterCleared}
+                </p>
+              ) : null}
               <p
                 ref={focusPageResults}
                 tabIndex={-1}
@@ -426,25 +413,58 @@ export function ClinicProfileReviews({ ratingValue, reviews, navigation, reporti
                 aria-live="polite"
                 className="mt-4 mb-4 text-[11px] leading-relaxed text-foreground/75 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {results.length
-                  ? copy.reviews.loadedRange(start + 1, start + visible.length, results.length)
-                  : copy.reviews.noMatching}
+                {pending && !visible.length
+                  ? copy.reviews.loading
+                  : failed && !visible.length
+                    ? copy.reviews.unavailable
+                    : total
+                      ? inPanel
+                        ? copy.reviews.patientCount(total)
+                        : copy.reviews.loadedRange(start + 1, start + visible.length, total)
+                      : copy.reviews.noMatching}
               </p>
-              {visible.length ? (
-                visible.map((review) => (
-                  <ReviewEntry key={review.id} review={review} navigation={navigation} reporting={reporting} />
-                ))
-              ) : (
+              {visible.map((review) => (
+                <ReviewEntry
+                  key={review.id}
+                  review={review}
+                  navigation={navigation}
+                  reporting={reporting}
+                  responseOpen={responses.has(review.id)}
+                  onResponseToggle={(open) => {
+                    setResponses((previous) => {
+                      if (previous.has(review.id) === open) return previous
+                      const next = new Set(previous)
+                      if (open) next.add(review.id)
+                      else next.delete(review.id)
+                      return next
+                    })
+                  }}
+                />
+              ))}
+              {failed ? (
+                <>
+                  {visible.length > 0 && <p role="status">{copy.reviews.unavailable}</p>}
+                  <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={directory.retry}>
+                    {copy.retry}
+                  </Button>
+                </>
+              ) : pending ? (
+                visible.length > 0 && <p role="status">{copy.reviews.loading}</p>
+              ) : !visible.length ? (
                 <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={reset}>
                   {copy.reviews.clearFilters}
                 </Button>
+              ) : inPanel ? (
+                loadPage &&
+                directory.page < pageCount && <LoadMoreReviews onMore={() => directory.navigate(directory.page + 1)} />
+              ) : (
+                <ClinicProfilePagination
+                  page={directory.page}
+                  pageCount={pageCount}
+                  label={copy.reviews.pages}
+                  onChange={changePage}
+                />
               )}
-              <ClinicProfilePagination
-                page={currentPage}
-                pageCount={pageCount}
-                label={copy.reviews.pages}
-                onChange={changePage}
-              />
             </div>
           )}
         </>

@@ -171,7 +171,7 @@ export const createSelectClinicApprovedStep = <TState extends Record<string, unk
     label: 'Select the approved clinic status',
     run: async ({ page }) => {
       await selectComboboxOption(page, 'Status', 'Approved')
-      await expect(page.getByText('10 requirements are incomplete.')).toBeVisible()
+      await expect(page.locator('.requirements-checklist--warning [aria-live=polite]')).toBeVisible()
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -194,6 +194,10 @@ export const createAssertClinicApprovalValidationStep = <TState extends Record<s
       )
       await saveButton.click()
       await validationResponse
+      const checklist = page.getByRole('region', { name: 'Approval requirements' })
+      await expect(checklist).toContainText(/active doctor.*active offer/i)
+      await expect(checklist).toContainText(/opening hours/i)
+      await expect(checklist).toContainText(/published image/i)
       await openAdminTab(page, 'Address')
       const countryError = page.getByText('Country is required before this clinic can be approved.')
       await expect(countryError).toBeVisible()
@@ -211,7 +215,7 @@ export const createFillClinicApprovalRequirementsStep = <TState extends Record<s
     kind: 'form-fill',
     label: 'Fill every clinic approval requirement',
     run: async ({ page }) => {
-      await page.getByLabel('Country').fill('Türkiye')
+      await selectComboboxOption(page, 'Country', 'Türkiye')
       await page.getByLabel('Street').fill('Approval Street')
       await page.getByLabel('House Number').fill('12A')
       await page.getByLabel('Zip Code').fill('34000')

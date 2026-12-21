@@ -39,7 +39,8 @@ test('platform staff can publish and unpublish a complete article @regression @t
   })
 })
 
-test('platform staff sees and completes clinic approval requirements @regression', async ({ page }) => {
+test('platform staff sees and completes clinic approval requirements @regression', async ({ page }, testInfo) => {
+  test.setTimeout(180_000)
   const issues = createBrowserIssueCollector(page, {
     ignoredConsoleErrors: [/status of 400.*\/api\/clinics\//, /server responded with a status of 400/i],
   })
@@ -48,9 +49,23 @@ test('platform staff sees and completes clinic approval requirements @regression
     page,
     persona: 'admin',
     request: page.request,
+    captureHandler: async ({ step }) => {
+      if (step.stepId !== 'assert-approval-validation' && step.stepId !== 'inspect-saved-approval-requirements') return
+      const state = step.stepId === 'assert-approval-validation' ? 'missing' : 'approved'
+      if (state === 'missing') await openAdminTab(page, 'Details & Status')
+      const checklist = page.getByRole('region', { name: 'Approval requirements' })
+      for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+          .toBe(true)
+        await checklist.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+        await checklist.screenshot({ path: testInfo.outputPath(`clinic-${state}-${width}.png`) })
+      }
+    },
   })
-
-  await expect(result.state.clinicId).toBeTruthy()
+  const clinic = await page.request.get(`/api/clinics/${result.state.clinicId}?depth=0`)
+  await expect(clinic.json()).resolves.toMatchObject({ status: 'approved' })
   await expect(page.locator('.requirements-checklist--success [aria-live=polite]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })

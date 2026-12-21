@@ -83,7 +83,7 @@ describe('clinic profile current source scope', () => {
       await payload.update({
         collection: 'clinics',
         id,
-        data: { group: groupId, status: 'approved', participationStatus: 'approved' },
+        data: { group: groupId, participationStatus: 'approved' },
         req: operator,
         overrideAccess: true,
       })
@@ -307,6 +307,7 @@ describe('clinic profile current source scope', () => {
       const clinic = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0, overrideAccess: true })
       const draft = await draftFor(clinicId)
       if (writer === 'publication') {
+        expect(clinic.status).toBe('pending')
         if (change === 'membership') {
           const revoked = (order === 'business-first' ? outcome.value : firstOutcome.value) as {
             profileRevision: number

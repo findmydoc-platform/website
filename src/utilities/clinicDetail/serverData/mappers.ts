@@ -608,6 +608,7 @@ export function mapClinicToClinicDetailSourceData({
     }),
     location: buildLocation(clinic, cityNameById, locale),
     ...(openingHours ? { openingHours } : {}),
+    facilities: clinic.visitInformation?.facilities,
     freshness: mapClinicFreshness({
       clinic,
       clinicTreatments,

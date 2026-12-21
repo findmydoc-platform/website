@@ -16,6 +16,30 @@ function placements(prefix: string, keys: readonly string[], id: string, label: 
 
 export const clinicUsage = [
   ...placements(
+    'website.clinicProfile.facilities.',
+    [
+      'label',
+      'subtitle',
+      'title',
+      'intro',
+      'accessibility',
+      'stepFreeEntrance',
+      'lift',
+      'accessibleToilet',
+      'rooms',
+      'inpatientBeds',
+      'privateRooms',
+      'connectivity',
+      'wifi',
+      'companions',
+      'companionsWelcome',
+      'note',
+      'action',
+    ],
+    'clinic-facilities',
+    'Facilities and accessibility',
+  ),
+  ...placements(
     'website.clinicProfile.location.',
     [
       'addressNotProvided',

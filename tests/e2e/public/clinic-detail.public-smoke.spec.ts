@@ -225,6 +225,42 @@ test.describe('published clinic overview languages', () => {
     runPublicClinicFixture(['cleanup', '--prefix', prefix])
   })
 
+  test('shows published facilities in both languages and returns focus on close @smoke', async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+    const issues = createBrowserIssueCollector(page)
+    await setCookieConsent(context)
+    for (const [locale, prefix, title] of [
+      ['de', '', /^Ausstattung & Zugang/],
+      ['en', '/en', /^Facilities & access/],
+    ] as const) {
+      const trigger = page.getByRole('button', { name: title })
+      await page.goto(`${prefix}/clinics/${fixtureSlugs.get('sparse')}`)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(trigger).toHaveCount(0)
+      await page.goto(`${prefix}/clinics/${fixtureSlugs.get('complete')}`)
+      for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: width === 640 ? 375 : 812 })
+        await trigger.scrollIntoViewIfNeeded({ timeout: 5000 })
+        await trigger.press('Enter')
+        const dialog = page.getByRole('dialog')
+        await expect(dialog.getByRole('definition')).toHaveCount(4)
+        await expect(dialog.getByRole('definition').filter({ hasText: '36' })).toBeVisible()
+        await expect(dialog.getByRole('heading')).toBeFocused()
+        expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+        await page.screenshot({
+          path: testInfo.outputPath(`clinic-facilities-${locale}-${width}.png`),
+          animations: 'disabled',
+        })
+        await page.keyboard.press('Escape')
+        await expect(trigger).toBeFocused()
+      }
+    }
+    await expectNoBrowserIssues(issues)
+  })
+
   test('published clinic profiles reciprocate their canonical aliases and protect unpublished profiles @smoke', async ({
     page,
     request,

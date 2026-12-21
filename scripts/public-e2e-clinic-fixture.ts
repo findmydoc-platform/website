@@ -252,6 +252,13 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
         locale,
         data: {
           profileGallery: [image.id],
+          visitInformation: {
+            facilities: {
+              attributes: ['wifi', 'privateRooms', 'companions'],
+              accessibility: ['stepFreeEntrance', 'lift', 'accessibleToilet'],
+              inpatientBeds: 36,
+            },
+          },
           localizedDescription: lexical(
             locale === 'de' ? 'Profiltest Klinikbeschreibung' : 'Profile test clinic description',
           ),

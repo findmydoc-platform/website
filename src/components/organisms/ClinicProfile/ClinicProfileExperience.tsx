@@ -3,6 +3,7 @@
 import { useClinicProfileCopy } from './clinicProfileCopy'
 import * as React from 'react'
 import {
+  Accessibility,
   ArrowLeft,
   ArrowRight,
   Bone,
@@ -71,6 +72,7 @@ type PanelDestination =
         | 'verification'
         | 'accreditations'
         | 'languages'
+        | 'facilities'
         | 'openingHours'
         | 'location'
         | 'treatments'
@@ -121,7 +123,10 @@ export function ClinicProfileExperience({
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
-  const isDetailPanel = current?.destination.type === 'doctor' || current?.destination.type === 'treatment'
+  const isDetailPanel =
+    current?.destination.type === 'doctor' ||
+    current?.destination.type === 'treatment' ||
+    current?.destination.type === 'facilities'
   const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
 
   React.useLayoutEffect(() => {
@@ -195,6 +200,8 @@ export function ClinicProfileExperience({
         return copy.trust.clinicLanguages
       case 'openingHours':
         return copy.location.openingHours
+      case 'facilities':
+        return copy.facilities.title
       case 'verification':
         return copy.overview.findmydocVerification
       case 'accreditations':
@@ -333,9 +340,57 @@ export function ClinicProfileExperience({
                   {copy.location.openingHours} <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
+              {data.facilities?.length ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-11 p-0 text-left whitespace-normal"
+                  onClick={(event) => open({ type: 'facilities' }, event.currentTarget)}
+                >
+                  {copy.facilities.title} <ArrowRight aria-hidden="true" />
+                </Button>
+              ) : null}
             </div>
           </div>
         )
+      case 'facilities': {
+        if (!data.facilities?.length) return null
+        return (
+          <div className="space-y-6">
+            <p className={`${motion.quietText} text-sm leading-[1.8] min-[600px]:text-base`}>{copy.facilities.intro}</p>
+            <dl className="divide-y divide-border text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:text-[13px]">
+              {data.facilities.map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] py-3.5 first:pt-0 last:pb-0 min-[600px]:gap-x-6"
+                >
+                  <dt className={motion.quietText}>{label}</dt>
+                  <dd className="font-medium text-secondary">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {onInquiry && (data.treatments.length > 0 || data.doctors.length > 0) ? (
+              <>
+                <p className={`${motion.quietText} text-sm leading-[1.8]`}>{copy.facilities.note}</p>
+                <div className="border-t border-border pt-6">
+                  <Button
+                    shape="pill"
+                    type="button"
+                    className={`${motion.primaryAction} h-auto min-h-[46px] w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none`}
+                    onClick={() => {
+                      goToInquiry.current = true
+                      setStack([])
+                    }}
+                  >
+                    {copy.facilities.action}{' '}
+                    <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+                  </Button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        )
+      }
       case 'openingHours': {
         const hours = data.openingHours
         if (!hours) return null
@@ -719,6 +774,7 @@ export function ClinicProfileExperience({
         {data.trust.languages.length ||
         data.trust.verification !== 'unverified' ||
         data.trust.accreditations.length ||
+        data.facilities?.length ||
         data.openingHours ? (
           <section className="border-t border-border pt-8">
             <ClinicProfileSectionHeading label={copy.overview.practicalDetails}>
@@ -731,6 +787,14 @@ export function ClinicProfileExperience({
                   label={copy.overview.shortLanguages}
                   subtitle={data.trust.languages.join(', ')}
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
+                />
+              ) : null}
+              {data.openingHours ? (
+                <PracticalDetail
+                  icon={Clock}
+                  label={copy.location.openingHours}
+                  subtitle={copy.location.localTime}
+                  onClick={(event) => open({ type: 'openingHours' }, event.currentTarget)}
                 />
               ) : null}
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
@@ -747,12 +811,12 @@ export function ClinicProfileExperience({
                   onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
                 />
               ) : null}
-              {data.openingHours ? (
+              {data.facilities?.length ? (
                 <PracticalDetail
-                  icon={Clock}
-                  label={copy.location.openingHours}
-                  subtitle={copy.location.localTime}
-                  onClick={(event) => open({ type: 'openingHours' }, event.currentTarget)}
+                  icon={Accessibility}
+                  label={copy.facilities.label}
+                  subtitle={copy.facilities.subtitle}
+                  onClick={(event) => open({ type: 'facilities' }, event.currentTarget)}
                 />
               ) : null}
             </div>

@@ -135,6 +135,7 @@ export type ClinicDetailData = {
   doctors: ClinicDetailDoctor[]
   location: ClinicDetailLocation
   openingHours?: ClinicDetailOpeningHours
+  facilities?: Array<{ label: string; value: string }>
   freshness: FreshnessSignals
   contact?: ClinicDetailContact
   contactHref: string

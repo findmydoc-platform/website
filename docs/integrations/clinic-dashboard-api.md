@@ -347,6 +347,11 @@ Draft read, create, update, and discard do not mutate `clinics` and do not trigg
 and writes the clinic plus draft deletion in one database transaction. It then dispatches the existing clinic-surface
 revalidation event after commit.
 
+The public clinic detail loader reads facilities from the published clinic. It caches the structured choices
+with the clinic detail source and formats the selected values in German or English after the cache read.
+The profile hides empty rows and omits the facilities panel when the clinic provides no details. A clinic can
+publish accessibility information independently of Wi-Fi, rooms and companion arrangements.
+
 ## Clinic Treatment Contract
 
 The treatment capability uses one focused custom Payload endpoint rather than generic collection REST:

@@ -6,6 +6,8 @@ import {
   snapshotLegacyClinicAccess,
 } from '@/auth/utilities/clinicAccountCompletion'
 import type { ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
+import { cleanupClinicFixture } from './cleanupTestEntities'
+import { createPublicClinicFixture } from './createPublicClinicFixture'
 
 export type PayloadRequestUser = NonNullable<Parameters<Payload['create']>[0]['user']>
 type TrackedIds = Array<number | string>
@@ -51,6 +53,33 @@ export async function asClinicScopedPayloadUser(
   user: ClinicStaff,
   clinicId: number,
 ): Promise<PayloadRequestUser> {
+  const targetClinic = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })
+  if (targetClinic.status === 'approved') return activateLegacyClinicUser(payload, user, clinicId)
+
+  const city = targetClinic.address?.city
+  const cityId = typeof city === 'number' ? city : city?.id
+  if (!cityId) throw new Error('Expected a city for the legacy activation clinic')
+  const activation = await createPublicClinicFixture(payload, cityId, { slugPrefix: `legacy-${randomUUID()}` })
+  try {
+    await activateLegacyClinicUser(payload, user, activation.clinic.id)
+    if (targetClinic.participationStatus !== 'approved') {
+      await payload.update({
+        collection: 'clinics',
+        id: clinicId,
+        data: { participationStatus: 'approved' },
+        depth: 0,
+      })
+    }
+    const assigned = await replaceClinicTestUserAssignment(payload, user.id, clinicId, {
+      skipClinicStaffAuthSync: true,
+    })
+    return withCollection(assigned)
+  } finally {
+    await cleanupClinicFixture(payload, activation.clinic.id)
+  }
+}
+
+async function activateLegacyClinicUser(payload: Payload, user: ClinicStaff, clinicId: number) {
   const approved = (await payload.update({
     collection: 'clinicStaff',
     id: user.id,

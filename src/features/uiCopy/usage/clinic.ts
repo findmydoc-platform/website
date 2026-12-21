@@ -16,6 +16,18 @@ function placements(prefix: string, keys: readonly string[], id: string, label: 
 
 export const clinicUsage = [
   ...placements(
+    'website.clinicProfile.arrival.',
+    ['panelTitle', 'heading', 'airport', 'duration', 'transfer', 'directions'],
+    'clinic-location',
+    'Location and map',
+  ),
+  ...placements(
+    'website.clinicProfile.support.',
+    ['panelTitle', 'heading', 'coordination', 'writtenPlans', 'interpretation', 'notes'],
+    'clinic-support',
+    'International patient support',
+  ),
+  ...placements(
     'website.clinicProfile.facilities.',
     [
       'label',
@@ -128,6 +140,7 @@ export const clinicUsage = [
       'exploreAccreditations',
       'findDoctorByLanguage',
       'findmydocVerification',
+      'available',
       'languagesHelp',
       'listedSpecialists',
       'locationSummary',
@@ -244,7 +257,10 @@ export const clinicUsage = [
   ...placements(
     'website.clinicProfile.reviews.',
     [
+      'activeFilters',
+      'allDoctors',
       'allRatings',
+      'allTreatments',
       'anonymous',
       'availability',
       'clearFilters',
@@ -252,12 +268,15 @@ export const clinicUsage = [
       'collapseResponse',
       'contextLabel',
       'contextWording',
+      'doctorFilterCleared',
       'empty',
       'emptyCount',
       'emptyDescription',
       'expandResponse',
       'experiences',
+      'filterDoctor',
       'filterRating',
+      'filterTreatment',
       'form.allowName',
       'form.chooseDoctor',
       'form.chooseRating',
@@ -283,6 +302,7 @@ export const clinicUsage = [
       'listHeading',
       'loaded',
       'loadedRange',
+      'loading',
       'lowestRated',
       'moderationLabel',
       'moderationPlaceholder',
@@ -304,6 +324,7 @@ export const clinicUsage = [
       'readResponse',
       'recent',
       'search',
+      'searchHint',
       'showMore',
       'showMoreHint',
       'sort',

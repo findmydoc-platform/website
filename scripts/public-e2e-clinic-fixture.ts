@@ -268,7 +268,21 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
         locale,
         data: {
           profileGallery: [image.id],
+          supportedLanguages: ['english'],
           visitInformation: {
+            arrival: {
+              airportTravelMinutes: 35,
+              airportTransfer: true,
+              directions: 'Use exit B',
+              transferConditions: 'Book one day ahead',
+            },
+            internationalCare: {
+              coordinationLanguages: ['arabic'],
+              writtenPlanLanguages: ['spanish'],
+              interpretationAvailable: true,
+              interpretationLanguages: ['french'],
+              supportNotes: 'Ask at reception',
+            },
             facilities: {
               attributes: ['wifi', 'privateRooms', 'companions'],
               accessibility: ['stepFreeEntrance', 'lift', 'accessibleToilet'],

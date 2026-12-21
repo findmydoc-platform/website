@@ -40,6 +40,8 @@ export function createClinicProfileCopy(locale: UiCopyLocale, input: ClinicProfi
   return {
     locale,
     retry: input.retry,
+    arrival: { panelTitle: t('arrival.panelTitle'), heading: t('arrival.heading') },
+    support: { panelTitle: t('support.panelTitle'), heading: t('support.heading') },
     facilities: {
       label: t('facilities.label'),
       subtitle: t('facilities.subtitle'),
@@ -227,6 +229,14 @@ export function createClinicProfileCopy(locale: UiCopyLocale, input: ClinicProfi
       unavailable: t('reviews.unavailable'),
       loaded: (loaded: number, total: number) => t('reviews.loaded', { loaded, total }),
       search: t('reviews.search'),
+      searchHint: t('reviews.searchHint'),
+      activeFilters: t('reviews.activeFilters'),
+      doctorFilterCleared: t('reviews.doctorFilterCleared'),
+      loading: t('reviews.loading'),
+      filterTreatment: t('reviews.filterTreatment'),
+      allTreatments: t('reviews.allTreatments'),
+      filterDoctor: t('reviews.filterDoctor'),
+      allDoctors: t('reviews.allDoctors'),
       filterRating: t('reviews.filterRating'),
       allRatings: t('reviews.allRatings'),
       stars: (rating: number) => t('reviews.stars', { rating }),

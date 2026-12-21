@@ -69,12 +69,56 @@ const visitInformationDTO = (
   const attributes = visit?.facilities?.attributes ?? []
   const accessibility = visit?.facilities?.accessibility ?? []
   const inpatientBeds = visit?.facilities?.inpatientBeds ?? undefined
-  if (!attributes.length && !accessibility.length && inpatientBeds === undefined) return undefined
+  const dto: NonNullable<ClinicProfileSourceFieldsDTO['visitInformation']> = {}
+  if (attributes.length || accessibility.length || inpatientBeds !== undefined) {
+    dto.facilities = { attributes, accessibility, inpatientBeds }
+  }
 
-  return { facilities: { attributes, accessibility, inpatientBeds } }
+  const airportTransfer = visit?.arrival?.airportTransfer === true
+  const airportTravelMinutes = visit?.arrival?.airportTravelMinutes ?? undefined
+  const directions = visit?.arrival?.directions?.trim() || undefined
+  const transferConditions = visit?.arrival?.transferConditions?.trim() || undefined
+  if (airportTransfer || airportTravelMinutes !== undefined || directions || transferConditions) {
+    dto.arrival = { airportTransfer, airportTravelMinutes, directions, transferConditions }
+  }
+
+  const coordinationLanguages = visit?.internationalCare?.coordinationLanguages ?? []
+  const writtenPlanLanguages = visit?.internationalCare?.writtenPlanLanguages ?? []
+  const interpretationAvailable = visit?.internationalCare?.interpretationAvailable === true
+  const interpretationLanguages = visit?.internationalCare?.interpretationLanguages ?? []
+  const supportNotes = visit?.internationalCare?.supportNotes?.trim() || undefined
+  if (
+    coordinationLanguages.length ||
+    writtenPlanLanguages.length ||
+    interpretationAvailable ||
+    interpretationLanguages.length ||
+    supportNotes
+  ) {
+    dto.internationalCare = {
+      coordinationLanguages,
+      writtenPlanLanguages,
+      interpretationAvailable,
+      interpretationLanguages,
+      supportNotes,
+    }
+  }
+  return Object.keys(dto).length ? dto : undefined
 }
 
 const visitInformationData = (visit: ClinicProfileSourceFieldsDTO['visitInformation']): Clinic['visitInformation'] => ({
+  arrival: {
+    airportTransfer: visit?.arrival?.airportTransfer ?? false,
+    airportTravelMinutes: visit?.arrival?.airportTravelMinutes ?? null,
+    directions: visit?.arrival?.directions || null,
+    transferConditions: visit?.arrival?.transferConditions || null,
+  },
+  internationalCare: {
+    coordinationLanguages: visit?.internationalCare?.coordinationLanguages ?? [],
+    writtenPlanLanguages: visit?.internationalCare?.writtenPlanLanguages ?? [],
+    interpretationAvailable: visit?.internationalCare?.interpretationAvailable ?? false,
+    interpretationLanguages: visit?.internationalCare?.interpretationLanguages ?? [],
+    supportNotes: visit?.internationalCare?.supportNotes || null,
+  },
   facilities: {
     attributes: visit?.facilities?.attributes ?? [],
     accessibility: visit?.facilities?.accessibility ?? [],
@@ -272,6 +316,12 @@ const requireReviewableVisitChanges = (req: PayloadRequest, clinic: Clinic, draf
     if (visit?.facilities) {
       visit.facilities.attributes = [...visit.facilities.attributes].sort()
       visit.facilities.accessibility = [...visit.facilities.accessibility].sort()
+    }
+    if (visit?.internationalCare) {
+      const care = visit.internationalCare
+      care.coordinationLanguages = [...care.coordinationLanguages].sort()
+      care.writtenPlanLanguages = [...care.writtenPlanLanguages].sort()
+      care.interpretationLanguages = [...care.interpretationLanguages].sort()
     }
     return visit
   }

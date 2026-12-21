@@ -4,6 +4,7 @@ import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
 
+import { toLanguageLabel } from './mappers'
 import type { ClinicDetailSourceData } from './types'
 
 function formatFacilities(
@@ -33,8 +34,57 @@ function formatFacilities(
   return rows.length ? rows : undefined
 }
 
+function formatArrival(
+  arrival: ClinicDetailSourceData['arrival'],
+  t: ClinicProfileTranslator,
+): ClinicDetailData['arrival'] {
+  if (!arrival) return undefined
+  const rows = []
+  if (arrival.airportTravelMinutes != null)
+    rows.push({ label: t('arrival.airport'), value: t('arrival.duration', { count: arrival.airportTravelMinutes }) })
+  if (arrival.airportTransfer)
+    rows.push({ label: t('arrival.transfer'), value: arrival.transferConditions?.trim() || t('overview.available') })
+  if (arrival.directions?.trim()) rows.push({ label: t('arrival.directions'), value: arrival.directions.trim() })
+  return rows.length ? rows : undefined
+}
+
+function formatInternationalCare(
+  care: ClinicDetailSourceData['internationalCare'],
+  locale: UiCopyLocale,
+  t: ClinicProfileTranslator,
+): ClinicDetailData['internationalCare'] {
+  if (!care) return undefined
+  const rows = []
+  function languages(values?: string[] | null) {
+    return (values ?? [])
+      .map((value) => toLanguageLabel(value, locale))
+      .filter(Boolean)
+      .join(', ')
+  }
+  const coordination = languages(care.coordinationLanguages)
+  const plans = languages(care.writtenPlanLanguages)
+  if (coordination) rows.push({ label: t('support.coordination'), value: coordination })
+  if (plans) rows.push({ label: t('support.writtenPlans'), value: plans })
+  if (care.interpretationAvailable)
+    rows.push({
+      label: t('support.interpretation'),
+      value: languages(care.interpretationLanguages) || t('overview.available'),
+    })
+  if (care.supportNotes?.trim()) rows.push({ label: t('support.notes'), value: care.supportNotes.trim() })
+  return rows.length ? rows : undefined
+}
+
 export function formatClinicDetail(
-  { doctors, treatments, heroImage, galleryImages, facilities, ...data }: ClinicDetailSourceData,
+  {
+    doctors,
+    treatments,
+    heroImage,
+    galleryImages,
+    facilities,
+    arrival,
+    internationalCare,
+    ...data
+  }: ClinicDetailSourceData,
   locale: UiCopyLocale,
   t: ClinicProfileTranslator,
 ): ClinicDetailData {
@@ -42,6 +92,8 @@ export function formatClinicDetail(
 
   return {
     ...data,
+    arrival: formatArrival(arrival, t),
+    internationalCare: formatInternationalCare(internationalCare, locale, t),
     facilities: formatFacilities(facilities, locale, t),
     breadcrumbs: [
       { label: t('navigation.home'), href: locale === 'en' ? '/en' : '/' },

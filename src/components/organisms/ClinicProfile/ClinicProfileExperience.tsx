@@ -61,7 +61,7 @@ export type ClinicProfileExperienceProps = Omit<
   onInquiry?: () => void
   privacyPolicyHref?: string
   profileNotice?: React.ReactNode
-  reviews?: ProfileSlot
+  reviews?: React.ReactNode | ((actions: ClinicProfileBrowseActions & { inPanel: boolean }) => React.ReactNode)
   reviewSubmission?: React.ReactNode
 }
 
@@ -175,7 +175,8 @@ export function ClinicProfileExperience({
     showPrivacy: (event) => open({ type: 'privacy' }, event.currentTarget),
     openDetail,
   }
-  const reviewContent = typeof reviews === 'function' ? reviews(browseActions) : reviews
+  const reviewContent = (inPanel: boolean) =>
+    typeof reviews === 'function' ? reviews({ ...browseActions, inPanel }) : reviews
 
   const selectFromPanel = (select: () => void) => {
     pendingPanelSelection.current = select
@@ -198,7 +199,7 @@ export function ClinicProfileExperience({
       case 'about':
         return copy.overview.about
       case 'languages':
-        return copy.trust.clinicLanguages
+        return data.internationalCare?.length ? copy.support.panelTitle : copy.trust.clinicLanguages
       case 'openingHours':
         return copy.location.openingHours
       case 'facilities':
@@ -208,7 +209,7 @@ export function ClinicProfileExperience({
       case 'accreditations':
         return copy.trust.accreditations
       case 'location':
-        return copy.location.panelTitle
+        return data.arrival?.length ? copy.arrival.panelTitle : copy.location.panelTitle
       case 'privacy':
         return copy.privacy.title
       case 'treatment':
@@ -251,7 +252,7 @@ export function ClinicProfileExperience({
       case 'doctors':
         return directory(destination.type, true)
       case 'reviews':
-        return reviewContent
+        return reviewContent(true)
       case 'privacy':
         return (
           <div
@@ -311,14 +312,15 @@ export function ClinicProfileExperience({
               </dl>
             ) : null}
             <div className="grid justify-items-start gap-4 border-t border-border pt-6">
-              {data.trust.languages.length ? (
+              {data.trust.languages.length || data.internationalCare?.length ? (
                 <Button
                   variant="link"
                   type="button"
                   className="min-h-11 p-0"
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
                 >
-                  {copy.trust.clinicLanguages} <ArrowRight aria-hidden="true" />
+                  {data.internationalCare?.length ? copy.support.panelTitle : copy.trust.clinicLanguages}{' '}
+                  <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
@@ -430,13 +432,35 @@ export function ClinicProfileExperience({
       case 'languages':
         return (
           <div className="space-y-6">
-            <p className={`${motion.quietText} text-sm leading-[1.8] min-[600px]:text-base`}>
-              {copy.overview.languagesHelp}
-            </p>
-            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:gap-x-6 min-[600px]:text-[13px]">
-              <dt className={motion.quietText}>{copy.overview.supportedClinicLanguages}</dt>
-              <dd className="font-medium text-secondary">{data.trust.languages.join(', ')}</dd>
-            </dl>
+            {data.trust.languages.length ? (
+              <>
+                <p className={`${motion.quietText} text-sm leading-[1.8] min-[600px]:text-base`}>
+                  {copy.overview.languagesHelp}
+                </p>
+                <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:gap-x-6 min-[600px]:text-[13px]">
+                  <dt className={motion.quietText}>{copy.overview.supportedClinicLanguages}</dt>
+                  <dd className="font-medium text-secondary">{data.trust.languages.join(', ')}</dd>
+                </dl>
+              </>
+            ) : null}
+            {data.internationalCare?.length ? (
+              <section className="space-y-4 border-t border-border pt-6 first:border-0 first:pt-0">
+                <Heading as="h3" size="h6" align="left" className="text-secondary">
+                  {copy.support.heading}
+                </Heading>
+                <dl className="divide-y divide-border text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:text-[13px]">
+                  {data.internationalCare.map(({ label, value }) => (
+                    <div
+                      key={label}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] py-3.5 first:pt-0 last:pb-0 min-[600px]:gap-x-6"
+                    >
+                      <dt className={motion.quietText}>{label}</dt>
+                      <dd className="font-medium whitespace-pre-line text-secondary">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
             {data.doctors.some((item) => item.languages?.length) ? (
               <div className="space-y-4 border-t border-border pt-6">
                 <p className={`${motion.quietText} text-sm leading-[1.8]`}>{copy.overview.doctorLanguagesHelp}</p>
@@ -510,7 +534,15 @@ export function ClinicProfileExperience({
         )
       case 'location':
         return (
-          <div className="flex min-w-0 flex-col gap-5 min-[900px]:h-full min-[900px]:min-h-[360px] min-[900px]:gap-6">
+          <div
+            className={cn(
+              'flex min-w-0 flex-col gap-5 min-[900px]:min-h-full min-[900px]:gap-6',
+              data.arrival?.length &&
+                LocationMap &&
+                data.location.coordinates &&
+                'min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1fr)_260px] min-[900px]:grid-rows-[auto_1fr_auto]',
+            )}
+          >
             {data.location.fullAddress ? (
               <p className={`${motion.quietText} text-sm leading-[1.8] [overflow-wrap:anywhere]`}>
                 {data.location.fullAddress}
@@ -520,13 +552,28 @@ export function ClinicProfileExperience({
               <LocationMap
                 coordinates={data.location.coordinates}
                 clinicName={data.clinicName}
-                className="h-[clamp(360px,46dvh,400px)] w-[calc(100%+3rem)] shrink-0 self-center rounded-none min-[600px]:w-[calc(100%+4.5rem)] min-[900px]:h-auto min-[900px]:min-h-64 min-[900px]:w-full min-[900px]:flex-1 min-[900px]:rounded-3xl"
+                className="h-[clamp(360px,46dvh,400px)] w-[calc(100%+3rem)] shrink-0 self-center rounded-none min-[600px]:w-[calc(100%+4.5rem)] min-[900px]:col-start-1 min-[900px]:row-span-3 min-[900px]:row-start-1 min-[900px]:h-auto min-[900px]:min-h-64 min-[900px]:w-full min-[900px]:flex-1 min-[900px]:self-stretch min-[900px]:rounded-3xl"
               />
             ) : (
               <p className={`${motion.quietText} text-sm leading-[1.8]`}>
                 {profile.map.allowed ? copy.location.previewUnavailable : copy.location.consentPlaceholder}
               </p>
             )}
+            {data.arrival?.length ? (
+              <section className="space-y-4 min-[900px]:border-t min-[900px]:border-border min-[900px]:pt-6">
+                <Heading as="h3" size="h6" align="left" className="text-secondary">
+                  {copy.arrival.heading}
+                </Heading>
+                <dl className="space-y-5 text-sm leading-[1.8] [overflow-wrap:anywhere]">
+                  {data.arrival.map(({ label, value }) => (
+                    <div key={label}>
+                      <dt className={motion.quietText}>{label}</dt>
+                      <dd className="whitespace-pre-line text-secondary">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
             {profile.locationActions}
           </div>
         )
@@ -686,7 +733,7 @@ export function ClinicProfileExperience({
     if (tab === 'reviews') {
       return (
         <div className="space-y-8">
-          {reviewContent}
+          {reviewContent(false)}
           {reviewSubmission}
         </div>
       )
@@ -776,6 +823,7 @@ export function ClinicProfileExperience({
           </section>
         ) : null}
         {data.trust.languages.length ||
+        data.internationalCare?.length ||
         data.trust.verification !== 'unverified' ||
         data.trust.accreditations.length ||
         data.facilities?.length ||
@@ -785,11 +833,11 @@ export function ClinicProfileExperience({
               {copy.overview.moreAbout}
             </ClinicProfileSectionHeading>
             <div className="mt-3 grid gap-x-7 min-[600px]:grid-cols-2">
-              {data.trust.languages.length ? (
+              {data.trust.languages.length || data.internationalCare?.length ? (
                 <PracticalDetail
                   icon={Globe2}
                   label={copy.overview.shortLanguages}
-                  subtitle={data.trust.languages.join(', ')}
+                  subtitle={data.trust.languages.join(', ') || copy.support.heading}
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
                 />
               ) : null}

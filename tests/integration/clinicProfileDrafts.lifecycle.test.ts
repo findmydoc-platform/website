@@ -5,6 +5,9 @@ import sharp from 'sharp'
 
 import config from '@payload-config'
 import type { Clinic } from '@/payload-types'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -58,6 +61,7 @@ describe('clinic profile draft lifecycle', () => {
   let payload: Payload
   let req: PayloadRequest
   let clinic: Clinic
+  let doctorId: number
   let cityId: number
   let countryId: number
   const slug = `${testSlug('clinicProfileDrafts.lifecycle.test.ts')}-clinic`
@@ -112,13 +116,17 @@ describe('clinic profile draft lifecycle', () => {
           role: 'Clinic Management',
         },
         supportedLanguages: ['english'],
-        openingHours,
-        status: 'approved',
+        status: 'pending',
         slug,
       },
       depth: 0,
       overrideAccess: true,
     })
+    expect(clinic.profileRevision).toBe(0)
+    const pair = await createActiveClinicPair(payload, clinic.id)
+    doctorId = pair.doctor.id
+    await prepareClinicGalleryAndHours(payload, clinic.id)
+    clinic = await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' }, depth: 0 })
     req = await createLocalReq({}, payload)
   })
 
@@ -129,38 +137,23 @@ describe('clinic profile draft lifecycle', () => {
       overrideAccess: true,
       where: { clinic: { equals: clinic.id } },
     })
-    await payload.delete({ collection: 'clinics', id: clinic.id, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinic.id)
   })
 
   it('invalidates the public clinic page when its doctor portrait changes', async () => {
-    const doctor = await payload.create({
-      collection: 'doctors',
-      overrideAccess: true,
-      data: {
-        firstName: 'Cache',
-        lastName: 'Doctor',
-        fullName: 'Cache Doctor',
-        active: true,
-        gender: 'female',
-        clinic: clinic.id,
-        qualifications: ['Test'],
-        languages: ['english'],
-        slug: `${slug}-doctor`,
-      },
-    })
     const bytes = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#778899' } })
       .png()
       .toBuffer()
     const media = await payload.create({
       collection: 'doctorMedia',
       overrideAccess: true,
-      data: { doctor: doctor.id, clinic: clinic.id, alt: 'Original portrait' },
+      data: { doctor: doctorId, clinic: clinic.id, alt: 'Original portrait' },
       file: { name: `${slug}-doctor.png`, data: bytes, size: bytes.length, mimetype: 'image/png' },
     } as Parameters<Payload['create']>[0])
     try {
       await payload.update({
         collection: 'doctors',
-        id: doctor.id,
+        id: doctorId,
         data: { profileImage: media.id },
         overrideAccess: true,
       })
@@ -173,7 +166,7 @@ describe('clinic profile draft lifecycle', () => {
       })
       expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(`/clinics/${slug}`)
       expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith(`surface:clinic-detail:${clinic.id}`, { expire: 0 })
-      await payload.update({ collection: 'doctors', id: doctor.id, data: { profileImage: null }, overrideAccess: true })
+      await payload.update({ collection: 'doctors', id: doctorId, data: { profileImage: null }, overrideAccess: true })
       vi.clearAllMocks()
       await payload.update({
         collection: 'doctorMedia',
@@ -184,20 +177,20 @@ describe('clinic profile draft lifecycle', () => {
       expect(revalidatePath).not.toHaveBeenCalled()
       expect(revalidateTag).not.toHaveBeenCalled()
     } finally {
-      await payload.update({ collection: 'doctors', id: doctor.id, data: { profileImage: null }, overrideAccess: true })
+      await payload.update({ collection: 'doctors', id: doctorId, data: { profileImage: null }, overrideAccess: true })
       await payload.delete({ collection: 'doctorMedia', id: media.id, overrideAccess: true, trash: true })
-      await payload.delete({ collection: 'doctors', id: doctor.id, overrideAccess: true, trash: true })
     }
   })
 
   it('saves, conflicts, discards, and atomically publishes only the owned fields', async () => {
     const initial = await readClinicProfileSnapshot(req, clinic.id)
-    expect(initial.published.revision).toBe(0)
+    const baseRevision = initial.published.revision
+    expect(baseRevision).toBe(clinic.profileRevision)
     expect(initial.draft).toBeUndefined()
 
     vi.clearAllMocks()
     const created = await createClinicProfileDraft(req, clinic.id, {
-      expectedPublishedRevision: 0,
+      expectedPublishedRevision: baseRevision,
     })
     expect(created.draft).toMatchObject({
       address: {
@@ -207,7 +200,7 @@ describe('clinic profile draft lifecycle', () => {
         street: 'Published street',
         zipCode: '00123',
       },
-      basePublishedRevision: 0,
+      basePublishedRevision: baseRevision,
       descriptionText: 'Structured description',
       name: 'Published clinic',
       openingHours,
@@ -243,7 +236,12 @@ describe('clinic profile draft lifecycle', () => {
           collection: 'clinicProfileDrafts',
           user,
           overrideAccess: false,
-          data: { clinic: clinic.id, revision: 1, basePublishedRevision: 0, address: { country: countryId } },
+          data: {
+            clinic: clinic.id,
+            revision: 1,
+            basePublishedRevision: baseRevision,
+            address: { country: countryId },
+          },
         }),
       ).rejects.toMatchObject({ status: 403 })
       await expect(
@@ -267,7 +265,7 @@ describe('clinic profile draft lifecycle', () => {
 
     await expect(
       createClinicProfileDraft(req, clinic.id, {
-        expectedPublishedRevision: 0,
+        expectedPublishedRevision: baseRevision,
       }),
     ).rejects.toMatchObject({ kind: 'conflict' } satisfies Partial<ClinicProfileServiceError>)
 
@@ -276,7 +274,7 @@ describe('clinic profile draft lifecycle', () => {
         collection: 'clinicProfileDrafts',
         data: {
           clinic: clinic.id,
-          basePublishedRevision: 0,
+          basePublishedRevision: baseRevision,
           revision: 1,
           address: { country: countryId },
         },
@@ -293,7 +291,7 @@ describe('clinic profile draft lifecycle', () => {
         supportedLanguages: [],
       },
       expectedDraftRevision: 1,
-      expectedPublishedRevision: 0,
+      expectedPublishedRevision: baseRevision,
     })
     expect(afterIncompleteSave.draft?.revision).toBe(2)
 
@@ -306,7 +304,7 @@ describe('clinic profile draft lifecycle', () => {
           supportedLanguages: [],
         },
         expectedDraftRevision: 1,
-        expectedPublishedRevision: 0,
+        expectedPublishedRevision: baseRevision,
       }),
     ).rejects.toMatchObject({ kind: 'conflict' } satisfies Partial<ClinicProfileServiceError>)
 
@@ -314,7 +312,7 @@ describe('clinic profile draft lifecycle', () => {
       expectedDraftRevision: 2,
     })
     expect(discarded.draft).toBeUndefined()
-    expect(discarded.published.revision).toBe(0)
+    expect(discarded.published.revision).toBe(baseRevision)
     expect(revalidatePath).not.toHaveBeenCalled()
     expect(revalidateTag).not.toHaveBeenCalled()
 
@@ -326,7 +324,7 @@ describe('clinic profile draft lifecycle', () => {
     })
     expect(unchangedPublished).toMatchObject({
       name: 'Published clinic',
-      profileRevision: 0,
+      profileRevision: baseRevision,
     })
     expect(unchangedPublished.coordinates).toEqual([29.1, 41.1])
 
@@ -339,7 +337,7 @@ describe('clinic profile draft lifecycle', () => {
           supportedLanguages: [],
         },
         expectedDraftRevision: 2,
-        expectedPublishedRevision: 0,
+        expectedPublishedRevision: baseRevision,
       }),
     ).rejects.toMatchObject({ kind: 'not-found' } satisfies Partial<ClinicProfileServiceError>)
 
@@ -350,16 +348,16 @@ describe('clinic profile draft lifecycle', () => {
       depth: 0,
       overrideAccess: true,
     })
-    expect(changedPublished.profileRevision).toBe(1)
+    expect(changedPublished.profileRevision).toBe(baseRevision + 1)
 
     await expect(
       createClinicProfileDraft(req, clinic.id, {
-        expectedPublishedRevision: 0,
+        expectedPublishedRevision: baseRevision,
       }),
     ).rejects.toMatchObject({ kind: 'conflict' } satisfies Partial<ClinicProfileServiceError>)
 
     const recreated = await createClinicProfileDraft(req, clinic.id, {
-      expectedPublishedRevision: 1,
+      expectedPublishedRevision: baseRevision + 1,
     })
     expect(recreated.draft?.revision).toBe(1)
     expect(recreated.draft?.name).toBe('Concurrent published name')
@@ -378,14 +376,14 @@ describe('clinic profile draft lifecycle', () => {
         supportedLanguages: ['english', 'turkish'],
       },
       expectedDraftRevision: 1,
-      expectedPublishedRevision: 1,
+      expectedPublishedRevision: baseRevision + 1,
     })
     expect(invalidPostalCodeDraft.draft?.revision).toBe(2)
 
     await expect(
       publishClinicProfileDraft(req, clinic.id, {
         expectedDraftRevision: 2,
-        expectedPublishedRevision: 1,
+        expectedPublishedRevision: baseRevision + 1,
       }),
     ).rejects.toMatchObject({ kind: 'invalid-input' } satisfies Partial<ClinicProfileServiceError>)
 
@@ -403,27 +401,27 @@ describe('clinic profile draft lifecycle', () => {
         supportedLanguages: ['english', 'turkish'],
       },
       expectedDraftRevision: 2,
-      expectedPublishedRevision: 1,
+      expectedPublishedRevision: baseRevision + 1,
     })
 
     await expect(
       publishClinicProfileDraft(req, clinic.id, {
         expectedDraftRevision: 3,
-        expectedPublishedRevision: 0,
+        expectedPublishedRevision: baseRevision,
       }),
     ).rejects.toMatchObject({ kind: 'conflict' } satisfies Partial<ClinicProfileServiceError>)
 
     vi.clearAllMocks()
     const published = await publishClinicProfileDraft(req, clinic.id, {
       expectedDraftRevision: 3,
-      expectedPublishedRevision: 1,
+      expectedPublishedRevision: baseRevision + 1,
     })
 
     expect(published.draft).toBeUndefined()
     expect(published.published).toMatchObject({
       descriptionText: 'First paragraph\n\nSecond paragraph',
       name: 'Published from draft',
-      revision: 2,
+      revision: baseRevision + 2,
       supportedLanguages: ['english', 'turkish'],
     })
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(`/clinics/${slug}`)
@@ -435,6 +433,7 @@ describe('clinic profile draft lifecycle', () => {
       depth: 0,
       overrideAccess: true,
     })
+    expect(persisted.status).toBe('approved')
     expect(persisted.coordinates).toEqual([29.1, 41.1])
     expect(persisted.contact).toMatchObject({
       email: 'profile-draft@example.com',

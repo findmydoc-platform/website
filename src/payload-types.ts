@@ -966,6 +966,64 @@ export interface Clinic {
        */
       inpatientBeds?: number | null;
     };
+    arrival?: {
+      airportTravelMinutes?: number | null;
+      airportTransfer?: boolean | null;
+      transferConditions?: string | null;
+      directions?: string | null;
+    };
+    internationalCare?: {
+      coordinationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      writtenPlanLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      interpretationAvailable?: boolean | null;
+      interpretationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      supportNotes?: string | null;
+    };
   };
   /**
    * Clinic accreditations
@@ -2845,6 +2903,64 @@ export interface ClinicProfileDraft {
        * Leave blank if the clinic has not provided a bed count.
        */
       inpatientBeds?: number | null;
+    };
+    arrival?: {
+      airportTravelMinutes?: number | null;
+      airportTransfer?: boolean | null;
+      transferConditions?: string | null;
+      directions?: string | null;
+    };
+    internationalCare?: {
+      coordinationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      writtenPlanLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      interpretationAvailable?: boolean | null;
+      interpretationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      supportNotes?: string | null;
     };
   };
   updatedAt: string;
@@ -5522,6 +5638,23 @@ export interface ClinicProfileDraftsSelect<T extends boolean = true> {
               accessibility?: T;
               inpatientBeds?: T;
             };
+        arrival?:
+          | T
+          | {
+              airportTravelMinutes?: T;
+              airportTransfer?: T;
+              transferConditions?: T;
+              directions?: T;
+            };
+        internationalCare?:
+          | T
+          | {
+              coordinationLanguages?: T;
+              writtenPlanLanguages?: T;
+              interpretationAvailable?: T;
+              interpretationLanguages?: T;
+              supportNotes?: T;
+            };
       };
   updatedAt?: T;
   createdAt?: T;
@@ -6121,6 +6254,23 @@ export interface ClinicsSelect<T extends boolean = true> {
               attributes?: T;
               accessibility?: T;
               inpatientBeds?: T;
+            };
+        arrival?:
+          | T
+          | {
+              airportTravelMinutes?: T;
+              airportTransfer?: T;
+              transferConditions?: T;
+              directions?: T;
+            };
+        internationalCare?:
+          | T
+          | {
+              coordinationLanguages?: T;
+              writtenPlanLanguages?: T;
+              interpretationAvailable?: T;
+              interpretationLanguages?: T;
+              supportNotes?: T;
             };
       };
   accreditations?: T;

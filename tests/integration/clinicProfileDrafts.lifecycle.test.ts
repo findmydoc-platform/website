@@ -452,10 +452,24 @@ describe('clinic profile draft lifecycle', () => {
     expect(remainingDrafts.docs).toHaveLength(0)
   })
 
-  it('keeps facilities private until publication, copies them into a new draft and supports explicit removal', async () => {
+  it('keeps facilities, arrival and international care private until publication, copies them into a new draft and supports explicit removal', async () => {
     const { published } = await readClinicProfileSnapshot(req, clinic.id)
     const expectedPublishedRevision = published.revision
+    req.headers.set('X-Findmydoc-Clinic-Profile-Contract', 'clinic-profile-v2')
     const visitInformation = {
+      arrival: {
+        airportTravelMinutes: 0,
+        directions: 'Use exit B',
+        airportTransfer: true,
+        transferConditions: 'Book one day ahead',
+      },
+      internationalCare: {
+        coordinationLanguages: ['french' as const],
+        writtenPlanLanguages: ['spanish' as const],
+        interpretationAvailable: true,
+        interpretationLanguages: ['arabic' as const],
+        supportNotes: 'Ask at reception',
+      },
       facilities: {
         attributes: ['wifi' as const],
         accessibility: ['stepFreeEntrance' as const, 'accessibleToilet' as const],

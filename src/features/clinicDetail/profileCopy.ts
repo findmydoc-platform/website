@@ -40,6 +40,8 @@ export function createClinicProfileCopy(locale: UiCopyLocale, input: ClinicProfi
   return {
     locale,
     retry: input.retry,
+    arrival: { panelTitle: t('arrival.panelTitle'), heading: t('arrival.heading') },
+    support: { panelTitle: t('support.panelTitle'), heading: t('support.heading') },
     facilities: {
       label: t('facilities.label'),
       subtitle: t('facilities.subtitle'),

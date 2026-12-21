@@ -188,6 +188,40 @@ describe('Clinic Dashboard profile endpoints', () => {
     },
   )
 
+  it.each([
+    [0, ['arabic'], 200],
+    [-1, [], 400],
+    [1.5, [], 400],
+    [35, ['invalid'], 400],
+    [35, ['french', 'french'], 400],
+  ] as const)(
+    'checks travel time %s and written plan languages %j',
+    async (airportTravelMinutes, writtenPlanLanguages, status) => {
+      const req = request({
+        draft: {
+          address: { houseNumber: '', street: '', zipCode: '' },
+          descriptionText: '',
+          name: '',
+          supportedLanguages: ['english'],
+          visitInformation: {
+            arrival: { airportTransfer: true, airportTravelMinutes, transferConditions: 'Reserve ahead' },
+            internationalCare: {
+              coordinationLanguages: [],
+              writtenPlanLanguages,
+              interpretationAvailable: true,
+              interpretationLanguages: ['spanish'],
+            },
+          },
+        },
+        expectedDraftRevision: 1,
+        expectedPublishedRevision: 0,
+      })
+      req.headers.set('X-Findmydoc-Clinic-Profile-Contract', 'clinic-profile-v2')
+      const response = await clinicDashboardProfileDraftPutHandler(req)
+      expect(response.status).toBe(status)
+    },
+  )
+
   it('reuses bootstrap authorization failures', async () => {
     mocks.bootstrap.mockResolvedValue({ status: 'access-denied' })
 

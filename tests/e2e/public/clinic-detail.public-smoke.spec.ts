@@ -289,6 +289,65 @@ test.describe('published clinic overview languages', () => {
     runPublicClinicFixture(['cleanup', '--prefix', prefix])
   })
 
+  test('keeps published arrival and language support separate without map consent @smoke', async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+    const issues = createBrowserIssueCollector(page)
+    await setCookieConsent(context)
+    const dialog = page.getByRole('dialog')
+    for (const [locale, prefix, location, languages] of [
+      ['de', '', 'Standort ansehen', /^Sprachen /],
+      ['en', '/en', 'View location', /^Languages /],
+    ] as const) {
+      const travel = page
+        .getByRole('region', { name: locale === 'de' ? 'Standort der Klinik' : 'Clinic Location' })
+        .getByRole('button', { name: location })
+      await page.goto(`${prefix}/clinics/${fixtureSlugs.get('sparse')}`)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(travel).toHaveCount(0)
+      await page.goto(`${prefix}/clinics/${fixtureSlugs.get('complete')}`)
+      for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: width === 640 ? 375 : 812 })
+        const support = page.getByRole('button', { name: languages }).last()
+        for (const [panel, trigger] of [
+          ['arrival', travel],
+          ['support', support],
+        ] as const) {
+          await expect(trigger).toBeVisible()
+          await trigger.press('Enter')
+          await expect(dialog.getByRole('heading', { level: 2 })).toBeFocused()
+          const details = dialog.getByRole('definition')
+          if (panel === 'arrival') {
+            await expect(details).toHaveCount(3)
+            await expect(details.nth(0)).toContainText('35')
+            await expect(details.nth(1)).toHaveText('Book one day ahead')
+            await expect(details.nth(2)).toHaveText('Use exit B')
+            await expect(dialog.locator('iframe')).toHaveCount(0)
+          } else {
+            await expect(details).toHaveCount(5)
+            await expect(details).toHaveText(
+              locale === 'de'
+                ? ['Englisch', 'Arabisch', 'Spanisch', 'Französisch', 'Ask at reception']
+                : ['English', 'Arabic', 'Spanish', 'French', 'Ask at reception'],
+            )
+          }
+          expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+          await page.screenshot({
+            path: testInfo.outputPath(`clinic-${panel}-${locale}-${width}.png`),
+            animations: 'disabled',
+          })
+          await details.last().scrollIntoViewIfNeeded()
+          await expect(details.last()).toBeInViewport()
+          await page.keyboard.press('Escape')
+          await expect(trigger).toBeFocused()
+        }
+      }
+    }
+    await expectNoBrowserIssues(issues)
+  })
+
   test('shows published facilities in both languages and returns focus on close @smoke', async ({
     page,
     context,

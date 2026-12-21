@@ -100,6 +100,39 @@ export const OverviewTreatments: Story = {
   },
 }
 
+const detailedConsultation = {
+  id: 'consultation',
+  name: 'Joint assessment',
+  category: 'Diagnostics',
+  priceFrom: 123456.78,
+  offerDetails: {
+    summary: 'A two-day visit with the assessment team and a written plan for your local doctor.',
+    includedServices: ['Consultation', 'Written report'],
+    processSteps: ['Upload your records', 'Meet your specialist'],
+    duration: 'Two visits over three days',
+    careCoordination: 'Support in German and English',
+    aftercare: 'A call with your coordinator one week later',
+    exclusions: 'Transport and accommodation',
+  },
+}
+
+export const ClinicOffer: Story = {
+  args: { data: { ...realisticFixture, treatments: [detailedConsultation] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const card = canvas.getByRole('button', { name: /Joint assessment/ })
+    await userEvent.click(card)
+    const dialog = within(await within(document.body).findByRole('dialog', { name: detailedConsultation.name }))
+    await expect(dialog.getByText(detailedConsultation.offerDetails.summary)).toBeVisible()
+    await expect(dialog.getByText(detailedConsultation.offerDetails.aftercare)).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(card).toHaveFocus()
+    await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
+    const directory = within(await canvas.findByRole('tabpanel', { name: /treatments/i }))
+    await expect(directory.getByText(detailedConsultation.offerDetails.summary)).toBeVisible()
+  },
+}
+
 export const Sparse: Story = {
   args: {
     data: { ...clinicDetailFixture, treatments: [], doctors: [], galleryImages: [], description: '', location: {} },

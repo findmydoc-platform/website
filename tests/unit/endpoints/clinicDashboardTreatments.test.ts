@@ -2,6 +2,8 @@ import type { PayloadRequest } from 'payload'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  clinicDashboardDoctorTreatmentsGetHandler,
+  clinicDashboardDoctorTreatmentsPostHandler,
   clinicDashboardTreatmentsGetHandler,
   clinicDashboardTreatmentsPatchHandler,
   clinicDashboardTreatmentsPostHandler,
@@ -77,6 +79,37 @@ describe('Clinic Dashboard treatment endpoints', () => {
     expect(mocks.read).not.toHaveBeenCalled()
   })
 
+  it('requires the selected clinic and explicit treatment permissions to read or assign offers', async () => {
+    const body = { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'specialist' }] }
+    const req = request(body)
+    req.routeParams = { clinicId: '9' }
+    expect((await clinicDashboardDoctorTreatmentsGetHandler(req)).status).toBe(403)
+    req.routeParams = { clinicId: '42' }
+    mocks.bootstrap.mockResolvedValue({
+      status: 'success',
+      data: { clinics: [{ id: '42', capabilities: ['clinic-treatments:view'] }] },
+    })
+    const denied = await clinicDashboardDoctorTreatmentsPostHandler(req)
+    expect(denied.status).toBe(403)
+    expect(denied.headers.get('cache-control')).toBe('private, no-store')
+    req.headers.delete('X-Findmydoc-Clinic-Scope-Contract')
+    expect((await clinicDashboardDoctorTreatmentsGetHandler(req)).status).toBe(400)
+  })
+
+  it.each([
+    { doctorId: '4', assignments: [] },
+    { doctorId: '4', assignments: [{ offeringId: '2' }] },
+    { doctorId: '4', assignments: [{ treatmentId: '2', specializationLevel: 'specialist' }] },
+    { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'expert' }] },
+    { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'specialist', active: true }] },
+    { doctorId: '4', assignments: [{ offeringId: '2', specializationLevel: 'specialist' }], remove: true },
+  ])('rejects invalid additions and write-through fields in %o', async (body) => {
+    const response = await clinicDashboardDoctorTreatmentsPostHandler(request(body))
+    expect(response.status).toBe(400)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await response.json()).toEqual({ error: { code: 'CLINIC_TREATMENT_INVALID_INPUT' } })
+  })
+
   it('requires the scope contract and an explicit target rather than choosing the first clinic', async () => {
     const missing = request()
     missing.routeParams = {}
@@ -102,8 +135,45 @@ describe('Clinic Dashboard treatment endpoints', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
-    expect(response.headers.get('vary')).toBe('Authorization, X-Findmydoc-Clinic-Scope-Contract')
+    expect(response.headers.get('vary')).toBe(
+      'Authorization, X-Findmydoc-Clinic-Scope-Contract, X-Findmydoc-Clinic-Treatments-Contract',
+    )
     expect(mocks.read).toHaveBeenCalledWith(expect.anything(), '42')
+  })
+
+  it('only exchanges clinic details through the negotiated treatments contract', async () => {
+    const header = 'X-Findmydoc-Clinic-Treatments-Contract'
+    const offerDetails = { summary: 'Two-visit assessment', includedServices: ['Visit', 'Plan'] }
+    const detailed = { ...offering, offerDetails }
+    mocks.read.mockResolvedValue({ catalogue: [offering.treatment], offerings: [detailed] })
+    const legacy = await clinicDashboardTreatmentsGetHandler(request())
+    await expect(legacy.json()).resolves.toEqual({ catalogue: [offering.treatment], offerings: [offering] })
+
+    const current = request()
+    current.headers.set(header, 'clinic-treatments-v2')
+    const snapshot = await clinicDashboardTreatmentsGetHandler(current)
+    await expect(snapshot.json()).resolves.toMatchObject({ offerings: [detailed] })
+    expect(snapshot.headers.get('vary')).toContain(header)
+    current.headers.append(header, 'clinic-treatments-v2')
+    expect((await clinicDashboardTreatmentsGetHandler(current)).status).toBe(400)
+
+    const create = request({ treatmentId: offering.treatment.id, priceEUR: 0, offerDetails })
+    expect((await clinicDashboardTreatmentsPostHandler(create)).status).toBe(400)
+    create.headers.set(header, 'clinic-treatments-v2')
+    mocks.create.mockResolvedValue({ ...detailed, priceEUR: 0 })
+    const saved = await clinicDashboardTreatmentsPostHandler(create)
+    expect(saved.status).toBe(201)
+    await expect(saved.json()).resolves.toMatchObject({ offerDetails, priceEUR: 0 })
+
+    const update = request({
+      active: false,
+      offeringId: offering.id,
+      expectedRevision: offering.revision,
+      priceEUR: 0,
+      offerDetails: { ...offerDetails, clinic: 99 },
+    })
+    update.headers.set(header, 'clinic-treatments-v2')
+    expect((await clinicDashboardTreatmentsPatchHandler(update)).status).toBe(400)
   })
 
   it('creates a treatment inactive without accepting caller-controlled active state', async () => {

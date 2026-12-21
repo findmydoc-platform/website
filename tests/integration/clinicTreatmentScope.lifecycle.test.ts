@@ -89,6 +89,45 @@ describe('Current clinic treatment ownership and native ordering', () => {
       createLocalReq({ user, context, req: { routeParams: { clinicId: String(id) } } }, payload)
     return { first, second, foreign, group, principal, user, request }
   }
+  it('stores ordered clinic offer details separately and preserves them on price-only updates', async () => {
+    const { first, request } = await fixture()
+    const clinicId = first.clinic.id
+    const offeringId = String(first.offering.id)
+    const offerDetails = {
+      summary: 'Our two-visit assessment',
+      includedServices: ['Initial consultation', 'Written plan'],
+      processSteps: ['Send your reports', 'Meet the specialist'],
+      duration: 'Two appointments over three days',
+      careCoordination: 'An English-speaking coordinator',
+      aftercare: 'Follow-up call after one week',
+      exclusions: 'Travel and accommodation',
+    }
+    const updated = await updateClinicTreatment(await request(clinicId), clinicId, {
+      offeringId,
+      expectedRevision: first.offering.updatedAt,
+      priceEUR: 0,
+      offerDetails,
+    })
+    expect(updated).toMatchObject({ active: false, priceEUR: 0, offerDetails })
+    const repriced = await updateClinicTreatment(await request(clinicId), clinicId, {
+      offeringId,
+      expectedRevision: updated.revision,
+      priceEUR: 88.25,
+    })
+    const snapshot = await readClinicTreatmentSnapshot(await request(clinicId), clinicId)
+    const saved = snapshot.offerings.find(({ id }) => id === offeringId)
+    expect(saved).toMatchObject({ offerDetails, priceEUR: 88.25 })
+    expect(saved?.treatment.descriptionText).not.toContain(offerDetails.summary)
+    await updateClinicTreatment(await request(clinicId), clinicId, {
+      offeringId,
+      expectedRevision: repriced.revision,
+      priceEUR: 88.25,
+      offerDetails: {},
+    })
+    const cleared = await readClinicTreatmentSnapshot(await request(clinicId), clinicId)
+    expect(cleared.offerings.find(({ id }) => id === offeringId)?.offerDetails).toBeUndefined()
+  })
+
   it('uses current local/group ownership, original targets and record IDs independently from public status', async () => {
     const f = await fixture()
     const local = await readClinicTreatmentSnapshot(await f.request(f.first.clinic.id), f.first.clinic.id)

@@ -93,7 +93,7 @@ async function sourceClinic(
   return clinicId
 }
 
-async function protect(req: PayloadRequest, ids: readonly number[]): Promise<void> {
+export async function protectDoctorClinics(req: PayloadRequest, ids: readonly number[]): Promise<void> {
   if (!ids.length) throw denied()
   const keys = ids.map(notificationClinicAuthorizationKey)
   if (req.user?.collection === 'clinicStaff') keys.push(clinicStaffAuthorizationKey(req.user.id))
@@ -134,7 +134,7 @@ async function allowOrphanDeletion(
     return true
   }
   const remainingClinic = relationId(record.clinic)
-  if (remainingClinic) await protect(req, [remainingClinic])
+  if (remainingClinic) await protectDoctorClinics(req, [remainingClinic])
   return true
 }
 
@@ -195,7 +195,7 @@ export async function guardDoctorOperation({
       ids.push(id)
     }
   }
-  if (ids.length) await protect(req, ids)
+  if (ids.length) await protectDoctorClinics(req, ids)
   else if (operation === 'create') throw denied()
 }
 
@@ -215,7 +215,7 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
   if (!id) throw denied()
   const previous = originalDoc ? await sourceClinic(req, slug, originalDoc as Record<string, unknown>) : null
   if (req.user?.collection === 'clinicStaff' && previous && previous !== id) throw denied()
-  await protect(req, previous ? [previous, id] : [id])
+  await protectDoctorClinics(req, previous ? [previous, id] : [id])
   return {
     ...data,
     ...(slug === 'doctors' ? { clinic: id } : {}),
@@ -256,7 +256,7 @@ export async function verifyDoctorOperation<Result>({
         continue
       throw denied()
     }
-    await protect(req, [id])
+    await protectDoctorClinics(req, [id])
   }
   await guardNotificationAuthorizationSession({ req })
   return result

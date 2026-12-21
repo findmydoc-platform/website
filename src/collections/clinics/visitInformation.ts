@@ -46,7 +46,7 @@ export const visitInformationField = (owner: 'clinics' | 'clinic_profile_drafts'
           type: 'number',
           min: 0,
           admin: { step: 1, description: 'Leave blank if the clinic has not provided a bed count.' },
-          validate: (value) =>
+          validate: (value: number | null | undefined) =>
             value == null ||
             (Number.isSafeInteger(value) && value >= 0) ||
             'Enter a whole number of beds, zero or more.',

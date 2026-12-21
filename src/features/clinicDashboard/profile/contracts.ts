@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import { clinicAccessibilityOptions, clinicFacilityOptions } from '@/collections/clinics/visitInformation'
+
+export const CLINIC_PROFILE_CONTRACT_HEADER = 'X-Findmydoc-Clinic-Profile-Contract'
+export const CLINIC_PROFILE_CONTRACT_VERSION = 'clinic-profile-v2'
 
 export const clinicProfileSupportedLanguageValues = [
   'german',
@@ -79,6 +83,21 @@ const supportedLanguagesSchema = z
   .array(z.enum(clinicProfileSupportedLanguageValues))
   .max(clinicProfileSupportedLanguageValues.length)
   .refine((languages) => new Set(languages).size === languages.length)
+const visitInformationSchema = z.strictObject({
+  facilities: z
+    .strictObject({
+      attributes: z
+        .array(z.enum(clinicFacilityOptions.map(({ value }) => value)))
+        .max(clinicFacilityOptions.length)
+        .refine((values) => new Set(values).size === values.length),
+      accessibility: z
+        .array(z.enum(clinicAccessibilityOptions.map(({ value }) => value)))
+        .max(clinicAccessibilityOptions.length)
+        .refine((values) => new Set(values).size === values.length),
+      inpatientBeds: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+})
 const draftInputSchema = z
   .object({
     address: z
@@ -93,6 +112,7 @@ const draftInputSchema = z
     name: z.string().max(clinicProfileSourceFieldLimits.nameLength),
     openingHours: openingHoursSchema.optional(),
     supportedLanguages: supportedLanguagesSchema,
+    visitInformation: visitInformationSchema.optional(),
   })
   .strict()
 const revisionSchema = z.number().int().nonnegative()
@@ -148,6 +168,7 @@ export type ClinicProfileSourceFieldsDTO = {
   name: string
   openingHours?: ClinicProfileOpeningHours
   supportedLanguages: ClinicProfileSupportedLanguage[]
+  visitInformation?: z.infer<typeof visitInformationSchema>
 }
 
 export type ClinicProfileSnapshotDTO = {

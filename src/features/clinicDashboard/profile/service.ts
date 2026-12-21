@@ -60,6 +60,25 @@ const relationId = (value: unknown): RelationId | null => {
 
 const stringValue = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+const visitInformationDTO = (
+  visit: Clinic['visitInformation'] | ClinicProfileDraft['visitInformation'],
+): ClinicProfileSourceFieldsDTO['visitInformation'] => {
+  const attributes = visit?.facilities?.attributes ?? []
+  const accessibility = visit?.facilities?.accessibility ?? []
+  const inpatientBeds = visit?.facilities?.inpatientBeds ?? undefined
+  if (!attributes.length && !accessibility.length && inpatientBeds === undefined) return undefined
+
+  return { facilities: { attributes, accessibility, inpatientBeds } }
+}
+
+const visitInformationData = (visit: ClinicProfileSourceFieldsDTO['visitInformation']): Clinic['visitInformation'] => ({
+  facilities: {
+    attributes: visit?.facilities?.attributes ?? [],
+    accessibility: visit?.facilities?.accessibility ?? [],
+    inpatientBeds: visit?.facilities?.inpatientBeds ?? null,
+  },
+})
+
 const supportedLanguages = (value: unknown): ClinicProfileSupportedLanguage[] => {
   if (!Array.isArray(value)) return []
 
@@ -125,6 +144,7 @@ const sourceFieldsDTO = (
   name: stringValue(profile.name),
   ...(openingHoursDTO(profile.openingHours) ? { openingHours: openingHoursDTO(profile.openingHours) } : {}),
   supportedLanguages: supportedLanguages(profile.supportedLanguages),
+  visitInformation: visitInformationDTO(profile.visitInformation),
 })
 
 const readProfileContext = async (req: PayloadRequest, clinicId: RelationId): Promise<ProfileReadContext> => {
@@ -280,6 +300,9 @@ const draftData = ({
       ...(city ? { city: city.id } : {}),
     },
     openingHours: input.draft.openingHours,
+    visitInformation: visitInformationData(
+      input.draft.visitInformation ?? visitInformationDTO(context.draft?.visitInformation),
+    ),
   }
 }
 
@@ -298,6 +321,7 @@ const draftDataFromPublished = (context: ProfileReadContext): RequiredDataFromCo
     name: context.clinic.name,
     description: structuredClone(context.clinic.description) as ClinicProfileDraft['description'],
     supportedLanguages: context.clinic.supportedLanguages ?? [],
+    visitInformation: structuredClone(context.clinic.visitInformation),
     address: {
       country: context.country.id,
       street: stringValue(context.clinic.address?.street),
@@ -515,6 +539,7 @@ export const publishClinicProfileDraft = async (
           city: city.id,
         },
         openingHours: context.draft.openingHours,
+        visitInformation: visitInformationData(visitInformationDTO(context.draft.visitInformation)),
       },
       depth: 0,
       overrideAccess: true,

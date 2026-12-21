@@ -6,6 +6,7 @@ const PROFILE_FIELDS = [
   'address',
   'supportedLanguages',
   'openingHours',
+  'visitInformation',
   'profileGallery',
 ] as const
 

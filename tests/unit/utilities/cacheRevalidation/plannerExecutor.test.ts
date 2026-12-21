@@ -429,18 +429,22 @@ describe('cache revalidation planner', () => {
     expect(plan.surfaceIds).toEqual(['clinic-detail', 'listing-comparison', 'surface:sitemap:pages'])
   })
 
-  it('reports doctor treatment invalidation as critical-public for the clinic detail only', () => {
-    const plan = planRevalidation({
-      kind: 'clinic-surface',
-      collection: 'doctortreatments',
-      operation: 'related-update',
-      source: { kind: 'payload-hook', id: 'doctortreatments:401' },
-      subject: { id: 401, clinicIds: [12], clinicSlugs: ['clinic'], globalDetailImpact: false },
-    })
+  it.each(['doctors', 'doctortreatments'] as const)(
+    'refreshes both locales and listing prices for %s',
+    (collection) => {
+      const plan = planRevalidation({
+        kind: 'clinic-surface',
+        collection,
+        operation: 'related-update',
+        source: { kind: 'payload-hook', id: 'doctortreatments:401' },
+        subject: { id: 401, clinicIds: [12], clinicSlugs: ['clinic'], globalDetailImpact: false },
+      })
 
-    expect(plan.cacheClasses).toEqual(['critical-public'])
-    expect(plan.surfaceIds).toEqual(['clinic-detail'])
-  })
+      expect(plan.cacheClasses).toEqual(['critical-public', 'aggregated-public'])
+      expect(plan.surfaceIds).toEqual(['clinic-detail', 'listing-comparison', 'surface:sitemap:pages'])
+      expect(plan.paths).toEqual(['/clinics/clinic', '/en/clinics/clinic'])
+    },
+  )
 
   it('keeps gallery metadata-only changes on the clinic detail surface', () => {
     const plan = planRevalidation({

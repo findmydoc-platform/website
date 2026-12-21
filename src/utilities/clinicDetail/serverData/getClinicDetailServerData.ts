@@ -271,8 +271,8 @@ async function readClinicDetailSourceData(
 
   const [doctorSpecialties, doctorTreatmentAssignments, doctorReviewCounts, doctorMediaByDoctorId, reviewResponses] =
     await Promise.all([
-      findDoctorSpecialtiesByDoctorIds(payload, doctorIds, locale),
-      clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds) : [],
+      findDoctorSpecialtiesByDoctorIds(payload, doctorIds, clinic.id, locale),
+      clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds, clinic.id) : [],
       countApprovedDoctorReviews(payload, doctorIds),
       buildDoctorProfileDescriptorsByDoctorId({
         payload,

@@ -201,6 +201,7 @@ export async function findClinicTreatmentsForClinics(
     const chunkDocs = await collectAllPages<Clinictreatment>(async (page) => {
       const result = await payload.find({
         collection: 'clinictreatments',
+        context: { publicPairClinicIds: clinicIdChunk },
         depth: 0,
         page,
         limit: QUERY_PAGE_SIZE,

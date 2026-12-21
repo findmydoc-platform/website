@@ -322,6 +322,8 @@ describe('getListingComparisonServerData (contract)', () => {
       'surface:listing-comparison',
       'collection:clinics',
       'collection:clinictreatments',
+      'collection:doctors',
+      'collection:doctortreatments',
       'collection:reviews',
       'collection:treatments',
       'collection:medical-specialties',
@@ -370,7 +372,16 @@ describe('getListingComparisonServerData (contract)', () => {
     expect(result.freshness).toMatchObject({
       updatedAt: '2026-01-13T00:00:00.000Z',
       latestPatientReviewAt: '2026-01-12T00:00:00.000Z',
-      sourceCollections: ['cities', 'clinics', 'clinictreatments', 'medical-specialties', 'reviews', 'treatments'],
+      sourceCollections: [
+        'cities',
+        'clinics',
+        'clinictreatments',
+        'doctors',
+        'doctortreatments',
+        'medical-specialties',
+        'reviews',
+        'treatments',
+      ],
     })
     expect(
       payload.find.mock.calls

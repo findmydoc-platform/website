@@ -106,6 +106,7 @@ export async function findClinicTreatmentsByClinicId(
   return collectAllPages<Clinictreatment>(async (page) => {
     const result = await payload.find({
       collection: 'clinictreatments',
+      context: { publicPairClinicIds: [clinicId] },
       locale,
       fallbackLocale: false,
       depth: 2,
@@ -153,6 +154,7 @@ export async function findDoctorsByClinicId(
   return collectAllPages<Doctor>(async (page) => {
     const result = await payload.find({
       collection: 'doctors',
+      context: { publicPairClinicIds: [clinicId] },
       locale,
       fallbackLocale: false,
       depth: 0,
@@ -204,6 +206,7 @@ export async function findDoctorsByClinicId(
 export async function findDoctorSpecialtiesByDoctorIds(
   payload: Payload,
   doctorIds: number[],
+  clinicId: number,
   locale: UiCopyLocale,
 ): Promise<Doctorspecialty[]> {
   if (doctorIds.length === 0) return []
@@ -215,6 +218,7 @@ export async function findDoctorSpecialtiesByDoctorIds(
     const chunkDocs = await collectAllPages<Doctorspecialty>(async (page) => {
       const result = await payload.find({
         collection: 'doctorspecialties',
+        context: { publicPairClinicIds: [clinicId] },
         locale,
         fallbackLocale: false,
         depth: 2,
@@ -251,6 +255,7 @@ export async function findDoctorSpecialtiesByDoctorIds(
 export async function findDoctorTreatmentAssignments(
   payload: Payload,
   doctorIds: number[],
+  clinicId: number,
 ): Promise<DoctorTreatmentAssignment[]> {
   const assignments: DoctorTreatmentAssignment[] = []
 
@@ -258,6 +263,7 @@ export async function findDoctorTreatmentAssignments(
     const docs = await collectAllPages<DoctorTreatmentAssignment>((page) =>
       payload.find({
         collection: 'doctortreatments',
+        context: { publicPairClinicIds: [clinicId] },
         depth: 0,
         page,
         limit: QUERY_PAGE_SIZE,

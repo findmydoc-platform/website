@@ -333,10 +333,21 @@ visit fields in a save command. Unknown versions return 400. Omission preserves 
 A supplied `visitInformation` replaces its contents. Send `{}` to clear the group. Both facility lists accept
 distinct values independently. Bed counts are optional nonnegative integers, including zero.
 
+When a client omits the profile contract header, it can publish or discard only if the stored draft and
+the public clinic have the same visit information. Empty groups and reordered facility selections count
+as unchanged. The provider checks this inside the authorized transaction. A mismatch returns
+`409 CLINIC_PROFILE_CONFLICT` and leaves both revisions and public caches untouched. A v2 client can still
+review and publish or discard the draft.
+
 Deploy the additive storage and Website provider before the Dashboard consumer. The `clinics` and
 `clinic_profile_drafts` tables each gain a nullable `visit_information_facilities_inpatient_beds` column and
 two ordered child tables with the suffixes `_facilities` and `_accessibility`. Existing records need no backfill.
 Roll back the Dashboard first and retain the additive storage.
+
+Before reverting the Website provider to a version that cannot read visit information, identify active
+drafts with visit changes and block publish and discard requests for them. The old provider cannot enforce
+the comparison. Keep these drafts in storage until the v2 provider and Dashboard are available again.
+If individual drafts cannot be isolated, pause both operations during the rollback.
 
 The draft owns only clinic name, description, public address, supported languages, opening hours and visit information. Coordinates,
 gallery entries, doctors, treatments, contact fields, trust state, and every other clinic field remain outside the

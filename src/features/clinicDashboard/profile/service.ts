@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   commitTransaction,
   initTransaction,
@@ -13,6 +14,8 @@ import { validateOpeningHours } from '@/collections/clinics/openingHours'
 import { validateClinicPostalCodeValue } from '@/collections/clinics/postalCode'
 import { dispatchClinicChangeRevalidation } from '@/hooks/revalidateClinicSurfaces'
 import {
+  CLINIC_PROFILE_CONTRACT_HEADER,
+  CLINIC_PROFILE_CONTRACT_VERSION,
   clinicProfileCountry,
   clinicProfileSourceFieldLimits,
   clinicProfileSupportedLanguageValues,
@@ -261,6 +264,22 @@ const requireCurrentPublishedRevision = (clinic: Clinic, expected: number): void
   }
 }
 
+const requireReviewableVisitChanges = (req: PayloadRequest, clinic: Clinic, draft: ClinicProfileDraft): void => {
+  if (req.headers.get(CLINIC_PROFILE_CONTRACT_HEADER) === CLINIC_PROFILE_CONTRACT_VERSION) return
+
+  const comparableVisit = (profile: Clinic | ClinicProfileDraft) => {
+    const visit = visitInformationDTO(profile.visitInformation)
+    if (visit?.facilities) {
+      visit.facilities.attributes = [...visit.facilities.attributes].sort()
+      visit.facilities.accessibility = [...visit.facilities.accessibility].sort()
+    }
+    return visit
+  }
+  if (!isDeepStrictEqual(comparableVisit(clinic), comparableVisit(draft))) {
+    throw new ClinicProfileServiceError('conflict', 'This client cannot review changes to visit information.')
+  }
+}
+
 const requireCity = (context: ProfileReadContext, cityId: string | undefined): City | undefined => {
   if (!cityId) return undefined
   const city = context.citiesById.get(cityId)
@@ -441,6 +460,7 @@ export const discardClinicProfileDraft = async (
     if (context.draft.revision !== input.expectedDraftRevision) {
       throw new ClinicProfileServiceError('conflict', 'The clinic profile draft changed.')
     }
+    requireReviewableVisitChanges(req, context.clinic, context.draft)
 
     const result = await req.payload.delete({
       collection: 'clinicProfileDrafts',
@@ -521,6 +541,7 @@ export const publishClinicProfileDraft = async (
       throw new ClinicProfileServiceError('conflict', 'The clinic profile draft changed.')
     }
 
+    requireReviewableVisitChanges(req, context.clinic, context.draft)
     const city = validateDraftForPublication(context.draft, context.citiesById)
     const clinicUpdate = await req.payload.update({
       collection: 'clinics',

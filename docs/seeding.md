@@ -71,10 +71,14 @@ Demo reset deletes collections in this order. Every phase runs sequentially and 
 | Baseline reset only | `treatments` → `categories` → `tags` → `accreditation` → `medical-specialties` → `cities` → `countries` |
 | Shared media, last | Demo-only `platformContentMedia`; baseline seed IDs are excluded |
 
-Before deleting doctor assignments, the reset moves approved clinics to pending and deactivates doctors
-and offers through the regular collection operations. A queued reset uses the requesting platform operator.
-A direct reset with public clinics or active entries requires the baseline platform seed operator.
-The reset checks that the operator is available before deleting files.
+Before deleting doctor assignments, the reset moves approved clinics to pending. For each active doctor,
+the platform operation previews and confirms which offers must also be deactivated. The reset then
+deactivates any remaining active offers. A baseline reset deletes each catalog treatment in its own
+transaction after removing the offers and assignments.
+
+A queued reset uses the requesting platform operator. A direct reset with public clinics or active entries
+requires the baseline platform seed operator. The reset checks for an operator and a clinic for every
+active doctor before deleting files.
 
 Clinic media follows clinics because the media deletion guard rejects images still used by a clinic thumbnail or profile
 gallery. Doctor media precedes doctors because its owner relationship is required. Gallery entries precede gallery media.

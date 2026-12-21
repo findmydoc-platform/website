@@ -3,6 +3,7 @@ import { getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 
 import { projectPublicReviewText } from '@/collections/reviews/publicProjection'
+import { loadSeedFile } from '@/endpoints/seed/utils/load-json'
 import { runDemoSeeds } from '@/endpoints/seed/demo/run-demo'
 import type { Review, ReviewAppeal, ReviewResponse } from '@/payload-types'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -533,15 +534,37 @@ describe('demo review workflow seed integration', { concurrent: false }, () => {
   }, 180_000)
 
   it('publishes the nine complete clinics and keeps the remaining active pairs private', async () => {
-    const clinics = await payload.find({ collection: 'clinics', depth: 0, pagination: false, overrideAccess: false })
+    const ids = (await loadSeedFile('demo', 'clinics')).map(({ stableId }) => stableId)
+    const demo = await payload.find({
+      collection: 'clinics',
+      where: { stableId: { in: ids } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    })
+    const where = { clinic: { in: demo.docs.map(({ id }) => id) } }
+    const clinics = await payload.find({
+      collection: 'clinics',
+      where: { id: where.clinic },
+      depth: 0,
+      pagination: false,
+      overrideAccess: false,
+    })
     expect(clinics.docs).toHaveLength(9)
     for (const clinic of clinics.docs) {
       expect(clinic.openingHours).toBeTruthy()
       expect(clinic.profileGallery).toHaveLength(1)
     }
-    const doctors = await payload.find({ collection: 'doctors', depth: 0, pagination: false, overrideAccess: false })
+    const doctors = await payload.find({
+      collection: 'doctors',
+      where,
+      depth: 0,
+      pagination: false,
+      overrideAccess: false,
+    })
     const offers = await payload.find({
       collection: 'clinictreatments',
+      where,
       depth: 0,
       pagination: false,
       overrideAccess: false,
@@ -554,7 +577,7 @@ describe('demo review workflow seed integration', { concurrent: false }, () => {
         await payload.count({
           collection: 'clinictreatments',
           overrideAccess: true,
-          where: { active: { equals: true } },
+          where: { ...where, active: { equals: true } },
         })
       ).totalDocs,
     ).toBe(31)

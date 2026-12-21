@@ -1,4 +1,5 @@
 import { createLocalReq } from 'payload'
+import { deactivateClinicDoctor } from '@/features/clinicPairs/changes'
 import { revokeResetClinicAssignment } from '@/features/clinicGroups/staffAssignments'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 import fs from 'node:fs'
@@ -278,6 +279,18 @@ const collectResettablePlatformContentMediaStableIds = async (): Promise<string[
     .sort()
 }
 
+async function activeClinicOffers(payload: Payload) {
+  const { docs } = await payload.find({
+    collection: 'clinictreatments',
+    where: { active: { equals: true } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { active: true },
+  })
+  return docs
+}
+
 async function preparePairRetirement(payload: Payload, caller?: Partial<PayloadRequest>) {
   const clinics = await payload.find({
     collection: 'clinics',
@@ -287,16 +300,21 @@ async function preparePairRetirement(payload: Payload, caller?: Partial<PayloadR
     overrideAccess: true,
     select: { status: true },
   })
-  const active = {
+  const activeDoctors = await payload.find({
+    collection: 'doctors',
     where: { active: { equals: true } },
     depth: 0,
     pagination: false,
     overrideAccess: true,
-    select: { active: true },
-  } as const
-  const doctors = await payload.find({ collection: 'doctors', ...active })
-  const offers = await payload.find({ collection: 'clinictreatments', ...active })
-  if (!clinics.docs.length && !doctors.docs.length && !offers.docs.length) return
+    select: { clinic: true },
+  })
+  const doctors = activeDoctors.docs.map(({ id, clinic }) => {
+    const clinicId = clinicAssignmentRelationId(clinic)
+    if (!clinicId) throw new Error('Seed reset preflight failed: missing clinic for active doctor')
+    return { doctorId: id, clinicId }
+  })
+  const offers = doctors.length ? undefined : await activeClinicOffers(payload)
+  if (!clinics.docs.length && !doctors.length && !offers?.length) return
 
   let user = caller?.user
   if (!caller) {
@@ -310,7 +328,7 @@ async function preparePairRetirement(payload: Payload, caller?: Partial<PayloadR
     if (docs[0]) user = { ...docs[0], collection: 'platformStaff' }
   }
   if (user?.collection !== 'platformStaff') throw new Error('Seed reset requires a platform operator for clinic pairs.')
-  return { user, clinics: clinics.docs, doctors: doctors.docs, offers: offers.docs }
+  return { user, clinics: clinics.docs, doctors, offers }
 }
 
 async function retireClinicPairs(payload: Payload, plan: Awaited<ReturnType<typeof preparePairRetirement>>) {
@@ -319,10 +337,11 @@ async function retireClinicPairs(payload: Payload, plan: Awaited<ReturnType<type
   for (const { id } of plan.clinics) {
     await payload.update({ collection: 'clinics', id, data: { status: 'pending' }, ...options })
   }
-  for (const { id } of plan.doctors) {
-    await payload.update({ collection: 'doctors', id, data: { active: false }, ...options })
+  for (const doctor of plan.doctors) {
+    await deactivateClinicDoctor({ payload, user: plan.user, ...doctor, disableRevalidate: true })
   }
-  for (const { id } of plan.offers) {
+  const remainingOffers = plan.offers ?? (await activeClinicOffers(payload))
+  for (const { id } of remainingOffers) {
     await payload.update({ collection: 'clinictreatments', id, data: { active: false }, ...options })
   }
 }
@@ -378,6 +397,7 @@ const deleteCollection = async (
       'doctortreatments',
       'clinicProfileDrafts',
       'clinictreatments',
+      'treatments',
     ].includes(collection)
   ) {
     const media = await payload.find({

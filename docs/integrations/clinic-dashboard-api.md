@@ -411,8 +411,18 @@ offer from another clinic in the same group, rejects the batch with 404. Missing
 return 400. Lost access returns 403.
 
 Repeated and omitted offers keep their existing assignments and levels. Adding a link leaves both publication
-settings unchanged. After commit, the clinic detail cache refreshes for both languages. Public links between
-the doctor and treatment use the existing active records.
+settings unchanged. After commit, doctor, assignment and offer changes refresh the clinic detail pages
+in both languages and the listing and comparison cache.
+
+New doctors and offers start inactive. Assign a saved doctor to a saved offer at the same clinic before
+activating either one. The other side may still be inactive. Both PATCH endpoints return HTTP 422 with
+`error.code` set to `ASSIGNMENT_REQUIRED` when the assignment is missing. This also applies to older
+clients. The rejected request leaves all fields unchanged, including any price in the same request.
+Refresh stale revisions before retrying.
+
+Patients can see a doctor or offer only through a live assignment between an active doctor and an active
+offer for a live catalogue treatment at the same approved clinic. Each public link must satisfy that rule.
+The doctor default applies only to new records. Existing activation settings stay unchanged.
 
 ## Clinic Treatment Contract
 

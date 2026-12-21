@@ -7,11 +7,15 @@ import { REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
 import {
   dispatchReviewChangeRevalidation,
   revalidateClinicTreatmentChange,
+  revalidateDoctorChange,
   revalidateMedicalSpecialtyChange,
   revalidateReviewResponseChange,
   revalidateReviewChange,
 } from '@/hooks/revalidateClinicSurfaces'
 import { createMockReq } from '../helpers/testHelpers'
+
+const schedule = vi.hoisted(() => vi.fn<(handler: () => Promise<void>) => void>())
+vi.mock('next/server.js', () => ({ after: schedule }))
 
 const buildReq = (context: Record<string, unknown> = {}): PayloadRequest => {
   const req = createMockReq(null, undefined, {
@@ -50,6 +54,28 @@ describe('clinic related collection revalidation hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+
+  it.each([true, false])(
+    'waits for a native doctor transaction before refreshing public pages (committed %s)',
+    async (committed) => {
+      const req = buildReq()
+      req.transactionID = 'tx'
+      const doc = { id: 51, clinic: 12, updatedAt: '2026-03-10T10:01:00Z' }
+      await revalidateDoctorChange({ doc, req } as Parameters<typeof revalidateDoctorChange>[0])
+      expect(getTagCalls()).toEqual([])
+      vi.mocked(req.payload.findByID).mockResolvedValueOnce({
+        ...doc,
+        updatedAt: committed ? doc.updatedAt : '2026-03-10T10:00:00Z',
+      } as never)
+      await schedule.mock.calls[0]![0]()
+      expect(getPathCalls()).toEqual(committed ? ['/clinics/berlin-health', '/en/clinics/berlin-health'] : [])
+      if (committed)
+        expect(getTagCalls()).toEqual(
+          expect.arrayContaining(['surface:listing-comparison', 'surface:clinic-detail:12']),
+        )
+      else expect(getTagCalls()).toEqual([])
+    },
+  )
 
   it('revalidates both public clinics when a doctor treatment is reassigned', async () => {
     const req = buildReq()

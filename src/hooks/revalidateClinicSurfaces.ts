@@ -14,6 +14,7 @@ import {
 type RelationId = string | number
 
 type RevalidatableDoc = {
+  readonly updatedAt?: string
   readonly id?: RelationId
   readonly slug?: string | null
   readonly status?: string | null
@@ -409,25 +410,58 @@ const dispatchRelatedClinicSurfaceRevalidation = ({
   const current = uniqueIdentities(currentClinics)
   const previous = uniqueIdentities(previousClinics)
 
-  executePlan(
-    {
-      kind: 'clinic-surface',
-      collection,
-      operation,
-      source: { kind: 'payload-hook', id: `${collection}:${id}` },
-      subject: {
-        id,
-        ...(status ? { status } : {}),
-        ...(previousStatus ? { previousStatus } : {}),
-        ...(globalDetailImpact === undefined ? {} : { globalDetailImpact }),
-        ...(current.length > 0 ? { clinicIds: current.map((clinic) => clinic.id) } : {}),
-        ...(current.length > 0 ? { clinicSlugs: current.map((clinic) => clinic.slug) } : {}),
-        ...(previous.length > 0 ? { previousClinicIds: previous.map((clinic) => clinic.id) } : {}),
-        ...(previous.length > 0 ? { previousClinicSlugs: previous.map((clinic) => clinic.slug) } : {}),
+  const dispatch = () =>
+    executePlan(
+      {
+        kind: 'clinic-surface',
+        collection,
+        operation,
+        source: { kind: 'payload-hook', id: `${collection}:${id}` },
+        subject: {
+          id,
+          ...(status ? { status } : {}),
+          ...(previousStatus ? { previousStatus } : {}),
+          ...(globalDetailImpact === undefined ? {} : { globalDetailImpact }),
+          ...(current.length > 0 ? { clinicIds: current.map((clinic) => clinic.id) } : {}),
+          ...(current.length > 0 ? { clinicSlugs: current.map((clinic) => clinic.slug) } : {}),
+          ...(previous.length > 0 ? { previousClinicIds: previous.map((clinic) => clinic.id) } : {}),
+          ...(previous.length > 0 ? { previousClinicSlugs: previous.map((clinic) => clinic.slug) } : {}),
+        },
       },
-    },
-    req.payload.logger,
-  )
+      req.payload.logger,
+    )
+
+  if (
+    req.transactionID &&
+    (collection === 'doctors' || collection === 'doctortreatments' || collection === 'clinictreatments')
+  ) {
+    try {
+      after(async () => {
+        try {
+          const saved = await req.payload.findByID({
+            collection,
+            id,
+            depth: 0,
+            overrideAccess: true,
+            disableErrors: true,
+            trash: true,
+            select: { updatedAt: true },
+          })
+          if (operation === 'delete' ? saved : !saved || (doc.updatedAt && saved.updatedAt !== doc.updatedAt)) return
+        } catch (error: unknown) {
+          req.payload.logger.error(
+            { collection, id, err: toLoggedError(error) },
+            'Could not verify the committed revision. Refreshing affected clinic pages.',
+          )
+        }
+        dispatch()
+      })
+      return
+    } catch {
+      return dispatch()
+    }
+  }
+  dispatch()
 }
 
 const revalidateRelatedClinicSurface = async (

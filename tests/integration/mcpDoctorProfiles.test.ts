@@ -15,6 +15,7 @@ describe('MCP doctor profiles', () => {
   let clinicId: number
   let publicDoctorId: number
   let offerId: number
+  let treatmentId: number
   let otherClinicId: number
   const staffIds: Array<number | string> = []
   const keyIds: number[] = []
@@ -41,9 +42,15 @@ describe('MCP doctor profiles', () => {
       docs: [city],
     } = await payload.find({ collection: 'cities', depth: 0, limit: 1 })
     if (!city) throw new Error('Expected a baseline city')
-    const { clinic, doctor, offer } = await createPublicClinicFixture(payload, city.id, { slugPrefix: randomUUID() })
+    const {
+      clinic,
+      doctor,
+      offer,
+      treatmentId: publicTreatmentId,
+    } = await createPublicClinicFixture(payload, city.id, { slugPrefix: randomUUID() })
     publicDoctorId = doctor.id
     offerId = offer.id
+    treatmentId = publicTreatmentId
     clinicId = clinic.id
     clinicIds.push(clinicId)
     const otherClinic = await payload.create({
@@ -67,7 +74,7 @@ describe('MCP doctor profiles', () => {
     return sendMcpRequest(payload, token, { method: 'tools/call', params: { name, arguments: args } })
   }
 
-  async function createInactiveDoctor(firstName = 'Ada') {
+  async function createInactiveDoctor(firstName = 'Ada', linkedOfferId = offerId) {
     const { result } = await call('manageDoctorProfile', {
       action: 'createInactive',
       clinicId,
@@ -82,7 +89,7 @@ describe('MCP doctor profiles', () => {
       structuredContent: { clinicId, doctorId: expect.any(Number), fullName: `${firstName} Example`, active: false },
     })
     if (typeof doctorId !== 'number') throw new Error('Expected the inactive doctor ID')
-    await createClinicPair(payload, { clinicId, doctorId, offerId })
+    await createClinicPair(payload, { clinicId, doctorId, offerId: linkedOfferId })
     return doctorId
   }
 
@@ -205,7 +212,20 @@ describe('MCP doctor profiles', () => {
   })
 
   it('lets an edit-only key correct languages without granting creation, visibility or record reassignment', async () => {
-    const doctorId = await createInactiveDoctor('Cora')
+    const {
+      docs: [alternative],
+    } = await payload.find({
+      collection: 'treatments',
+      where: { id: { not_equals: treatmentId } },
+      limit: 1,
+      depth: 0,
+    })
+    if (!alternative) throw new Error('Expected a second baseline treatment')
+    const offer = await payload.create({
+      collection: 'clinictreatments',
+      data: { clinic: clinicId, treatment: alternative.id, active: false, price: 180 },
+    })
+    const doctorId = await createInactiveDoctor('Cora', offer.id)
     const target = { clinicId, doctorId }
     const before = await readDoctor(doctorId, 'en')
     const tools = (await sendMcpRequest(payload, editToken, { method: 'tools/list' })).result?.tools
@@ -243,8 +263,11 @@ describe('MCP doctor profiles', () => {
         active: true,
         expectedRevision: before.revision,
       }),
-    ).toMatchObject({ result: { structuredContent: { active: true } } })
+    ).toMatchObject({ result: { structuredContent: { active: true, isPubliclyVisible: false } } })
+    expect(await readDoctor(doctorId, 'en')).toMatchObject({ active: true, isPubliclyVisible: false })
+    await payload.update({ collection: 'clinictreatments', id: offer.id, data: { active: true } })
     const active = await readDoctor(doctorId, 'en')
+    expect(active).toMatchObject({ active: true, isPubliclyVisible: true })
     const correction = { ...target, action: 'updateLanguages', languages: ['german', 'english'] }
     for (const extra of [
       { clinicId: otherClinicId },

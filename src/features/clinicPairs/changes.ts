@@ -1,4 +1,3 @@
-import { writePairTarget } from './native'
 import { createHmac } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -13,9 +12,8 @@ import {
 import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
-import { assertClinicTreatmentTarget } from '@/features/clinicDashboard/treatments/authorization'
+import { assertClinicTreatmentTarget, protectClinicTreatments } from './authorization'
 import { guardNotificationAuthorizationSession } from '@/features/clinicNotifications/authorizationBarrier'
-import { protectDoctorClinics } from '@/features/doctorProfiles/authorization'
 import { dispatchClinicPairChangeRevalidation } from '@/hooks/revalidateClinicSurfaces'
 import type { PairChangeInput } from './contracts'
 import { readClinicPairs } from './eligibility'
@@ -83,6 +81,45 @@ async function verifySession(req: PayloadRequest, transactionID: string | number
   await guardNotificationAuthorizationSession({ req })
 }
 
+const command = new WeakMap<PayloadRequest, PairTarget & { clinicId: number; transactionID: string | number }>()
+
+async function writePairTarget(req: PayloadRequest, clinicId: number, target: PairTarget) {
+  const transactionID = await req.transactionID
+  requireNotificationTransaction(req, transactionID)
+  if (command.has(req)) throw conflict()
+  command.set(req, { ...target, clinicId, transactionID })
+  try {
+    const options = { id: target.id, req, depth: 0 }
+    if (target.collection === 'doctortreatments') {
+      await req.payload.delete({ ...options, collection: target.collection, overrideAccess: true })
+    } else {
+      await req.payload.update({
+        ...options,
+        collection: target.collection,
+        data: { active: false },
+        overrideAccess: false,
+      })
+    }
+  } finally {
+    command.delete(req)
+  }
+}
+
+export function isCommandTarget(
+  req: PayloadRequest,
+  collection: PairTarget['collection'],
+  id: number,
+  clinicId: number,
+) {
+  const grant = command.get(req)
+  return (
+    grant?.transactionID === req.transactionID &&
+    grant?.clinicId === clinicId &&
+    grant.collection === collection &&
+    grant.id === id
+  )
+}
+
 function verifyChange(state: PairState, plan: ReturnType<typeof planChange>) {
   if (!isDeepStrictEqual(state.active, plan.remaining)) throw conflict()
   for (const { collection, id } of plan.writes) {
@@ -95,12 +132,13 @@ function verifyChange(state: PairState, plan: ReturnType<typeof planChange>) {
   }
 }
 
-export async function changeClinicPair({
-  req,
-  clinicId,
-  change,
-  confirmation,
-}: PairChangeInput & { req: PayloadRequest; clinicId: number }) {
+type PairCommand = PairChangeInput & { req: PayloadRequest; clinicId: number }
+
+export function changeClinicPair(command: PairCommand) {
+  return runPairChange(command, false)
+}
+
+async function runPairChange({ req, clinicId, change, confirmation }: PairCommand, retirePendingDoctor: boolean) {
   if (req.transactionID !== undefined) throw new APIError('Pair changes require their own transaction.', 503)
   await requireActor(req, clinicId)
   const previous = req.context
@@ -110,9 +148,10 @@ export async function changeClinicPair({
     if (!(await initTransaction(req))) throw new APIError('The pair transaction could not be started.', 503)
     const transactionID = await req.transactionID
     requireNotificationTransaction(req, transactionID)
-    await protectDoctorClinics(req, [clinicId])
+    await protectClinicTreatments(req, [clinicId])
     await requireActor(req, clinicId)
     const clinic = await clinicForPairChange(req, clinicId)
+    if (retirePendingDoctor && clinic.status === 'approved') throw conflict()
     const plan = planChange(await readState(), change, clinic.status === 'approved')
     const { affected, target, revisions } = plan
     const revision = createHmac('sha256', req.payload.secret)
@@ -169,10 +208,10 @@ export async function deactivateClinicDoctor({
 }) {
   const req = await createLocalReq({ user, context: { disableRevalidate } }, payload)
   await requireCurrentPlatformStaff(req, { propagateDatabaseFailure: true })
-  const command = { req, clinicId, change: { kind: 'deactivateDoctor' as const, doctorId } }
-  const result = await changeClinicPair(command)
+  const retirement = { req, clinicId, change: { kind: 'deactivateDoctor' as const, doctorId } }
+  const result = await runPairChange(retirement, true)
   if (result.status === 'preview') {
-    const confirmed = await changeClinicPair({ ...command, confirmation: result.revision })
+    const confirmed = await runPairChange({ ...retirement, confirmation: result.revision }, true)
     if (confirmed.status !== 'applied') throw conflict()
   }
 }

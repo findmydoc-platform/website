@@ -1,4 +1,5 @@
-import { guardPairLoss, scopePairOperation, verifyPairLoss, isCommandTarget } from '@/features/clinicPairs/native'
+import { isCommandTarget } from '@/features/clinicPairs/changes'
+import { guardPairLoss, scopePairOperation, verifyPairLoss } from '@/features/clinicPairs/native'
 import type { CollectionBeforeDeleteHook } from 'payload'
 import { publicPairAccess } from '@/features/clinicPairs/eligibility'
 import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'

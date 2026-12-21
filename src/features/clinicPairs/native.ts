@@ -1,12 +1,13 @@
 import { APIError, type PayloadRequest, type Where } from 'payload'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
+import { isCommandTarget } from './changes'
 import { readClinicPairs } from './eligibility'
 import { clinicForPairChange, pairImpact, type PairTarget } from './impact'
 
 type Removal = PairTarget & { clinicId: number; transactionID: string | number }
 type Input = { id?: string | number; where?: Where; data?: Record<string, unknown> }
-const command = new WeakMap<PayloadRequest, Removal>()
+
 const guarded = new WeakMap<PayloadRequest, Removal & { remaining: number[] }>()
 const conflict = () =>
   new APIError('Edit one assignment, doctor or offer at a time. Refresh the clinic and try again.', 409)
@@ -25,43 +26,6 @@ export function scopePairOperation(input: Input, operation: string, candidates: 
   if (input.id != null || !input.where) return
   if (candidates.length > 1) throw conflict()
   input.where = { and: [input.where, { id: { equals: candidates[0] ?? -1 } }] }
-}
-
-export async function writePairTarget(req: PayloadRequest, clinicId: number, target: PairTarget) {
-  const transactionID = await req.transactionID
-  requireNotificationTransaction(req, transactionID)
-  if (command.has(req)) throw conflict()
-  command.set(req, { ...target, clinicId, transactionID })
-  try {
-    const options = { id: target.id, req, depth: 0 }
-    if (target.collection === 'doctortreatments') {
-      await req.payload.delete({ ...options, collection: target.collection, overrideAccess: true })
-    } else {
-      await req.payload.update({
-        ...options,
-        collection: target.collection,
-        data: { active: false },
-        overrideAccess: false,
-      })
-    }
-  } finally {
-    command.delete(req)
-  }
-}
-
-export function isCommandTarget(
-  req: PayloadRequest,
-  collection: PairTarget['collection'],
-  id: number,
-  clinicId: number,
-) {
-  const grant = command.get(req)
-  return (
-    grant?.transactionID === req.transactionID &&
-    grant?.clinicId === clinicId &&
-    grant.collection === collection &&
-    grant.id === id
-  )
 }
 
 export async function guardPairLoss(

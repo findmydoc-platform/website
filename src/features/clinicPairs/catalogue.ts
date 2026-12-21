@@ -1,6 +1,8 @@
 import {
   APIError,
   type CollectionBeforeChangeHook,
+  type CollectionBeforeOperationHook,
+  type Where,
   type CollectionBeforeDeleteHook,
   type PayloadRequest,
 } from 'payload'
@@ -43,3 +45,25 @@ export const guardTreatmentTrash: CollectionBeforeChangeHook = async ({ data, or
 
 export const guardTreatmentDelete: CollectionBeforeDeleteHook = async ({ req, id }) =>
   protectReferencedTreatment(req, id)
+
+export const scopeCatalogueRemoval: CollectionBeforeOperationHook<'treatments'> = async ({ args, req, operation }) => {
+  const input = args as { id?: number | string; where?: Where; data?: { deletedAt?: unknown }; trash?: boolean }
+  if (
+    input.id != null ||
+    !input.where ||
+    (operation !== 'delete' && !(operation === 'update' && input.data?.deletedAt))
+  )
+    return
+  const result = await req.payload.find({
+    collection: 'treatments',
+    where: input.where,
+    req,
+    depth: 0,
+    limit: 2,
+    trash: input.trash,
+    overrideAccess: true,
+    select: { updatedAt: true },
+  })
+  if (result.docs.length > 1) throw new APIError('Remove one catalogue treatment at a time.', 409)
+  input.where = { and: [input.where, { id: { equals: result.docs[0]?.id ?? -1 } }] }
+}

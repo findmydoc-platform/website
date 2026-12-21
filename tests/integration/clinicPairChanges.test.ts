@@ -6,7 +6,12 @@ import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { prepareClinicGalleryAndHours, createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { createClinicPair, createActiveClinicPair } from '../fixtures/clinicPair'
 import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
-import { createClinicTestUser, asClinicScopedPayloadUser, cleanupTrackedUsers } from '../fixtures/testUsers'
+import {
+  replaceClinicTestUserAssignment,
+  createClinicTestUser,
+  asClinicScopedPayloadUser,
+  cleanupTrackedUsers,
+} from '../fixtures/testUsers'
 import { testSlug } from '../fixtures/testSlug'
 
 const identity = vi.hoisted(() => ({ extract: vi.fn(), validate: vi.fn() }))
@@ -58,7 +63,7 @@ describe('Changes to active clinic assignments', () => {
           },
         ),
       })
-    return { clinic, pair, post }
+    return { clinic, pair, post, principal }
   }
 
   it('previews both affected entries before unlinking the only pending pair', async () => {
@@ -147,6 +152,14 @@ describe('Changes to active clinic assignments', () => {
     const secondTreatment = (
       await payload.find({ collection: 'treatments', depth: 0, where: { id: { not_equals: treatmentId } }, limit: 1 })
     ).docs[0]!
+    await expect(
+      payload.update({
+        ...base,
+        collection: 'treatments',
+        where: { id: { in: [treatmentId, secondTreatment.id] } },
+        data: { deletedAt: new Date().toISOString() },
+      }),
+    ).rejects.toMatchObject(blocked)
     const second = await createActiveClinicPair(payload, clinic.id, secondTreatment.id)
     await expect(
       payload.delete({
@@ -276,5 +289,39 @@ describe('Changes to active clinic assignments', () => {
     )
     expect((await payload.findByID({ collection: 'doctors', id: pair.doctor.id, depth: 0 })).active).toBe(true)
     expect((await payload.findByID({ collection: 'clinictreatments', id: pair.offer.id, depth: 0 })).active).toBe(true)
+  })
+
+  it('rejects a foreign doctor, an outdated offer and a confirmation after the staff member loses access', async () => {
+    const { pair, post, principal } = await setup()
+    const other = await createClinicFixture(payload, cityId, { slugPrefix: prefix + '-other' })
+    clinics.push(other.clinic.id)
+    expect((await post({ kind: 'deactivateDoctor', doctorId: String(other.doctor.id) })).status).toBe(404)
+    const change = {
+      kind: 'deactivateOffer',
+      offeringId: String(pair.offer.id),
+      expectedRevision: pair.offer.updatedAt,
+    }
+    expect((await post({ ...change, expectedRevision: '2020-01-01T00:00:00Z' })).status).toBe(409)
+    const preview = (await (await post(change)).json()).error.preview
+    await replaceClinicTestUserAssignment(payload, principal.id, null, { skipClinicStaffAuthSync: true })
+    expect((await post(change, preview.revision)).status).toBe(403)
+    expect((await payload.findByID({ collection: 'doctors', id: pair.doctor.id, depth: 0 })).active).toBe(true)
+    expect((await payload.findByID({ collection: 'clinictreatments', id: pair.offer.id, depth: 0 })).active).toBe(true)
+  })
+
+  it('accepts a transfer with active replacements and leaves both doctors active', async () => {
+    const { clinic, pair, second } = await twoPublicPairs()
+    await createClinicPair(payload, { clinicId: clinic.id, doctorId: pair.doctor.id, offerId: second.offer.id })
+    await payload.update({ collection: 'doctortreatments', id: pair.assignment.id, data: { doctor: second.doctor.id } })
+    expect((await payload.findByID({ collection: 'doctortreatments', id: pair.assignment.id, depth: 0 })).doctor).toBe(
+      second.doctor.id,
+    )
+    const active = await payload.find({
+      collection: 'doctors',
+      where: { clinic: { equals: clinic.id } },
+      overrideAccess: false,
+      depth: 0,
+    })
+    expect(active.docs.map((row) => row.id)).toEqual(expect.arrayContaining([pair.doctor.id, second.doctor.id]))
   })
 })

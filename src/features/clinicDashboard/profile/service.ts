@@ -317,6 +317,12 @@ const requireReviewableVisitChanges = (req: PayloadRequest, clinic: Clinic, draf
       visit.facilities.attributes = [...visit.facilities.attributes].sort()
       visit.facilities.accessibility = [...visit.facilities.accessibility].sort()
     }
+    if (visit?.internationalCare) {
+      const care = visit.internationalCare
+      care.coordinationLanguages = [...care.coordinationLanguages].sort()
+      care.writtenPlanLanguages = [...care.writtenPlanLanguages].sort()
+      care.interpretationLanguages = [...care.interpretationLanguages].sort()
+    }
     return visit
   }
   if (!isDeepStrictEqual(comparableVisit(clinic), comparableVisit(draft))) {

@@ -348,6 +348,37 @@ test.describe('published clinic overview languages', () => {
     await expectNoBrowserIssues(issues)
   })
 
+  test('places published arrival below the mobile map and beside the desktop map @smoke', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const issues = createBrowserIssueCollector(page)
+    await page.route('https://www.openstreetmap.org/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<main>Map fixture</main>' }),
+    )
+    await setCookieConsent(context, { functional: true })
+    await page.goto(`/en/clinics/${fixtureSlugs.get('complete')}`)
+    const trigger = page.getByRole('region', { name: /^Map of/ }).getByRole('button', { name: 'View location' })
+    const dialog = page.getByRole('dialog')
+    const map = dialog.getByTitle(/Interactive map of/)
+    const transfer = dialog.getByText('Book one day ahead')
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 812 })
+      await trigger.press('Enter')
+      await expect(map).toBeVisible()
+      await expect(transfer).toBeVisible()
+      const bounds = await map.boundingBox()
+      const row = await transfer.boundingBox()
+      if (!bounds || !row) throw new Error('Expected the map and transfer details in the location panel')
+      if (width < 900) expect(row.y).toBeGreaterThanOrEqual(bounds.y + bounds.height)
+      else expect(row.x).toBeGreaterThanOrEqual(bounds.x + bounds.width)
+      await page.screenshot({ path: testInfo.outputPath(`clinic-arrival-map-${width}.png`), animations: 'disabled' })
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+    }
+    await expectNoBrowserIssues(issues)
+  })
+
   test('shows published facilities in both languages and returns focus on close @smoke', async ({
     page,
     context,

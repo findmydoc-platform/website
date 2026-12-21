@@ -293,6 +293,19 @@ type ClinicProfileSourceFieldsDTO = {
   descriptionText: string
   name: string
   visitInformation?: {
+    arrival?: {
+      airportTransfer: boolean
+      airportTravelMinutes?: number
+      directions?: string
+      transferConditions?: string
+    }
+    internationalCare?: {
+      coordinationLanguages: ClinicProfileSourceFieldsDTO["supportedLanguages"]
+      writtenPlanLanguages: ClinicProfileSourceFieldsDTO["supportedLanguages"]
+      interpretationAvailable: boolean
+      interpretationLanguages: ClinicProfileSourceFieldsDTO["supportedLanguages"]
+      supportNotes?: string
+    }
     facilities?: {
       attributes: Array<"wifi" | "privateRooms" | "companions">
       accessibility: Array<"stepFreeEntrance" | "lift" | "accessibleToilet">
@@ -331,17 +344,23 @@ The Dashboard sends `X-Findmydoc-Clinic-Profile-Contract: clinic-profile-v2` on 
 The response varies on this header. Without it, the API omits visit information from both snapshots and rejects
 visit fields in a save command. Unknown versions return 400. Omission preserves stored visit information.
 A supplied `visitInformation` replaces its contents. Send `{}` to clear the group. Both facility lists accept
-distinct values independently. Bed counts are optional nonnegative integers, including zero.
+distinct values independently. Bed counts and airport travel times are optional nonnegative integers, including zero.
+Each support language list uses distinct values from the same vocabulary as clinic languages. The lists are
+independent of the clinic and doctor language selections. Directions, transfer conditions and support notes
+are plain text with up to 1,000 characters each. Both locales display the clinic's own text.
 
 When a client omits the profile contract header, it can publish or discard only if the stored draft and
-the public clinic have the same visit information. Empty groups and reordered facility selections count
+the public clinic have the same visit information. Empty groups and reordered facility or language selections count
 as unchanged. The provider checks this inside the authorized transaction. A mismatch returns
 `409 CLINIC_PROFILE_CONFLICT` and leaves both revisions and public caches untouched. A v2 client can still
 review and publish or discard the draft.
 
 Deploy the additive storage and Website provider before the Dashboard consumer. The `clinics` and
 `clinic_profile_drafts` tables each gain a nullable `visit_information_facilities_inpatient_beds` column and
-two ordered child tables with the suffixes `_facilities` and `_accessibility`. Existing records need no backfill.
+two ordered child tables with the suffixes `_facilities` and `_accessibility`. For arrival and support each
+table gains six more nullable columns, four under `visit_information_arrival_` and two under
+`visit_information_international_care_`. Three ordered child tables per owner use the suffixes
+`_coordination`, `_written_plans` and `_interpretation`. Existing records need no backfill.
 Roll back the Dashboard first and retain the additive storage.
 
 Before reverting the Website provider to a version that cannot read visit information, identify active
@@ -358,10 +377,13 @@ Draft read, create, update, and discard do not mutate `clinics` and do not trigg
 and writes the clinic plus draft deletion in one database transaction. It then dispatches the existing clinic-surface
 revalidation event after commit.
 
-The public clinic detail loader reads facilities from the published clinic. It caches the structured choices
+The public clinic detail loader reads visit information from the published clinic. It caches the structured choices
 with the clinic detail source and formats the selected values in German or English after the cache read.
 The profile hides empty rows and omits the facilities panel when the clinic provides no details. A clinic can
 publish accessibility information independently of Wi-Fi, rooms and companion arrangements.
+The location panel shows travel time, transfer conditions when transfer is offered, and directions.
+These details remain available without map consent. The language panel separates clinic languages from
+coordination, written plans, interpretation and patient support notes. Doctor languages stay on doctor profiles.
 
 ## Doctor treatment assignments
 

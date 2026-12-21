@@ -1024,7 +1024,7 @@ export interface ClinicGroup {
   createdAt: string;
 }
 /**
- * Treatments offered by clinics with EUR prices and public activation status
+ * Clinic offers, estimated costs in EUR and public availability
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "clinictreatments".
@@ -1033,9 +1033,37 @@ export interface Clinictreatment {
   id: number;
   stableId?: string | null;
   /**
-   * Price the clinic charges in EUR, with at most two decimal places
+   * Enter the clinic's non-binding estimate for a typical case in EUR. Use zero or more, with up to two decimal places.
    */
   price: number;
+  /**
+   * Describe this clinic’s offer. These details appear separately from the catalogue description.
+   */
+  offerDetails?: {
+    summary?: string | null;
+    /**
+     * List the items in the order patients should see them.
+     */
+    includedServices?:
+      | {
+          text: string;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * List the items in the order patients should see them.
+     */
+    processSteps?:
+      | {
+          text: string;
+          id?: string | null;
+        }[]
+      | null;
+    duration?: string | null;
+    careCoordination?: string | null;
+    aftercare?: string | null;
+    exclusions?: string | null;
+  };
   /**
    * Show this treatment publicly and include it in prices and patient inquiries.
    */
@@ -6198,6 +6226,27 @@ export interface TreatmentsSelect<T extends boolean = true> {
 export interface ClinictreatmentsSelect<T extends boolean = true> {
   stableId?: T;
   price?: T;
+  offerDetails?:
+    | T
+    | {
+        summary?: T;
+        includedServices?:
+          | T
+          | {
+              text?: T;
+              id?: T;
+            };
+        processSteps?:
+          | T
+          | {
+              text?: T;
+              id?: T;
+            };
+        duration?: T;
+        careCoordination?: T;
+        aftercare?: T;
+        exclusions?: T;
+      };
   active?: T;
   clinic?: T;
   treatment?: T;

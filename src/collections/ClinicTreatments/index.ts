@@ -13,6 +13,7 @@ import { updateAveragePriceAfterDelete } from './hooks/updateAveragePriceAfterDe
 import { stableIdBeforeChangeHook, stableIdField } from '@/collections/common/stableIdField'
 import { revalidateClinicTreatmentChange, revalidateClinicTreatmentDelete } from '@/hooks/revalidateClinicSurfaces'
 import { normalizeClinicTreatmentPrice, validateClinicTreatmentPrice } from './priceValidation'
+import { offerDetails } from './offerDetails'
 
 export const ClinicTreatments: CollectionConfig = {
   slug: 'clinictreatments',
@@ -22,7 +23,7 @@ export const ClinicTreatments: CollectionConfig = {
   },
   admin: {
     group: 'Medical Network',
-    description: 'Treatments offered by clinics with EUR prices and public activation status',
+    description: 'Clinic offers, estimated costs in EUR and public availability',
     useAsTitle: 'id',
     defaultColumns: ['clinic', 'treatment', 'price', 'active'],
   },
@@ -53,9 +54,11 @@ export const ClinicTreatments: CollectionConfig = {
         beforeValidate: [({ value }) => normalizeClinicTreatmentPrice(value)],
       },
       admin: {
-        description: 'Price the clinic charges in EUR, with at most two decimal places',
+        description:
+          "Enter the clinic's non-binding estimate for a typical case in EUR. Use zero or more, with up to two decimal places.",
       },
     },
+    offerDetails,
     {
       name: 'active',
       label: 'Publicly Offered',

@@ -117,9 +117,19 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
     const resize = () => {
       if (trigger.current) makeRoomForOptions(trigger.current)
     }
+    const revealResults = () => {
+      const input = search.current
+      if (!input || input !== document.activeElement || content.scrollHeight <= content.clientHeight) return
+      content.scrollTop += input.getBoundingClientRect().top - content.getBoundingClientRect().top - content.clientTop
+    }
+    const observer = new ResizeObserver(revealResults)
+    observer.observe(content)
+    content.addEventListener('focusin', revealResults)
     window.addEventListener('resize', resize)
     viewport?.addEventListener('resize', resize)
     return () => {
+      observer.disconnect()
+      content.removeEventListener('focusin', revealResults)
       window.removeEventListener('resize', resize)
       viewport?.removeEventListener('resize', resize)
     }
@@ -169,7 +179,6 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
       <PopoverContent
         ref={observeViewport}
         aria-label={searchLabel}
-
         align="start"
         collisionPadding={PICKER_PADDING}
         sideOffset={PICKER_OFFSET}

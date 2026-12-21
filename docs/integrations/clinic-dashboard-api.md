@@ -400,13 +400,16 @@ The treatment capability uses one focused custom Payload endpoint rather than ge
 | --- | --- |
 | `GET /api/clinic-dashboard/clinics/:clinicId/treatments` | Returns the selected clinic's complete treatment snapshot and the central treatment catalogue. |
 | `POST /api/clinic-dashboard/clinics/:clinicId/treatments` | Creates one inactive offering for an existing central treatment. |
-| `PATCH /api/clinic-dashboard/clinics/:clinicId/treatments` | Updates only EUR price and active state after an optimistic revision check. |
+| `PATCH /api/clinic-dashboard/clinics/:clinicId/treatments` | Updates the EUR estimate, active state and optional offer details after an optimistic revision check. |
 
 Every request sends `X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1`, independently validates the personal Bearer
 identity, and reads current Payload readiness, assignment, clinic membership and participation. The path selects one
 currently eligible local/group clinic. Reads require `clinic-treatments:view`; writes require `clinic-treatments:edit`.
 The path, token, selector preference and a previous bootstrap result do not grant access. The unscoped route is not
 registered. Request bodies accept no clinic override or generic Payload query, depth or relationship options.
+
+Send `X-Findmydoc-Clinic-Treatments-Contract: clinic-treatments-v2` to read or edit `offerDetails`. A request without
+that header keeps the legacy response shape and cannot submit the group. Unknown or repeated versions return `400`.
 
 ```ts
 type ClinicTreatmentMasterDTO = {
@@ -418,6 +421,15 @@ type ClinicTreatmentMasterDTO = {
 type ClinicTreatmentOfferingDTO = {
   active: boolean
   id: string
+  offerDetails?: {
+    summary?: string
+    includedServices?: string[]
+    processSteps?: string[]
+    duration?: string
+    careCoordination?: string
+    aftercare?: string
+    exclusions?: string
+  }
   priceEUR: number
   revision: string
   treatment: ClinicTreatmentMasterDTO
@@ -429,9 +441,15 @@ type ClinicTreatmentSnapshotDTO = {
 }
 ```
 
-Create accepts only `{ treatmentId, priceEUR }`; Payload assigns the explicit authorized clinic and stores `active: false`.
-The offering can be activated only by a later update. Update accepts
-`{ offeringId, expectedRevision, priceEUR, active }`. `revision` is the offering's ISO `updatedAt` value. Payload finds
+Create accepts `{ treatmentId, priceEUR, offerDetails? }`. Payload assigns the authorized clinic and stores `active: false`.
+Only a subsequent update can activate the offer. Update accepts
+`{ offeringId, expectedRevision, priceEUR, active, offerDetails? }`. The required `priceEUR` is the clinic's non-binding
+estimate for a typical case. It accepts zero and positive numbers with up to two decimal places. Omitting `offerDetails`
+preserves the stored group. Sending the group replaces it in full. An empty object clears all details. Each list holds
+up to 15 ordered entries. Entries and duration are single lines of up to 200 characters. Other fields allow 1,000
+characters each. Text must contain at least one non-whitespace character after trimming.
+
+`revision` is the offering's ISO `updatedAt` value. Payload finds
 the offering by both ID and the original explicit clinic and compares the expected revision inside a serializable transaction.
 Update serialization failures retain the existing maximum of three transaction attempts; a retry observes the newer revision and returns a conflict instead of overwriting
 it. Treatment name and plain-text description remain projections of the central Treatment record and are never
@@ -442,7 +460,7 @@ returns `422 CLINIC_TREATMENT_INVALID_INPUT`; a foreign or missing clinic offeri
 `404 CLINIC_TREATMENT_NOT_FOUND`; a duplicate clinic/treatment pair or stale revision returns
 `409 CLINIC_TREATMENT_CONFLICT`. Authentication and temporary-service errors reuse the stable Clinic Dashboard error
 codes. Every response is private-live with `Cache-Control: private, no-store`, `Pragma: no-cache`, `Expires: 0`, and
-`Vary: Authorization, X-Findmydoc-Clinic-Scope-Contract`. Source authorization loss returns `403` rather than a misleading service failure.
+`Vary: Authorization, X-Findmydoc-Clinic-Scope-Contract, X-Findmydoc-Clinic-Treatments-Contract`. Source authorization loss returns `403`.
 
 Both focused mutations own their complete native transaction. Create makes one attempt and preserves unknown outcomes;
 update retains its existing bounded serialization owner. Each attempt starts from the caller's context so nested
@@ -456,7 +474,14 @@ Cache impact is `private-live` for the scoped Dashboard endpoint and `public-cac
 and listing comparison consumers. Focused creates and updates suppress in-transaction revalidation and dispatch the
 existing related-clinic plan after commit. Existing average-price hooks, previous/current clinic identity mapping,
 policy entries, canonical tags, planner owner and bounded public paths remain authoritative. This conversion adds no
-public cache class, tag, surface or invalidation owner. No collection schema or migration changes are required.
+public cache class, tag, surface or invalidation owner. The public clinic profile shows populated offer sections only.
+Clinic text appears as entered in both languages. Labels and EUR formatting follow the visitor's locale. Active offers
+become visible after the offer transaction commits, independently of profile drafts.
+
+Apply [the offer migration](../../src/migrations/20261221_080348_clinic_offer_details.ts) before deploying the Website
+provider, then update the Dashboard consumer. It adds five nullable columns and two ordered child tables to
+`clinictreatments`. Existing offers need no backfill. For an application rollback, revert the Dashboard first and
+leave the additive schema in place. The down migration deletes the new offer content.
 
 The source lifecycle suite covers local/group/foreign targets, record/clinic mismatches, controlled references,
 participation, missing native owners, and both business/access commit orders for assignment revocation and group

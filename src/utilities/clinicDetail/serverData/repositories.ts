@@ -130,6 +130,7 @@ export async function findClinicTreatmentsByClinicId(
       select: {
         id: true,
         active: true,
+        offerDetails: true,
         price: true,
         clinic: true,
         treatment: true,

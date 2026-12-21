@@ -35,6 +35,7 @@ import motion from './ClinicProfileMotion.module.css'
 import { selectTreatmentPreview, verificationTone, visibleSpecialty } from './clinicProfileDisplay'
 import { ClinicProfileSectionHeading } from './ClinicProfileSectionHeading'
 import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
+import { ClinicOfferDetails } from './ClinicOfferDetails'
 
 type BrowseAction = (event: React.MouseEvent<HTMLElement>) => void
 type ClinicProfileBrowseActions = {
@@ -550,6 +551,7 @@ export function ClinicProfileExperience({
                 ) : null}
               </div>
             ) : null}
+            {item.offerDetails ? <ClinicOfferDetails details={item.offerDetails} /> : null}
             <RelatedClinicDetails
               title={copy.doctors.team}
               items={doctors.map((doctor) => ({
@@ -1116,31 +1118,38 @@ function TreatmentPreview({
       <Button
         type="button"
         variant="outline"
-        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-1.5 rounded-2xl px-3.5 py-4 text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:px-6 sm:py-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
+        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-0 rounded-[20px] px-3.5 py-[17px] text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none min-[600px]:p-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
-        <span className="mb-2 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary sm:size-12">
-          <Icon className="size-5 sm:size-6" aria-hidden="true" />
+        <span className="mb-3.5 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary min-[600px]:mb-4 min-[600px]:size-[50px]">
+          <Icon className="size-5 min-[600px]:size-6" aria-hidden="true" />
         </span>
         {item.category ? (
-          <span className="max-w-full text-[10px] font-normal [overflow-wrap:anywhere] hyphens-auto text-foreground/80">
+          <span className="mb-1.5 max-w-full text-[9px] font-normal [overflow-wrap:anywhere] hyphens-auto text-foreground/80 min-[600px]:text-[10px]">
             {item.category}
           </span>
         ) : null}
-        <span className="max-w-full text-base leading-tight font-bold text-balance [overflow-wrap:anywhere] hyphens-auto text-secondary sm:text-lg">
+        <span className="max-w-full text-[15px] leading-[1.3] font-bold text-balance [overflow-wrap:anywhere] hyphens-auto text-secondary min-[375px]:text-base min-[600px]:text-[19px]">
           {item.name}
         </span>
-        {selected ? <span className="text-xs text-primary">{copy.inquiry.selected}</span> : null}
-        <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-x-1 gap-y-2 pt-4 sm:gap-x-2">
+        {item.offerDetails?.summary ? (
+          <span
+            className={`${motion.quietText} mt-2.5 hidden max-w-full text-xs leading-[1.6] font-normal [overflow-wrap:anywhere] min-[600px]:line-clamp-3`}
+          >
+            {item.offerDetails.summary}
+          </span>
+        ) : null}
+        {selected ? <span className="mt-1.5 text-xs text-primary">{copy.inquiry.selected}</span> : null}
+        <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-1.5 pt-[22px] min-[600px]:gap-4 min-[600px]:pt-5">
           {item.priceFrom != null ? (
-            <strong className="max-w-full min-w-0 text-sm leading-tight font-bold [overflow-wrap:break-word] text-secondary sm:text-lg">
+            <strong className="max-w-full min-w-0 indent-[3px] text-[17px] leading-[1.6] font-bold [overflow-wrap:anywhere] text-secondary min-[600px]:text-[19px]">
               {copy.treatmentsPrice(item.priceFrom)}
             </strong>
           ) : (
             <span />
           )}
           <span
-            className={`${motion.treatmentArrow} ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-8`}
+            className={`${motion.treatmentArrow} flex size-[27px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground min-[600px]:size-8`}
           >
             <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[15px] min-[600px]:size-[18px]" />
           </span>

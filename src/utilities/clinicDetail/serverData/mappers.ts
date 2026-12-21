@@ -11,6 +11,7 @@ import type {
   Treatment,
 } from '@/payload-types'
 import { clinicDetailWeekdays } from '@/features/clinicDetail/contracts'
+import { readOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import type {
   ClinicDetailLocation,
   ClinicDetailOpeningHours,
@@ -271,6 +272,7 @@ function mapTreatments(
     return {
       id: String(treatmentId),
       name: name || undefined,
+      offerDetails: readOfferDetails(entry.offerDetails),
       priceFrom: Number.isFinite(entry.price) ? entry.price : undefined,
       category: resolveMedicalSpecialtyName(specialty) ?? undefined,
       specialtyId: extractRelationId(specialty) ?? undefined,

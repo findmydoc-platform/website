@@ -29,7 +29,7 @@ export function readOfferDetails(details: StoredDetails): ClinicOfferDetails | u
   const result: ClinicOfferDetails = {}
   for (const key of ['summary', 'duration', 'careCoordination', 'aftercare', 'exclusions'] as const) {
     const value = details[key]?.trim()
-    if (value) result[key] = value
+    if (value) result[key] = key === 'duration' ? value.replace(/[\r\n]+/gu, ' ') : value
   }
   for (const key of ['includedServices', 'processSteps'] as const) {
     const rows = details[key]?.map(({ text }) => text.trim()).filter(Boolean)

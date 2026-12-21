@@ -14,6 +14,7 @@ vi.mock('@/features/temporaryLandingMode/resolver', () => ({
 
 import { POST } from '@/app/api/internal/cms-redirects/route'
 import { proxy } from '@/proxy'
+import { cmsRedirectRequestToken } from '@/utilities/routing/cmsRedirectRequest'
 
 describe('permanent CMS redirects', () => {
   const origin = 'https://findmydoc.eu'
@@ -178,17 +179,89 @@ describe('permanent CMS redirects', () => {
     expect(response.headers.get('location')).toBeNull()
   })
 
-  it('does not expose redirect records through anonymous resolver requests', async () => {
+  it.each([
+    ['valid', JSON.stringify({ pathname: '/en/posts/old-article', holding: false })],
+    ['invalid', '{'],
+  ])('hides the resolver from anonymous requests with %s JSON', async (_, body) => {
     const response = await POST(
       new Request(`${origin}/api/internal/cms-redirects`, {
         method: 'POST',
-        body: JSON.stringify({ pathname: '/en/posts/old-article', holding: false }),
+        body,
       }),
     )
 
     expect(response.status).toBe(404)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(payload.find).not.toHaveBeenCalled()
+  })
+
+  describe('POST /api/internal/cms-redirects', () => {
+    async function post(body: string) {
+      const response = await POST(
+        new Request(`${origin}/api/internal/cms-redirects`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${cmsRedirectRequestToken()}`, 'content-type': 'application/json' },
+          body,
+        }),
+      )
+
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive')
+      return response
+    }
+
+    it.each([
+      ['null', null],
+      ['an array', [{ pathname: '/old-page', holding: false }]],
+      ['a string', '/old-page'],
+      ['a missing pathname', { holding: false }],
+      ['a non-string pathname', { pathname: ['/old-page'], holding: false }],
+      ['a missing holding flag', { pathname: '/old-page' }],
+      ['a string holding flag', { pathname: '/old-page', holding: 'false' }],
+    ])('rejects %s before looking up redirects', async (_, input) => {
+      const response = await post(JSON.stringify(input))
+
+      expect(response.status).toBe(400)
+      expect(payload.find).not.toHaveBeenCalled()
+    })
+
+    it('returns 503 for invalid JSON', async () => {
+      const response = await post('{')
+
+      expect(response.status).toBe(503)
+      expect(payload.find).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { pathname: '/about', holding: false },
+      { pathname: '/en/old-page', holding: true },
+    ])('skips the lookup for $pathname with holding set to $holding', async (input) => {
+      const response = await post(JSON.stringify(input))
+
+      expect(response.status).toBe(204)
+      expect(payload.find).not.toHaveBeenCalled()
+    })
+
+    it('returns no content when no destination exists', async () => {
+      const response = await post(JSON.stringify({ pathname: '/unknown-page', holding: false }))
+
+      expect(response.status).toBe(204)
+    })
+
+    it('returns 503 when the redirect inventory is unavailable', async () => {
+      payload.find.mockRejectedValueOnce(new Error('redirect inventory unavailable'))
+
+      const response = await post(JSON.stringify({ pathname: '/en/posts/old-article', holding: false }))
+
+      expect(response.status).toBe(503)
+    })
+
+    it('returns the canonical English post URL in holding mode', async () => {
+      const response = await post(JSON.stringify({ pathname: '/en/posts/old-article', holding: true }))
+
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ status: 301, path: '/en/posts/new-article' })
+    })
   })
 
   it('uses the deployment origin and does not forward visitor credentials', async () => {

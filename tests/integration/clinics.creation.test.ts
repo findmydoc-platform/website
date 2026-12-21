@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { getPayload, ValidationError } from 'payload'
+import { changeClinicPair } from '@/features/clinicPairs/changes'
+import { createLocalReq, getPayload, ValidationError } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
 import { createClinicFixture, createInactiveDoctor } from '../fixtures/createClinicFixture'
@@ -1209,6 +1210,99 @@ describe('Clinic Creation Integration Tests', () => {
       data: { errors: [expect.objectContaining({ path: 'profileGallery' })] },
     })
     await expect(approve({ profileGallery: [media.id] })).resolves.toMatchObject({ status: 'approved' })
+  })
+
+  it.each([
+    ['unlink', 'approval'],
+    ['unlink', 'removal'],
+    ['deactivateDoctor', 'approval'],
+    ['deactivateDoctor', 'removal'],
+    ['deactivateOffer', 'approval'],
+    ['deactivateOffer', 'removal'],
+  ] as const)('orders %s against public clinic approval with %s first', async (kind, first) => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const clinicId = clinic.id
+    const { assignment, offer } = await createClinicPair(payload, { clinicId, doctorId: doctor.id, active: 'both' })
+    await prepareClinicGalleryAndHours(payload, clinicId)
+    const user = await createPlatformUser(`${slugPrefix}-race`)
+    const change =
+      kind === 'unlink'
+        ? { kind, doctorId: doctor.id, assignmentId: assignment.id, offeringId: offer.id }
+        : kind === 'deactivateOffer'
+          ? { kind, offeringId: offer.id, expectedRevision: offer.updatedAt }
+          : { kind, doctorId: doctor.id }
+    const preview = await changeClinicPair({ req: await createLocalReq({ user }, payload), clinicId, change })
+    if (preview.status !== 'preview') throw new Error('Expected the remaining active entries to need confirmation.')
+
+    const controls = payload.collections.clinicNotificationControls.config.hooks
+    const { beforeChange, afterChange } = controls
+    const controlKey = `notification-authorization:clinic:${clinicId}`
+    let entered!: () => void
+    let release!: () => void
+    const firstHasLock = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const secondWantsLock = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const timer = setTimeout(release, 10000)
+    let contended = false
+    controls.beforeChange = [
+      ...(beforeChange ?? []),
+      ({ data, originalDoc, req }) => {
+        if (req.context.approvalRace === 'second' && (data.key ?? originalDoc?.key) === controlKey) {
+          contended = true
+          release()
+        }
+        return data
+      },
+    ]
+    controls.afterChange = [
+      ...(afterChange ?? []),
+      async ({ doc, req }) => {
+        if (req.context.approvalRace === 'first' && doc.key === controlKey) {
+          entered()
+          await secondWantsLock
+        }
+        return doc
+      },
+    ]
+    const run = async (command: 'approval' | 'removal') => {
+      const req = await createLocalReq(
+        { user, context: { approvalRace: command === first ? 'first' : 'second' } },
+        payload,
+      )
+      if (command === 'approval') {
+        return payload.update({
+          collection: 'clinics',
+          id: clinicId,
+          data: { status: 'approved' },
+          req,
+          overrideAccess: false,
+        })
+      }
+      return changeClinicPair({ req, clinicId, change, confirmation: preview.revision })
+    }
+    const approved = first === 'approval'
+    try {
+      const winner = run(first)
+      await Promise.race([firstHasLock, winner])
+      const [won, lost] = await Promise.allSettled([winner, run(approved ? 'removal' : 'approval')])
+      expect(contended).toBe(true)
+      expect(won.status).toBe('fulfilled')
+      expect(lost).toMatchObject({ status: 'rejected', reason: { status: approved ? 409 : 400 } })
+    } finally {
+      clearTimeout(timer)
+      release()
+      controls.beforeChange = beforeChange
+      controls.afterChange = afterChange
+    }
+    const stored = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })
+    expect(stored.status).toBe(approved ? 'approved' : 'pending')
+    expect((await payload.findByID({ collection: 'doctors', id: doctor.id, depth: 0 })).active).toBe(approved)
+    expect((await payload.findByID({ collection: 'clinictreatments', id: offer.id, depth: 0 })).active).toBe(approved)
+    const links = await payload.count({ collection: 'doctortreatments', where: { id: { equals: assignment.id } } })
+    expect(links.totalDocs).toBe(!approved && kind === 'unlink' ? 0 : 1)
   })
 
   it('exposes clinic treatments through the join field', async () => {

@@ -424,6 +424,7 @@ describe('resetCollections', () => {
     'doctortreatments',
     'clinicProfileDrafts',
     'clinictreatments',
+    'treatments',
   ] as const)('deletes %s sequentially with separate native owners', async (mediaCollection) => {
     vi.stubEnv('VERCEL_ENV', '')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', '')
@@ -442,7 +443,7 @@ describe('resetCollections', () => {
       }
       return { docs: [], errors: [] }
     })
-    await resetCollections(payload, 'demo')
+    await resetCollections(payload, mediaCollection === 'treatments' ? 'baseline' : 'demo')
     const deletions = deleteDocuments.mock.calls
       .map(([args]) => args)
       .filter(({ collection }) => collection === mediaCollection)
@@ -455,13 +456,28 @@ describe('resetCollections', () => {
     }
   })
 
-  it('withdraws published profiles and deactivates both sides before unlinking demo pairs', async () => {
+  it('stops before destructive work when an active doctor has no clinic', async () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
+    const onPrepared = vi.fn()
+    find.mockImplementation(async ({ collection, where }) => {
+      if (collection === 'platformStaff' && where.stableId) return { docs: [{ id: 20, role: 'admin' }] }
+      if (collection === 'doctors' && where.active) return { docs: [{ id: 2, clinic: null }] }
+      return { docs: [] }
+    })
+
+    await expect(resetCollections(payload, 'demo', { onPrepared })).rejects.toThrow('missing clinic for active doctor')
+    expect(onPrepared).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(deleteDocuments).not.toHaveBeenCalled()
+  })
+
+  it('withdraws published profiles and deactivates remaining offers before unlinking demo pairs', async () => {
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
     const events: string[] = []
     find.mockImplementation(async ({ collection, where }) => {
       if (collection === 'platformStaff' && where.stableId) return { docs: [{ id: 20, role: 'admin' }] }
       if (collection === 'clinics' && where.status) return { docs: [{ id: 1 }] }
-      if (['doctors', 'clinictreatments'].includes(collection) && where.active) return { docs: [{ id: 2 }] }
+      if (collection === 'clinictreatments' && where.active) return { docs: [{ id: 2 }] }
       return { docs: collection === 'doctortreatments' ? [{ id: 3 }] : [] }
     })
     update.mockImplementation(async ({ collection, data, user }) => {
@@ -473,7 +489,7 @@ describe('resetCollections', () => {
       return { docs: [], errors: [] }
     })
     await resetCollections(payload, 'demo')
-    expect(events).toEqual(['clinics:pending', 'doctors:false', 'clinictreatments:false', 'unlink'])
+    expect(events).toEqual(['clinics:pending', 'clinictreatments:false', 'unlink'])
   })
 
   it('deletes demo collections in order for demo reset', async () => {
@@ -865,6 +881,7 @@ describe('resetCollections', () => {
           'doctortreatments',
           'clinicProfileDrafts',
           'clinictreatments',
+          'treatments',
         ].includes(collection)
           ? [{ id: 17 }]
           : [],

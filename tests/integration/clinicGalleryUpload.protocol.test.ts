@@ -448,7 +448,7 @@ describe('cold native clinic gallery upload protocol', () => {
               lastName: 'Borrowed',
               fullName: 'Native Borrowed',
               gender: 'male',
-              active: true,
+              active: false,
               clinic: owner.id,
               languages: ['english'],
               qualifications: ['MD'],

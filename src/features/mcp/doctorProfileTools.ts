@@ -116,7 +116,12 @@ async function updateDoctor(
       overrideAccess: false,
       req,
     })
-    return { ...doctorIdentity(clinic, updated), locale, revision: getDoctorRevision(clinic, updated, locale) }
+    const currentClinic = 'active' in change ? await readDoctorClinic(req, clinic.id) : clinic
+    return {
+      ...doctorIdentity(currentClinic, updated),
+      locale,
+      revision: getDoctorRevision(currentClinic, updated, locale),
+    }
   })
 }
 

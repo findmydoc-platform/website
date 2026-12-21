@@ -1,3 +1,4 @@
+import { readClinicPairs } from '@/features/clinicPairs/eligibility'
 import { createHash } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
@@ -11,8 +12,8 @@ export const doctorTarget = z.strictObject({ clinicId: taskId, doctorId: taskId 
 export const doctorLocale = z.enum(CONTENT_LOCALES)
 export const doctorRevision = z.string().regex(/^[0-9a-f]{64}$/)
 
-export const readDoctorClinic = (req: PayloadRequest, clinicId: number) =>
-  req.payload.findByID({
+export async function readDoctorClinic(req: PayloadRequest, clinicId: number) {
+  const clinic = await req.payload.findByID({
     collection: 'clinics',
     id: clinicId,
     select: { name: true, status: true },
@@ -21,7 +22,14 @@ export const readDoctorClinic = (req: PayloadRequest, clinicId: number) =>
     req,
   })
 
-type DoctorClinic = Pick<Clinic, 'id' | 'name' | 'status'>
+  const publicDoctorIds = new Set<number>()
+  if (clinic.status === 'approved') {
+    const { active } = await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })
+    for (const pair of active) publicDoctorIds.add(pair.doctorId)
+  }
+  return { ...clinic, publicDoctorIds }
+}
+type DoctorClinic = Pick<Clinic, 'id' | 'name' | 'status'> & { publicDoctorIds: ReadonlySet<number> }
 type DoctorIdentity = Pick<Doctor, 'id' | 'active' | 'fullName'>
 type DoctorProfile = Pick<
   Doctor,
@@ -47,7 +55,7 @@ export function doctorIdentity(clinic: DoctorClinic, doctor: DoctorIdentity) {
     doctorId: doctor.id,
     fullName: doctor.fullName,
     active: doctor.active,
-    isPubliclyVisible: doctor.active && clinic.status === 'approved',
+    isPubliclyVisible: doctor.active && clinic.publicDoctorIds.has(doctor.id),
   }
 }
 

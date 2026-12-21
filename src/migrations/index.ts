@@ -138,6 +138,7 @@ import * as migration_20261217_164452_mcp_task_grants from './20261217_164452_mc
 import * as migration_20261221_074424_clinic_visit_facilities from './20261221_074424_clinic_visit_facilities'
 import * as migration_20261221_080348_clinic_offer_details from './20261221_080348_clinic_offer_details'
 import * as migration_20261221_082750_clinic_arrival_and_support from './20261221_082750_clinic_arrival_and_support'
+import * as migration_20261221_091707_doctor_inactive_default from './20261221_091707_doctor_inactive_default'
 
 export const migrations = [
   {
@@ -839,5 +840,10 @@ export const migrations = [
     up: migration_20261221_082750_clinic_arrival_and_support.up,
     down: migration_20261221_082750_clinic_arrival_and_support.down,
     name: '20261221_082750_clinic_arrival_and_support',
+  },
+  {
+    up: migration_20261221_091707_doctor_inactive_default.up,
+    down: migration_20261221_091707_doctor_inactive_default.down,
+    name: '20261221_091707_doctor_inactive_default',
   },
 ]

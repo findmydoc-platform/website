@@ -307,18 +307,13 @@ export const doctorAssignmentManageActions = {
       ),
     (req, { clinicId, doctorId, treatmentId, expectedRevision, specializationLevel }) =>
       runPlatformClinicWrite(req, clinicId, async () => {
-        const scope = await requireUnassignedReference(
-          req,
-          { clinicId, doctorId },
-          'treatment',
-          treatmentId,
-          expectedRevision,
-        )
+        await requireUnassignedReference(req, { clinicId, doctorId }, 'treatment', treatmentId, expectedRevision)
         const assignment = await req.payload.create({
           ...treatmentQuery,
           data: { doctor: doctorId, treatment: treatmentId, specializationLevel },
           req,
         })
+        const scope = await readScopedDoctor(req, { clinicId, doctorId })
         return { ...assignmentContext(scope), ...assignmentView(scope, assignment) }
       }),
     write,
@@ -358,7 +353,7 @@ function removeAssignment(req: PayloadRequest, target: z.infer<typeof assignment
       req,
     })
     return {
-      ...assignmentContext(scope),
+      ...assignmentContext(type === 'treatment' ? await readScopedDoctor(req, target) : scope),
       assignmentId: current.assignmentId,
       assignmentType: current.assignmentType,
       ...(current.assignmentType === 'specialty'

@@ -10,6 +10,7 @@ import { relationId } from './clinics/profileGallery'
 
 import { languageOptions } from './common/selectionOptions'
 import { draftOpeningHoursField } from './clinics/openingHours'
+import { visitInformationField } from './clinics/visitInformation'
 
 export const ClinicProfileDrafts: CollectionConfig = {
   slug: 'clinicProfileDrafts',
@@ -136,5 +137,6 @@ export const ClinicProfileDrafts: CollectionConfig = {
       ],
     },
     draftOpeningHoursField,
+    visitInformationField('clinic_profile_drafts'),
   ],
 }

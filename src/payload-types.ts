@@ -957,6 +957,16 @@ export interface Clinic {
       closesAt?: string | null;
     };
   };
+  visitInformation?: {
+    facilities?: {
+      attributes?: ('wifi' | 'privateRooms' | 'companions')[] | null;
+      accessibility?: ('stepFreeEntrance' | 'lift' | 'accessibleToilet')[] | null;
+      /**
+       * Leave blank if the clinic has not provided a bed count.
+       */
+      inpatientBeds?: number | null;
+    };
+  };
   /**
    * Clinic accreditations
    */
@@ -2797,6 +2807,16 @@ export interface ClinicProfileDraft {
        * Local time in 24-hour HH:mm format.
        */
       closesAt?: string | null;
+    };
+  };
+  visitInformation?: {
+    facilities?: {
+      attributes?: ('wifi' | 'privateRooms' | 'companions')[] | null;
+      accessibility?: ('stepFreeEntrance' | 'lift' | 'accessibleToilet')[] | null;
+      /**
+       * Leave blank if the clinic has not provided a bed count.
+       */
+      inpatientBeds?: number | null;
     };
   };
   updatedAt: string;
@@ -5464,6 +5484,17 @@ export interface ClinicProfileDraftsSelect<T extends boolean = true> {
               closesAt?: T;
             };
       };
+  visitInformation?:
+    | T
+    | {
+        facilities?:
+          | T
+          | {
+              attributes?: T;
+              accessibility?: T;
+              inpatientBeds?: T;
+            };
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -6051,6 +6082,17 @@ export interface ClinicsSelect<T extends boolean = true> {
               isClosed?: T;
               opensAt?: T;
               closesAt?: T;
+            };
+      };
+  visitInformation?:
+    | T
+    | {
+        facilities?:
+          | T
+          | {
+              attributes?: T;
+              accessibility?: T;
+              inpatientBeds?: T;
             };
       };
   accreditations?: T;

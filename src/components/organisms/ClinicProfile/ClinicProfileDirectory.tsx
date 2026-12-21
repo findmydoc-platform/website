@@ -223,6 +223,13 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                               {item.name}
                             </Button>
                           </Heading>
+                          {item.offerDetails?.summary ? (
+                            <p
+                              className={`${motion.quietText} mt-1 line-clamp-3 text-sm leading-[1.6] [overflow-wrap:anywhere]`}
+                            >
+                              {item.offerDetails.summary}
+                            </p>
+                          ) : null}
                         </div>
                         {item.priceFrom != null ? (
                           <strong className="text-sm text-secondary @min-[480px]:pt-2 @min-[480px]:text-[15px]">

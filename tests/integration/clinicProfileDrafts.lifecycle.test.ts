@@ -451,4 +451,92 @@ describe('clinic profile draft lifecycle', () => {
     })
     expect(remainingDrafts.docs).toHaveLength(0)
   })
+
+  it('keeps facilities private until publication, copies them into a new draft and supports explicit removal', async () => {
+    const current = await createLocalReq({}, payload)
+    current.headers.set('X-Findmydoc-Clinic-Profile-Contract', 'clinic-profile-v2')
+    const { published } = await readClinicProfileSnapshot(req, clinic.id)
+    const expectedPublishedRevision = published.revision
+    const visitInformation = {
+      facilities: {
+        attributes: ['wifi' as const],
+        accessibility: ['stepFreeEntrance' as const, 'accessibleToilet' as const],
+        inpatientBeds: 0,
+      },
+    }
+    const input = {
+      address: {
+        cityId: String(cityId),
+        street: published.address.street,
+        houseNumber: published.address.houseNumber,
+        zipCode: published.address.zipCode,
+      },
+      descriptionText: published.descriptionText,
+      name: published.name,
+      openingHours: published.openingHours,
+      supportedLanguages: published.supportedLanguages,
+    }
+    vi.clearAllMocks()
+    await createClinicProfileDraft(req, clinic.id, { expectedPublishedRevision })
+    const saved = await saveClinicProfileDraft(current, clinic.id, {
+      draft: { ...input, visitInformation },
+      expectedDraftRevision: 1,
+      expectedPublishedRevision,
+    })
+    expect(saved.draft?.visitInformation).toEqual(visitInformation)
+    expect(saved.published.visitInformation).toBeUndefined()
+    expect(revalidateTag).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+
+    const revisions = { expectedDraftRevision: 2, expectedPublishedRevision }
+    await expect(publishClinicProfileDraft(req, clinic.id, revisions)).rejects.toMatchObject({ kind: 'conflict' })
+    await expect(discardClinicProfileDraft(req, clinic.id, { expectedDraftRevision: 2 })).rejects.toMatchObject({
+      kind: 'conflict',
+    })
+    expect(await readClinicProfileSnapshot(current, clinic.id)).toEqual(saved)
+    expect(revalidateTag).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+
+    const result = await publishClinicProfileDraft(current, clinic.id, revisions)
+    expect(result.published.visitInformation).toEqual(visitInformation)
+    expect(result.published.revision).toBe(expectedPublishedRevision + 1)
+    expect(revalidateTag).toHaveBeenCalledWith(`surface:clinic-detail:${clinic.id}`, { expire: 0 })
+    expect(revalidateTag).toHaveBeenCalledWith(`slug:clinics:${slug}`, { expire: 0 })
+    expect(revalidatePath).toHaveBeenCalledWith(`/clinics/${slug}`)
+    expect(revalidatePath).toHaveBeenCalledWith(`/en/clinics/${slug}`)
+
+    const next = { expectedPublishedRevision: result.published.revision }
+    const copied = await createClinicProfileDraft(req, clinic.id, next)
+    expect(copied.draft?.visitInformation).toEqual(visitInformation)
+    const legacy = await saveClinicProfileDraft(req, clinic.id, {
+      draft: { ...input, name: 'Updated by a legacy client' },
+      expectedDraftRevision: 1,
+      ...next,
+    })
+    expect(legacy.draft?.visitInformation).toEqual(visitInformation)
+    const renamed = await publishClinicProfileDraft(req, clinic.id, { expectedDraftRevision: 2, ...next })
+    expect(renamed.published.visitInformation).toEqual(visitInformation)
+    const base = { expectedPublishedRevision: renamed.published.revision }
+    await createClinicProfileDraft(req, clinic.id, base)
+    const discarded = await discardClinicProfileDraft(req, clinic.id, { expectedDraftRevision: 1 })
+    expect(discarded.draft).toBeUndefined()
+
+    await createClinicProfileDraft(current, clinic.id, base)
+    const clear = {
+      draft: { ...input, visitInformation: {} },
+      expectedDraftRevision: 1,
+      ...base,
+    }
+    const cleared = await saveClinicProfileDraft(current, clinic.id, clear)
+    expect(cleared.draft?.visitInformation).toBeUndefined()
+    expect(cleared.published.visitInformation).toEqual(visitInformation)
+    await expect(discardClinicProfileDraft(req, clinic.id, { expectedDraftRevision: 2 })).rejects.toMatchObject({
+      kind: 'conflict',
+    })
+    await discardClinicProfileDraft(current, clinic.id, { expectedDraftRevision: 2 })
+    await createClinicProfileDraft(current, clinic.id, base)
+    await saveClinicProfileDraft(current, clinic.id, clear)
+    const removed = await publishClinicProfileDraft(current, clinic.id, { expectedDraftRevision: 2, ...base })
+    expect(removed.published.visitInformation).toBeUndefined()
+  })
 })

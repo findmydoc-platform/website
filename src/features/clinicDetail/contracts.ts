@@ -1,3 +1,4 @@
+import type { ClinicOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { FreshnessSignals } from '@/utilities/freshness'
 
@@ -33,8 +34,10 @@ export type ClinicDetailDoctor = {
 export type ClinicDetailTreatment = {
   id: string
   name: string
+  offerDetails?: ClinicOfferDetails
   priceFrom?: number
   category?: string
+  specialtyId?: number
   doctorIds?: string[]
   comparisonLink?: {
     href: string
@@ -150,6 +153,7 @@ export type ClinicDetailData = {
   doctors: ClinicDetailDoctor[]
   location: ClinicDetailLocation
   openingHours?: ClinicDetailOpeningHours
+  facilities?: Array<{ label: string; value: string }>
   freshness: FreshnessSignals
   contact?: ClinicDetailContact
   contactHref: string

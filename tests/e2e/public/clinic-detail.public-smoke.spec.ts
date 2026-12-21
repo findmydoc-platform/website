@@ -208,6 +208,70 @@ test.describe('public clinic interactions', () => {
   })
 })
 
+test('previews four specialties and opens every public offer in the directory @smoke', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const issues = createBrowserIssueCollector(page)
+  const prefix = `e2e-clinic-overview-${Date.now()}-shortlist`
+  await setCookieConsent(context)
+  try {
+    const output = runPublicClinicFixture(['create', '--prefix', prefix, '--overview', 'shortlist'])
+    const { slug } = JSON.parse(output.trim().split('\n').at(-1) ?? '{}') as { slug?: string }
+    if (!slug) throw new Error('Missing clinic fixture slug for the treatment preview')
+    for (const locale of ['de', 'en'] as const) {
+      const german = locale === 'de'
+      const browse = german ? 'Alle 5 Behandlungen ansehen' : 'View all 5 treatments'
+      const extra = german ? 'Bisskorrektur' : 'Braces adjustment'
+      const expected = german
+        ? ['Alignerberatung', 'Computergestützte Kronenanpassung', 'Erweiterte Augenuntersuchung', 'Hautkrebsvorsorge']
+        : ['Aligner consultation', 'Crown fitting', 'Eye examination', 'Skin assessment']
+      await page.goto(`${german ? '' : '/en'}/clinics/${slug}`)
+      const preview = page
+        .getByRole('tabpanel')
+        .locator('section')
+        .filter({ has: page.getByRole('button', { name: browse }) })
+      const viewAll = preview.getByRole('button', { name: browse })
+      for (const [width, height] of [
+        [320, 568],
+        [375, 812],
+        [640, 390],
+        [768, 1024],
+        [1024, 768],
+        [1280, 900],
+      ] as const) {
+        await page.setViewportSize({ width, height })
+        await expect(preview.getByRole('article')).toHaveCount(4)
+        await expect(preview.getByRole('article')).toContainText(expected)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        await preview.evaluate((section) => section.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await page.screenshot({
+          path: testInfo.outputPath(`clinic-shortlist-${locale}-${width}.png`),
+          style: 'nextjs-portal { visibility: hidden }',
+        })
+        await viewAll.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await expect(viewAll).toBeInViewport({ ratio: 1 })
+        if (width < 768) await viewAll.click()
+        else await viewAll.press('Enter')
+        const directory = page.getByRole('dialog')
+        await expect(directory.getByRole('article')).toHaveCount(5)
+        for (const name of [...expected, extra]) {
+          await expect(directory.getByRole('button', { name, exact: true })).toBeVisible()
+        }
+        const extraOffer = directory.getByRole('button', { name: extra, exact: true })
+        await extraOffer.press('Enter')
+        await expect(page.getByRole('dialog', { name: extra })).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(viewAll).toBeFocused()
+      }
+    }
+    await expectNoBrowserIssues(issues)
+  } finally {
+    runPublicClinicFixture(['cleanup', '--prefix', prefix])
+  }
+})
+
 test.describe('published clinic overview languages', () => {
   const prefix = `e2e-clinic-overview-${Date.now()}`
   const fixtureSlugs = new Map<string, string>()
@@ -223,6 +287,42 @@ test.describe('published clinic overview languages', () => {
 
   test.afterAll(() => {
     runPublicClinicFixture(['cleanup', '--prefix', prefix])
+  })
+
+  test('shows published facilities in both languages and returns focus on close @smoke', async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+    const issues = createBrowserIssueCollector(page)
+    await setCookieConsent(context)
+    for (const [locale, prefix, title] of [
+      ['de', '', /^Ausstattung & Zugang/],
+      ['en', '/en', /^Facilities & access/],
+    ] as const) {
+      const trigger = page.getByRole('button', { name: title })
+      await page.goto(`${prefix}/clinics/${fixtureSlugs.get('sparse')}`)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(trigger).toHaveCount(0)
+      await page.goto(`${prefix}/clinics/${fixtureSlugs.get('complete')}`)
+      for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: width === 640 ? 375 : 812 })
+        await trigger.scrollIntoViewIfNeeded({ timeout: 5000 })
+        await trigger.press('Enter')
+        const dialog = page.getByRole('dialog')
+        await expect(dialog.getByRole('definition')).toHaveCount(4)
+        await expect(dialog.getByRole('definition').filter({ hasText: '36' })).toBeVisible()
+        await expect(dialog.getByRole('heading')).toBeFocused()
+        expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+        await page.screenshot({
+          path: testInfo.outputPath(`clinic-facilities-${locale}-${width}.png`),
+          animations: 'disabled',
+        })
+        await page.keyboard.press('Escape')
+        await expect(trigger).toBeFocused()
+      }
+    }
+    await expectNoBrowserIssues(issues)
   })
 
   test('published clinic profiles reciprocate their canonical aliases and protect unpublished profiles @smoke', async ({
@@ -361,6 +461,17 @@ test.describe('published clinic overview languages', () => {
         await page.goto(labels.pathname)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         if (width === 320) {
+          const chooseTreatment = page.getByRole('tabpanel').getByRole('button', {
+            name: locale === 'de' ? 'Behandlung auswählen' : 'Choose a treatment',
+            exact: true,
+          })
+          await chooseTreatment.press('Enter')
+          await expect(
+            page.getByRole('dialog').getByRole('button', { name: labels.treatment, exact: true }),
+          ).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(chooseTreatment).toBeFocused()
+
           const browseDoctors = page.getByRole('button', { name: labels.browseDoctors })
           await browseDoctors.scrollIntoViewIfNeeded()
           const bounds = (await browseDoctors.boundingBox())!
@@ -395,6 +506,10 @@ test.describe('published clinic overview languages', () => {
         }
 
         const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
+        if (width === 320 || width === 375 || width === 1280) {
+          await treatment.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+          await page.screenshot({ path: testInfo.outputPath(`clinic-offer-card-${locale}-${width}.png`) })
+        }
         await treatment.press('Enter')
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
         const treatmentTitle = treatmentDetails.getByRole('heading', { name: labels.treatment })
@@ -403,7 +518,26 @@ test.describe('published clinic overview languages', () => {
         await page.keyboard.press('Tab')
         await expect(close).toBeFocused()
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
-        const team = treatmentDetails.getByRole('list')
+        await expect(treatmentDetails.getByText('Our two-visit assessment')).toBeVisible()
+        await expect(treatmentDetails.getByText('Fixture treatment description')).toHaveCount(0)
+        const services = treatmentDetails.getByRole('list').filter({ hasText: 'Initial consultation' })
+        await expect(services.getByRole('listitem')).toHaveText(['Initial consultation', 'Written plan'])
+        const steps = treatmentDetails.getByRole('list').filter({ hasText: 'Send your reports' })
+        await expect(steps.getByRole('listitem')).toContainText(['Send your reports', 'Meet the specialist'])
+        for (const text of [
+          'Two appointments over three days',
+          'An English-speaking coordinator',
+          'Follow-up call after one week',
+          'Travel and accommodation',
+        ]) {
+          await expect(treatmentDetails.getByText(text, { exact: true })).toBeVisible()
+        }
+        if (width === 375 || width === 1280) {
+          await page.screenshot({ path: testInfo.outputPath(`clinic-offer-${locale}-${width}.png`) })
+          await steps.scrollIntoViewIfNeeded()
+          await page.screenshot({ path: testInfo.outputPath(`clinic-process-${locale}-${width}.png`) })
+        }
+        const team = treatmentDetails.getByRole('list').filter({ hasText: doctorName })
         await expect(team.getByRole('listitem')).toHaveCount(2)
         const adaTeamRow = team.getByRole('button', { name: new RegExp(doctorName) })
         await expect(adaTeamRow).toBeVisible()
@@ -431,6 +565,8 @@ test.describe('published clinic overview languages', () => {
         const openCheckup = offered.getByRole('button', { name: /^Fixture checkup/ })
         await openCheckup.click()
         const checkup = page.getByRole('dialog', { name: 'Fixture checkup' })
+        await expect(checkup.getByRole('group')).toContainText(locale === 'de' ? /0\s*€/ : /€0/)
+        await expect(checkup.getByText('Our two-visit assessment')).toBeHidden()
         await expect(checkup.getByRole('list').getByRole('listitem')).toHaveCount(1)
         await expect(checkup.getByRole('button', { name: 'Robin Example' })).toBeVisible()
         const back = { name: /^(Zurück|Back)$/i }

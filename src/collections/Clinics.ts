@@ -46,6 +46,7 @@ import {
   validateClinicPostalCode,
 } from './clinics/postalCode'
 import { setClinicProfileRevision } from './clinics/profileRevision'
+import { visitInformationField } from './clinics/visitInformation'
 import { beforeChangeSynchronizeClinicProfileGallery, clinicProfileGalleryMaxItems } from './clinics/profileGallery'
 import {
   protectStagedClinicDeletion,
@@ -651,6 +652,10 @@ export const Clinics: CollectionConfig<'clinics'> = {
         {
           label: 'Opening Hours',
           fields: [openingHoursField],
+        },
+        {
+          label: 'Facilities & patient services',
+          fields: [visitInformationField('clinics')],
         },
         {
           label: 'Details & Status',

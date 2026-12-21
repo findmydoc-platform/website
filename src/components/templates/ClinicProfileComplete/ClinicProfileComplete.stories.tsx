@@ -954,7 +954,7 @@ export const TabDuringScroll: Story = {
 export const DirectoryPanelBack: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const trigger = canvas.getByRole('button', { name: 'View all treatments' })
+    const trigger = canvas.getByRole('button', { name: `View all ${args.data.treatments.length} treatments` })
     const treatment = args.data.treatments[0]!
     const treatmentPreview = within(trigger.closest('section')!)
     await expect(treatmentPreview.getAllByRole('button')).toHaveLength(5)

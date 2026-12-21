@@ -4,6 +4,9 @@ import type { ZodType } from 'zod'
 import { revalidateClinicDashboardTargetRequest } from '@/features/clinicDashboard/authorization'
 import { hasClinicScopeContract } from '@/features/clinicDashboard/contractNegotiation'
 import {
+  CLINIC_PROFILE_CONTRACT_HEADER,
+  CLINIC_PROFILE_CONTRACT_VERSION,
+  type ClinicProfileSnapshotDTO,
   clinicProfileDraftCreateInputSchema,
   clinicProfileDraftDiscardInputSchema,
   clinicProfileDraftSaveInputSchema,
@@ -23,7 +26,22 @@ import { CLINIC_DASHBOARD_ERROR_CODES, clinicDashboardPrivateJsonResponse } from
 const profilePrivateJsonResponse = (body: unknown, status: number): Response => {
   const response = clinicDashboardPrivateJsonResponse(body, status)
   response.headers.append('Vary', 'X-Findmydoc-Clinic-Scope-Contract')
+  response.headers.append('Vary', CLINIC_PROFILE_CONTRACT_HEADER)
   return response
+}
+
+const profileSnapshotResponse = (req: PayloadRequest, snapshot: ClinicProfileSnapshotDTO, status = 200) => {
+  if (req.headers.get(CLINIC_PROFILE_CONTRACT_HEADER) === CLINIC_PROFILE_CONTRACT_VERSION) {
+    return profilePrivateJsonResponse(snapshot, status)
+  }
+  return profilePrivateJsonResponse(
+    {
+      ...snapshot,
+      published: { ...snapshot.published, visitInformation: undefined },
+      draft: snapshot.draft && { ...snapshot.draft, visitInformation: undefined },
+    },
+    status,
+  )
 }
 
 const CLINIC_PROFILE_ERROR_CODES = {
@@ -41,7 +59,9 @@ type AuthorizedClinic =
 
 const authorizeClinic = async (req: PayloadRequest): Promise<AuthorizedClinic> => {
   const clinicId = req.routeParams?.clinicId
+  const contract = req.headers.get(CLINIC_PROFILE_CONTRACT_HEADER)
   if (
+    (contract !== null && contract !== CLINIC_PROFILE_CONTRACT_VERSION) ||
     !hasClinicScopeContract(req.headers) ||
     typeof clinicId !== 'string' ||
     !/^[1-9]\d*$/u.test(clinicId) ||
@@ -120,7 +140,7 @@ export const clinicDashboardProfileGetHandler: PayloadHandler = async (req) => {
   if (!authorization.ok) return authorization.response
 
   try {
-    return profilePrivateJsonResponse(await readClinicProfileSnapshot(req, authorization.clinicId), 200)
+    return profileSnapshotResponse(req, await readClinicProfileSnapshot(req, authorization.clinicId))
   } catch (error: unknown) {
     if (error instanceof ClinicProfileServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'read')
@@ -133,9 +153,12 @@ export const clinicDashboardProfileDraftPutHandler: PayloadHandler = async (req)
 
   const input = await readBody(req, clinicProfileDraftSaveInputSchema)
   if (input instanceof Response) return input
+  if (input.draft.visitInformation && !req.headers.has(CLINIC_PROFILE_CONTRACT_HEADER)) {
+    return profilePrivateJsonResponse({ error: { code: CLINIC_PROFILE_ERROR_CODES.invalidInput } }, 400)
+  }
 
   try {
-    return profilePrivateJsonResponse(await saveClinicProfileDraft(req, authorization.clinicId, input), 200)
+    return profileSnapshotResponse(req, await saveClinicProfileDraft(req, authorization.clinicId, input))
   } catch (error: unknown) {
     if (error instanceof ClinicProfileServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'save')
@@ -150,7 +173,7 @@ export const clinicDashboardProfileDraftPostHandler: PayloadHandler = async (req
   if (input instanceof Response) return input
 
   try {
-    return profilePrivateJsonResponse(await createClinicProfileDraft(req, authorization.clinicId, input), 201)
+    return profileSnapshotResponse(req, await createClinicProfileDraft(req, authorization.clinicId, input), 201)
   } catch (error: unknown) {
     if (error instanceof ClinicProfileServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'create')
@@ -165,7 +188,7 @@ export const clinicDashboardProfileDraftDiscardPostHandler: PayloadHandler = asy
   if (input instanceof Response) return input
 
   try {
-    return profilePrivateJsonResponse(await discardClinicProfileDraft(req, authorization.clinicId, input), 200)
+    return profileSnapshotResponse(req, await discardClinicProfileDraft(req, authorization.clinicId, input))
   } catch (error: unknown) {
     if (error instanceof ClinicProfileServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'discard')
@@ -180,7 +203,7 @@ export const clinicDashboardProfilePublishPostHandler: PayloadHandler = async (r
   if (input instanceof Response) return input
 
   try {
-    return profilePrivateJsonResponse(await publishClinicProfileDraft(req, authorization.clinicId, input), 200)
+    return profileSnapshotResponse(req, await publishClinicProfileDraft(req, authorization.clinicId, input))
   } catch (error: unknown) {
     if (error instanceof ClinicProfileServiceError) return serviceErrorResponse(error)
     return unexpectedErrorResponse(req, error, 'publish')

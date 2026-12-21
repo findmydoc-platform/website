@@ -3,6 +3,7 @@
 import { useClinicProfileCopy } from './clinicProfileCopy'
 import * as React from 'react'
 import {
+  Accessibility,
   ArrowLeft,
   ArrowRight,
   Bone,
@@ -31,9 +32,10 @@ import { ClinicProfileDirectory } from './ClinicProfileDirectory'
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { clinicTabs, ClinicProfileTabs, type ClinicTab, useClinicProfileTabs } from './ClinicProfileTabs'
 import motion from './ClinicProfileMotion.module.css'
-import { verificationTone, visibleSpecialty } from './clinicProfileDisplay'
+import { selectTreatmentPreview, verificationTone, visibleSpecialty } from './clinicProfileDisplay'
 import { ClinicProfileSectionHeading } from './ClinicProfileSectionHeading'
 import { ClinicTreatmentPriceEstimate } from './ClinicTreatmentPriceEstimate'
+import { ClinicOfferDetails } from './ClinicOfferDetails'
 
 type BrowseAction = (event: React.MouseEvent<HTMLElement>) => void
 type ClinicProfileBrowseActions = {
@@ -71,6 +73,7 @@ type PanelDestination =
         | 'verification'
         | 'accreditations'
         | 'languages'
+        | 'facilities'
         | 'openingHours'
         | 'location'
         | 'treatments'
@@ -121,8 +124,11 @@ export function ClinicProfileExperience({
   const goToInquiry = React.useRef(false)
   const nextKey = React.useRef(0)
   const current = stack.at(-1)
-  const isDetailPanel = current?.destination.type === 'doctor' || current?.destination.type === 'treatment'
-  const previewTreatments = [...data.treatments].sort((a, b) => a.name.localeCompare(b.name, copy.locale)).slice(0, 4)
+  const isDetailPanel =
+    current?.destination.type === 'doctor' ||
+    current?.destination.type === 'treatment' ||
+    current?.destination.type === 'facilities'
+  const previewTreatments = selectTreatmentPreview(data.treatments, copy.locale)
 
   React.useLayoutEffect(() => {
     if (!current) return
@@ -196,6 +202,8 @@ export function ClinicProfileExperience({
         return copy.trust.clinicLanguages
       case 'openingHours':
         return copy.location.openingHours
+      case 'facilities':
+        return copy.facilities.title
       case 'verification':
         return copy.overview.findmydocVerification
       case 'accreditations':
@@ -334,9 +342,57 @@ export function ClinicProfileExperience({
                   {copy.location.openingHours} <ArrowRight aria-hidden="true" />
                 </Button>
               ) : null}
+              {data.facilities?.length ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-11 p-0 text-left whitespace-normal"
+                  onClick={(event) => open({ type: 'facilities' }, event.currentTarget)}
+                >
+                  {copy.facilities.title} <ArrowRight aria-hidden="true" />
+                </Button>
+              ) : null}
             </div>
           </div>
         )
+      case 'facilities': {
+        if (!data.facilities?.length) return null
+        return (
+          <div className="space-y-6">
+            <p className={`${motion.quietText} text-sm leading-[1.8] min-[600px]:text-base`}>{copy.facilities.intro}</p>
+            <dl className="divide-y divide-border text-xs leading-[1.8] [overflow-wrap:anywhere] min-[600px]:text-[13px]">
+              {data.facilities.map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[15px] py-3.5 first:pt-0 last:pb-0 min-[600px]:gap-x-6"
+                >
+                  <dt className={motion.quietText}>{label}</dt>
+                  <dd className="font-medium text-secondary">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {onInquiry && (data.treatments.length > 0 || data.doctors.length > 0) ? (
+              <>
+                <p className={`${motion.quietText} text-sm leading-[1.8]`}>{copy.facilities.note}</p>
+                <div className="border-t border-border pt-6">
+                  <Button
+                    shape="pill"
+                    type="button"
+                    className={`${motion.primaryAction} h-auto min-h-[46px] w-full gap-3 text-xs font-bold whitespace-normal motion-reduce:transition-none`}
+                    onClick={() => {
+                      goToInquiry.current = true
+                      setStack([])
+                    }}
+                  >
+                    {copy.facilities.action}{' '}
+                    <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-4 shrink-0" />
+                  </Button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        )
+      }
       case 'openingHours': {
         const hours = data.openingHours
         if (!hours) return null
@@ -496,6 +552,7 @@ export function ClinicProfileExperience({
                 ) : null}
               </div>
             ) : null}
+            {item.offerDetails ? <ClinicOfferDetails details={item.offerDetails} /> : null}
             <RelatedClinicDetails
               title={copy.doctors.team}
               items={doctors.map((doctor) => ({
@@ -679,10 +736,12 @@ export function ClinicProfileExperience({
               type="button"
               variant="secondary"
               size="lg"
-              className="mt-6 gap-3 motion-reduce:transition-none"
+              className="mt-6 h-auto min-h-12 max-w-full gap-3 whitespace-normal motion-reduce:transition-none"
               onClick={browseActions.showTreatments}
             >
-              {copy.treatments.viewAll}{' '}
+              {previewTreatments.length === data.treatments.length
+                ? copy.treatments.choose
+                : copy.treatments.viewAllCount(data.treatments.length)}{' '}
               <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[17px] shrink-0" />
             </Button>
           </section>
@@ -720,6 +779,7 @@ export function ClinicProfileExperience({
         {data.trust.languages.length ||
         data.trust.verification !== 'unverified' ||
         data.trust.accreditations.length ||
+        data.facilities?.length ||
         data.openingHours ? (
           <section className="border-t border-border pt-8">
             <ClinicProfileSectionHeading label={copy.overview.practicalDetails}>
@@ -732,6 +792,14 @@ export function ClinicProfileExperience({
                   label={copy.overview.shortLanguages}
                   subtitle={data.trust.languages.join(', ')}
                   onClick={(event) => open({ type: 'languages' }, event.currentTarget)}
+                />
+              ) : null}
+              {data.openingHours ? (
+                <PracticalDetail
+                  icon={Clock}
+                  label={copy.location.openingHours}
+                  subtitle={copy.location.localTime}
+                  onClick={(event) => open({ type: 'openingHours' }, event.currentTarget)}
                 />
               ) : null}
               {data.trust.verification !== 'unverified' || data.trust.accreditations.length ? (
@@ -748,12 +816,12 @@ export function ClinicProfileExperience({
                   onClick={(event) => open({ type: 'verification' }, event.currentTarget)}
                 />
               ) : null}
-              {data.openingHours ? (
+              {data.facilities?.length ? (
                 <PracticalDetail
-                  icon={Clock}
-                  label={copy.location.openingHours}
-                  subtitle={copy.location.localTime}
-                  onClick={(event) => open({ type: 'openingHours' }, event.currentTarget)}
+                  icon={Accessibility}
+                  label={copy.facilities.label}
+                  subtitle={copy.facilities.subtitle}
+                  onClick={(event) => open({ type: 'facilities' }, event.currentTarget)}
                 />
               ) : null}
             </div>
@@ -1051,27 +1119,38 @@ function TreatmentPreview({
       <Button
         type="button"
         variant="outline"
-        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-1.5 rounded-2xl px-3.5 py-4 text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none sm:px-6 sm:py-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
+        className={`${motion.treatmentCard} flex h-full min-h-48 w-full flex-col items-start gap-0 rounded-[20px] px-3.5 py-[17px] text-left whitespace-normal shadow-[0_8px_24px_rgb(0_78_165/0.08)] motion-safe:transition-colors motion-safe:duration-160 motion-reduce:transition-none min-[600px]:p-6 ${selected ? 'border-primary/25 bg-primary/5 hover:bg-primary/5' : 'border-transparent bg-card'}`}
         onClick={(event) => onOpen(event.currentTarget)}
       >
-        <span className="mb-2 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary sm:size-12">
-          <Icon className="size-5 sm:size-6" aria-hidden="true" />
+        <span className="mb-3.5 flex size-10 items-center justify-center rounded-full border border-primary/30 text-primary min-[600px]:mb-4 min-[600px]:size-[50px]">
+          <Icon className="size-5 min-[600px]:size-6" aria-hidden="true" />
         </span>
-        {item.category ? <span className="text-[10px] font-normal text-foreground/80">{item.category}</span> : null}
-        <span className="max-w-full text-base leading-tight font-bold [overflow-wrap:anywhere] text-secondary sm:text-lg">
+        {item.category ? (
+          <span className="mb-1.5 max-w-full text-[9px] font-normal [overflow-wrap:anywhere] hyphens-auto text-foreground/80 min-[600px]:text-[10px]">
+            {item.category}
+          </span>
+        ) : null}
+        <span className="max-w-full text-[15px] leading-[1.3] font-bold text-balance [overflow-wrap:anywhere] hyphens-auto text-secondary min-[375px]:text-base min-[600px]:text-[19px]">
           {item.name}
         </span>
-        {selected ? <span className="text-xs text-primary">{copy.inquiry.selected}</span> : null}
-        <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-x-1 gap-y-2 pt-4 sm:gap-x-2">
+        {item.offerDetails?.summary ? (
+          <span
+            className={`${motion.quietText} mt-2.5 hidden max-w-full text-xs leading-[1.6] font-normal [overflow-wrap:anywhere] min-[600px]:line-clamp-3`}
+          >
+            {item.offerDetails.summary}
+          </span>
+        ) : null}
+        {selected ? <span className="mt-1.5 text-xs text-primary">{copy.inquiry.selected}</span> : null}
+        <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-1.5 pt-[22px] min-[600px]:gap-4 min-[600px]:pt-5">
           {item.priceFrom != null ? (
-            <strong className="max-w-full min-w-0 text-sm leading-tight font-bold [overflow-wrap:break-word] text-secondary sm:text-lg">
+            <strong className="max-w-full min-w-0 indent-[3px] text-[17px] leading-[1.6] font-bold [overflow-wrap:anywhere] text-secondary min-[600px]:text-[19px]">
               {copy.treatmentsPrice(item.priceFrom)}
             </strong>
           ) : (
             <span />
           )}
           <span
-            className={`${motion.treatmentArrow} ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-8`}
+            className={`${motion.treatmentArrow} flex size-[27px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground min-[600px]:size-8`}
           >
             <ArrowRight aria-hidden="true" strokeWidth={1.7} className="size-[15px] min-[600px]:size-[18px]" />
           </span>

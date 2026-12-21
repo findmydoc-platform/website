@@ -5,6 +5,7 @@ import { assertClinicTreatmentTarget } from './authorization'
 import { createLocalReq, type PayloadRequest } from 'payload'
 
 import { richTextToPlainText } from '@/features/clinicDashboard/profile/richText'
+import { readOfferDetails, writeOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import { dispatchClinicTreatmentChangeRevalidation } from '@/hooks/revalidateClinicSurfaces'
 import type { Clinictreatment, Treatment } from '@/payload-types'
 import type {
@@ -29,7 +30,10 @@ export class ClinicTreatmentServiceError extends Error {
 
 type RelationId = number | string
 type TreatmentAccess = { overrideAccess: boolean }
-type ClinicTreatmentUpdateIntent = Pick<ClinicTreatmentUpdateInput, 'offeringId' | 'expectedRevision'> &
+type ClinicTreatmentUpdateIntent = Pick<
+  ClinicTreatmentUpdateInput,
+  'offeringId' | 'expectedRevision' | 'offerDetails'
+> &
   ({ active: boolean; priceEUR?: number } | { active?: boolean; priceEUR: number })
 
 const dashboardAccess = { overrideAccess: true }
@@ -83,9 +87,11 @@ const offeringDTO = (
     throw new ClinicTreatmentServiceError('unavailable', 'Clinic treatment relationships are unavailable.')
   }
 
+  const offerDetails = readOfferDetails(offering.offerDetails)
   return {
     active: offering.active,
     id: String(offering.id),
+    ...(offerDetails ? { offerDetails } : {}),
     priceEUR: offering.price,
     revision: offering.updatedAt,
     treatment: masterDTO(treatment),
@@ -255,7 +261,13 @@ export const createClinicTreatment = async (
       const offering = await req.payload.create({
         collection: 'clinictreatments',
         context: { disableRevalidate: true },
-        data: { active: false, clinic: numericClinicId(clinicId), price: input.priceEUR, treatment: treatment.id },
+        data: {
+          active: false,
+          clinic: numericClinicId(clinicId),
+          ...(input.offerDetails ? { offerDetails: writeOfferDetails(input.offerDetails) } : {}),
+          price: input.priceEUR,
+          treatment: treatment.id,
+        },
         depth: 0,
         overrideAccess: access.overrideAccess,
         req,
@@ -317,6 +329,7 @@ export const updateClinicTreatment = async (
       context: { disableRevalidate: true },
       data: {
         ...(input.active === undefined ? {} : { active: input.active }),
+        ...(input.offerDetails ? { offerDetails: writeOfferDetails(input.offerDetails) } : {}),
         ...(input.priceEUR === undefined ? {} : { price: input.priceEUR }),
       },
       depth: 0,

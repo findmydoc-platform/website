@@ -135,6 +135,8 @@ import * as migration_20261210_083429_remove_legacy_lettermint_event_fields from
 import * as migration_20261211_103549_add_ui_copy_delivery from './20261211_103549_add_ui_copy_delivery'
 import * as migration_20261217_103449_editorial_ai_image_disclosure from './20261217_103449_editorial_ai_image_disclosure'
 import * as migration_20261217_164452_mcp_task_grants from './20261217_164452_mcp_task_grants'
+import * as migration_20261221_074424_clinic_visit_facilities from './20261221_074424_clinic_visit_facilities'
+import * as migration_20261221_080348_clinic_offer_details from './20261221_080348_clinic_offer_details'
 
 export const migrations = [
   {
@@ -821,5 +823,15 @@ export const migrations = [
     up: migration_20261217_164452_mcp_task_grants.up,
     down: migration_20261217_164452_mcp_task_grants.down,
     name: '20261217_164452_mcp_task_grants',
+  },
+  {
+    up: migration_20261221_074424_clinic_visit_facilities.up,
+    down: migration_20261221_074424_clinic_visit_facilities.down,
+    name: '20261221_074424_clinic_visit_facilities',
+  },
+  {
+    up: migration_20261221_080348_clinic_offer_details.up,
+    down: migration_20261221_080348_clinic_offer_details.down,
+    name: '20261221_080348_clinic_offer_details',
   },
 ]

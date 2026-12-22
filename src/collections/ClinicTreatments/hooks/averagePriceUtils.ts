@@ -20,7 +20,10 @@ export async function calculateAveragePrice(
       where: {
         and: [{ treatment: { equals: treatmentId } }, { active: { equals: true } }],
       },
-      limit: 1000,
+      depth: 0,
+      pagination: false,
+      limit: 0,
+      select: { price: true },
       overrideAccess: true,
       req,
     })

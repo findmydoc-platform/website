@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterEach, afterAll } from 'vitest'
 import { getPayload } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { createClinicPair } from '../fixtures/clinicPair'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
@@ -26,11 +27,51 @@ describe('Clinic treatment average price hooks', () => {
     const treatmentRes = await payload.find({ collection: 'treatments', limit: 1, overrideAccess: true })
     const treatmentDoc = treatmentRes.docs[0]
     if (!treatmentDoc) throw new Error('Expected baseline treatment for clinic treatment tests')
-    treatmentId = treatmentDoc.id as number
+    const isolated = await payload.create({
+      collection: 'treatments',
+      depth: 0,
+      data: {
+        name: slugPrefix,
+        medicalSpecialty: treatmentDoc.medicalSpecialty,
+        description: treatmentDoc.description,
+      },
+    })
+    treatmentId = isolated.id
   }, 60000)
 
+  afterAll(async () => {
+    if (treatmentId) await payload.delete({ collection: 'treatments', id: treatmentId })
+  })
   afterEach(async () => {
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
+  })
+
+  it('keeps the internal average private while public offers follow approval', async () => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: slugPrefix + '-public' })
+    await createClinicPair(payload, {
+      clinicId: clinic.id,
+      doctorId: doctor.id,
+      treatmentId,
+      active: 'both',
+      price: 315,
+    })
+    const read = async () =>
+      (await payload.findByID({ collection: 'treatments', id: treatmentId, depth: 0, overrideAccess: false }))
+        .averagePrice
+    expect(await read()).toBeUndefined()
+    await prepareClinicGalleryAndHours(payload, clinic.id)
+    await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
+    expect(await read()).toBeUndefined()
+    const result = await payload.find({
+      collection: 'clinictreatments',
+      where: { clinic: { equals: clinic.id } },
+      depth: 1,
+      overrideAccess: false,
+    })
+    expect(result.docs).toMatchObject([{ price: 315, treatment: { id: treatmentId } }])
+    expect(result.docs[0]?.treatment).not.toHaveProperty('averagePrice')
+    await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'pending' } })
+    expect(await read()).toBeUndefined()
   })
 
   it('recalculates average price when clinic treatments are activated and deleted', async () => {

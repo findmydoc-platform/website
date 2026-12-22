@@ -60,6 +60,7 @@ export const scopeCatalogueRemoval: CollectionBeforeOperationHook<'treatments'> 
     req,
     depth: 0,
     pagination: false,
+    limit: 0,
     trash: input.trash,
     overrideAccess: true,
     select: { updatedAt: true },

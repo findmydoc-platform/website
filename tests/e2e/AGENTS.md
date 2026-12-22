@@ -1,6 +1,4 @@
-# E2E Test Rules
-
-## Critical Rules
+# Playwright E2E
 
 - Use Playwright for `tests/e2e/**`.
 - Test real user flows and visible outcomes, not Payload internals.
@@ -11,11 +9,11 @@
 - The standard admin smoke lane expects an existing Supabase test admin via `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD`; do not provision or delete auth users from Playwright tests.
 - If a test needs seeded domain data, create it explicitly and clean it up through the shared DB harness or test teardown.
 
-## Admin Journey Validation
+## Admin journeys
 
-- Treat `tests/e2e/helpers/adminJourneys/**`, `tests/e2e/helpers/adminFixtures.ts`, `tests/e2e/helpers/adminSession.ts`, `tests/e2e/helpers/adminUI.ts`, `tests/e2e/setup/**`, `scripts/playwright-session*.ts`, and `scripts/playwright-journey-capture.ts` as shared admin-journey infrastructure.
-- When shared admin-journey infrastructure changes, run the smallest local Playwright lane that proves the affected consumer behavior instead of stopping at unit tests.
-- Run `pnpm tests:e2e:smoke:admin` for platform-admin auth, reachability, or small CRUD journey changes.
-- Run `pnpm tests:e2e:regression:admin` for shared step plumbing, admin session changes, fixture provisioning changes, or longer dependent admin chains.
-- Run `pnpm playwright:journey:capture -- --journey <id> --persona admin` when checkpoint metadata, guide-capture behavior, or screenshot sequencing changes.
-- If a change affects both smoke and regression consumers, run both lanes and state which journey ids or specs were exercised in the handoff.
+Changes to `tests/e2e/helpers/adminJourneys/**`, `tests/e2e/helpers/adminFixtures.ts`, `tests/e2e/helpers/adminSession.ts`, `tests/e2e/helpers/adminUI.ts`, `tests/e2e/setup/**`, `scripts/playwright-session*.ts` or `scripts/playwright-journey-capture.ts` require the smallest local Playwright run proving consumer behavior.
+
+- Use `pnpm tests:e2e:smoke:admin` for platform-admin auth, reachability or small CRUD journeys.
+- Use `pnpm tests:e2e:regression:admin` for shared steps, admin session, fixture provisioning or long dependent admin chains.
+- Run `pnpm playwright:journey:capture -- --journey <id> --persona admin` for checkpoint metadata, guide capture or screenshot sequencing.
+- If smoke and regression are affected, run both and report journey IDs or specs at handoff.

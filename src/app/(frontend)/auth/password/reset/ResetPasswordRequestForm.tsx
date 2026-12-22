@@ -2,6 +2,11 @@
 
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import {
+  passwordResetRequestAction,
+  requestPasswordReset,
+  type RecoveryRequestFailure,
+} from '@/auth/browser/requestPasswordReset'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
 import { Field, FieldError } from '@/components/atoms/field'
 import { Input } from '@/components/atoms/input'
@@ -26,22 +31,11 @@ const formSchema = z.object({
   email: z.string().email(),
 })
 
-type RecoveryRequestFailure = 'invalid-email' | 'retry'
 type FormState = { status: 'idle' | 'submitting' | 'success' } | { status: 'failed'; failure: RecoveryRequestFailure }
 
 type ParsedData = z.infer<typeof formSchema>
 
 export type ResetPasswordReason = 'expired'
-
-async function submitRequest(data: ParsedData, locale?: UiCopyLocale): Promise<RecoveryRequestFailure | void> {
-  const response = await fetch('/api/auth/password/reset', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...data, locale }),
-  })
-
-  if (!response.ok) return response.status === 400 ? 'invalid-email' : 'retry'
-}
 
 export function ResetPasswordRequestForm({
   copy,
@@ -116,7 +110,9 @@ export function ResetPasswordRequestForm({
     }
 
     try {
-      const failure = await (onRequest ? onRequest(result.data) : submitRequest(result.data, languageSwitch?.locale))
+      const failure = await (onRequest
+        ? onRequest(result.data)
+        : requestPasswordReset({ ...result.data, locale: languageSwitch?.locale }))
       if (failure) {
         setFormState({ status: 'failed', failure })
         return
@@ -148,7 +144,7 @@ export function ResetPasswordRequestForm({
         <form
           ref={formRef}
           method="post"
-          action={preview ? undefined : '/api/auth/password/reset'}
+          action={preview ? undefined : passwordResetRequestAction}
           onSubmit={handleSubmit}
           onInvalid={formValidation.handleInvalid}
           className="space-y-4"

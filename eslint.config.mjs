@@ -1,4 +1,6 @@
 import noReactUseEffect from './scripts/eslint/no-react-use-effect.mjs'
+import noUiFetch from './scripts/eslint/no-ui-fetch.mjs'
+import noUncheckedJsonAssertion from './scripts/eslint/no-unchecked-json-assertion.mjs'
 import restrictNativeTimers from './scripts/eslint/restrict-native-timers.mjs'
 import {
   frameworkLinkRestriction,
@@ -82,13 +84,46 @@ const nativeTimerOwners = [
   },
 ]
 
+const productionIgnores = [
+  'src/**/{__fixtures__,__mocks__,__tests__,fixtures,generated,migrations,stories,testing}/**',
+  'src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+]
+
+const uiFetchIgnores = [
+  ...productionIgnores,
+  'src/**/{browser,server,serverData}/**',
+  'src/**/*.server.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+  'src/app/**/api/**',
+]
+
 const eslintConfig = [
   {
-    files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
-    ignores: [
-      'src/**/{__fixtures__,__mocks__,__tests__,fixtures,generated,migrations,stories,testing}/**',
-      'src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+    files: ['src/**/*.{cts,mts,ts,tsx}'],
+    ignores: productionIgnores,
+    rules: {
+      'findmydoc/no-unchecked-json-assertion': [
+        'error',
+        { additionalBodyTypes: [{ module: 'payload', exportName: 'PayloadRequest' }] },
+      ],
+    },
+  },
+  {
+    files: ['src/{app,blocks,dashboard,features,globals}/**/*.{jsx,tsx}'],
+    ignores: uiFetchIgnores,
+    rules: { 'findmydoc/no-ui-fetch': ['error', { requireClientDirective: true }] },
+  },
+  {
+    files: [
+      'src/components/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+      'src/features/**/{components,hooks}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
+      'src/{app,dashboard,features,utilities}/**/{use[A-Z]*,use-*}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}',
     ],
+    ignores: uiFetchIgnores,
+    rules: { 'findmydoc/no-ui-fetch': ['error', { requireClientDirective: false }] },
+  },
+  {
+    files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
+    ignores: productionIgnores,
     rules: { 'findmydoc/restrict-native-timers': 'error' },
   },
   ...nativeTimerOwners,
@@ -97,7 +132,12 @@ const eslintConfig = [
     linterOptions: { noInlineConfig: true },
     plugins: {
       findmydoc: {
-        rules: { 'no-react-use-effect': noReactUseEffect, 'restrict-native-timers': restrictNativeTimers },
+        rules: {
+          'no-react-use-effect': noReactUseEffect,
+          'no-ui-fetch': noUiFetch,
+          'no-unchecked-json-assertion': noUncheckedJsonAssertion,
+          'restrict-native-timers': restrictNativeTimers,
+        },
       },
     },
     rules: {

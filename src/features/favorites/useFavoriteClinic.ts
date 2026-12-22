@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 
-import { isObject } from '@/utilities/deepMerge'
+import { createFavorite, deleteFavorite, isFavoriteSessionError } from './browserGateway'
 
 export type FavoriteClinicButtonChange = {
   isFavorite: boolean
@@ -13,79 +13,6 @@ export type FavoriteClinicButtonApi = {
   createFavorite?: (clinicId: number) => Promise<number>
   deleteFavorite?: (favoriteId: number) => Promise<void>
   findExistingFavoriteId?: (clinicId: number) => Promise<number | null>
-}
-
-function toFavoriteId(value: unknown): number | null {
-  const id = typeof value === 'string' && /^[1-9]\d*$/u.test(value) ? Number(value) : value
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
-}
-
-function toFavoriteIdFromDoc(value: unknown): number | null {
-  if (!isObject(value)) return null
-  return toFavoriteId(value.id) ?? (isObject(value.doc) ? toFavoriteId(value.doc.id) : null)
-}
-
-class FavoriteRequestError extends Error {
-  constructor(readonly status: number) {
-    super('Favorite request failed')
-  }
-}
-
-async function findExistingFavoriteId(clinicId: number): Promise<number | null> {
-  const params = new URLSearchParams({
-    depth: '0',
-    limit: '1',
-  })
-  params.set('where[clinic][equals]', String(clinicId))
-
-  const response = await fetch(`/api/favoriteclinics?${params.toString()}`, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-  })
-
-  if (!response.ok) return null
-
-  const body: unknown = await response.json().catch(() => null)
-  if (!isObject(body) || !Array.isArray(body.docs)) return null
-  return toFavoriteIdFromDoc(body.docs[0])
-}
-
-async function createFavorite(
-  clinicId: number,
-  findFavoriteId: (clinicId: number) => Promise<number | null> = findExistingFavoriteId,
-): Promise<number> {
-  const response = await fetch('/api/favoriteclinics', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    credentials: 'same-origin',
-    body: JSON.stringify({ clinic: clinicId }),
-  })
-
-  if (response.ok) {
-    const body: unknown = await response.json().catch(() => null)
-    const favoriteId = toFavoriteIdFromDoc(body)
-    if (favoriteId) return favoriteId
-  }
-
-  if (response.status === 401 || response.status === 403) throw new FavoriteRequestError(response.status)
-
-  const reconciledFavoriteId = await findFavoriteId(clinicId)
-  if (reconciledFavoriteId) return reconciledFavoriteId
-
-  throw new FavoriteRequestError(response.status)
-}
-
-async function deleteFavorite(favoriteId: number): Promise<void> {
-  const response = await fetch(`/api/favoriteclinics/${encodeURIComponent(String(favoriteId))}`, {
-    method: 'DELETE',
-    credentials: 'same-origin',
-  })
-
-  if (!response.ok) {
-    throw new FavoriteRequestError(response.status)
-  }
 }
 
 export function useFavoriteClinic({
@@ -153,7 +80,7 @@ export function useFavoriteClinic({
         emitChange({ isFavorite: false, favoriteId: null })
       } catch (error: unknown) {
         setFavoriteId(previousFavoriteId)
-        if (error instanceof FavoriteRequestError && (error.status === 401 || error.status === 403)) {
+        if (isFavoriteSessionError(error)) {
           setRequiresLogin(true)
         } else {
           setFeedbackState('error')

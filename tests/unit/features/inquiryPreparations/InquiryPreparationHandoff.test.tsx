@@ -24,6 +24,13 @@ const submitted = {
   inquiryId: '23',
 } satisfies PreparationReceipt
 
+const failed = {
+  ...saved,
+  firstAttemptAt: submitted.firstAttemptAt,
+  attemptKey: submitted.attemptKey,
+  status: 'try-again',
+} satisfies PreparationReceipt
+
 const request = vi.fn<typeof fetch>()
 const preparationsUrl = '/api/patient/inquiry-preparations'
 const otherReference = 'fd02ac7d-abad-4aca-877e-092afc51a33a'
@@ -148,8 +155,38 @@ describe('inquiry preparation handoff', () => {
       preparationsUrl + '?cursor=25',
       preparationsUrl + '/submit',
     ])
+    expect(request.mock.calls.slice(0, 2).map(([, options]) => options?.cache)).toEqual(['no-store', 'no-store'])
     expect(result.current.items).toMatchObject([{ status: 'submitted', inquiryId: '23' }])
     expect(result.current.announcement).toContain(saved.clinicName)
+    expect(result.current.unknown).toEqual([])
+  })
+
+  it('retries only the status read after a failed submission and accepts a later receipt for that attempt', async () => {
+    const start = Date.now()
+    const reads: number[] = []
+    request
+      .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))
+      .mockResolvedValueOnce(Response.json(submitted, { status: 503 }))
+      .mockImplementation(async () => {
+        reads.push(Date.now() - start)
+        return Response.json({ preparations: [submitted], nextCursor: null }, { status: 503 })
+      })
+
+    const result = await openInbox()
+
+    expect(reads).toEqual([0, 1000, 3000])
+    expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
+    expect(result.current.unknown).toEqual([saved.reference])
+    expect(result.current.loading).toEqual([])
+    expect(result.current.announcement).toBe('')
+
+    const submission = JSON.parse(String(request.mock.calls[1]?.[1]?.body))
+    expect(submission).toMatchObject({ reference: saved.reference, retry: false })
+    const receipt = { ...failed, attemptKey: submission.attemptKey }
+    request.mockResolvedValueOnce(Response.json({ preparations: [receipt], nextCursor: null }))
+    await act(() => result.current.refresh())
+
+    expect(result.current.items).toMatchObject([{ status: 'try-again' }])
     expect(result.current.unknown).toEqual([])
   })
 
@@ -167,12 +204,6 @@ describe('inquiry preparation handoff', () => {
   })
 
   it('only offers a manual retry once the matching attempt has settled', async () => {
-    const failed = {
-      ...saved,
-      firstAttemptAt: submitted.firstAttemptAt,
-      attemptKey: submitted.attemptKey,
-      status: 'try-again',
-    } satisfies PreparationReceipt
     const stale = { ...failed, attemptKey: 'b6f44da6-d80e-41f3-8629-3c13be41e78d' }
     request
       .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))

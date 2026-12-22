@@ -161,6 +161,14 @@ describe('MCP clinic treatment offerings', () => {
     return profile.treatments.filter(({ id }) => id === String(treatmentId))
   }
 
+  async function expectInternalAveragePrice(treatmentId: number, expected: number | null) {
+    const query = { collection: 'treatments', id: treatmentId, depth: 0 } as const
+    const publicTreatment = await payload.findByID({ ...query, overrideAccess: false })
+    expect(publicTreatment).not.toHaveProperty('averagePrice')
+    const storedTreatment = await payload.findByID({ ...query, overrideAccess: true })
+    expect(storedTreatment.averagePrice).toBe(expected)
+  }
+
   it('finds a Treatment, creates an inactive offering and commits only the confirmed public price', async () => {
     const { clinic, doctor, treatment, name } = await createReferenceFixture()
     expect(
@@ -201,9 +209,7 @@ describe('MCP clinic treatment offerings', () => {
     expect(await publicOfferings(clinic.slug, treatment.id)).toMatchObject([
       { id: String(treatment.id), priceFrom: 125.5 },
     ])
-    const average = () =>
-      payload.findByID({ collection: 'treatments', id: treatment.id, depth: 0, overrideAccess: false })
-    expect(await average()).toMatchObject({ averagePrice: 125.5 })
+    await expectInternalAveragePrice(treatment.id, 125.5)
 
     expect(await call(workflowToken, 'manageClinicTreatment', { ...target, action: 'deactivate' })).toMatchObject({
       result: { isError: true, structuredContent: { code: 'conflict' } },
@@ -221,6 +227,7 @@ describe('MCP clinic treatment offerings', () => {
     expect(await publicOfferings(clinic.slug, treatment.id)).toMatchObject([
       { id: String(treatment.id), priceFrom: 135.5 },
     ])
+    await expectInternalAveragePrice(treatment.id, 135.5)
 
     const repriced = await readOffering(clinic.id, offeringId)
     expect(
@@ -233,10 +240,10 @@ describe('MCP clinic treatment offerings', () => {
       result: { structuredContent: { clinicId: clinic.id, offeringId, active: false, priceEUR: 135.5 } },
     })
     expect(await publicOfferings(clinic.slug, treatment.id)).toEqual([])
-    expect((await average()).averagePrice ?? null).toBeNull()
+    await expectInternalAveragePrice(treatment.id, null)
   })
 
-  it('publishes the final average for concurrent price changes in two clinics sharing a Treatment', async () => {
+  it('stores the internal average after concurrent price changes in two clinics sharing a Treatment', async () => {
     const { clinic: first, doctor, treatment, cityId } = await createReferenceFixture()
     const { clinic: second, doctor: secondDoctor } = await createPublicClinicFixture(payload, cityId, {
       slugPrefix: randomUUID(),
@@ -312,14 +319,12 @@ describe('MCP clinic treatment offerings', () => {
       probe.mockRestore()
     }
 
-    const average = () =>
-      payload.findByID({ collection: 'treatments', id: treatment.id, overrideAccess: false, depth: 0 })
     if (secondResult.result?.isError) {
       expect(secondResult.result.structuredContent?.code).toBeOneOf(['conflict', 'write_indeterminate'])
       const persisted = await readOffering(second.id, secondId)
       expect(persisted).toMatchObject({ active: false, priceEUR: 100 })
       expect(await publicOfferings(second.slug, treatment.id)).toEqual([])
-      expect(await average()).toMatchObject({ averagePrice: 140 })
+      await expectInternalAveragePrice(treatment.id, 140)
       expect(await change(second.id, secondId, persisted.revision, 260)).toMatchObject({
         result: { structuredContent: { offeringId: secondId, active: true, priceEUR: 260 } },
       })
@@ -330,7 +335,7 @@ describe('MCP clinic treatment offerings', () => {
     }
     expect(await publicOfferings(first.slug, treatment.id)).toMatchObject([{ priceFrom: 140 }])
     expect(await publicOfferings(second.slug, treatment.id)).toMatchObject([{ priceFrom: 260 }])
-    expect(await average()).toMatchObject({ averagePrice: 200 })
+    await expectInternalAveragePrice(treatment.id, 200)
   }, 60_000)
 
   it('allows only one write from the same revision and enforces a grant change made after discovery', async () => {

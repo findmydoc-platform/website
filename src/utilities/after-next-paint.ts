@@ -1,10 +1,10 @@
-export function afterNextPaint(start: () => void | (() => void)) {
+export function afterNextPaint(start: () => void | (() => void), delayMs = 0) {
   let task: number | undefined
   let stop: void | (() => void)
   const frame = window.requestAnimationFrame(() => {
     task = window.setTimeout(() => {
       stop = start()
-    }, 0)
+    }, delayMs)
   })
 
   return () => {

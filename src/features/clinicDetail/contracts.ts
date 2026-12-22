@@ -96,7 +96,7 @@ export type ClinicReviewQuery = {
 }
 
 export type ClinicReviewPage = { items: ClinicDetailReview[]; page: number; totalCount: number }
-export type LoadClinicReviews = (request: ClinicReviewQuery) => Promise<ClinicReviewPage>
+export type LoadClinicReviews = (request: ClinicReviewQuery, signal?: AbortSignal) => Promise<ClinicReviewPage>
 
 export type ClinicDetailReviews = {
   doctorsByTreatment?: Record<string, string[]>

@@ -1,7 +1,7 @@
 import { ClinicProfileCopyContext } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import { getClinicProfileCopy } from '@/stories/fixtures/clinicProfileCopy'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { useRef } from 'react'
 import type { ClinicReviewPage } from '@/features/clinicDetail/contracts'
 import { ClinicProfile } from '@/components/organisms/ClinicProfile/ClinicProfile'
@@ -89,6 +89,8 @@ export const FilterAndReset: Story = {
 export const RatingAndSort: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const toggle = canvas.queryByRole('button', { name: 'Filters' })
+    if (toggle) await userEvent.click(toggle)
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Filter reviews by rating' }), '4')
     await expect(await canvas.findByText('A distinctive test review about preparation.')).toBeVisible()
     await expect(canvas.queryByText('Test review 2.')).not.toBeInTheDocument()
@@ -198,6 +200,7 @@ export const RetryLatestSearch: Story = {
     await expect(await canvas.findByText(reviewItems[0]!.comment)).toBeVisible()
     await expect(canvas.queryByText(reviewItems[1]!.comment)).not.toBeInTheDocument()
     await expect(sort).toHaveValue('lowest')
+    await expect(canvas.getByRole('status')).toHaveFocus()
   },
 }
 
@@ -251,6 +254,10 @@ export const FilterOlderReviews: Story = {
     if (toggle) await userEvent.click(toggle)
     await userEvent.selectOptions(treatment, '10')
     await expect(doctor).toHaveValue('all')
+    const cleared = canvas.getByText(getClinicProfileCopy('en').reviews.doctorFilterCleared)
+    await userEvent.type(canvas.getByRole('searchbox'), 'preparation')
+    await expect(cleared).toBeVisible()
+    await userEvent.clear(canvas.getByRole('searchbox'))
     await expect(canvas.getByText('Preparation 1.')).toBeVisible()
     await expect(canvas.queryByText('The follow-up helped.')).not.toBeInTheDocument()
     await userEvent.selectOptions(treatment, 'all')
@@ -273,5 +280,44 @@ export const LongReview: Story = {
         },
       ],
     },
+  },
+}
+
+export const AppendUniqueReviews: Story = {
+  args: {
+    inPanel: true,
+    reviews: { items: reviewItems.slice(0, 6), totalCount: 8, hasMore: true },
+    loadPage: async ({ page }) => ({ page, items: reviewItems.slice(5), totalCount: 8 }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const more = canvas.queryByRole('button', { name: getClinicProfileCopy('en').review.showMore })
+    if (more) await userEvent.click(more)
+    await expect(await canvas.findByText('Test review 8.')).toBeVisible()
+    await expect(canvas.getAllByRole('article')).toHaveLength(8)
+  },
+}
+
+export const DebouncedSearch: Story = {
+  args: {
+    loadPage: fn(async () => ({ page: 1, totalCount: 1, items: reviewItems.slice(0, 1) })),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const input = canvas.getByRole('searchbox')
+    await userEvent.type(input, 'test')
+    await expect(args.loadPage).not.toHaveBeenCalled()
+    await waitFor(() => expect(args.loadPage).toHaveBeenCalledTimes(1))
+    await expect(args.loadPage).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'test' }),
+      expect.any(AbortSignal),
+    )
+    await userEvent.type(input, 's')
+    await expect(args.loadPage).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'test' }),
+      expect.objectContaining({ aborted: true }),
+    )
+    await waitFor(() => expect(args.loadPage).toHaveBeenCalledTimes(2))
+    await expect(input).toHaveFocus()
   },
 }

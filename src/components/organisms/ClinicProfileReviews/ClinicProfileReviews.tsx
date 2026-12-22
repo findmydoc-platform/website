@@ -220,14 +220,14 @@ export type ClinicProfileReviewsProps = {
   reporting?: ReviewReporting
 }
 
-function LoadMoreReviews({ onMore }: { onMore: () => void }) {
+function LoadMoreReviews({ onMore }: { onMore: (manual: boolean) => void }) {
   const copy = useClinicProfileCopy()
   const ref = React.useCallback(
     (button: HTMLButtonElement | null) => {
       if (!button || !window.IntersectionObserver) return
       const observer = new IntersectionObserver(
         ([entry]) => {
-          if (entry?.isIntersecting) onMore()
+          if (entry?.isIntersecting) onMore(button === document.activeElement)
         },
         { rootMargin: '200px' },
       )
@@ -238,7 +238,7 @@ function LoadMoreReviews({ onMore }: { onMore: () => void }) {
   )
 
   return (
-    <Button ref={ref} type="button" variant="secondary" className="min-h-11 rounded-full" onClick={onMore}>
+    <Button ref={ref} type="button" variant="secondary" className="min-h-11 rounded-full" onClick={() => onMore(true)}>
       {copy.review.showMore}
     </Button>
   )
@@ -255,6 +255,7 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
   const [responses, setResponses] = React.useState<ReadonlySet<string>>(new Set())
   const searchRef = React.useRef<HTMLInputElement>(null)
   const resultsRef = React.useRef<HTMLParagraphElement>(null)
+  const appendStatusRef = React.useRef<HTMLParagraphElement>(null)
   const pendingPageFocus = React.useRef<number | null>(null)
   const resultMotion = React.useRef<Animation | undefined>(undefined)
   const cancelFilterMotionOnDetach = React.useCallback(
@@ -294,13 +295,17 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
     [page, pending],
   )
   const partial = !loadPage && (reviews.totalCount > reviews.items.length || reviews.hasMore === true)
+  const focusFeedback = () => {
+    const status = visible.length && inPanel ? appendStatusRef.current : resultsRef.current
+    status?.focus({ preventScroll: true })
+  }
   const changePage = (next: number) => {
     pendingPageFocus.current = next
     directory.navigate(next)
   }
   const update = (patch: Parameters<typeof directory.update>[0], cleared = false) => {
     pendingPageFocus.current = null
-    setDoctorCleared(cleared)
+    if (patch.doctor !== undefined || patch.treatment !== undefined) setDoctorCleared(cleared)
     directory.update(patch)
     if (patch.query === undefined) confirmFilter()
     else resultMotion.current?.cancel()
@@ -365,7 +370,7 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
                   type="search"
                   aria-label={copy.reviews.search}
                   aria-description={copy.reviews.searchHint}
-                  placeholder={copy.reviews.searchHint}
+                  placeholder={copy.locale === 'de' ? copy.reviews.search : copy.reviews.searchHint}
                   value={query}
                   maxLength={500}
                   onChange={(event) => update({ query: event.target.value })}
@@ -442,22 +447,50 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
                   }}
                 />
               ))}
+              {inPanel && visible.length > 0 && (
+                <p
+                  ref={appendStatusRef}
+                  tabIndex={-1}
+                  role="status"
+                  className="text-xs text-foreground/75 outline-none focus-visible:ring-2 focus-visible:ring-ring [&:empty]:sr-only"
+                >
+                  {failed
+                    ? copy.reviews.unavailable
+                    : pending
+                      ? copy.reviews.loading
+                      : directory.page > 1
+                        ? copy.reviews.loaded(visible.length, total)
+                        : null}
+                </p>
+              )}
               {failed ? (
                 <>
-                  {visible.length > 0 && <p role="status">{copy.reviews.unavailable}</p>}
-                  <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={directory.retry}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-11 rounded-full"
+                    onClick={() => {
+                      focusFeedback()
+                      directory.retry()
+                    }}
+                  >
                     {copy.retry}
                   </Button>
                 </>
-              ) : pending ? (
-                visible.length > 0 && <p role="status">{copy.reviews.loading}</p>
-              ) : !visible.length ? (
+              ) : pending ? null : !visible.length ? (
                 <Button type="button" variant="secondary" className="min-h-11 rounded-full" onClick={reset}>
                   {copy.reviews.clearFilters}
                 </Button>
               ) : inPanel ? (
                 loadPage &&
-                directory.page < pageCount && <LoadMoreReviews onMore={() => directory.navigate(directory.page + 1)} />
+                directory.page < pageCount && (
+                  <LoadMoreReviews
+                    onMore={(manual) => {
+                      if (manual) focusFeedback()
+                      directory.navigate(directory.page + 1)
+                    }}
+                  />
+                )
               ) : (
                 <ClinicProfilePagination
                   page={directory.page}

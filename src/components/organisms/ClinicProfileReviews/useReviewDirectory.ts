@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 
 import { afterNextPaint } from '@/utilities/after-next-paint'
-
 import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
 import {
   clinicReviewPageSize,
@@ -87,24 +86,24 @@ export function useReviewDirectory(props: ClinicProfileReviewsProps) {
       return
     }
 
-    let active = true
+    const controller = new AbortController()
     setState({ query: next, data: appendTo, status: 'pending' })
     const start = () => {
-      void loadPage(next).then(
+      void loadPage(next, controller.signal).then(
         (page) => {
-          if (!active) return
+          if (controller.signal.aborted) return
           const data = appendTo ? appendPage(appendTo, page) : page
           setState({ query: next, status: 'ready', data })
         },
         () => {
-          if (active) setState({ query: next, status: 'failed', data: appendTo })
+          if (!controller.signal.aborted) setState({ query: next, status: 'failed', data: appendTo })
         },
       )
     }
-    const cancelStart = typing ? afterNextPaint(start) : undefined
+    const cancelStart = typing ? afterNextPaint(start, 300) : undefined
     cancel.current = () => {
       cancelStart?.()
-      active = false
+      controller.abort()
     }
     if (!typing) start()
   }

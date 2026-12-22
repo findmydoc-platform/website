@@ -58,15 +58,20 @@ function handler(
         ],
       }
       const options = { collection, req, overrideAccess: false as const, depth: 1 }
-      if (method === 'get')
+      if (method === 'get') {
+        const paged = collection === 'doctors' && query.page !== undefined
+        const page = paged ? Number(query.page) : 1
+        if (!Number.isSafeInteger(page) || page < 1) return response({ error: { code: 'INVALID_INPUT' } }, 400)
         return response(
           await req.payload.find({
             ...options,
             where,
-            pagination: false,
+            pagination: paged,
+            ...(paged ? { page, sort: 'id' } : {}),
             limit: collection === 'doctors' ? 100 : 1000,
           }),
         )
+      }
       if (single) {
         const current = await req.payload.find({ ...options, depth: 0, where, limit: 1 })
         if (!current.docs[0]) return response({ error: { code: 'TARGET_UNAVAILABLE' } }, 404)

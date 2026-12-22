@@ -160,7 +160,6 @@ const unitDomTests = [
   'tests/unit/app/frontend/auth/password/reset/RecoveryConfirmationForm.test.tsx',
   'tests/unit/app/frontend/auth/password/reset/ResetPasswordCompleteForm.test.tsx',
   'tests/unit/app/frontend/auth/password/reset/ResetPasswordRequestForm.test.tsx',
-  'tests/unit/app/frontend/clinic-detail.client-adapter.test.tsx',
   'tests/unit/app/frontend/clinic-detail.client-flow.test.tsx',
   'tests/unit/app/frontend/clinic-detail.page.test.tsx',
   'tests/unit/app/frontend/documentLanguage.client.test.tsx',

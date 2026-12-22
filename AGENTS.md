@@ -1,42 +1,21 @@
-# Codex Instruction Router
+# Codex instructions
 
-## Canonical Source
+Read the applicable `AGENTS.md` files first. Keep canonical rules in these layers. Resolve conflicts in favor of the closest file. For exhaustive discovery use `rg --files --hidden -g 'AGENTS.md' -g 'AGENTS.override.md' -g '!.git/**'`. For instruction changes, follow `docs/engineering/agent-instruction-review-playbook.md`.
 
-- Canonical project instructions for Codex are layered `AGENTS.md` files resolved by repository path.
-- For exhaustive instruction discovery, use `rg --files --hidden -g 'AGENTS.md' -g 'AGENTS.override.md' -g '!.git/**'`; for instruction-surface changes, follow `docs/engineering/agent-instruction-review-playbook.md`.
-
-## Repo-Local Skills
-
-- Joint Website and Clinic Dashboard releases are operated through the private Operations repository's `platform-release` skill. Do not publish an independent Website product release.
-
-## Repo-Local Codex Config
-
-- Stable command guardrails live in `.codex/rules/`; Codex hooks are intentionally not part of the v1 repo-local Codex setup.
-
-## Code exploration
-
-When CodeGraph is available, start with a focused `codegraph_explore` query for unfamiliar call chains, indirect consumers, or flows across Website and Clinic Dashboard. Verify decisive links in source and use targeted `rg` searches for gaps. For straightforward edits confined to a known file, read it directly.
-
-## Documentation scope
-
+- Prefer descriptive long CLI flags. Stable command rules live in `.codex/rules/`. Repo-local Codex v1 intentionally excludes Codex hooks.
+- Use German for chat and explanations unless asked otherwise. Write code, comments and docs in English.
+- Release Website and Clinic Dashboard jointly via the private Operations repo's `platform-release` skill. Never release Website independently.
+- For straightforward edits to a known file, read it directly. For unfamiliar call chains, indirect consumers or cross-app flows, start with focused `codegraph_explore` when available. Verify key links in source and fill gaps with targeted `rg`.
 - Document supported behavior and durable technical decisions in the repository. Keep task plans, investigation reports, execution chronology and cleanup evidence in the relevant issue or pull request; commit such documentation only when the user explicitly requests an exception.
 - This rule does not remove Git history, product audit data, reusable tooling or durable regression tests.
 
 ## Engineering Method Anchors
 
-Use these public methods only for the stated concern. Repository-specific rules in this instruction hierarchy remain authoritative.
+Use [Semantic Anchors](https://llm-coding.github.io/Semantic-Anchors/llms.txt) to identify established methods. Name them without redefining them. Apply each only to its concern. Repository rules take precedence.
 
-- Semantic Anchors: Use [https://llm-coding.github.io/Semantic-Anchors/llms.txt](https://llm-coding.github.io/Semantic-Anchors/llms.txt) to identify established methods; name them without redefining them locally.
-- Use ADR according to Nygard.
-- Use Freeman and Pryce's Outside-In TDD.
-- Use Kent Beck's Test Desiderata.
-- Use Parnas's Information-Hiding Criterion.
-- Use Robert C. Martin's Dependency Rule.
-- Use Luke Wroblewski's Mobile First.
-- Use Ethan Marcotte's Responsive Web Design.
-- Use WCAG 2.2 AA.
-- Use the WAI-ARIA Modal Dialog Pattern.
-- Apply Outside-In TDD only to observable behavior changes and bug fixes, not to docs-only, configuration-only, or exploratory work.
+- Use Nygard's ADR, Kent Beck's Test Desiderata, Parnas's Information-Hiding Criterion and Robert C. Martin's Dependency Rule.
+- Use Freeman and Pryce's Outside-In TDD only for observable behavior changes and bug fixes. Exclude docs-only, config-only and exploratory work.
+- Use Luke Wroblewski's Mobile First, Ethan Marcotte's Responsive Web Design, WCAG 2.2 AA and the WAI-ARIA Modal Dialog Pattern.
 
 ## Repo-Local Agents
 
@@ -65,73 +44,38 @@ For review outputs:
 
 ## Execution Requirements (Repository-Specific)
 
-- Keep first-party source code free of comments. Put explanations in the owning documentation and configure tooling directives outside source files. ESLint enforces this policy for first-party JavaScript, TypeScript, and JSX.
+- Keep first-party source comment-free. Put explanations in the owning docs and tooling directives outside source files. ESLint enforces this for JS, TS and JSX.
+- Run `pnpm check` for code, hooks, runtime config, schema, lint-relevant files and changes confined to `.github/workflows/**`, `.github/scripts/**` or `scripts/**`.
+- Run `pnpm build` for changes to Next.js/Storybook entry points, Payload config, routing or output-affecting tools. It needs `PAYLOAD_SECRET` and network access to Docker Postgres. Skip builds for pure docs/content. Light docs/instruction-only changes without runtime edits may skip both checks. Fix and rerun any required `check` or `build` that fails.
+- Use the [Testing Strategy](docs/testing/strategy.md#testing-method-vocabulary) to select local regression checks and clarify acceptance criteria.
+- `pnpm install` sets up worktree hooks in `.githooks`. Repair drift with `pnpm hooks:install`. Pre-commit formats staged files. Never run `pnpm format` manually. It rewrites the repository.
+- Before pushing, sync `detect-secrets` and `.secrets.baseline` with the branch. Include baseline drift in the same change for CI `Detect secrets`.
+- For UI changes, save Playwright screenshots in an ignored Playwright artifacts folder, inspect them and runtime logs, and fix defects or inadequate results immediately. Follow the closest frontend `AGENTS.md` and `docs/frontend/mobile-ai-playbook.md` for mobile-first viewports, interaction/runtime evidence, browser-engine limits and final QA notes.
+- For local Playwright checks requiring admin access, prefer `output/playwright/sessions/admin.local.json`. Use an existing local/test platform admin to refresh via `pnpm playwright:session:record -- --persona admin` and validate via `pnpm playwright:session:check -- --persona admin`.
+- Embed chat screenshots as inline Markdown images with absolute paths. Use plain links only on request.
 
-- Always read layered `AGENTS.md` instructions first.
-- Prefer descriptive long-form CLI flags over short aliases whenever the CLI provides them.
-- Validation policy is path-based:
-  - `pnpm check` is required when code, hooks, runtime configuration, schema, or lint-relevant files change.
-  - `pnpm build` runs when build-relevant sources (Next.js/Storybook entry points, Payload config, routing, or tooling that affects the output) change; skip it for pure docs/content edits.
-  - CI-critical only changes (`.github/workflows/**`, `.github/scripts/**`, `scripts/**`) still need `pnpm check`.
-  - Light-only docs/instruction changes that do not touch runtime code can omit build/check.
-- Use the [Testing Strategy](docs/testing/strategy.md#testing-method-vocabulary) to select local regression checks and clarify ambiguous acceptance criteria.
-- The pre-commit hook formats staged files. Do not run `pnpm format` manually; it rewrites the whole repository.
-- If required `check` or `build` fails, fix the cause and rerun the failed check.
-- `pnpm build` requires `PAYLOAD_SECRET` and network access to the Postgres Docker DB.
-- Keep `detect-secrets` and `.secrets.baseline` in sync with the branch before push; include baseline drift in the same change set so CI `Detect secrets` does not fail.
-- For UI changes, always save Playwright screenshots in an ignored Playwright artifacts folder, review the change via those screenshots and runtime logs, and fix it immediately if the result is not correct or not good enough.
-- For frontend UI work, follow the closest frontend `AGENTS.md` and `docs/frontend/mobile-ai-playbook.md` for mobile-first viewport coverage, interaction and runtime evidence, browser-engine limits, and the final QA note.
-- When local Playwright verification needs authenticated admin access, prefer the shared session file `output/playwright/sessions/admin.local.json`; refresh it with `pnpm playwright:session:record -- --persona admin` and validate it with `pnpm playwright:session:check -- --persona admin` using an existing local or test platform admin account.
-- When sharing screenshots in chat responses, embed them inline as Markdown images using absolute filesystem paths; avoid plain linked file paths unless explicitly requested.
-- `pnpm install` configures Git hooks under `.githooks` automatically in local Git worktrees; rerun `pnpm hooks:install` manually if hook setup drifts.
+## External services
 
-## External Service Access
+- Use `gh`, `vercel` and `supabase` first for their services. If CLI access or authentication is unavailable, stop and report required setup. Never bypass via Playwright, browser login or MCP.
+- Vercel team `findmydoc`, project `findmydoc-portal`. Only if unlinked, `vercel link --yes --scope findmydoc --project findmydoc-portal` is allowed. `NEXT_PUBLIC_SERVER_URL` should point to `https://findmydoc.eu` for `production` and `https://preview.findmydoc.eu` for `preview`.
 
-- For GitHub, Vercel, and Supabase tasks in this repository, use the native CLI first: `gh`, `vercel`, `supabase`.
-- For Vercel, use `findmydoc-portal` as the project name when the CLI needs an explicit project reference.
-- Vercel context:
-  - Team slug: `findmydoc`
-  - Production domain: `https://findmydoc.eu`
-  - Preview domain: `https://preview.findmydoc.eu`
-  - `NEXT_PUBLIC_SERVER_URL` should be set in Vercel for `production` and `preview` with those respective domains.
-  - `vercel link --yes --scope findmydoc --project findmydoc-portal` is allowed when the local workspace is not linked yet.
-- Do not use Playwright, browser-based login flows, or MCP as authentication workarounds for those services.
-- If CLI access or authentication is unavailable, stop and report the required setup instead of trying alternative login methods.
+## Payload migrations
 
-## Payload Migration Workflow
+Run Payload migration commands only for schema or data-model code changes. Generate migrations exclusively via `pnpm payload migrate:create <migration_name>`. Never hand-create files. Always execute migrations through the repository helper to preserve command rules across pnpm paths.
 
-- Run Payload migration commands only when schema or data-model code changes.
-- Create migrations only via `pnpm payload migrate:create <migration_name>`.
-- Never create migration files manually from scratch.
-- Use the stable repository helper for Payload migration execution so command rules remain effective across workstation-specific pnpm paths:
-  - Apply: `bash .codex/scripts/payload-migration.sh migrate`
-  - Destructive local/test reset: `bash .codex/scripts/payload-migration.sh migrate:fresh`
-  - Status: `bash .codex/scripts/payload-migration.sh migrate:status`
-  - Full destructive local/test rebuild: `bash .codex/scripts/payload-migration.sh generate-from-scratch`
+- Apply with `bash .codex/scripts/payload-migration.sh migrate`.
+- Check status with `bash .codex/scripts/payload-migration.sh migrate:status`.
+- Destructive local/test reset uses `bash .codex/scripts/payload-migration.sh migrate:fresh`.
+- Full destructive local/test rebuild uses `bash .codex/scripts/payload-migration.sh generate-from-scratch`.
 
-## Pull Request Metadata Rules
+## Issues and pull requests
 
-- Title format: `<type>(optional-scope)?: short summary`; use only the types/scopes accepted by `.github/workflows/pr-gates.yml`; summary starts lowercase, imperative, and <= 72 chars.
-- Treat `.github/pull_request_template.md` as the authoritative PR body contract.
-- Build PR descriptions in a temporary markdown file or heredoc, pass them with `gh pr create --body-file` or `gh pr edit --body-file`, never inline multiline bodies through shell quoting, and verify the rendered body with `gh pr view --json body`.
-
-## Issue Workflow
-
-- Open or reuse a GitHub Issue before creating a PR.
-- For consequential changes, agree on an Engineering Spec in the lead issue body before creating implementation tickets. Use the local feature and bug forms for implementation issues. See [Issue tracker](docs/agents/issue-tracker.md#choose-the-issue-body) for the shared template and scope.
-- Link the Issue in the PR `Development` section before requesting review or merge.
-- Strategic parent planning issues usually live in `findmydoc-platform/management`; implementation issues usually live in `findmydoc-platform/website`; for cross-repository parent/child links, use the global `gh-issue-relationships` skill to set and verify the real GitHub Issue Relationship instead of relying on a body-only link.
-- AI-assisted and human-authored PRs count as non-bot and must have at least one linked Issue; only GitHub bot-authored PRs, such as Dependabot, are exempt.
-
-## Language Policy
-
-- Chat and explanations in German unless the user asks otherwise.
-- Code, code comments, and documentation in English.
-
-## Conflict Policy
-
-- Keep canonical Codex rules in layered `AGENTS.md` files.
-- Resolve duplicates in favor of the closest path-local `AGENTS.md` file.
+- For consequential work, agree on an Engineering Spec in the lead issue body before implementation tickets. Use local feature and bug forms for implementation issues. See [Issue tracker](docs/agents/issue-tracker.md#choose-the-issue-body) for templates and scope.
+- Open or reuse a GitHub Issue before creating a PR. Link at least one in `Development` before requesting review or merge. This includes AI-assisted and human PRs. Only GitHub bot-authored PRs like Dependabot are exempt.
+- Strategic parent issues usually belong in `findmydoc-platform/management`, implementation issues in `findmydoc-platform/website`. For cross-repo parent/child links, use global `gh-issue-relationships` to create and verify the actual GitHub relationship. Body links alone are insufficient.
+- Issues and specs live in this repository's GitHub Issues. See `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md` for tracking and canonical triage labels. ADRs live in `docs/adrs/`.
+- Use `<type>(optional-scope)?: short summary` with types/scopes accepted by `.github/workflows/pr-gates.yml`. Start the imperative summary lowercase and limit it to 72 characters.
+- Use `.github/pull_request_template.md` as the PR body contract. Write the PR body in a temporary Markdown file or heredoc. Never quote multiline bodies inline. Use `gh pr create --body-file` or `gh pr edit --body-file` and verify with `gh pr view --json body`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -143,24 +87,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-The Next.js guide requirement in the managed block above applies to changes involving Next.js APIs, routing, rendering, caching, or configuration. Read the matching guide for the installed version under `node_modules/next/dist/docs/`. Independent tools and documentation-only changes do not require that guide reading.
+Read the matching installed guide for Next.js API, routing, rendering, caching or configuration changes. Independent tooling and docs-only changes are exempt.
 
-## Agent skills
+## Platform architecture
 
-### Platform architecture
+For cross-app work, first read the relevant [shared arc42 chapter](https://github.com/findmydoc-platform/platform-architecture#read-the-architecture). For Website architecture questions or changes, start with [Website architecture](docs/architecture/README.md) and follow links to owning sources. The Website owns the Payload provider contract and business authorization.
 
-For Website architecture questions or changes, start with the [Website architecture](docs/architecture/README.md) and follow its links to the owning sources. For cross-application work, read the relevant [shared arc42 chapter](https://github.com/findmydoc-platform/platform-architecture#read-the-architecture) first. The Website owns the Payload provider contract and business authorization.
-
-If a change may affect another repository or a shared architecture claim, follow the [platform maintenance guide](https://github.com/findmydoc-platform/platform-architecture/blob/main/MAINTENANCE.md) for companion updates and evidence. Refactors that preserve shared relationships stay local. If you cannot access the shared repository, use the local entry and report which shared sources you could not verify.
-
-### Issue tracker
-
-Issues and specs live in this repository's GitHub Issues. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-The canonical triage labels are configured for GitHub Issues. See `docs/agents/triage-labels.md`.
-
-### Architecture decisions
-
-ADRs live in `docs/adrs/`.
+For possible cross-repo or shared architecture impact, follow [platform maintenance](https://github.com/findmydoc-platform/platform-architecture/blob/main/MAINTENANCE.md) for companion updates and evidence. Keep refactors preserving shared relationships local. If shared sources are inaccessible, use local docs and report which sources remain unverified.

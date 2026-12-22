@@ -1,8 +1,5 @@
-# App Route Boundary Rules (findmydoc)
+# App routes
 
-## Critical Rules
-
-- Follow `src/AGENTS.md` for the canonical Payload source-of-truth, normalized UI contracts, and component boundary rules.
-- Keep route-level fetching, preview handling, redirects, and page assembly in `src/app/**`.
-- Pass normalized props and callback ports into reusable UI rather than leaking route, Payload, or API transport into presentational components.
-- Coordinate shared CMS mapping with `src/blocks/**` or `src/blocks/_shared/**` when the same shape is used outside one route.
+- Follow `src/AGENTS.md` for Payload authority, normalized props and UI boundaries.
+- Keep route fetching, previews, redirects and page assembly in `src/app/**`. Pass reusable UI normalized props and callback ports. Keep routing, Payload and API transport out of presentation.
+- Coordinate shared CMS mapping with `src/blocks/**` or `src/blocks/_shared/**` when other consumers use the same shape beyond one route.

@@ -21,17 +21,12 @@ durable architecture documentation, not an execution plan. The contract does not
 Payload CORS origins, a Dashboard database, service-role credentials, public cache behavior, or clinic login UI to the
 website.
 
-Payload exposes the private bootstrap contract, the persistent clinic-profile draft workflow, the focused clinic
-treatment and gallery contracts, and the inquiry communication contract. The Clinic Dashboard session and BFF runtime
-are implemented in the Dashboard repository; trusted preview and production rollout evidence remain pending.
+Website owns bootstrap and business authorization. The Dashboard owns its [session and BFF](https://github.com/findmydoc-platform/clinic-dashboard/blob/main/docs/authentication-and-bff.md). Verify rollout by capability and environment.
 
-The notification foundation adds Website-owned immutable occurrences, personal receipt storage and the read-only
-new-inquiry path. A verified inquiry submission captures one occurrence inside its source transaction,
-subject to a persisted activation boundary that defaults to inactive. Installed `clinic-notifications-v1` support
-is negotiated separately from capture activation. Its [closed wire contract](../architecture/clinic-notifications-v1.md)
-defines the complete catalog for the following implementation slices. Personal explicit marking now persists first
-read receipts through the authorized acknowledgement command. Remaining producers, continuation loading and independent cleanup remain separate slices.
-Hosted capture stays inactive; local isolated acceptance does not establish Preview or Production availability.
+The [notification contract](../architecture/clinic-notifications-v1.md) covers seven producers, personal read receipts,
+continuation pages and independent cleanup. Capture defaults to inactive. Negotiating `clinic-notifications-v1`
+does not enable it. The bounded Production checks on 2026-10-24 covered expiry and cleanup on v0.50.5 and group-manager
+and personal appeal access on v0.50.6. They establish neither Preview readiness nor the state of later deployments.
 
 The personal notification feed reads the current union of eligible clinics for the principal's local or group
 assignment. Each occurrence or patient-message presentation includes one strict `clinic: { id, name }` attribution
@@ -882,7 +877,8 @@ repository owns only the upstream Payload behavior they require.
 | Client bootstrap refresh | Same-origin Dashboard Route Handler returns the same projected bootstrap DTO. |
 | Capability read | Route-specific Payload REST or custom endpoint returns a purpose-limited DTO. |
 | Capability mutation | Payload validates the principal and derives clinic and actor before applying the mutation. |
-| Login, callback, refresh, logout | No Payload call is required unless the Dashboard verifies the current principal after establishing or refreshing a session. |
+| Login, refresh and logout | Supabase manages the session. Bootstrap checks Website authorization. |
+| Invitation and recovery | The BFF signs `requestRecovery`, `validateAction`, `confirmAction` and `completeAction` requests under the [auth-action protocol](auth-action-protocol.md). |
 
 There is no catch-all route that accepts a Payload path, collection slug, query, or arbitrary request body from the
 browser.
@@ -1113,18 +1109,20 @@ The profile endpoints also vary by the clinic-profile contract header.
 | Environment | Dashboard origin | Supabase | Payload API | Callback allowlist |
 | --- | --- | --- | --- | --- |
 | Local | `http://localhost:3000` | Staging | Exact `https://preview.findmydoc.eu` | Exact `http://localhost:3000/auth/callback` |
-| Pull-request preview | Trusted Vercel deployment URL | Staging | Exact `https://preview.findmydoc.eu` | `https://clinic-dashboard-*-findmydoc.vercel.app/auth/callback` |
+| Main Preview | `https://clinics.preview.findmydoc.eu` and the validated current deployment host | Staging | Exact `https://preview.findmydoc.eu` | Stable and validated deployment `/auth/callback` URLs |
+| Pull-request preview | Validated current Vercel deployment and stable Preview origin | Staging | Exact `https://preview.findmydoc.eu` | `https://clinic-dashboard-*-findmydoc.vercel.app/auth/callback` |
 | Production | `https://clinics.findmydoc.eu` | Production | Exact `https://findmydoc.eu` | Exact `https://clinics.findmydoc.eu/auth/callback` |
 
 The Dashboard validates `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `PAYLOAD_API_URL`, and its expected origin as one
 environment bundle. No service-role key is permitted. Preview origin derivation may use trusted Vercel metadata after
 validating the expected project suffix and HTTPS scheme; it must not trust an arbitrary request `Host` header.
 
-`PAYLOAD_API_URL` must equal the exact Payload origin shown for the active environment. The server-only client requires
-HTTPS, treats redirects as errors, and never forwards a Bearer token after a redirect or origin change.
+Ordinary local use requires the same exact Preview API origin. Only the isolated, non-deployed acceptance test can
+use a loopback HTTP provider with controlled authentication. The client rejects redirects and never forwards tokens
+across origins. Vercel Preview protection controls deployment access separately from application authentication.
 
-Payload does not add Dashboard origins to CORS. Server-to-server requests are authenticated by Bearer token and
-environment, not browser-origin allowlisting.
+Payload does not add Dashboard origins to CORS. Business requests carry the current user's Bearer token. The
+[account protocol](auth-action-protocol.md) authenticates service requests with an environment-specific HMAC.
 
 ## Cache and Data Handling
 

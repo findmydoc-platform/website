@@ -56,10 +56,10 @@ and preview configuration. The [preview path builder](../src/utilities/generateP
 locale. Public readers see published content. Draft and live preview use the private read path. Publish and delete
 hooks attempt on-demand cache invalidation through the [cache revalidation runtime](./engineering/cache-revalidation-runtime.md).
 
-The [runtime content locales](../src/utilities/contentLocalization.ts) use English as the default and as German field
-fallback. Pages and posts share a document-level publication status. Canonical editorial URLs and sitemaps do not
-vary by locale. [ADR 038](./adrs/038-adr-native-payload-locale-publication.md) records the decision to move to
-independent native locale publication.
+German is the default public language. Pages and posts publish independently per locale under [ADR 038](./adrs/038-adr-native-payload-locale-publication.md).
+Public detail reads request the URL language without content fallback. Published translations have their own canonical
+URLs. For migrated English posts, the unprefixed URL stays canonical and in the sitemap until German publication.
+See [content data access](./frontend/content-data-access.md) for the transition.
 
 The [landing-page global](../src/globals/LandingPages) supplies the homepage and clinic-partner landing content. The
 [baseline seed](./seeding.md) supplies its initial text and media references. In Full mode, missing required content on either page fails visibly so static or Storybook content cannot hide an incomplete CMS or seed. [Why the fallback was removed](https://github.com/findmydoc-platform/website/pull/1307#management-summary)

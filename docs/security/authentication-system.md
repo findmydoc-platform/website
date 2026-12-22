@@ -8,7 +8,7 @@ application surface establishes its own session boundary and then relies on Payl
 | Principal | Payload collection | Payload Admin | Runtime behavior |
 | --- | --- | --- | --- |
 | Platform staff | `platformStaff` | Allowed | Existing principal required; role is read from Payload on every request. |
-| Clinic staff | `clinicStaff` | Denied | Approved, synchronized principal with private password evidence assigned to a participation-approved, non-deleted clinic. Dashboard requests arrive through the Dashboard BFF. |
+| Clinic staff | `clinicStaff` | Denied | A verified, eligible person can open the Dashboard through its BFF. Clinic data requires current local or group access. |
 | Patient | `patients` | Denied | The strategy may idempotently ensure the patient principal after authentication. |
 
 All three are direct Payload auth collections. Payload local passwords and Payload sessions are disabled. The shared Supabase strategy is registered once on `platformStaff`; Payload makes that strategy available across the auth collections.
@@ -40,7 +40,7 @@ requests are server-to-server.
 
 `app_metadata.user_type` selects only `platform`, `clinic`, or `patient`. It never grants role, clinic, or approval. Payload reads those facts from the resolved principal for every request and rejects missing, duplicate, conflicting, or ineligible staff principals.
 
-Platform roles are `admin`, `support`, and `content-manager`; new platform principals default to `support`. Only the trusted operations path or an existing administrator can assign a platform role. Clinic access additionally requires staff `status: approved`, staff `authSync.status: synced`, identity-bound private password evidence, a clinic relation, and approved clinic participation. Rejected or deleted clinics remain denied. Public publication is independent. Request clients cannot supply the acting principal, platform role, or clinic scope.
+Platform roles are `admin`, `support`, and `content-manager`; new platform principals default to `support`. Only the trusted operations path or an existing administrator can assign a platform role. Personal Dashboard access requires approved staff, synchronized identity and matching [activation evidence](clinic-participation.md). The [bootstrap](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) can return an empty clinic list. Each clinic operation checks the current assignment and participation. Rejected and deleted clinics remain inaccessible. Public publication is independent. A requested clinic ID never grants authority.
 
 An identity invariant checks all three auth collections through the Payload Local API for every non-empty Supabase user id. Collection-local unique constraints remain the final backstop inside each collection. Staff principals are never created by login. A Supabase identity without its matching Payload principal is unauthorized.
 
@@ -106,10 +106,9 @@ wrong or revoked actions, and unresolved password claims or success evidence. Th
 concurrent renewal and password writers. An interrupted process can leave a claim that requires investigation; do not
 delete it as a workaround. This command excludes group-manager invitations and actions already removed by retention.
 
-Password-reset routing is resolved from current Payload principals. An eligible pending or approved clinic principal
-with a synchronized identity receives a Dashboard callback. Blocked, duplicate, unsynchronized, or cross-principal
-email matches receive the same neutral API response without sending a reset. Patient, platform-staff, and unknown-email
-requests retain the website callback and its existing enumeration-resistant response.
+Website resolves recovery from current Payload principals. Eligible clinic accounts receive a Dashboard link.
+Eligible patients and platform staff receive a Website link. Unknown, ambiguous and ineligible addresses receive
+the same neutral response without an AuthAction or email.
 
 Patient provisioning remains the established ensure-on-auth flow. Staff deletion first removes the Payload principal, so a later Supabase deletion failure cannot leave an authorized principal. The trusted operations path can safely retry cleanup.
 
@@ -121,9 +120,8 @@ the Website session. It returns the fixed patient or platform sign-in route. Alr
 valid until expiry. [The completion contract](auth-actions.md#website-recovery-completion) describes technical retries.
 Completion excludes competing requests with a bounded transaction-scoped try-lock on the existing Payload pool.
 Provider requests abort on connection loss or deadline; this does not prove distributed exactly-once execution.
-The website authorization-code, TokenHash, and browser-hash callback paths serve its Platform and Patient flows.
-Clinic invite and recovery callbacks use the Clinic Dashboard. Template snapshot, rollback, staging-first activation,
-and production gates are documented in `supabase-email-template-rollout.md`.
+Website owns patient and platform recovery. Clinic invitations and recovery use the [Dashboard protocol](../integrations/auth-action-protocol.md).
+Website sends links through Lettermint with [native Supabase mail suppressed](supabase-native-mail-suppression.md).
 
 ## Related References
 
@@ -132,4 +130,4 @@ collections. ADR 026 records the standalone Clinic Dashboard BFF, session, callb
 
 Password recovery delivery uses the Website-owned `auth.password-recovery` command described in
 [Auth actions](auth-actions.md#recovery-email-command). The Website reset route acknowledges every valid address neutrally
-and sends no native Supabase email. Preview and Production recovery remain disabled until separate environment approval.
+and sends no native Supabase email. The [registry](../../src/features/transactionalEmail/activationRegistry.json) declares recovery for both hosted environments. Successful delivery requires separate evidence.

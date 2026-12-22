@@ -20,9 +20,9 @@ All rights are reserved by findmydoc. See [LICENSE.md](./LICENSE.md) for the ful
 5. Start development with `docker compose up`, or run `docker compose run --rm postgres` and `pnpm run dev` in separate terminals.
 6. Open [http://localhost:3000](http://localhost:3000).
 
-## Environment variables
+## Authentication configuration
 
-- `NEXT_PUBLIC_SUPABASE_RESET_REDIRECT` — absolute URL that Supabase uses when sending password recovery emails. Point it to the public password reset completion page (for example, `https://example.com/auth/password/reset/complete`).
+[Auth actions](docs/security/auth-actions.md) resolve recovery callbacks from the action type and trusted application origin. See [setup](docs/setup.md) for environment configuration.
 
 ## Development
 

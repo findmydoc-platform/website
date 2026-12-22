@@ -64,9 +64,10 @@ Keep schema changes safe and repeatable across local development, preview, and p
 
 ## Reserve the shared Preview alias
 
-The Website Preview workflow deploys immutable Preview URLs for trusted changes. A push to `main` also assigns
-`preview.findmydoc.eu` unless the repository variable `PREVIEW_ALIAS_RESERVATION` is nonempty. The GitHub deployment
-Environment URL always identifies the immutable deployment; its summary reports whether the shared alias changed.
+A trusted deploy-relevant change creates an immutable Website Preview. Only an actual `main` deployment moves
+`preview.findmydoc.eu`, and a nonempty `PREVIEW_ALIAS_RESERVATION` prevents that move. A skipped deployment for
+documentation, metadata or qualifying test changes leaves the alias in place. The deployment Environment URL
+identifies the immutable deployment. The workflow summary reports whether the shared alias changed.
 Production and other CI workflows do not read this reservation.
 
 For acceptance that requires a fixed Website/Dashboard pair:

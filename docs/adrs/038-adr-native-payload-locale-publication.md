@@ -9,6 +9,10 @@
 | Date    | 06.11.2026         |
 | Status  | accepted           |
 
+## Superseded by
+
+[ADR 045](./045-adr-optional-german-payload-admin.md) supersedes only the English-only Payload Admin rule.
+
 ## Background
 
 [ADR 018](./018-adr-native-payload-localization-strategy.md) establishes native Payload localization. [ADR 021](./021-adr-localization-source-ownership-and-readiness-governance.md) adds an aggregate public-readiness requirement across Product UI Copy and every visible required localized content dependency. [ADR 022](./022-adr-public-localization-routing-seo-and-domain-strategy.md) consumes that requirement for public routes and SEO signals.

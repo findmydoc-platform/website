@@ -309,6 +309,15 @@ const isPublicRelatedEvent = (event: ClinicSurfaceRevalidationEvent): boolean =>
       return status === APPROVED_REVIEW_STATUS || previousStatus === APPROVED_REVIEW_STATUS
     case 'reviewResponses':
       return status === 'public' || previousStatus === 'public'
+    case 'accreditation':
+    case 'cities':
+    case 'clinictreatments':
+    case 'countries':
+    case 'doctors':
+    case 'doctorspecialties':
+    case 'doctortreatments':
+    case 'medical-specialties':
+    case 'treatments':
     default:
       return true
   }

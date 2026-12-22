@@ -84,13 +84,9 @@ export async function readClinicPairs({ payload, req, clinicIds, restoringDoctor
   return { doctors, offers: liveOffers, assignments, treatments, linked, active: linked.filter((pair) => pair.active) }
 }
 
-export async function publicPairAccess(
-  req: PayloadRequest,
-  collection: 'doctors' | 'clinictreatments' | 'doctortreatments' | 'doctorspecialties',
-) {
-  const hint = req.context?.publicPairClinicIds
-  const clinicIds = Array.isArray(hint) ? hint.map(relationId).filter((id) => id !== null) : undefined
-  const ids = new Set<number>()
+async function readPublicPairs(req: PayloadRequest, clinicIds?: number[]) {
+  const active: Awaited<ReturnType<typeof readClinicPairs>>['active'] = []
+  const updatedAt: string[] = []
   for (let page = 1; ; page++) {
     const result = await req.payload.find({
       ...options,
@@ -100,17 +96,41 @@ export async function publicPairAccess(
       select: { status: true },
       where: { status: { equals: 'approved' }, ...(clinicIds ? { id: { in: clinicIds } } : {}) },
     })
-    const { active } = await readClinicPairs({ payload: req.payload, req, clinicIds: result.docs.map(({ id }) => id) })
-    for (const pair of active) {
-      ids.add(
-        collection === 'clinictreatments'
-          ? pair.offerId
-          : collection === 'doctortreatments'
-            ? pair.assignmentId
-            : pair.doctorId,
-      )
-    }
+    const rows = await readClinicPairs({ payload: req.payload, req, clinicIds: result.docs.map(({ id }) => id) })
+    active.push(...rows.active)
+    for (const row of [...rows.doctors, ...rows.assignments, ...rows.offers])
+      if (row.updatedAt) updatedAt.push(row.updatedAt)
     if (!result.hasNextPage) break
+  }
+  return { active, updatedAt }
+}
+
+export class PublicPairRead {
+  private snapshot?: ReturnType<typeof readPublicPairs>
+  constructor(private readonly clinicIds: number[]) {}
+  read(req: PayloadRequest) {
+    return (this.snapshot ??= readPublicPairs(req, this.clinicIds))
+  }
+  async timestamps() {
+    return (await this.snapshot)?.updatedAt ?? []
+  }
+}
+
+export async function publicPairAccess(
+  req: PayloadRequest,
+  collection: 'doctors' | 'clinictreatments' | 'doctortreatments' | 'doctorspecialties',
+) {
+  const scoped = req.context?.publicPairRead
+  const { active } = await (scoped instanceof PublicPairRead ? scoped.read(req) : readPublicPairs(req))
+  const ids = new Set<number>()
+  for (const pair of active) {
+    ids.add(
+      collection === 'clinictreatments'
+        ? pair.offerId
+        : collection === 'doctortreatments'
+          ? pair.assignmentId
+          : pair.doctorId,
+    )
   }
   return {
     [collection === 'doctorspecialties' ? 'doctor' : 'id']: ids.size ? { in: [...ids] } : { equals: -1 },

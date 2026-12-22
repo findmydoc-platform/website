@@ -1,3 +1,4 @@
+import { PublicPairRead } from '@/features/clinicPairs/eligibility'
 import type { Payload } from 'payload'
 
 import configPromise from '@payload-config'
@@ -256,6 +257,7 @@ async function readClinicDetailSourceData(
   const { draft, locale } = options
   const clinic = await findClinicBySlug(payload, slug, draft, locale)
   if (!clinic) return null
+  const publicPairs = new PublicPairRead([clinic.id])
   const profileImages = buildPublicProfileImages(payload, clinic, locale)
 
   const [
@@ -264,8 +266,8 @@ async function readClinicDetailSourceData(
     { docs: approvedClinicReviews, totalDocs: clinicReviewCount },
     { doctorReviewCounts, reviewPairs },
   ] = await Promise.all([
-    findClinicTreatmentsByClinicId(payload, clinic.id, locale),
-    findDoctorsByClinicId(payload, clinic.id, locale),
+    findClinicTreatmentsByClinicId(payload, clinic.id, locale, publicPairs),
+    findDoctorsByClinicId(payload, clinic.id, locale, publicPairs),
     findApprovedClinicReviewsByClinicId(payload, clinic.id),
     readClinicReviewSummary(payload, clinic.id),
   ])
@@ -274,8 +276,8 @@ async function readClinicDetailSourceData(
   const reviewIds = approvedClinicReviews.map((review) => review.id)
 
   const [doctorSpecialties, doctorTreatmentAssignments, doctorMediaByDoctorId, reviewResponses] = await Promise.all([
-    findDoctorSpecialtiesByDoctorIds(payload, doctorIds, clinic.id, locale),
-    clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds, clinic.id) : [],
+    findDoctorSpecialtiesByDoctorIds(payload, doctorIds, locale, publicPairs),
+    clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds, publicPairs) : [],
     buildDoctorProfileDescriptorsByDoctorId({
       payload,
       doctors,

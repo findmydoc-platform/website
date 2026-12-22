@@ -271,7 +271,9 @@ function countApprovedClinicCities(clinics: Clinic[]): number {
   return cityIds.size
 }
 
-function countPriceEntries(clinicTreatments: Awaited<ReturnType<typeof findClinicTreatmentsForClinics>>): number {
+function countPriceEntries(
+  clinicTreatments: Awaited<ReturnType<typeof findClinicTreatmentsForClinics>>['offers'],
+): number {
   const pricedClinicTreatments = new Set<string>()
 
   clinicTreatments.forEach((entry) => {
@@ -302,7 +304,7 @@ export async function getListingComparisonServerData(
   const treatmentTypes = treatmentDocs.length
   const cities = countApprovedClinicCities(approvedClinics)
   const approvedClinicIds = approvedClinics.map((clinic) => clinic.id)
-  const [catalogClinicTreatments, latestApprovedReviewAt] = await Promise.all([
+  const [{ offers: catalogClinicTreatments, pairUpdates }, latestApprovedReviewAt] = await Promise.all([
     findClinicTreatmentsForClinics(payload, approvedClinicIds),
     findLatestApprovedReviewDateForClinics(payload, approvedClinicIds),
   ])
@@ -310,6 +312,7 @@ export async function getListingComparisonServerData(
   const freshness = buildFreshnessSignals({
     updatedAt: findLatestIsoTimestampString([
       ...approvedClinics.map((clinic) => clinic.updatedAt),
+      ...pairUpdates,
       ...catalogClinicTreatments.map((entry) => entry.updatedAt),
       ...cityDocs.map((city) => city.updatedAt),
       ...treatmentDocs.map((treatment) => treatment.updatedAt),

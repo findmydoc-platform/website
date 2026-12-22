@@ -59,11 +59,24 @@ export const scopeCatalogueRemoval: CollectionBeforeOperationHook<'treatments'> 
     where: input.where,
     req,
     depth: 0,
-    limit: 2,
+    pagination: false,
     trash: input.trash,
     overrideAccess: true,
     select: { updatedAt: true },
   })
-  if (result.docs.length > 1) throw new APIError('Remove one catalogue treatment at a time.', 409)
-  input.where = { and: [input.where, { id: { equals: result.docs[0]?.id ?? -1 } }] }
+  const ids = result.docs.map(({ id }) => id)
+  if (ids.length > 1) {
+    await guardClinicAuthorizationKeys(req, ids.map(catalogueKey))
+    const offers = await req.payload.find({
+      collection: 'clinictreatments',
+      where: { treatment: { in: ids } },
+      req,
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+      select: { treatment: true },
+    })
+    if (offers.docs.length) throw new APIError('Remove the clinic offers before deleting these treatments.', 409)
+  }
+  input.where = { and: [input.where, { id: { in: ids.length ? ids : [-1] } }] }
 }

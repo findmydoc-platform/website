@@ -38,7 +38,13 @@ export async function guardPairChange(
     (collection === 'clinictreatments' && relationId(original?.treatment) !== relationId(draft.treatment))
   if (original?.active === true && !original.deletedAt && !moved) return
   if (!original || moved) throw new AssignmentRequired(collection)
-  const { linked } = await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })
+  const restoring = collection === 'doctors' && original.deletedAt && !draft.deletedAt ? relationId(original.id) : null
+  const { linked } = await readClinicPairs({
+    payload: req.payload,
+    req,
+    clinicIds: [clinicId],
+    restoringDoctors: restoring ? [restoring] : undefined,
+  })
   if (
     !linked.some(
       (pair) => pair.clinicId === clinicId && (collection === 'doctors' ? pair.doctorId : pair.offerId) === original.id,
@@ -57,7 +63,13 @@ export async function guardConditionalActivation(
   const targets = records.filter((record) => !record.active || record.deletedAt)
   if (!targets.length) return
   const clinicIds = [...new Set(targets.map((record) => relationId(record.clinic)).filter((id) => id !== null))]
-  const { linked } = await readClinicPairs({ payload: req.payload, req, clinicIds })
+  const { linked } = await readClinicPairs({
+    payload: req.payload,
+    req,
+    clinicIds,
+    restoringDoctors:
+      collection === 'doctors' ? targets.filter((row) => row.deletedAt).map((row) => row.id) : undefined,
+  })
   const eligible = new Set(linked.map((pair) => (collection === 'doctors' ? pair.doctorId : pair.offerId)))
   if (targets.some((record) => !eligible.has(record.id))) throw new AssignmentRequired(collection)
 }

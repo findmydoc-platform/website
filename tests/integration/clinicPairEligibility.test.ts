@@ -34,6 +34,40 @@ describe('Eligibility of clinic doctors and offers', () => {
     })
     return { clinic, doctor, offer }
   }
+  it('restores a previously active doctor only through the surviving clinic assignment', async () => {
+    const { doctor } = await setup('restore')
+    await payload.create({
+      collection: 'doctortreatments',
+      data: { doctor: doctor.id, treatment, specializationLevel: 'specialist' },
+    })
+    await payload.update({ collection: 'doctors', id: doctor.id, data: { active: true } })
+    await payload.update({ collection: 'doctors', id: doctor.id, data: { deletedAt: new Date().toISOString() } })
+    const restored = await payload.update({
+      collection: 'doctors',
+      id: doctor.id,
+      trash: true,
+      data: { deletedAt: null },
+      depth: 0,
+    })
+    expect(restored).toMatchObject({ active: true, deletedAt: null })
+  })
+
+  it('deletes multiple unreferenced catalogue entries in one request', async () => {
+    const original = await payload.findByID({ collection: 'treatments', id: treatment, depth: 0 })
+    const ids: number[] = []
+    for (const suffix of ['first', 'second']) {
+      const entry = await payload.create({
+        collection: 'treatments',
+        depth: 0,
+        data: { name: prefix + suffix, medicalSpecialty: original.medicalSpecialty, description: original.description },
+      })
+      ids.push(entry.id)
+    }
+    const result = await payload.delete({ collection: 'treatments', where: { id: { in: ids } } })
+    expect(result.docs).toHaveLength(2)
+    expect(result.errors).toEqual([])
+  })
+
   it('refuses activation without a stored assignment, including direct local writes', async () => {
     const { doctor, offer } = await setup('unassigned')
     for (const [collection, id] of [

@@ -2,7 +2,12 @@ import type { Payload, PayloadRequest } from 'payload'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 import { projectClinicPairs } from './projection'
 
-type PairRead = { payload: Payload; req?: PayloadRequest; clinicIds: readonly number[] }
+type PairRead = {
+  payload: Payload
+  req?: PayloadRequest
+  clinicIds: readonly number[]
+  restoringDoctors?: readonly number[]
+}
 
 async function pages<T>(read: (page: number) => Promise<{ docs: T[]; hasNextPage: boolean }>) {
   const docs: T[] = []
@@ -15,20 +20,24 @@ async function pages<T>(read: (page: number) => Promise<{ docs: T[]; hasNextPage
 
 const options = { depth: 0, pagination: true, limit: 200, sort: 'id', overrideAccess: true } as const
 
-export async function readClinicPairs({ payload, req, clinicIds }: PairRead) {
+export async function readClinicPairs({ payload, req, clinicIds, restoringDoctors }: PairRead) {
   const scope = { clinic: { in: [...clinicIds] } }
-  const doctors = clinicIds.length
+  const records = clinicIds.length
     ? await pages((page) =>
         payload.find({
           ...options,
           req,
           page,
           collection: 'doctors',
+          ...(restoringDoctors?.length ? { trash: true } : {}),
           where: scope,
-          select: { clinic: true, active: true, updatedAt: true, fullName: true },
+          select: { deletedAt: true, clinic: true, active: true, updatedAt: true, fullName: true },
         }),
       )
     : []
+  const doctors = records.flatMap((doctor) =>
+    !doctor.deletedAt ? [doctor] : restoringDoctors?.includes(doctor.id) ? [{ ...doctor, deletedAt: null }] : [],
+  )
   const offers = clinicIds.length
     ? await pages((page) =>
         payload.find({

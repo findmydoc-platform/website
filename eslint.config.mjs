@@ -167,6 +167,14 @@ const eslintConfig = [
   },
   ...tseslint.configs.recommended,
   {
+    files: ['src/utilities/listingComparison/**/*.{ts,tsx}'],
+    ignores: productionIgnores,
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: {
+      '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: false }],
+    },
+  },
+  {
     files: ['**/*.{ts,tsx,js,jsx,mjs}'],
     plugins: {
       'react-hooks': reactHooks,

@@ -58,7 +58,9 @@ hooks attempt on-demand cache invalidation through the [cache revalidation runti
 
 German is the default public language. Pages and posts publish independently per locale under [ADR 038](./adrs/038-adr-native-payload-locale-publication.md).
 Public detail reads request the URL language without content fallback. Published translations have their own canonical
-URLs. For migrated English posts, the unprefixed URL stays canonical and in the sitemap until German publication.
+URLs. A migrated English post keeps its original unprefixed URL as canonical and in the sitemap until German
+publication, provided the path remains available. If a published German post occupies that path, the English post
+uses its `/en` URL in both places.
 See [content data access](./frontend/content-data-access.md) for the transition.
 
 The [landing-page global](../src/globals/LandingPages) supplies the homepage and clinic-partner landing content. The

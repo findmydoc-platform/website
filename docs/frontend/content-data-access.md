@@ -38,10 +38,11 @@ Use these helpers whenever multiple routes or blocks need the same Payload query
 ## Localized Page and Post reads
 
 Pages and Posts use Payload publication status per locale. Public detail reads use the language in the URL and
-disable Payload content fallback. The route data links published equivalents by document identity. During the Post
-rollout, both English routes can serve a migrated article while German is unpublished. The original unprefixed URL
-remains canonical and stays in the sitemap until German is published. Each published language then has its own
-canonical URL. [Routing and SEO](../adrs/022-adr-public-localization-routing-seo-and-domain-strategy.md) ·
+disable Payload content fallback. The route data links published equivalents by document identity. While the German
+translation is unpublished, a migrated English post can also use its original unprefixed URL. That URL remains
+canonical and in the sitemap only while no published German post occupies it. Otherwise the English post uses its
+`/en` URL. Once both translations are published, each has its own canonical URL.
+[Routing and SEO](../adrs/022-adr-public-localization-routing-seo-and-domain-strategy.md) ·
 [Native locale publication](../adrs/038-adr-native-payload-locale-publication.md)
 
 Page detail reads stay live. Post detail reads use the public Data Cache. Published slug changes and withdrawals refresh

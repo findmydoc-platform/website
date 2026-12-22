@@ -116,7 +116,7 @@ export const patientInquiriesReducer = (
   switch (action.type) {
     case 'queue-loading':
       return state.queue.data && sameQueueScope(state.queue.scope, action.scope)
-        ? { ...state, queue: { ...state.queue, loadMoreError: undefined, refreshError: undefined } }
+        ? { ...state, queue: { ...state.queue, loadingMore: false, loadMoreError: undefined, refreshError: undefined } }
         : { ...state, queue: { loadingMore: false, scope: action.scope, status: 'loading' } }
     case 'queue-loaded':
       if (action.scope.filter !== state.filter) return state

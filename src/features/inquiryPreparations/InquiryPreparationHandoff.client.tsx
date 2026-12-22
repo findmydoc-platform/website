@@ -85,6 +85,7 @@ export function useInquiryPreparationHandoff({
     .map((item) => item.reference)
   const [loading, setLoading] = useState<string[]>(initialUnresolved)
   const pendingAttempts = useRef<Record<string, string>>({})
+  const submitted = useRef(new Map<string, PreparationReceipt>())
   const storageReady = useRef(false)
   const statusReads = useRef<AbortController | null>(null)
   const refreshing = useRef(false)
@@ -95,6 +96,7 @@ export function useInquiryPreparationHandoff({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const applyResult = useCallback(
     (reference: string, result: PreparationReceipt | null) => {
+      if (submitted.current.has(reference)) return
       setUnknown((current) =>
         result && result.status !== 'outcome-unknown'
           ? current.filter((item) => item !== reference)
@@ -118,6 +120,8 @@ export function useInquiryPreparationHandoff({
         ),
       )
       if (result.status === 'submitted') {
+        submitted.current.set(reference, result)
+        setLoading((current) => current.filter((item) => item !== reference))
         const clinic = result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName
         setAnnouncement(clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic'))
         window.dispatchEvent(new Event('patient-inquiries-updated'))
@@ -128,6 +132,7 @@ export function useInquiryPreparationHandoff({
   const send = useCallback(
     async (item: PreparationReceipt, retry: boolean) => {
       const { reference, expiresAt } = item
+      if (submitted.current.has(reference)) return
       setErrors((current) => ({ ...current, [reference]: '' }))
       setLoading((current) => [...current, reference])
       const attemptKey = crypto.randomUUID()
@@ -143,6 +148,7 @@ export function useInquiryPreparationHandoff({
       let result: PreparationReceipt | null
       try {
         result = await submitPreparation({ reference, retry, attemptKey, hold: item.status === 'selection-invalid' })
+        if (submitted.current.has(reference)) return
         if (result.status === 'outcome-unknown' && result.attemptKey) {
           pendingAttempts.current[reference] = result.attemptKey
           rememberAttempt(reference, result.attemptKey, expiresAt)
@@ -150,10 +156,11 @@ export function useInquiryPreparationHandoff({
         if (result.status === 'outcome-unknown')
           result = await reconcile(reference, pendingAttempts.current[reference], statusReads.current?.signal)
       } catch {
+        if (submitted.current.has(reference)) return
         applyResult(reference, null)
         result = await reconcile(reference, attemptKey, statusReads.current?.signal)
       }
-      if (statusReads.current?.signal.aborted) return
+      if (statusReads.current?.signal.aborted || submitted.current.has(reference)) return
       applyResult(reference, result)
       if (retry && result?.status === 'try-again')
         setErrors((current) => ({
@@ -184,6 +191,8 @@ export function useInquiryPreparationHandoff({
           .then(async (prepared) => {
             if (disposed) return
             const reconciled = prepared.map((item) => {
+              const confirmed = submitted.current.get(item.reference)
+              if (confirmed) return confirmed
               const attemptKey = pendingAttempts.current[item.reference]
               if (settlesAttempt(item, attemptKey)) {
                 delete pendingAttempts.current[item.reference]
@@ -220,6 +229,7 @@ export function useInquiryPreparationHandoff({
             )
             for (const item of visible) {
               if (disposed) return
+              if (submitted.current.has(item.reference)) continue
               if (item.status === 'submitted') applyResult(item.reference, item)
               else if (
                 (item.status === 'saved-not-sent' || item.status === 'selection-invalid') &&

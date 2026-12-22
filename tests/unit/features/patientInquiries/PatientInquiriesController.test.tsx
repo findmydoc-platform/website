@@ -116,7 +116,6 @@ describe('PatientInquiriesController', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
-    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -159,6 +158,53 @@ describe('PatientInquiriesController', () => {
       expect(reads.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET'])
     },
   )
+
+  it('keeps the submitted inquiry accessible when an earlier status check returns a retry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const pending = {
+      reference: '730dc63f-2998-47b6-bf13-350cf0e87494',
+      authorizedAt: '2026-11-15T12:00:00.000Z',
+      expiresAt: '2026-11-16T12:00:00.000Z',
+      firstAttemptAt: '2026-11-15T12:01:00.000Z',
+      attemptKey: '9c62f249-6343-4f4b-9eb3-6807b9d6cb1b',
+      status: 'outcome-unknown' as const,
+      clinicName: 'Sample Clinic',
+    }
+    const submitted = {
+      ...pending,
+      attemptKey: 'b6f44da6-d80e-41f3-8629-3c13be41e78d',
+      status: 'submitted',
+      inquiryId: '23',
+    }
+    const reads = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => Response.json({ preparations: [pending], nextCursor: null }))
+    vi.stubGlobal('fetch', reads)
+    render(
+      <PatientInquiriesController api={createApi()} loginHref="/login" mode="index" initialPreparations={[pending]} />,
+    )
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+
+    const late = deferred<Response>()
+    reads
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce(Response.json({ preparations: [submitted], nextCursor: null }))
+    const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
+    const preparations = within(screen.getByRole('region', { name: handoff.name }))
+    fireEvent.click(preparations.getByRole('button', { name: handoff.check }))
+    await act(async () => {
+      fireEvent(window, new Event('focus'))
+    })
+    expect(preparations.getByRole('link').getAttribute('href')).toBe('/en/patient/inquiries/23')
+
+    await act(async () => {
+      late.resolve(Response.json({ preparations: [{ ...pending, status: 'try-again' }], nextCursor: null }))
+    })
+    expect(preparations.getByRole('link').getAttribute('href')).toBe('/en/patient/inquiries/23')
+    expect(preparations.queryByRole('button')).toBeNull()
+  })
 
   it('keeps inbox links available after resuming an empty draft list without restarting the load', async () => {
     const api = createApi()
@@ -1056,6 +1102,36 @@ describe('PatientInquiriesController', () => {
         .filter((link) => link.getAttribute('href')?.startsWith('/en/patient/inquiries/inquiry-')),
     ).toHaveLength(2)
   })
+
+  it.each(['unchanged', 'failed'])(
+    'restores access to older inquiries after an overlapping refresh (%s)',
+    async (refresh) => {
+      const firstPage = { ...queue, nextCursor: 'page-2' }
+      const latePage = deferred<PatientInquiryQueueDTO>()
+      const older = { ...item, id: 'inquiry-2', preview: 'Older inquiry after reconnect' }
+      const readQueue = vi.fn().mockResolvedValueOnce(firstPage).mockReturnValueOnce(latePage.promise)
+      if (refresh === 'failed') readQueue.mockRejectedValueOnce(new Error('Connection interrupted'))
+      else readQueue.mockResolvedValueOnce(firstPage)
+      readQueue.mockResolvedValueOnce({ ...queue, items: [older] })
+      render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+      const loadMore = await screen.findByRole('button', { name: 'Load more inquiries' })
+      fireEvent.click(loadMore)
+      expect(loadMore.hasAttribute('disabled')).toBe(true)
+      await act(async () => {
+        fireEvent(window, new Event('online'))
+      })
+      await act(async () => {
+        latePage.resolve({ ...queue, items: [{ ...older, preview: 'Outdated inquiry' }] })
+      })
+
+      expect(screen.queryByText('Outdated inquiry')).toBeNull()
+      expect(loadMore.hasAttribute('disabled')).toBe(false)
+      fireEvent.click(loadMore)
+      expect(await screen.findByText(older.preview)).toBeTruthy()
+      expect(screen.getByText(item.preview)).toBeTruthy()
+    },
+  )
 
   it('keeps attachment removal disabled while the upload is in flight', async () => {
     const upload = deferred<void>()

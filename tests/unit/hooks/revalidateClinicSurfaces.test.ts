@@ -143,6 +143,24 @@ describe('clinic surface revalidation hooks', () => {
     expect(getTagCalls()).toContain('surface:listing-comparison')
   })
 
+  it('retains the old clinic when the moved offer changes again before invalidation', async () => {
+    const callbacks: Array<() => Promise<void>> = []
+    afterMock.mockImplementation((callback: () => Promise<void>) => callbacks.push(callback))
+    const req = buildReq()
+    req.transactionID = 'tx'
+    req.payload.findByID = vi.fn().mockResolvedValue({ updatedAt: '2026-01-03T00:00:00Z' })
+    const previous = { id: 99, clinic: { id: 11, slug: 'old', status: 'approved' } }
+    const moved = { id: 99, clinic: { id: 12, slug: 'new', status: 'approved' }, updatedAt: '2026-01-02T00:00:00Z' }
+    await dispatchClinicTreatmentChangeRevalidation({ req, previousDoc: previous, doc: moved })
+    await dispatchClinicTreatmentChangeRevalidation({
+      req,
+      previousDoc: moved,
+      doc: { ...moved, updatedAt: '2026-01-03T00:00:00Z' },
+    })
+    for (const run of callbacks) await run()
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['surface:clinic-detail:11', 'surface:clinic-detail:12']))
+  })
+
   it('defers direct clinic media revalidation until the post-response callback', async () => {
     let postCommitCallback: (() => Promise<void>) | undefined
     afterMock.mockImplementation((callback: () => Promise<void>) => {

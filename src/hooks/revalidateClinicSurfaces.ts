@@ -447,7 +447,12 @@ const dispatchRelatedClinicSurfaceRevalidation = ({
             trash: true,
             select: { updatedAt: true },
           })
-          if (operation === 'delete' ? saved : !saved || (doc.updatedAt && saved.updatedAt !== doc.updatedAt)) return
+          if (
+            operation === 'delete'
+              ? saved
+              : !saved || (doc.updatedAt && Date.parse(saved.updatedAt) < Date.parse(doc.updatedAt))
+          )
+            return
         } catch (error: unknown) {
           req.payload.logger.error(
             { collection, id, err: toLoggedError(error) },

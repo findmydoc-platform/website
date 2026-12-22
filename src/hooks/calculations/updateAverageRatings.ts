@@ -62,7 +62,9 @@ async function updateEntityRating(
   context: Record<string, unknown>,
   req: PayloadRequest,
 ) {
+  const parentContext = req.context
   try {
+    req.context = { ...parentContext }
     await payload.update({
       collection,
       id: entityId,
@@ -78,6 +80,8 @@ async function updateEntityRating(
     })
   } catch (error) {
     payload.logger.error(error, `Error updating ${collection}:${entityId} average rating`)
+  } finally {
+    req.context = parentContext
   }
 }
 

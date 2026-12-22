@@ -50,6 +50,7 @@ export function useClinicInquiry({
   inquiryCreation,
   onSubmitContactRequest,
 }: UseClinicInquiryArgs) {
+  const [clearedDoctor, setClearedDoctor] = React.useState<string>()
   const [selectedDoctorId, setSelectedDoctorId] = React.useState('')
   const [selectedTreatmentId, setSelectedTreatmentId] = React.useState('')
   const [fields, setContactFormFields] = React.useState<ContactFormFields>(initialContactFormFields)
@@ -104,6 +105,13 @@ export function useClinicInquiry({
     [consentEvidence, contactFormSelectionError],
   )
 
+  const incompatible =
+    !hasSubmittedContact &&
+    !isSubmittingContact &&
+    selectedDoctorId &&
+    selectedTreatmentId &&
+    !treatments.find((item) => item.id === selectedTreatmentId)?.doctorIds?.includes(selectedDoctorId)
+
   const handleContactSubmit = React.useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault()
@@ -118,6 +126,8 @@ export function useClinicInquiry({
         setNotice({ kind: 'selection' })
         return
       }
+
+      if (incompatible) return
 
       setIsSubmittingContact(true)
       setRequiresReauthentication(false)
@@ -176,6 +186,7 @@ export function useClinicInquiry({
         if (reason === 'sessionExpired') {
           setRequiresReauthentication(true)
         } else {
+          if (reason === 'pairUnavailable') setContactFormSelectionError('pair')
           if (reason === 'doctorUnavailable' || reason === 'treatmentUnavailable') {
             setContactFormSelectionError(reason === 'doctorUnavailable' ? 'doctor' : 'treatment')
           }
@@ -197,6 +208,7 @@ export function useClinicInquiry({
       preview,
       selectedDoctorId,
       selectedTreatmentId,
+      incompatible,
     ],
   )
 
@@ -212,6 +224,7 @@ export function useClinicInquiry({
   const handleDoctorSelectionChange = React.useCallback(
     (doctorId: string) => {
       if (doctorId === selectedDoctorId) return
+      setClearedDoctor(undefined)
       setSelectedDoctorId(doctorId)
       resetContactFeedback()
     },
@@ -221,19 +234,24 @@ export function useClinicInquiry({
   const handleTreatmentSelectionChange = React.useCallback(
     (treatmentId: string) => {
       if (treatmentId === selectedTreatmentId) return
+      const treatment = treatments.find((item) => item.id === treatmentId)
+      const removed = treatment && selectedDoctorId && !treatment.doctorIds?.includes(selectedDoctorId)
+      setClearedDoctor(removed ? doctors.find((doctor) => doctor.id === selectedDoctorId)?.name : undefined)
+      if (removed) setSelectedDoctorId('')
       setSelectedTreatmentId(treatmentId)
       resetContactFeedback()
     },
-    [resetContactFeedback, selectedTreatmentId],
+    [doctors, resetContactFeedback, selectedDoctorId, selectedTreatmentId, treatments],
   )
 
   return {
+    clearedDoctor,
     selectedDoctorId,
     selectedTreatmentId,
     contactFormFields,
-    contactFormMessage,
-    contactFormMessageTone,
-    contactFormSelectionError,
+    contactFormMessage: incompatible ? feedback.pairUnavailable : contactFormMessage,
+    contactFormMessageTone: incompatible ? ('error' as const) : contactFormMessageTone,
+    contactFormSelectionError: incompatible ? ('pair' as const) : contactFormSelectionError,
     isSubmittingContact,
     hasSubmittedContact,
     isPhoneLocked,

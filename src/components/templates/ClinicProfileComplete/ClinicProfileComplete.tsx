@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { ArrowRight, Check, X } from 'lucide-react'
+import { ArrowRight, Check, Info, X } from 'lucide-react'
 import { Heading } from '@/components/atoms/Heading'
 import { RatingStars } from '@/components/molecules/RatingSummary'
 import { Button } from '@/components/atoms/button'
@@ -13,7 +13,7 @@ import { ClinicProfileReviews, ReviewEntry } from '@/components/organisms/Clinic
 import type { ReviewReporting } from '@/components/organisms/ClinicProfileReviews/ReviewReportForm'
 import { ClinicProfileSectionHeading } from '@/components/organisms/ClinicProfile/ClinicProfileSectionHeading'
 import { clinicInquirySectionId } from '@/i18n/clinicProfilePath'
-import type { ClinicDetailData } from '@/features/clinicDetail/contracts'
+import type { ClinicDetailData, LoadClinicReviews } from '@/features/clinicDetail/contracts'
 import { ClinicProfileExperience } from '@/components/organisms/ClinicProfile/ClinicProfileExperience'
 import type { ClinicProfileProps } from '@/components/organisms/ClinicProfile/ClinicProfile'
 import { useClinicProfileCopy } from '@/components/organisms/ClinicProfile/clinicProfileCopy'
@@ -48,6 +48,7 @@ export type ClinicProfileCompleteProps = {
   profileNotice?: React.ReactNode
   reviewSubmission?: React.ReactNode
   reviewReporting?: ReviewReporting
+  reviewLoader?: LoadClinicReviews
 }
 
 export function ClinicProfileComplete({
@@ -63,10 +64,11 @@ export function ClinicProfileComplete({
   profileNotice,
   reviewSubmission,
   reviewReporting,
+  reviewLoader,
 }: ClinicProfileCompleteProps) {
   const copy = useClinicProfileCopy()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
-  const [selectionAnnouncement, setSelectionAnnouncement] = React.useState('')
+  const [lastSelection, setLastSelection] = React.useState<'doctor' | 'treatment'>()
   const experience = React.useRef<HTMLDivElement>(null)
   const inquiryFeedback = React.useRef<HTMLDivElement>(null)
   const inquiryHeading = React.useRef<HTMLHeadingElement>(null)
@@ -143,6 +145,12 @@ export function ClinicProfileComplete({
   }, [])
   const selectedDoctor = data.doctors.find((doctor) => doctor.id === inquiry.selectedDoctorId)
   const selectedTreatment = data.treatments.find((treatment) => treatment.id === inquiry.selectedTreatmentId)
+  const removalNotice =
+    inquiry.clearedDoctor && selectedTreatment && !inquiry.isSubmitted
+      ? copy.inquiry.doctorCleared(inquiry.clearedDoctor, selectedTreatment.name)
+      : null
+  const announcedSelection =
+    lastSelection === 'doctor' ? selectedDoctor : lastSelection === 'treatment' ? selectedTreatment : undefined
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
     selectedTreatment?.priceFrom != null ? copy.treatmentsPrice(selectedTreatment.priceFrom) : undefined
@@ -152,7 +160,7 @@ export function ClinicProfileComplete({
     if (id === inquiry.selectedDoctorId) return
     const doctor = data.doctors.find((item) => item.id === id)
     inquiry.onDoctorChange(id)
-    setSelectionAnnouncement(doctor ? copy.inquiry.selectedFor(doctor.name) : '')
+    setLastSelection(doctor ? 'doctor' : undefined)
     animateChoice(doctor ? 'doctor' : null)
   }
 
@@ -160,7 +168,7 @@ export function ClinicProfileComplete({
     if (id === inquiry.selectedTreatmentId) return
     const treatment = data.treatments.find((item) => item.id === id)
     inquiry.onTreatmentChange(id)
-    setSelectionAnnouncement(treatment ? copy.inquiry.selectedFor(treatment.name) : '')
+    setLastSelection(treatment ? 'treatment' : undefined)
     animateChoice(treatment ? 'treatment' : null)
   }
 
@@ -202,7 +210,8 @@ export function ClinicProfileComplete({
   return (
     <div ref={attachProfileExperience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
       <p role="status" aria-atomic="true" className="sr-only">
-        {selectionAnnouncement}
+        {removalNotice ??
+          (!inquiry.isSubmitted && announcedSelection ? copy.inquiry.selectedFor(announcedSelection.name) : null)}
       </p>
       <ClinicProfileExperience
         data={data}
@@ -217,10 +226,12 @@ export function ClinicProfileComplete({
         onDoctorChange={(id) => selectDoctor(id || '')}
         onTreatmentChange={(id) => selectTreatment(id || '')}
         onInquiry={jumpToInquiry}
-        reviews={({ openDetail }) => (
+        reviews={({ openDetail, inPanel }) => (
           <ClinicProfileReviews
             ratingValue={data.trust.ratingValue}
             reviews={data.reviews}
+            inPanel={inPanel}
+            loadPage={reviewLoader}
             navigation={{ doctors: data.doctors, treatments: data.treatments, openDetail }}
             reporting={reviewReporting}
           />
@@ -341,6 +352,11 @@ export function ClinicProfileComplete({
                             onRemove={() => selectDoctor('')}
                           />
                         ) : null}
+                        {removalNotice && (
+                          <p className="text-xs leading-relaxed [overflow-wrap:anywhere] text-secondary">
+                            {removalNotice}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="mt-3 shrink-0 border-t border-border pt-4 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">
@@ -410,6 +426,7 @@ export function ClinicProfileComplete({
           aria-hidden={!mobileActionVisible}
           className={`${motion.inquiryRail} fixed inset-x-0 bottom-0 z-30 flex min-h-[69px] items-center justify-between gap-3 border-t bg-background px-6 pt-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] shadow-lg min-[600px]:gap-[18px] min-[600px]:px-8 lg:hidden`}
         >
+          {removalNotice && <MobileRemovalNotice key={removalNotice} message={removalNotice} />}
           <div className="min-w-0 space-y-1 text-[11px] leading-tight font-semibold min-[600px]:text-xs">
             {selectedTreatment ? (
               <div className="flex items-start gap-1.5">
@@ -450,6 +467,18 @@ export function ClinicProfileComplete({
           </Button>
         </section>
       ) : null}
+    </div>
+  )
+}
+
+function MobileRemovalNotice({ message }: { message: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`${motion.removalNotice} pointer-events-none absolute bottom-full left-1/2 mb-6 flex w-max max-w-[min(37.5rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3 text-[11px] leading-relaxed text-secondary-foreground shadow-lg min-[600px]:text-xs [@media(max-height:400px)]:mb-1 [@media(max-height:400px)]:py-1.5`}
+    >
+      <Info className="size-4 shrink-0" />
+      <span className="[overflow-wrap:anywhere] [@media(max-height:400px)]:line-clamp-2">{message}</span>
     </div>
   )
 }

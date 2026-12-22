@@ -23,6 +23,7 @@ const ownClinic = 'seed-clinic-izmir-coast'
 describe('native group-access seed preservation', () => {
   let payload: Payload
   let operator: PayloadRequest
+  let initialStatus: string
   const staffIds: Array<number | string> = []
   const prefix = testSlug('clinicGroupSeeds.lifecycle.test.ts')
   const readId = async (collection: 'clinicGroups' | 'clinics', stableId: string) =>
@@ -35,9 +36,9 @@ describe('native group-access seed preservation', () => {
         overrideAccess: true,
       })
     ).docs[0]!.id
-  const seed = async (collection: 'clinicGroups' | 'clinics', stableIds?: string[]) => {
-    const step = demoPlan.find((step) => step.kind === 'collection' && step.collection === collection)!
-    if (step.kind !== 'collection') throw new Error('Missing collection seed')
+  const seed = async (stepName: string, stableIds?: string[]) => {
+    const step = demoPlan.find((step) => step.name === stepName)
+    if (step?.kind !== 'collection') throw new Error(`Missing collection seed ${stepName}`)
     const callerState = {
       transactionID: operator.transactionID,
       payloadDataLoader: operator.payloadDataLoader,
@@ -47,7 +48,7 @@ describe('native group-access seed preservation', () => {
     const result = await importCollection({
       payload,
       kind: 'demo',
-      collection,
+      collection: step.collection,
       fileName: step.fileName,
       mapping: step.mapping,
       upsertPolicy: step.upsertPolicy,
@@ -72,7 +73,14 @@ describe('native group-access seed preservation', () => {
       },
       payload,
     )
-    expect((await seed('clinicGroups')).failures).toEqual([])
+    const previous = await payload.find({
+      collection: 'clinics',
+      where: { stableId: { equals: ownClinic } },
+      depth: 0,
+      limit: 1,
+    })
+    initialStatus = previous.docs[0]?.status ?? 'pending'
+    expect((await seed('clinic-groups')).failures).toEqual([])
     expect((await seed('clinics', [ownClinic, 'seed-clinic-istanbul-bosphorus'])).failures).toEqual([])
   }, 60_000)
   afterAll(async () => {
@@ -83,9 +91,32 @@ describe('native group-access seed preservation', () => {
     }
   })
 
+  it('leaves existing publication unchanged and new clinics pending in the first import step', async () => {
+    const clinic = await payload.findByID({
+      collection: 'clinics',
+      id: await readId('clinics', ownClinic),
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(clinic).toMatchObject({ status: initialStatus, participationStatus: 'approved' })
+  })
+
   it('reuses stable groups and clinics without changing a protected activated principal', async () => {
     const groupId = await readId('clinicGroups', 'seed-group-coastal')
     const clinicId = await readId('clinics', ownClinic)
+    const ownedRecords = new Map([
+      ['clinicMedia', 'seed-clinic-media-5'],
+      ['clinics', ownClinic],
+      ['doctors', 'seed-doctor-elif-arslan'],
+      ['clinicTreatments', 'seed-clinic-treatment-13'],
+      ['doctorTreatments', 'seed-doctor-treatment-09'],
+    ])
+    for (const step of demoPlan) {
+      if (step.kind !== 'collection' || step.name === 'clinics' || step.name === 'doctor-profile-images') continue
+      const stableId = ownedRecords.get(step.fileName)
+      if (!stableId) continue
+      expect((await seed(step.name, [stableId])).failures).toEqual([])
+    }
     const person = await asClinicScopedPayloadUser(
       payload,
       await createClinicTestUser(payload, { emailPrefix: `${prefix}-manager`, createdStaffIds: staffIds }),
@@ -98,11 +129,14 @@ describe('native group-access seed preservation', () => {
       depth: 0,
       overrideAccess: true,
     })
-    const repeatedGroups = await seed('clinicGroups')
+    const repeatedGroups = await seed('clinic-groups')
     expect(repeatedGroups).toMatchObject({ created: 0, updated: 0, failures: [] })
     expect((await seed('clinics', [ownClinic, 'seed-clinic-istanbul-bosphorus'])).failures).toEqual([])
     expect(await readId('clinicGroups', 'seed-group-coastal')).toBe(groupId)
     expect(await readId('clinics', ownClinic)).toBe(clinicId)
+    expect(await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })).toMatchObject({
+      status: 'approved',
+    })
     const after = await payload.findByID({
       collection: 'clinicStaff',
       id: Number(person.id),

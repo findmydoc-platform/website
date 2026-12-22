@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { UiLink } from '@/components/molecules/Link'
@@ -26,6 +26,7 @@ import type {
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
 import { reportClinicReview } from '@/features/clinicDetail/reviewReport'
+import { loadClinicReviews } from '@/features/clinicDetail/reviewDirectory'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
 const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
@@ -69,6 +70,7 @@ type ClinicDetailClientAdapterProps = {
   }
   inquiryCreation?: PatientInquiryCreationContext
   reviewSubmissionAccess?: { isPatient: boolean; loginHref: string }
+  reviewDirectoryEnabled?: boolean
   cookieConsentConfig?: CookieConsentConfig | null
   cookieConsentInitialConsent?: CookieConsentState | null
 }
@@ -83,11 +85,13 @@ export function ClinicDetailClientAdapter({
   favorite,
   inquiryCreation = guestInquiry,
   reviewSubmissionAccess,
+  reviewDirectoryEnabled,
   cookieConsentConfig,
   cookieConsentInitialConsent,
 }: ClinicDetailClientAdapterProps) {
   const { clinicId, clinicName, clinicSlug, doctors, treatments, trust } = data
   const pagePath = clinicProfilePath(clinicSlug, locale)
+  const reviewLoader = useMemo(() => loadClinicReviews(pagePath), [pagePath])
   const shareUrl = new URL(pagePath, getServerSideURL()).href
   const loginHref = favorite?.loginHref ?? buildPatientLoginHref(pagePath, locale)
   const profileCopy = createClinicProfileCopy(locale, copyInput)
@@ -208,6 +212,7 @@ export function ClinicDetailClientAdapter({
           standalone
         />
       }
+      reviewLoader={reviewDirectoryEnabled && data.reviews.hasMore ? reviewLoader : undefined}
       reviewReporting={
         preview
           ? { submit: async () => 'received', loginHref: '#' }

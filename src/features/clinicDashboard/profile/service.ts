@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   commitTransaction,
   initTransaction,
@@ -13,6 +14,8 @@ import { validateOpeningHours } from '@/collections/clinics/openingHours'
 import { validateClinicPostalCodeValue } from '@/collections/clinics/postalCode'
 import { dispatchClinicChangeRevalidation } from '@/hooks/revalidateClinicSurfaces'
 import {
+  CLINIC_PROFILE_CONTRACT_HEADER,
+  CLINIC_PROFILE_CONTRACT_VERSION,
   clinicProfileCountry,
   clinicProfileSourceFieldLimits,
   clinicProfileSupportedLanguageValues,
@@ -59,6 +62,69 @@ const relationId = (value: unknown): RelationId | null => {
 }
 
 const stringValue = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+const visitInformationDTO = (
+  visit: Clinic['visitInformation'] | ClinicProfileDraft['visitInformation'],
+): ClinicProfileSourceFieldsDTO['visitInformation'] => {
+  const attributes = visit?.facilities?.attributes ?? []
+  const accessibility = visit?.facilities?.accessibility ?? []
+  const inpatientBeds = visit?.facilities?.inpatientBeds ?? undefined
+  const dto: NonNullable<ClinicProfileSourceFieldsDTO['visitInformation']> = {}
+  if (attributes.length || accessibility.length || inpatientBeds !== undefined) {
+    dto.facilities = { attributes, accessibility, inpatientBeds }
+  }
+
+  const airportTransfer = visit?.arrival?.airportTransfer === true
+  const airportTravelMinutes = visit?.arrival?.airportTravelMinutes ?? undefined
+  const directions = visit?.arrival?.directions?.trim() || undefined
+  const transferConditions = visit?.arrival?.transferConditions?.trim() || undefined
+  if (airportTransfer || airportTravelMinutes !== undefined || directions || transferConditions) {
+    dto.arrival = { airportTransfer, airportTravelMinutes, directions, transferConditions }
+  }
+
+  const coordinationLanguages = visit?.internationalCare?.coordinationLanguages ?? []
+  const writtenPlanLanguages = visit?.internationalCare?.writtenPlanLanguages ?? []
+  const interpretationAvailable = visit?.internationalCare?.interpretationAvailable === true
+  const interpretationLanguages = visit?.internationalCare?.interpretationLanguages ?? []
+  const supportNotes = visit?.internationalCare?.supportNotes?.trim() || undefined
+  if (
+    coordinationLanguages.length ||
+    writtenPlanLanguages.length ||
+    interpretationAvailable ||
+    interpretationLanguages.length ||
+    supportNotes
+  ) {
+    dto.internationalCare = {
+      coordinationLanguages,
+      writtenPlanLanguages,
+      interpretationAvailable,
+      interpretationLanguages,
+      supportNotes,
+    }
+  }
+  return Object.keys(dto).length ? dto : undefined
+}
+
+const visitInformationData = (visit: ClinicProfileSourceFieldsDTO['visitInformation']): Clinic['visitInformation'] => ({
+  arrival: {
+    airportTransfer: visit?.arrival?.airportTransfer ?? false,
+    airportTravelMinutes: visit?.arrival?.airportTravelMinutes ?? null,
+    directions: visit?.arrival?.directions || null,
+    transferConditions: visit?.arrival?.transferConditions || null,
+  },
+  internationalCare: {
+    coordinationLanguages: visit?.internationalCare?.coordinationLanguages ?? [],
+    writtenPlanLanguages: visit?.internationalCare?.writtenPlanLanguages ?? [],
+    interpretationAvailable: visit?.internationalCare?.interpretationAvailable ?? false,
+    interpretationLanguages: visit?.internationalCare?.interpretationLanguages ?? [],
+    supportNotes: visit?.internationalCare?.supportNotes || null,
+  },
+  facilities: {
+    attributes: visit?.facilities?.attributes ?? [],
+    accessibility: visit?.facilities?.accessibility ?? [],
+    inpatientBeds: visit?.facilities?.inpatientBeds ?? null,
+  },
+})
 
 const supportedLanguages = (value: unknown): ClinicProfileSupportedLanguage[] => {
   if (!Array.isArray(value)) return []
@@ -125,6 +191,7 @@ const sourceFieldsDTO = (
   name: stringValue(profile.name),
   ...(openingHoursDTO(profile.openingHours) ? { openingHours: openingHoursDTO(profile.openingHours) } : {}),
   supportedLanguages: supportedLanguages(profile.supportedLanguages),
+  visitInformation: visitInformationDTO(profile.visitInformation),
 })
 
 const readProfileContext = async (req: PayloadRequest, clinicId: RelationId): Promise<ProfileReadContext> => {
@@ -241,6 +308,28 @@ const requireCurrentPublishedRevision = (clinic: Clinic, expected: number): void
   }
 }
 
+const requireReviewableVisitChanges = (req: PayloadRequest, clinic: Clinic, draft: ClinicProfileDraft): void => {
+  if (req.headers.get(CLINIC_PROFILE_CONTRACT_HEADER) === CLINIC_PROFILE_CONTRACT_VERSION) return
+
+  const comparableVisit = (profile: Clinic | ClinicProfileDraft) => {
+    const visit = visitInformationDTO(profile.visitInformation)
+    if (visit?.facilities) {
+      visit.facilities.attributes = [...visit.facilities.attributes].sort()
+      visit.facilities.accessibility = [...visit.facilities.accessibility].sort()
+    }
+    if (visit?.internationalCare) {
+      const care = visit.internationalCare
+      care.coordinationLanguages = [...care.coordinationLanguages].sort()
+      care.writtenPlanLanguages = [...care.writtenPlanLanguages].sort()
+      care.interpretationLanguages = [...care.interpretationLanguages].sort()
+    }
+    return visit
+  }
+  if (!isDeepStrictEqual(comparableVisit(clinic), comparableVisit(draft))) {
+    throw new ClinicProfileServiceError('conflict', 'This client cannot review changes to visit information.')
+  }
+}
+
 const requireCity = (context: ProfileReadContext, cityId: string | undefined): City | undefined => {
   if (!cityId) return undefined
   const city = context.citiesById.get(cityId)
@@ -280,6 +369,9 @@ const draftData = ({
       ...(city ? { city: city.id } : {}),
     },
     openingHours: input.draft.openingHours,
+    visitInformation: visitInformationData(
+      input.draft.visitInformation ?? visitInformationDTO(context.draft?.visitInformation),
+    ),
   }
 }
 
@@ -298,6 +390,7 @@ const draftDataFromPublished = (context: ProfileReadContext): RequiredDataFromCo
     name: context.clinic.name,
     description: structuredClone(context.clinic.description) as ClinicProfileDraft['description'],
     supportedLanguages: context.clinic.supportedLanguages ?? [],
+    visitInformation: structuredClone(context.clinic.visitInformation),
     address: {
       country: context.country.id,
       street: stringValue(context.clinic.address?.street),
@@ -417,6 +510,7 @@ export const discardClinicProfileDraft = async (
     if (context.draft.revision !== input.expectedDraftRevision) {
       throw new ClinicProfileServiceError('conflict', 'The clinic profile draft changed.')
     }
+    requireReviewableVisitChanges(req, context.clinic, context.draft)
 
     const result = await req.payload.delete({
       collection: 'clinicProfileDrafts',
@@ -497,6 +591,7 @@ export const publishClinicProfileDraft = async (
       throw new ClinicProfileServiceError('conflict', 'The clinic profile draft changed.')
     }
 
+    requireReviewableVisitChanges(req, context.clinic, context.draft)
     const city = validateDraftForPublication(context.draft, context.citiesById)
     const clinicUpdate = await req.payload.update({
       collection: 'clinics',
@@ -515,6 +610,7 @@ export const publishClinicProfileDraft = async (
           city: city.id,
         },
         openingHours: context.draft.openingHours,
+        visitInformation: visitInformationData(visitInformationDTO(context.draft.visitInformation)),
       },
       depth: 0,
       overrideAccess: true,

@@ -43,15 +43,6 @@ const minimumOpeningHours: ClinicDetailOpeningHours = {
   saturday: closed,
   sunday: closed,
 }
-const doctorIdsByTreatment: Record<string, string[]> = {
-  'treatment-1': ['doctor-2', 'doctor-9'],
-  'treatment-2': ['doctor-2', 'doctor-5'],
-  'treatment-3': ['doctor-2', 'doctor-12'],
-  'treatment-4': ['doctor-6'],
-  'treatment-5': ['doctor-3'],
-  'treatment-6': ['doctor-1'],
-  'treatment-8': ['doctor-8'],
-}
 const reviewReferences: Record<
   string,
   { doctor?: ClinicDetailReviewReference; treatment?: ClinicDetailReviewReference }
@@ -85,10 +76,6 @@ const storyData: ClinicDetailData = {
     thursday: regularDay,
     friday: morning,
   },
-  treatments: clinicDetailFixture.treatments.map((treatment) => ({
-    ...treatment,
-    doctorIds: doctorIdsByTreatment[treatment.id],
-  })),
   doctors: clinicDetailFixture.doctors.slice(0, 12).map((doctor, index) => ({
     ...doctor,
     contactHref,
@@ -246,11 +233,17 @@ export const Full: Story = { args: { ports: 'map-allowed' } }
 
 const estimatedTreatment = {
   id: 'assessment',
+  doctorIds: [storyData.doctors[0]!.id],
   name: 'Comprehensive diagnostic assessment',
   category: 'Diagnostics',
   priceFrom: 1200,
 }
-const zeroPriceTreatment = { id: 'brief-consultation', name: 'Introductory consultation', priceFrom: 0 }
+const zeroPriceTreatment = {
+  id: 'brief-consultation',
+  doctorIds: [storyData.doctors[0]!.id],
+  name: 'Introductory consultation',
+  priceFrom: 0,
+}
 function matchesEuroAmount(value: number) {
   const amount = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -260,7 +253,7 @@ function matchesEuroAmount(value: number) {
   return (text: string) => text.split(/\s+/).includes(amount)
 }
 
-const unpricedTreatment = { id: 'follow-up', name: 'Follow-up assessment' }
+const unpricedTreatment = { id: 'follow-up', doctorIds: [storyData.doctors[0]!.id], name: 'Follow-up assessment' }
 const minimumDoctor = storyData.doctors[0]!
 const minimumPhoto = storyData.galleryImages[0]!
 const minimumProfile: ClinicDetailData = {
@@ -412,6 +405,40 @@ export const LongSelections: Story = {
         storyData.doctors[1]!,
       ],
     },
+  },
+}
+
+export const ChangeTreatment: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const doctor = args.data.doctors[0]!
+    const treatment = args.data.treatments[3]!
+    await choose(canvas, 'Doctor', doctor.name)
+    await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
+    const directory = within(await canvas.findByRole('tabpanel', { name: /treatments/i }))
+    const toggle = directory.getByRole('button', { name: 'View all treatments' })
+    toggle.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(toggle).toHaveFocus()
+    await userEvent.click(directory.getByRole('button', { name: `Select treatment: ${treatment.name}` }))
+    const preference = canvas.getByRole('combobox', { name: 'Doctor' })
+    await expect(preference).not.toHaveTextContent(doctor.name)
+    await expect(preference).toHaveAccessibleDescription(expect.stringContaining(doctor.name))
+    const summary = canvas.queryByRole('complementary', { name: 'Plan your inquiry' })
+    await userEvent.click(preference)
+    const popup = within(
+      await within(document.body).findByRole('dialog', { name: profileCopy.inquiry.searchDoctorOptions }),
+    )
+    await userEvent.click(popup.getByRole('button', { name: profileCopy.doctors.viewAll }))
+    await userEvent.type(popup.getByRole('combobox'), doctor.name)
+    await expect(popup.getByRole('status')).toHaveTextContent(profileCopy.directory.incompatibleDoctor)
+    await userEvent.keyboard('{Escape}')
+    await expect(preference).toHaveAccessibleDescription(expect.stringContaining(doctor.name))
+    if (summary) {
+      await expect(
+        within(summary).getByText((text) => text.includes(doctor.name) && text.includes(treatment.name)),
+      ).toBeVisible()
+    }
   },
 }
 
@@ -748,7 +775,7 @@ export const PickerKeyboard: Story = {
 
     for (const [label, choices] of [
       ['Treatment', args.data.treatments],
-      ['Doctor', args.data.doctors],
+      ['Doctor', args.data.doctors.filter((doctor) => args.data.treatments.at(-1)?.doctorIds?.includes(doctor.id))],
     ] as const) {
       const name = choices.at(-1)!.name
       await choose(canvas, label, name)
@@ -780,12 +807,17 @@ export const PickerKeyboard: Story = {
       await userEvent.type(filteredSearch, 'nonexistent option')
       await waitFor(() => {
         expect(filteredPopup.queryAllByRole('option')).toHaveLength(0)
+        expect(filteredPopup.getByRole('status')).not.toBeEmptyDOMElement()
         expect(filteredSearch).not.toHaveAttribute('aria-activedescendant')
       })
       await userEvent.clear(filteredSearch)
       await userEvent.type(filteredSearch, choices[0]!.name)
       const filteredChoice = await filteredPopup.findByRole('option', { name: choices[0]!.name, selected: true })
       await expect(filteredSearch).toHaveAttribute('aria-activedescendant', filteredChoice.id)
+      filteredPopup.getByRole('button', { name: 'Clear search' }).focus()
+      await userEvent.keyboard('{Enter}')
+      await expect(filteredSearch).toHaveFocus()
+      await expect(filteredSearch).toHaveValue('')
       await userEvent.keyboard('{Escape}')
       await expect(picker).toHaveFocus()
       await expect(picker).toHaveTextContent(name)
@@ -954,7 +986,7 @@ export const TabDuringScroll: Story = {
 export const DirectoryPanelBack: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const trigger = canvas.getByRole('button', { name: 'View all treatments' })
+    const trigger = canvas.getByRole('button', { name: `View all ${args.data.treatments.length} treatments` })
     const treatment = args.data.treatments[0]!
     const treatmentPreview = within(trigger.closest('section')!)
     await expect(treatmentPreview.getAllByRole('button')).toHaveLength(5)

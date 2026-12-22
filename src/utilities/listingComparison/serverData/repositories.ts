@@ -1,3 +1,4 @@
+import { PublicPairRead } from '@/features/clinicPairs/eligibility'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -188,19 +189,18 @@ export async function findListingComparisonCatalog(payload: Payload): Promise<Li
   }
 }
 
-export async function findClinicTreatmentsForClinics(
-  payload: Payload,
-  clinicIds: number[],
-): Promise<Clinictreatment[]> {
-  if (clinicIds.length === 0) return []
+export async function findClinicTreatmentsForClinics(payload: Payload, clinicIds: number[]) {
+  const pairUpdates: string[] = []
 
   const allDocs: Clinictreatment[] = []
   const clinicIdChunks = chunkArray(clinicIds, CLINIC_CHUNK_SIZE)
 
   for (const clinicIdChunk of clinicIdChunks) {
+    const publicPairRead = new PublicPairRead(clinicIdChunk)
     const chunkDocs = await collectAllPages<Clinictreatment>(async (page) => {
       const result = await payload.find({
         collection: 'clinictreatments',
+        context: { publicPairRead },
         depth: 0,
         page,
         limit: QUERY_PAGE_SIZE,
@@ -237,9 +237,10 @@ export async function findClinicTreatmentsForClinics(
     })
 
     allDocs.push(...chunkDocs)
+    pairUpdates.push(...(await publicPairRead.timestamps()))
   }
 
-  return allDocs
+  return { offers: allDocs, pairUpdates }
 }
 
 export async function findLatestApprovedReviewDateForClinics(

@@ -208,5 +208,12 @@
     "treatmentStableId": "10000000-0000-0000-0000-000000000004",
     "price": 1880,
     "active": true
+  },
+  {
+    "stableId": "seed-clinic-treatment-31",
+    "clinicStableId": "seed-clinic-bursa-green",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000008",
+    "price": 1950,
+    "active": true
   }
 ]

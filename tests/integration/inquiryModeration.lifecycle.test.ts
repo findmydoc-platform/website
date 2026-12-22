@@ -29,7 +29,8 @@ import {
   releaseInquiryLegalHold,
 } from '@/features/inquiryRetention/service'
 import { moderationReviewDueAt } from '@/features/inquiryRetention/policy'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -64,7 +65,7 @@ describe('inquiry moderation lifecycle', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected baseline city')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
 
@@ -147,8 +148,7 @@ describe('inquiry moderation lifecycle', () => {
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   it('opens a report for the opposite-party message without restricting content or a foreign tenant', async () => {

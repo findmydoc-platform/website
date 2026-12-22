@@ -1,8 +1,9 @@
 import {
   doctorSourceAccess,
   doctorCreateAccess,
-  doctorRelatedPublicRead,
+  doctorAssignmentPublicRead,
   guardDoctorOperation,
+  guardDoctorPairDelete,
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
@@ -24,13 +25,14 @@ export const DoctorTreatments: CollectionConfig = {
     defaultColumns: ['doctor', 'treatment', 'specializationLevel'],
   },
   access: {
-    read: doctorRelatedPublicRead,
+    read: doctorAssignmentPublicRead,
     create: doctorCreateAccess,
     update: doctorSourceAccess('doctor.clinic'),
     delete: isPlatformStaff,
   },
   hooks: {
     beforeOperation: [guardDoctorOperation],
+    beforeDelete: [guardDoctorPairDelete],
     afterOperation: [verifyDoctorOperation],
     beforeChange: [stableIdBeforeChangeHook, guardDoctorChange],
     afterChange: [revalidateDoctorTreatmentChange],

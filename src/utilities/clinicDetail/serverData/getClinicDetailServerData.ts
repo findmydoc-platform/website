@@ -1,3 +1,4 @@
+import { PublicPairRead } from '@/features/clinicPairs/eligibility'
 import type { Payload } from 'payload'
 
 import configPromise from '@payload-config'
@@ -21,8 +22,7 @@ import { resolveMediaDescriptorFromLoadedRelation } from '@/utilities/media/rela
 import { richTextToPlainText } from '@/features/clinicDashboard/profile/richText'
 import { mapClinicToClinicDetailSourceData } from './mappers'
 import {
-  countApprovedClinicReviews,
-  countApprovedDoctorReviews,
+  readClinicReviewSummary,
   findAccreditationsByIds,
   findApprovedClinicReviewsByClinicId,
   findCitiesByIds,
@@ -129,7 +129,7 @@ const getCachedPublicClinicDetailServerDataByIdentity = ({ id, slug }: PublicCli
 
       return readClinicDetailSourceData(payload, slug, { draft: false, locale })
     },
-    ['clinic-detail-server-data-v8', String(id), slug, locale],
+    ['clinic-detail-server-data-v10', String(id), slug, locale],
     {
       tags: buildClinicDetailDataCacheTags({ id, slug }),
     },
@@ -257,30 +257,34 @@ async function readClinicDetailSourceData(
   const { draft, locale } = options
   const clinic = await findClinicBySlug(payload, slug, draft, locale)
   if (!clinic) return null
+  const publicPairs = new PublicPairRead([clinic.id])
   const profileImages = buildPublicProfileImages(payload, clinic, locale)
 
-  const [clinicTreatments, doctors, clinicReviewCount, approvedClinicReviews] = await Promise.all([
-    findClinicTreatmentsByClinicId(payload, clinic.id, locale),
-    findDoctorsByClinicId(payload, clinic.id, locale),
-    countApprovedClinicReviews(payload, clinic.id),
+  const [
+    clinicTreatments,
+    doctors,
+    { docs: approvedClinicReviews, totalDocs: clinicReviewCount },
+    { doctorReviewCounts, reviewPairs },
+  ] = await Promise.all([
+    findClinicTreatmentsByClinicId(payload, clinic.id, locale, publicPairs),
+    findDoctorsByClinicId(payload, clinic.id, locale, publicPairs),
     findApprovedClinicReviewsByClinicId(payload, clinic.id),
+    readClinicReviewSummary(payload, clinic.id),
   ])
 
   const doctorIds = doctors.map((doctor) => doctor.id)
   const reviewIds = approvedClinicReviews.map((review) => review.id)
 
-  const [doctorSpecialties, doctorTreatmentAssignments, doctorReviewCounts, doctorMediaByDoctorId, reviewResponses] =
-    await Promise.all([
-      findDoctorSpecialtiesByDoctorIds(payload, doctorIds, locale),
-      clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds) : [],
-      countApprovedDoctorReviews(payload, doctorIds),
-      buildDoctorProfileDescriptorsByDoctorId({
-        payload,
-        doctors,
-        locale,
-      }),
-      findPublicReviewResponsesByReviewIds(payload, reviewIds),
-    ])
+  const [doctorSpecialties, doctorTreatmentAssignments, doctorMediaByDoctorId, reviewResponses] = await Promise.all([
+    findDoctorSpecialtiesByDoctorIds(payload, doctorIds, locale, publicPairs),
+    clinicTreatments.length ? findDoctorTreatmentAssignments(payload, doctorIds, publicPairs) : [],
+    buildDoctorProfileDescriptorsByDoctorId({
+      payload,
+      doctors,
+      locale,
+    }),
+    findPublicReviewResponsesByReviewIds(payload, reviewIds),
+  ])
 
   const accreditationLookupIds = collectAccreditationLookupIds(clinic.accreditations)
   const cityLookupIds = collectCityLookupIds(clinic.address?.city)
@@ -306,6 +310,7 @@ async function readClinicDetailSourceData(
     approvedClinicReviews,
     reviewResponses,
     doctorReviewCounts,
+    reviewPairs,
     accreditations: accreditationDocs as Accreditation[],
     cities: cityDocs as City[],
   })

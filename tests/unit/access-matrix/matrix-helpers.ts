@@ -111,6 +111,27 @@ export function createMatrixAccessTest(
   return async (_description: string, user: TestUser, userType: UserType) => {
     const req = createMockReq(user)
     const scenario = getConditionalScenarioFor(collectionSlug, operation, expectation)
+    if (scenario?.kind === 'clinic-source-public' && (userType === 'anonymous' || userType === 'patient')) {
+      const payload = req.payload as unknown as MockPayload
+      payload.find.mockImplementation(async ({ collection }: { collection: string }) => ({
+        docs: (
+          {
+            clinics: [{ id: 11, status: 'approved' }],
+            treatments: [{ id: 34 }],
+            doctors: [
+              { id: 17, active: true, clinic: 11 },
+              { id: 18, active: true, clinic: 11 },
+            ],
+            clinictreatments: [{ id: 27, treatment: 34, active: true, clinic: 11 }],
+            doctortreatments: [
+              { id: 49, treatment: 34, doctor: 17 },
+              { id: 50, treatment: 35, doctor: 18 },
+            ],
+          } as Record<string, unknown[]>
+        )[collection],
+        hasNextPage: false,
+      }))
+    }
     if (scenario?.kind === 'platform-staff-role' && userType === 'platform') {
       const payload = req.payload as unknown as MockPayload
       payload.find.mockResolvedValue({ docs: [{ id: 10, role: 'admin' }] })
@@ -568,8 +589,17 @@ function validateConditional(ctx: ValidationContext, value: unknown) {
     case 'clinic-source-public':
       if (ctx.userType === 'platform') expect(value).toBe(true)
       else if (ctx.userType === 'clinic') expectFilter(value, scenario.path, getClinicIdFromUser(ctx.user), ctx)
-      else if (scenario.activePath) expectFilter(value, scenario.activePath, true, ctx)
-      else expect(value).toBe(true)
+      else {
+        const ids: Record<string, number> = {
+          doctors: 17,
+          clinictreatments: 27,
+          doctorspecialties: 17,
+          doctortreatments: 49,
+        }
+        const key = ctx.collectionSlug === 'doctorspecialties' ? 'doctor' : 'id'
+        expect(value).toMatchObject({ [key]: { in: [ids[ctx.collectionSlug]] } })
+        if (scenario.activePath) expect(value).toMatchObject({ [scenario.activePath]: { equals: true } })
+      }
       return
     case 'clinic-scope':
       validateClinicScoped(ctx, value, scenario.path)

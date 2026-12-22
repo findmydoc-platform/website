@@ -6,7 +6,7 @@ import config from '@payload-config'
 import { reviewReportPostHandler } from '@/collections/reviews/reportEndpoint'
 import type { ReviewAppeal, ReviewResponse } from '@/payload-types'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { sendMcpRequest } from '../fixtures/mcpRequest'
 import { testSlug } from '../fixtures/testSlug'
@@ -25,7 +25,6 @@ describe('MCP review cases', () => {
   let platformUser: TypedUser
   const keyIds: number[] = []
   const clinicIds: number[] = []
-  const doctorIds: number[] = []
   const reviewIds: number[] = []
   const reportIds: number[] = []
   const appealIds: number[] = []
@@ -63,7 +62,6 @@ describe('MCP review cases', () => {
       { collection: 'reviewAppeals', ids: appealIds },
       { collection: 'reviewResponses', ids: responseIds },
       { collection: 'reviews', ids: reviewIds },
-      { collection: 'doctors', ids: doctorIds },
       { collection: 'clinics', ids: clinicIds },
       { collection: 'payload-mcp-api-keys', ids: keyIds },
     ])
@@ -116,10 +114,11 @@ describe('MCP review cases', () => {
       payload.find({ collection: 'treatments', limit: 1 }),
     ])
     if (!city.docs[0] || !treatment.docs[0]) throw new Error('Expected baseline city and Treatment')
-    const { clinic, doctor } = await createClinicFixture(payload, city.docs[0].id, { slugPrefix })
+    const { clinic, doctor } = await createPublicClinicFixture(payload, city.docs[0].id, {
+      slugPrefix,
+      treatmentId: treatment.docs[0].id,
+    })
     clinicIds.push(clinic.id)
-    doctorIds.push(doctor.id)
-    await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
     const clinicStaff = await createClinicTestUser(payload, {
       emailPrefix: slugPrefix + '-clinic',
       createdStaffIds: staffIds,

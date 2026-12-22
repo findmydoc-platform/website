@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import {
   replaceClinicTestUserAssignment,
@@ -24,7 +26,6 @@ describe('native clinic account evidence boundary', () => {
   let payload: Payload
   let cityId: number
   const clinicIds: number[] = []
-  const doctorIds: number[] = []
   const staffIds: Array<number | string> = []
   const prefix = testSlug('clinicAccountCompletion.lifecycle.test.ts')
 
@@ -37,14 +38,12 @@ describe('native clinic account evidence boundary', () => {
 
   afterEach(async () => {
     await cleanupTrackedUsers(payload, { staffIds })
-    for (const id of doctorIds.splice(0)) await payload.delete({ collection: 'doctors', id, overrideAccess: true })
-    for (const id of clinicIds.splice(0)) await payload.delete({ collection: 'clinics', id, overrideAccess: true })
+    for (const id of clinicIds.splice(0)) await cleanupClinicFixture(payload, id)
   })
 
   it('converts valid original evidence once without replacing personal identity or completion', async () => {
-    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: prefix })
+    const { clinic } = await createPublicClinicFixture(payload, cityId, { slugPrefix: prefix })
     clinicIds.push(clinic.id)
-    doctorIds.push(doctor.id)
     const staff = await createClinicTestUser(payload, { emailPrefix: prefix, createdStaffIds: staffIds })
     await asClinicScopedPayloadUser(payload, staff, clinic.id)
     const before = await payload.findByID({ collection: 'clinicStaff', id: staff.id, overrideAccess: true, depth: 0 })
@@ -79,9 +78,8 @@ describe('native clinic account evidence boundary', () => {
   })
 
   it('keeps a converted principal without completion restricted and rejects manufactured readiness', async () => {
-    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: prefix })
+    const { clinic } = await createClinicFixture(payload, cityId, { slugPrefix: prefix })
     clinicIds.push(clinic.id)
-    doctorIds.push(doctor.id)
     const staff = await createClinicTestUser(payload, { emailPrefix: prefix, createdStaffIds: staffIds })
     await payload.update({ collection: 'clinicStaff', id: staff.id, data: { clinic: clinic.id }, overrideAccess: true })
     const converted = await convertClinicStaffLocalAccess(await createLocalReq({}, payload), staff.id)
@@ -107,10 +105,9 @@ describe('native clinic account evidence boundary', () => {
   })
 
   it('migrates historical valid, missing and clinic-inconsistent evidence and repeats the backfill safely', async () => {
-    const first = await createClinicFixture(payload, cityId, { slugPrefix: `${prefix}-origin` })
+    const first = await createPublicClinicFixture(payload, cityId, { slugPrefix: `${prefix}-origin` })
     const second = await createClinicFixture(payload, cityId, { slugPrefix: `${prefix}-other` })
     clinicIds.push(first.clinic.id, second.clinic.id)
-    doctorIds.push(first.doctor.id, second.doctor.id)
     const valid = await createClinicTestUser(payload, { emailPrefix: `${prefix}-valid`, createdStaffIds: staffIds })
     const inconsistent = await createClinicTestUser(payload, {
       emailPrefix: `${prefix}-inconsistent`,
@@ -159,10 +156,8 @@ describe('native clinic account evidence boundary', () => {
   })
 
   it('accepts signed synthetic legacy evidence through real hooks and keeps unpublished access private', async () => {
-    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: prefix })
+    const { clinic } = await createPublicClinicFixture(payload, cityId, { slugPrefix: prefix })
     clinicIds.push(clinic.id)
-    doctorIds.push(doctor.id)
-    await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' }, overrideAccess: true })
     const staff = await createClinicTestUser(payload, { emailPrefix: prefix, createdStaffIds: staffIds })
     expect(await readClinicAccessState(payload, staff.id)).toBeNull()
     await asClinicScopedPayloadUser(payload, staff, clinic.id)

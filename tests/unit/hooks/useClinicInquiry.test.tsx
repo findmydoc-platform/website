@@ -37,7 +37,9 @@ const treatments: ClinicDetailTreatment[] = [
   {
     id: '301',
     name: 'Routine Checkup',
+    doctorIds: ['601'],
   },
+  { id: '302', name: 'Other treatment', doctorIds: ['602'] },
 ]
 
 const submitClinicContactRequest = vi.fn<ClinicContactRequestSubmitter>()
@@ -65,6 +67,36 @@ describe('useClinicInquiry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     submitClinicContactRequest.mockResolvedValue({ id: '42' })
+  })
+
+  it('clears only an incompatible doctor preference when switching treatment', async () => {
+    const { result } = renderInquiry()
+    act(() => result.current.handleDoctorSelectionChange('601'))
+    act(() => result.current.handleTreatmentSelectionChange('301'))
+    expect(result.current.selectedDoctorId).toBe('601')
+    act(() => result.current.handleTreatmentSelectionChange('302'))
+    expect(result.current.selectedDoctorId).toBe('')
+    expect(result.current.clearedDoctor).toBe('Dr. Ada Care')
+    await act(() => result.current.handleContactSubmit(submitEvent()))
+    expect(submitClinicContactRequest.mock.calls[0]?.[0]).toMatchObject({
+      doctorId: undefined,
+      treatmentId: '302',
+      message: initialContactFormFields.note,
+      consent: true,
+    })
+  })
+
+  it('blocks an incompatible pair before submitting and accepts a corrected single choice', async () => {
+    const { result } = renderInquiry()
+    act(() => result.current.handleTreatmentSelectionChange('302'))
+    act(() => result.current.handleDoctorSelectionChange('601'))
+    expect(result.current.contactFormSelectionError).toBe('pair')
+    await act(() => result.current.handleContactSubmit(submitEvent()))
+    expect(submitClinicContactRequest).not.toHaveBeenCalled()
+    expect(result.current.contactFormSelectionError).toBe('pair')
+    act(() => result.current.handleTreatmentSelectionChange(''))
+    await act(() => result.current.handleContactSubmit(submitEvent()))
+    expect(submitClinicContactRequest.mock.calls[0]?.[0]).toMatchObject({ doctorId: '601', treatmentId: undefined })
   })
 
   it('keeps a successful contact request in sent state and ignores a repeated submit', async () => {

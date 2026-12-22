@@ -272,6 +272,10 @@ describe('MCP doctor assignments', () => {
       data: { name: treatmentName, description: buildRichText('Catalog description'), medicalSpecialty: specialtyId },
     })
     treatmentIds.push(treatmentId)
+    await payload.create({
+      collection: 'clinictreatments',
+      data: { clinic: clinicId, treatment: treatmentId, active: false, price: 100 },
+    })
     const reference = { action: 'treatments', id: treatmentId }
     const catalogResult = { result: { structuredContent: { items: [{ id: treatmentId, label: treatmentName }] } } }
     expect(await call('searchReferenceData', reference)).toMatchObject(catalogResult)

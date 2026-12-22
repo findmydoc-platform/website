@@ -18,7 +18,8 @@ import activationRegistry from '@/features/transactionalEmail/activationRegistry
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import type { DeliveryAdapter } from '@/features/transactionalEmail/delivery'
 import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactionalEmailFixtures'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import {
   asClinicScopedPayloadUser,
@@ -52,7 +53,7 @@ describe('clinic message atomic email trigger', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
     const cities = await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })
-    const fixture = await createClinicFixture(payload, cities.docs[0]!.id, { slugPrefix: prefix })
+    const fixture = await createPublicClinicFixture(payload, cities.docs[0]!.id, { slugPrefix: prefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     const patient = await createPatientTestUser(payload, {
@@ -114,8 +115,7 @@ describe('clinic message atomic email trigger', () => {
       for (const id of inquiryIds)
         await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
       await cleanupTrackedUsers(payload, { patientIds, staffIds })
-      if (doctorId) await payload.delete({ collection: 'doctors', id: doctorId, overrideAccess: true })
-      if (clinicId) await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+      if (clinicId) await cleanupClinicFixture(payload, clinicId)
     } finally {
       closeDeliveryEdgeNetworkBoundary()
     }

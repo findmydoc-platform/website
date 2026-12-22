@@ -45,13 +45,41 @@
       "website": "https://istanbulsmile.example"
     },
     "openingHours": {
-      "monday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "tuesday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "wednesday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "thursday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "friday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "saturday": { "isClosed": false, "opensAt": "10:00", "closesAt": "14:00" },
-      "sunday": { "isClosed": true, "opensAt": null, "closesAt": null }
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
     },
     "internalPrimaryContact": {
       "firstName": "Aylin",
@@ -186,7 +214,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["cccccccc-cccc-cccc-cccc-cccccccccccc", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-3"]
+    "profileGalleryStableIds": ["seed-clinic-media-3"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-ankara-capital",
@@ -247,7 +312,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["55555555-5555-5555-5555-555555555555", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-4"]
+    "profileGalleryStableIds": ["seed-clinic-media-4"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-izmir-coast",
@@ -307,7 +409,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["55555555-5555-5555-5555-555555555555", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-5"]
+    "profileGalleryStableIds": ["seed-clinic-media-5"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-izmir-ege",
@@ -368,7 +507,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["cccccccc-cccc-cccc-cccc-cccccccccccc", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-6"]
+    "profileGalleryStableIds": ["seed-clinic-media-6"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-antalya-medvista",
@@ -429,7 +605,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["55555555-5555-5555-5555-555555555555", "dddddddd-dddd-dddd-dddd-dddddddddddd"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-7"]
+    "profileGalleryStableIds": ["seed-clinic-media-7"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-antalya-riviera",
@@ -490,7 +703,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "dddddddd-dddd-dddd-dddd-dddddddddddd"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-8"]
+    "profileGalleryStableIds": ["seed-clinic-media-8"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-bursa-nova",
@@ -551,7 +801,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["cccccccc-cccc-cccc-cccc-cccccccccccc", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-9"]
+    "profileGalleryStableIds": ["seed-clinic-media-9"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-bursa-green",
@@ -612,6 +899,43 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-10"]
+    "profileGalleryStableIds": ["seed-clinic-media-10"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   }
 ]

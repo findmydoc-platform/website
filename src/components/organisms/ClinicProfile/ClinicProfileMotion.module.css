@@ -261,6 +261,16 @@
   animation: clear-favorite 180ms linear;
 }
 
+.removalNotice {
+  animation: dismiss-notice 0s 6s forwards;
+}
+
+@keyframes dismiss-notice {
+  to {
+    visibility: hidden;
+  }
+}
+
 @keyframes enter-panel {
   from {
     transform: translateX(24px);

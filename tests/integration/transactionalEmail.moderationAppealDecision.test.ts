@@ -17,7 +17,8 @@ import { createTransactionalEmailWorker } from '@/features/transactionalEmail/wo
 import { bindTransactionalEmail } from '@/features/transactionalEmail/payloadIntegration'
 import activationRegistry from '@/features/transactionalEmail/activationRegistry.json'
 import type { DeliveryAdapter } from '@/features/transactionalEmail/delivery'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactionalEmailFixtures'
@@ -54,7 +55,7 @@ describe('authoritative moderation appeal decision', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected baseline city')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: prefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: prefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     for (const other of [false, true]) {
@@ -124,8 +125,7 @@ describe('authoritative moderation appeal decision', () => {
     for (const id of inquiryIds)
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds, staffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   async function decidedCase(

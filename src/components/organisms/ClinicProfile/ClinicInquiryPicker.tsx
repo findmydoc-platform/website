@@ -5,6 +5,8 @@ import { Check, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/atoms/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/atoms/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/atoms/popover'
+import { ClinicMatchContext, ClinicMatchFilter } from './ClinicMatchFilter'
+import { matchesClinicSearch } from './clinicProfileDisplay'
 import { useClinicProfileCopy } from './clinicProfileCopy'
 
 type Option = { id: string; name: string; keywords?: string[]; detail?: string; trailing?: string }
@@ -96,8 +98,14 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
   ref,
 ) {
   const copy = useClinicProfileCopy()
+  const filter = React.useContext(ClinicMatchContext)[kind]
+  const disabled = (id: string) => kind === 'doctor' && Boolean(filter && !filter.matches(id))
+  const visible = filter && !filter.expanded ? options.filter((item) => filter.matches(item.id)) : options
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
+  const matches = query
+    ? visible.filter((item) => matchesClinicSearch([item.name, ...(item.keywords ?? [])], query, copy.locale))
+    : visible
   const [active, setActive] = React.useState('')
   const trigger = React.useRef<HTMLButtonElement>(null)
   const search = React.useRef<HTMLInputElement>(null)
@@ -112,9 +120,19 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
     const resize = () => {
       if (trigger.current) makeRoomForOptions(trigger.current)
     }
+    const revealResults = () => {
+      const input = search.current
+      if (!input || input !== document.activeElement || content.scrollHeight <= content.clientHeight) return
+      content.scrollTop += input.getBoundingClientRect().top - content.getBoundingClientRect().top - content.clientTop
+    }
+    const observer = new ResizeObserver(revealResults)
+    observer.observe(content)
+    content.addEventListener('focusin', revealResults)
     window.addEventListener('resize', resize)
     viewport?.addEventListener('resize', resize)
     return () => {
+      observer.disconnect()
+      content.removeEventListener('focusin', revealResults)
       window.removeEventListener('resize', resize)
       viewport?.removeEventListener('resize', resize)
     }
@@ -133,7 +151,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
         if (next) {
           if (trigger.current) makeRoomForOptions(trigger.current)
           setQuery('')
-          setActive(selected?.id || options[0]?.id || '')
+          setActive(selected?.id || visible.find((item) => !disabled(item.id))?.id || '')
         }
       }}
     >
@@ -164,17 +182,29 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
       <PopoverContent
         ref={observeViewport}
         aria-label={searchLabel}
-
         align="start"
         collisionPadding={PICKER_PADDING}
         sideOffset={PICKER_OFFSET}
-        className="max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-2xl border-primary/20 p-0 shadow-[0_12px_36px_rgb(7_0_76/0.13)]"
+        className="flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] flex-col overflow-y-auto overscroll-contain rounded-2xl border-primary/20 p-0 shadow-[0_12px_36px_rgb(7_0_76/0.13)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           search.current?.focus({ preventScroll: true })
         }}
       >
-        <Command value={active} onValueChange={setActive} className="h-auto max-h-[inherit]">
+        {filter && <ClinicMatchFilter filter={filter} picker onToggle={() => setActive('')} />}
+        <span className="sr-only" role="status" aria-atomic="true">
+          {!matches.length
+            ? copy.inquiry.noOptions
+            : matches.every((item) => disabled(item.id))
+              ? copy.directory.incompatibleDoctor
+              : null}
+        </span>
+        <Command
+          filter={(_, query, keywords) => Number(matchesClinicSearch(keywords ?? [], query, copy.locale))}
+          value={active}
+          onValueChange={setActive}
+          className="h-auto min-h-32"
+        >
           <div className="relative shrink-0">
             <CommandInput
               ref={search}
@@ -190,6 +220,9 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 size="icon"
                 className="absolute top-1 right-1 size-9 hover:bg-transparent hover:text-primary-hover motion-reduce:transition-none"
                 aria-label={copy.directory.clearSearch}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.stopPropagation()
+                }}
                 onClick={() => {
                   updateQuery('')
                   search.current?.focus({ preventScroll: true })
@@ -202,15 +235,20 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
           <PickerResults search={search}>
             <CommandEmpty>{copy.inquiry.noOptions}</CommandEmpty>
             <CommandGroup className="p-1.5">
-              {options.map((option) => (
+              {visible.map((option) => (
                 <CommandItem
                   key={option.id}
                   value={option.id}
+                  disabled={disabled(option.id)}
                   lang={copy.locale}
                   aria-label={option.name}
-                  aria-description={[option.detail, option.trailing].filter(Boolean).join(', ') || undefined}
+                  aria-description={
+                    [option.detail, option.trailing, disabled(option.id) && copy.directory.incompatibleDoctor]
+                      .filter(Boolean)
+                      .join(', ') || undefined
+                  }
                   keywords={[option.name, ...(option.keywords || [])]}
-                  className={`min-h-[50px] cursor-pointer items-start gap-2 rounded-[9px] px-2 py-2.5 text-secondary data-[selected=true]:bg-primary/8 data-[selected=true]:text-secondary ${option.id === value ? 'bg-primary/5' : ''}`}
+                  className={`min-h-[50px] cursor-pointer items-start gap-2 rounded-[9px] px-2 py-2.5 text-secondary data-[disabled=true]:opacity-100 data-[selected=true]:bg-primary/8 data-[selected=true]:text-secondary ${option.id === value ? 'bg-primary/5' : ''}`}
                   onSelect={() => {
                     onChange(option.id)
                     setOpen(false)
@@ -227,6 +265,9 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                         {[option.detail, option.trailing].filter(Boolean).join(' · ')}
                       </span>
                     ) : null}
+                    {disabled(option.id) && (
+                      <span className="mt-1 block text-xs text-foreground/80">{copy.directory.incompatibleDoctor}</span>
+                    )}
                   </span>
                 </CommandItem>
               ))}

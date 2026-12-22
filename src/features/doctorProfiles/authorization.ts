@@ -1,3 +1,8 @@
+import { isCommandTarget } from '@/features/clinicPairs/changes'
+import { guardPairLoss, scopePairOperation, verifyPairLoss } from '@/features/clinicPairs/native'
+import type { CollectionBeforeDeleteHook } from 'payload'
+import { publicPairAccess } from '@/features/clinicPairs/eligibility'
+import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { APIError, type Access, type CollectionBeforeChangeHook, type PayloadRequest, type Where } from 'payload'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -63,11 +68,15 @@ export const doctorMediaCreateAccess: Access = async ({ req, data }) => {
 export const doctorPublicRead: Access = (args) =>
   args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
     ? doctorSourceAccess()(args)
-    : { active: { equals: true } }
+    : publicPairAccess(args.req, 'doctors')
 export const doctorRelatedPublicRead: Access = (args) =>
   args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
     ? doctorSourceAccess('doctor.clinic')(args)
-    : true
+    : publicPairAccess(args.req, 'doctorspecialties')
+export const doctorAssignmentPublicRead: Access = (args) =>
+  args.req.user?.collection === 'clinicStaff' || isPlatformStaff({ req: args.req })
+    ? doctorSourceAccess('doctor.clinic')(args)
+    : publicPairAccess(args.req, 'doctortreatments')
 
 async function sourceClinic(
   req: PayloadRequest,
@@ -93,7 +102,7 @@ async function sourceClinic(
   return clinicId
 }
 
-async function protect(req: PayloadRequest, ids: readonly number[]): Promise<void> {
+export async function protectDoctorClinics(req: PayloadRequest, ids: readonly number[]): Promise<void> {
   if (!ids.length) throw denied()
   const keys = ids.map(notificationClinicAuthorizationKey)
   if (req.user?.collection === 'clinicStaff') keys.push(clinicStaffAuthorizationKey(req.user.id))
@@ -134,7 +143,7 @@ async function allowOrphanDeletion(
     return true
   }
   const remainingClinic = relationId(record.clinic)
-  if (remainingClinic) await protect(req, [remainingClinic])
+  if (remainingClinic) await protectDoctorClinics(req, [remainingClinic])
   return true
 }
 
@@ -153,6 +162,8 @@ export async function guardDoctorOperation({
   const slug = collection.slug as DoctorCollection
   const input = args as { id?: number | string; where?: Where; data?: Record<string, unknown>; trash?: boolean }
   const ids: number[] = []
+  const activations: ActivationTarget[] = []
+  const candidates: number[] = []
   if (operation !== 'create') {
     for (let page = 1; ; page++) {
       const result = await req.payload.find({
@@ -166,6 +177,7 @@ export async function guardDoctorOperation({
         where: input.id != null ? { id: { equals: input.id } } : input.where,
       })
       for (const record of result.docs) {
+        candidates.push(record.id)
         if (
           slug === 'doctorMedia' &&
           operation === 'update' &&
@@ -180,6 +192,14 @@ export async function guardDoctorOperation({
           throw denied()
         }
         ids.push(id)
+        if (
+          slug === 'doctors' &&
+          'clinic' in record &&
+          operation === 'update' &&
+          input.id == null &&
+          (input.data?.active === true || input.data?.active === 'true')
+        )
+          activations.push(record)
       }
       if (!result.hasNextPage) break
     }
@@ -195,8 +215,10 @@ export async function guardDoctorOperation({
       ids.push(id)
     }
   }
-  if (ids.length) await protect(req, ids)
+  if (ids.length) await protectDoctorClinics(req, ids)
   else if (operation === 'create') throw denied()
+  if (slug === 'doctors' || slug === 'doctortreatments') scopePairOperation(input, operation, candidates)
+  if (activations.length) await guardConditionalActivation(req, 'doctors', activations)
 }
 
 export const guardDoctorChange: CollectionBeforeChangeHook = async ({
@@ -215,7 +237,11 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
   if (!id) throw denied()
   const previous = originalDoc ? await sourceClinic(req, slug, originalDoc as Record<string, unknown>) : null
   if (req.user?.collection === 'clinicStaff' && previous && previous !== id) throw denied()
-  await protect(req, previous ? [previous, id] : [id])
+  await protectDoctorClinics(req, previous ? [previous, id] : [id])
+  if (slug === 'doctors' || slug === 'doctortreatments') {
+    if (originalDoc && previous) await guardPairLoss(req, slug, previous, originalDoc, draft)
+    await guardPairChange(req, slug, id, originalDoc, draft)
+  }
   return {
     ...data,
     ...(slug === 'doctors' ? { clinic: id } : {}),
@@ -223,6 +249,28 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
       ? { doctor: relationId(data.doctor) }
       : {}),
   }
+}
+
+export const guardDoctorPairDelete: CollectionBeforeDeleteHook = async ({ id, collection: { slug }, req }) => {
+  if (slug !== 'doctors' && slug !== 'doctortreatments') throw denied()
+  const [record] = (
+    await req.payload.find({
+      collection: slug,
+      trash: true,
+      depth: 0,
+      limit: 1,
+      req,
+      overrideAccess: true,
+      where: { id: { equals: id } },
+    })
+  ).docs
+  if (!record || ('deletedAt' in record && record.deletedAt)) return
+  const source = record as unknown as Record<string, unknown>
+  const clinicId = await sourceClinic(req, slug, source)
+  if (!clinicId || (req.user?.collection === 'clinicStaff' && !isCommandTarget(req, slug, record.id, clinicId)))
+    throw denied()
+  await protectDoctorClinics(req, [clinicId])
+  await guardPairLoss(req, slug, clinicId, source)
 }
 
 export async function verifyDoctorOperation<Result>({
@@ -238,6 +286,7 @@ export async function verifyDoctorOperation<Result>({
 }): Promise<Result> {
   const finalOperation = normalizeNativeFinalWriteOperation(operation)
   if (!finalOperation) return result
+  await verifyPairLoss(req, collection.slug, result)
   await guardNotificationAuthorizationSession({ req })
   const records =
     result && typeof result === 'object' && 'docs' in result && Array.isArray(result.docs) ? result.docs : [result]
@@ -256,7 +305,7 @@ export async function verifyDoctorOperation<Result>({
         continue
       throw denied()
     }
-    await protect(req, [id])
+    await protectDoctorClinics(req, [id])
   }
   await guardNotificationAuthorizationSession({ req })
   return result

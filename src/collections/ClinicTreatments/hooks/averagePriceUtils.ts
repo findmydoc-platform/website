@@ -20,7 +20,10 @@ export async function calculateAveragePrice(
       where: {
         and: [{ treatment: { equals: treatmentId } }, { active: { equals: true } }],
       },
-      limit: 1000,
+      depth: 0,
+      pagination: false,
+      limit: 0,
+      select: { price: true },
       overrideAccess: true,
       req,
     })
@@ -48,7 +51,9 @@ export async function updateTreatmentAveragePrice(
   context: Record<string, unknown>,
   req: PayloadRequest,
 ) {
+  const parentContext = req.context
   try {
+    req.context = { ...parentContext }
     await payload.update({
       collection: 'treatments',
       id: treatmentId,
@@ -59,5 +64,7 @@ export async function updateTreatmentAveragePrice(
     })
   } catch (error) {
     payload.logger.error(error, `Error updating treatment:${treatmentId} average price`)
+  } finally {
+    req.context = parentContext
   }
 }

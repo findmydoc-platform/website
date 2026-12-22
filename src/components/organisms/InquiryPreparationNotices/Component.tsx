@@ -50,6 +50,10 @@ export function InquiryPreparationNotices({
           const busy = loading.includes(item.reference)
           const unresolved = item.status === 'outcome-unknown' || unknown.includes(item.reference)
           const completed = item.status === 'submitted'
+          const correction =
+            item.status === 'selection-invalid' && item.field && !unresolved
+              ? t(`handoff.${item.field}Unavailable`)
+              : null
           const submittedRow = completed ? renderSubmitted?.(item) : null
           if (submittedRow) return <Fragment key={item.reference}>{submittedRow}</Fragment>
           const clinic = item.clinicName || t('handoff.unknownClinic')
@@ -97,7 +101,11 @@ export function InquiryPreparationNotices({
                     {errors[item.reference]}
                   </p>
                 ) : null}
-                {completed && item.inquiryId ? (
+                {correction ? (
+                  <p className="text-sm text-secondary" role="status">
+                    {correction}
+                  </p>
+                ) : completed && item.inquiryId ? (
                   <UiLink
                     appearance="inline"
                     className={actionLinkClassName}

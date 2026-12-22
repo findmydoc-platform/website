@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { revalidateTag } from 'next/cache'
 
 import config from '@payload-config'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { sendMcpRequest } from '../fixtures/mcpRequest'
 import { buildRichText } from '../fixtures/richText'
@@ -15,6 +17,8 @@ describe('MCP clinic profile care', () => {
   const keyIds: number[] = []
   const clinicIds: number[] = []
   const accreditationIds: number[] = []
+  const treatmentIds: number[] = []
+  const specialtyIds: number[] = []
   const cityIds: number[] = []
   const countryIds: number[] = []
   const token = randomUUID()
@@ -45,6 +49,8 @@ describe('MCP clinic profile care', () => {
     await cleanupTrackedDocs(payload, [
       { collection: 'clinics', ids: clinicIds },
       { collection: 'accreditation', ids: accreditationIds },
+      { collection: 'treatments', ids: treatmentIds },
+      { collection: 'medical-specialties', ids: specialtyIds },
       { collection: 'cities', ids: cityIds },
       { collection: 'countries', ids: countryIds },
       { collection: 'payload-mcp-api-keys', ids: keyIds },
@@ -336,6 +342,18 @@ describe('MCP clinic profile care', () => {
       result: { isError: true, structuredContent: { code: 'invalid_input' } },
     })
     expect(await updateAddress(germany.id)).toMatchObject({ result: { structuredContent: { clinicId } } })
+    const specialty = await payload.create({
+      collection: 'medical-specialties',
+      data: { name: 'Profile specialty', iconKey: 'fallback' },
+    })
+    specialtyIds.push(specialty.id)
+    const treatment = await payload.create({
+      collection: 'treatments',
+      data: { name: 'Profile treatment', description: buildRichText('Clinic service'), medicalSpecialty: specialty.id },
+    })
+    treatmentIds.push(treatment.id)
+    await createActiveClinicPair(payload, clinicId, treatment.id)
+    await prepareClinicGalleryAndHours(payload, clinicId)
     const openingHours = {
       monday: { isClosed: false, opensAt: '09:00', closesAt: '18:00' },
       tuesday: { isClosed: true },

@@ -101,6 +101,7 @@ function ClinicProfileInquiryContext({
         {...profile}
         data={data}
         inquiry={{
+          clearedDoctor: state.clearedDoctor,
           fields: state.contactFormFields,
           consentAccepted:
             state.contactFormFields.consentAccepted &&

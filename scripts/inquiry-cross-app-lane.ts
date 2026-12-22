@@ -183,7 +183,7 @@ async function seedSyntheticInquiry() {
     await Promise.all([
       import('payload'),
       import('@payload-config'),
-      import('../tests/fixtures/createClinicFixture'),
+      import('../tests/fixtures/createPublicClinicFixture'),
       import('../tests/fixtures/testUsers'),
       import('../src/features/inquiryCommunication/service'),
       import('../src/features/clinicNotifications/service'),
@@ -194,24 +194,14 @@ async function seedSyntheticInquiry() {
     const city = cities.docs[0]
     if (!city) throw new Error('Expected the baseline city fixture')
 
-    const clinicFixture = await fixtures.createClinicFixture(payload, city.id, {
+    const clinicFixture = await fixtures.createPublicClinicFixture(payload, city.id, {
       slugPrefix: 'cross-app-acceptance',
     })
-    const foreignFixture = await fixtures.createClinicFixture(payload, city.id, {
+    const foreignFixture = await fixtures.createPublicClinicFixture(payload, city.id, {
       clinicIndex: 1,
       doctorIndex: 1,
       slugPrefix: 'cross-app-acceptance-foreign',
     })
-    for (const clinicId of [clinicFixture.clinic.id, foreignFixture.clinic.id]) {
-      await payload.update({
-        collection: 'clinics',
-        data: { status: 'approved' },
-        depth: 0,
-        id: clinicId,
-        overrideAccess: true,
-      })
-    }
-
     const patient = await users.createPatientTestUser(payload, {
       emailPrefix: 'cross-app-ada',
       firstName: 'Ada',

@@ -6,7 +6,8 @@ import config from '@payload-config'
 import type { AttachmentDraftDTO, InquiryMutationResultDTO } from '@/features/inquiryCommunication/contracts'
 import { createVerifiedPatientInquiry } from '@/features/inquiryCommunication/service'
 import { cleanupSyntheticInquiryAttachmentObjects } from '../fixtures/cleanupSyntheticInquiryAttachmentObjects'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createInquiryAttachmentLimitPdf } from '../fixtures/inquiryAttachmentPdf'
 import { createTinyPngFile } from '../fixtures/mediaFile'
@@ -161,29 +162,15 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for the registered HTTP boundary test.')
 
-    const localFixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const localFixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = localFixture.clinic.id
     currentClinicTarget = clinicId
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
-    const foreignFixture = await createClinicFixture(payload, city.id, {
+    const foreignFixture = await createPublicClinicFixture(payload, city.id, {
       clinicIndex: 1,
       doctorIndex: 1,
       slugPrefix: `${slugPrefix}-foreign`,
     })
     foreignClinicId = foreignFixture.clinic.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: foreignClinicId,
-      overrideAccess: true,
-    })
 
     const localStaff = await createClinicTestUser(payload, {
       createdStaffIds,
@@ -282,20 +269,8 @@ describe('inquiry communication registered Payload HTTP boundary', () => {
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true, trash: true })
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: clinicId } },
-    })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: foreignClinicId } },
-    })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true, trash: true })
-    await payload.delete({ collection: 'clinics', id: foreignClinicId, overrideAccess: true, trash: true })
+    await cleanupClinicFixture(payload, clinicId)
+    await cleanupClinicFixture(payload, foreignClinicId)
   })
 
   it('routes queue, detail, and mutation through registered methods with private live responses', async () => {

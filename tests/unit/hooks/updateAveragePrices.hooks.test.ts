@@ -20,13 +20,17 @@ describe('ClinicTreatments hooks (unit)', () => {
   it('afterChange includes zero prices when calculating average', async () => {
     const payload = {
       find: vi.fn().mockResolvedValue({ docs: [{ price: 0 }, { price: 100 }] }),
-      update: vi.fn().mockResolvedValue({}),
+      update: vi.fn(async ({ req, context }) => {
+        req.context = context
+        return {}
+      }),
       logger: { info: vi.fn(), error: vi.fn() },
     }
 
+    const req = { payload, context: {} } as unknown as PayloadRequest
     await updateAveragePriceAfterChange({
       doc: makeDoc(1, 1),
-      req: { payload, context: {} } as unknown as PayloadRequest,
+      req,
       context: {},
       data: {},
       operation: 'update',
@@ -34,6 +38,7 @@ describe('ClinicTreatments hooks (unit)', () => {
       collection: mockCollection,
     })
 
+    expect(req.context.skipHooks).toBeUndefined()
     expect(payload.find).toHaveBeenCalledWith(
       expect.objectContaining({
         overrideAccess: true,

@@ -7,6 +7,7 @@ import { getPayload } from 'payload'
 import type { Payload } from 'payload'
 
 import config from '@payload-config'
+import { isLocalTestS3Endpoint } from '../../scripts/test-database-harness.mjs'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { createTinyPngFile } from '../fixtures/mediaFile'
@@ -15,7 +16,10 @@ import { upsertByStableId } from '@/endpoints/seed/utils/upsert'
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 import type { PlatformContentMedia, PlatformStaff, UserProfileMedia } from '@/payload-types'
 
-const storageConfig = resolveS3StorageConfig({ DEPLOYMENT_ENVIRONMENT: 'test' })
+const storageConfig = resolveS3StorageConfig({
+  DEPLOYMENT_ENVIRONMENT: 'test',
+  S3_TEST_ENDPOINT: process.env.S3_TEST_ENDPOINT,
+})
 const slugPrefix = testSlug('seedUploadRecovery.storage.test.ts')
 
 const storageObjectUrl = (storagePath: string): string =>
@@ -88,6 +92,9 @@ describe('seed upload recovery with Payload and S3Mock', () => {
   }
 
   beforeAll(async () => {
+    if (!isLocalTestS3Endpoint(storageConfig.clientConfig.endpoint)) {
+      throw new Error('Seed recovery tests require local test storage.')
+    }
     payload = await getPayload({ config })
     await ensureBaseline(payload)
   }, 60000)

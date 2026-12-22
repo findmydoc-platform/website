@@ -89,8 +89,7 @@ export const OverviewTreatments: Story = {
     const canvas = within(canvasElement)
     const overview = canvas.getByRole('tabpanel', { name: 'Overview' })
     const treatmentName = 'Asthma Management Plan'
-    const viewAll = within(overview).getByRole('button', { name: 'View all treatments' })
-    const treatment = within(viewAll.closest('section')!).getByRole('button', {
+    const treatment = within(overview).getByRole('button', {
       name: (name) => name.includes(treatmentName),
     })
     await expect(treatment).toBeVisible()
@@ -98,6 +97,40 @@ export const OverviewTreatments: Story = {
     await expect(await within(document.body).findByRole('dialog', { name: treatmentName })).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect(treatment).toHaveFocus()
+  },
+}
+
+const detailedConsultation = {
+  id: 'consultation',
+  name: 'Joint assessment',
+  category: 'Diagnostics',
+  priceFrom: 123456.78,
+  offerDetails: {
+    summary: 'A two-day visit with the assessment team and a written plan for your local doctor.',
+    includedServices: ['Consultation', 'Written report'],
+    processSteps: ['Upload your records', 'Meet your specialist'],
+    duration: 'Two visits over three days',
+    careCoordination: 'Support in German and English',
+    aftercare: 'A call with your coordinator one week later',
+    exclusions: 'Transport and accommodation',
+  },
+}
+
+export const ClinicOffer: Story = {
+  args: { data: { ...realisticFixture, treatments: [detailedConsultation] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const card = canvas.getByRole('button', { name: /Joint assessment/ })
+    await expect(within(card).getByText(detailedConsultation.offerDetails.summary)).toBeInTheDocument()
+    await userEvent.click(card)
+    const dialog = within(await within(document.body).findByRole('dialog', { name: detailedConsultation.name }))
+    await expect(dialog.getByText(detailedConsultation.offerDetails.summary)).toBeVisible()
+    await expect(dialog.getByText(detailedConsultation.offerDetails.aftercare)).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(card).toHaveFocus()
+    await userEvent.click(canvas.getByRole('tab', { name: /treatments/i }))
+    const directory = within(await canvas.findByRole('tabpanel', { name: /treatments/i }))
+    await expect(directory.getByText(detailedConsultation.offerDetails.summary)).toBeVisible()
   },
 }
 
@@ -118,7 +151,13 @@ export const Sparse: Story = {
   },
 }
 
-const freeConsultation = { id: 'zero', name: 'Alpha consultation', category: 'Diagnostics', priceFrom: 0 }
+const freeConsultation = {
+  id: 'zero',
+  doctorIds: ['generic'],
+  name: 'Alpha consultation',
+  category: 'Diagnostics',
+  priceFrom: 0,
+}
 const discoveryData = {
   ...clinicDetailFixture,
   treatments: [freeConsultation, ...clinicDetailFixture.treatments],
@@ -183,5 +222,33 @@ export const FilteringAndSelection: Story = {
     await expect(
       await canvas.findByRole('button', { name: (name) => name.includes(freeConsultation.name), pressed: true }),
     ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+export const VisitInformation: Story = {
+  args: {
+    data: {
+      ...realisticFixture,
+      facilities: [{ label: 'Access', value: 'Step-free entrance' }],
+      arrival: [{ label: 'Transfer', value: 'Use entrance B' }],
+      internationalCare: [{ label: 'Written plan', value: 'French' }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const copy = getClinicProfileCopy('en')
+    const body = within(document.body)
+    await userEvent.click(canvas.getByRole('button', { name: copy.overview.explore }))
+    const about = within(await body.findByRole('dialog'))
+    await userEvent.click(about.getByRole('button', { name: copy.facilities.title }))
+    await expect(await body.findByText('Step-free entrance')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    if (!body.queryByRole('dialog')) await userEvent.click(canvas.getByRole('button', { name: copy.overview.explore }))
+    await userEvent.click(await body.findByRole('button', { name: copy.support.panelTitle }))
+    await expect(await body.findByText('French')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    if (body.queryByRole('dialog')) await userEvent.keyboard('{Escape}')
+    await userEvent.click(await canvas.findByRole('button', { name: copy.location.viewLocation }))
+    await expect(await body.findByText('Use entrance B')).toBeVisible()
   },
 }

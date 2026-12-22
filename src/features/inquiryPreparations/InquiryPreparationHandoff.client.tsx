@@ -48,7 +48,8 @@ function forgetAttempt(reference: string) {
 function settlesAttempt(result: PreparationReceipt, attemptKey?: string) {
   return (
     result.status === 'submitted' ||
-    (result.status === 'try-again' && (!attemptKey || result.attemptKey === attemptKey))
+    ((result.status === 'selection-invalid' || result.status === 'try-again') &&
+      (!attemptKey || result.attemptKey === attemptKey))
   )
 }
 
@@ -80,7 +81,7 @@ export function useInquiryPreparationHandoff({
   itemsRef.current = items
   const [announcement, setAnnouncement] = useState('')
   const initialUnresolved = (initialItems ?? [])
-    .filter((item) => !['submitted', 'sign-in-required'].includes(item.status))
+    .filter((item) => !['submitted', 'selection-invalid', 'sign-in-required'].includes(item.status))
     .map((item) => item.reference)
   const [loading, setLoading] = useState<string[]>(initialUnresolved)
   const pendingAttempts = useRef<Record<string, string>>({})
@@ -88,6 +89,8 @@ export function useInquiryPreparationHandoff({
   const statusReads = useRef<AbortController | null>(null)
   const refreshing = useRef(false)
   const [unknown, setUnknown] = useState<string[]>(initialUnresolved)
+  const unknownRef = useRef(unknown)
+  unknownRef.current = unknown
   const [error, setError] = useState<string>()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const applyResult = useCallback(
@@ -123,7 +126,8 @@ export function useInquiryPreparationHandoff({
     [t],
   )
   const send = useCallback(
-    async (reference: string, retry: boolean, expiresAt: string) => {
+    async (item: PreparationReceipt, retry: boolean) => {
+      const { reference, expiresAt } = item
       setErrors((current) => ({ ...current, [reference]: '' }))
       setLoading((current) => [...current, reference])
       const attemptKey = crypto.randomUUID()
@@ -138,7 +142,7 @@ export function useInquiryPreparationHandoff({
       pendingAttempts.current[reference] = attemptKey
       let result: PreparationReceipt | null
       try {
-        result = await submitPreparation({ reference, retry, attemptKey })
+        result = await submitPreparation({ reference, retry, attemptKey, hold: item.status === 'selection-invalid' })
         if (result.status === 'outcome-unknown' && result.attemptKey) {
           pendingAttempts.current[reference] = result.attemptKey
           rememberAttempt(reference, result.attemptKey, expiresAt)
@@ -187,6 +191,10 @@ export function useInquiryPreparationHandoff({
               } else if (attemptKey) {
                 return { ...item, status: 'outcome-unknown' as const }
               }
+              if (item.status === 'saved-not-sent') {
+                const initial = initialItems.find((entry) => entry.reference === item.reference)
+                if (initial?.status === 'selection-invalid') return initial
+              }
               return item
             })
             const visible = reconciled.filter(
@@ -198,7 +206,8 @@ export function useInquiryPreparationHandoff({
               visible
                 .filter(
                   (item) =>
-                    item.status === 'outcome-unknown' || (item.status === 'saved-not-sent' && !item.firstAttemptAt),
+                    item.status === 'outcome-unknown' ||
+                    ((item.status === 'saved-not-sent' || item.status === 'selection-invalid') && !item.firstAttemptAt),
                 )
                 .map((item) => item.reference),
             )
@@ -212,8 +221,11 @@ export function useInquiryPreparationHandoff({
             for (const item of visible) {
               if (disposed) return
               if (item.status === 'submitted') applyResult(item.reference, item)
-              else if (item.status === 'saved-not-sent' && !item.firstAttemptAt)
-                await send(item.reference, false, item.expiresAt)
+              else if (
+                (item.status === 'saved-not-sent' || item.status === 'selection-invalid') &&
+                !item.firstAttemptAt
+              )
+                await send(item, false)
               else if (item.status === 'outcome-unknown') {
                 const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey
                 if (attemptKey) pendingAttempts.current[item.reference] = attemptKey
@@ -256,7 +268,9 @@ export function useInquiryPreparationHandoff({
   }
   const refresh = useCallback(async () => {
     if (refreshing.current || !storageReady.current || statusReads.current?.signal.aborted) return
-    const pending = items.filter((item) => item.status === 'outcome-unknown' || unknown.includes(item.reference))
+    const pending = itemsRef.current.filter(
+      (item) => item.status === 'outcome-unknown' || unknownRef.current.includes(item.reference),
+    )
     if (!pending.length) return
     refreshing.current = true
     try {
@@ -271,7 +285,7 @@ export function useInquiryPreparationHandoff({
     } finally {
       refreshing.current = false
     }
-  }, [items, unknown, applyResult])
+  }, [applyResult])
   return {
     locale,
     items,
@@ -284,7 +298,7 @@ export function useInquiryPreparationHandoff({
     refresh,
     onRetry: (reference) => {
       const item = items.find((entry) => entry.reference === reference)
-      if (item) void send(reference, true, item.expiresAt)
+      if (item?.status === 'try-again') void send(item, true)
     },
     onCheckStatus: (reference) => {
       void checkStatus(reference)

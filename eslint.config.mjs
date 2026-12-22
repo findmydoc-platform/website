@@ -29,7 +29,7 @@ const nativeTimerOwners = [
       'src/endpoints/seed/utils/upsert.ts',
       'src/features/clinicDashboard/gallery/cleanup.ts',
       'src/features/clinicDashboard/reporting/posthog-v3.ts',
-      'src/features/inquiryPreparations/InquiryPreparationHandoff.client.tsx',
+      'src/features/inquiryPreparations/browserGateway.ts',
       'src/features/languageSwitch/PatientAuthFormHandoff.client.tsx',
       'src/features/transactionalEmail/lettermintDelivery.ts',
       'src/features/transactionalEmail/webhookDeadline.ts',

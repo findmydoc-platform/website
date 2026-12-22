@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl'
 import { useCallback, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import { preparationPageSchema, preparationReceiptSchema, type PreparationReceipt } from './responses'
+import { readPreparations, submitPreparation } from './browserGateway'
+import type { PreparationReceipt } from './responses'
 
 const ATTEMPT_STORAGE_PREFIX = 'patient-inquiries:submission-attempt:'
 
@@ -52,40 +53,6 @@ function settlesAttempt(result: PreparationReceipt, attemptKey?: string) {
   )
 }
 
-async function readPreparations(
-  signal?: AbortSignal,
-  accepts: (items: PreparationReceipt[]) => boolean = () => true,
-): Promise<PreparationReceipt[]> {
-  let latest: PreparationReceipt[] = []
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise<void>((resolve) => setTimeout(resolve, attempt * 1000))
-    signal?.throwIfAborted()
-    try {
-      const items: PreparationReceipt[] = []
-      let cursor: number | null = null
-      do {
-        const response = await fetch(`/api/patient/inquiry-preparations${cursor ? `?cursor=${cursor}` : ''}`, {
-          cache: 'no-store',
-          signal,
-        })
-        if (!response.ok) throw new Error('Could not read inquiry preparations.')
-        const page = preparationPageSchema.parse(await response.json())
-        if (cursor !== null && page.nextCursor !== null && page.nextCursor <= cursor)
-          throw new Error('Inquiry preparation cursor did not advance.')
-        items.push(...page.preparations)
-        cursor = page.nextCursor
-      } while (cursor)
-      if (new Set(items.map((item) => item.reference)).size !== items.length)
-        throw new Error('Duplicate inquiry preparation reference.')
-      latest = items
-      if (accepts(items)) return items
-    } catch (error) {
-      if (signal?.aborted || attempt === 2) throw error
-    }
-  }
-  return latest
-}
-
 async function reconcile(
   reference: string,
   attemptKey?: string,
@@ -97,25 +64,6 @@ async function reconcile(
   } catch {
     return null
   }
-}
-
-async function submit(item: PreparationReceipt, retry: boolean, attemptKey: string): Promise<PreparationReceipt> {
-  const { reference } = item
-  const response = await fetch('/api/patient/inquiry-preparations/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      reference,
-      retry,
-      attemptKey,
-      ...(item.status === 'selection-invalid' ? { hold: true } : {}),
-    }),
-  })
-  if (!response.ok) throw new Error('Submission outcome needs reconciliation.')
-  const result = preparationReceiptSchema.parse(await response.json())
-  if (result.reference !== reference || (result.status === 'selection-invalid' && result.attemptKey !== attemptKey))
-    throw new Error('Submission outcome needs reconciliation.')
-  return result
 }
 
 export function useInquiryPreparationHandoff({
@@ -194,7 +142,7 @@ export function useInquiryPreparationHandoff({
       pendingAttempts.current[reference] = attemptKey
       let result: PreparationReceipt | null
       try {
-        result = await submit(item, retry, attemptKey)
+        result = await submitPreparation({ reference, retry, attemptKey, hold: item.status === 'selection-invalid' })
         if (result.status === 'outcome-unknown' && result.attemptKey) {
           pendingAttempts.current[reference] = result.attemptKey
           rememberAttempt(reference, result.attemptKey, expiresAt)

@@ -1,6 +1,10 @@
 'use client'
 
 import { useState, type Ref } from 'react'
+import {
+  patientVerificationResendAction,
+  requestPatientVerificationResend,
+} from '@/auth/browser/requestPatientVerificationResend'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
@@ -13,20 +17,9 @@ import type { PatientVerificationResendCopy } from '@/features/uiCopy/patientVer
 
 export const PATIENT_VERIFICATION_RESEND_ID = 'patient-verification-resend'
 
-async function requestVerification(email: string) {
-  const response = await fetch('/api/auth/register/patient/resend', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-    redirect: 'error',
-  })
-  if (!response.ok) throw new Error('REQUEST_UNAVAILABLE')
-}
-
 export function PatientVerificationResendForm({
   copy,
-  onRequest = requestVerification,
+  onRequest = requestPatientVerificationResend,
   initialEmail,
   formRef,
 }: Readonly<{
@@ -71,7 +64,7 @@ export function PatientVerificationResendForm({
         <form
           ref={formRef}
           method="post"
-          action="/api/auth/register/patient/resend"
+          action={patientVerificationResendAction}
           onSubmit={submit}
           onInvalid={validation.handleInvalid}
           noValidate

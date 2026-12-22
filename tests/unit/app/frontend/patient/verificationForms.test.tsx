@@ -80,12 +80,40 @@ describe('patient verification public forms', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(resendCopy.success))
     expect(screen.getByRole('textbox', { name: resendCopy.email })).toHaveValue('')
   })
+  test.each([
+    ['HTTP rejection', async () => Response.json({ error: 'Private fixture detail' }, { status: 403 })],
+    [
+      'network failure',
+      async () => {
+        throw new TypeError('Private fixture detail')
+      },
+    ],
+  ] as const)('allows resend retry without exposing details after %s', async (_, fail) => {
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(fail)
+      .mockResolvedValueOnce(Response.json({ success: true }))
+    vi.stubGlobal('fetch', fetch)
+    render(<PatientVerificationResendForm copy={resendCopy} initialEmail="patient@example.test" />)
+    const email = screen.getByRole('textbox', { name: resendCopy.email })
+    const submit = screen.getByRole('button', { name: resendCopy.submit })
+    fireEvent.click(submit)
+    expect(await screen.findByRole('alert')).toHaveTextContent(resendCopy.error)
+    expect(screen.queryByText(/Private fixture detail/)).not.toBeInTheDocument()
+    expect(email).toHaveValue('patient@example.test')
+    fireEvent.click(submit)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(resendCopy.success))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(email).toHaveValue('')
+  })
   test('offers email-only resend after invalid-submit, inline error, correction and submit', async () => {
-    const fetch = vi.fn().mockResolvedValue({ ok: true })
+    const fetch = vi.fn().mockResolvedValue(Response.json({ success: true }))
     vi.stubGlobal('fetch', fetch)
     render(<PatientVerificationResendForm copy={resendCopy} />)
     fireEvent.click(screen.getByRole('button', { name: resendCopy.submit }))
     const email = screen.getByRole('textbox', { name: resendCopy.email })
+    expect(email.closest('form')).toHaveAttribute('method', 'post')
+    expect(email.closest('form')).toHaveAttribute('action', '/api/auth/register/patient/resend')
     expect(email).toHaveAttribute('aria-invalid', 'true')
     expect(email).toHaveAccessibleDescription(resendCopy.emailValidation.valueMissing)
     expect(email).toHaveFocus()
@@ -93,10 +121,12 @@ describe('patient verification public forms', () => {
     fireEvent.change(email, { target: { value: 'patient@example.test' } })
     fireEvent.click(screen.getByRole('button', { name: resendCopy.submit }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(resendCopy.success))
-    expect(fetch).toHaveBeenCalledWith(
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
       '/api/auth/register/patient/resend',
       expect.objectContaining({
         method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: 'patient@example.test' }),
         redirect: 'error',
       }),

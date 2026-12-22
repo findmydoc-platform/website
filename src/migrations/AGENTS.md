@@ -2,7 +2,8 @@
 
 ## Critical Rules
 
-- Create migration files with `pnpm payload migrate:create <name>`; do not create migrations manually from scratch.
+- Create migration files locally with `pnpm migration:create <name>`. The wrapper runs Payload to generate the migration.
+- Usually add at most one new migration per PR. If multiple migrations are needed, explain why in the PR.
 - Classify every migration as additive, backfill, constraint-hardening, or destructive before editing or approving it.
 - Prefer production-compatible multi-release changes: expand first, backfill idempotently, switch application reads/writes, then contract later.
 - Do not combine field/table drops, renames, required constraint hardening, or data deletion with the first release that introduces the replacement shape.

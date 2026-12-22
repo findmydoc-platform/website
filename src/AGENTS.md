@@ -1,26 +1,16 @@
-## findmydoc-portal — Engineering Defaults
+# findmydoc portal
 
-Primary product and brand name: `findmydoc` (lowercase).
+Defaults for `src/**`. Nested `AGENTS.md` overrides apply. Always spell `findmydoc` lowercase. PayloadCMS and Next.js App Router share `src/` in one app for auth, clinic network, content, geo entities and role-based access. Payload is authoritative on the server. Keep the frontend thin and presentation-oriented.
 
-This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files override details for their domain.
+## UI boundaries
 
-### Architecture Snapshot
-
-- Single app: PayloadCMS + Next.js App Router, shared `src/`.
-- Server truth lives in Payload; frontend should stay thin and presentation-oriented.
-- Core domains: auth, clinic network, content, geo entities, and role-based access.
-
-### Frontend Method Anchors
-
-- Use Component-Driven Development (CDD) through Storybook.
-- Use Component Story Format (CSF).
-- Use Hexagonal Architecture (Ports & Adapters).
+- Use Component-Driven Development (CDD) through Storybook, Component Story Format (CSF) and Hexagonal Architecture (Ports & Adapters).
 - Route-level and block adapters own Payload access.
 - Route-level, block, and feature-boundary adapters own application API access.
 - Feature-boundary adapters live under `src/features/<feature>/**` and pass normalized props and callback ports to reusable UI.
 - Reusable UI remains transport-free.
 
-### Payload and UI Boundary
+## Payload and UI
 
 - Payload is the source of truth for CMS-backed data across `src/**`.
 - Presentational UI under `src/components/**` must stay Payload-free and must not import `@/payload-types`.
@@ -34,7 +24,7 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 - Compute CMS-derived routes in adapters, not presentational components.
 - If a component needs Payload imports, move the mapping to an adapter and pass normalized props into the UI layer.
 
-### Global Engineering Rules (Critical First)
+## Engineering
 
 1. Use Payload-native APIs and migrations for Payload-managed data; never use direct SQL or database-adapter access, and stop for an explicit architecture decision if Payload has no suitable mechanism.
 2. Keep Payload business logic and lifecycle side effects in hooks alongside the owning collection or global. Use `src/hooks/**` for shared hooks. Pass the hook's `req` to nested Local API operations so reads see uncommitted writes from the same transaction. Verify cross-collection effects with an integration test. [Payload transactions](https://payloadcms.com/docs/database/transactions)
@@ -45,27 +35,19 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 7. Do not hard-code secrets; only read from environment variables.
 8. Keep `.secrets.baseline` synchronized with branch changes; when `detect-secrets` updates the baseline, commit it with the related change.
 
-### Cache And Revalidation Boundary
+## Cache and revalidation
 
-- Before finalizing a change to a collection, global, public route, server-data loader, hook, sitemap, discovery flow, or seed flow, use `$cache-impact-planner`.
-- Record exactly one decision: `no-public-impact`, `public-live`, or `public-cached`. New collections and globals require a cache-policy catalog classification; static public pages do not.
-- `public-cached` work uses existing cache classes, policy builders, canonical read tags, a planner event and owner, and focused read/write-symmetry tests. Draft, preview, private, and request-bound data stays live.
-- Do not invent cache classes, tag families, owner types, or direct invalidation. Stop for unclear freshness, a new route family, remote storage, or Cache Components primitives that need an ADR decision.
+- Before finishing collection, global, public route, server-data loader, hook, sitemap, discovery or seed changes, use `$cache-impact-planner`. Record exactly one of `no-public-impact`, `public-live` or `public-cached`. Classify new collections and globals in the cache-policy catalog. Static public pages need no entry.
+- For `public-cached` use existing cache classes, policy builders, canonical read tags, a planner event and owner, and focused read/write symmetry tests. Keep draft, preview, private and request-bound data live.
+- Never invent cache classes, tag families, owner types or direct invalidation. Stop for unclear freshness, a new route family, remote storage or Cache Components primitives needing an ADR decision.
 
-### Testing Expectations
+## Tests and seeds
 
-- Use Vitest for unit and integration coverage; use Playwright for `tests/e2e/**` under the local E2E instructions.
-- For every Storybook `play` assertion, follow the editorial-copy contract in `tests/AGENTS.md`, including colocated component stories.
-- Prioritize access control, auth flows, and hook behavior.
-- When introducing a new collection/access rule, align permission-matrix tests and docs.
+- Use Vitest for unit/integration and Playwright for `tests/e2e/**` under local rules. Follow `tests/AGENTS.md` for editorial copy in every Storybook `play` assertion, including colocated stories.
+- Prioritize access control, auth flows and hook behavior. Align permission-matrix tests and docs for new collections or access rules.
+- Keep baseline seeds idempotent and production-safe, demo seeds resettable and non-production. Keep seed order dependency-safe and document it in `docs/seeding.md`.
 
-### Seeding and Data Workflow
-
-- Baseline seeds are idempotent and production-safe.
-- Demo seeds are resettable and non-production.
-- Keep seed ordering dependency-safe and documented in `docs/seeding.md`.
-
-### Frontend Baseline
+## Frontend
 
 - Use `NavigationLink` for Next.js navigation and `UiLink` for styled links. Keep route prefetching off by default.
 - Add an entry to `src/components/molecules/Link/prefetchApprovals.ts` only with explicit user approval for a named use case and its exact relative URL. Pass the approved key only to the link covered by that approval.
@@ -75,10 +57,9 @@ This guide defines shared defaults for `src/**`. Nested `AGENTS.md` files overri
 - Component stories must live beside the source they document under `src/**`.
 - Shared fixtures, Storybook helpers, shared assets, global MDX guidance, and explicitly story-only prototypes remain under `src/stories/**`.
 - Story-only prototypes must live under a `prototypes/` directory so the exception is machine-checkable.
-- Story metadata must comply with `docs/frontend/story-governance.md`.
-- Use `docs/frontend/mobile-ai-playbook.md` for the canonical viewport matrix, interaction checks, runtime evidence, and QA note.
+- Follow `docs/frontend/story-governance.md` for story metadata and `docs/frontend/mobile-ai-playbook.md` for viewport matrix, interactions, runtime evidence and QA notes.
 
-### Domain Routing
+## Domain Routing
 
 - UI components: `src/components/AGENTS.md`
 - Frontend routes and UI assembly: `src/app/(frontend)/AGENTS.md`

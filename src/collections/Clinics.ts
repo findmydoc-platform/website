@@ -637,7 +637,6 @@ export const Clinics: CollectionConfig<'clinics'> = {
               ...openingHoursField,
               admin: {
                 ...openingHoursField.admin,
-                components: { Error: CLINIC_APPROVAL_ERROR_COMPONENT },
                 description: `Local opening hours for the complete week. ${CLINIC_APPROVAL_MARKER}.`,
               },
             },

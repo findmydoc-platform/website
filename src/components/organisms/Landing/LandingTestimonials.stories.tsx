@@ -301,8 +301,3 @@ export const MobileSingleCardCycle320: Story = withViewportStory(
   'public320',
   'Mobile swipe cycle / 320',
 )
-export const MobileSingleCardCycle375: Story = withViewportStory(
-  mobileSwipeCycleStory,
-  'public375',
-  'Mobile swipe cycle / 375',
-)

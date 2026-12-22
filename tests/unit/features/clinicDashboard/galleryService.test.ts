@@ -185,9 +185,20 @@ describe('clinic gallery snapshot', () => {
       return { docs: [] }
     })
 
-    const result = await readClinicGallerySnapshot(req, 42)
+    const origin = 'https://website.example.test'
+    const imagePath = '/api/clinic-dashboard/clinics/42/gallery/media/9/image'
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', origin)
+    try {
+      const result = await readClinicGallerySnapshot(req, 42)
+      const image = new URL(result.snapshot.items[0]?.url ?? '')
+      const thumbnail = new URL(result.snapshot.items[0]?.thumbnailUrl ?? '')
 
-    expect(() => new URL(result.snapshot.items[0]?.url ?? '')).not.toThrow()
-    expect(() => new URL(result.snapshot.items[0]?.thumbnailUrl ?? '')).not.toThrow()
+      expect(image.origin).toBe(origin)
+      expect(thumbnail.origin).toBe(origin)
+      expect(image.href).toBe(`${origin}${imagePath}`)
+      expect(thumbnail.href).toBe(`${origin}${imagePath}?size=thumbnail`)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

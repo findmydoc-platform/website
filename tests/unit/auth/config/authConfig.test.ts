@@ -1,16 +1,18 @@
 import { describe, it, expect } from 'vitest'
-import { VALID_USER_TYPES, USER_CONFIG, getUserConfig } from '@/auth/config/authConfig'
+import { USER_CONFIG, VALID_USER_TYPES, getUserConfig } from '@/auth/config/authConfig'
 
 describe('authConfig', () => {
   describe('VALID_USER_TYPES', () => {
-    it('should contain expected user types', () => {
-      expect(VALID_USER_TYPES).toEqual(['clinic', 'platform', 'patient'])
+    it('should contain exactly the supported user types', () => {
+      expect([...VALID_USER_TYPES].sort()).toEqual(['clinic', 'patient', 'platform'])
+      expect(Object.keys(USER_CONFIG).sort()).toEqual([...VALID_USER_TYPES].sort())
     })
   })
 
-  describe('USER_CONFIG', () => {
-    it('should have correct clinic configuration', () => {
-      expect(USER_CONFIG.clinic).toEqual({
+  describe('getUserConfig', () => {
+    it('should return clinic config for clinic user type', () => {
+      const result = getUserConfig('clinic')
+      expect(result).toEqual({
         collection: 'clinicStaff',
         profileCollection: null,
         requiresProfile: false,
@@ -18,8 +20,9 @@ describe('authConfig', () => {
       })
     })
 
-    it('should have correct platform configuration', () => {
-      expect(USER_CONFIG.platform).toEqual({
+    it('should return platform config for platform user type', () => {
+      const result = getUserConfig('platform')
+      expect(result).toEqual({
         collection: 'platformStaff',
         profileCollection: null,
         requiresProfile: false,
@@ -27,30 +30,14 @@ describe('authConfig', () => {
       })
     })
 
-    it('should have correct patient configuration', () => {
-      expect(USER_CONFIG.patient).toEqual({
+    it('should return patient config for patient user type', () => {
+      const result = getUserConfig('patient')
+      expect(result).toEqual({
         collection: 'patients',
         profileCollection: null,
         requiresProfile: false,
         requiresApproval: false,
       })
-    })
-  })
-
-  describe('getUserConfig', () => {
-    it('should return clinic config for clinic user type', () => {
-      const result = getUserConfig('clinic')
-      expect(result).toEqual(USER_CONFIG.clinic)
-    })
-
-    it('should return platform config for platform user type', () => {
-      const result = getUserConfig('platform')
-      expect(result).toEqual(USER_CONFIG.platform)
-    })
-
-    it('should return patient config for patient user type', () => {
-      const result = getUserConfig('patient')
-      expect(result).toEqual(USER_CONFIG.patient)
     })
 
     it('should throw error for invalid user type', () => {

@@ -602,6 +602,11 @@ function validateConditional(ctx: ValidationContext, value: unknown) {
       }
       return
     case 'clinic-scope':
+      if (ctx.collectionSlug === 'doctorMedia' && ctx.operation === 'read' && ctx.userType === 'clinic') {
+        const clinicId = getClinicIdFromUser(ctx.user)
+        expect(value).toEqual({ clinic: { equals: clinicId }, 'doctor.clinic': { equals: clinicId } })
+        return
+      }
       validateClinicScoped(ctx, value, scenario.path)
       return
     case 'clinic-staff-update':
@@ -659,6 +664,15 @@ function validateConditional(ctx: ValidationContext, value: unknown) {
       expect(value).toBe(false)
       return
     case 'doctor-media-create':
+      if (
+        ctx.collectionSlug === 'doctorMedia' &&
+        ctx.operation === 'create' &&
+        ctx.userType === 'clinic' &&
+        ctx.args?.data?.doctor === undefined
+      ) {
+        expect(value).toBe(false)
+        return
+      }
       if (ctx.userType === 'platform') {
         expect(value).toBe(true)
       } else if (ctx.userType === 'clinic') {
@@ -826,6 +840,22 @@ function validateClinicScoped(ctx: ValidationContext, value: unknown, field: str
 function validateUserProfileMediaAccess(ctx: ValidationContext, value: unknown) {
   if (ctx.userType === 'platform') {
     expect(value).toBe(true)
+    return
+  }
+
+  if (ctx.collectionSlug === 'userProfileMedia' && ctx.operation === 'read' && ctx.args?.id === undefined) {
+    if (ctx.userType === 'anonymous') {
+      expect(value).toEqual({ id: { in: [] } })
+      return
+    }
+
+    const ownerCollection = ctx.userType === 'clinic' ? 'clinicStaff' : 'patients'
+    expect(value).toEqual({
+      or: [
+        { and: [{ 'user.relationTo': { equals: ownerCollection } }, { 'user.value': { equals: ctx.user?.id } }] },
+        { id: { in: [] } },
+      ],
+    })
     return
   }
 

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/atoms/popover'
 import { Button } from '@/components/atoms/button'
 
@@ -65,5 +65,20 @@ export const Default: Story = {
 
 export const SideRight: Story = {
   render: () => <ClinicsPopoverRight />,
-  play: popoverPlay,
+  play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('button', { name: 'Filter clinics' })
+
+    await userEvent.click(trigger)
+
+    const dialog = await within(document.body).findByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(within(dialog).getByText('Popular filters')).toBeVisible()
+
+    await waitFor(() => {
+      const triggerBounds = trigger.getBoundingClientRect()
+      const dialogBounds = dialog.getBoundingClientRect()
+      expect(dialogBounds.left).toBeGreaterThanOrEqual(triggerBounds.right)
+      expect(Math.abs(dialogBounds.top - triggerBounds.top)).toBeLessThanOrEqual(1)
+    })
+  },
 }

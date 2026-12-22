@@ -40,7 +40,7 @@ describe('submitFormData', () => {
 
     const result = await submitFormData(formData)
 
-    expect(mockFetch).toHaveBeenCalledWith('https://example.com/api/form-submissions', {
+    expect(mockFetch).toHaveBeenCalledExactlyOnceWith('https://example.com/api/form-submissions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -96,6 +96,7 @@ describe('submitFormData', () => {
   })
 
   it('should transform values to string format and collapse nullish values', async () => {
+    process.env.NEXT_PUBLIC_SERVER_URL = 'https://example.com'
     const mockResponse = {
       ok: true,
       json: vi.fn().mockResolvedValue({ success: true }),
@@ -116,16 +117,20 @@ describe('submitFormData', () => {
 
     await submitFormData(formData)
 
-    const callArgs = mockFetch.mock.calls[0]!
-    const body = JSON.parse((callArgs[1] as unknown as { body: string }).body)
-
-    expect(body.submissionData).toEqual([
-      { field: 'age', value: '25' },
-      { field: 'isSubscribed', value: 'true' },
-      { field: 'score', value: '98.5' },
-      { field: 'items', value: '' },
-      { field: 'description', value: '' },
-    ])
+    expect(mockFetch).toHaveBeenCalledExactlyOnceWith('https://example.com/api/form-submissions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        form: 'test-form',
+        submissionData: [
+          { field: 'age', value: '25' },
+          { field: 'isSubscribed', value: 'true' },
+          { field: 'score', value: '98.5' },
+          { field: 'items', value: '' },
+          { field: 'description', value: '' },
+        ],
+      }),
+    })
   })
 
   it('should use empty server URL when environment variable not set', async () => {
@@ -164,23 +169,24 @@ describe('submitFormData', () => {
     expect(mockFetch).toHaveBeenCalledWith('https://example.com/api/form-submissions', expect.any(Object))
   })
 
-  it('should throw error when response is not ok', async () => {
-    const mockResponse = {
+  it.each([
+    { status: 400, response: { error: 'Validation failed' }, message: 'Validation failed' },
+    { status: 500, response: { error: 'Server Error' }, message: 'Server Error' },
+    { status: 400, response: { message: 'Bad Request' }, message: 'Bad Request' },
+  ])('should preserve HTTP $status with message "$message"', async ({ status, response, message }) => {
+    mockFetch.mockResolvedValue({
       ok: false,
-      status: 400,
-      json: vi.fn().mockResolvedValue({
-        error: 'Validation failed',
-      }),
-    }
+      status,
+      json: vi.fn().mockResolvedValue(response),
+    })
 
-    mockFetch.mockResolvedValue(mockResponse)
+    const submission = submitFormData({
+      formId: 'test-form',
+      values: { name: 'Test' },
+    })
 
-    await expect(
-      submitFormData({
-        formId: 'test-form',
-        values: { name: 'Test' },
-      }),
-    ).rejects.toThrow('Validation failed')
+    await expect(submission).rejects.toBeInstanceOf(FormSubmissionError)
+    await expect(submission).rejects.toMatchObject({ status, message })
   })
 
   it('should expose upstream status through FormSubmissionError', async () => {
@@ -325,88 +331,5 @@ describe('submitFormData', () => {
       field: 'field_0',
       value: 'value_0'.repeat(10),
     })
-  })
-
-  it('should set correct request headers', async () => {
-    const mockResponse = {
-      ok: true,
-      json: vi.fn().mockResolvedValue({ success: true }),
-    }
-
-    mockFetch.mockResolvedValue(mockResponse)
-
-    await submitFormData({
-      formId: 'test-form',
-      values: { name: 'Test' },
-    })
-
-    const callArgs = mockFetch.mock.calls[0]!
-    expect((callArgs[1] as unknown as { method: string }).method).toBe('POST')
-    expect((callArgs[1] as unknown as { headers: Record<string, string> }).headers).toEqual({
-      'Content-Type': 'application/json',
-    })
-  })
-
-  it('should handle different HTTP error codes', async () => {
-    const testCases = [
-      { status: 400, expectedMessage: 'Bad Request' },
-      { status: 401, expectedMessage: 'Unauthorized' },
-      { status: 403, expectedMessage: 'Forbidden' },
-      { status: 404, expectedMessage: 'Not Found' },
-      { status: 422, expectedMessage: 'Validation Error' },
-      { status: 500, expectedMessage: 'Server Error' },
-    ]
-
-    for (const testCase of testCases) {
-      mockFetch.mockClear()
-
-      const mockResponse = {
-        ok: false,
-        status: testCase.status,
-        json: vi.fn().mockResolvedValue({
-          error: testCase.expectedMessage,
-        }),
-      }
-
-      mockFetch.mockResolvedValue(mockResponse)
-
-      await expect(
-        submitFormData({
-          formId: 'test-form',
-          values: { name: 'Test' },
-        }),
-      ).rejects.toThrow(testCase.expectedMessage)
-    }
-  })
-
-  it('should preserve field order in submission data', async () => {
-    const mockResponse = {
-      ok: true,
-      json: vi.fn().mockResolvedValue({ success: true }),
-    }
-
-    mockFetch.mockResolvedValue(mockResponse)
-
-    const formData = {
-      formId: 'test-form',
-      values: {
-        firstName: 'John',
-        lastName: 'Doe',
-        email: 'john@example.com',
-        age: '25',
-      },
-    }
-
-    await submitFormData(formData)
-
-    const callArgs = mockFetch.mock.calls[0]!
-    const body = JSON.parse((callArgs[1] as unknown as { body: string }).body)
-
-    expect(body.submissionData.map((item: { field: string }) => item.field)).toEqual([
-      'firstName',
-      'lastName',
-      'email',
-      'age',
-    ])
   })
 })

@@ -8,7 +8,6 @@ import { testSlug } from '../fixtures/testSlug'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { createTinyPngFile } from '../fixtures/mediaFile'
 import { buildRichText } from '../fixtures/richText'
-import { runBaselineContract } from './contracts/baselineContract'
 import type { Patient, PlatformStaff, UserProfileMedia } from '@/payload-types'
 import { findPostBySlug } from '@/utilities/content/serverData'
 
@@ -186,37 +185,6 @@ describe('UserProfileMedia integration - lifecycle', () => {
     }).rejects.toThrow(/user ownership/i)
   })
 
-  it('allows replacing the image file without altering createdBy', async () => {
-    const patient = await createPatient('update')
-
-    const created = (await payload.create({
-      collection: 'userProfileMedia',
-      data: {
-        user: { relationTo: 'patients', value: patient.id },
-      } as Partial<UserProfileMedia>,
-      file: createTinyPngFile(`${slugPrefix}-update.png`),
-      user: asPatientUser(patient),
-      overrideAccess: false,
-      depth: 0,
-    } as PayloadCreateArgs)) as UserProfileMedia
-
-    createdMediaIds.push(created.id)
-
-    const updated = (await payload.update({
-      collection: 'userProfileMedia',
-      id: created.id,
-      data: {},
-      file: createTinyPngFile(`${slugPrefix}-update-replace.png`),
-      user: asPatientUser(patient),
-      overrideAccess: false,
-      depth: 0,
-    } as PayloadUpdateArgs)) as UserProfileMedia
-
-    expect(updated.createdBy).toBeDefined()
-    expect(updated.createdBy?.relationTo).toBe('patients')
-    expect(getRelationValueId(updated.createdBy!)).toBe(patient.id)
-  })
-
   it('scopes reads to the owner and allows platform users to read all', async () => {
     const patientA = await createPatient('reader-a')
     const patientB = await createPatient('reader-b')
@@ -347,109 +315,80 @@ describe('UserProfileMedia integration - lifecycle', () => {
     expect((await readFile(unusedImage.url)).status).toBe(403)
   })
 
-  it('allows patients to delete their media', async () => {
-    const patient = await createPatient('delete')
+  it('allows patients to replace and delete their media while preserving ownership on update', async () => {
+    const patient = await createPatient('baseline')
+    const otherPatient = await createPatient('baseline-other')
+    const owner = asPatientUser(patient)
 
     const created = (await payload.create({
       collection: 'userProfileMedia',
       data: {
         user: { relationTo: 'patients', value: patient.id },
       } as Partial<UserProfileMedia>,
-      file: createTinyPngFile(`${slugPrefix}-delete.png`),
-      user: asPatientUser(patient),
+      file: createTinyPngFile(`${slugPrefix}-baseline-create.png`),
+      user: owner,
       overrideAccess: false,
       depth: 0,
     } as PayloadCreateArgs)) as UserProfileMedia
 
     createdMediaIds.push(created.id)
 
+    const readAsOwner = () =>
+      payload.findByID({
+        collection: 'userProfileMedia',
+        id: created.id,
+        user: owner,
+        overrideAccess: false,
+        depth: 0,
+      })
+
+    expect((await readAsOwner()).id).toBe(created.id)
+
+    const updated = (await payload.update({
+      collection: 'userProfileMedia',
+      id: created.id,
+      data: {},
+      file: createTinyPngFile(`${slugPrefix}-baseline-update.png`),
+      user: owner,
+      overrideAccess: false,
+      depth: 0,
+    } as PayloadUpdateArgs)) as UserProfileMedia
+
+    expect(updated.id).toBe(created.id)
+    expect(updated.user.relationTo).toBe('patients')
+    expect(getRelationValueId(updated.user)).toBe(patient.id)
+    expect(updated.createdBy?.relationTo).toBe('patients')
+    expect(getRelationValueId(updated.createdBy!)).toBe(patient.id)
+
+    await expect(
+      payload.update({
+        collection: 'userProfileMedia',
+        id: created.id,
+        data: {},
+        user: asPatientUser(otherPatient),
+        overrideAccess: false,
+        depth: 0,
+      } as PayloadUpdateArgs),
+    ).rejects.toThrow()
+
     await payload.delete({
       collection: 'userProfileMedia',
       id: created.id,
-      user: asPatientUser(patient),
+      user: owner,
       overrideAccess: false,
+      depth: 0,
     })
 
-    createdMediaIds.splice(createdMediaIds.indexOf(created.id), 1)
-
+    await expect(readAsOwner()).rejects.toThrow()
     await expect(
       payload.findByID({
         collection: 'userProfileMedia',
         id: created.id,
         overrideAccess: true,
+        trash: true,
       }),
-    ).rejects.toThrow()
-  })
+    ).rejects.toMatchObject({ status: 404 })
 
-  it('matches the baseline collection contract', async () => {
-    const patient = await createPatient('baseline')
-    const otherPatient = await createPatient('baseline-other')
-
-    await runBaselineContract<UserProfileMedia>({
-      collection: 'userProfileMedia',
-      createPrivileged: async () => {
-        const created = (await payload.create({
-          collection: 'userProfileMedia',
-          data: {
-            user: { relationTo: 'patients', value: patient.id },
-          } as Partial<UserProfileMedia>,
-          file: createTinyPngFile(`${slugPrefix}-baseline-create.png`),
-          user: asPatientUser(patient),
-          overrideAccess: false,
-          depth: 0,
-        } as PayloadCreateArgs)) as UserProfileMedia
-
-        createdMediaIds.push(created.id)
-        return created
-      },
-      getId: (doc) => doc.id,
-      readPrivileged: async (id) =>
-        (await payload.findByID({
-          collection: 'userProfileMedia',
-          id,
-          user: asPatientUser(patient),
-          overrideAccess: false,
-          depth: 0,
-        })) as UserProfileMedia,
-      updatePrivileged: async (id) =>
-        (await payload.update({
-          collection: 'userProfileMedia',
-          id,
-          data: {},
-          file: createTinyPngFile(`${slugPrefix}-baseline-update.png`),
-          user: asPatientUser(patient),
-          overrideAccess: false,
-          depth: 0,
-        } as PayloadUpdateArgs)) as UserProfileMedia,
-      assertUpdated: (doc) => {
-        expect(doc.user.relationTo).toBe('patients')
-        expect(getRelationValueId(doc.user)).toBe(patient.id)
-      },
-      assertDeniedWrite: async (id) => {
-        await expect(
-          payload.update({
-            collection: 'userProfileMedia',
-            id,
-            data: {},
-            user: asPatientUser(otherPatient),
-            overrideAccess: false,
-            depth: 0,
-          } as PayloadUpdateArgs),
-        ).rejects.toThrow()
-      },
-      deletePrivileged: async (id) => {
-        const deleted = await payload.delete({
-          collection: 'userProfileMedia',
-          id,
-          user: asPatientUser(patient),
-          overrideAccess: false,
-          depth: 0,
-        })
-
-        const index = createdMediaIds.indexOf(Number(id))
-        if (index >= 0) createdMediaIds.splice(index, 1)
-        return deleted
-      },
-    })
+    createdMediaIds.splice(createdMediaIds.indexOf(created.id), 1)
   })
 })

@@ -107,43 +107,6 @@ describe('ClinicStaff lifecycle integration', () => {
     expect(deleteClinicSupabaseAccount).toHaveBeenCalledWith(`sb-${slugPrefix}-pending`, expect.anything())
   })
 
-  it('rejects invalid status transitions', async () => {
-    const staff = await payload.create({
-      collection: 'clinicStaff',
-      data: {
-        email: `${slugPrefix}-invalid-transition@example.com`,
-        firstName: 'Clinic',
-        lastName: 'Staff',
-        status: 'pending',
-        supabaseUserId: `sb-${slugPrefix}-invalid-transition`,
-      },
-      overrideAccess: true,
-    })
-    staffIds.push(staff.id)
-
-    const invalidTransition = payload.update({
-      collection: 'clinicStaff',
-      id: staff.id,
-      data: { status: 'disabled' },
-      overrideAccess: true,
-    })
-
-    await expect(invalidTransition).rejects.toMatchObject({
-      data: {
-        errors: [expect.objectContaining({ path: 'status' })],
-      },
-      status: 400,
-    })
-
-    const unchanged = await payload.findByID({
-      collection: 'clinicStaff',
-      id: staff.id,
-      overrideAccess: true,
-      depth: 0,
-    })
-    expect(unchanged.status).toBe('pending')
-  })
-
   it('enforces every allowed and forbidden status transition through the collection', async () => {
     for (const previousStatus of clinicStaffStatuses) {
       for (const nextStatus of clinicStaffStatuses) {
@@ -170,7 +133,9 @@ describe('ClinicStaff lifecycle integration', () => {
           overrideAccess: true,
           depth: 0,
         })
-        const isAllowed = clinicStaffStatusTransitions[previousStatus].includes(nextStatus as never)
+        const isPendingToDisabled = previousStatus === 'pending' && nextStatus === 'disabled'
+        const isAllowed =
+          !isPendingToDisabled && clinicStaffStatusTransitions[previousStatus].includes(nextStatus as never)
 
         if (isAllowed) {
           await expect(update).resolves.toMatchObject({ status: nextStatus })

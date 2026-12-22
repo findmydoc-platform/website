@@ -395,25 +395,6 @@ describe('jwtValidation edge cases', () => {
       expect(result).toBeNull()
     })
 
-    it('should handle session-based authentication when only a logger is provided', async () => {
-      const mockUser = makeSupabaseUser({ app_metadata: { user_type: 'patient' }, user_metadata: {} })
-
-      mockSupabaseClient.auth.getUser.mockResolvedValue({
-        data: { user: mockUser },
-        error: null,
-      })
-
-      const result = await extractSupabaseUserData({ logger })
-
-      expect(result).toEqual({
-        supabaseUserId: 'user-123',
-        userEmail: 'test@example.com',
-        userType: 'patient',
-        firstName: '',
-        lastName: '',
-      })
-    })
-
     it('should accept undefined req and still use session-based authentication', async () => {
       const mockUser = makeSupabaseUser({ app_metadata: { user_type: 'platform' }, user_metadata: {} })
 

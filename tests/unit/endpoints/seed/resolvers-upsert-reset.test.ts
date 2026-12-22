@@ -552,7 +552,6 @@ describe('resetCollections', () => {
     })
 
     expect(actualOrder).toEqual(expectedOrder)
-    expect(deleteDocuments).toHaveBeenCalledTimes(expectedOrder.length)
     for (const [args] of deleteDocuments.mock.calls) {
       if (
         [

@@ -1321,7 +1321,7 @@ describe('seed endpoints success paths', () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it('does not flush rejected or cancelled seed runs with no public-affecting work', async () => {
+  it('does not flush a cancelled seed run with no public-affecting work', async () => {
     const { payload } = makePayloadReq({})
     const runId = 'seed-run-cancelled-private'
     const queue = `seed:${runId}`

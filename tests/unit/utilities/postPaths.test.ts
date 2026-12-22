@@ -17,6 +17,7 @@ describe('post path builders', () => {
   it('keeps the German post canonical unprefixed and keeps German pagination in the unprefixed archive', () => {
     expect(buildPostsIndexPath(germanContentLocale)).toBe('/posts')
     expect(buildPostPath('hello-world', germanContentLocale)).toBe('/posts/hello-world')
+    expect(buildPostsPagePath(1, germanContentLocale)).toBe('/posts')
     expect(buildPostsPagePath(2, germanContentLocale)).toBe('/posts/page/2')
   })
 
@@ -25,9 +26,5 @@ describe('post path builders', () => {
     expect(buildPostsIndexPath(english)).toBe('/en/posts')
     expect(buildPostsPagePath(1, english)).toBe('/en/posts')
     expect(buildPostsPagePath(2, english)).toBe('/en/posts/page/2')
-  })
-
-  it('maps page one back to the localized posts index path', () => {
-    expect(buildPostsPagePath(1, germanContentLocale)).toBe('/posts')
   })
 })

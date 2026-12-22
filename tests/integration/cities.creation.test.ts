@@ -71,7 +71,7 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
       collection: 'cities',
       data: {
         name: `${slugPrefix}-test-city`,
-        airportcode: 'TST',
+        airportcode: 'IST',
         coordinates: [28.9784, 41.0082],
         country: countryId,
       },
@@ -79,9 +79,17 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
       depth: 0,
     })
 
+    const persistedCity = await payload.findByID({
+      collection: 'cities',
+      id: city.id,
+      overrideAccess: true,
+      depth: 0,
+    })
+
     expect(city.id).toBeDefined()
     expect(city.name).toBe(`${slugPrefix}-test-city`)
-    expect(city.airportcode).toBe('TST')
+    expect(city.airportcode).toBe('IST')
+    expect(persistedCity.airportcode).toBe('IST')
     expect(city.coordinates).toEqual([28.9784, 41.0082])
     expect(city.country).toBe(countryId)
   })
@@ -164,7 +172,7 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
       id: city.id,
       data: {
         name: `${slugPrefix}-updated-city`,
-        airportcode: 'UPD',
+        airportcode: 'ESB',
         coordinates: [30.5, 40.5],
       },
       overrideAccess: true,
@@ -180,7 +188,8 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
 
     expect(updatedCity.id).toBe(city.id)
     expect(updatedCity.name).toBe(`${slugPrefix}-updated-city`)
-    expect(updatedCity.airportcode).toBe('UPD')
+    expect(updatedCity.airportcode).toBe('ESB')
+    expect(refreshedCity.airportcode).toBe('ESB')
     expect(refreshedCity.coordinates).toEqual([30.5, 40.5])
   })
 
@@ -299,7 +308,7 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
       collection: 'cities',
       data: {
         name: `${slugPrefix}-city-1`,
-        airportcode: 'CT1',
+        airportcode: 'IST',
         coordinates: [28.0, 41.0],
         country: countryId,
       },
@@ -311,7 +320,7 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
       collection: 'cities',
       data: {
         name: `${slugPrefix}-city-2`,
-        airportcode: 'CT2',
+        airportcode: 'ESB',
         coordinates: [29.0, 42.0],
         country: countryId,
       },
@@ -321,7 +330,14 @@ describe('Cities Integration Tests (Clinic Dependency)', () => {
 
     expect(city1.id).toBeDefined()
     expect(city2.id).toBeDefined()
-    expect(city1.airportcode).toBe('CT1')
-    expect(city2.airportcode).toBe('CT2')
+    const [persistedCity1, persistedCity2] = await Promise.all([
+      payload.findByID({ collection: 'cities', id: city1.id, overrideAccess: true, depth: 0 }),
+      payload.findByID({ collection: 'cities', id: city2.id, overrideAccess: true, depth: 0 }),
+    ])
+
+    expect(city1.airportcode).toBe('IST')
+    expect(persistedCity1.airportcode).toBe('IST')
+    expect(city2.airportcode).toBe('ESB')
+    expect(persistedCity2.airportcode).toBe('ESB')
   })
 })

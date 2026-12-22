@@ -354,43 +354,15 @@ describe('DoctorTreatments lifecycle integration', () => {
           overrideAccess: false,
         })
 
+        await expect(
+          payload.findByID({ collection: 'doctortreatments', id, overrideAccess: true, depth: 0 }),
+        ).rejects.toMatchObject({ status: 404 })
+
         const index = createdDoctorTreatmentIds.indexOf(Number(id))
         if (index >= 0) createdDoctorTreatmentIds.splice(index, 1)
         return deleted
       },
     })
-  })
-
-  it('allows platform users to delete doctor treatments', async () => {
-    const { doctor } = await doctorWithOffer()
-
-    const doctorTreatment = (await payload.create({
-      collection: 'doctortreatments',
-      data: {
-        doctor: doctor.id,
-        treatment: treatmentId,
-        specializationLevel: 'specialist',
-      } as unknown as Doctortreatment,
-      overrideAccess: true,
-      depth: 0,
-    })) as Doctortreatment
-
-    const platformUser = await createPlatformUser(`${slugPrefix}-platform-delete`)
-
-    await payload.delete({
-      collection: 'doctortreatments',
-      id: doctorTreatment.id,
-      user: platformUser,
-      overrideAccess: false,
-    })
-
-    await expect(
-      payload.findByID({
-        collection: 'doctortreatments',
-        id: doctorTreatment.id,
-        overrideAccess: true,
-      }),
-    ).rejects.toThrow()
   })
 
   it('blocks clinic users from creating doctor treatments for doctors outside their clinic', async () => {

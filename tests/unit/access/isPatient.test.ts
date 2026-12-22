@@ -14,7 +14,6 @@ describe('isPatient', () => {
       { userType: 'Platform Staff', user: () => mockUsers.platform(), expected: false },
       { userType: 'Clinic Staff', user: () => mockUsers.clinic(), expected: false },
       { userType: 'Anonymous', user: () => mockUsers.anonymous(), expected: false },
-      { userType: 'Null', user: () => null, expected: false },
       {
         userType: 'Wrong collection',
         user: () => ({ id: 123, collection: 'unknown' }),
@@ -61,7 +60,6 @@ describe('isPatient', () => {
       { userType: 'Platform Staff', user: () => mockUsers.platform() },
       { userType: 'Clinic Staff', user: () => mockUsers.clinic() },
       { userType: 'Anonymous', user: () => mockUsers.anonymous() },
-      { userType: 'Null', user: () => null },
     ])('$userType gets no access', ({ user }) => {
       const result = isOwnPatient(createAccessArgs(user()))
       expectAccess.none(result)

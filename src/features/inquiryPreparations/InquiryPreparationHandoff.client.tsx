@@ -228,13 +228,12 @@ export function useInquiryPreparationHandoff({
               })),
             )
             for (const item of visible) {
+              if (item.status === 'submitted') applyResult(item.reference, item)
+            }
+            for (const item of visible) {
               if (disposed) return
               if (submitted.current.has(item.reference)) continue
-              if (item.status === 'submitted') applyResult(item.reference, item)
-              else if (
-                (item.status === 'saved-not-sent' || item.status === 'selection-invalid') &&
-                !item.firstAttemptAt
-              )
+              if ((item.status === 'saved-not-sent' || item.status === 'selection-invalid') && !item.firstAttemptAt)
                 await send(item, false)
               else if (item.status === 'outcome-unknown') {
                 const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey

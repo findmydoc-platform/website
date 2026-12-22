@@ -17,7 +17,6 @@ import {
   createPlatformTestUser,
   cleanupTrackedUsers,
 } from '../fixtures/testUsers'
-import { slugify } from '@/utilities/slugify'
 import { doctorTitles } from '@/collections/Doctors'
 import { generateFullName } from '@/utilities/nameUtils'
 import type { Doctor, DoctorMedia } from '@/payload-types'
@@ -236,7 +235,7 @@ describe('Doctors lifecycle integration', () => {
     })) as Doctor
 
     expect(doctor.fullName).toBeDefined()
-    expect(doctor.slug).toBe(slugify(doctor.fullName))
+    expect(doctor.slug).toBe(`dr-${slugPrefix}-john-smith`)
   })
 
   it('rejects missing required fields', async () => {

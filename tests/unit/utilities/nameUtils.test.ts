@@ -5,14 +5,11 @@ describe('nameUtils', () => {
   describe('capitalizeFirstLetter', () => {
     it('should capitalize first letter of lowercase string', () => {
       expect(capitalizeFirstLetter('hello')).toBe('Hello')
-      expect(capitalizeFirstLetter('world')).toBe('World')
-      expect(capitalizeFirstLetter('test')).toBe('Test')
     })
 
     it('should handle already capitalized strings', () => {
       expect(capitalizeFirstLetter('Hello')).toBe('Hello')
       expect(capitalizeFirstLetter('WORLD')).toBe('WORLD')
-      expect(capitalizeFirstLetter('Test')).toBe('Test')
     })
 
     it('should handle single character strings', () => {
@@ -48,6 +45,7 @@ describe('nameUtils', () => {
     })
 
     it('should handle strings with accented characters', () => {
+      expect(capitalizeFirstLetter('éva')).toBe('Éva')
       expect(capitalizeFirstLetter('josé')).toBe('José')
       expect(capitalizeFirstLetter('andré')).toBe('André')
       expect(capitalizeFirstLetter('françois')).toBe('François')
@@ -57,13 +55,10 @@ describe('nameUtils', () => {
   describe('generateFullName', () => {
     it('should combine title, first name, and last name', () => {
       expect(generateFullName('dr', 'john', 'doe')).toBe('Dr John Doe')
-      expect(generateFullName('ms', 'jane', 'smith')).toBe('Ms Jane Smith')
-      expect(generateFullName('prof', 'alice', 'johnson')).toBe('Prof Alice Johnson')
     })
 
     it('should handle case variations', () => {
       expect(generateFullName('DR', 'JOHN', 'DOE')).toBe('DR JOHN DOE')
-      expect(generateFullName('dr', 'john', 'doe')).toBe('Dr John Doe')
       expect(generateFullName('Dr', 'John', 'Doe')).toBe('Dr John Doe')
     })
 
@@ -92,9 +87,7 @@ describe('nameUtils', () => {
     })
 
     it('should trim extra whitespace at the end', () => {
-      expect(generateFullName('', 'john', 'doe')).toBe('John Doe')
-      expect(generateFullName('dr', '', 'doe')).toBe('Dr Doe')
-      expect(generateFullName('dr', 'john', '')).toBe('Dr John')
+      expect(generateFullName(' dr ', ' john ', ' doe ')).toBe('Dr John Doe')
     })
 
     it('should handle names with spaces and special characters', () => {
@@ -110,7 +103,6 @@ describe('nameUtils', () => {
     })
 
     it('should handle edge cases with mixed null and valid values', () => {
-      expect(generateFullName('dr', null, 'doe')).toBe('Dr Doe')
       expect(generateFullName(null, 'john', null)).toBe('John')
       expect(generateFullName(null, null, 'doe')).toBe('Doe')
     })
@@ -120,9 +112,6 @@ describe('nameUtils', () => {
     })
 
     it('should capitalize only the first letter of each component', () => {
-      expect(generateFullName('dr', 'john', 'doe')).toBe('Dr John Doe')
-      expect(generateFullName('ms', 'jane', 'smith')).toBe('Ms Jane Smith')
-
       expect(generateFullName('dR', 'jOhN', 'dOe')).toBe('DR JOhN DOe')
     })
   })

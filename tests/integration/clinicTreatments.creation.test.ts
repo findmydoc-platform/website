@@ -203,6 +203,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
       overrideAccess: true,
       depth: 0,
     })
+    expect(updated.id).toBe(clinicTreatment.id)
     expect(updated.price).toBe(12.34)
 
     for (const price of [-0.01, 12.345]) {
@@ -300,7 +301,7 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
 
     expect(treatmentAfterCreate.averagePrice).toBeCloseTo(3000, 5)
 
-    await payload.update({
+    const updated = await payload.update({
       collection: 'clinictreatments',
       id: clinicTreatment.id,
       data: {
@@ -316,6 +317,8 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
     })
 
     expect(treatmentAfterUpdate.averagePrice).toBeCloseTo(6000, 5)
+    expect(updated.id).toBe(clinicTreatment.id)
+    expect(updated.price).toBe(6000)
   })
 
   it('allows multiple clinics to offer the same treatment with different prices', async () => {
@@ -528,32 +531,5 @@ describe('ClinicTreatments Creation and Hooks Integration Tests', () => {
     )
 
     expect(clinicTreatmentIds).toContain(clinicTreatment.id)
-  })
-
-  it('updates clinic treatment price', async () => {
-    const { clinic } = await createClinicFixture(payload, cityId, { slugPrefix })
-
-    const clinicTreatment = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        clinic: clinic.id,
-        treatment: treatmentId,
-        price: 1500,
-        active: false,
-      },
-      overrideAccess: true,
-    })
-
-    const updated = await payload.update({
-      collection: 'clinictreatments',
-      id: clinicTreatment.id,
-      data: {
-        price: 2500,
-      },
-      overrideAccess: true,
-    })
-
-    expect(updated.id).toBe(clinicTreatment.id)
-    expect(updated.price).toBe(2500)
   })
 })

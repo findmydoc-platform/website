@@ -155,7 +155,7 @@ describe('normalizeHeaderNavItems', () => {
         {
           link: { type: 'group', label: 'Login', newTab: true },
           subItems: [
-            { link: { type: 'custom', url: '/contact', label: 'Contact', newTab: false } },
+            { link: { type: 'custom', url: '/contact', label: 'Contact', newTab: true } },
             { link: { type: 'custom', url: '', label: 'Invalid', newTab: false } },
           ],
         },
@@ -168,7 +168,7 @@ describe('normalizeHeaderNavItems', () => {
       {
         label: 'Login',
         newTab: false,
-        subItems: [{ href: '/contact', label: 'Contact', newTab: false }],
+        subItems: [{ href: '/contact', label: 'Contact', newTab: true }],
       },
     ])
   })
@@ -236,21 +236,6 @@ describe('normalizeHeaderNavItems', () => {
     const result = normalizeHeaderNavItems(data)
 
     expect(result).toEqual([])
-  })
-
-  it('should always normalize group newTab to false', () => {
-    const data = {
-      navItems: [
-        {
-          link: { type: 'group', label: 'Services', newTab: true },
-          subItems: [{ link: { type: 'custom', url: '/services/a', label: 'A', newTab: false } }],
-        },
-      ],
-    }
-
-    const result = normalizeHeaderNavItems(data)
-
-    expect(result[0]?.newTab).toBe(false)
   })
 })
 

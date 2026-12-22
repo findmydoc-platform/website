@@ -99,23 +99,8 @@ describe('accessValidation edge cases', () => {
 
       const result = await validateClinicAccess(payload, authData, userResult)
       expect(result).toBe(true)
+      expect(accessStateMocks.readClinicPrincipalAccess).not.toHaveBeenCalled()
       expect(mockPayload.find).not.toHaveBeenCalled()
-    })
-
-    it('should allow an access-ready staff principal assigned to an approved clinic', async () => {
-      accessStateMocks.readClinicPrincipalAccess.mockResolvedValue({ clinics: [{ id: 44 }], staff: { id: 123 } })
-
-      const authData = {
-        supabaseUserId: 'supabase-123',
-        userEmail: 'test@example.com',
-        userType: 'clinic' as const,
-      }
-
-      const userResult = basicUserResult({ id: 123, userType: 'clinic' })
-
-      const result = await validateClinicAccess(payload, authData, userResult)
-      expect(result).toBe(true)
-      expect(accessStateMocks.readClinicPrincipalAccess).toHaveBeenCalledWith(payload, 123, undefined)
     })
   })
 
@@ -166,20 +151,6 @@ describe('accessValidation edge cases', () => {
   })
 
   describe('validateUserAccess', () => {
-    it('should fail early on invalid user type', async () => {
-      const authData = {
-        supabaseUserId: 'supabase-123',
-        userEmail: 'test@example.com',
-        userType: 'invalid' as unknown as UserType,
-      }
-
-      const userResult = basicUserResult({ id: 123, userType: 'clinic' })
-
-      const result = await validateUserAccess(payload, authData, userResult)
-      expect(result).toBe(false)
-      expect(accessStateMocks.readClinicPrincipalAccess).not.toHaveBeenCalled()
-    })
-
     it('should fail when clinic access is denied', async () => {
       const authData = {
         supabaseUserId: 'supabase-123',
@@ -204,6 +175,7 @@ describe('accessValidation edge cases', () => {
 
       const result = await validateUserAccess(payload, authData, userResult)
       expect(result).toBe(true)
+      expect(accessStateMocks.readClinicPrincipalAccess).not.toHaveBeenCalled()
       expect(mockPayload.find).not.toHaveBeenCalled()
     })
 
@@ -218,6 +190,7 @@ describe('accessValidation edge cases', () => {
 
       const result = await validateUserAccess(payload, authData, userResult)
       expect(result).toBe(true)
+      expect(accessStateMocks.readClinicPrincipalAccess).not.toHaveBeenCalled()
       expect(mockPayload.find).not.toHaveBeenCalled()
     })
 

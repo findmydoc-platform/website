@@ -13,17 +13,17 @@ describe('Heading', () => {
       </Heading>,
     )
 
-    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-4xl')
   })
 
   it('applies left alignment classes', () => {
-    const { container } = render(
+    render(
       <Heading as="h2" align="left">
         Aligned heading
       </Heading>,
     )
 
-    expect(container.firstChild).toHaveClass('text-left')
+    expect(screen.getByRole('heading', { level: 2 })).toHaveClass('text-left', 'tracking-tight')
   })
 
   it('applies center alignment classes', () => {
@@ -36,16 +36,6 @@ describe('Heading', () => {
     expect(container.firstChild).toHaveClass('text-center')
   })
 
-  it('uses the semantic level size when size is not provided', () => {
-    const { container } = render(
-      <Heading as="h1" align="left">
-        Sized heading
-      </Heading>,
-    )
-
-    expect(container.firstChild).toHaveClass('text-4xl')
-  })
-
   it('supports the section size mapping', () => {
     const { container } = render(
       <Heading as="h2" size="section" align="left">
@@ -54,16 +44,6 @@ describe('Heading', () => {
     )
 
     expect(container.firstChild).toHaveClass('text-size-56')
-  })
-
-  it('applies default tracking class', () => {
-    const { container } = render(
-      <Heading as="h2" align="left">
-        Tracked heading
-      </Heading>,
-    )
-
-    expect(container.firstChild).toHaveClass('tracking-tight')
   })
 
   it('applies normal-case and tracking to h5 to override global uppercase', () => {

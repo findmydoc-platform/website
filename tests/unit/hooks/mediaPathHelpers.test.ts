@@ -8,55 +8,46 @@ import {
 
 describe('mediaPathHelpers', () => {
   describe('buildNestedFilename', () => {
-    test('produces flat filename without slashes when owner is present', () => {
+    test('produces expected filename when owner is present', () => {
       const result = buildNestedFilename('11', 'abc123', 'photo.jpg')
       expect(result).toBe('11-abc123-photo.jpg')
-      expect(result).not.toContain('/')
     })
 
-    test('produces flat filename without slashes when owner is null', () => {
+    test('produces expected filename when owner is null', () => {
       const result = buildNestedFilename(null, 'abc123', 'photo.jpg')
       expect(result).toBe('abc123-photo.jpg')
-      expect(result).not.toContain('/')
     })
 
-    test('produces flat filename without slashes when owner is empty string', () => {
+    test('produces expected filename when owner is empty string', () => {
       const result = buildNestedFilename('', 'abc123', 'photo.jpg')
       expect(result).toBe('abc123-photo.jpg')
-      expect(result).not.toContain('/')
     })
 
     test('preserves dashes already in base filename', () => {
       const result = buildNestedFilename('11', 'abc123', 'my-photo-2024.jpg')
       expect(result).toBe('11-abc123-my-photo-2024.jpg')
-      expect(result).not.toContain('/')
     })
   })
 
   describe('buildStoragePath', () => {
-    test('uses single slash only after prefix when owner is present', () => {
+    test('builds expected storage path when owner is present', () => {
       const result = buildStoragePath('clinics', '11', 'abc123', 'photo.jpg')
       expect(result).toBe('clinics/11-abc123-photo.jpg')
-      expect(result.split('/').length).toBe(2)
     })
 
-    test('uses single slash only after prefix when owner is null', () => {
+    test('builds expected storage path when owner is null', () => {
       const result = buildStoragePath('platform', null, 'abc123', 'photo.jpg')
       expect(result).toBe('platform/abc123-photo.jpg')
-      expect(result.split('/').length).toBe(2)
     })
 
-    test('uses single slash only after prefix when owner is empty string', () => {
+    test('builds expected storage path when owner is empty string', () => {
       const result = buildStoragePath('platform', '', 'abc123', 'photo.jpg')
       expect(result).toBe('platform/abc123-photo.jpg')
-      expect(result.split('/').length).toBe(2)
     })
   })
 
   describe('URL safety regression', () => {
     test.each([
-      { owner: '11', key: 'abc123', base: 'photo.jpg', label: 'with owner' },
-      { owner: null, key: 'abc123', base: 'photo.jpg', label: 'without owner' },
       { owner: '5', key: 'hash1234ab', base: 'hero-banner.png', label: 'with dashed base' },
       { owner: null, key: '0a1b2c3d4e', base: 'avatar.webp', label: 'hash key without owner' },
       { owner: '11', key: '99/12', base: 'photo.jpg', label: 'slash in key' },
@@ -65,14 +56,6 @@ describe('mediaPathHelpers', () => {
       const filename = buildNestedFilename(owner, key, base)
       expect(filename).not.toContain('/')
       expect(filename).not.toContain('\\')
-    })
-
-    test('storagePath has exactly one slash separating prefix from flat filename', () => {
-      const storagePath = buildStoragePath('platform', null, 'abc123', 'photo.jpg')
-      const parts = storagePath.split('/')
-      expect(parts).toHaveLength(2)
-      expect(parts[0]).toBe('platform')
-      expect(parts[1]).not.toContain('/')
     })
   })
 

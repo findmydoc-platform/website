@@ -17,12 +17,6 @@ vi.mock('next/link', () => ({
 describe('Header template', () => {
   const navItems: HeaderNavItem[] = [{ href: '/about', label: 'About', newTab: false }]
 
-  it('renders menu items', () => {
-    render(<Header navItems={navItems} />)
-
-    expect(screen.getByRole('link', { name: 'About' })).toBeInTheDocument()
-  })
-
   it('does not render the mobile menu button without nav items', () => {
     render(<Header navItems={[]} />)
 
@@ -30,14 +24,17 @@ describe('Header template', () => {
     expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument()
   })
 
-  it('opens the mobile navigation when nav items are available', () => {
+  it('renders desktop links and opens and closes mobile navigation', () => {
     render(<Header navItems={navItems} />)
 
+    expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about')
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
 
     const mobileNavigation = screen.getByRole('navigation', { name: 'Mobile navigation' })
     expect(screen.getByRole('button', { name: 'Close menu' })).toBeInTheDocument()
-    expect(within(mobileNavigation).getByRole('link', { name: 'About' })).toBeInTheDocument()
+    expect(within(mobileNavigation).getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about')
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }))
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument()
   })
 
   it('clears mobile scroll lock and moves focus to the logo when nav items become unavailable', async () => {

@@ -79,7 +79,6 @@ describe('AdminAccountAvatar', () => {
     render(<AdminAccountAvatar />)
 
     const avatarImage = screen.getByRole('img', { name: 'account avatar' })
-    expect(avatarImage).toBeInTheDocument()
     expect(avatarImage).toHaveAttribute('src', '/api/userProfileMedia/file/profile.jpg')
     expect(avatarImage).not.toHaveClass('fmd-admin-account-avatar--active')
   })

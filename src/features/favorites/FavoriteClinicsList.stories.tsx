@@ -337,8 +337,11 @@ export const NoRating: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(within(canvasElement).getByRole('main'))
 
-    await expect(canvas.getByRole('heading', { name: 'Hamburg Specialist Clinic' })).toBeInTheDocument()
-    await expect(canvas.getByText('Hamburg, Germany')).toBeInTheDocument()
+    const row = within(canvas.getByRole('article'))
+
+    await expect(row.getByRole('heading', { name: 'Hamburg Specialist Clinic' })).toBeInTheDocument()
+    await expect(row.getByText('Hamburg, Germany')).toBeInTheDocument()
+    await expect(row.queryByText(/\b[0-5][.,]\d+\b/)).not.toBeInTheDocument()
   },
 }
 

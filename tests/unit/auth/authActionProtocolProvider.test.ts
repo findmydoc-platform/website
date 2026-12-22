@@ -86,6 +86,16 @@ describe('auth-action ordinary Supabase boundary', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('returns only the verified identity after a password update', async () => {
+    fetchBoundary.mockResolvedValueOnce(
+      Response.json({ id: subject, email: 'synthetic@example.invalid', app_metadata: { user_type: 'clinic' } }),
+    )
+    expect(await updateProtocolPassword(token, password)).toStrictEqual({
+      data: { user: { id: subject } },
+      error: null,
+    })
+  })
+
   it('reduces provider rejection to a closed status/code without retaining its sensitive detail', async () => {
     fetchBoundary.mockResolvedValueOnce(
       Response.json(

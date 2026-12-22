@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import { AuthActions } from '@/collections/AuthActions'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
 import { bindAuthActionProtocol } from '@/auth/actions/protocol/http'
+import type { updateProtocolPassword } from '@/auth/actions/protocol/provider'
 import { createActionReference, type AuthActionProtocolKeys } from '@/auth/actions/protocol/credentials'
 import type { DashboardActionFlow } from '@/auth/actions/contracts'
 import { protectAuthActionProtocolStorage } from '@/auth/actions/protocol/storage'
@@ -181,9 +182,9 @@ function fixture(flow: DashboardActionFlow = 'clinic-invitation') {
     created_at: new Date(start).toISOString(),
   } as User
   const verifyUser = vi.fn(async () => user)
-  const updatePassword = vi.fn(async () => {
+  const updatePassword = vi.fn<typeof updateProtocolPassword>(async () => {
     calls.push('password')
-    return { data: { user }, error: null }
+    return { data: { user: { id: user.id } }, error: null }
   })
   passwordAuthority.getUser.mockResolvedValue({ data: { user }, error: null })
   passwordAuthority.getClaims.mockImplementation(async () => ({
@@ -649,6 +650,17 @@ describe('Website auth-action HTTP protocol', () => {
     expect(await (await f.handle(request, 'confirmAction')).json()).toEqual(safeInvalid)
   })
 
+  it('leaves the action confirmed when the password update returns a different subject', async () => {
+    const f = fixture()
+    await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
+    f.updatePassword.mockResolvedValueOnce({ data: { user: { id: randomUUID() } }, error: null })
+    const request = f.request('completeAction', f.completeBody)
+    expect((await f.handle(request.clone(), 'completeAction')).status).toBe(503)
+    expect((await f.handle(request, 'completeAction')).status).toBe(503)
+    expect(f.action.state).toBe('confirmed')
+    expect(f.updatePassword).toHaveBeenCalledOnce()
+  })
+
   it('keeps a provider failure and lost response from authorizing another password attempt', async () => {
     const f = fixture()
     await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
@@ -709,7 +721,7 @@ describe('Website auth-action HTTP protocol', () => {
     f.updatePassword.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: 'weak_password' },
-    } as never)
+    })
     const first = f.request('completeAction', f.completeBody)
     expect(await (await f.handle(first.clone(), 'completeAction')).json()).toEqual(safeInvalid)
     expect(await (await f.handle(first, 'completeAction')).json()).toEqual(safeInvalid)
@@ -738,7 +750,7 @@ describe('Website auth-action HTTP protocol', () => {
     f.updatePassword.mockImplementationOnce(async () => {
       began()
       await pending
-      return { data: { user: f.user }, error: null }
+      return { data: { user: { id: f.user.id } }, error: null }
     })
     const first = f.handle(f.request('completeAction', f.completeBody), 'completeAction')
     await started
@@ -779,7 +791,7 @@ describe('Website auth-action HTTP protocol', () => {
     f.updatePassword.mockImplementationOnce(async () => {
       began()
       await pending
-      return { data: { user: f.user }, error: null }
+      return { data: { user: { id: f.user.id } }, error: null }
     })
     const competingRequest = f.request('completeAction', { ...recoveryBody, password })
     const first = f.handle(f.request('completeAction', f.completeBody), 'completeAction')

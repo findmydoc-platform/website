@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+while read -r local_ref local_tip remote_ref _remote_tip; do
+  if [[ $local_ref != '(delete)' && $remote_ref == refs/heads/* ]]; then
+    source scripts/payload-migration-warning.sh
+    warn_new_payload_migrations 2 "$local_tip"
+  fi
+done
+
 pnpm deadcode:report:production
 pnpm deadcode:check

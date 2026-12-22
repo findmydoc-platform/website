@@ -87,10 +87,12 @@ For acceptance that requires a fixed Website/Dashboard pair:
 ## Developer Workflow for Schema Changes
 
 1. Change schema-related code (`src/collections/**`, `src/globals/**`, etc.).
-2. Generate migration: `pnpm payload migrate:create <name>`.
+2. Generate the migration with `pnpm migration:create <name>`.
 3. Apply locally: `bash .codex/scripts/payload-migration.sh migrate`.
 4. Verify: `bash .codex/scripts/payload-migration.sh migrate:status`.
 5. Commit schema and migration files together.
+
+Usually add at most one new migration per PR. If multiple migrations are needed, explain why in the PR.
 6. Open PR and wait for CI gates.
 
 ## Production-Safe Schema and Data Changes

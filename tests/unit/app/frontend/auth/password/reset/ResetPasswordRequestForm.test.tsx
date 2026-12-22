@@ -10,16 +10,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('keeps failed requests on the recovery form without exposing response details', async () => {
+test.each([
+  [400, 'test-invalid-email'],
+  [503, 'test-retry'],
+] as const)('shows a safe error after HTTP %i and acknowledges a successful retry', async (status, message) => {
   const providerDetail = 'synthetic-private-provider-detail'
-  const fetch = vi.fn().mockResolvedValue({ status: 503, ok: false, json: async () => ({ error: providerDetail }) })
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ error: providerDetail }, { status }))
+    .mockResolvedValueOnce(Response.json({ success: true }))
   vi.stubGlobal('fetch', fetch)
   render(
     <ResetPasswordRequestForm
       copy={{
         ...en.auth.passwordRecovery.request,
         successTitle: en.auth.passwordRecovery.request.pageTitle,
+        invalidRequest: 'test-invalid-email',
+        unavailable: 'test-retry',
       }}
+      languageSwitch={{ locale: 'en', targets: {} }}
     />,
   )
 
@@ -30,8 +39,18 @@ test('keeps failed requests on the recovery form without exposing response detai
   const submit = screen.getByRole('button')
   fireEvent.click(submit)
 
-  expect(await screen.findByRole('alert')).toBeVisible()
+  const alert = await screen.findByRole('alert')
+  expect(alert).toBeVisible()
+  expect(alert).toHaveTextContent(message)
   expect(screen.queryByText(providerDetail)).not.toBeInTheDocument()
   expect(email).toHaveValue('patient@example.test')
   expect(submit).toBeEnabled()
+
+  fireEvent.click(submit)
+  expect(await screen.findByRole('status')).toBeVisible()
+  expect(screen.getByRole('heading')).toHaveFocus()
+  expect(email).toHaveValue('')
+  expect(email).toBeDisabled()
+  expect(submit).toBeDisabled()
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual({ email: 'patient@example.test', locale: 'en' })
 })

@@ -7,7 +7,7 @@ import { submitPatientRegistration } from '@/auth/utilities/registrationSubmissi
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
 
-import { PatientRegistrationFormContent } from './PatientRegistrationFormContent'
+import { PatientRegistrationFormContent } from './components/PatientRegistrationFormContent'
 
 type PatientRegistrationFormProps = Readonly<{
   copy: PatientRegistrationCopy

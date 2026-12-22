@@ -1,0 +1,65 @@
+name: Lint Policy Report
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-policy-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Report lint policy changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out trusted base
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch pull request objects
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$(git rev-parse HEAD)" != "$BASE_SHA" ]]; then
+            echo 'The checkout does not match the pull request base commit.' >&2
+            exit 1
+          fi
+
+          auth_header="Authorization: Basic $(printf 'x-access-token:%s' "$READ_TOKEN" | base64 | tr -d '\n')"
+          unset READ_TOKEN
+          GIT_HTTP_AUTH_HEADER="$auth_header" GIT_TERMINAL_PROMPT=0 \
+            git --config-env=http.extraHeader=GIT_HTTP_AUTH_HEADER fetch --quiet --no-tags --no-recurse-submodules origin "refs/pull/$PR_NUMBER/head"
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$HEAD_SHA" ]]; then
+            echo 'The pull request head changed before it could be reported.' >&2
+            exit 1
+          fi
+
+      - name: Summarize policy changes
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f .github/scripts/ci/report-lint-policy.py ]]; then
+            printf '## Lint policy changes\n\nThe reporter is unavailable on the base commit. Reporting starts once the script lands on the base branch.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          python3 -I .github/scripts/ci/report-lint-policy.py "$HEAD_SHA" \
+            --config eslint.config.mjs --config .eslintignore --config eslint-suppressions.json \
+            --rules scripts/eslint
+          printf '\n%s\n' 'This summary is advisory. A pull request that changes this workflow can also change the summary. Review changes to the workflow and reporter in the pull request diff.' >> "$GITHUB_STEP_SUMMARY"

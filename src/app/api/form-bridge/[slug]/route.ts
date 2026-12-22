@@ -1,3 +1,4 @@
+import { isObject } from '@/utilities/deepMerge'
 import { getForm } from '@/utilities/getForm'
 import { getServerLogger } from '@/utilities/logging/serverLogger'
 import { createScopedLogger, getRequestLogContext, toLoggedError } from '@/utilities/logging/shared'
@@ -175,9 +176,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const { slug } = await params
     const formData: unknown = await request.json()
-    const isObjectPayload = typeof formData === 'object' && formData !== null && !Array.isArray(formData)
 
-    if (!isObjectPayload) {
+    if (!isObject(formData)) {
       return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 })
     }
 
@@ -190,14 +190,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const result = await submitFormData({
       formId: String(form.id),
       requestContext,
-      values: stripInternalFormBridgeFields(formData as FormBridgePayload),
+      values: stripInternalFormBridgeFields(formData),
     })
 
     await captureFormBridgePostHogEvent({
       request,
       result,
       slug,
-      values: formData as FormBridgePayload,
+      values: formData,
     })
 
     return NextResponse.json({

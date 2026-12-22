@@ -6,6 +6,9 @@ export function sortListingComparison(list: ListingCardData[], sortBy: SortOptio
   const sorted = [...list]
 
   switch (sortBy) {
+    case 'rank':
+      return sorted
+
     case 'price-asc':
       return sorted.sort((a, b) => {
         const priceA = a.priceFrom?.value ?? Infinity

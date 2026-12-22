@@ -151,9 +151,10 @@ and fails closed for group managers.
 identifiers, tokens, internal roles, account evidence, Payload timestamps and unrelated fields. Private activation
 contracts remain documented in [clinic participation](../security/clinic-participation.md).
 
-Success and error responses use `Cache-Control: private, no-store`, `Pragma: no-cache`, `Expires: 0`, and
-`Vary: Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract`. Bootstrap grants are
-request-bound projections. A selected clinic path never grants permission and later requests read current access again.
+Endpoint responses use `Cache-Control: private, no-store`, `Pragma: no-cache`, `Expires: 0`, and
+`Vary: Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract`. A database outage can
+also stop Payload initialization before dispatch. That response is private and uncached. The Dashboard BFF varies its
+own bootstrap response on `Cookie`. A selected path grants no permission. Each request checks current access.
 
 ## Clinic Dashboard reporting contract
 
@@ -1060,13 +1061,15 @@ belongs entirely to the Dashboard BFF and requires no Payload change.
 
 ## Error Mapping
 
-The bootstrap always returns one of these stable Payload status and code pairs:
+Bootstrap errors have stable status and code pairs.
 
 | Payload or upstream condition | Payload result | Session effect |
 | --- | --- | --- |
-| Missing or invalid explicit Bearer token, non-clinic principal, conflicting identity mapping, or valid identity without matching clinic staff | `401` with `CLINIC_DASHBOARD_UNAUTHORIZED` | Dashboard may attempt one controlled refresh; persistent failure clears invalid cookies. Staff is never created during authentication. |
+| Missing or unsupported scope contract or unsupported Dashboard contract | `400` with `CLINIC_DASHBOARD_INVALID_CONTRACT` | Withhold clinic data. Check provider and consumer versions. |
+| Missing or invalid explicit Bearer token, non-clinic principal, conflicting identity mapping, or valid identity without matching clinic staff | `401` with `CLINIC_DASHBOARD_UNAUTHORIZED` | Dashboard may refresh once. A second `401` clears invalid cookies. Staff is never created during authentication. |
 | Principal not eligible for personal Dashboard access | `403` with `CLINIC_DASHBOARD_ACCESS_DENIED` | Preserve the session so the Dashboard can render an access-state explanation. |
-| Supabase or Payload temporarily unavailable | `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Preserve the session; do not present an upstream outage as logout. |
+| Confirmed database outage during initialization, identity lookup or clinic access | `503` with `DATABASE_TEMPORARILY_UNAVAILABLE` per [ADR 027](../adrs/027-adr-database-runtime-connection-modes.md) | Preserve the session and offer a retry. |
+| Other upstream outage or uncertain cause | `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Preserve the session and offer a retry. |
 
 Capability routes additionally use these general semantics:
 
@@ -1153,7 +1156,7 @@ The architecture remains valid only while the following properties hold:
 - Every state-changing Dashboard route uses the central session-bound HMAC-CSRF guard; Payload remains unchanged.
 - The Payload client accepts only the exact environment origin and does not follow authenticated redirects.
 - Invalid, missing, conflicting, and ineligible principals fail closed with the documented status mapping.
-- Payload and Supabase outages preserve an otherwise valid Dashboard session.
+- Temporary or uncertain Supabase refresh and verification failures block access and preserve session cookies for retry. A confirmed invalid session ends access.
 - Local, preview, and production configurations reject cross-environment combinations.
 - Authenticated responses bypass shared and durable caches.
 - Public-impacting Payload mutations retain their established ADR 023 revalidation behavior.

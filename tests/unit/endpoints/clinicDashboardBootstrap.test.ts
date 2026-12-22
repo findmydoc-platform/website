@@ -224,6 +224,39 @@ describe('clinic-scope-v1 person bootstrap', () => {
     expect(req.payload.find).not.toHaveBeenCalled()
   })
 
+  it.each(['principal', 'clinic access'])('identifies a database outage during %s lookup', async (step) => {
+    const req = request()
+    const cause = Object.assign(new Error('private database detail'), { code: '53300' })
+    if (step === 'principal') {
+      req.user = null
+      mocks.lookup.mockRejectedValueOnce(
+        new AuthFlowError({
+          code: AUTH_FLOW_ERROR_CODES.USER_LOOKUP_FAILED,
+          message: 'User lookup failed',
+          retryable: true,
+          causeError: cause,
+        }),
+      )
+    } else {
+      vi.mocked(req.payload.find).mockRejectedValueOnce(cause)
+    }
+
+    const response = await clinicDashboardBootstrapGetHandler(req)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: { code: 'DATABASE_TEMPORARILY_UNAVAILABLE' } })
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('vary')).toBe(
+      'Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract',
+    )
+  })
+
+  it('keeps a token service timeout separate from a database outage', async () => {
+    mocks.validate.mockRejectedValueOnce(Object.assign(new Error('upstream'), { code: 'ETIMEDOUT' }))
+    const response = await clinicDashboardBootstrapGetHandler(request())
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: { code: 'CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE' } })
+  })
+
   it('sanitizes source failures and keeps every response private and request-bound', async () => {
     const req = request()
     vi.mocked(req.payload.find).mockRejectedValue(new Error('database-private-detail'))

@@ -92,8 +92,7 @@ describe('useListingComparisonUrlState', () => {
     expect(typeof href).toBe('string')
 
     const params = getQueryParamsFromHref(href as string)
-    expect(params.get('specialty')).toBe('2')
-    expect(params.get('specialty')).not.toContain(',')
+    expect(params.getAll('specialty')).toEqual(['2'])
   })
 
   it('clearSpecialtySelection removes both specialty and treatment from URL state', () => {
@@ -188,7 +187,6 @@ describe('useListingComparisonUrlState', () => {
     expect(typeof href).toBe('string')
 
     const params = getQueryParamsFromHref(href as string)
-    expect(params.get('specialty')).toBe('2')
-    expect(params.get('specialty')).not.toContain(',')
+    expect(params.getAll('specialty')).toEqual(['2'])
   })
 })

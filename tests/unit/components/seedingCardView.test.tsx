@@ -162,7 +162,9 @@ describe('SeedingCardView', () => {
   it('enables demo seed for platform in development', () => {
     render(<SeedingCardView {...baseProps} />)
 
+    expect(screen.getByRole('button', { name: 'Seed Baseline' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Seed Baseline' })).toHaveClass('seed-touch-action')
+    expect(screen.getByRole('button', { name: 'Seed Demo' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Seed Demo' })).toHaveClass('seed-touch-action')
     expect(screen.getByText(/\(1\)/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy logs' })).toBeInTheDocument()
@@ -180,6 +182,7 @@ describe('SeedingCardView', () => {
     render(<SeedingCardView {...baseProps} mode="production" />)
 
     expect(screen.queryByRole('button', { name: 'Seed Demo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Seed Baseline' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Seed Baseline' })).toHaveClass('seed-touch-action')
   })
 

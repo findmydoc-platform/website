@@ -358,8 +358,8 @@ const directInvalidationBoundaryMessage = (relativePath: string): string =>
 const cacheComponentsBoundaryMessage = (relativePath: string, primitive: string): string =>
   `${relativePath} uses ${primitive}, but ADR 023 keeps Cache Components out of the first stack. Add an ADR and migration work order before introducing this primitive.`
 
-const findNextCacheViolations = ({ relativePath, source }: RepositorySource): string[] => {
-  const sourceFile = parseSource({ relativePath, source })
+const findNextCacheViolations = (sourceFile: ts.SourceFile): string[] => {
+  const relativePath = sourceFile.fileName
   const directInvalidationLocalNames = new Set(DIRECT_INVALIDATION_IMPORTS)
   const violations: string[] = []
 
@@ -600,8 +600,8 @@ const analyzeTagExpression = (
   return { containsLiteral: false, isPolicyDerived: false }
 }
 
-const findUnstableCacheTagViolations = ({ relativePath, source }: RepositorySource): string[] => {
-  const sourceFile = parseSource({ relativePath, source })
+const findUnstableCacheTagViolations = (sourceFile: ts.SourceFile): string[] => {
+  const relativePath = sourceFile.fileName
   const unstableCacheLocalNames = getNamedImportLocalNames(sourceFile, 'unstable_cache', (moduleSpecifier) =>
     NEXT_CACHE_MODULES.has(moduleSpecifier),
   )
@@ -644,8 +644,8 @@ const findUnstableCacheTagViolations = ({ relativePath, source }: RepositorySour
   return sortedUnique(violations)
 }
 
-const findCacheComponentsViolations = ({ relativePath, source }: RepositorySource): string[] => {
-  const sourceFile = parseSource({ relativePath, source })
+const findCacheComponentsViolations = (sourceFile: ts.SourceFile): string[] => {
+  const relativePath = sourceFile.fileName
   const violations: string[] = []
 
   visitNodes(sourceFile, (node) => {
@@ -777,10 +777,12 @@ describe('Cache architecture coverage gate', () => {
   })
 
   it('blocks direct next/cache invalidation outside the executor boundary', () => {
-    const violations = findNextCacheViolations({
-      relativePath: 'src/hooks/revalidateSomething.ts',
-      source: "import { revalidateTag } from 'next/cache'\nrevalidateTag('collection:pages')\n",
-    })
+    const violations = findNextCacheViolations(
+      parseSource({
+        relativePath: 'src/hooks/revalidateSomething.ts',
+        source: "import { revalidateTag } from 'next/cache'\nrevalidateTag('collection:pages')\n",
+      }),
+    )
 
     expect(violations).toContain(directInvalidationBoundaryMessage('src/hooks/revalidateSomething.ts'))
   })
@@ -801,22 +803,26 @@ describe('Cache architecture coverage gate', () => {
       source: mediaExceptionSource.source,
     }
 
-    expect(findNextCacheViolations(executorSource)).toEqual([])
-    expect(findNextCacheViolations(mediaExceptionSource)).toEqual([])
-    expect(findNextCacheViolations(similarPathSource)).toContain(
+    expect(findNextCacheViolations(parseSource(executorSource))).toEqual([])
+    expect(findNextCacheViolations(parseSource(mediaExceptionSource))).toEqual([])
+    expect(findNextCacheViolations(parseSource(similarPathSource))).toContain(
       directInvalidationBoundaryMessage(similarPathSource.relativePath),
     )
   })
 
   it('blocks namespace and default next/cache imports', () => {
-    const namespaceViolations = findNextCacheViolations({
-      relativePath: 'src/utilities/cacheNamespace.ts',
-      source: "import * as cache from 'next/cache'\nvoid cache\n",
-    })
-    const defaultViolations = findNextCacheViolations({
-      relativePath: 'src/utilities/cacheDefault.ts',
-      source: "import cache from 'next/cache'\nvoid cache\n",
-    })
+    const namespaceViolations = findNextCacheViolations(
+      parseSource({
+        relativePath: 'src/utilities/cacheNamespace.ts',
+        source: "import * as cache from 'next/cache'\nvoid cache\n",
+      }),
+    )
+    const defaultViolations = findNextCacheViolations(
+      parseSource({
+        relativePath: 'src/utilities/cacheDefault.ts',
+        source: "import cache from 'next/cache'\nvoid cache\n",
+      }),
+    )
 
     expect(namespaceViolations).toContain(
       'src/utilities/cacheNamespace.ts uses a namespace next/cache import, which is not allowed.',
@@ -827,16 +833,20 @@ describe('Cache architecture coverage gate', () => {
   })
 
   it('blocks literal unstable_cache tags and accepts cachePolicy builder tags', () => {
-    const literalViolations = findUnstableCacheTagViolations({
-      relativePath: 'src/utilities/literalCache.ts',
-      source:
-        "import { unstable_cache } from 'next/cache'\nconst cached = unstable_cache(async () => null, [], { tags: ['pages-sitemap'] })\nvoid cached\n",
-    })
-    const builderViolations = findUnstableCacheTagViolations({
-      relativePath: 'src/utilities/policyCache.ts',
-      source:
-        "import { unstable_cache } from 'next/cache'\nimport { buildCollectionTag } from '@/utilities/cachePolicy'\nconst cached = unstable_cache(async () => null, [], { tags: [buildCollectionTag('pages')] })\nvoid cached\n",
-    })
+    const literalViolations = findUnstableCacheTagViolations(
+      parseSource({
+        relativePath: 'src/utilities/literalCache.ts',
+        source:
+          "import { unstable_cache } from 'next/cache'\nconst cached = unstable_cache(async () => null, [], { tags: ['pages-sitemap'] })\nvoid cached\n",
+      }),
+    )
+    const builderViolations = findUnstableCacheTagViolations(
+      parseSource({
+        relativePath: 'src/utilities/policyCache.ts',
+        source:
+          "import { unstable_cache } from 'next/cache'\nimport { buildCollectionTag } from '@/utilities/cachePolicy'\nconst cached = unstable_cache(async () => null, [], { tags: [buildCollectionTag('pages')] })\nvoid cached\n",
+      }),
+    )
 
     expect(literalViolations).toContain(
       'src/utilities/literalCache.ts uses a literal unstable_cache tag. Use cachePolicy builders instead.',
@@ -845,26 +855,27 @@ describe('Cache architecture coverage gate', () => {
   })
 
   it('blocks Cache Components primitives with ADR guidance', () => {
-    const violations = findCacheComponentsViolations({
-      relativePath: 'next.config.ts',
-      source: "'use cache'\nexport default { cacheComponents: true }\ncacheTag('pages')\ncacheLife('hours')\n",
-    })
+    const violations = findCacheComponentsViolations(
+      parseSource({
+        relativePath: 'next.config.ts',
+        source: "'use cache'\nexport default { cacheComponents: true }\ncacheTag('pages')\ncacheLife('hours')\n",
+      }),
+    )
 
     expect(violations).toHaveLength(4)
     expect(violations.every((violation) => violation.includes('ADR 023'))).toBe(true)
   })
 
   it('keeps the repository inside the accepted cache architecture', () => {
-    const runtimeSources = readSourcesUnder('src')
-    const frameworkSources = [...runtimeSources, ...readNextConfigSources()]
-
-    for (const source of runtimeSources) {
-      expect(findNextCacheViolations(source), source.relativePath).toEqual([])
-      expect(findUnstableCacheTagViolations(source), source.relativePath).toEqual([])
+    for (const source of readSourcesUnder('src')) {
+      const sourceFile = parseSource(source)
+      expect(findNextCacheViolations(sourceFile), source.relativePath).toEqual([])
+      expect(findUnstableCacheTagViolations(sourceFile), source.relativePath).toEqual([])
+      expect(findCacheComponentsViolations(sourceFile), source.relativePath).toEqual([])
     }
 
-    for (const source of frameworkSources) {
-      expect(findCacheComponentsViolations(source), source.relativePath).toEqual([])
+    for (const source of readNextConfigSources()) {
+      expect(findCacheComponentsViolations(parseSource(source)), source.relativePath).toEqual([])
     }
   })
 })

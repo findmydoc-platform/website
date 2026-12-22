@@ -17,7 +17,13 @@ import {
 } from '@/stories/utils/listingComparisonLocalFilters'
 import { storyClinicImages } from '@/stories/fixtures/assets'
 
-import { clinicFilterOptions, clinicResults, clinicTrust, makeClinicList } from '@/stories/fixtures/listings'
+import {
+  clinicFilterOptions,
+  clinicResults,
+  clinicTrust,
+  makeClinic,
+  makeClinicList,
+} from '@/stories/fixtures/listings'
 
 const meta = {
   title: 'Domain/Listing/Templates/ListingComparison',
@@ -284,7 +290,18 @@ export const LongResultsList: Story = {
   render: (args) => <FilterHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText(/#18$/)).toBeInTheDocument()
+    const heading = canvas.getByRole('heading', { name: /#18$/ })
+    heading.scrollIntoView({ behavior: 'instant', block: 'center' })
+
+    await waitFor(() => {
+      const { top, bottom, left, right } = heading.getBoundingClientRect()
+      const viewport = canvasElement.ownerDocument.documentElement
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(bottom).toBeLessThanOrEqual(viewport.clientHeight)
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(right).toBeLessThanOrEqual(viewport.clientWidth)
+      expect(heading).toBeVisible()
+    })
   },
 }
 
@@ -368,6 +385,27 @@ export const FilterByTreatmentHipReplacement: Story = {
   },
 }
 
+const sortableClinics = [
+  makeClinic({
+    id: 'sort-a',
+    name: 'Clinic A',
+    priceFrom: { value: 300, currency: 'EUR', label: 'From' },
+    rating: { value: 4, count: 10 },
+  }),
+  makeClinic({
+    id: 'sort-b',
+    name: 'Clinic B',
+    priceFrom: { value: 100, currency: 'EUR', label: 'From' },
+    rating: { value: 3, count: 10 },
+  }),
+  makeClinic({
+    id: 'sort-c',
+    name: 'Clinic C',
+    priceFrom: { value: 200, currency: 'EUR', label: 'From' },
+    rating: { value: 5, count: 10 },
+  }),
+]
+
 export const SortByPrice: Story = {
   args: {
     hero: {
@@ -379,16 +417,13 @@ export const SortByPrice: Story = {
       },
     },
     filters: undefined,
-    results: sampleResults,
+    results: sortableClinics,
     trust: comparisonTrust,
   },
   render: (args) => <FilterHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const doc = within(canvasElement.ownerDocument.body)
-
-    const expectedFirst = sortListingComparison(sampleResults, 'price-asc')[0]?.name
-    expect(expectedFirst).toBeTruthy()
 
     expect(canvas.getByRole('status')).toBeInTheDocument()
 
@@ -400,7 +435,10 @@ export const SortByPrice: Story = {
 
     await waitFor(() => {
       const articles = canvas.getAllByRole('article')
-      expect(articles[0]).toHaveTextContent(new RegExp(expectedFirst as string, 'i'))
+      expect(articles).toHaveLength(3)
+      expect(within(articles[0]!).getByRole('heading', { name: 'Clinic B' })).toBeVisible()
+      expect(within(articles[1]!).getByRole('heading', { name: 'Clinic C' })).toBeVisible()
+      expect(within(articles[2]!).getByRole('heading', { name: 'Clinic A' })).toBeVisible()
     })
   },
 }
@@ -416,16 +454,13 @@ export const SortByRating: Story = {
       },
     },
     filters: undefined,
-    results: sampleResults,
+    results: sortableClinics,
     trust: comparisonTrust,
   },
   render: (args) => <FilterHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const doc = within(canvasElement.ownerDocument.body)
-
-    const expectedFirst = sortListingComparison(sampleResults, 'rating-desc')[0]?.name
-    expect(expectedFirst).toBeTruthy()
 
     const sortTrigger = canvas.getByRole('combobox', { name: /sort/i })
     await userEvent.click(sortTrigger)
@@ -435,7 +470,10 @@ export const SortByRating: Story = {
 
     await waitFor(() => {
       const articles = canvas.getAllByRole('article')
-      expect(articles[0]).toHaveTextContent(new RegExp(expectedFirst as string, 'i'))
+      expect(articles).toHaveLength(3)
+      expect(within(articles[0]!).getByRole('heading', { name: 'Clinic C' })).toBeVisible()
+      expect(within(articles[1]!).getByRole('heading', { name: 'Clinic A' })).toBeVisible()
+      expect(within(articles[2]!).getByRole('heading', { name: 'Clinic B' })).toBeVisible()
     })
   },
 }

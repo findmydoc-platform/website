@@ -56,6 +56,16 @@ const dedicatedPagePaths = readdirSync(frontendRoutes, { recursive: true, withFi
         .join('/'),
   )
 
+const dedicatedPageLanguages = new Map([
+  ['/register/patient', 'de'],
+  ['/en/register/patient', 'en'],
+  ['/en/contact', 'en'],
+  ['/en/logout', 'en'],
+  ['/posts', 'de'],
+  ['/en/posts', 'en'],
+  ['/auth/invite/complete', 'en'],
+])
+
 describe('frontend document language', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -102,25 +112,24 @@ describe('frontend document language', () => {
   })
 
   it.each([
-    ['/register/patient', 'de'],
-    ['/en/register/patient', 'en'],
-    ['/en/contact', 'en'],
-    ['/en/logout', 'en'],
-    ['/posts', 'de'],
     ['/posts/page/2', 'de'],
-    ['/en/posts', 'en'],
     ['/en/posts/page/2', 'en'],
-    ['/auth/invite/complete', 'en'],
   ])('renders %s in %s', async (path, locale) => {
     const layout = await renderLayout(path)
 
     expect(layout.props.lang).toBe(locale)
   })
 
-  it.each(dedicatedPagePaths)('does not look up a CMS document for %s', async (path) => {
-    await renderLayout(path)
+  it.each([...new Set([...dedicatedPagePaths, ...dedicatedPageLanguages.keys()])])(
+    'does not look up a CMS document for %s',
+    async (path) => {
+      const layout = await renderLayout(path)
+      const expectedLanguage = dedicatedPageLanguages.get(path)
 
-    expect(mocks.findPublicPageRoute).not.toHaveBeenCalled()
-    expect(mocks.getCachedPublicPostRoute).not.toHaveBeenCalled()
-  })
+      if (expectedLanguage) expect(layout.props.lang).toBe(expectedLanguage)
+
+      expect(mocks.findPublicPageRoute).not.toHaveBeenCalled()
+      expect(mocks.getCachedPublicPostRoute).not.toHaveBeenCalled()
+    },
+  )
 })

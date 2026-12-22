@@ -68,9 +68,10 @@ export const WithCrossfade: Story = {
     const canvas = within(context.canvasElement)
     const layerA = canvas.getByTestId('hero-video-layer-a')
     const layerB = canvas.getByTestId('hero-video-layer-b')
-    await expect(layerA).toBeInTheDocument()
-    await expect(layerB).toBeInTheDocument()
-    await expect(layerA.getAttribute('data-video-source')).toBe(layerB.getAttribute('data-video-source'))
+    const { videoUrl } = context.args
+    await expect(videoUrl).toBeTruthy()
+    await expect(layerA).toHaveAttribute('data-video-source', videoUrl)
+    await expect(layerB).toHaveAttribute('data-video-source', videoUrl)
   },
 }
 

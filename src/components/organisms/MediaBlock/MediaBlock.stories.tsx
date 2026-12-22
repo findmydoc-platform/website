@@ -65,10 +65,22 @@ export const NoGutter: Story = {
     ...mediaWithCaption,
     enableGutter: false,
   },
+  render: (args) => (
+    <div className="grid">
+      <div>
+        <MediaBlock {...WithCaption.args} />
+      </div>
+      <div>
+        <MediaBlock {...args} />
+      </div>
+    </div>
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('img', { name: sampleAltText })).toBeInTheDocument()
-    expect(canvas.getByText(sampleCaptionText)).toBeInTheDocument()
+    const images = canvas.getAllByRole('img', { name: sampleAltText })
+    expect(images).toHaveLength(2)
+    expect(canvas.getAllByText(sampleCaptionText)).toHaveLength(2)
+    expect(images[0]!.getBoundingClientRect().left).toBeGreaterThan(images[1]!.getBoundingClientRect().left)
   },
 }
 

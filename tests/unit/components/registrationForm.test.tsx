@@ -85,7 +85,7 @@ describe('RegistrationForm', () => {
     })
   })
 
-  it('preserves authored field order while stacking paired fields for mobile', () => {
+  it('preserves authored field order and the responsive field grid', () => {
     const { container } = render(
       <RegistrationForm
         title="Create account"
@@ -103,10 +103,12 @@ describe('RegistrationForm', () => {
 
     const clinicNameInput = screen.getByLabelText('Clinic Name')
     const firstNameInput = screen.getByLabelText('First Name')
+    const lastNameInput = screen.getByLabelText('Last Name')
     const emailInput = screen.getByLabelText('Email')
 
     expect(clinicNameInput.compareDocumentPosition(firstNameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(firstNameInput.compareDocumentPosition(emailInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(firstNameInput.compareDocumentPosition(lastNameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(lastNameInput.compareDocumentPosition(emailInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     expect(container.querySelector('.grid.grid-cols-1.gap-4.sm\\:grid-cols-2')).toBeInTheDocument()
   })

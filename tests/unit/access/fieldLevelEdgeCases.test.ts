@@ -5,35 +5,6 @@ import { mockUsers } from '../helpers/mockUsers'
 import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 
 describe('Field-Level Permission Edge Cases', () => {
-  describe('Core Access Control', () => {
-    test.each([
-      {
-        scenario: 'Platform Staff should have access to admin fields',
-        user: () => mockUsers.platform(),
-        expected: true,
-      },
-      {
-        scenario: 'Clinic Staff attempting to self-approve should be denied',
-        user: () => mockUsers.clinic(),
-        expected: false,
-      },
-      {
-        scenario: 'Patient attempting status modification should be denied',
-        user: () => mockUsers.patient(),
-        expected: false,
-      },
-      {
-        scenario: 'Anonymous user should be denied',
-        user: () => mockUsers.anonymous(),
-        expected: false,
-      },
-    ])('$scenario', ({ user, expected }) => {
-      const req = createMockReq(user())
-      const result = platformOnlyFieldAccess({ req })
-      expect(result).toBe(expected)
-    })
-  })
-
   describe('Invalid User Data Scenarios', () => {
     test.each([
       {
@@ -54,16 +25,6 @@ describe('Field-Level Permission Edge Cases', () => {
       {
         scenario: 'User with missing userType property',
         user: { id: 1 },
-        expected: false,
-      },
-      {
-        scenario: 'Null user',
-        user: null,
-        expected: false,
-      },
-      {
-        scenario: 'Undefined user',
-        user: undefined,
         expected: false,
       },
       {

@@ -109,12 +109,19 @@ export const LongLabels: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    expect(canvas.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
-    expect(
+    const homeLink = canvas.getByRole('link', { name: 'Home' })
+    await expect(homeLink).toBeVisible()
+    await expect(homeLink).toHaveAttribute('href', '/')
+    await userEvent.tab()
+    await expect(homeLink).toHaveFocus()
+    await expect(
       canvas.getByText('Orthopädische Rehabilitation nach Sportverletzungen', {
         selector: '[aria-current="page"]',
       }),
-    ).toBeInTheDocument()
+    ).toBeVisible()
+
+    const page = canvasElement.ownerDocument.documentElement
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
   },
 }
 

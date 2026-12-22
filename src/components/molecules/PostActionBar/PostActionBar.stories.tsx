@@ -27,15 +27,6 @@ export const Default: Story = {
       onClick: async () => {},
     },
   },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-
-    const backLink = canvas.getByText('Zurück zum Blog')
-    await expect(backLink).toBeInTheDocument()
-
-    const shareButton = canvas.getByText('Teilen')
-    await expect(shareButton).toBeInTheDocument()
-  },
 }
 
 export const CustomLabels: Story = {
@@ -68,23 +59,19 @@ export const CustomBackLink: Story = {
 
 export const InteractiveTest: Story = {
   name: 'Interactive (Hover Effects)',
-  args: {
-    backLink: {
-      label: 'Zurück zum Blog',
-      href: '/posts',
-    },
-    shareButton: {
-      label: 'Teilen',
-      onClick: async () => {},
-    },
-  },
-  play: async ({ canvasElement }) => {
+  args: Default.args,
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
+    const backLink = canvas.getByRole('link', { name: args.backLink?.label })
+    const shareButton = canvas.getByRole('button', { name: args.shareButton?.label })
 
-    const backLink = canvas.getByText('Zurück zum Blog')
+    await expect(backLink).toHaveAttribute('href', '/posts')
+    await userEvent.tab()
+    await expect(backLink).toHaveFocus()
+    await userEvent.tab()
+    await expect(shareButton).toHaveFocus()
+
     await userEvent.hover(backLink)
-
-    const shareButton = canvas.getByText('Teilen')
     await userEvent.hover(shareButton)
   },
 }

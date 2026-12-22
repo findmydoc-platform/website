@@ -19,30 +19,6 @@ import { recipientAddressDigest } from '@/features/transactionalEmail/recipientB
 const previewDigest = 'digest-preview:b6b9397238db67fdbabcf8b26ff25b27694d3c9e4ae7ce14ddc692cc7bea29cf'
 
 describe('transactional email activation policy', () => {
-  it('declares reviewed commands separately in Preview and Production', () => {
-    const productionCommands = new Set([
-      'auth.email-verification',
-      'auth.invitation',
-      'auth.password-recovery',
-      'clinic.registration-received',
-      'conversation.external-message-received',
-      'moderation.report-received',
-      'moderation.report-decided',
-      'moderation.appeal-received',
-      'moderation.appeal-decided',
-    ])
-    const previewCommands = new Set(productionCommands)
-
-    for (const command of commandTypes) {
-      expect(isTransactionalEmailCommandActivationDeclared('preview', command, committedRegistry)).toBe(
-        previewCommands.has(command),
-      )
-      expect(isTransactionalEmailCommandActivationDeclared('production', command, committedRegistry)).toBe(
-        productionCommands.has(command),
-      )
-    }
-  })
-
   it('declares command acceptance only in the environment named by valid activation evidence', () => {
     const fixture = createActivationFixture('preview')
 

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/atoms/carousel'
 import { Heading } from '@/components/atoms/Heading'
@@ -74,10 +74,32 @@ export const Default: Story = {
     const nextButton = canvas.getByRole('button', { name: 'Next slide' })
     const prevButton = canvas.getByRole('button', { name: 'Previous slide' })
 
+    const region = canvas.getByRole('region')
+    const cards = within(region).getAllByRole('group')
+    const leadingCard = () => {
+      const left = region.getBoundingClientRect().left
+      return cards.find((card) => {
+        const bounds = card.firstElementChild?.getBoundingClientRect()
+        return bounds && bounds.width > 0 && Math.abs(bounds.left - left) <= 1
+      })
+    }
+
+    const initialCard = await waitFor(() => {
+      const card = leadingCard()
+      expect(card).toBeDefined()
+      return card
+    })
+
     await expect(nextButton).toBeEnabled()
 
     await userEvent.click(nextButton)
+    await waitFor(() => {
+      const card = leadingCard()
+      expect(card).toBeDefined()
+      expect(card).not.toBe(initialCard)
+    })
     await expect(prevButton).toBeEnabled()
     await userEvent.click(prevButton)
+    await waitFor(() => expect(leadingCard()).toBe(initialCard))
   },
 }

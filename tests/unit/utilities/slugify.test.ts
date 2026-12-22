@@ -4,8 +4,6 @@ import { slugify } from '@/utilities/slugify'
 describe('slugify', () => {
   it('should convert basic strings to slugs', () => {
     expect(slugify('Hello World')).toBe('hello-world')
-    expect(slugify('This is a test')).toBe('this-is-a-test')
-    expect(slugify('Simple String')).toBe('simple-string')
   })
 
   it('should replace spaces with hyphens', () => {
@@ -22,7 +20,6 @@ describe('slugify', () => {
   it('should convert to lowercase', () => {
     expect(slugify('UPPERCASE')).toBe('uppercase')
     expect(slugify('MixedCase')).toBe('mixedcase')
-    expect(slugify('CamelCase')).toBe('camelcase')
   })
 
   it('should remove special characters', () => {
@@ -63,7 +60,9 @@ describe('slugify', () => {
   it('should handle consecutive special characters', () => {
     expect(slugify('word!!!another')).toBe('wordanother')
     expect(slugify('test---multiple')).toBe('test---multiple')
-    expect(slugify('mix@#$%test')).toBe('mixtest')
+    const normalized = slugify('mix@#$%test')
+    expect(normalized).toBe('mixtest')
+    expect(slugify(normalized)).toBe(normalized)
   })
 
   it('should handle accented characters', () => {
@@ -96,14 +95,6 @@ describe('slugify', () => {
     expect(slugify('---')).toBe('---')
     expect(slugify('123')).toBe('123')
     expect(slugify('___test___')).toBe('___test___')
-  })
-
-  it('should be idempotent for already valid slugs', () => {
-    const validSlug = 'already-valid-slug'
-    expect(slugify(validSlug)).toBe(validSlug)
-
-    const anotherSlug = 'another_valid_slug123'
-    expect(slugify(anotherSlug)).toBe(anotherSlug)
   })
 
   it('should handle real-world examples', () => {

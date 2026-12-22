@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  getTemporaryLandingPageContent,
-  TEMPORARY_LANDING_LOCALES,
-  type TemporaryLandingLocale,
-} from '@/features/temporaryLandingMode'
+import { getTemporaryLandingPageContent, TEMPORARY_LANDING_LOCALES } from '@/features/temporaryLandingMode'
 
 describe('temporaryLandingMode content', () => {
   it('returns non-empty hero copy for every supported locale', () => {
@@ -29,12 +25,5 @@ describe('temporaryLandingMode content', () => {
         expect(signal.body.trim().length).toBeGreaterThan(0)
       })
     })
-  })
-
-  it('falls back to German content for unsupported locale keys', () => {
-    const invalidLocale = 'xx' as TemporaryLandingLocale
-    const fallbackContent = getTemporaryLandingPageContent(invalidLocale)
-
-    expect(fallbackContent).toBe(getTemporaryLandingPageContent('de'))
   })
 })

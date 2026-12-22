@@ -23,7 +23,7 @@ describe('Tags integration - create and duplicate behavior', () => {
     await cleanupTestEntities(payload, 'tags', slugPrefix)
   })
 
-  it('creates tags and attempts a duplicate (accept success or expected validation error)', async () => {
+  it('creates distinct tag slugs and rejects a duplicate tag', async () => {
     const nameA = `${slugPrefix} alpha`
     const nameB = `${slugPrefix} beta`
     const nameDup = `${slugPrefix} alpha`
@@ -34,7 +34,6 @@ describe('Tags integration - create and duplicate behavior', () => {
       overrideAccess: true,
       depth: 0,
     } as PayloadCreateArgs)) as Tag
-    expect(a).toBeDefined()
     expect(a.slug).toBe(slugify(nameA))
 
     const b = (await payload.create({
@@ -43,7 +42,6 @@ describe('Tags integration - create and duplicate behavior', () => {
       overrideAccess: true,
       depth: 0,
     } as PayloadCreateArgs)) as Tag
-    expect(b).toBeDefined()
     expect(b.slug).toBe(slugify(nameB))
 
     await expect(async () => {

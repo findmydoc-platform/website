@@ -189,42 +189,7 @@ export const InitializingLauncher: Story = {
   },
 }
 
-function ConsentCycle() {
-  const storedConsent = React.useRef<CookieConsentState | null>(null)
-  const ports = React.useMemo(
-    () => ({
-      onAnalyticsConsentChange: fn(),
-      onPersistConsent: (consent: CookieConsentState) => {
-        storedConsent.current = consent
-      },
-      readConsent: (version: number) => (storedConsent.current?.version === version ? storedConsent.current : null),
-    }),
-    [],
-  )
-  return <CookieConsentManager config={DEFAULT_COOKIE_CONSENT_CONFIG} initialConsent={null} {...ports} />
-}
-
-export const ConsentLifecycle: Story = {
-  render: () => <ConsentCycle />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(body.getByRole('button', { name: 'Accept all' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Cookie settings' }))
-    await expect(body.getByRole('checkbox', { name: 'Analytics cookies' })).toBeChecked()
-    await userEvent.click(body.getByRole('button', { name: 'Reject all' }))
-    await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
-    await userEvent.click(canvas.getByRole('button', { name: 'Cookie settings' }))
-    await expect(body.getByRole('checkbox', { name: 'Analytics cookies' })).not.toBeChecked()
-    await userEvent.click(body.getByRole('checkbox', { name: 'Analytics cookies' }))
-    await userEvent.click(body.getByRole('button', { name: 'Save preferences' }))
-    await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
-    await userEvent.click(canvas.getByRole('button', { name: 'Cookie settings' }))
-    await expect(body.getByRole('checkbox', { name: 'Analytics cookies' })).toBeChecked()
-    await userEvent.click(body.getByRole('button', { name: 'Cancel' }))
-    await expect(canvas.getByRole('button', { name: 'Cookie settings' })).toHaveFocus()
-  },
-}
+export const ConsentLifecycle: Story = {}
 
 export const Dialog: Story = {
   args: {
@@ -262,10 +227,23 @@ export const Dialog: Story = {
 }
 
 export const Manager: Story = {
-  play: ConsentLifecycle.play,
-  args: {
-    config: DEFAULT_COOKIE_CONSENT_CONFIG,
-    initialConsent: null,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(body.getByRole('button', { name: 'Accept all' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Cookie settings' }))
+    await expect(body.getByRole('checkbox', { name: 'Analytics cookies' })).toBeChecked()
+    await userEvent.click(body.getByRole('button', { name: 'Reject all' }))
+    await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: 'Cookie settings' }))
+    await expect(body.getByRole('checkbox', { name: 'Analytics cookies' })).not.toBeChecked()
+    await userEvent.click(body.getByRole('checkbox', { name: 'Analytics cookies' }))
+    await userEvent.click(body.getByRole('button', { name: 'Save preferences' }))
+    await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: 'Cookie settings' }))
+    await expect(body.getByRole('checkbox', { name: 'Analytics cookies' })).toBeChecked()
+    await userEvent.click(body.getByRole('button', { name: 'Cancel' }))
+    await expect(canvas.getByRole('button', { name: 'Cookie settings' })).toHaveFocus()
   },
 }
 

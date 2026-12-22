@@ -193,9 +193,8 @@ export const VisualRegression: Story = {
     const canvas = within(canvasElement)
 
     await expect(canvas.getByText('H1 heading - left aligned')).toBeInTheDocument()
-    await expect(canvas.getByText('H5 heading - left aligned')).toBeInTheDocument()
-
-    const h5 = canvas.getByText('H5 heading - left aligned')
+    const h5 = canvas.getByRole('heading', { level: 5 })
+    await expect(h5).toHaveTextContent('H5 heading - left aligned')
     await expect(h5).toHaveClass('tracking-tight')
     await expect(h5).toHaveClass('normal-case')
   },

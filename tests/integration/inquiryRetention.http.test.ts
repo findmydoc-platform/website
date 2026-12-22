@@ -3,7 +3,8 @@ import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'paylo
 
 import config from '@payload-config'
 import { createVerifiedPatientInquiry, sendPatientInquiryMessage } from '@/features/inquiryCommunication/service'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -84,15 +85,8 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for retention HTTP tests.')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
     const availableStaff = await createClinicTestUser(payload, {
       createdStaffIds,
       emailPrefix: `${slugPrefix}-staff`,
@@ -204,13 +198,7 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
     }
     await payload.delete({ collection: 'platformStaff', id: operatorId, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: clinicId } },
-    })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true, trash: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   it('authenticates before input parsing and keeps private responses fail closed', async () => {

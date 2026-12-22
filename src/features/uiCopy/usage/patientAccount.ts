@@ -488,6 +488,9 @@ export const patientAccountUsage = [
   ...placements(inquiries, 'Handoff messages', 'website.inquiry.handoff', [
     'checking',
     'checkingDelivery',
+    'doctorUnavailable',
+    'pairUnavailable',
+    'treatmentUnavailable',
     'readError',
     'retryError',
     'sending',

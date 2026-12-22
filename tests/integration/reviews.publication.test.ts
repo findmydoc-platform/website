@@ -12,8 +12,7 @@ import {
 import { REVIEW_PLACEHOLDER_NOTICE, REVIEW_REDACTION_NOTICE } from '@/collections/reviews/publicProjection'
 import { reviewReportPostHandler } from '@/collections/reviews/reportEndpoint'
 import {
-  countApprovedClinicReviews,
-  countApprovedDoctorReviews,
+  readClinicReviewSummary,
   findApprovedClinicReviewsByClinicId,
 } from '@/utilities/clinicDetail/serverData/repositories'
 import {
@@ -22,6 +21,7 @@ import {
 } from '@/utilities/listingComparison/serverData/repositories'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -83,7 +83,6 @@ describe('review public moderation and author withdrawal', () => {
     }
 
     await cleanupTrackedUsers(payload, { staffIds, patientIds })
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
   })
 
@@ -121,7 +120,7 @@ describe('review public moderation and author withdrawal', () => {
 
   async function createScenario(suffix: string) {
     const [{ clinic, doctor }, { clinic: foreignClinic }] = await Promise.all([
-      createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-${suffix}-own` }),
+      createPublicClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-${suffix}-own`, treatmentId }),
       createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-${suffix}-foreign` }),
     ])
     const [patient, otherPatient, moderator, ownClinicStaff, foreignClinicStaff] = await Promise.all([
@@ -249,9 +248,11 @@ describe('review public moderation and author withdrawal', () => {
 
     expect((await readPublicReview(review.id)).docs).toHaveLength(1)
     expect((await readPublicResponse(review.id)).docs).toHaveLength(1)
-    await expect(countApprovedClinicReviews(payload, clinicId)).resolves.toBe(1)
-    await expect(findApprovedClinicReviewsByClinicId(payload, clinicId)).resolves.toHaveLength(1)
-    await expect(countApprovedDoctorReviews(payload, [doctorId])).resolves.toEqual(new Map([[doctorId, 1]]))
+    const page = await findApprovedClinicReviewsByClinicId(payload, clinicId)
+    expect(page.totalDocs).toBe(1)
+    expect(page.docs).toHaveLength(1)
+    const summary = await readClinicReviewSummary(payload, clinicId)
+    expect(summary.doctorReviewCounts).toEqual(new Map([[doctorId, 1]]))
     await expect(findLatestApprovedReviewDateForClinics(payload, [clinicId])).resolves.toBe(review.reviewDate)
     await expect(countApprovedReviewsByClinic(payload, [clinicId])).resolves.toEqual(new Map([[clinicId, 1]]))
 

@@ -87,9 +87,12 @@ describe('Conditional requirement contracts', () => {
       await expect(result).rejects.toBeInstanceOf(ValidationError)
       await expect(result).rejects.toMatchObject({
         data: {
-          errors: contract.requirementSet.requirements.map((requirement) =>
-            expect.objectContaining({ path: requirement.path }),
-          ),
+          errors: [
+            ...contract.requirementSet.requirements.map(({ path }) => expect.objectContaining({ path })),
+            ...(registryKey === 'clinics'
+              ? ['openingHours', 'profileGallery', 'status'].map((path) => expect.objectContaining({ path }))
+              : []),
+          ],
         },
         status: 400,
       })

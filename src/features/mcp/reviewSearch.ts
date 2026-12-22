@@ -1,3 +1,4 @@
+import { readClinicPairs } from '@/features/clinicPairs/eligibility'
 import type { PayloadRequest, Where } from 'payload'
 import { z } from 'zod'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
@@ -92,37 +93,12 @@ async function projectPublicReviews(req: PayloadRequest, reviews: readonly { id:
       : []
   })
   const referable = visible.filter(({ publicContent }) => canShowPublicReviewReferences(publicContent))
-  const doctorIds = [...new Set(referable.flatMap(({ doctorId }) => (doctorId == null ? [] : [doctorId])))]
-  const treatmentPairs = referable.flatMap(({ clinicId, treatmentId }) =>
-    treatmentId == null || clinicId == null
-      ? []
-      : [{ treatment: { equals: treatmentId }, clinic: { equals: clinicId } }],
-  )
   const responseReviewIds = visible
     .filter(({ publicContent }) => publicContent.kind === 'text')
     .map(({ review }) => review.id)
-  const [doctors, offerings, responses] = await Promise.all([
-    doctorIds.length
-      ? req.payload
-          .find({
-            ...read,
-            collection: 'doctors',
-            limit: doctorIds.length,
-            where: { id: { in: doctorIds }, active: { equals: true }, clinic: { in: publishedClinicIds } },
-            select: { clinic: true },
-          })
-          .then(({ docs }) => docs)
-      : [],
-    treatmentPairs.length
-      ? req.payload
-          .find({
-            ...read,
-            collection: 'clinictreatments',
-            limit: treatmentPairs.length,
-            where: { active: { equals: true }, or: treatmentPairs },
-            select: { clinic: true, treatment: true },
-          })
-          .then(({ docs }) => docs)
+  const [activePairs, responses] = await Promise.all([
+    referable.length
+      ? readClinicPairs({ payload: req.payload, req, clinicIds: publishedClinicIds }).then(({ active }) => active)
       : [],
     responseReviewIds.length
       ? req.payload
@@ -137,10 +113,8 @@ async function projectPublicReviews(req: PayloadRequest, reviews: readonly { id:
       : [],
   ])
 
-  const clinicByDoctor = new Map(doctors.map(({ id, clinic }) => [id, relationId(clinic)]))
-  const publicOfferingPairs = new Set(
-    offerings.map(({ clinic, treatment }) => `${relationId(clinic)}:${relationId(treatment)}`),
-  )
+  const clinicByDoctor = new Map(activePairs.map(({ doctorId, clinicId }) => [doctorId, clinicId]))
+  const publicOfferingPairs = new Set(activePairs.map(({ clinicId, treatmentId }) => `${clinicId}:${treatmentId}`))
   const responsesByReview = new Map(
     responses.map(({ review, publishedResponse }) => [relationId(review), publishedResponse]),
   )

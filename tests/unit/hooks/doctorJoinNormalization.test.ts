@@ -10,6 +10,38 @@ vi.mock('@/features/clinicNotifications/authorizationBarrier', async (importOrig
 }))
 
 describe('Controlled doctor join normalization', () => {
+  it('rejects doctor activation when only a different clinic has the assigned offer', async () => {
+    const req = {
+      user: { collection: 'clinicStaff', id: 7 },
+      payload: {
+        findByID: vi.fn(async () => ({ id: 11 })),
+        find: vi.fn(async ({ collection }: { collection: string }) => ({
+          docs:
+            (
+              {
+                doctors: [{ id: 41, clinic: 11, active: false }],
+                doctortreatments: [{ id: 48, doctor: 41, treatment: 15 }],
+                clinictreatments: [{ id: 15, clinic: 12, treatment: 15, active: true }],
+                treatments: [{ id: 15 }],
+                clinics: [{ id: 11 }],
+              } as Record<string, unknown[]>
+            )[collection] ?? [],
+          hasNextPage: false,
+        })),
+      },
+    } as unknown as PayloadRequest
+    await expect(
+      guardDoctorChange({
+        req,
+        data: { active: true },
+        originalDoc: { id: 41, clinic: 11, active: false },
+        context: {},
+        operation: 'update',
+        collection: { slug: 'doctors' },
+      } as unknown as Parameters<typeof guardDoctorChange>[0]),
+    ).rejects.toMatchObject({ status: 422 })
+  })
+
   it.each(['doctorspecialties', 'doctortreatments'])(
     'retains numeric doctor references in %s before field validation',
     async (slug) => {

@@ -27,7 +27,8 @@ import {
 } from '@/features/inquiryCommunication/service'
 import { createInquiryModerationReport, decideInquiryModerationCase } from '@/features/inquiryModeration/service'
 import { communicationReviewDueAt } from '@/features/inquiryRetention/policy'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -55,16 +56,9 @@ describe('inquiry retention lifecycle', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for retention tests.')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
 
     const operator = await payload.create({
       collection: 'platformStaff',
@@ -135,13 +129,7 @@ describe('inquiry retention lifecycle', () => {
     }
     await payload.delete({ collection: 'platformStaff', id: operatorId, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: clinicId } },
-    })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true, trash: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   it('cuts over legacy closed inquiries once without conversation backfill or activity churn', async () => {

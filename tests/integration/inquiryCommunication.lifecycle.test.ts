@@ -27,7 +27,8 @@ import {
 } from '@/features/inquiryCommunication/service'
 import type { InquiryAttachmentStorageGateway } from '@/features/inquiryCommunication/storage'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { testSlug } from '../fixtures/testSlug'
 import {
   asClinicScopedPayloadUser,
@@ -50,7 +51,6 @@ describe('inquiry communication lifecycle', () => {
   let clinicName: string
   let doctorId: number
   let foreignClinicId: number
-  let foreignDoctorId: number
   let patientReq: PayloadRequest
   let foreignPatientReq: PayloadRequest
   let clinicReqA: PayloadRequest
@@ -78,25 +78,17 @@ describe('inquiry communication lifecycle', () => {
     const city = cities.docs[0]
     if (!city) throw new Error('Expected baseline city')
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     clinicName = fixture.clinic.name
     doctorId = fixture.doctor.id
 
-    const foreignClinicFixture = await createClinicFixture(payload, city.id, {
+    const foreignClinicFixture = await createPublicClinicFixture(payload, city.id, {
       clinicIndex: 1,
       doctorIndex: 1,
       slugPrefix: `${slugPrefix}-foreign-clinic`,
     })
     foreignClinicId = foreignClinicFixture.clinic.id
-    foreignDoctorId = foreignClinicFixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: foreignClinicId,
-      overrideAccess: true,
-    })
 
     const patient = await createPatientTestUser(payload, {
       createdPatientIds,
@@ -161,10 +153,8 @@ describe('inquiry communication lifecycle', () => {
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'doctors', id: foreignDoctorId, overrideAccess: true })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
-    await payload.delete({ collection: 'clinics', id: foreignClinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
+    await cleanupClinicFixture(payload, foreignClinicId)
   })
 
   const createInquiry = async (suffix: string) => {

@@ -1,4 +1,5 @@
-import type { Payload } from 'payload'
+import { publicPairAccess } from '@/features/clinicPairs/eligibility'
+import type { Payload, PayloadRequest } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('node:fs/promises', () => ({
@@ -17,6 +18,8 @@ import {
 import { getListingComparisonServerData } from '@/utilities/listingComparison/serverData'
 
 type MockCollectionData = {
+  doctors?: Array<Record<string, unknown>>
+  doctortreatments?: Array<Record<string, unknown>>
   cities: Array<Record<string, unknown>>
   treatments: Array<Record<string, unknown>>
   'medical-specialties': Array<Record<string, unknown>>
@@ -194,11 +197,19 @@ function createMockPayload(data: MockCollectionData): MockPayload {
   const find = vi.fn(
     async (args: {
       collection: keyof MockCollectionData
+      context?: Record<string, unknown>
+      overrideAccess?: boolean
       page?: number
       limit?: number
       sort?: string
       where?: Record<string, unknown>
     }) => {
+      if (data.doctors && args.collection === 'clinictreatments' && !args.overrideAccess) {
+        await publicPairAccess(
+          { payload: { find }, context: args.context } as unknown as PayloadRequest,
+          'clinictreatments',
+        )
+      }
       const source = data[args.collection] ?? []
       const filtered = args.where ? source.filter((doc) => matchesClause(doc, args.where ?? {})) : source
       const sorted =
@@ -322,6 +333,8 @@ describe('getListingComparisonServerData (contract)', () => {
       'surface:listing-comparison',
       'collection:clinics',
       'collection:clinictreatments',
+      'collection:doctors',
+      'collection:doctortreatments',
       'collection:reviews',
       'collection:treatments',
       'collection:medical-specialties',
@@ -351,6 +364,16 @@ describe('getListingComparisonServerData (contract)', () => {
     }
   })
 
+  it('includes the assignment change time in listing freshness', async () => {
+    const payload = createMockPayload({
+      ...baseData,
+      doctors: [{ id: 44, clinic: 201, active: true, updatedAt: '2026-03-01T00:00:00.000Z' }],
+      doctortreatments: [{ id: 55, doctor: 44, treatment: 101, updatedAt: '2026-03-02T00:00:00.000Z' }],
+    })
+    const listing = await getListingComparisonServerData(payload, {})
+    expect(listing.freshness.updatedAt).toBe('2026-03-02T00:00:00.000Z')
+  })
+
   it('computes specialty-scoped prices, global pagination totals, and clinic review counts', async () => {
     const payload = createMockPayload(baseData)
 
@@ -370,7 +393,16 @@ describe('getListingComparisonServerData (contract)', () => {
     expect(result.freshness).toMatchObject({
       updatedAt: '2026-01-13T00:00:00.000Z',
       latestPatientReviewAt: '2026-01-12T00:00:00.000Z',
-      sourceCollections: ['cities', 'clinics', 'clinictreatments', 'medical-specialties', 'reviews', 'treatments'],
+      sourceCollections: [
+        'cities',
+        'clinics',
+        'clinictreatments',
+        'doctors',
+        'doctortreatments',
+        'medical-specialties',
+        'reviews',
+        'treatments',
+      ],
     })
     expect(
       payload.find.mock.calls

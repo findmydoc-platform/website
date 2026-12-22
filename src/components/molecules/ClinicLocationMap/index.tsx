@@ -67,7 +67,7 @@ export function ClinicLocationMap({
       aria-label={copy.region}
       tabIndex={-1}
       className={cn(
-        'relative isolate overflow-hidden rounded-3xl bg-muted outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary',
+        'relative isolate grid grid-rows-[minmax(0,1fr)_auto] overflow-hidden rounded-3xl bg-muted outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary',
         onExpand && 'touch-pan-y',
         className,
       )}
@@ -75,7 +75,7 @@ export function ClinicLocationMap({
       <div
         aria-hidden={!viewportInteractive || undefined}
         className={cn(
-          'absolute inset-0 z-0',
+          'relative z-0 min-w-0 overflow-hidden',
           !viewportInteractive && 'pointer-events-none',
           status !== 'ready' && 'invisible',
         )}
@@ -85,7 +85,7 @@ export function ClinicLocationMap({
       {status !== 'ready' ? (
         <div
           role="status"
-          className="pointer-events-none absolute inset-0 z-40 grid place-content-center text-center text-sm text-foreground"
+          className="pointer-events-none absolute inset-0 z-40 row-[1/2] grid place-content-center text-center text-sm text-foreground"
         >
           {status === 'loading' ? (
             copy.loading
@@ -110,7 +110,7 @@ export function ClinicLocationMap({
         <MapPin
           aria-hidden="true"
           strokeWidth={1.5}
-          className="pointer-events-none absolute top-1/2 left-1/2 size-[42px] -translate-x-1/2 -translate-y-full fill-primary text-white drop-shadow-md"
+          className="pointer-events-none absolute top-1/2 left-1/2 row-[1/2] size-[42px] -translate-x-1/2 -translate-y-full fill-primary text-white drop-shadow-md"
         />
       ) : null}
       {onExpand ? (
@@ -118,7 +118,7 @@ export function ClinicLocationMap({
           ref={expandRef}
           type="button"
           aria-haspopup="dialog"
-          className="group absolute inset-0 z-20 cursor-pointer rounded-[inherit] outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary"
+          className="group absolute inset-0 z-20 row-[1/2] cursor-pointer rounded-[inherit] outline-offset-[-5px] focus-visible:outline-2 focus-visible:outline-primary"
           onPointerDown={(event) => {
             expandPointer.current = { x: event.clientX, y: event.clientY }
           }}
@@ -132,7 +132,7 @@ export function ClinicLocationMap({
           <span
             className={cn(
               buttonVariants({ variant: 'secondary', size: 'lg', shape: 'pill' }),
-              'pointer-events-none absolute right-3 bottom-[30px] gap-3 group-hover:border-primary group-hover:bg-[color-mix(in_srgb,var(--primary)_6%,var(--card))] motion-reduce:transition-none min-[600px]:right-5 min-[600px]:bottom-8',
+              'pointer-events-none absolute right-3 bottom-16 gap-3 group-hover:border-primary group-hover:bg-[color-mix(in_srgb,var(--primary)_6%,var(--card))] motion-reduce:transition-none min-[600px]:right-5 min-[600px]:bottom-10',
             )}
           >
             {copy.viewLocation} <Expand aria-hidden="true" strokeWidth={1.7} className="size-[18px] shrink-0" />
@@ -179,7 +179,7 @@ export function ClinicLocationMap({
         {copy.zoomStatus}
       </span>
       {attribution ? (
-        <span className="absolute right-0 bottom-0 z-30 bg-card/95 px-2 py-0.5 text-[10px] leading-normal text-foreground">
+        <span className="bg-card px-6 py-1 text-right text-[10px] leading-normal wrap-anywhere text-foreground">
           {attribution}
         </span>
       ) : null}

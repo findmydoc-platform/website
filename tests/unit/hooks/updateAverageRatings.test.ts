@@ -42,7 +42,10 @@ describe('updateAverageRatings hooks', () => {
       .mockResolvedValueOnce({ docs: [{ starRating: 1 }, { starRating: 5 }] })
       .mockResolvedValueOnce({ docs: [{ starRating: 3 }] })
       .mockResolvedValueOnce({ docs: [] })
-    payload.update.mockResolvedValue({})
+    payload.update.mockImplementation(async ({ context }) => {
+      req.context = context
+      return {}
+    })
 
     const doc: ReviewDoc = {
       id: 10,
@@ -67,6 +70,7 @@ describe('updateAverageRatings hooks', () => {
       req,
     })
 
+    expect(req.context.skipHooks).toBeUndefined()
     expect(result).toBe(doc)
     expect(payload.find).toHaveBeenCalledTimes(5)
     expect(payload.update).toHaveBeenCalledTimes(5)

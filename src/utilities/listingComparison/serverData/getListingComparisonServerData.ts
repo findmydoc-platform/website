@@ -81,6 +81,8 @@ export const buildListingComparisonDataCacheTags = (): string[] => [
   buildSurfaceTag('listing-comparison'),
   buildCollectionTag('clinics'),
   buildCollectionTag('clinictreatments'),
+  buildCollectionTag('doctors'),
+  buildCollectionTag('doctortreatments'),
   buildCollectionTag('reviews'),
   buildCollectionTag('treatments'),
   buildCollectionTag('medical-specialties'),
@@ -167,7 +169,7 @@ export const getCachedListingComparisonServerData = async (
 
       return getListingComparisonServerData(payload, searchParams, locale)
     },
-    ['listing-comparison-server-data-v3', locale, cacheKey],
+    ['listing-comparison-server-data-v4', locale, cacheKey],
     {
       tags: buildListingComparisonDataCacheTags(),
     },
@@ -269,7 +271,9 @@ function countApprovedClinicCities(clinics: Clinic[]): number {
   return cityIds.size
 }
 
-function countPriceEntries(clinicTreatments: Awaited<ReturnType<typeof findClinicTreatmentsForClinics>>): number {
+function countPriceEntries(
+  clinicTreatments: Awaited<ReturnType<typeof findClinicTreatmentsForClinics>>['offers'],
+): number {
   const pricedClinicTreatments = new Set<string>()
 
   clinicTreatments.forEach((entry) => {
@@ -300,7 +304,7 @@ export async function getListingComparisonServerData(
   const treatmentTypes = treatmentDocs.length
   const cities = countApprovedClinicCities(approvedClinics)
   const approvedClinicIds = approvedClinics.map((clinic) => clinic.id)
-  const [catalogClinicTreatments, latestApprovedReviewAt] = await Promise.all([
+  const [{ offers: catalogClinicTreatments, pairUpdates }, latestApprovedReviewAt] = await Promise.all([
     findClinicTreatmentsForClinics(payload, approvedClinicIds),
     findLatestApprovedReviewDateForClinics(payload, approvedClinicIds),
   ])
@@ -308,13 +312,23 @@ export async function getListingComparisonServerData(
   const freshness = buildFreshnessSignals({
     updatedAt: findLatestIsoTimestampString([
       ...approvedClinics.map((clinic) => clinic.updatedAt),
+      ...pairUpdates,
       ...catalogClinicTreatments.map((entry) => entry.updatedAt),
       ...cityDocs.map((city) => city.updatedAt),
       ...treatmentDocs.map((treatment) => treatment.updatedAt),
       ...specialtyDocs.map((specialty) => specialty.updatedAt),
     ]),
     latestPatientReviewAt: latestApprovedReviewAt,
-    sourceCollections: ['clinics', 'clinictreatments', 'reviews', 'cities', 'treatments', 'medical-specialties'],
+    sourceCollections: [
+      'clinics',
+      'clinictreatments',
+      'doctors',
+      'doctortreatments',
+      'reviews',
+      'cities',
+      'treatments',
+      'medical-specialties',
+    ],
   })
 
   const cityMeta = toCityMetaFromDocs(cityDocs)

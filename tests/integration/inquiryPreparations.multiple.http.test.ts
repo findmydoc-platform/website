@@ -11,11 +11,13 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createActiveClinicPair, createClinicPair } from '../fixtures/clinicPair'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
-import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
+import { preparationPageSchema, type PreparationReceipt } from '@/features/inquiryPreparations/responses'
 import { runInquiryPreparationCleanup } from '@/features/inquiryPreparations/cleanup'
 import { InquiryCopyProvider } from '@/features/uiCopy/InquiryCopyProvider.client'
 import { selectInquiryMessages } from '@/features/uiCopy/inquiry'
@@ -115,21 +117,27 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     await ensureBaseline(payload)
     await activateClinicNotificationsForTest(await createLocalReq({}, payload))
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-inquiries') })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-inquiries') })
     clinicId = fixture.clinic.id
     doctors.set(clinicId, fixture.doctor.id)
-    await payload.update({ collection: 'clinics', id: clinicId, data: { status: 'approved' }, overrideAccess: true })
   })
   afterAll(async () => {
+    for (const id of doctors.keys()) await cleanupPublicClinicImages(payload, id)
     await payload?.destroy()
   })
 
-  async function prepare(attempt: string, email: string, cookie?: string, destination = clinicId) {
+  async function prepare(
+    attempt: string,
+    email: string,
+    cookie?: string,
+    destination = clinicId,
+    selection: { doctorId?: string; treatmentId?: string } = { doctorId: String(doctors.get(destination)) },
+  ) {
     const response = await request(
       '/api/patient/inquiry-preparations',
       {
         clinicId: String(destination),
-        doctorId: String(doctors.get(destination)),
+        ...selection,
         idempotencyKey: `synthetic-multiple-${attempt}`,
         firstName: 'Synthetic',
         lastName: 'Patient',
@@ -193,7 +201,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
         'synthetic-patient',
       )
       expect(response.status).toBe(200)
-      const page = (await response.json()) as { preparations: PreparationReceipt[]; nextCursor: number | null }
+      const page = preparationPageSchema.parse(await response.json())
       expect(page.preparations.length).toBeLessThanOrEqual(25)
       items.push(...page.preparations)
       if (cursor && page.nextCursor) expect(page.nextCursor).toBeGreaterThan(cursor)
@@ -423,14 +431,8 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     provider.session = false
     const email = 'multiple-mixed@example.test'
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixtureB = await createClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-clinic-b') })
+    const fixtureB = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('multiple-clinic-b') })
     doctors.set(fixtureB.clinic.id, fixtureB.doctor.id)
-    await payload.update({
-      collection: 'clinics',
-      id: fixtureB.clinic.id,
-      data: { status: 'approved' },
-      overrideAccess: true,
-    })
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(Date.now() - 604800001))
     let expired: Awaited<ReturnType<typeof prepare>>
@@ -465,6 +467,11 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       data: { status: 'pending' },
       overrideAccess: true,
     })
+    expect((await readAll(cookie))[1]).toMatchObject({
+      reference: second.receipt.reference,
+      status: 'selection-invalid',
+      field: 'doctor',
+    })
     const outcomes = await Promise.all([
       send(first.receipt),
       send(first.receipt),
@@ -479,7 +486,12 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       }
     }
     const receipts = await readAll(cookie)
-    expect(receipts.map((item) => item.status)).toEqual(['submitted', 'try-again', 'submitted'])
+    expect(receipts.map((item) => item.status)).toEqual(['submitted', 'selection-invalid', 'submitted'])
+    expect(receipts[1]).toMatchObject({
+      field: 'doctor',
+      attemptKey: expect.any(String),
+      firstAttemptAt: expect.any(String),
+    })
     expect(receipts.map((item) => item.expiresAt)).toEqual([
       first.receipt.expiresAt,
       second.receipt.expiresAt,
@@ -494,6 +506,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       data: { status: 'approved' },
       overrideAccess: true,
     })
+    expect((await readAll(cookie))[1]).toMatchObject({ status: 'try-again', attemptKey: receipts[1]?.attemptKey })
     expect(await (await send(second.receipt)).json()).toMatchObject({ status: 'try-again' })
     expect((await send(second.receipt, true)).status).toBe(200)
     const reconciled = await Promise.all([send(second.receipt, true), send(first.receipt, true)])
@@ -550,5 +563,92 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     expect(
       (await (await request('/api/patient/inquiries', undefined, cookie, 'synthetic-patient')).json()).items,
     ).toHaveLength(3)
+  })
+
+  it('identifies stale choices after sign-in and rejects them on both submission routes', async () => {
+    provider.session = false
+    const email = 'stale-choices@example.test'
+    const city = (await payload.find({ collection: 'cities', limit: 1 })).docs[0]!
+    const first = await createPublicClinicFixture(payload, city.id, { slugPrefix: testSlug('stale-choices') })
+    const destination = first.clinic.id
+    doctors.set(destination, first.doctor.id)
+    const { docs } = await payload.find({ collection: 'treatments', sort: 'id', depth: 0, limit: 3 })
+    const second = await createActiveClinicPair(payload, destination, docs[1]!.id)
+    const third = await createActiveClinicPair(payload, destination, docs[2]!.id)
+    const link = (doctorId: number, offerId: number) =>
+      createClinicPair(payload, { clinicId: destination, doctorId, offerId })
+    const cross = await link(first.doctor.id, second.offer.id)
+    await link(third.doctor.id, first.offer.id)
+    await link(second.doctor.id, third.offer.id)
+    const pair = { doctorId: String(first.doctor.id), treatmentId: String(second.treatmentId) }
+    const doctor = { doctorId: String(third.doctor.id) }
+    const treatment = { treatmentId: String(third.treatmentId) }
+    const savedPair = await prepare('pair', email, undefined, destination, pair)
+    const savedDoctor = await prepare('doctor', email, savedPair.cookie, destination, doctor)
+    const savedTreatment = await prepare('treatment', email, savedPair.cookie, destination, treatment)
+    const held = await prepare('held', email, savedPair.cookie, destination, pair)
+    const choices = [
+      { field: 'pair', selection: pair, receipt: savedPair.receipt },
+      { field: 'doctor', selection: doctor, receipt: savedDoctor.receipt },
+      { field: 'treatment', selection: treatment, receipt: savedTreatment.receipt },
+    ]
+
+    await payload.delete({ collection: 'doctortreatments', id: cross.assignment.id })
+    await payload.update({ collection: 'doctors', id: third.doctor.id, data: { active: false } })
+    await payload.update({ collection: 'clinictreatments', id: third.offer.id, data: { active: false } })
+
+    const anonymous = await request('/api/patient/inquiry-preparations', undefined, savedPair.cookie)
+    expect((await anonymous.json()).preparations).toEqual(
+      [...choices, held].map(({ receipt }) => ({
+        reference: receipt.reference,
+        authorizedAt: receipt.authorizedAt,
+        expiresAt: receipt.expiresAt,
+        status: 'saved-not-sent',
+      })),
+    )
+    await registerPatient(email, savedPair.cookie)
+    const cookie = await activate()
+    const resumed = await readAll(cookie)
+    const hold = { reference: held.receipt.reference, hold: true, attemptKey: crypto.randomUUID() }
+    const blocked = await request('/api/patient/inquiry-preparations/submit', hold, cookie, 'synthetic-patient')
+    expect(await blocked.json()).toMatchObject({ status: 'selection-invalid', attemptKey: hold.attemptKey })
+    for (const { field, receipt, selection } of choices) {
+      expect(resumed).toContainEqual(
+        expect.objectContaining({ reference: receipt.reference, status: 'selection-invalid', field }),
+      )
+      const submit = await request(
+        '/api/patient/inquiry-preparations/submit',
+        { reference: receipt.reference },
+        cookie,
+        'synthetic-patient',
+      )
+      expect(submit.status).toBe(400)
+      expect(await submit.json()).toMatchObject({ field })
+      const direct = await request(
+        '/api/patient/inquiries',
+        {
+          ...selection,
+          clinicId: String(destination),
+          consent: true,
+          idempotencyKey: `direct-stale-${field}`,
+          message: 'A new inquiry with outdated choices.',
+          phoneNumber: '+493000000080',
+        },
+        cookie,
+        'synthetic-patient',
+      )
+      expect(direct.status).toBe(400)
+      expect(await direct.json()).toMatchObject({ error: { field } })
+    }
+    await link(first.doctor.id, second.offer.id)
+    const resumedHold = await request(
+      '/api/patient/inquiry-preparations/submit',
+      { reference: hold.reference },
+      cookie,
+      'synthetic-patient',
+    )
+    expect(await resumedHold.json()).toMatchObject({ status: 'try-again', attemptKey: hold.attemptKey })
+    const queue = await request('/api/patient/inquiries', undefined, cookie, 'synthetic-patient')
+    expect((await queue.json()).items).toEqual([])
   })
 })

@@ -5,7 +5,9 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
 import { POST as prepareClinicInquiry } from '@/app/api/clinic-contact-requests/route'
 import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createActiveClinicPair, createClinicPair } from '../fixtures/clinicPair'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 
@@ -36,7 +38,8 @@ const readPreparations = (cookie: string) =>
 describe('anonymous clinic contact HTTP preparation', () => {
   let payload: Payload
   let clinicId: number
-  let doctorId: number | string
+  let doctorId: number
+  let offerId: number
   const slugPrefix = testSlug('inquiryCommunication.guest.test.ts')
 
   beforeAll(async () => {
@@ -45,19 +48,14 @@ describe('anonymous clinic contact HTTP preparation', () => {
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for the anonymous clinic contact test.')
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
+    offerId = fixture.offer.id
   }, 60_000)
 
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.destroy()
   })
 
@@ -127,6 +125,72 @@ describe('anonymous clinic contact HTTP preparation', () => {
         where: { clinic: { equals: clinicId } },
       })
       expect(result.totalDocs).toBe(0)
+    }
+  })
+
+  it('rejects a doctor and an offer that are public separately but have no assignment together', async () => {
+    const { docs } = await payload.find({ collection: 'treatments', sort: 'id', depth: 0, limit: 2 })
+    const other = await createActiveClinicPair(payload, clinicId, docs[1]!.id)
+    const { body, cookie, receipt } = await prepare('unmatched')
+    const response = await prepareClinicInquiry(
+      makeGuestRequest(
+        { ...body, idempotencyKey: `${slugPrefix}-unmatched-pair`, treatmentId: String(other.treatmentId) },
+        cookie,
+      ),
+    )
+
+    expect(response.status).toBe(400)
+    await expect(response.json()).resolves.toMatchObject({ field: 'pair' })
+    await expect((await readPreparations(cookie)).json()).resolves.toMatchObject({
+      preparations: [{ reference: receipt.reference }],
+    })
+  })
+
+  it('retains both prepared references through trash until the authorization expires', async () => {
+    const [existing] = (await payload.find({ collection: 'treatments', limit: 1, depth: 0 })).docs
+    const treatment = await payload.create({
+      collection: 'treatments',
+      data: {
+        name: 'Selection pending submission',
+        description: existing!.description,
+        medicalSpecialty: existing!.medicalSpecialty,
+      },
+    })
+    const extra = await createActiveClinicPair(payload, clinicId, treatment.id)
+    const doctorLink = await createClinicPair(payload, { clinicId, doctorId: extra.doctor.id, offerId })
+    const offerLink = await createClinicPair(payload, { clinicId, doctorId, offerId: extra.offer.id })
+    const prepared = await prepareClinicInquiry(
+      makeGuestRequest({
+        ...authorizedBody('deletion'),
+        doctorId: String(extra.doctor.id),
+        treatmentId: String(treatment.id),
+      }),
+    )
+    expect(prepared.status).toBe(201)
+    const { expiresAt } = (await prepared.json()) as PreparationReceipt
+    await payload.update({ collection: 'doctors', id: extra.doctor.id, data: { active: false } })
+    await payload.update({ collection: 'clinictreatments', id: extra.offer.id, data: { active: false } })
+    for (const link of [extra, doctorLink, offerLink]) {
+      await payload.delete({ collection: 'doctortreatments', id: link.assignment.id })
+    }
+    await payload.delete({ collection: 'clinictreatments', id: extra.offer.id })
+    const targets = [
+      { collection: 'doctors', id: extra.doctor.id },
+      { collection: 'treatments', id: treatment.id },
+    ] as const
+    for (const target of targets) {
+      await payload.update({ ...target, data: { deletedAt: new Date().toISOString() } })
+      await expect(payload.delete({ ...target, trash: true })).rejects.toMatchObject({ status: 409 })
+    }
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.parse(expiresAt) + 1)
+      for (const target of targets) {
+        await expect(payload.delete({ ...target, trash: true })).resolves.toMatchObject({ id: target.id })
+      }
+    } finally {
+      vi.useRealTimers()
     }
   })
 

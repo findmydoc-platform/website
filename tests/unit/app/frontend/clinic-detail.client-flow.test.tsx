@@ -86,6 +86,115 @@ describe('ClinicDetailClientAdapter flow', () => {
     expect(share).toHaveBeenCalledExactlyOnceWith(payload)
   })
 
+  it('limits choices to matching doctors and keeps the query and focus while comparing all doctors', () => {
+    const [first, second] = clinicDetailFixture.doctors
+    const treatments = [
+      { id: 'a', name: 'Treatment A', doctorIds: [first!.id] },
+      { id: 'b', name: 'Treatment B', doctorIds: [second!.id] },
+    ]
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, doctors: [first!, second!], treatments }} />)
+    const form = within(screen.getByRole('form'))
+    const treatment = form.getByRole('combobox', { name: 'Treatment' })
+    const doctor = form.getByRole('combobox', { name: 'Doctor' })
+    fireEvent.click(treatment)
+    fireEvent.click(screen.getByRole('option', { name: 'Treatment A' }))
+    fireEvent.click(doctor)
+    const panel = within(screen.getByRole('dialog'))
+    expect(panel.getAllByRole('option')).toHaveLength(1)
+    const search = panel.getByRole('combobox')
+    fireEvent.change(search, { target: { value: second!.name } })
+    const toggle = panel.getByRole('button', { name: 'Meet all doctors' })
+    toggle.focus()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveFocus()
+    expect(search).toHaveValue(second!.name)
+    expect(panel.getByRole('option', { name: second!.name })).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveFocus()
+    expect(panel.queryAllByRole('option')).toHaveLength(0)
+    fireEvent.change(search, { target: { value: '' } })
+    fireEvent.click(panel.getByRole('option', { name: first!.name }))
+    fireEvent.click(treatment)
+    const offers = within(screen.getByRole('dialog'))
+    expect(offers.getAllByRole('option')).toHaveLength(1)
+    fireEvent.click(offers.getByRole('button', { name: 'View all treatments' }))
+    const offerSearch = offers.getByRole('combobox')
+    fireEvent.change(offerSearch, { target: { value: 'Trmnt' } })
+    expect(offers.queryAllByRole('option')).toHaveLength(0)
+    fireEvent.change(offerSearch, { target: { value: 'Treatment A' } })
+    fireEvent.click(offers.getByRole('button', { name: 'Show matching treatments' }))
+    expect(offerSearch).toHaveValue('Treatment A')
+    expect(offers.getAllByRole('option')).toHaveLength(1)
+    fireEvent.click(offers.getByRole('button', { name: 'View all treatments' }))
+    fireEvent.change(offerSearch, { target: { value: '' } })
+    fireEvent.click(offers.getByRole('option', { name: 'Treatment B' }))
+    expect(doctor).not.toHaveTextContent(first!.name)
+    expect(doctor).toHaveAccessibleDescription(expect.stringContaining(first!.name))
+    expect(doctor).toHaveAccessibleDescription(expect.stringContaining('Treatment B'))
+  })
+
+  it('reconciles specialties only on a new treatment and keeps the doctor search', () => {
+    const doctors = [
+      { ...clinicDetailFixture.doctors[0]!, name: 'Dr. Care', specialty: 'Dental care' },
+      { ...clinicDetailFixture.doctors[1]!, name: 'Dr. View', specialty: 'Eye care' },
+    ]
+    const treatments = [
+      { id: 'a', name: 'Treatment A', doctorIds: [doctors[0]!.id] },
+      { id: 'b', name: 'Treatment B', doctorIds: [doctors[1]!.id] },
+    ]
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, doctors, treatments }} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Doctors/ }))
+    const directory = within(screen.getByRole('tabpanel'))
+    const search = directory.getByRole('searchbox')
+    const category = directory.getByRole('combobox')
+    fireEvent.change(search, { target: { value: 'Dr.' } })
+    fireEvent.change(category, { target: { value: 'Eye care' } })
+    const treatment = screen.getByRole('combobox', { name: 'Treatment' })
+    fireEvent.click(treatment)
+    fireEvent.click(screen.getByRole('option', { name: 'Treatment B' }))
+    expect(category).toHaveValue('Eye care')
+    fireEvent.click(treatment)
+    fireEvent.click(screen.getByRole('option', { name: 'Treatment A' }))
+    expect(category).toHaveValue('all')
+    expect(search).toHaveValue('Dr.')
+    expect(directory.getByRole('article')).toHaveTextContent('Dr. Care')
+  })
+
+  it('preserves directory filters and a valid choice through a conflicting profile and back', async () => {
+    const doctors = [
+      { ...clinicDetailFixture.doctors[0]!, name: 'Dr. Care', specialty: 'Dental care' },
+      { ...clinicDetailFixture.doctors[1]!, name: 'Dr. View', specialty: 'Eye care' },
+    ]
+    const treatments = [
+      { id: 'a', name: 'Treatment A', doctorIds: [doctors[0]!.id] },
+      { id: 'b', name: 'Treatment B', doctorIds: [doctors[1]!.id] },
+    ]
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, doctors, treatments }} />)
+    const treatment = screen.getByRole('combobox', { name: 'Treatment' })
+    fireEvent.click(treatment)
+    fireEvent.click(screen.getByRole('option', { name: 'Treatment A' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Meet all doctors' }))
+    const panel = within(await screen.findByRole('dialog'))
+    expect(panel.getAllByRole('article')).toHaveLength(1)
+    const search = panel.getByRole('searchbox')
+    const category = panel.getByRole('combobox')
+    const toggle = panel.getByRole('button', { name: 'Meet all doctors' })
+    fireEvent.click(toggle)
+    fireEvent.change(search, { target: { value: 'View' } })
+    fireEvent.change(category, { target: { value: 'Eye care' } })
+    fireEvent.click(panel.getByRole('button', { name: 'View profile for Dr. View' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Change treatment' }))
+    expect(panel.getByRole('article')).toHaveTextContent('Treatment B')
+    fireEvent.click(panel.getByRole('button', { name: 'Back' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Back' }))
+    fireEvent.click(toggle)
+    expect(toggle).toHaveFocus()
+    expect(search).toHaveValue('View')
+    expect(category).toHaveValue('Eye care')
+    expect(panel.queryAllByRole('article')).toHaveLength(0)
+    expect(treatment).toHaveTextContent('Treatment A')
+  })
+
   it('keeps both share and clipboard side effects out of the copy preview', async () => {
     const share = vi.fn(async () => {})
     const canShare = vi.fn(() => true)
@@ -163,6 +272,63 @@ describe('ClinicDetailClientAdapter flow', () => {
 
     expect(screen.getAllByRole('tab')).toHaveLength(4)
     expect(screen.queryByRole('form', { name: 'Clinic appointment request' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { categories: ['Dental', 'Dental', 'Eyes', 'Skin', 'Ears'], expected: ['A', 'C', 'D', 'E'] },
+    { categories: ['Dental', 'Dental', 'Dental', 'Eyes', 'Skin'], expected: ['A', 'D', 'E', 'B'] },
+    { categories: ['Dental', 'Dental', 'Dental', 'Dental', 'Eyes'], expected: ['A', 'E', 'B', 'C'] },
+    { categories: ['Dental', 'Dental', 'Dental', 'Dental', 'Dental'], expected: ['A', 'B', 'C', 'D'] },
+    { categories: ['Dental', 'Dental', 'Eyes'], expected: ['A', 'C', 'B'] },
+    { categories: [undefined, 'Dental', 'Dental', 'Eyes', 'Skin'], expected: ['B', 'D', 'E', 'A'] },
+  ])('previews one offer per specialty before filling remaining places for $categories', ({ categories, expected }) => {
+    const treatments = categories
+      .map((category, index) => ({
+        id: String(index),
+        name: `Offer ${'ABCDE'[index]}`,
+        category,
+      }))
+      .reverse()
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments }} />)
+
+    const overview = within(screen.getByRole('tabpanel'))
+    const preview = overview.getAllByRole('button', { name: /Offer [A-E]/ })
+    expect(preview).toHaveLength(expected.length)
+    expected.forEach((letter, index) => expect(preview[index]).toHaveTextContent(`Offer ${letter}`))
+  })
+
+  it('previews distinct specialties even when their localized names coincide', () => {
+    const treatments = [
+      { id: '1', name: 'Alignerberatung', category: 'Zahnmedizin', specialtyId: 10 },
+      { id: '2', name: 'Bisskorrektur', category: 'Zahnmedizin', specialtyId: 10 },
+      { id: '3', name: 'Computergestützte Kronenanpassung', category: 'Zahnmedizin', specialtyId: 11 },
+      { id: '4', name: 'Erweiterte Augenuntersuchung', category: 'Augenheilkunde', specialtyId: 12 },
+      { id: '5', name: 'Hautkrebsvorsorge', category: 'Dermatologie', specialtyId: 13 },
+    ]
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments }} locale="de" />)
+
+    const overview = within(screen.getByRole('tabpanel'))
+    expect(overview.getByRole('button', { name: /Kronenanpassung/ })).toBeVisible()
+  })
+
+  it.each([
+    { count: 4, action: 'Pick an offer' },
+    { count: 5, action: 'Browse 5 offers' },
+  ])('opens the full directory from an overview with $count public offers', async ({ count, action }) => {
+    const treatments = clinicDetailFixture.treatments.slice(0, count)
+    const input = getClinicProfileCopyInput('en')
+    const copyInput = {
+      ...input,
+      overview: {
+        ...input.overview,
+        treatments: { ...input.overview.treatments, choose: 'Pick an offer', viewAllCount: 'Browse {count} offers' },
+      },
+    }
+    render(<ClinicDetailClientAdapter data={{ ...clinicDetailFixture, treatments }} copyInput={copyInput} />)
+
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: action }))
+    const directory = within(await screen.findByRole('dialog'))
+    expect(directory.getAllByRole('article')).toHaveLength(count)
   })
 
   it('names the English comparison link for the treatment it compares', async () => {

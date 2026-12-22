@@ -76,6 +76,7 @@ export const preparationSubmitHandler: PayloadHandler = async (req) => {
   const parsed = z
     .object({
       reference: z.string().uuid(),
+      hold: z.literal(true).optional(),
       retry: z.boolean().default(false),
       attemptKey: z.string().uuid().optional(),
     })

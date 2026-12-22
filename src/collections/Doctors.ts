@@ -3,11 +3,13 @@ import {
   doctorCreateAccess,
   doctorPublicRead,
   guardDoctorOperation,
+  guardDoctorPairDelete,
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
 import { slugField } from '@/fields/slugField'
 import { CollectionConfig } from 'payload'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
 import { languageOptions } from './common/selectionOptions'
 import { generateFullName } from '@/utilities/nameUtils'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
@@ -57,6 +59,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
   },
   hooks: {
     beforeOperation: [guardMcpTrash, guardDoctorOperation],
+    beforeDelete: [guardDoctorPairDelete, guardPreparedSelection],
     afterOperation: [
       async (args) => {
         await verifyDoctorOperation({ ...args, result: args.result as unknown })
@@ -81,7 +84,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
     {
       name: 'active',
       type: 'checkbox',
-      defaultValue: true,
+      defaultValue: false,
       required: true,
       admin: {
         description: 'Show this doctor on public clinic pages',

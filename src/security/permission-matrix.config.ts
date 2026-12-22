@@ -264,7 +264,11 @@ export const permissionMatrix: PermissionMatrix = {
       displayName: 'Doctors',
       operations: {
         create: { type: 'conditional', details: 'platform full + clinic allowed (hook assigns clinic ownership)' },
-        read: { type: 'conditional', details: 'platform all + current eligible clinic scope + public active doctors' },
+        read: {
+          type: 'conditional',
+          details:
+            'platform all + current eligible clinic scope + public doctors with active offers in approved clinics',
+        },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
         admin: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
@@ -278,7 +282,7 @@ export const permissionMatrix: PermissionMatrix = {
         },
       },
       notes:
-        'Platform RWDA, including targetless permanent cleanup of trashed clinicless doctors in an active native transaction; clinic RWA current eligible local/group clinics including inactive doctors; public active doctors; averageRating is computed-only; native deletion dependencies remain enforced',
+        'Platform RWDA, including targetless permanent cleanup of trashed clinicless doctors in an active native transaction; clinic RWA current eligible local/group clinics including inactive doctors; public doctors with active offers in approved clinics; averageRating is computed-only; native deletion dependencies remain enforced',
     },
     clinicGroups: {
       slug: 'clinicGroups',
@@ -330,7 +334,11 @@ export const permissionMatrix: PermissionMatrix = {
           type: 'conditional',
           details: 'platform full + clinic allowed (hook enforces doctor clinic ownership)',
         },
-        read: { type: 'conditional', details: 'current eligible clinic doctors for staff; public read for others' },
+        read: {
+          type: 'conditional',
+          details:
+            'current eligible clinic doctors for staff; public specialties of paired doctors in approved clinics',
+        },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
         admin: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
@@ -343,7 +351,8 @@ export const permissionMatrix: PermissionMatrix = {
           admin: { kind: 'clinic-scope', path: 'doctor.clinic' },
         },
       },
-      notes: 'Platform RWDA, clinic RWA own clinic, patients/anonymous R',
+      notes:
+        'Platform RWDA, clinic RWA own clinic, patients and anonymous visitors read only active pairs in approved clinics and their specialties',
     },
     doctortreatments: {
       slug: 'doctortreatments',
@@ -353,7 +362,10 @@ export const permissionMatrix: PermissionMatrix = {
           type: 'conditional',
           details: 'platform full + clinic allowed (hook enforces doctor clinic ownership)',
         },
-        read: { type: 'conditional', details: 'current eligible clinic doctors for staff; public read for others' },
+        read: {
+          type: 'conditional',
+          details: 'current eligible clinic doctors for staff; public active pairs in approved clinics',
+        },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
         admin: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
@@ -366,7 +378,8 @@ export const permissionMatrix: PermissionMatrix = {
           admin: { kind: 'clinic-scope', path: 'doctor.clinic' },
         },
       },
-      notes: 'Platform RWDA, clinic RWA own clinic, patients/anonymous R',
+      notes:
+        'Platform RWDA, clinic RWA own clinic, patients and anonymous visitors read only active pairs in approved clinics and their specialties',
     },
     clinictreatments: {
       slug: 'clinictreatments',
@@ -375,7 +388,8 @@ export const permissionMatrix: PermissionMatrix = {
         create: { type: 'conditional', details: 'platform full + clinic allowed (hook assigns clinic ownership)' },
         read: {
           type: 'conditional',
-          details: 'platform all + current eligible clinic offerings + public active offerings',
+          details:
+            'platform all + current eligible clinic offerings + public offers with active doctors in approved clinics',
         },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
@@ -390,7 +404,7 @@ export const permissionMatrix: PermissionMatrix = {
         },
       },
       notes:
-        'Platform RWDA; clinic RWA current eligible local/group clinics including inactive offerings; public active offerings; clinic staff cannot delete records or edit the master catalogue',
+        'Platform RWDA; clinic RWA current eligible local/group clinics including inactive offerings; public offers with active doctors in approved clinics; clinic staff cannot delete records or edit the master catalogue',
     },
     favoriteclinics: {
       slug: 'favoriteclinics',

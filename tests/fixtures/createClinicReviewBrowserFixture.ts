@@ -4,7 +4,7 @@ import { createLocalReq, type Payload } from 'payload'
 import type { ReviewResponse } from '@/payload-types'
 import { reviewModerationPostHandler } from '@/collections/reviews/endpoints'
 import { buildRichText } from './richText'
-import { createClinicFixture } from './createClinicFixture'
+import { createTinyPngFile } from './mediaFile'
 import {
   asClinicScopedPayloadUser,
   asPayloadStaffUser,
@@ -22,32 +22,93 @@ export async function createClinicReviewBrowserFixture(payload: Payload) {
     collection: 'cities',
     data: { name: 'Berlin', coordinates: [13.405, 52.52], country: country.id },
   })
-  const { clinic, doctor } = await createClinicFixture(payload, city.id, { slugPrefix: 'review-browser' })
-  await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'approved' } })
+  const clinic = await payload.create({
+    collection: 'clinics',
+    data: {
+      name: 'Berlin Diagnostics',
+      slug: 'review-browser-clinic',
+      address: { street: 'Teststrasse', houseNumber: '1', zipCode: '10115', country: country.id, city: city.id },
+      contact: { phoneNumber: '+49301234456', email: 'clinic@example.test' },
+      internalPrimaryContact: {
+        firstName: 'Ada',
+        lastName: 'Miller',
+        email: 'staff@example.test',
+        role: 'Medical Director',
+      },
+      supportedLanguages: ['german', 'english'],
+      status: 'pending',
+    },
+  })
+  const image = await payload.create({
+    collection: 'clinicMedia',
+    file: createTinyPngFile('review-clinic.png'),
+    data: { clinic: clinic.id, alt: 'Reception', status: 'published', storagePath: '' },
+  })
   const medicalSpecialty = await payload.create({
     collection: 'medical-specialties',
     data: { name: 'Diagnostics', displayName: 'Diagnostik', iconKey: 'fallback' },
     locale: 'de',
   })
-  const treatment = await payload.create({
-    collection: 'treatments',
-    data: {
-      name: 'Ultrasound',
-      displayName: 'Ultraschall',
-      description: buildRichText('Ultrasound examination.'),
-      medicalSpecialty: medicalSpecialty.id,
-    },
-    locale: 'de',
-  })
+  async function addPair(name: string, de: string, firstName: string, lastName: string) {
+    const treatment = await payload.create({
+      collection: 'treatments',
+      data: { name, displayName: de, description: buildRichText(name), medicalSpecialty: medicalSpecialty.id },
+      locale: 'de',
+    })
+    await payload.update({ collection: 'treatments', id: treatment.id, data: { displayName: name }, locale: 'en' })
+    const doctor = await payload.create({
+      collection: 'doctors',
+      data: {
+        clinic: clinic.id,
+        firstName,
+        lastName,
+        fullName: `${firstName} ${lastName}`,
+        slug: lastName.toLowerCase(),
+        gender: 'female',
+        title: 'dr',
+        languages: ['german'],
+        qualifications: ['MD'],
+        active: false,
+      },
+    })
+    const offer = await payload.create({
+      collection: 'clinictreatments',
+      data: { clinic: clinic.id, treatment: treatment.id, active: false, price: 100 },
+    })
+    await payload.create({
+      collection: 'doctortreatments',
+      data: { doctor: doctor.id, treatment: treatment.id, specializationLevel: 'specialist' },
+    })
+    await payload.update({ collection: 'doctors', id: doctor.id, data: { active: true } })
+    await payload.update({ collection: 'clinictreatments', id: offer.id, data: { active: true } })
+    return { doctor, treatment }
+  }
+
+  const { doctor, treatment } = await addPair('Ultrasound', 'Ultraschall', 'Fiona', 'Beck')
+  const earlier = await addPair(
+    'Cardiac magnetic resonance imaging',
+    'Magnetresonanztomographie des Herzens',
+    'Ada',
+    'Fraser',
+  )
+  const open = { isClosed: false, opensAt: '08:00', closesAt: '17:00' }
+  const closed = { isClosed: true }
   await payload.update({
-    collection: 'treatments',
-    id: treatment.id,
-    data: { displayName: 'Ultrasound' },
-    locale: 'en',
-  })
-  await payload.create({
-    collection: 'clinictreatments',
-    data: { clinic: clinic.id, treatment: treatment.id, active: true, price: 100 },
+    collection: 'clinics',
+    id: clinic.id,
+    data: {
+      status: 'approved',
+      profileGallery: [image.id],
+      openingHours: {
+        monday: open,
+        tuesday: open,
+        wednesday: open,
+        thursday: open,
+        friday: open,
+        saturday: closed,
+        sunday: closed,
+      },
+    },
   })
 
   const [author, otherAuthor, moderator, clinicStaff] = await Promise.all([
@@ -77,6 +138,20 @@ export async function createClinicReviewBrowserFixture(payload: Payload) {
     collection: 'reviews',
     data: { ...reviewFixture, patient: otherAuthor.id, comment: hiddenReview, reviewDate: '2026-07-26T10:00:00Z' },
   })
+  const olderReview = 'The follow-up visit took 20 minutes.'
+  for (let index = 0; index < 17; index++) {
+    const patient = await createPatientTestUser(payload, { emailPrefix: 'review-directory-' + index })
+    await payload.create({
+      collection: 'reviews',
+      data: {
+        ...reviewFixture,
+        patient: patient.id,
+        reviewDate: new Date(Date.UTC(2026, 6, 24 - index)).toISOString(),
+        comment: index === 16 ? olderReview : 'Routine visit number ' + (index + 1),
+        ...(index === 16 ? { doctor: earlier.doctor.id, treatment: earlier.treatment.id, starRating: 3 } : {}),
+      },
+    })
+  }
   const platformUser = asPayloadStaffUser(moderator)
   const clinicUser = await asClinicScopedPayloadUser(payload, clinicStaff, clinic.id)
   const response = await payload.create({
@@ -116,6 +191,9 @@ export async function createClinicReviewBrowserFixture(payload: Payload) {
     slug: clinic.slug,
     doctorId: doctor.id,
     treatmentId: treatment.id,
+    earlierDoctor: earlier.doctor.id,
+    earlierTreatment: earlier.treatment.id,
+    olderReview,
     originalReviewId: review.id,
     hiddenReviewId: hidden.id,
     originalReview,

@@ -85,6 +85,20 @@ describe('DoctorTreatments lifecycle integration', () => {
     return treatment.id as number
   }
 
+  async function doctorWithOffer(suffix = '', index = 0) {
+    const fixture = await createClinicFixture(payload, cityId, {
+      slugPrefix: slugPrefix + suffix,
+      clinicIndex: index,
+      doctorIndex: index,
+    })
+    await payload.create({
+      collection: 'clinictreatments',
+      data: { clinic: fixture.clinic.id, treatment: treatmentId, price: 100, active: false },
+      depth: 0,
+    })
+    return fixture
+  }
+
   beforeAll(async () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
@@ -106,6 +120,7 @@ describe('DoctorTreatments lifecycle integration', () => {
       } catch {}
     }
 
+    await cleanupTestEntities(payload, 'clinics', slugPrefix)
     while (createdTreatmentIds.length) {
       const id = createdTreatmentIds.pop()
       if (!id) continue
@@ -123,13 +138,10 @@ describe('DoctorTreatments lifecycle integration', () => {
     }
 
     await cleanupTrackedUsers(payload, { staffIds: createdStaffIds })
-
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
-    await cleanupTestEntities(payload, 'clinics', slugPrefix)
   })
 
   it('creates a doctor treatment with required fields', async () => {
-    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const { clinic, doctor } = await doctorWithOffer()
 
     const doctorTreatment = (await payload.create({
       collection: 'doctortreatments',
@@ -151,7 +163,7 @@ describe('DoctorTreatments lifecycle integration', () => {
   })
 
   it('validates required fields when creating a doctor treatment', async () => {
-    const { doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const { doctor } = await doctorWithOffer()
 
     await expect(
       payload.create({
@@ -166,7 +178,7 @@ describe('DoctorTreatments lifecycle integration', () => {
   })
 
   it('enforces unique doctor-treatment combinations', async () => {
-    const { doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const { doctor } = await doctorWithOffer()
 
     const doctorTreatment = (await payload.create({
       collection: 'doctortreatments',
@@ -226,7 +238,7 @@ describe('DoctorTreatments lifecycle integration', () => {
   })
 
   it('exposes doctor treatments on doctor and treatment joins', async () => {
-    const { doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const { doctor } = await doctorWithOffer()
 
     const doctorTreatment = (await payload.create({
       collection: 'doctortreatments',
@@ -279,7 +291,7 @@ describe('DoctorTreatments lifecycle integration', () => {
   })
 
   it('matches the baseline collection contract', async () => {
-    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-baseline` })
+    const { clinic, doctor } = await doctorWithOffer('-baseline')
     const clinicUser = await createClinicUser(`${slugPrefix}-baseline-clinic`, clinic.id as number)
 
     await runBaselineContract<Doctortreatment>({
@@ -350,7 +362,7 @@ describe('DoctorTreatments lifecycle integration', () => {
   })
 
   it('allows platform users to delete doctor treatments', async () => {
-    const { doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const { doctor } = await doctorWithOffer()
 
     const doctorTreatment = (await payload.create({
       collection: 'doctortreatments',
@@ -385,11 +397,7 @@ describe('DoctorTreatments lifecycle integration', () => {
     const { clinic: ownClinic } = await createClinicFixture(payload, cityId, {
       slugPrefix: `${slugPrefix}-foreign-create-own`,
     })
-    const { doctor: foreignDoctor } = await createClinicFixture(payload, cityId, {
-      slugPrefix: `${slugPrefix}-foreign-create-foreign`,
-      clinicIndex: 1,
-      doctorIndex: 1,
-    })
+    const { doctor: foreignDoctor } = await doctorWithOffer('-foreign-create-foreign', 1)
 
     const clinicUser = await createClinicUser(`${slugPrefix}-foreign-create-user`, ownClinic.id as number)
 
@@ -409,14 +417,8 @@ describe('DoctorTreatments lifecycle integration', () => {
   })
 
   it('allows clinic users to create doctor treatments and enforces clinic scope on updates', async () => {
-    const { clinic: ownClinic, doctor: ownDoctor } = await createClinicFixture(payload, cityId, {
-      slugPrefix: `${slugPrefix}-scope-own`,
-    })
-    const { doctor: foreignDoctor } = await createClinicFixture(payload, cityId, {
-      slugPrefix: `${slugPrefix}-scope-foreign`,
-      clinicIndex: 1,
-      doctorIndex: 1,
-    })
+    const { clinic: ownClinic, doctor: ownDoctor } = await doctorWithOffer('-scope-own')
+    const { doctor: foreignDoctor } = await doctorWithOffer('-scope-foreign', 1)
 
     const clinicUser = await createClinicUser(`${slugPrefix}-scope-user`, ownClinic.id as number)
 

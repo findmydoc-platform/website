@@ -264,7 +264,7 @@ barrier and stored ownership checks. Draft operations do not invalidate public o
 the existing Website-owned post-commit clinic revalidation plan. Profile writes do not retry automatically.
 
 Draft creation accepts only `{ expectedPublishedRevision }`. The server copies the current published name,
-description, public postal address, supported languages, and opening hours into revision `1`; callers cannot supply
+description, public postal address, supported languages, opening hours and visit information into revision `1`. Callers cannot supply
 initial field values or a clinic ID in the request body. Draft updates require the complete draft-owned field set plus
 `expectedPublishedRevision` and `expectedDraftRevision`.
 
@@ -292,6 +292,26 @@ type ClinicProfileSourceFieldsDTO = {
   }
   descriptionText: string
   name: string
+  visitInformation?: {
+    arrival?: {
+      airportTransfer: boolean
+      airportTravelMinutes?: number
+      directions?: string
+      transferConditions?: string
+    }
+    internationalCare?: {
+      coordinationLanguages: ClinicProfileSourceFieldsDTO["supportedLanguages"]
+      writtenPlanLanguages: ClinicProfileSourceFieldsDTO["supportedLanguages"]
+      interpretationAvailable: boolean
+      interpretationLanguages: ClinicProfileSourceFieldsDTO["supportedLanguages"]
+      supportNotes?: string
+    }
+    facilities?: {
+      attributes: Array<"wifi" | "privateRooms" | "companions">
+      accessibility: Array<"stepFreeEntrance" | "lift" | "accessibleToilet">
+      inpatientBeds?: number
+    }
+  }
   openingHours?: Record<
     "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday",
     { closesAt: string; isClosed: boolean; opensAt: string }
@@ -320,7 +340,35 @@ or stale draft base returns `409 CLINIC_PROFILE_CONFLICT`. A missing draft retur
 structurally valid but business-incomplete draft remains saveable and returns the same code with `422` only when
 publication is attempted.
 
-The draft owns only clinic name, description, public address, supported languages, and opening hours. Coordinates,
+The Dashboard sends `X-Findmydoc-Clinic-Profile-Contract: clinic-profile-v2` on all five profile operations.
+The response varies on this header. Without it, the API omits visit information from both snapshots and rejects
+visit fields in a save command. Unknown versions return 400. Omission preserves stored visit information.
+A supplied `visitInformation` replaces its contents. Send `{}` to clear the group. Both facility lists accept
+distinct values independently. Bed counts and airport travel times are optional nonnegative integers, including zero.
+Each support language list uses distinct values from the same vocabulary as clinic languages. The lists are
+independent of the clinic and doctor language selections. Directions, transfer conditions and support notes
+are plain text with up to 1,000 characters each. Both locales display the clinic's own text.
+
+When a client omits the profile contract header, it can publish or discard only if the stored draft and
+the public clinic have the same visit information. Empty groups and reordered facility or language selections count
+as unchanged. The provider checks this inside the authorized transaction. A mismatch returns
+`409 CLINIC_PROFILE_CONFLICT` and leaves both revisions and public caches untouched. A v2 client can still
+review and publish or discard the draft.
+
+Deploy the additive storage and Website provider before the Dashboard consumer. The `clinics` and
+`clinic_profile_drafts` tables each gain a nullable `visit_information_facilities_inpatient_beds` column and
+two ordered child tables with the suffixes `_facilities` and `_accessibility`. For arrival and support each
+table gains six more nullable columns, four under `visit_information_arrival_` and two under
+`visit_information_international_care_`. Three ordered child tables per owner use the suffixes
+`_coordination`, `_written_plans` and `_interpretation`. Existing records need no backfill.
+Roll back the Dashboard first and retain the additive storage.
+
+Before reverting the Website provider to a version that cannot read visit information, identify active
+drafts with visit changes and block publish and discard requests for them. The old provider cannot enforce
+the comparison. Keep these drafts in storage until the v2 provider and Dashboard are available again.
+If individual drafts cannot be isolated, pause both operations during the rollback.
+
+The draft owns only clinic name, description, public address, supported languages, opening hours and visit information. Coordinates,
 gallery entries, doctors, treatments, contact fields, trust state, and every other clinic field remain outside the
 draft and publish mutation. An unchanged description keeps its stored rich-text document exactly; deliberately changed
 plain text is stored as canonical rich-text paragraphs.
@@ -328,6 +376,91 @@ plain text is stored as canonical rich-text paragraphs.
 Draft read, create, update, and discard do not mutate `clinics` and do not trigger public revalidation. Publish checks
 and writes the clinic plus draft deletion in one database transaction. It then dispatches the existing clinic-surface
 revalidation event after commit.
+
+The public clinic detail loader reads visit information from the published clinic. It caches the structured choices
+with the clinic detail source and formats the selected values in German or English after the cache read.
+The profile hides empty rows and omits the facilities panel when the clinic provides no details. A clinic can
+publish accessibility information independently of Wi-Fi, rooms and companion arrangements.
+The location panel shows travel time, transfer conditions when transfer is offered, and directions.
+These details remain available without map consent. The language panel separates clinic languages from
+coordination, written plans, interpretation and patient support notes. Doctor languages stay on doctor profiles.
+
+## Doctor treatment assignments
+
+`GET /api/clinic-dashboard/clinics/:clinicId/doctor-treatments` returns the selected clinic's assignments,
+including inactive doctors and offers. `POST` on the same path adds offers to one doctor. Both operations
+require `X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1` and a current staff assignment to the selected
+clinic. GET requires `clinic-treatments:view` and POST requires `clinic-treatments:edit`. Responses are private
+and uncached. Neither operation accepts a query string.
+
+A POST body contains a doctor ID and one to 100 offers. Each offer requires an explicit specialization level
+of `general_practice`, `specialist` or `sub_specialist`.
+
+```json
+{
+  "doctorId": "14",
+  "assignments": [{ "offeringId": "31", "specializationLevel": "specialist" }]
+}
+```
+
+Both operations return `{ clinicId, assignments }`. Each assignment contains `id`, `doctorId`, `offeringId`
+and `specializationLevel`. IDs are decimal strings. The POST response includes all saved links for this doctor.
+The client sends the clinic offer ID. The server resolves its catalogue treatment and stores the existing
+`doctortreatments` relation under the clinic's authorization lock. An invalid doctor or offer, including an
+offer from another clinic in the same group, rejects the batch with 404. Missing fields or unsupported keys
+return 400. Lost access returns 403.
+
+Repeated and omitted offers keep their existing assignments and levels. Adding a link leaves both publication
+settings unchanged. After commit, doctor, assignment and offer changes refresh the clinic detail pages
+in both languages and the listing and comparison cache.
+
+New doctors and offers start inactive. Assign a saved doctor to a saved offer at the same clinic before
+activating either one. The other side may still be inactive. Both PATCH endpoints return HTTP 422 with
+`error.code` set to `ASSIGNMENT_REQUIRED` when the assignment is missing. This also applies to older
+clients. The rejected request leaves all fields unchanged, including any price in the same request.
+Refresh stale revisions before retrying.
+
+Patients can see a doctor or offer only through a live assignment between an active doctor and an active
+offer for a live catalogue treatment at the same approved clinic. Each public link must satisfy that rule.
+The doctor default applies only to new records. Existing activation settings stay unchanged.
+
+### Removing an assignment or deactivating an entry
+
+Send `POST /api/clinic-dashboard/clinics/:clinicId/doctor-treatments/change` with the scope header,
+`X-Findmydoc-Clinic-Pairs-Contract: clinic-pairs-v1` and the staff Bearer token. Each action requires
+`clinic-treatments:edit`. The endpoint accepts no query parameters. Save profile fields and prices separately.
+
+The JSON body has one `change` and an optional `confirmation`. IDs are positive decimal strings.
+Use the offer ID and the ISO revision returned by the clinic treatment snapshot.
+
+```ts
+type Change =
+  | { kind: 'unlink'; assignmentId: string; doctorId: string; offeringId: string }
+  | { kind: 'deactivateDoctor'; doctorId: string }
+  | { kind: 'deactivateOffer'; offeringId: string; expectedRevision: string }
+```
+
+A change that needs no additional deactivations returns HTTP 200 with `{ clinicId, status: 'applied' }`.
+Refresh the doctor and treatment lists after every success. All responses are private and uncached.
+
+The following HTTP 409 responses leave the clinic unchanged.
+
+| `error.code` | Required action |
+| --- | --- |
+| `PAIR_CONFIRMATION_REQUIRED` | Show every entry in `error.preview.affected`. Each has a `kind` of `doctor` or `offer`, an `id` and a `name`. On confirmation, repeat the change with `confirmation` set to `error.preview.revision`. Cancel locally. |
+| `PAIR_CONFIRMATION_STALE` | Replace the preview and ask again, even if the new list is empty. |
+| `LAST_PAIR_REQUIRED` | Assign and activate a replacement doctor and offer before removing the last active pair of a published clinic. |
+| `PAIR_CONFLICT` | Refresh the target and its revision. |
+
+In one Payload transaction, the Website locks the clinic and its authorization records, checks access again,
+and reads the current assignments. Only entries losing their last active counterpart appear in the preview.
+The revision binds the staff identity, clinic, operation, target and affected entries. The Website repeats the
+checks when staff confirm, verifies the stored result before commit and refreshes public caches after commit.
+The same confirmation applies to pending clinics. Only approved clinics must keep their last active pair.
+
+Native writes and earlier API versions cannot trigger additional deactivations. Review those changes through
+the scoped command. Remove a catalogue treatment's clinic offers before deleting it or moving it to trash.
+Release the visibility rules and these write protections together.
 
 ## Clinic Treatment Contract
 
@@ -337,13 +470,16 @@ The treatment capability uses one focused custom Payload endpoint rather than ge
 | --- | --- |
 | `GET /api/clinic-dashboard/clinics/:clinicId/treatments` | Returns the selected clinic's complete treatment snapshot and the central treatment catalogue. |
 | `POST /api/clinic-dashboard/clinics/:clinicId/treatments` | Creates one inactive offering for an existing central treatment. |
-| `PATCH /api/clinic-dashboard/clinics/:clinicId/treatments` | Updates only EUR price and active state after an optimistic revision check. |
+| `PATCH /api/clinic-dashboard/clinics/:clinicId/treatments` | Updates the EUR estimate, active state and optional offer details after an optimistic revision check. |
 
 Every request sends `X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1`, independently validates the personal Bearer
 identity, and reads current Payload readiness, assignment, clinic membership and participation. The path selects one
 currently eligible local/group clinic. Reads require `clinic-treatments:view`; writes require `clinic-treatments:edit`.
 The path, token, selector preference and a previous bootstrap result do not grant access. The unscoped route is not
 registered. Request bodies accept no clinic override or generic Payload query, depth or relationship options.
+
+Send `X-Findmydoc-Clinic-Treatments-Contract: clinic-treatments-v2` to read or edit `offerDetails`. A request without
+that header keeps the legacy response shape and cannot submit the group. Unknown or repeated versions return `400`.
 
 ```ts
 type ClinicTreatmentMasterDTO = {
@@ -355,6 +491,15 @@ type ClinicTreatmentMasterDTO = {
 type ClinicTreatmentOfferingDTO = {
   active: boolean
   id: string
+  offerDetails?: {
+    summary?: string
+    includedServices?: string[]
+    processSteps?: string[]
+    duration?: string
+    careCoordination?: string
+    aftercare?: string
+    exclusions?: string
+  }
   priceEUR: number
   revision: string
   treatment: ClinicTreatmentMasterDTO
@@ -366,9 +511,15 @@ type ClinicTreatmentSnapshotDTO = {
 }
 ```
 
-Create accepts only `{ treatmentId, priceEUR }`; Payload assigns the explicit authorized clinic and stores `active: false`.
-The offering can be activated only by a later update. Update accepts
-`{ offeringId, expectedRevision, priceEUR, active }`. `revision` is the offering's ISO `updatedAt` value. Payload finds
+Create accepts `{ treatmentId, priceEUR, offerDetails? }`. Payload assigns the authorized clinic and stores `active: false`.
+Only a subsequent update can activate the offer. Update accepts
+`{ offeringId, expectedRevision, priceEUR, active, offerDetails? }`. The required `priceEUR` is the clinic's non-binding
+estimate for a typical case. It accepts zero and positive numbers with up to two decimal places. Omitting `offerDetails`
+preserves the stored group. Sending the group replaces it in full. An empty object clears all details. Each list holds
+up to 15 ordered entries. Entries and duration are single lines of up to 200 characters. Other fields allow 1,000
+characters each. Text must contain at least one non-whitespace character after trimming.
+
+`revision` is the offering's ISO `updatedAt` value. Payload finds
 the offering by both ID and the original explicit clinic and compares the expected revision inside a serializable transaction.
 Update serialization failures retain the existing maximum of three transaction attempts; a retry observes the newer revision and returns a conflict instead of overwriting
 it. Treatment name and plain-text description remain projections of the central Treatment record and are never
@@ -379,7 +530,7 @@ returns `422 CLINIC_TREATMENT_INVALID_INPUT`; a foreign or missing clinic offeri
 `404 CLINIC_TREATMENT_NOT_FOUND`; a duplicate clinic/treatment pair or stale revision returns
 `409 CLINIC_TREATMENT_CONFLICT`. Authentication and temporary-service errors reuse the stable Clinic Dashboard error
 codes. Every response is private-live with `Cache-Control: private, no-store`, `Pragma: no-cache`, `Expires: 0`, and
-`Vary: Authorization, X-Findmydoc-Clinic-Scope-Contract`. Source authorization loss returns `403` rather than a misleading service failure.
+`Vary: Authorization, X-Findmydoc-Clinic-Scope-Contract, X-Findmydoc-Clinic-Treatments-Contract`. Source authorization loss returns `403`.
 
 Both focused mutations own their complete native transaction. Create makes one attempt and preserves unknown outcomes;
 update retains its existing bounded serialization owner. Each attempt starts from the caller's context so nested
@@ -387,13 +538,23 @@ aggregate hooks cannot suppress recomputation after an aborted attempt. The call
 Clinic, current group and personal staff barriers remain held
 through final source and active-session checks before commit. Direct `clinictreatments` writes use the same native
 barriers and current-source checks. Clinic staff cannot move an offering to another clinic, delete it, or modify the
-master catalogue. Removal from the clinic's public offerings remains `PATCH` with `active: false`.
+master catalogue. Use the [pair change command](#removing-an-assignment-or-deactivating-an-entry)
+to deactivate an offer. A direct `PATCH` with `active: false` cannot confirm additional deactivations
+or remove an approved clinic's last valid pair.
 
 Cache impact is `private-live` for the scoped Dashboard endpoint and `public-cached` for existing public clinic detail
 and listing comparison consumers. Focused creates and updates suppress in-transaction revalidation and dispatch the
 existing related-clinic plan after commit. Existing average-price hooks, previous/current clinic identity mapping,
 policy entries, canonical tags, planner owner and bounded public paths remain authoritative. This conversion adds no
-public cache class, tag, surface or invalidation owner. No collection schema or migration changes are required.
+public cache class, tag, surface or invalidation owner. The public clinic profile shows populated offer sections only.
+Clinic text appears as entered in both languages. Labels and EUR formatting follow the visitor's locale. After commit
+and revalidation, visitors see saved changes to offers that meet the [public pair rule](#doctor-treatment-assignments).
+This does not require publishing a profile draft.
+
+Apply [the offer migration](../../src/migrations/20261221_080348_clinic_offer_details.ts) before deploying the Website
+provider, then update the Dashboard consumer. It adds five nullable columns and two ordered child tables to
+`clinictreatments`. Existing offers need no backfill. For an application rollback, revert the Dashboard first and
+leave the additive schema in place. The down migration deletes the new offer content.
 
 The source lifecycle suite covers local/group/foreign targets, record/clinic mismatches, controlled references,
 participation, missing native owners, and both business/access commit orders for assignment revocation and group
@@ -941,8 +1102,8 @@ Pragma: no-cache
 Expires: 0
 ```
 
-Bootstrap varies by Authorization, the inquiry-domain contract and the clinic-scope contract headers. Unconverted
-clinic-profile routes retain their existing Authorization and inquiry-domain contract Vary values.
+Bootstrap varies by Authorization, the inquiry-domain contract and the clinic-scope contract headers.
+The profile endpoints also vary by the clinic-profile contract header.
 
 ## Environment Matrix
 

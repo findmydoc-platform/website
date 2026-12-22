@@ -1,3 +1,4 @@
+import type { ClinicOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { FreshnessSignals } from '@/utilities/freshness'
 
@@ -33,8 +34,10 @@ export type ClinicDetailDoctor = {
 export type ClinicDetailTreatment = {
   id: string
   name: string
+  offerDetails?: ClinicOfferDetails
   priceFrom?: number
   category?: string
+  specialtyId?: number
   doctorIds?: string[]
   comparisonLink?: {
     href: string
@@ -81,7 +84,22 @@ export type ClinicDetailReview = ClinicDetailReviewBase &
       }
   )
 
+export const clinicReviewPageSize = 6
+
+export type ClinicReviewQuery = {
+  page: number
+  query: string
+  treatment: string
+  doctor: string
+  rating: string
+  sort: string
+}
+
+export type ClinicReviewPage = { items: ClinicDetailReview[]; page: number; totalCount: number }
+export type LoadClinicReviews = (request: ClinicReviewQuery, signal?: AbortSignal) => Promise<ClinicReviewPage>
+
 export type ClinicDetailReviews = {
+  doctorsByTreatment?: Record<string, string[]>
   totalCount: number
   items: ClinicDetailReview[]
   hasMore?: boolean
@@ -135,6 +153,9 @@ export type ClinicDetailData = {
   doctors: ClinicDetailDoctor[]
   location: ClinicDetailLocation
   openingHours?: ClinicDetailOpeningHours
+  arrival?: Array<{ label: string; value: string }>
+  internationalCare?: Array<{ label: string; value: string }>
+  facilities?: Array<{ label: string; value: string }>
   freshness: FreshnessSignals
   contact?: ClinicDetailContact
   contactHref: string
@@ -182,6 +203,7 @@ export type ClinicDetailAnalyticsPort = {
 
 export type ClinicContactRequestFailure =
   | 'sessionExpired'
+  | 'pairUnavailable'
   | 'doctorUnavailable'
   | 'treatmentUnavailable'
   | 'unsupportedBrowser'

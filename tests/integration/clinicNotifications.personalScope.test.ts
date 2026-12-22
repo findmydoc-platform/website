@@ -15,7 +15,8 @@ import {
 import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssignments'
 import { changeClinicGroup } from '@/features/clinicGroups/membership'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import {
   asClinicScopedPayloadUser,
   asPayloadStaffUser,
@@ -94,7 +95,7 @@ describe('personal notifications across current clinic assignments', () => {
     ).id
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
     const clinic = async (name: string, group: number) => {
-      const fixture = await createClinicFixture(payload, city.id, { slugPrefix: `${prefix}-${name}` })
+      const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: `${prefix}-${name}` })
       doctors.set(fixture.clinic.id, fixture.doctor.id)
       return (
         await payload.update({
@@ -119,6 +120,7 @@ describe('personal notifications across current clinic assignments', () => {
   }, 60_000)
 
   afterAll(async () => {
+    for (const id of doctors.keys()) await cleanupPublicClinicImages(payload, id)
     await payload?.db.destroy?.()
   })
 

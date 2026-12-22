@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { getPayload, ValidationError } from 'payload'
+import { changeClinicPair } from '@/features/clinicPairs/changes'
+import { createLocalReq, getPayload, ValidationError } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
+import { createClinicFixture, createInactiveDoctor } from '../fixtures/createClinicFixture'
+import { createActiveClinicPair, createClinicPair } from '../fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { createTinyPngFile } from '../fixtures/mediaFile'
@@ -69,6 +73,11 @@ describe('Clinic Creation Integration Tests', () => {
     email: `${slugPrefix}-${suffix}-primary@test.com`,
     role: 'Clinic Management',
   })
+
+  const prepareApproval = async (id: number) => {
+    await createActiveClinicPair(payload, id)
+    await prepareClinicGalleryAndHours(payload, id)
+  }
 
   beforeAll(async () => {
     payload = await getPayload({ config })
@@ -576,6 +585,7 @@ describe('Clinic Creation Integration Tests', () => {
       status: 400,
     })
 
+    await prepareApproval(clinic.id)
     const approved = await payload.update({
       collection: 'clinics',
       id: clinic.id,
@@ -778,7 +788,7 @@ describe('Clinic Creation Integration Tests', () => {
         },
         internalPrimaryContact: buildInternalPrimaryContact('status'),
         supportedLanguages: ['english'],
-        status: 'approved',
+        status: 'pending',
         participationStatus: 'approved',
         slug: `${slugPrefix}-status-clinic`,
       },
@@ -787,10 +797,11 @@ describe('Clinic Creation Integration Tests', () => {
       depth: 0,
     })
 
+    await prepareApproval(clinic.id)
     await payload.update({
       collection: 'clinics',
       id: clinic.id,
-      data: { participationStatus: 'approved' },
+      data: { status: 'approved' },
       overrideAccess: true,
       depth: 0,
     })
@@ -845,6 +856,7 @@ describe('Clinic Creation Integration Tests', () => {
         depth: 0,
       })
 
+      await prepareApproval(clinic.id)
       const platformUser = await createPlatformUser(`${slugPrefix}-${role}-trust-user`, role)
 
       const updatedClinic = (await payload.update({
@@ -956,7 +968,7 @@ describe('Clinic Creation Integration Tests', () => {
           role: 'International Office',
         },
         supportedLanguages: ['english'],
-        status: 'approved',
+        status: 'pending',
         verification: 'bronze',
         slug: `${slugPrefix}-public-contact-clinic`,
       },
@@ -966,6 +978,14 @@ describe('Clinic Creation Integration Tests', () => {
       depth: 0,
     })) as Clinic
 
+    await prepareApproval(clinic.id)
+    await payload.update({
+      collection: 'clinics',
+      id: clinic.id,
+      data: { status: 'approved' },
+      user: adminUser,
+      overrideAccess: false,
+    })
     const publicRead = await payload.find({
       collection: 'clinics',
       where: {
@@ -1068,8 +1088,9 @@ describe('Clinic Creation Integration Tests', () => {
     expect(clinic.supportedLanguages).toContain('arabic')
   })
 
-  it('creates a clinic with approved status when platform creates it', async () => {
-    const clinic = await payload.create({
+  it('reports missing public approval requirements on a direct platform create', async () => {
+    const user = await createPlatformUser(`${slugPrefix}-approval-user`)
+    const approval = payload.create({
       collection: 'clinics',
       data: {
         name: `${slugPrefix}-approved-clinic`,
@@ -1090,12 +1111,196 @@ describe('Clinic Creation Integration Tests', () => {
         slug: `${slugPrefix}-approved-clinic`,
       },
       draft: false,
-      overrideAccess: true,
+      user,
+      overrideAccess: false,
       depth: 0,
     })
 
-    expect(clinic.id).toBeDefined()
-    expect(clinic.status).toBe('approved')
+    await expect(approval).rejects.toMatchObject({
+      status: 400,
+      data: {
+        errors: expect.arrayContaining([
+          expect.objectContaining({ path: 'openingHours', message: expect.stringMatching(/\S/) }),
+          expect.objectContaining({ path: 'profileGallery', message: expect.stringMatching(/\S/) }),
+          expect.objectContaining({ path: 'status', message: expect.stringMatching(/\S/) }),
+        ]),
+      },
+    })
+  })
+
+  it('requires an active local assignment even when an active doctor and an active offer exist', async () => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const user = await createPlatformUser(`${slugPrefix}-pair`)
+    const clinicId = clinic.id
+    await prepareClinicGalleryAndHours(payload, clinicId)
+    const first = await createClinicPair(payload, { clinicId, doctorId: doctor.id, treatmentId, active: 'doctor' })
+    const secondDoctor = await createInactiveDoctor(payload, clinicId, `${slugPrefix}-second`)
+    const otherTreatment = await payload.find({
+      collection: 'treatments',
+      where: { id: { not_equals: treatmentId } },
+      limit: 1,
+      depth: 0,
+    })
+    await createClinicPair(payload, {
+      clinicId,
+      doctorId: secondDoctor.id,
+      treatmentId: otherTreatment.docs[0]!.id,
+      active: 'offer',
+    })
+    const approve = () =>
+      payload.update({
+        collection: 'clinics',
+        id: clinicId,
+        data: { status: 'approved' },
+        user,
+        overrideAccess: false,
+        depth: 0,
+      })
+    await expect(approve()).rejects.toMatchObject({
+      status: 400,
+      data: {
+        errors: [expect.objectContaining({ path: 'status', message: expect.stringMatching(/\S/) })],
+      },
+    })
+    await expect(payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })).resolves.toMatchObject({
+      status: 'pending',
+    })
+    await payload.update({ collection: 'clinictreatments', id: first.offer.id, data: { active: true } })
+    await expect(approve()).resolves.toMatchObject({ status: 'approved' })
+  })
+
+  it('checks current gallery publication and opening hours on approval without blocking ordinary edits', async () => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const id = clinic.id
+    await createClinicPair(payload, { clinicId: id, doctorId: doctor.id, active: 'both' })
+    const user = await createPlatformUser(`${slugPrefix}-image`)
+    const approve = (fields: Partial<Clinic> = {}) =>
+      payload.update({
+        collection: 'clinics',
+        id,
+        data: { ...fields, status: 'approved' },
+        user,
+        overrideAccess: false,
+        depth: 0,
+      })
+    const media = await payload.create({
+      collection: 'clinicMedia',
+      data: { clinic: id, alt: 'Clinic entrance', status: 'published', storagePath: '' },
+      file: createTinyPngFile(`${slugPrefix}-image.png`),
+      depth: 0,
+    })
+    await expect(approve({ profileGallery: [media.id] })).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'openingHours' })] },
+    })
+    await expect(approve({ openingHours: buildOpeningHours() })).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'profileGallery' })] },
+    })
+    await prepareClinicGalleryAndHours(payload, id, media.id)
+    await payload.update({ collection: 'clinicMedia', id: media.id, data: { status: 'draft' } })
+    await expect(approve()).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'profileGallery' })] },
+    })
+    await payload.update({ collection: 'clinicMedia', id: media.id, data: { status: 'published' } })
+    await expect(approve()).resolves.toMatchObject({ status: 'approved' })
+    await expect(approve({ profileGallery: [] })).resolves.toMatchObject({ status: 'approved', profileGallery: [] })
+    await payload.update({ collection: 'clinics', id, data: { status: 'pending' } })
+    await expect(approve()).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'profileGallery' })] },
+    })
+    await expect(approve({ profileGallery: [media.id] })).resolves.toMatchObject({ status: 'approved' })
+  })
+
+  it.each([
+    ['unlink', 'approval'],
+    ['unlink', 'removal'],
+    ['deactivateDoctor', 'approval'],
+    ['deactivateDoctor', 'removal'],
+    ['deactivateOffer', 'approval'],
+    ['deactivateOffer', 'removal'],
+  ] as const)('orders %s against public clinic approval with %s first', async (kind, first) => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix })
+    const clinicId = clinic.id
+    const { assignment, offer } = await createClinicPair(payload, { clinicId, doctorId: doctor.id, active: 'both' })
+    await prepareClinicGalleryAndHours(payload, clinicId)
+    const user = await createPlatformUser(`${slugPrefix}-race`)
+    const change =
+      kind === 'unlink'
+        ? { kind, doctorId: doctor.id, assignmentId: assignment.id, offeringId: offer.id }
+        : kind === 'deactivateOffer'
+          ? { kind, offeringId: offer.id, expectedRevision: offer.updatedAt }
+          : { kind, doctorId: doctor.id }
+    const preview = await changeClinicPair({ req: await createLocalReq({ user }, payload), clinicId, change })
+    if (preview.status !== 'preview') throw new Error('Expected the remaining active entries to need confirmation.')
+
+    const controls = payload.collections.clinicNotificationControls.config.hooks
+    const { beforeChange, afterChange } = controls
+    const controlKey = `notification-authorization:clinic:${clinicId}`
+    let entered!: () => void
+    let release!: () => void
+    const firstHasLock = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const secondWantsLock = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const timer = setTimeout(release, 10000)
+    let contended = false
+    controls.beforeChange = [
+      ...(beforeChange ?? []),
+      ({ data, originalDoc, req }) => {
+        if (req.context.approvalRace === 'second' && (data.key ?? originalDoc?.key) === controlKey) {
+          contended = true
+          release()
+        }
+        return data
+      },
+    ]
+    controls.afterChange = [
+      ...(afterChange ?? []),
+      async ({ doc, req }) => {
+        if (req.context.approvalRace === 'first' && doc.key === controlKey) {
+          entered()
+          await secondWantsLock
+        }
+        return doc
+      },
+    ]
+    const run = async (command: 'approval' | 'removal') => {
+      const req = await createLocalReq(
+        { user, context: { approvalRace: command === first ? 'first' : 'second' } },
+        payload,
+      )
+      if (command === 'approval') {
+        return payload.update({
+          collection: 'clinics',
+          id: clinicId,
+          data: { status: 'approved' },
+          req,
+          overrideAccess: false,
+        })
+      }
+      return changeClinicPair({ req, clinicId, change, confirmation: preview.revision })
+    }
+    const approved = first === 'approval'
+    try {
+      const winner = run(first)
+      await Promise.race([firstHasLock, winner])
+      const [won, lost] = await Promise.allSettled([winner, run(approved ? 'removal' : 'approval')])
+      expect(contended).toBe(true)
+      expect(won.status).toBe('fulfilled')
+      expect(lost).toMatchObject({ status: 'rejected', reason: { status: approved ? 409 : 400 } })
+    } finally {
+      clearTimeout(timer)
+      release()
+      controls.beforeChange = beforeChange
+      controls.afterChange = afterChange
+    }
+    const stored = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })
+    expect(stored.status).toBe(approved ? 'approved' : 'pending')
+    expect((await payload.findByID({ collection: 'doctors', id: doctor.id, depth: 0 })).active).toBe(approved)
+    expect((await payload.findByID({ collection: 'clinictreatments', id: offer.id, depth: 0 })).active).toBe(approved)
+    const links = await payload.count({ collection: 'doctortreatments', where: { id: { equals: assignment.id } } })
+    expect(links.totalDocs).toBe(!approved && kind === 'unlink' ? 0 : 1)
   })
 
   it('exposes clinic treatments through the join field', async () => {
@@ -1130,7 +1335,7 @@ describe('Clinic Creation Integration Tests', () => {
         clinic: clinic.id,
         treatment: treatmentId,
         price: 1250,
-        active: true,
+        active: false,
       },
       overrideAccess: true,
       depth: 0,

@@ -1,4 +1,5 @@
-import type { Payload } from 'payload'
+import type { PublicPairRead } from '@/features/clinicPairs/eligibility'
+import type { Payload, Where } from 'payload'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
 import type {
@@ -11,6 +12,7 @@ import type {
   Review,
   ReviewResponse,
 } from '@/payload-types'
+import { clinicReviewPageSize } from '@/features/clinicDetail/contracts'
 import { buildPublicReviewWhere } from '@/collections/reviews/publicProjection'
 import type { DoctorTreatmentAssignment } from './types'
 
@@ -102,10 +104,12 @@ export async function findClinicTreatmentsByClinicId(
   payload: Payload,
   clinicId: number,
   locale: UiCopyLocale,
+  publicPairRead: PublicPairRead,
 ): Promise<Clinictreatment[]> {
   return collectAllPages<Clinictreatment>(async (page) => {
     const result = await payload.find({
       collection: 'clinictreatments',
+      context: { publicPairRead },
       locale,
       fallbackLocale: false,
       depth: 2,
@@ -130,6 +134,7 @@ export async function findClinicTreatmentsByClinicId(
       select: {
         id: true,
         active: true,
+        offerDetails: true,
         price: true,
         clinic: true,
         treatment: true,
@@ -148,10 +153,12 @@ export async function findDoctorsByClinicId(
   payload: Payload,
   clinicId: number,
   locale: UiCopyLocale,
+  publicPairRead: PublicPairRead,
 ): Promise<Doctor[]> {
   return collectAllPages<Doctor>(async (page) => {
     const result = await payload.find({
       collection: 'doctors',
+      context: { publicPairRead },
       locale,
       fallbackLocale: false,
       depth: 0,
@@ -204,6 +211,7 @@ export async function findDoctorSpecialtiesByDoctorIds(
   payload: Payload,
   doctorIds: number[],
   locale: UiCopyLocale,
+  publicPairRead: PublicPairRead,
 ): Promise<Doctorspecialty[]> {
   if (doctorIds.length === 0) return []
 
@@ -214,6 +222,7 @@ export async function findDoctorSpecialtiesByDoctorIds(
     const chunkDocs = await collectAllPages<Doctorspecialty>(async (page) => {
       const result = await payload.find({
         collection: 'doctorspecialties',
+        context: { publicPairRead },
         locale,
         fallbackLocale: false,
         depth: 2,
@@ -250,6 +259,7 @@ export async function findDoctorSpecialtiesByDoctorIds(
 export async function findDoctorTreatmentAssignments(
   payload: Payload,
   doctorIds: number[],
+  publicPairRead: PublicPairRead,
 ): Promise<DoctorTreatmentAssignment[]> {
   const assignments: DoctorTreatmentAssignment[] = []
 
@@ -257,6 +267,7 @@ export async function findDoctorTreatmentAssignments(
     const docs = await collectAllPages<DoctorTreatmentAssignment>((page) =>
       payload.find({
         collection: 'doctortreatments',
+        context: { publicPairRead },
         depth: 0,
         page,
         limit: QUERY_PAGE_SIZE,
@@ -272,34 +283,22 @@ export async function findDoctorTreatmentAssignments(
   return assignments
 }
 
-export async function countApprovedClinicReviews(payload: Payload, clinicId: number): Promise<number> {
-  const result = await payload.find({
-    collection: 'reviews',
-    depth: 0,
-    limit: 1,
-    page: 1,
-    pagination: true,
-    overrideAccess: true,
-    where: buildPublicReviewWhere({ clinic: { equals: clinicId } }),
-  })
-
-  return result.totalDocs
-}
-
 export async function findApprovedClinicReviewsByClinicId(
   payload: Payload,
   clinicId: number,
-  limit = 16,
-): Promise<Review[]> {
+  { page = 1, filters = [], sort = 'newest' }: { page?: number; filters?: Where[]; sort?: string } = {},
+) {
+  const order = ['-reviewDate', '-id']
+  if (sort === 'highest' || sort === 'lowest') order.unshift(sort === 'highest' ? '-starRating' : 'starRating')
   const result = await payload.find({
     collection: 'reviews',
     depth: 0,
-    limit,
-    page: 1,
+    limit: clinicReviewPageSize,
+    page,
     pagination: true,
     overrideAccess: true,
-    sort: '-reviewDate',
-    where: buildPublicReviewWhere({ clinic: { equals: clinicId } }),
+    sort: order,
+    where: buildPublicReviewWhere({ clinic: { equals: clinicId } }, ...filters),
     select: {
       id: true,
       status: true,
@@ -318,7 +317,7 @@ export async function findApprovedClinicReviewsByClinicId(
     },
   })
 
-  return result.docs as Review[]
+  return { docs: result.docs as Review[], totalDocs: result.totalDocs }
 }
 
 export async function findPublicReviewResponsesByReviewIds(
@@ -377,43 +376,39 @@ export async function findPublicReviewResponsesByReviewIds(
   return allDocs
 }
 
-export async function countApprovedDoctorReviews(payload: Payload, doctorIds: number[]): Promise<Map<number, number>> {
-  const countsByDoctorId = new Map<number, number>()
-  if (doctorIds.length === 0) return countsByDoctorId
+export async function readClinicReviewSummary(payload: Payload, clinicId: number) {
+  const doctorReviewCounts = new Map<number, number>()
+  const reviewPairs = new Map<number, Set<number>>()
+  let page = 1
 
-  const doctorIdChunks = chunkArray(doctorIds, QUERY_CHUNK_SIZE)
-
-  for (const doctorIdChunk of doctorIdChunks) {
-    const chunkReviews = await collectAllPages<Review>(async (page) => {
-      const result = await payload.find({
-        collection: 'reviews',
-        depth: 0,
-        page,
-        limit: QUERY_PAGE_SIZE,
-        pagination: true,
-        overrideAccess: true,
-        where: buildPublicReviewWhere({ doctor: { in: doctorIdChunk } }),
-        select: {
-          doctor: true,
-        },
-      })
-
-      return {
-        docs: result.docs as Review[],
-        hasNextPage: result.hasNextPage,
-      }
+  while (true) {
+    const result = await payload.find({
+      collection: 'reviews',
+      depth: 0,
+      page,
+      limit: QUERY_PAGE_SIZE,
+      sort: 'id',
+      pagination: true,
+      overrideAccess: true,
+      where: buildPublicReviewWhere({ clinic: { equals: clinicId } }),
+      select: { doctor: true, treatment: true, publicMeasure: true },
     })
 
-    for (const review of chunkReviews) {
+    for (const review of result.docs) {
       const doctorId = extractRelationId(review.doctor)
-      if (!doctorId) continue
-
-      const currentCount = countsByDoctorId.get(doctorId) ?? 0
-      countsByDoctorId.set(doctorId, currentCount + 1)
+      if (doctorId === null) continue
+      doctorReviewCounts.set(doctorId, (doctorReviewCounts.get(doctorId) ?? 0) + 1)
+      if (review.publicMeasure !== 'none' && review.publicMeasure !== 'context') continue
+      const treatmentId = extractRelationId(review.treatment)
+      if (treatmentId === null) continue
+      const doctors = reviewPairs.get(treatmentId) ?? new Set<number>()
+      doctors.add(doctorId)
+      reviewPairs.set(treatmentId, doctors)
     }
-  }
 
-  return countsByDoctorId
+    if (!result.hasNextPage) return { doctorReviewCounts, reviewPairs }
+    page++
+  }
 }
 
 export async function findAccreditationsByIds(payload: Payload, accreditationIds: number[]): Promise<Accreditation[]> {

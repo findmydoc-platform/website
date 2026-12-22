@@ -112,7 +112,9 @@ test('warmed clinic profiles reflect reassigned and deleted doctor treatments in
     expect(docs).toHaveLength(1)
     return docs[0]!.id
   }
-  const [robinId, morganId, treatmentId] = await Promise.all([
+  const [adaId, primaryTreatmentId, robinId, morganId, treatmentId] = await Promise.all([
+    findId('doctors', { 'where[slug][equals]': `${prefix}-doctor` }),
+    findId('treatments', { 'where[name][equals]': `${prefix}-treatment` }),
     findId('doctors', { 'where[slug][equals]': `${prefix}-doctor-robin` }),
     findId('doctors', { 'where[slug][equals]': `${prefix}-doctor-morgan` }),
     findId('treatments', { 'where[name][equals]': `${prefix}-fixture checkup` }),
@@ -124,9 +126,9 @@ test('warmed clinic profiles reflect reassigned and deleted doctor treatments in
   const relationPath = `/api/doctortreatments/${relationId}`
   const paths = [`/clinics/${slug}`, `/en/clinics/${slug}`]
   const offer = 'Fixture checkup'
-  const doctors = ['Robin Example', 'Morgan Example']
+  const doctors = ['Robin Example', 'Morgan Example', 'Dr. Ada Example']
 
-  async function expectAssignment(path: string, assignedDoctor?: string, updatedAt?: string) {
+  async function expectAssignment(path: string, assignedDoctor: string, updatedAt?: string) {
     const response = await page.goto(path)
     expect(response?.status()).toBe(200)
     if (updatedAt) {
@@ -139,13 +141,18 @@ test('warmed clinic profiles reflect reassigned and deleted doctor treatments in
 
     await page.getByRole('button', { name: offer }).click()
     const treatment = page.getByRole('dialog', { name: offer })
-    await expect(treatment.getByRole('listitem')).toHaveCount(assignedDoctor ? 1 : 0)
-    if (assignedDoctor) await expect(treatment.getByRole('button', { name: assignedDoctor })).toBeVisible()
+    await expect(treatment.getByRole('listitem')).toHaveCount(1)
+    await expect(treatment.getByRole('button', { name: assignedDoctor })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(treatment).toBeHidden()
 
     for (const name of doctors) {
-      await page.getByRole('button', { name, exact: true }).click()
+      const trigger = page.getByRole('button', { name, exact: true })
+      if (name === 'Morgan Example' && assignedDoctor === 'Robin Example') {
+        await expect(trigger).toHaveCount(0)
+        continue
+      }
+      await trigger.first().click()
       const doctor = page.getByRole('dialog', { name })
       await expect(doctor).toBeVisible()
       await expect(doctor.getByRole('button', { name: offer })).toHaveCount(assignedDoctor === name ? 1 : 0)
@@ -162,7 +169,18 @@ test('warmed clinic profiles reflect reassigned and deleted doctor treatments in
   expect(doc.updatedAt).toBeTruthy()
   for (const path of paths) await expectAssignment(path, 'Morgan Example', doc.updatedAt)
 
+  for (const [doctor, treatment] of [
+    [morganId, primaryTreatmentId],
+    [adaId, treatmentId],
+  ]) {
+    const replacement = await request.post('/api/doctortreatments', {
+      headers,
+      data: { doctor, treatment, specializationLevel: 'specialist' },
+    })
+    expect(replacement.ok(), 'Keep both endpoints public through a second eligible assignment').toBeTruthy()
+  }
+
   const deletion = await request.delete(relationPath, { headers })
   expect(deletion.ok()).toBeTruthy()
-  for (const path of paths) await expectAssignment(path)
+  for (const path of paths) await expectAssignment(path, 'Dr. Ada Example')
 })

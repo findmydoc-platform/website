@@ -424,12 +424,13 @@ describe('resetCollections', () => {
     'doctortreatments',
     'clinicProfileDrafts',
     'clinictreatments',
+    'treatments',
   ] as const)('deletes %s sequentially with separate native owners', async (mediaCollection) => {
     vi.stubEnv('VERCEL_ENV', '')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', '')
     vi.stubEnv('NODE_ENV', 'test')
-    find.mockImplementation(async ({ collection }: { collection: string }) => ({
-      docs: collection === mediaCollection ? [{ id: 17 }, { id: 18 }] : [],
+    find.mockImplementation(async ({ collection, where }) => ({
+      docs: collection === mediaCollection && !where?.active ? [{ id: 17 }, { id: 18 }] : [],
     }))
     let active = 0
     let maximumActive = 0
@@ -442,7 +443,7 @@ describe('resetCollections', () => {
       }
       return { docs: [], errors: [] }
     })
-    await resetCollections(payload, 'demo')
+    await resetCollections(payload, mediaCollection === 'treatments' ? 'baseline' : 'demo')
     const deletions = deleteDocuments.mock.calls
       .map(([args]) => args)
       .filter(({ collection }) => collection === mediaCollection)
@@ -455,19 +456,57 @@ describe('resetCollections', () => {
     }
   })
 
+  it('stops before destructive work when an active doctor has no clinic', async () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
+    const onPrepared = vi.fn()
+    find.mockImplementation(async ({ collection, where }) => {
+      if (collection === 'platformStaff' && where.stableId) return { docs: [{ id: 20, role: 'admin' }] }
+      if (collection === 'doctors' && where.active) return { docs: [{ id: 2, clinic: null }] }
+      return { docs: [] }
+    })
+
+    await expect(resetCollections(payload, 'demo', { onPrepared })).rejects.toThrow('missing clinic for active doctor')
+    expect(onPrepared).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(deleteDocuments).not.toHaveBeenCalled()
+  })
+
+  it('withdraws published profiles and deactivates remaining offers before unlinking demo pairs', async () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
+    const events: string[] = []
+    find.mockImplementation(async ({ collection, where }) => {
+      if (collection === 'platformStaff' && where.stableId) return { docs: [{ id: 20, role: 'admin' }] }
+      if (collection === 'clinics' && where.status) return { docs: [{ id: 1 }] }
+      if (collection === 'clinictreatments' && where.active) return { docs: [{ id: 2 }] }
+      return { docs: collection === 'doctortreatments' ? [{ id: 3 }] : [] }
+    })
+    update.mockImplementation(async ({ collection, data, user }) => {
+      expect(user).toMatchObject({ collection: 'platformStaff', id: 20 })
+      events.push(`${collection}:${String(data.status ?? data.active)}`)
+    })
+    deleteDocuments.mockImplementation(async ({ collection }) => {
+      if (collection === 'doctortreatments') events.push('unlink')
+      return { docs: [], errors: [] }
+    })
+    await resetCollections(payload, 'demo')
+    expect(events).toEqual(['clinics:pending', 'clinictreatments:false', 'unlink'])
+  })
+
   it('deletes demo collections in order for demo reset', async () => {
-    find.mockImplementation(async ({ collection }: { collection: string }) => ({
-      docs: [
-        'clinicMedia',
-        'doctorMedia',
-        'doctors',
-        'doctorspecialties',
-        'doctortreatments',
-        'clinicProfileDrafts',
-        'clinictreatments',
-      ].includes(collection)
-        ? [{ id: 17 }]
-        : [],
+    find.mockImplementation(async ({ collection, where }) => ({
+      docs:
+        !where?.active &&
+        [
+          'clinicMedia',
+          'doctorMedia',
+          'doctors',
+          'doctorspecialties',
+          'doctortreatments',
+          'clinicProfileDrafts',
+          'clinictreatments',
+        ].includes(collection)
+          ? [{ id: 17 }]
+          : [],
     }))
     vi.stubEnv('VERCEL_ENV', '')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', '')
@@ -574,7 +613,7 @@ describe('resetCollections', () => {
     vi.stubEnv('NODE_ENV', 'test')
 
     find.mockImplementation(async ({ collection, where }: { collection: string; where?: Record<string, unknown> }) => {
-      if (collection === 'posts' || collection === 'inquiryAttachments') return { docs: [] }
+      if (collection === 'clinics' || collection === 'posts' || collection === 'inquiryAttachments') return { docs: [] }
       if (collection === 'platformStaff') return { docs: [{ id: 'platform-1' }] }
       if (collection === 'clinicStaff') return { docs: [{ id: 7, clinic: 11 }] }
       if (collection === 'patients') return { docs: [{ id: 'patient-1' }] }
@@ -640,7 +679,7 @@ describe('resetCollections', () => {
     vi.stubEnv('NODE_ENV', 'test')
 
     find.mockImplementation(async ({ collection, where }: { collection: string; where?: Record<string, unknown> }) => {
-      if (collection === 'posts' || collection === 'inquiryAttachments') return { docs: [] }
+      if (collection === 'clinics' || collection === 'posts' || collection === 'inquiryAttachments') return { docs: [] }
       if (collection === 'patients' && where && 'country' in where) return { docs: [{ id: 'patient-1' }] }
       return { docs: [] }
     })
@@ -831,18 +870,21 @@ describe('resetCollections', () => {
   })
 
   it('deletes demo then baseline collections for baseline reset', async () => {
-    find.mockImplementation(async ({ collection }: { collection: string }) => ({
-      docs: [
-        'clinicMedia',
-        'doctorMedia',
-        'doctors',
-        'doctorspecialties',
-        'doctortreatments',
-        'clinicProfileDrafts',
-        'clinictreatments',
-      ].includes(collection)
-        ? [{ id: 17 }]
-        : [],
+    find.mockImplementation(async ({ collection, where }) => ({
+      docs:
+        !where?.active &&
+        [
+          'clinicMedia',
+          'doctorMedia',
+          'doctors',
+          'doctorspecialties',
+          'doctortreatments',
+          'clinicProfileDrafts',
+          'clinictreatments',
+          'treatments',
+        ].includes(collection)
+          ? [{ id: 17 }]
+          : [],
     }))
     vi.stubEnv('VERCEL_ENV', '')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', '')

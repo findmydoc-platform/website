@@ -38,18 +38,21 @@ export async function submitPreparation({
   reference,
   retry,
   attemptKey,
+  hold,
 }: {
   reference: string
   retry: boolean
   attemptKey: string
+  hold: boolean
 }): Promise<PreparationReceipt> {
   const response = await fetch('/api/patient/inquiry-preparations/submit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reference, retry, attemptKey }),
+    body: JSON.stringify({ reference, retry, attemptKey, ...(hold ? { hold: true } : {}) }),
   })
   if (!response.ok) throw new Error('Submission outcome needs reconciliation.')
   const result = preparationReceiptSchema.parse(await response.json())
-  if (result.reference !== reference) throw new Error('Submission outcome needs reconciliation.')
+  if (result.reference !== reference || (result.status === 'selection-invalid' && result.attemptKey !== attemptKey))
+    throw new Error('Submission outcome needs reconciliation.')
   return result
 }

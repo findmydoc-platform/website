@@ -1,5 +1,7 @@
+import { guardTreatmentDelete, guardTreatmentTrash, scopeCatalogueRemoval } from '@/features/clinicPairs/catalogue'
 import { CollectionConfig } from 'payload'
-import { computedOnlyFieldAccess } from '@/access/fieldAccess'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
+import { computedOnlyFieldAccess, platformOnlyFieldAccess } from '@/access/fieldAccess'
 import { anyone } from '@/access/anyone'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { stableIdBeforeChangeHook, stableIdField } from './common/stableIdField'
@@ -27,7 +29,9 @@ export const Treatments: CollectionConfig<'treatments'> = {
     delete: isPlatformStaff,
   },
   hooks: {
-    beforeChange: [stableIdBeforeChangeHook],
+    beforeOperation: [scopeCatalogueRemoval],
+    beforeChange: [stableIdBeforeChangeHook, guardTreatmentTrash],
+    beforeDelete: [guardTreatmentDelete, guardPreparedSelection],
     afterChange: [revalidateTreatmentChange],
     afterDelete: [revalidateTreatmentDelete],
   },
@@ -86,11 +90,13 @@ export const Treatments: CollectionConfig<'treatments'> = {
             {
               name: 'averagePrice',
               label: 'Average Price (EUR)',
+              access: { read: platformOnlyFieldAccess },
               type: 'number',
               required: false,
               admin: {
                 readOnly: true,
-                description: 'Average EUR price across active clinic offerings',
+                description:
+                  'Internal average across active offers, including clinics and doctors awaiting publication',
               },
             },
             {

@@ -1,3 +1,4 @@
+import { projectClinicPairs } from '@/features/clinicPairs/projection'
 import type {
   Accreditation,
   City,
@@ -11,6 +12,7 @@ import type {
   Treatment,
 } from '@/payload-types'
 import { clinicDetailWeekdays } from '@/features/clinicDetail/contracts'
+import { readOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import type {
   ClinicDetailLocation,
   ClinicDetailOpeningHours,
@@ -126,7 +128,7 @@ function extractLexicalPlainText(content: unknown): string {
   return normalizeWhitespace(walk(content).join(' '))
 }
 
-function toLanguageLabel(value: unknown, locale: UiCopyLocale = 'en'): string | null {
+export function toLanguageLabel(value: unknown, locale: UiCopyLocale = 'en'): string | null {
   const code = typeof value === 'string' && Object.hasOwn(LANGUAGE_CODES, value) ? LANGUAGE_CODES[value] : undefined
   return code ? (languageLabels[locale].of(code) ?? null) : null
 }
@@ -144,13 +146,6 @@ function resolveMedicalSpecialtyName(value: unknown): string | null {
 
   const specialty = value as Partial<MedicalSpecialty>
   return specialty.displayName?.trim() || specialty.name?.trim() || null
-}
-
-function resolveTreatmentCategory(value: unknown): string | undefined {
-  if (!value || typeof value !== 'object') return undefined
-
-  const treatment = value as Partial<Treatment>
-  return resolveMedicalSpecialtyName(treatment.medicalSpecialty) ?? undefined
 }
 
 function buildTreatmentComparisonHref(treatmentId: number, locale: UiCopyLocale): string {
@@ -269,16 +264,20 @@ function mapTreatments(
   return treatments.map((entry) => {
     const treatment = entry.treatment as number | Treatment
     const treatmentRelationId = extractRelationId(treatment)
-    const treatmentId = treatmentRelationId ?? entry.id
+    const treatmentId = treatmentRelationId
+    if (treatmentId === null) throw new Error('Public clinic offers require a catalogue treatment.')
     const doctorIds = treatmentRelationId === null ? undefined : doctorIdsByTreatment.get(treatmentRelationId)
 
     const name = typeof treatment === 'object' ? treatment?.displayName?.trim() || treatment?.name?.trim() : undefined
+    const specialty = typeof treatment === 'object' ? treatment?.medicalSpecialty : undefined
 
     return {
       id: String(treatmentId),
       name: name || undefined,
+      offerDetails: readOfferDetails(entry.offerDetails),
       priceFrom: Number.isFinite(entry.price) ? entry.price : undefined,
-      category: resolveTreatmentCategory(treatment),
+      category: resolveMedicalSpecialtyName(specialty) ?? undefined,
+      specialtyId: extractRelationId(specialty) ?? undefined,
       ...(doctorIds ? { doctorIds } : {}),
       comparisonHref:
         typeof treatmentRelationId === 'number' ? buildTreatmentComparisonHref(treatmentRelationId, locale) : undefined,
@@ -412,7 +411,7 @@ function publicReviewReference(
   return id !== null && publicIds.has(id) ? { id: String(id) } : undefined
 }
 
-function mapReviews({
+export function mapReviews({
   clinicReviewCount,
   approvedClinicReviews,
   reviewResponses,
@@ -557,6 +556,7 @@ export function mapClinicToClinicDetailSourceData({
   approvedClinicReviews,
   reviewResponses,
   doctorReviewCounts,
+  reviewPairs,
   accreditations,
   cities,
 }: ClinicDetailMappingArgs): ClinicDetailSourceData {
@@ -564,17 +564,18 @@ export function mapClinicToClinicDetailSourceData({
   const description = clinic.localizedDescription ?? (locale === 'en' ? clinic.description : undefined)
   const cityNameById = mapCitiesToNameMap(cities)
   const openingHours = mapOpeningHours(clinic.openingHours)
-  const publicDoctorIds = new Set(doctors.map((doctor) => doctor.id))
-  const publicTreatmentIds = new Set(
-    clinicTreatments.map((entry) => extractRelationId(entry.treatment)).filter((id) => id !== null),
+  const pairs = projectClinicPairs(doctors, clinicTreatments, doctorTreatmentAssignments).filter(
+    (pair) => pair.active && pair.clinicId === clinic.id,
   )
-  const visibleAssignments = doctorTreatmentAssignments.filter((assignment) => {
-    const doctorId = extractRelationId(assignment.doctor)
-    const treatmentId = extractRelationId(assignment.treatment)
-    return (
-      doctorId !== null && treatmentId !== null && publicDoctorIds.has(doctorId) && publicTreatmentIds.has(treatmentId)
-    )
-  })
+  const publicDoctorIds = new Set(pairs.map((pair) => pair.doctorId))
+  const publicTreatmentIds = new Set(pairs.map((pair) => pair.treatmentId))
+  const publicOfferIds = new Set(pairs.map((pair) => pair.offerId))
+  const visibleAssignments = pairs.map((pair) => pair.assignment)
+  const publicDoctors = doctors.filter((doctor) => publicDoctorIds.has(doctor.id))
+  const publicOffers = clinicTreatments.filter((offer) => publicOfferIds.has(offer.id))
+  const publicSpecialties = doctorSpecialties.filter((specialty) =>
+    publicDoctorIds.has(extractRelationId(specialty.doctor) ?? 0),
+  )
 
   return {
     clinicId: clinic.id,
@@ -589,30 +590,44 @@ export function mapClinicToClinicDetailSourceData({
       clinicReviewCount,
       accreditations,
     }),
-    reviews: mapReviews({
-      clinicReviewCount,
-      approvedClinicReviews,
-      reviewResponses,
-      clinicName: clinic.name,
-      publicDoctorIds,
-      publicTreatmentIds,
-    }),
-    treatments: mapTreatments(clinicTreatments, visibleAssignments, locale),
+    reviews: {
+      doctorsByTreatment: Object.fromEntries(
+        Array.from(reviewPairs).flatMap(([treatmentId, doctorIds]) => {
+          if (!publicTreatmentIds.has(treatmentId)) return []
+          const visible = Array.from(doctorIds)
+            .filter((id) => publicDoctorIds.has(id))
+            .map(String)
+          return visible.length ? [[String(treatmentId), visible]] : []
+        }),
+      ),
+      ...mapReviews({
+        clinicReviewCount,
+        approvedClinicReviews,
+        reviewResponses,
+        clinicName: clinic.name,
+        publicDoctorIds,
+        publicTreatmentIds,
+      }),
+    },
+    treatments: mapTreatments(publicOffers, visibleAssignments, locale),
     doctors: mapDoctors({
-      doctors,
+      doctors: publicDoctors,
       locale,
-      doctorSpecialties,
+      doctorSpecialties: publicSpecialties,
       doctorReviewCounts,
       doctorMediaByDoctorId,
       contactHref,
     }),
     location: buildLocation(clinic, cityNameById, locale),
     ...(openingHours ? { openingHours } : {}),
+    arrival: clinic.visitInformation?.arrival,
+    internationalCare: clinic.visitInformation?.internationalCare,
+    facilities: clinic.visitInformation?.facilities,
     freshness: mapClinicFreshness({
       clinic,
-      clinicTreatments,
-      doctors,
-      doctorSpecialties,
+      clinicTreatments: publicOffers,
+      doctors: publicDoctors,
+      doctorSpecialties: publicSpecialties,
       doctorTreatmentAssignments: visibleAssignments,
       approvedClinicReviews,
       reviewResponses,

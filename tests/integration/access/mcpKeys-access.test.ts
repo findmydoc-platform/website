@@ -11,6 +11,8 @@ import {
 } from '../../fixtures/testUsers'
 import { postMcpBody, sendMcpRequest } from '../../fixtures/mcpRequest'
 import { testSlug } from '../../fixtures/testSlug'
+import { createActiveClinicPair } from '../../fixtures/clinicPair'
+import { prepareClinicGalleryAndHours } from '../../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../../fixtures/ensureBaseline'
 
 describe('MCP key management and client access', () => {
@@ -323,6 +325,8 @@ describe('MCP key management and client access', () => {
       (await payload.find({ collection: 'clinics', where: { id: { equals: clinicId } }, overrideAccess: false })).docs,
     ).toHaveLength(0)
 
+    await createActiveClinicPair(payload, clinicId)
+    await prepareClinicGalleryAndHours(payload, clinicId)
     const publicationReq = await createLocalReq({ user: support, req: { payloadAPI: 'REST' } }, payload)
     await payload.update({
       collection: 'clinics',

@@ -225,6 +225,22 @@ describe('Clinic Dashboard treatment service', () => {
     expect(req.transactionID).toBeUndefined()
   })
 
+  it('keeps duration on one line after direct Payload edits without flattening the summary', async () => {
+    const stored = {
+      ...offering,
+      offerDetails: { duration: ' Two visits\r\nover three days ', summary: 'Plan\nVisit' },
+    }
+    const find = vi.fn(async ({ collection }: { collection: string }) => ({
+      docs: collection === 'clinictreatments' ? [stored] : [treatment],
+      hasNextPage: false,
+    }))
+    const snapshot = await readClinicTreatmentSnapshot(request({ find }), 7)
+    expect(snapshot.offerings[0]?.offerDetails).toEqual({
+      duration: 'Two visits over three days',
+      summary: 'Plan\nVisit',
+    })
+  })
+
   it('returns complete paginated snapshots with full treatment descriptions', async () => {
     const describedTreatment = {
       ...treatment,

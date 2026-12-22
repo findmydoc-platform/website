@@ -6,17 +6,14 @@ import {
   snapshotLegacyClinicAccess,
 } from '@/auth/utilities/clinicAccountCompletion'
 import type { ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
+import { cleanupClinicFixture } from './cleanupTestEntities'
+import { createPublicClinicFixture } from './createPublicClinicFixture'
+import { createPlatformTestUser, type CreateRoleUserOptions } from './platformTestUser'
+
+export { createPlatformTestUser }
 
 export type PayloadRequestUser = NonNullable<Parameters<Payload['create']>[0]['user']>
 type TrackedIds = Array<number | string>
-
-interface CreateRoleUserOptions {
-  emailPrefix: string
-  firstName?: string
-  lastName?: string
-  supabaseUserId?: string
-  createdStaffIds?: TrackedIds
-}
 
 interface CreatePatientUserOptions {
   emailPrefix: string
@@ -51,6 +48,33 @@ export async function asClinicScopedPayloadUser(
   user: ClinicStaff,
   clinicId: number,
 ): Promise<PayloadRequestUser> {
+  const targetClinic = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })
+  if (targetClinic.status === 'approved') return activateLegacyClinicUser(payload, user, clinicId)
+
+  const city = targetClinic.address?.city
+  const cityId = typeof city === 'number' ? city : city?.id
+  if (!cityId) throw new Error('Expected a city for the legacy activation clinic')
+  const activation = await createPublicClinicFixture(payload, cityId, { slugPrefix: `legacy-${randomUUID()}` })
+  try {
+    await activateLegacyClinicUser(payload, user, activation.clinic.id)
+    if (targetClinic.participationStatus !== 'approved') {
+      await payload.update({
+        collection: 'clinics',
+        id: clinicId,
+        data: { participationStatus: 'approved' },
+        depth: 0,
+      })
+    }
+    const assigned = await replaceClinicTestUserAssignment(payload, user.id, clinicId, {
+      skipClinicStaffAuthSync: true,
+    })
+    return withCollection(assigned)
+  } finally {
+    await cleanupClinicFixture(payload, activation.clinic.id)
+  }
+}
+
+async function activateLegacyClinicUser(payload: Payload, user: ClinicStaff, clinicId: number) {
   const approved = (await payload.update({
     collection: 'clinicStaff',
     id: user.id,
@@ -129,24 +153,6 @@ export async function completeLegacyClinicFixture(
     },
     { environment: 'test', authVersion: 'synthetic-integration-fixture', verificationKey },
   )
-}
-
-export async function createPlatformTestUser(payload: Payload, options: CreateRoleUserOptions): Promise<PlatformStaff> {
-  const user = (await payload.create({
-    collection: 'platformStaff',
-    data: {
-      email: `${options.emailPrefix}@findmydoc.eu`,
-      firstName: options.firstName ?? 'Platform',
-      lastName: options.lastName ?? 'Tester',
-      role: 'support',
-      supabaseUserId: options.supabaseUserId ?? `sb-${options.emailPrefix}`,
-    },
-    context: { trustedPlatformStaffOps: true },
-    overrideAccess: true,
-    depth: 0,
-  })) as PlatformStaff
-  trackId(options.createdStaffIds, `platform:${user.id}`)
-  return user
 }
 
 export async function createClinicTestUser(payload: Payload, options: CreateRoleUserOptions): Promise<ClinicStaff> {

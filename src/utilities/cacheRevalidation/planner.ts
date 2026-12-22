@@ -398,6 +398,8 @@ const CLINIC_DETAIL_RELATED_COLLECTIONS = [
 const LISTING_COMPARISON_COLLECTIONS = [
   'clinics',
   'clinictreatments',
+  'doctors',
+  'doctortreatments',
   'reviews',
   'treatments',
   'medical-specialties',
@@ -499,7 +501,7 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
       ...(previousClinicIds.length > 0 ? { previousClinicIds } : {}),
       ...(previousClinicSlugs.length > 0 ? { previousClinicSlugs } : {}),
     },
-    cacheClasses: collection === 'doctortreatments' ? ['critical-public'] : ['critical-public', 'aggregated-public'],
+    cacheClasses: ['critical-public', 'aggregated-public'],
     surfaceIds,
     tags,
     paths,

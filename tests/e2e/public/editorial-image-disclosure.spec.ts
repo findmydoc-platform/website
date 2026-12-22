@@ -21,6 +21,7 @@ const runtime = registerInquiryPreparationRuntime({
 })
 
 const imageAlt = 'Empfang mit runder Theke und bodentiefen Fenstern'
+const articleBody = 'Fragen Sie vor Ihrer Anreise nach den erforderlichen Unterlagen.'
 const articleTitle = 'Welche Unterlagen brauche ich für den Klinikaufenthalt?'
 const disclosureName = /Bildkennzeichnung/
 
@@ -53,7 +54,7 @@ async function createEditorialArticle(request: APIRequestContext) {
     slug,
     generateSlug: false,
     excerpt: 'Was Sie vor der Anreise klären und zum Termin mitbringen können.',
-    content: buildRichTextWithMediaBlock('Fragen Sie vor Ihrer Anreise nach den erforderlichen Unterlagen.', media.id),
+    content: buildRichTextWithMediaBlock(articleBody, media.id),
     heroImage: media.id,
     categories: [category.id],
     _status: 'published',
@@ -134,11 +135,14 @@ test('labels stay on their images across responsive crops and keep card navigati
   const issues = createBrowserIssueCollector(page)
   const archiveLink = () =>
     page.getByRole('link', { name: articleTitle, exact: true }).and(page.locator(`[href="${fixture.path}"]`))
+  const image = page.getByRole('img', { name: imageAlt, exact: true })
+  const pageTitle = page.getByRole('heading', { level: 1 })
+  const imageFrames = page.locator('[data-ai-image-disclosure-frame]').filter({ has: image })
   const views = [
     {
       name: 'article-body',
       path: fixture.path,
-      region: () => frameFor(page.getByRole('img', { name: imageAlt }).last()),
+      region: () => page.getByText(articleBody, { exact: true }).locator('xpath=ancestor-or-self::p/parent::*'),
     },
     {
       name: 'blog-card',
@@ -148,12 +152,12 @@ test('labels stay on their images across responsive crops and keep card navigati
     {
       name: 'landing-hero',
       path: '/',
-      region: () => frameFor(page.getByRole('img', { name: imageAlt }).first()),
+      region: () => imageFrames.filter({ has: pageTitle }),
     },
     {
       name: 'blog-hero',
       path: fixture.path,
-      region: () => frameFor(page.getByRole('img', { name: imageAlt }).first()),
+      region: () => imageFrames.filter({ has: pageTitle }),
     },
   ]
   const labelByView = new Map<string, string>()
@@ -169,17 +173,17 @@ test('labels stay on their images across responsive crops and keep card navigati
       for (const { name, path, region } of views) {
         await test.step(`${name}: ${choice ?? 'empty'}`, async () => {
           expect((await page.goto(path))?.status()).toBe(200)
+          const photo =
+            name === 'blog-card'
+              ? region().locator('img').first()
+              : region().getByRole('img', { name: imageAlt, exact: true })
+          await expect(photo, `Show the editorial image in ${name}`).toBeVisible()
           const trigger = region().getByRole('button', { name: disclosureName })
           if (!choice) {
-            const image =
-              name === 'blog-card' ? region().locator('img').first() : page.getByRole('img', { name: imageAlt }).first()
-            await expect(image).toBeVisible()
             await expect(trigger).toHaveCount(0)
             return
           }
 
-          const photo = region().locator('img').first()
-          await expect(photo).toBeVisible()
           await expect(trigger).toBeVisible()
           const text = await trigger.innerText()
           if (choice === 'generated') labelByView.set(name, text)

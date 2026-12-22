@@ -194,7 +194,7 @@ export const MobileStress: Story = {
   play: assertConceptFrame,
 }
 
-const mobileStressSubmitBase: Story = {
+const mobileStressSubmit = (useShortInput: boolean): Story => ({
   args: mobileStressArgs,
   play: async ({ args, canvasElement }) => {
     await assertConceptFrame({ args, canvasElement } as Parameters<NonNullable<Story['play']>>[0])
@@ -217,11 +217,11 @@ const mobileStressSubmitBase: Story = {
       expect(canvas.getByText('Name is required.')).toBeInTheDocument()
     })
 
-    await userEvent.type(canvas.getByLabelText('Name'), 'Taylor Brooks')
-    await userEvent.type(canvas.getByLabelText('Email'), 'taylor@findmydoc.com')
+    await userEvent.type(canvas.getByLabelText('Name'), useShortInput ? 'Taylor' : 'Taylor Brooks')
+    await userEvent.type(canvas.getByLabelText('Email'), useShortInput ? 't@example.com' : 'taylor@findmydoc.com')
     await userEvent.type(
       canvas.getByLabelText('Message'),
-      'Please keep me updated about the launch timeline and early access options.',
+      useShortInput ? 'Send updates.' : 'Please keep me updated about the launch timeline and early access options.',
     )
 
     await userEvent.click(canvas.getByRole('button', { name: String(args.primaryCtaLabel) }))
@@ -230,13 +230,16 @@ const mobileStressSubmitBase: Story = {
       expect(canvas.getByRole('status')).toBeInTheDocument()
     })
   },
-}
+})
+
+const mobileStressSubmitBase = mobileStressSubmit(false)
+const mobileStressShortInput = mobileStressSubmit(true)
 
 export const MobileStress320: Story = withViewportStory(mobileStressSubmitBase, 'public320', 'Mobile stress / 320')
-export const MobileStress375: Story = withViewportStory(mobileStressSubmitBase, 'public375', 'Mobile stress / 375')
+export const MobileStress375: Story = withViewportStory(mobileStressShortInput, 'public375', 'Mobile stress / 375')
 export const MobileStress640: Story = withViewportStory(mobileStressSubmitBase, 'public640', 'Mobile stress / 640')
-export const MobileStress768: Story = withViewportStory(mobileStressSubmitBase, 'public768', 'Mobile stress / 768')
-export const MobileStress1024: Story = withViewportStory(mobileStressSubmitBase, 'public1024', 'Mobile stress / 1024')
+export const MobileStress768: Story = withViewportStory(mobileStressShortInput, 'public768', 'Mobile stress / 768')
+export const MobileStress1024: Story = withViewportStory(mobileStressShortInput, 'public1024', 'Mobile stress / 1024')
 export const MobileStress1280: Story = withViewportStory(mobileStressSubmitBase, 'public1280', 'Mobile stress / 1280')
 export const MobileStress320Short: Story = withViewportStory(
   mobileStressSubmitBase,

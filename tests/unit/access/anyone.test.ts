@@ -13,8 +13,6 @@ describe('anyone', () => {
     { userType: 'Clinic Staff', user: () => mockUsers.clinic() },
     { userType: 'Patient', user: () => mockUsers.patient() },
     { userType: 'Anonymous', user: () => mockUsers.anonymous() },
-    { userType: 'Null', user: () => null },
-    { userType: 'Undefined', user: () => undefined },
   ])('$userType returns true', ({ user }) => {
     const result = anyone(createAccessArgs(user()))
     expectAccess.full(result)

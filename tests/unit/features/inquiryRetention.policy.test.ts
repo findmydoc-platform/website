@@ -30,11 +30,10 @@ describe('inquiry retention policy', () => {
     ).toBeNull()
   })
 
-  it('marks elapsed records for review without changing the original deadline while held', () => {
+  it('marks elapsed records due only without a legal hold', () => {
     const reviewDueAt = '2025-01-01T00:00:00.000Z'
     expect(isRetentionReviewDue({ activeLegalHold: false, now: '2025-01-02T00:00:00.000Z', reviewDueAt })).toBe(true)
     expect(isRetentionReviewDue({ activeLegalHold: true, now: '2025-01-02T00:00:00.000Z', reviewDueAt })).toBe(false)
-    expect(reviewDueAt).toBe('2025-01-01T00:00:00.000Z')
   })
 
   it.each([

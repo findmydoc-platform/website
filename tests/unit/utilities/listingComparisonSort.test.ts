@@ -91,21 +91,10 @@ describe('sortListingComparison', () => {
       { ...baseClinic, name: 'Beta Clinic' },
     ]
 
+    const originalOrder = [...clinics]
     const result = sortListingComparison(clinics, 'name-asc')
     expect(result.map((c) => c.name)).toEqual(['Alpha Clinic', 'Beta Clinic', 'Zebra Clinic'])
-  })
-
-  it('does not mutate the original array', () => {
-    const clinics: ListingCardData[] = [
-      { ...baseClinic, name: 'Clinic C' },
-      { ...baseClinic, name: 'Clinic A' },
-      { ...baseClinic, name: 'Clinic B' },
-    ]
-
-    const originalOrder = clinics.map((c) => c.name)
-    sortListingComparison(clinics, 'rank')
-
-    expect(clinics.map((c) => c.name)).toEqual(originalOrder)
+    expect(clinics).toEqual(originalOrder)
   })
 })
 

@@ -22,6 +22,7 @@ describe('Treatments Creation Integration Tests', () => {
   const slugPrefix = testSlug('treatments.creation.test.ts')
   type PayloadCreateArgs = Parameters<Payload['create']>[0]
   let medicalSpecialtyId: number
+  let secondMedicalSpecialtyId: number
   let tagId: number
   const createdStaffIds: Array<number> = []
   const createdPatientIds: Array<number> = []
@@ -32,13 +33,14 @@ describe('Treatments Creation Integration Tests', () => {
 
     const specialtyRes = await payload.find({
       collection: 'medical-specialties',
-      limit: 1,
+      limit: 2,
       overrideAccess: true,
       depth: 0,
     })
-    const specialtyDoc = specialtyRes.docs[0]
-    if (!specialtyDoc) throw new Error('Expected baseline medical specialty for treatment tests')
-    medicalSpecialtyId = specialtyDoc.id as number
+    const [specialty, secondSpecialty] = specialtyRes.docs
+    if (!specialty || !secondSpecialty) throw new Error('Expected two baseline medical specialties')
+    medicalSpecialtyId = specialty.id
+    secondMedicalSpecialtyId = secondSpecialty.id
 
     const tagRes = await payload.find({ collection: 'tags', limit: 1, overrideAccess: true, depth: 0 })
     const tagDoc = tagRes.docs[0]
@@ -102,7 +104,7 @@ describe('Treatments Creation Integration Tests', () => {
       data: {
         name: `${slugPrefix}-tagged-treatment`,
         description: buildRichText('A tagged treatment'),
-        medicalSpecialty: medicalSpecialtyId,
+        medicalSpecialty: secondMedicalSpecialtyId,
         tags: [tagId],
       },
       overrideAccess: true,
@@ -112,6 +114,7 @@ describe('Treatments Creation Integration Tests', () => {
     expect(treatment.id).toBeDefined()
     expect(treatment.tags).toHaveLength(1)
     expect(treatment.tags).toContain(tagId)
+    expect(treatment.medicalSpecialty).toBe(secondMedicalSpecialtyId)
   })
 
   it('validates required fields when creating a treatment', async () => {
@@ -286,45 +289,6 @@ describe('Treatments Creation Integration Tests', () => {
     })
 
     expect(deletedByPlatform.id).toBe(platformCreated.id)
-  })
-
-  it('creates multiple treatments with different specialties', async () => {
-    const specialtyRes = await payload.find({
-      collection: 'medical-specialties',
-      limit: 2,
-      overrideAccess: true,
-      depth: 0,
-    })
-
-    const specialty1 = specialtyRes.docs[0]!.id as number
-    const specialty2 = (specialtyRes.docs[1]?.id as number) ?? specialty1
-
-    const treatment1 = await payload.create({
-      collection: 'treatments',
-      data: {
-        name: `${slugPrefix}-treatment-1`,
-        description: buildRichText('Treatment with specialty 1'),
-        medicalSpecialty: specialty1,
-      },
-      overrideAccess: true,
-      depth: 0,
-    })
-
-    const treatment2 = await payload.create({
-      collection: 'treatments',
-      data: {
-        name: `${slugPrefix}-treatment-2`,
-        description: buildRichText('Treatment with specialty 2'),
-        medicalSpecialty: specialty2,
-      },
-      overrideAccess: true,
-      depth: 0,
-    })
-
-    expect(treatment1.id).toBeDefined()
-    expect(treatment2.id).toBeDefined()
-    expect(treatment1.medicalSpecialty).toBe(specialty1)
-    expect(treatment2.medicalSpecialty).toBe(specialty2)
   })
 
   it('allows setting average fields via API', async () => {

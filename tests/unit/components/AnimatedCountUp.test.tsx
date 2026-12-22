@@ -68,7 +68,6 @@ describe('AnimatedCountUp', () => {
     )
 
     const valueEl = container.querySelector<HTMLSpanElement>('.count')
-    expect(valueEl).toBeTruthy()
 
     await waitFor(() => {
       expect(valueEl).toHaveTextContent('1.200+')
@@ -85,7 +84,6 @@ describe('AnimatedCountUp', () => {
     )
 
     const valueEl = container.querySelector<HTMLSpanElement>('.count')
-    expect(valueEl).toBeTruthy()
 
     await waitFor(() => {
       expect(valueEl).toHaveTextContent('500+')

@@ -188,20 +188,51 @@ test.describe('public clinic interactions', () => {
 
     expect(readInquiry(slugPrefix, email)).toMatchObject({ found: false, count: 0, totalClinicCount: 0 })
 
+    const requestCounts = new Map([
+      [email, 0],
+      [secondEmail, 0],
+    ])
+    page.on('request', (request) => {
+      const pathname = new URL(request.url()).pathname
+      if (
+        request.method() !== 'POST' ||
+        (pathname !== '/api/patient/inquiry-preparations' && pathname !== '/api/patient/inquiries')
+      )
+        return
+
+      const address = request.postDataJSON().email
+      const count = requestCounts.get(address)
+      if (count !== undefined) requestCounts.set(address, count + 1)
+    })
+
     await page.locator('form[aria-label="Clinic appointment request"]').evaluate((form: HTMLFormElement) => {
       form.requestSubmit()
     })
 
-    await expect.poll(() => readInquiry(slugPrefix, email).count).toBe(0)
-    expect(readInquiry(slugPrefix, email).totalClinicCount).toBe(0)
+    await expect
+      .poll(() => readInquiry(slugPrefix, email))
+      .toMatchObject({
+        found: false,
+        count: 0,
+        totalClinicCount: 0,
+      })
 
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(secondEmail)
     await expect(page.getByRole('button', { name: 'Continue with inquiry' })).toBeEnabled()
+    const secondSubmission = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/patient/inquiry-preparations' &&
+        response.request().method() === 'POST' &&
+        response.request().postDataJSON().email === secondEmail,
+    )
     await page.getByRole('button', { name: 'Continue with inquiry' }).click()
+    expect((await secondSubmission).ok()).toBe(true)
 
     await expect(page.getByRole('status').getByRole('link', { name: 'Continue account creation' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Inquiry saved, not sent' })).toBeDisabled()
 
+    expect(Object.fromEntries(requestCounts)).toEqual({ [email]: 0, [secondEmail]: 1 })
+    expect(readInquiry(slugPrefix, email)).toMatchObject({ found: false, count: 0, totalClinicCount: 0 })
     expect(readInquiry(slugPrefix, secondEmail)).toMatchObject({ found: false, count: 0, totalClinicCount: 0 })
 
     await expectNoBrowserIssues(issues)
@@ -613,6 +644,33 @@ test.describe('published clinic overview languages', () => {
         await expect(treatmentTitle).toBeFocused()
         await page.keyboard.press('Tab')
         await expect(close).toBeFocused()
+        if (width === 768 || width === 1024) {
+          for (const action of [
+            treatmentDetails.getByRole('button', { name: labels.choose }),
+            treatmentDetails.getByRole('link', { name: labels.comparison }),
+            treatmentDetails.getByRole('button', { name: new RegExp(doctorName) }),
+            treatmentDetails.getByRole('button', { name: /^Robin Example/ }),
+          ]) {
+            await expect(action).toBeEnabled()
+            await action.click({ trial: true })
+          }
+          await close.click()
+          await expect(treatmentDetails).toHaveCount(0)
+          await expect(treatment).toBeFocused()
+
+          const doctor = page.getByRole('button', { name: doctorName, exact: true }).first()
+          await doctor.press('Enter')
+          const doctorDetails = page.getByRole('dialog', { name: doctorName })
+          await expect(doctorDetails.getByRole('heading', { name: doctorName })).toBeFocused()
+          await doctorDetails.getByRole('button', { name: labels.chooseDoctor }).click({ trial: true })
+          await doctorDetails.getByRole('button', { name: new RegExp(labels.treatment) }).click({ trial: true })
+          await doctorDetails.getByRole('button', { name: /^(Schließen|Close)$/i }).click()
+          await expect(doctorDetails).toHaveCount(0)
+          await expect(doctor).toBeFocused()
+
+          await treatment.press('Enter')
+          await expect(treatmentTitle).toBeFocused()
+        }
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
         await expect(treatmentDetails.getByText('Our two-visit assessment')).toBeVisible()
         await expect(treatmentDetails.getByText('Fixture treatment description')).toHaveCount(0)
@@ -679,9 +737,9 @@ test.describe('published clinic overview languages', () => {
         await expect(compare).toHaveCSS('text-decoration-line', 'underline')
         const comparisonHref = new URL((await compare.getAttribute('href'))!, page.url())
         expect(comparisonHref.pathname).toBe(labels.comparisonPath)
-        const comparisonId = comparisonHref.searchParams.get('treatment')
-        expect(comparisonId).toBeTruthy()
-        comparisonIds.add(comparisonId!)
+        const comparisonId = comparisonHref.searchParams.get('treatment') ?? ''
+        expect(comparisonId).toMatch(/^[1-9]\d*$/)
+        comparisonIds.add(comparisonId)
         if (width === 375 || width === 640 || width === 1280) {
           await page.screenshot({
             path: testInfo.outputPath(`clinic-treatment-${locale}-${width}.png`),

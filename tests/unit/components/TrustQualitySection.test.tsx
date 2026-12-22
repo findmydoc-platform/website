@@ -82,11 +82,11 @@ describe('TrustQualitySection', () => {
     expect(screen.getByText('Synthetic comparison introduction for scenario 554.')).toBeInTheDocument()
 
     await waitFor(() => {
-      expect(screen.getAllByText('1.200+').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('1.200+')[0]).toBeInTheDocument()
     })
 
     expect(screen.getByRole('list', { name: 'Comparison details' })).toBeInTheDocument()
-    expect(screen.getAllByText('86').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('86')[0]).toBeInTheDocument()
     expect(screen.getByText('Fixture badge 772')).toBeInTheDocument()
   })
 
@@ -100,7 +100,7 @@ describe('TrustQualitySection', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getAllByText('1,200+').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('1,200+')[0]).toBeInTheDocument()
     })
   })
 })

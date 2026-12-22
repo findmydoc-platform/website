@@ -260,15 +260,6 @@ describe('CookieConsentManager', () => {
     },
   )
 
-  it('shows the privacy policy link in the settings dialog', async () => {
-    render(<CookieConsentClientAdapter config={config} initialConsent={null} />)
-
-    fireEvent.click(screen.getByRole('button', { name: config.banner.customizeLabel }))
-
-    expect(screen.getByRole('dialog', { name: 'Cookie settings' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy-policy')
-  })
-
   it('can switch from accepted to rejected and disables analytics again', async () => {
     render(<CookieConsentClientAdapter config={config} initialConsent={null} />)
 
@@ -311,6 +302,7 @@ describe('CookieConsentManager', () => {
     fireEvent.click(screen.getByRole('button', { name: config.banner.customizeLabel }))
 
     expect(screen.getByRole('dialog', { name: 'Cookie settings' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy-policy')
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Functional cookies' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save preferences' }))

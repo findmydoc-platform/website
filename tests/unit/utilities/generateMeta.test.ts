@@ -16,18 +16,25 @@ vi.mock('@/utilities/getURL', () => ({
   getServerSideURL: vi.fn(() => 'https://example.com'),
 }))
 
+const siteOrigin = 'https://example.com'
+const fallbackImageURL = `${siteOrigin}/findmydoc-og.jpg`
+
 describe('generateMeta', () => {
   it('should generate metadata for page with complete meta fields', async () => {
+    const slug = 'about-us'
+    const originalImagePath = '/uploads/about-hero.jpg'
+    const ogImagePath = '/uploads/about-hero-og.jpg'
+
     const pageDoc: Partial<Page> = {
       meta: {
         title: 'About Us',
         description: 'Learn more about our company and mission',
         image: {
           id: 123,
-          url: '/uploads/about-hero.jpg',
+          url: originalImagePath,
           sizes: {
             og: {
-              url: '/uploads/about-hero-og.jpg',
+              url: ogImagePath,
               width: 1200,
               height: 630,
             },
@@ -36,44 +43,18 @@ describe('generateMeta', () => {
           updatedAt: '2023-01-01T00:00:00.000Z',
         } as PlatformContentMedia,
       },
-      slug: 'about-us',
+      slug,
     }
 
     const result = await generateMeta({ doc: pageDoc })
 
     expect(result.title).toBe('About Us | findmydoc')
     expect(result.description).toBe('Learn more about our company and mission')
-    expect(result.openGraph).toBeDefined()
-  })
-
-  it('should generate metadata for post with image', async () => {
-    const postDoc: Partial<Post> = {
-      meta: {
-        title: 'How to Build Amazing Websites',
-        description: 'A comprehensive guide to modern web development',
-        image: {
-          id: 456,
-          url: '/uploads/post-image.jpg',
-          sizes: {
-            og: {
-              url: '/uploads/post-image-og.jpg',
-              width: 1200,
-              height: 630,
-            },
-          },
-          createdAt: '2023-01-01T00:00:00.000Z',
-          updatedAt: '2023-01-01T00:00:00.000Z',
-        } as PlatformContentMedia,
-      },
-      slug: 'how-to-build-amazing-websites',
-    }
-
-    const result = await generateMeta({ doc: postDoc })
-
-    expect(result.title).toBe('How to Build Amazing Websites | findmydoc')
-    expect(result.description).toBe('A comprehensive guide to modern web development')
-    expect(result.alternates).toEqual({ canonical: '/how-to-build-amazing-websites' })
-    expect(result.openGraph).toMatchObject({ url: 'https://example.com/how-to-build-amazing-websites' })
+    expect(result.alternates).toEqual({ canonical: `/${slug}` })
+    expect(result.openGraph).toMatchObject({
+      url: `${siteOrigin}/${slug}`,
+      images: [expect.objectContaining({ url: `${siteOrigin}${ogImagePath}` })],
+    })
   })
 
   it('should generate default metadata when document is null', async () => {
@@ -134,12 +115,13 @@ describe('generateMeta', () => {
   })
 
   it('should handle image without OG size', async () => {
+    const originalImagePath = '/uploads/regular-image.jpg'
     const pageDoc: Partial<Page> = {
       meta: {
         title: 'Image Test',
         image: {
           id: 789,
-          url: '/uploads/regular-image.jpg',
+          url: originalImagePath,
           createdAt: '2023-01-01T00:00:00.000Z',
           updatedAt: '2023-01-01T00:00:00.000Z',
         } as PlatformContentMedia,
@@ -149,21 +131,25 @@ describe('generateMeta', () => {
     const result = await generateMeta({ doc: pageDoc })
 
     expect(result.title).toBe('Image Test | findmydoc')
-    expect(result.openGraph).toBeDefined()
+    expect(result.openGraph).toMatchObject({
+      images: [expect.objectContaining({ url: `${siteOrigin}${originalImagePath}` })],
+    })
   })
 
   it('should handle numeric image ID instead of Media object', async () => {
     const pageDoc: Partial<Page> = {
       meta: {
         title: 'Numeric Image ID',
-        image: 123 as unknown as PlatformContentMedia,
+        image: 123,
       },
     }
 
     const result = await generateMeta({ doc: pageDoc })
 
     expect(result.title).toBe('Numeric Image ID | findmydoc')
-    expect(result.openGraph).toBeDefined()
+    expect(result.openGraph).toMatchObject({
+      images: [expect.objectContaining({ url: fallbackImageURL })],
+    })
   })
 
   it('should handle array slug for nested pages', async () => {

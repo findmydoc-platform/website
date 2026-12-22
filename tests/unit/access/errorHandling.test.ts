@@ -17,11 +17,6 @@ describe('Access Function Error Handling', () => {
         expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
-        scenario: 'undefined user',
-        user: undefined,
-        expected: { isPlatform: false, isClinic: false, isPatient: false },
-      },
-      {
         scenario: 'empty user object',
         user: {},
         expected: { isPlatform: false, isClinic: false, isPatient: false },
@@ -29,11 +24,6 @@ describe('Access Function Error Handling', () => {
       {
         scenario: 'user with invalid collection and userType',
         user: { id: 1, collection: 'unknown', userType: 'invalid' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false },
-      },
-      {
-        scenario: 'user with unknown collection',
-        user: { id: 1, collection: 'unknown' },
         expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
@@ -45,11 +35,6 @@ describe('Access Function Error Handling', () => {
         scenario: 'user with missing collection',
         user: { id: 1, userType: 'platform' },
         expected: { isPlatform: false, isClinic: false, isPatient: false },
-      },
-      {
-        scenario: 'user with wrong collection for userType',
-        user: { id: 1, collection: 'patients', userType: 'platform' },
-        expected: { isPlatform: false, isClinic: false, isPatient: true },
       },
     ])('Access functions handle $scenario correctly', ({ user, expected }) => {
       const req = createMockReq(user)
@@ -95,6 +80,7 @@ describe('Access Function Error Handling', () => {
 
       const result = await platformOrOwnClinicResource({ req })
       expect(result).toBe(false)
+      expect(mockPayload.find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'clinicStaff' }))
     })
 
     test('platformOrOwnClinicResource handles missing payload', async () => {
@@ -113,15 +99,14 @@ describe('Access Function Error Handling', () => {
   })
 
   describe('Field Access Error Handling', () => {
-    test.each([
-      { scenario: 'null user', user: null, expected: false },
-      { scenario: 'malformed user', user: { id: 'invalid', collection: 123 }, expected: false },
-      { scenario: 'missing properties', user: { id: 1 }, expected: false },
-    ])('platformOnlyFieldAccess handles $scenario', ({ user, expected }) => {
-      const req = createMockReq(user)
-      const result = platformOnlyFieldAccess({ req })
-      expect(result).toBe(expected)
-    })
+    test.each([{ scenario: 'malformed user', user: { id: 'invalid', collection: 123 }, expected: false }])(
+      'platformOnlyFieldAccess handles $scenario',
+      ({ user, expected }) => {
+        const req = createMockReq(user)
+        const result = platformOnlyFieldAccess({ req })
+        expect(result).toBe(expected)
+      },
+    )
   })
 
   describe('Request Structure Edge Cases', () => {

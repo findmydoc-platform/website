@@ -286,17 +286,30 @@ describe('admin journey runtime', () => {
   it('registers join-based treatment journeys with ordered reusable steps', () => {
     const journey = getAdminJourneyDefinition('admin.treatments.add-clinictreatment-from-join')
 
-    expect(journey.steps.map((step) => step.stepId)).toEqual([
-      'ensure-clinic-fixture',
-      'ensure-treatment-specialty-fixture',
-      'ensure-treatment-fixture',
+    const stepIds = journey.steps.map((step) => step.stepId)
+    const joinStepIds = [
       'open-treatment-document',
       'open-associated-clinics-tab',
       'open-clinic-treatment-join-drawer',
       'fill-clinic-treatment-form',
       'save-clinic-treatment-drawer',
       'capture-clinic-treatment-id',
-    ])
+    ]
+    const expectedStepIds = [
+      'ensure-clinic-fixture',
+      'ensure-treatment-specialty-fixture',
+      'ensure-treatment-fixture',
+      ...joinStepIds,
+    ]
+
+    expect(stepIds).toHaveLength(expectedStepIds.length)
+    expect(stepIds).toEqual(expect.arrayContaining(expectedStepIds))
+    expect(stepIds.filter((stepId) => joinStepIds.includes(stepId))).toEqual(joinStepIds)
+    expect(stepIds.indexOf('ensure-treatment-specialty-fixture')).toBeLessThan(
+      stepIds.indexOf('ensure-treatment-fixture'),
+    )
+    expect(stepIds.indexOf('ensure-treatment-fixture')).toBeLessThan(stepIds.indexOf('open-treatment-document'))
+    expect(stepIds.indexOf('ensure-clinic-fixture')).toBeLessThan(stepIds.indexOf('fill-clinic-treatment-form'))
 
     expect(journey.steps.filter((step) => step.checkpoint).map((step) => step.stepId)).toEqual([
       'open-treatment-document',

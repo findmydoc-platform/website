@@ -48,11 +48,10 @@ describe('PostHog authenticated actor identification', () => {
   })
 
   describe('Caching Behavior (Performance Optimization)', () => {
-    it('should call PostHog identify on first call for a user', async () => {
+    it('should NOT call PostHog on second call for same user (caching)', async () => {
       await identifySignedInActor(mockAuthData)
-
       expect(mockIdentify).toHaveBeenCalledTimes(1)
-      expect(mockIdentify).toHaveBeenCalledWith({
+      expect(mockIdentify).toHaveBeenNthCalledWith(1, {
         distinctId: 'user-123',
         properties: {
           email: 'test@example.com',
@@ -62,11 +61,6 @@ describe('PostHog authenticated actor identification', () => {
           last_name: 'Doe',
         },
       })
-    })
-
-    it('should NOT call PostHog on second call for same user (caching)', async () => {
-      await identifySignedInActor(mockAuthData)
-      expect(mockIdentify).toHaveBeenCalledTimes(1)
 
       await identifySignedInActor(mockAuthData)
       expect(mockIdentify).toHaveBeenCalledTimes(1)
@@ -92,18 +86,6 @@ describe('PostHog authenticated actor identification', () => {
   })
 
   describe('Error Handling (Authentication Safety)', () => {
-    it('should not throw when PostHog identify fails', async () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-      mockIdentify.mockImplementation(() => {
-        throw new Error('PostHog API error')
-      })
-
-      await expect(identifySignedInActor(mockAuthData)).resolves.toBeUndefined()
-
-      warnSpy.mockRestore()
-    })
-
     it('should not add user to cache if PostHog fails', async () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -111,8 +93,7 @@ describe('PostHog authenticated actor identification', () => {
         throw new Error('PostHog API error')
       })
 
-      await identifySignedInActor(mockAuthData)
-
+      await expect(identifySignedInActor(mockAuthData)).resolves.toBeUndefined()
       mockIdentify.mockImplementation(() => {})
 
       await identifySignedInActor(mockAuthData)
@@ -122,6 +103,8 @@ describe('PostHog authenticated actor identification', () => {
     })
 
     it('should handle PostHog errors without breaking authentication flow', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
       mockIdentify.mockImplementation(() => {
         throw new Error('PostHog API error')
       })
@@ -129,6 +112,7 @@ describe('PostHog authenticated actor identification', () => {
       await expect(identifySignedInActor(mockAuthData)).resolves.toBeUndefined()
 
       expect(mockIdentify).toHaveBeenCalledTimes(1)
+      warnSpy.mockRestore()
     })
   })
 

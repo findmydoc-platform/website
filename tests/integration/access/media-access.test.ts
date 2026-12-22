@@ -82,7 +82,7 @@ describe('PlatformContentMedia access', () => {
     createdMediaIds.pop()
   })
 
-  it('blocks clinic and anonymous requests from creating, updating, or deleting media', async () => {
+  it('blocks clinic and anonymous writes and patient updates', async () => {
     const clinicUser = await createClinicTestUser(payload, {
       emailPrefix: `${slugPrefix}-clinic`,
       createdStaffIds,
@@ -106,6 +106,18 @@ describe('PlatformContentMedia access', () => {
         file: createTinyPngFile(`${slugPrefix}-anonymous-blocked.png`),
         draft: false,
         overrideAccess: false,
+      } as Parameters<Payload['create']>[0]),
+    ).rejects.toThrow()
+
+    await expect(
+      payload.create({
+        collection: 'platformContentMedia',
+        data: { alt: 'Clinic create blocked' } as Partial<PlatformContentMedia>,
+        file: createTinyPngFile(`${slugPrefix}-clinic-blocked.png`),
+        user: asPayloadStaffUser(clinicUser),
+        draft: false,
+        overrideAccess: false,
+        depth: 0,
       } as Parameters<Payload['create']>[0]),
     ).rejects.toThrow()
 
@@ -154,6 +166,34 @@ describe('PlatformContentMedia access', () => {
       }),
     ).rejects.toThrow()
 
+    const additionalMedia = (await payload.create({
+      collection: 'platformContentMedia',
+      data: { alt: 'Public readable media' } as Partial<PlatformContentMedia>,
+      file: createTinyPngFile(`${slugPrefix}-access.png`),
+      user: asPayloadStaffUser(platformUser),
+      draft: false,
+      overrideAccess: false,
+      depth: 0,
+    } as Parameters<Payload['create']>[0])) as PlatformContentMedia
+
+    createdMediaIds.push(additionalMedia.id)
+
+    const patientUser = await createPatientTestUser(payload, {
+      emailPrefix: `${slugPrefix}-patient-mutation`,
+      createdPatientIds,
+    })
+
+    await expect(
+      payload.update({
+        collection: 'platformContentMedia',
+        id: additionalMedia.id,
+        data: { alt: 'Patient update blocked' },
+        user: asPayloadPatientUser(patientUser),
+        overrideAccess: false,
+        depth: 0,
+      }),
+    ).rejects.toThrow()
+
     await expect(
       payload.delete({
         collection: 'platformContentMedia',
@@ -185,6 +225,7 @@ describe('PlatformContentMedia access', () => {
       collection: 'platformContentMedia',
       id: created.id,
       overrideAccess: false,
+      depth: 0,
     })
 
     expect(anonymousRead.id).toBe(created.id)

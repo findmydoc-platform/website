@@ -115,6 +115,8 @@ describe('PatientInquiriesController', () => {
 
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -418,6 +420,8 @@ describe('PatientInquiriesController', () => {
   })
 
   it('does not let a late queue poll overwrite a newer queue snapshot', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const firstQueue = deferred<PatientInquiryQueueDTO>()
     const newerItem = { ...item, clinic: { displayName: 'Newer Synthetic Clinic', id: 'clinic-2' } }
     const readQueue = vi
@@ -435,9 +439,12 @@ describe('PatientInquiriesController', () => {
       />,
     )
 
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(readQueue).toHaveBeenCalledOnce()
+    await act(async () => vi.advanceTimersByTimeAsync(20))
+    expect(readQueue).toHaveBeenCalledTimes(2)
     expect(await screen.findByText('Newer Synthetic Clinic')).toBeTruthy()
-    firstQueue.resolve(queue)
-    await waitFor(() => expect(readQueue.mock.calls.length).toBeGreaterThanOrEqual(2))
+    await act(async () => firstQueue.resolve(queue))
 
     expect(screen.queryByText('Izmir Coast Dental')).toBeNull()
     expect(screen.getByText('Newer Synthetic Clinic')).toBeTruthy()
@@ -471,8 +478,9 @@ describe('PatientInquiriesController', () => {
   })
 
   it('does not let a late detail poll overwrite a newer conversation snapshot', async () => {
-    const firstDetail =
-      deferred<ReturnType<PatientInquiriesApi['readDetail']> extends Promise<infer Value> ? Value : never>()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const firstDetail = deferred<Awaited<ReturnType<PatientInquiriesApi['readDetail']>>>()
     const newerDetail = {
       ...detail,
       timeline: [{ ...clinicReply, id: 'message-2', text: 'Newer synthetic reply.' }],
@@ -493,16 +501,21 @@ describe('PatientInquiriesController', () => {
       />,
     )
 
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(readDetail).toHaveBeenCalledOnce()
+    await act(async () => vi.advanceTimersByTimeAsync(20))
+    expect(readDetail).toHaveBeenCalledTimes(2)
     expect(await screen.findByText('Newer synthetic reply.')).toBeTruthy()
-    firstDetail.resolve({
-      changeCursor: 'detail-1',
-      inquiry: {
-        ...detail,
-        timeline: [{ ...clinicReply, id: 'message-old', text: 'Older synthetic reply.' }],
-      },
-      unchanged: false,
+    await act(async () => {
+      firstDetail.resolve({
+        changeCursor: 'detail-1',
+        inquiry: {
+          ...detail,
+          timeline: [{ ...clinicReply, id: 'message-old', text: 'Older synthetic reply.' }],
+        },
+        unchanged: false,
+      })
     })
-    await waitFor(() => expect(readDetail.mock.calls.length).toBeGreaterThanOrEqual(2))
 
     expect(screen.queryByText('Older synthetic reply.')).toBeNull()
     expect(screen.getByText('Newer synthetic reply.')).toBeTruthy()

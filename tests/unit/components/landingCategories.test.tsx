@@ -87,29 +87,20 @@ describe('LandingCategories', () => {
     { label: 'Nose', value: 'nose' },
   ]
 
-  it('renders All as first tab and shows every available specialty tab', () => {
+  it('shows all tabs and the default CTA before filtering cards by specialty', () => {
     render(
       <LandingCategories title="Categories" description="Explore specialties" categories={categories} items={items} />,
     )
 
-    const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['All', 'Dental', 'Eyes', 'Hair', 'Skin', 'Nose'])
-  })
-
-  it('shows the clinic-focused default CTA in All view', () => {
-    render(
-      <LandingCategories title="Categories" description="Explore specialties" categories={categories} items={items} />,
-    )
-
-    const ctaLink = screen.getByRole('link', { name: 'View all clinics' })
-    expect(ctaLink).toBeInTheDocument()
-    expect(ctaLink).toHaveAttribute('href', '/listing-comparison')
-  })
-
-  it('filters cards when a specialty tab is selected', () => {
-    render(
-      <LandingCategories title="Categories" description="Explore specialties" categories={categories} items={items} />,
-    )
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
+      'All',
+      'Dental',
+      'Eyes',
+      'Hair',
+      'Skin',
+      'Nose',
+    ])
+    expect(screen.getByRole('link', { name: 'View all clinics' })).toHaveAttribute('href', '/listing-comparison')
 
     const noseTab = screen.getByRole('tab', { name: 'Nose' })
     fireEvent.click(noseTab)

@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest'
 import noUiFetch from '../../../scripts/eslint/no-ui-fetch.mjs'
 
 const rule = 'findmydoc/no-ui-fetch'
-const eslint = new ESLint({ ruleFilter: ({ ruleId }) => ruleId === rule })
+const eslint = new ESLint({
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false } } },
+  ruleFilter: ({ ruleId }) => ruleId === rule,
+})
 
 async function lint(code: string, filePath = 'src/components/organisms/ClinicProfile/ClinicProfile.tsx') {
   const [result] = await eslint.lintText(code, { filePath })

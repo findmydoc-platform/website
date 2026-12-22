@@ -68,7 +68,7 @@ export function ClinicProfileComplete({
 }: ClinicProfileCompleteProps) {
   const copy = useClinicProfileCopy()
   const [showMobileAction, setShowMobileAction] = React.useState(true)
-  const [selectionAnnouncement, setSelectionAnnouncement] = React.useState('')
+  const [lastSelection, setLastSelection] = React.useState<'doctor' | 'treatment'>()
   const experience = React.useRef<HTMLDivElement>(null)
   const inquiryFeedback = React.useRef<HTMLDivElement>(null)
   const inquiryHeading = React.useRef<HTMLHeadingElement>(null)
@@ -149,6 +149,8 @@ export function ClinicProfileComplete({
     inquiry.clearedDoctor && selectedTreatment && !inquiry.isSubmitted
       ? copy.inquiry.doctorCleared(inquiry.clearedDoctor, selectedTreatment.name)
       : null
+  const announcedSelection =
+    lastSelection === 'doctor' ? selectedDoctor : lastSelection === 'treatment' ? selectedTreatment : undefined
   const selectionName = selectedTreatment?.name || selectedDoctor?.name
   const selectedPrice =
     selectedTreatment?.priceFrom != null ? copy.treatmentsPrice(selectedTreatment.priceFrom) : undefined
@@ -158,7 +160,7 @@ export function ClinicProfileComplete({
     if (id === inquiry.selectedDoctorId) return
     const doctor = data.doctors.find((item) => item.id === id)
     inquiry.onDoctorChange(id)
-    setSelectionAnnouncement(doctor ? copy.inquiry.selectedFor(doctor.name) : '')
+    setLastSelection(doctor ? 'doctor' : undefined)
     animateChoice(doctor ? 'doctor' : null)
   }
 
@@ -166,7 +168,7 @@ export function ClinicProfileComplete({
     if (id === inquiry.selectedTreatmentId) return
     const treatment = data.treatments.find((item) => item.id === id)
     inquiry.onTreatmentChange(id)
-    setSelectionAnnouncement(treatment ? copy.inquiry.selectedFor(treatment.name) : '')
+    setLastSelection(treatment ? 'treatment' : undefined)
     animateChoice(treatment ? 'treatment' : null)
   }
 
@@ -208,7 +210,8 @@ export function ClinicProfileComplete({
   return (
     <div ref={attachProfileExperience} className="contents" onFocusCapture={keepFocusAboveInquiryRail}>
       <p role="status" aria-atomic="true" className="sr-only">
-        {removalNotice ?? selectionAnnouncement}
+        {removalNotice ??
+          (!inquiry.isSubmitted && announcedSelection ? copy.inquiry.selectedFor(announcedSelection.name) : null)}
       </p>
       <ClinicProfileExperience
         data={data}
@@ -472,10 +475,10 @@ function MobileRemovalNotice({ message }: { message: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`${motion.removalNotice} pointer-events-none absolute bottom-full left-1/2 mb-6 flex w-max max-w-[min(37.5rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3 text-[11px] leading-relaxed text-secondary-foreground shadow-lg min-[600px]:text-xs`}
+      className={`${motion.removalNotice} pointer-events-none absolute bottom-full left-1/2 mb-6 flex w-max max-w-[min(37.5rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3 text-[11px] leading-relaxed text-secondary-foreground shadow-lg min-[600px]:text-xs [@media(max-height:400px)]:mb-1 [@media(max-height:400px)]:py-1.5`}
     >
       <Info className="size-4 shrink-0" />
-      <span className="[overflow-wrap:anywhere]">{message}</span>
+      <span className="[overflow-wrap:anywhere] [@media(max-height:400px)]:line-clamp-2">{message}</span>
     </div>
   )
 }

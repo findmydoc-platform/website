@@ -103,6 +103,9 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
   const visible = filter && !filter.expanded ? options.filter((item) => filter.matches(item.id)) : options
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
+  const matches = query
+    ? visible.filter((item) => matchesClinicSearch([item.name, ...(item.keywords ?? [])], query, copy.locale))
+    : visible
   const [active, setActive] = React.useState('')
   const trigger = React.useRef<HTMLButtonElement>(null)
   const search = React.useRef<HTMLInputElement>(null)
@@ -189,6 +192,13 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
         }}
       >
         {filter && <ClinicMatchFilter filter={filter} picker onToggle={() => setActive('')} />}
+        <span className="sr-only" role="status" aria-atomic="true">
+          {!matches.length
+            ? copy.inquiry.noOptions
+            : matches.every((item) => disabled(item.id))
+              ? copy.directory.incompatibleDoctor
+              : null}
+        </span>
         <Command
           filter={(_, query, keywords) => Number(matchesClinicSearch(keywords ?? [], query, copy.locale))}
           value={active}
@@ -210,6 +220,9 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
                 size="icon"
                 className="absolute top-1 right-1 size-9 hover:bg-transparent hover:text-primary-hover motion-reduce:transition-none"
                 aria-label={copy.directory.clearSearch}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.stopPropagation()
+                }}
                 onClick={() => {
                   updateQuery('')
                   search.current?.focus({ preventScroll: true })

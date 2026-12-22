@@ -425,6 +425,15 @@ export const ChangeTreatment: Story = {
     await expect(preference).not.toHaveTextContent(doctor.name)
     await expect(preference).toHaveAccessibleDescription(expect.stringContaining(doctor.name))
     const summary = canvas.queryByRole('complementary', { name: 'Plan your inquiry' })
+    await userEvent.click(preference)
+    const popup = within(
+      await within(document.body).findByRole('dialog', { name: profileCopy.inquiry.searchDoctorOptions }),
+    )
+    await userEvent.click(popup.getByRole('button', { name: profileCopy.doctors.viewAll }))
+    await userEvent.type(popup.getByRole('combobox'), doctor.name)
+    await expect(popup.getByRole('status')).toHaveTextContent(profileCopy.directory.incompatibleDoctor)
+    await userEvent.keyboard('{Escape}')
+    await expect(preference).toHaveAccessibleDescription(expect.stringContaining(doctor.name))
     if (summary) {
       await expect(
         within(summary).getByText((text) => text.includes(doctor.name) && text.includes(treatment.name)),
@@ -798,12 +807,17 @@ export const PickerKeyboard: Story = {
       await userEvent.type(filteredSearch, 'nonexistent option')
       await waitFor(() => {
         expect(filteredPopup.queryAllByRole('option')).toHaveLength(0)
+        expect(filteredPopup.getByRole('status')).not.toBeEmptyDOMElement()
         expect(filteredSearch).not.toHaveAttribute('aria-activedescendant')
       })
       await userEvent.clear(filteredSearch)
       await userEvent.type(filteredSearch, choices[0]!.name)
       const filteredChoice = await filteredPopup.findByRole('option', { name: choices[0]!.name, selected: true })
       await expect(filteredSearch).toHaveAttribute('aria-activedescendant', filteredChoice.id)
+      filteredPopup.getByRole('button', { name: 'Clear search' }).focus()
+      await userEvent.keyboard('{Enter}')
+      await expect(filteredSearch).toHaveFocus()
+      await expect(filteredSearch).toHaveValue('')
       await userEvent.keyboard('{Escape}')
       await expect(picker).toHaveFocus()
       await expect(picker).toHaveTextContent(name)

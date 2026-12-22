@@ -121,6 +121,7 @@ export const ClinicOffer: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const card = canvas.getByRole('button', { name: /Joint assessment/ })
+    await expect(within(card).getByText(detailedConsultation.offerDetails.summary)).toBeInTheDocument()
     await userEvent.click(card)
     const dialog = within(await within(document.body).findByRole('dialog', { name: detailedConsultation.name }))
     await expect(dialog.getByText(detailedConsultation.offerDetails.summary)).toBeVisible()
@@ -221,5 +222,33 @@ export const FilteringAndSelection: Story = {
     await expect(
       await canvas.findByRole('button', { name: (name) => name.includes(freeConsultation.name), pressed: true }),
     ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+export const VisitInformation: Story = {
+  args: {
+    data: {
+      ...realisticFixture,
+      facilities: [{ label: 'Access', value: 'Step-free entrance' }],
+      arrival: [{ label: 'Transfer', value: 'Use entrance B' }],
+      internationalCare: [{ label: 'Written plan', value: 'French' }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const copy = getClinicProfileCopy('en')
+    const body = within(document.body)
+    await userEvent.click(canvas.getByRole('button', { name: copy.overview.explore }))
+    const about = within(await body.findByRole('dialog'))
+    await userEvent.click(about.getByRole('button', { name: copy.facilities.title }))
+    await expect(await body.findByText('Step-free entrance')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    if (!body.queryByRole('dialog')) await userEvent.click(canvas.getByRole('button', { name: copy.overview.explore }))
+    await userEvent.click(await body.findByRole('button', { name: copy.support.panelTitle }))
+    await expect(await body.findByText('French')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    if (body.queryByRole('dialog')) await userEvent.keyboard('{Escape}')
+    await userEvent.click(await canvas.findByRole('button', { name: copy.location.viewLocation }))
+    await expect(await body.findByText('Use entrance B')).toBeVisible()
   },
 }

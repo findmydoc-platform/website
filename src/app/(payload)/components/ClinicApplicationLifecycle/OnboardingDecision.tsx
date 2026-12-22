@@ -3,7 +3,7 @@
 import { Button, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
 import { useState } from 'react'
 import type { readOnboardingStatus } from '@/features/clinicOnboarding/stagedApplication'
-import { firstPayloadErrorMessage } from '../firstPayloadErrorMessage'
+import { type ReviewDecision, submitOnboardingDecision } from './submitOnboardingDecision'
 
 type Review = Pick<
   Awaited<ReturnType<typeof readOnboardingStatus>>,
@@ -22,28 +22,13 @@ export function OnboardingDecision({ review, reviewedUpdatedAt }: { review: Revi
 
   const submitted = review.decisionStatus === 'submitted'
   const disabled = dirty || processing || submitting
-  async function decide(outcome: 'approved' | 'rejected') {
-    if (!apiURL || disabled || (outcome === 'rejected' && !reason.trim())) return
+  async function decide(decision: ReviewDecision) {
+    if (!apiURL || disabled || (decision.outcome === 'rejected' && !decision.reason.trim())) return
     setSubmitting(true)
     setProcessing(true)
     setError(undefined)
     try {
-      const decisionURL = new URL(apiURL, window.location.origin)
-      decisionURL.pathname += '/onboarding-decision'
-      const response = await fetch(decisionURL, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          outcome,
-          applicationRevision: review.applicationRevision,
-          ...(outcome === 'rejected' ? { reason } : {}),
-        }),
-      })
-      if (!response.ok) {
-        const result: unknown = await response.json().catch(() => undefined)
-        throw new Error(firstPayloadErrorMessage(result) ?? 'Reload the application and try the decision again.')
-      }
+      await submitOnboardingDecision({ apiURL, applicationRevision: review.applicationRevision, ...decision })
       window.location.reload()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'The decision could not be completed.')
@@ -57,7 +42,7 @@ export function OnboardingDecision({ review, reviewedUpdatedAt }: { review: Revi
     <section aria-label="Onboarding decision">
       {submitted && <p>Clinic group: {review.clinicGroupId ?? 'Independent clinic'}</p>}
       {dirty && <p>Reload this application to review the saved details before deciding.</p>}
-      <Button type="button" disabled={disabled} onClick={() => void decide('approved')}>
+      <Button type="button" disabled={disabled} onClick={() => void decide({ outcome: 'approved' })}>
         {submitted
           ? 'Approve participation'
           : review.accountSetupStatus === 'completed'
@@ -80,7 +65,7 @@ export function OnboardingDecision({ review, reviewedUpdatedAt }: { review: Revi
             type="button"
             buttonStyle="secondary"
             disabled={disabled || !reason.trim()}
-            onClick={() => void decide('rejected')}
+            onClick={() => void decide({ outcome: 'rejected', reason })}
           >
             Reject participation
           </Button>

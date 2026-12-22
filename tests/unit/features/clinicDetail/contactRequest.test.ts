@@ -1,14 +1,9 @@
-import { locks } from 'node:worker_threads'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { submitClinicContactRequest } from '@/features/clinicDetail/contactRequest'
 import type { ClinicContactRequestFailure, ClinicContactRequestPayload } from '@/features/clinicDetail/contracts'
 
-import { submitClinicContactRequest } from '@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client'
-
 const originalFetch = global.fetch
-
-beforeAll(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: locks }))
-afterAll(() => Reflect.deleteProperty(navigator, 'locks'))
 
 const requestPayload: ClinicContactRequestPayload = {
   clinicId: '42',
@@ -25,14 +20,14 @@ const guestPreparation = {
 
 afterEach(() => {
   global.fetch = originalFetch
-  vi.clearAllMocks()
+  vi.unstubAllGlobals()
 })
 
-describe('ClinicDetailClientAdapter', () => {
+describe('submitClinicContactRequest', () => {
   it.each([
     [false, '/api/patient/inquiry-preparations', { status: 'saved-not-sent', ...guestPreparation }],
     [true, '/api/patient/inquiries', { inquiry: { id: 43 } }],
-  ])('submits through the route-owned endpoint for authenticated=%s', async (authenticated, endpoint, responseBody) => {
+  ])('submits to the patient endpoint for authenticated=%s', async (authenticated, endpoint, responseBody) => {
     const fetchMock = vi.fn(
       async () =>
         new Response(JSON.stringify(responseBody), {
@@ -53,7 +48,32 @@ describe('ClinicDetailClientAdapter', () => {
     })
   })
 
-  it('accepts a submitted inquiry with a direct string ID', async () => {
+  it('holds the exclusive preparation lock while saving a guest inquiry', async () => {
+    let locksAtSave: LockManagerSnapshot | undefined
+    global.fetch = vi.fn(async () => {
+      locksAtSave = await navigator.locks.query()
+      return Response.json({ status: 'saved-not-sent', ...guestPreparation })
+    })
+
+    await submitClinicContactRequest(requestPayload, false)
+
+    expect(locksAtSave?.held).toContainEqual(
+      expect.objectContaining({ name: 'findmydoc-inquiry-preparations', mode: 'exclusive' }),
+    )
+  })
+
+  it('rejects a guest save before sending data when Web Locks are unavailable', async () => {
+    vi.stubGlobal('navigator', {})
+    global.fetch = vi.fn()
+
+    await expect(submitClinicContactRequest(requestPayload, false)).rejects.toMatchObject({
+      reason: 'unsupportedBrowser',
+    })
+    expect(global.fetch).not.toHaveBeenCalled()
+  })
+
+  it('accepts a submitted inquiry with a direct string ID without Web Locks', async () => {
+    vi.stubGlobal('navigator', {})
     global.fetch = vi.fn(async () => Response.json({ id: 'inquiry-43', status: 'submitted' }, { status: 201 }))
 
     await expect(submitClinicContactRequest(requestPayload, true)).resolves.toEqual({ id: 'inquiry-43' })

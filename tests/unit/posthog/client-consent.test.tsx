@@ -388,8 +388,7 @@ describe('browser consent with the installed PostHog SDK', () => {
     async (authenticated) => {
       const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
       const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
-      const { submitClinicContactRequest } =
-        await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+      const { submitClinicContactRequest } = await import('@/features/clinicDetail/contactRequest')
 
       const { default: sdk } = await import('posthog-js')
       const requests: { endpoint: string; payload: Record<string, unknown> }[] = []

@@ -1,18 +1,20 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 const admin = vi.hoisted(() => ({
+  apiURL: '/api/clinics/4',
   dirty: false,
   user: { collection: 'platformStaff', role: 'support' },
-  processing: vi.fn(),
+  processing: false,
+  setProcessing: vi.fn(),
 }))
 vi.mock('@payloadcms/ui', () => ({
   useAuth: () => ({ user: admin.user }),
   useConfig: () => ({ config: { routes: { api: '/api' } } }),
-  useDocumentInfo: () => ({ id: 4, apiURL: '/api/clinics/4', data: { group: 1 }, initialData: { group: 99 } }),
-  useForm: () => ({ setProcessing: admin.processing }),
+  useDocumentInfo: () => ({ id: 4, apiURL: admin.apiURL, data: { group: 1 }, initialData: { group: 99 } }),
+  useForm: () => ({ setProcessing: admin.setProcessing }),
   useFormModified: () => admin.dirty,
-  useFormProcessing: () => false,
+  useFormProcessing: () => admin.processing,
 }))
 import { ClinicGroupMovement } from '@/app/(payload)/components/ClinicGroupMovement'
 afterEach(() => {
@@ -20,12 +22,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 beforeEach(() => {
+  admin.apiURL = '/api/clinics/4'
   admin.dirty = false
+  admin.processing = false
   admin.user = { collection: 'platformStaff', role: 'support' }
-  admin.processing.mockClear()
+  admin.setProcessing.mockClear()
 })
 
 const destination = { id: 2, name: 'Destination network' }
+
+function stubReload() {
+  const reload = vi.fn()
+  const { origin } = window.location
+  vi.stubGlobal('window', Object.create(window, { location: { value: { origin, reload } } }))
+  return reload
+}
 
 async function submitMove() {
   render(<ClinicGroupMovement />)
@@ -38,6 +49,20 @@ async function submitMove() {
 }
 
 describe('Clinic group movement transport', () => {
+  it.each([
+    { collection: 'platformStaff', role: 'content-manager' },
+    { collection: 'clinicStaff', role: 'admin' },
+  ])('does not request or offer groups to $collection with role $role', (user) => {
+    admin.user = user
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+
+    render(<ClinicGroupMovement />)
+
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
   it.each([
     { issue: 'a string pagination flag', page: { docs: [], hasNextPage: 'false' } },
     { issue: 'no pagination flag', page: { docs: [] } },
@@ -73,8 +98,7 @@ describe('Clinic group movement transport', () => {
   })
 
   it('requires fresh confirmation when switching to a group with a whitespace-only name', async () => {
-    const reload = vi.fn()
-    vi.stubGlobal('window', Object.create(window, { location: { value: { reload } } }))
+    const reload = stubReload()
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ docs: [destination], hasNextPage: true }))
@@ -101,14 +125,13 @@ describe('Clinic group movement transport', () => {
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(fetcher).toHaveBeenCalledWith(
-      '/api/clinics/4/group-membership',
+      new URL('/api/clinics/4/group-membership', window.location.origin).href,
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ fromGroupId: 1, toGroupId: 37 }) }),
     )
   })
 
   it('loads all pages with the operator session and reloads after a successful move', async () => {
-    const reload = vi.fn()
-    vi.stubGlobal('window', Object.create(window, { location: { value: { reload } } }))
+    const reload = stubReload()
     const firstGroup = { id: 3, name: 'A'.repeat(200) }
     const fetcher = vi
       .fn()
@@ -121,10 +144,72 @@ describe('Clinic group movement transport', () => {
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(screen.getByRole('option', { name: firstGroup.name })).toHaveValue('3')
-    expect(fetcher).toHaveBeenCalledWith(
+    expect(fetcher).toHaveBeenNthCalledWith(
+      1,
+      '/api/clinicGroups?depth=0&limit=100&sort=name,id&page=1',
+      expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }),
+    )
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
       '/api/clinicGroups?depth=0&limit=100&sort=name,id&page=2',
       expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }),
     )
+  })
+
+  it.each([
+    { query: 'an empty query', apiURL: '/api/clinics/4?', search: '' },
+    { query: 'a locale', apiURL: '/api/clinics/4?locale=de', search: '?locale=de' },
+    { query: 'a draft and locale', apiURL: '/api/clinics/4/?draft=true&locale=de', search: '?draft=true&locale=de' },
+  ])('moves the clinic when the document URL has $query', async ({ apiURL, search }) => {
+    admin.apiURL = apiURL
+    const reload = stubReload()
+    const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
+      options?.method === 'POST'
+        ? Response.json({ id: 4, group: 2 })
+        : Response.json({ docs: [destination], hasNextPage: false }),
+    )
+    vi.stubGlobal('fetch', fetcher)
+
+    await submitMove()
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    const request = fetcher.mock.calls.find(([, options]) => options?.method === 'POST')
+    assert.isDefined(request)
+    expect(new URL(request[0], window.location.origin)).toMatchObject({
+      origin: window.location.origin,
+      pathname: '/api/clinics/4/group-membership',
+      search,
+    })
+  })
+
+  it('detaches a clinic with a null destination and locks the form until the request completes', async () => {
+    admin.user.role = 'admin'
+    const reload = stubReload()
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ docs: [], hasNextPage: false }))
+      .mockResolvedValueOnce(Response.json({ id: 4, group: null }))
+    vi.stubGlobal('fetch', fetcher)
+    render(<ClinicGroupMovement />)
+    const select = screen.getByRole('combobox')
+    await waitFor(() => expect(select).toBeEnabled())
+
+    fireEvent.change(select, { target: { value: 'independent' } })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Move clinic' }))
+
+    expect(select).toBeDisabled()
+    expect(admin.setProcessing).toHaveBeenCalledWith(true)
+    expect(fetcher).toHaveBeenCalledWith(
+      new URL('/api/clinics/4/group-membership', window.location.origin).href,
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromGroupId: 1, toGroupId: null }),
+      }),
+    )
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(admin.setProcessing).toHaveBeenLastCalledWith(false)
   })
 
   it('cancels the pending page request when the clinic form closes', () => {
@@ -140,6 +225,7 @@ describe('Clinic group movement transport', () => {
   })
 
   it('uses the saved current group and dedicated command, and shows a rejected stale operation without claiming success', async () => {
+    const reload = stubReload()
     const fetcher = vi.fn(async (_url: unknown, options?: RequestInit) =>
       options?.method === 'POST'
         ? Response.json({ errors: [{ message: 'Synthetic clinic membership conflict 208.' }] }, { status: 409 })
@@ -151,7 +237,7 @@ describe('Clinic group movement transport', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Synthetic clinic membership conflict 208.'),
     )
     expect(fetcher).toHaveBeenCalledWith(
-      '/api/clinics/4/group-membership',
+      new URL('/api/clinics/4/group-membership', window.location.origin).href,
       expect.objectContaining({
         method: 'POST',
         credentials: 'same-origin',
@@ -159,7 +245,8 @@ describe('Clinic group movement transport', () => {
         body: JSON.stringify({ fromGroupId: 1, toGroupId: 2 }),
       }),
     )
-    expect(admin.processing).toHaveBeenLastCalledWith(false)
+    expect(reload).not.toHaveBeenCalled()
+    expect(admin.setProcessing).toHaveBeenLastCalledWith(false)
   })
 
   it.each([
@@ -186,15 +273,17 @@ describe('Clinic group movement transport', () => {
     expect(screen.getByRole('alert').textContent).toBe(guidance)
   })
 
-  it('keeps pending clinic form edits out of the separate membership command', async () => {
-    admin.dirty = true
-    const fetcher = vi.fn(async () => Response.json({ docs: [], hasNextPage: false }))
+  it.each(['dirty', 'processing'] as const)('blocks membership changes while the clinic form is %s', async (state) => {
+    admin[state] = true
+    const fetcher = vi.fn(async () => Response.json({ docs: [destination], hasNextPage: false }))
     vi.stubGlobal('fetch', fetcher)
     render(<ClinicGroupMovement />)
-    await waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
+    await screen.findByRole('option', { name: destination.name })
     fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'independent' } })
     fireEvent.click(screen.getByRole('checkbox'))
-    expect(screen.getByRole('button', { name: 'Move clinic' })).toBeDisabled()
+    const action = screen.getByRole('button')
+    expect(action).toBeDisabled()
+    fireEvent.click(action)
     expect(fetcher).toHaveBeenCalledOnce()
   })
 })

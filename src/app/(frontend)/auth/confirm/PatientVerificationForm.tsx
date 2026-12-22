@@ -1,16 +1,17 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmPatientEmail, type PatientVerificationResult } from '@/auth/browser/confirmPatientEmail'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
 import { Heading } from '@/components/atoms/Heading'
 import { UiLink } from '@/components/molecules/Link'
-import { PATIENT_INQUIRIES_PATHS, patientInquiriesPath } from '@/i18n/patientInquiriesPath'
+import { patientInquiriesPath } from '@/i18n/patientInquiriesPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { PatientVerificationCopy } from '@/features/uiCopy/patientVerification'
 
-export type PatientVerificationState = 'idle' | 'pending' | 'invalid' | 'retry' | 'completed' | 'inquiry-continuation'
+export type PatientVerificationState = 'idle' | 'pending' | PatientVerificationResult
 export function PatientVerificationForm({
   copy,
   locale = 'de',
@@ -28,23 +29,13 @@ export function PatientVerificationForm({
     csrf ? (inquiryContinuationPending ? 'inquiry-continuation' : 'idle') : 'invalid',
   )
   async function confirm() {
+    if (!csrf) return
     setState('pending')
+    const result = await confirmPatientEmail(csrf)
+    setState(result)
+    if (result !== 'completed') return
     try {
-      const response = await fetch('/auth/callback', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf }),
-        redirect: 'error',
-      })
-      const body = await response.json().catch(() => null)
-      if (response.ok && body?.redirectTo === PATIENT_INQUIRIES_PATHS.de) {
-        if (body.inquiryContinuationPending) setState('inquiry-continuation')
-        else {
-          setState('completed')
-          window.location.assign(patientInquiriesPath(locale))
-        }
-      } else setState(response.status === 503 ? 'retry' : 'invalid')
+      window.location.assign(patientInquiriesPath(locale))
     } catch {
       setState('retry')
     }

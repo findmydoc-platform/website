@@ -21,6 +21,7 @@ import {
 } from '@/utilities/listingComparison/serverData/repositories'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -82,7 +83,6 @@ describe('review public moderation and author withdrawal', () => {
     }
 
     await cleanupTrackedUsers(payload, { staffIds, patientIds })
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
   })
 
@@ -120,7 +120,7 @@ describe('review public moderation and author withdrawal', () => {
 
   async function createScenario(suffix: string) {
     const [{ clinic, doctor }, { clinic: foreignClinic }] = await Promise.all([
-      createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-${suffix}-own` }),
+      createPublicClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-${suffix}-own`, treatmentId }),
       createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-${suffix}-foreign` }),
     ])
     const [patient, otherPatient, moderator, ownClinicStaff, foreignClinicStaff] = await Promise.all([

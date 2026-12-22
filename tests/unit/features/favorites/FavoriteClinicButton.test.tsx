@@ -87,7 +87,15 @@ describe('FavoriteClinicButton', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true'))
     expect(onFavoriteChange).toHaveBeenCalledWith({ isFavorite: true, favoriteId: 55 })
-    expect(fetchMock).toHaveBeenCalledWith('/api/favoriteclinics', expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/favoriteclinics',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clinic: 12 }),
+      }),
+    )
   })
 
   it('deletes a favorite and reflects the unsaved state', async () => {
@@ -106,7 +114,61 @@ describe('FavoriteClinicButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }))
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'false'))
-    expect(fetchMock).toHaveBeenCalledWith('/api/favoriteclinics/55', expect.objectContaining({ method: 'DELETE' }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/favoriteclinics/55',
+      expect.objectContaining({ method: 'DELETE', credentials: 'same-origin' }),
+    )
+  })
+
+  it('uses the injected create and delete operations for a full toggle cycle', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const createFavorite = vi.fn(async () => 73)
+    const deleteFavorite = vi.fn(async () => {})
+    const onFavoriteChange = vi.fn()
+    render(
+      <FavoriteClinicButton
+        clinicId={12}
+        isPatient={true}
+        loginHref="/login/patient"
+        favoriteApi={{ createFavorite, deleteFavorite }}
+        onFavoriteChange={onFavoriteChange}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { pressed: false }))
+    expect(screen.getByRole('button')).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { pressed: true }))
+    expect(await screen.findByRole('button', { pressed: false })).toBeEnabled()
+
+    expect(createFavorite).toHaveBeenCalledWith(12)
+    expect(deleteFavorite).toHaveBeenCalledWith(73)
+    expect(onFavoriteChange).toHaveBeenNthCalledWith(1, { isFavorite: true, favoriteId: 73 })
+    expect(onFavoriteChange).toHaveBeenNthCalledWith(2, { isFavorite: false, favoriteId: null })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reconciles an uncertain create through the injected lookup alone', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 201 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const findExistingFavoriteId = vi.fn(async () => 86)
+    const onFavoriteChange = vi.fn()
+    render(
+      <FavoriteClinicButton
+        clinicId={12}
+        isPatient={true}
+        loginHref="/login/patient"
+        favoriteApi={{ findExistingFavoriteId }}
+        onFavoriteChange={onFavoriteChange}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { pressed: false }))
+
+    expect(await screen.findByRole('button', { pressed: true })).toBeEnabled()
+    expect(findExistingFavoriteId).toHaveBeenCalledWith(12)
+    expect(onFavoriteChange).toHaveBeenCalledWith({ isFavorite: true, favoriteId: 86 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('renders the list variant without an icon when requested', () => {
@@ -137,7 +199,7 @@ describe('FavoriteClinicButton', () => {
     { reason: 'an unsafe decimal ID', status: 201, body: { doc: { id: '9007199254740993' } } },
   ])('looks up the saved clinic after $reason', async ({ status, body }) => {
     const fetchMock = vi
-      .fn()
+      .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse(body, { status }))
       .mockResolvedValueOnce(jsonResponse({ docs: [{ id: 91 }] }))
     const onFavoriteChange = vi.fn()
@@ -156,11 +218,24 @@ describe('FavoriteClinicButton', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true'))
     expect(onFavoriteChange).toHaveBeenCalledWith({ isFavorite: true, favoriteId: 91 })
-    expect(fetchMock).toHaveBeenNthCalledWith(2, expect.stringContaining('/api/favoriteclinics?'), expect.any(Object))
+    const [url, options] = fetchMock.mock.calls[1]!
+    const lookup = new URL(String(url), window.location.href)
+    expect(lookup.origin).toBe(window.location.origin)
+    expect(lookup.pathname).toBe('/api/favoriteclinics')
+    expect(Object.fromEntries(lookup.searchParams)).toEqual({ depth: '0', limit: '1', 'where[clinic][equals]': '12' })
+    expect(options?.method ?? 'GET').toBe('GET')
+    expect(options).toMatchObject({ credentials: 'same-origin', cache: 'no-store' })
   })
 
   it.each([
     { reason: 'the save fails', status: 500, body: { message: 'Network unavailable' }, docs: [] },
+    {
+      reason: 'a rejected lookup contains an ID',
+      status: 409,
+      body: { message: 'Duplicate' },
+      lookupStatus: 403,
+      docs: [{ id: 91 }],
+    },
     {
       reason: 'the lookup also returns an invalid ID',
       status: 201,
@@ -173,47 +248,54 @@ describe('FavoriteClinicButton', () => {
       body: { message: 'Created', doc: null },
       docs: { 0: { id: 91 } },
     },
-  ])('keeps the clinic unsaved and shows an inline error when $reason', async ({ status, body, docs }) => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse(body, { status }))
-      .mockResolvedValueOnce(jsonResponse({ docs }))
-    vi.stubGlobal('fetch', fetchMock)
+  ])(
+    'keeps the clinic unsaved and shows an inline error when $reason',
+    async ({ status, body, docs, lookupStatus }) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(body, { status }))
+        .mockResolvedValueOnce(jsonResponse({ docs }, { status: lookupStatus }))
+      vi.stubGlobal('fetch', fetchMock)
 
-    render(
-      <FavoriteClinicButton
-        clinicId={12}
-        isPatient={true}
-        loginHref="/login/patient?next=%2Fclinics%2Fabc"
-        feedback={{ error: 'Synthetic save error', saved: 'Synthetic success', removed: 'Synthetic removal' }}
-      />,
-    )
+      render(
+        <FavoriteClinicButton
+          clinicId={12}
+          isPatient={true}
+          loginHref="/login/patient?next=%2Fclinics%2Fabc"
+          feedback={{ error: 'Synthetic save error', saved: 'Synthetic success', removed: 'Synthetic removal' }}
+        />,
+      )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Synthetic save error'))
-    expect(screen.queryByText(body.message)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'false')
-  })
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Synthetic save error'))
+      expect(screen.queryByText(body.message)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'false')
+    },
+  )
 
-  it('offers the same return destination when a patient session expires during removal', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: 'Forbidden' }, { status: 403 }))
+  it.each([
+    { action: 'creation', status: 401, initialFavoriteId: null },
+    { action: 'creation', status: 403, initialFavoriteId: null },
+    { action: 'removal', status: 403, initialFavoriteId: 55 },
+  ])('returns to login without another request on $status during $action', async ({ status, initialFavoriteId }) => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: 'Forbidden' }, { status }))
     vi.stubGlobal('fetch', fetchMock)
     const loginHref = '/en/login/patient?next=%2Fen%2Fpatient%2Ffavorites'
     render(
       <FavoriteClinicButton
         clinicId={12}
-        initialFavoriteId={55}
+        initialFavoriteId={initialFavoriteId}
         isPatient={true}
         loginHref={loginHref}
         reauthenticateLabel="Synthetic sign-in action"
-        savedLabel="Synthetic remove action"
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Synthetic remove action' }))
+    fireEvent.click(screen.getByRole('button'))
 
     expect(await screen.findByRole('link', { name: 'Synthetic sign-in action' })).toHaveAttribute('href', loginHref)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Forbidden')).not.toBeInTheDocument()
   })
 })

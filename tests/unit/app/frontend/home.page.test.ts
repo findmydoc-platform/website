@@ -27,6 +27,13 @@ const mocks = vi.hoisted(() => ({
   copyRevision: 'one',
 }))
 
+vi.mock('gsap/ScrollTrigger', () => ({
+  ScrollTrigger: {
+    create: () => ({ progress: 0, kill() {} }),
+    refresh() {},
+  },
+}))
+
 vi.mock('next-intl/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next-intl/server')>()),
   getTranslations: async ({ locale, namespace }: { locale: 'de' | 'en'; namespace: 'blog' | 'website.home' }) => {

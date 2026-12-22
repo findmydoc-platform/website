@@ -104,17 +104,17 @@ async function submit(item: PreparationReceipt, retry: boolean, attemptKey: stri
   const response = await fetch('/api/patient/inquiry-preparations/submit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reference, retry, attemptKey }),
+    body: JSON.stringify({
+      reference,
+      retry,
+      attemptKey,
+      ...(item.status === 'selection-invalid' ? { hold: true } : {}),
+    }),
   })
-  if (response.status === 400) {
-    const body: unknown = await response.json()
-    if (body && typeof body === 'object' && 'field' in body) {
-      return preparationReceiptSchema.parse({ ...item, status: 'selection-invalid', field: body.field })
-    }
-  }
   if (!response.ok) throw new Error('Submission outcome needs reconciliation.')
   const result = preparationReceiptSchema.parse(await response.json())
-  if (result.reference !== reference) throw new Error('Submission outcome needs reconciliation.')
+  if (result.reference !== reference || (result.status === 'selection-invalid' && result.attemptKey !== attemptKey))
+    throw new Error('Submission outcome needs reconciliation.')
   return result
 }
 
@@ -243,6 +243,10 @@ export function useInquiryPreparationHandoff({
               } else if (attemptKey) {
                 return { ...item, status: 'outcome-unknown' as const }
               }
+              if (item.status === 'saved-not-sent') {
+                const initial = initialItems.find((entry) => entry.reference === item.reference)
+                if (initial?.status === 'selection-invalid') return initial
+              }
               return item
             })
             const visible = reconciled.filter(
@@ -254,7 +258,8 @@ export function useInquiryPreparationHandoff({
               visible
                 .filter(
                   (item) =>
-                    item.status === 'outcome-unknown' || (item.status === 'saved-not-sent' && !item.firstAttemptAt),
+                    item.status === 'outcome-unknown' ||
+                    ((item.status === 'saved-not-sent' || item.status === 'selection-invalid') && !item.firstAttemptAt),
                 )
                 .map((item) => item.reference),
             )
@@ -268,7 +273,11 @@ export function useInquiryPreparationHandoff({
             for (const item of visible) {
               if (disposed) return
               if (item.status === 'submitted') applyResult(item.reference, item)
-              else if (item.status === 'saved-not-sent' && !item.firstAttemptAt) await send(item, false)
+              else if (
+                (item.status === 'saved-not-sent' || item.status === 'selection-invalid') &&
+                !item.firstAttemptAt
+              )
+                await send(item, false)
               else if (item.status === 'outcome-unknown') {
                 const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey
                 if (attemptKey) pendingAttempts.current[item.reference] = attemptKey

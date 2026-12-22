@@ -3594,7 +3594,7 @@ const visitInquiryPreparations = async (
 const preparationReceipt = async (
   req: PayloadRequest,
   record: StoredRecord,
-  pairsByClinic?: Map<number, ActivePairs>,
+  pairsByClinic = new Map<number, ActivePairs>(),
 ): Promise<PreparationReceipt> => {
   const submitted = relationId(record.submittedInquiry)
   const clinicId = relationId(record.clinic)
@@ -3612,7 +3612,7 @@ const preparationReceipt = async (
   if (record.firstAttemptAt && !(record.lastAttemptKey && record.lastAttemptSettledAt))
     return { ...receipt, status: 'outcome-unknown' }
 
-  if (pairsByClinic) {
+  {
     let pairs: ActivePairs = []
     if (typeof clinicId === 'number' && clinic?.status === 'approved') {
       const current = pairsByClinic.get(clinicId)
@@ -3937,7 +3937,7 @@ const authorizedPreparation = async (req: PayloadRequest, binding: string, refer
 export async function submitInquiryPreparation(
   req: PayloadRequest,
   binding: string,
-  input: { reference: string; retry: boolean; attemptKey?: string },
+  input: { reference: string; retry: boolean; attemptKey?: string; hold?: boolean },
 ): Promise<PreparationReceipt> {
   patientId(req)
   const provider = await createClient()
@@ -3975,7 +3975,8 @@ export async function submitInquiryPreparation(
           if (
             record.submittedInquiry ||
             (input.attemptKey && record.lastAttemptKey === input.attemptKey) ||
-            (record.firstAttemptAt && (!input.retry || !record.lastAttemptKey || !record.lastAttemptSettledAt))
+            (record.firstAttemptAt &&
+              (input.hold || !input.retry || !record.lastAttemptKey || !record.lastAttemptSettledAt))
           )
             return { record, submit: false }
           const updated = asRecord(
@@ -3987,11 +3988,11 @@ export async function submitInquiryPreparation(
               data: {
                 firstAttemptAt: record.firstAttemptAt || new Date().toISOString(),
                 lastAttemptKey: input.attemptKey ?? randomUUID(),
-                lastAttemptSettledAt: null,
+                lastAttemptSettledAt: input.hold ? new Date().toISOString() : null,
               },
             } as never),
           )
-          return { record: updated, submit: true }
+          return { record: updated, submit: !input.hold }
         })()
         await release()
         return result

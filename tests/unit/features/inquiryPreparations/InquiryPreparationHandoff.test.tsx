@@ -62,12 +62,57 @@ describe('inquiry preparation handoff', () => {
     vi.useRealTimers()
   })
 
+  it('keeps the attempt marker if field rejection did not settle on the server', async () => {
+    request
+      .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))
+      .mockResolvedValueOnce(Response.json({ field: 'pair' }, { status: 400 }))
+      .mockImplementation(async () =>
+        Response.json({ preparations: [{ ...saved, status: 'outcome-unknown' }], nextCursor: null }),
+      )
+    const result = await openInbox()
+    expect(result.current.unknown).toEqual([saved.reference])
+    expect(window.sessionStorage.length).toBe(1)
+  })
+
+  it('holds a stale preparation for explicit retry without submitting it', async () => {
+    const invalid = { ...saved, status: 'selection-invalid', field: 'pair' }
+    request
+      .mockResolvedValueOnce(Response.json({ preparations: [invalid], nextCursor: null }))
+      .mockImplementationOnce(async (_, init) =>
+        Response.json({
+          ...invalid,
+          firstAttemptAt: submitted.firstAttemptAt,
+          attemptKey: JSON.parse(String(init?.body)).attemptKey,
+        }),
+      )
+    const result = await openInbox()
+    expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toMatchObject({
+      reference: saved.reference,
+      hold: true,
+      retry: false,
+    })
+    expect(result.current.items[0]?.firstAttemptAt).toBeTruthy()
+  })
+
   it('reconciles an invalid selection between resume and automatic submission without a retry', async () => {
     const invalid = { ...saved, status: 'selection-invalid', field: 'pair' }
     request
       .mockResolvedValueOnce(Response.json({ preparations: [saved], nextCursor: null }))
       .mockResolvedValueOnce(Response.json({ field: 'pair' }, { status: 400 }))
+      .mockImplementationOnce(async () =>
+        Response.json({
+          preparations: [
+            {
+              ...invalid,
+              firstAttemptAt: submitted.firstAttemptAt,
+              attemptKey: JSON.parse(String(request.mock.calls[1]?.[1]?.body)).attemptKey,
+            },
+          ],
+          nextCursor: null,
+        }),
+      )
     const result = await openInbox()
+    expect(request).toHaveBeenCalledTimes(3)
     expect(result.current.items).toMatchObject([invalid])
     expect(result.current.unknown).toEqual([])
     expect(result.current.loading).toEqual([])

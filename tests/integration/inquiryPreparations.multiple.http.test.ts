@@ -586,6 +586,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     const savedPair = await prepare('pair', email, undefined, destination, pair)
     const savedDoctor = await prepare('doctor', email, savedPair.cookie, destination, doctor)
     const savedTreatment = await prepare('treatment', email, savedPair.cookie, destination, treatment)
+    const held = await prepare('held', email, savedPair.cookie, destination, pair)
     const choices = [
       { field: 'pair', selection: pair, receipt: savedPair.receipt },
       { field: 'doctor', selection: doctor, receipt: savedDoctor.receipt },
@@ -598,7 +599,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
 
     const anonymous = await request('/api/patient/inquiry-preparations', undefined, savedPair.cookie)
     expect((await anonymous.json()).preparations).toEqual(
-      choices.map(({ receipt }) => ({
+      [...choices, held].map(({ receipt }) => ({
         reference: receipt.reference,
         authorizedAt: receipt.authorizedAt,
         expiresAt: receipt.expiresAt,
@@ -608,6 +609,9 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
     await registerPatient(email, savedPair.cookie)
     const cookie = await activate()
     const resumed = await readAll(cookie)
+    const hold = { reference: held.receipt.reference, hold: true, attemptKey: crypto.randomUUID() }
+    const blocked = await request('/api/patient/inquiry-preparations/submit', hold, cookie, 'synthetic-patient')
+    expect(await blocked.json()).toMatchObject({ status: 'selection-invalid', attemptKey: hold.attemptKey })
     for (const { field, receipt, selection } of choices) {
       expect(resumed).toContainEqual(
         expect.objectContaining({ reference: receipt.reference, status: 'selection-invalid', field }),
@@ -636,6 +640,14 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
       expect(direct.status).toBe(400)
       expect(await direct.json()).toMatchObject({ error: { field } })
     }
+    await link(first.doctor.id, second.offer.id)
+    const resumedHold = await request(
+      '/api/patient/inquiry-preparations/submit',
+      { reference: hold.reference },
+      cookie,
+      'synthetic-patient',
+    )
+    expect(await resumedHold.json()).toMatchObject({ status: 'try-again', attemptKey: hold.attemptKey })
     const queue = await request('/api/patient/inquiries', undefined, cookie, 'synthetic-patient')
     expect((await queue.json()).items).toEqual([])
   })

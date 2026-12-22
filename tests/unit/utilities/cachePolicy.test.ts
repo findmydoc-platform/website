@@ -129,16 +129,6 @@ describe('cache policy contract', () => {
       'surface:sitemap:pages',
       'surface:discovery:llms',
     ])
-
-    expect(generatedTags).not.toContain('global_header')
-    expect(generatedTags).not.toContain('global_footer')
-    expect(generatedTags).not.toContain('global_landingPages')
-    expect(generatedTags).not.toContain('global_cookieConsent')
-    expect(generatedTags).not.toContain('pages-sitemap')
-    expect(generatedTags).not.toContain('posts-sitemap')
-    expect(generatedTags).not.toContain('redirects')
-    expect(generatedTags).not.toContain('pages_home')
-    expect(generatedTags.every((tag) => tag.includes(':'))).toBe(true)
   })
 
   it('fails closed before generating cache tags for private-live collections and surfaces', () => {

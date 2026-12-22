@@ -177,6 +177,9 @@ export const PatientWithAvatarFallback: Story = {
     state: patientFallbackState,
   },
   play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('button', { name: /open account menu/i })
+    await expect(within(trigger).getByText('MP', { exact: true })).toBeVisible()
+    await expect(trigger.querySelector('img')).not.toBeInTheDocument()
     await openAccountMenu(canvasElement)
     await expect(screen.getAllByText('Mina Patel').length).toBeGreaterThan(0)
     await verifyPatientMenuItems()

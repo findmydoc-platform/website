@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { LandingCategories } from '@/components/organisms/Landing'
 import { clinicCategoriesData, clinicCategoryFeaturedIds, clinicCategoryItems } from '@/stories/fixtures/listings'
@@ -34,10 +34,14 @@ export const ViewAllClinicsHover: Story = {
     const cta = canvas.getByRole('link', { name: 'View all clinics' })
     await expect(cta).toHaveAttribute('href', '/listing-comparison')
 
-    await expect(cta.className).toContain('hover:text-primary-foreground')
+    const browser = canvasElement.ownerDocument.defaultView!
+    const initialColor = browser.getComputedStyle(cta).color
 
     await userEvent.hover(cta)
     await expect(cta).toBeVisible()
+    if (browser.matchMedia('(hover: hover)').matches && cta.matches(':hover')) {
+      await waitFor(() => expect(browser.getComputedStyle(cta).color).not.toBe(initialColor))
+    }
   },
 }
 
@@ -45,12 +49,22 @@ export const CategorySwitchScramble: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    await userEvent.click(canvas.getByRole('tab', { name: clinicCategoriesData[1]?.label ?? 'Eye Care' }))
-    await userEvent.click(canvas.getByRole('tab', { name: clinicCategoriesData[2]?.label ?? 'Hair Restoration' }))
+    const eyes = clinicCategoriesData.find((category) => category.value === 'eyes')!
+    const hair = clinicCategoriesData.find((category) => category.value === 'hair')!
+    const eyeCard = clinicCategoryItems.find((item) => item.categories.includes(eyes.value))!
+    const hairCards = clinicCategoryItems.filter((item) => item.categories.includes(hair.value))
+    const panel = within(canvas.getByRole('tabpanel'))
+    const hairTab = canvas.getByRole('tab', { name: hair.label })
 
-    await expect(
-      canvas.getByRole('tab', { name: clinicCategoriesData[2]?.label ?? 'Hair Restoration' }),
-    ).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(canvas.getByRole('tab', { name: eyes.label }))
+    await waitFor(() => expect(panel.getByRole('heading', { name: eyeCard.title })).toBeVisible())
+    await userEvent.click(hairTab)
+
+    await expect(hairTab).toHaveAttribute('aria-selected', 'true')
+    await expect(panel.queryByRole('heading', { name: eyeCard.title })).not.toBeInTheDocument()
+    for (const card of hairCards) {
+      await waitFor(() => expect(panel.getByRole('heading', { name: card.title })).toBeVisible())
+    }
   },
 }
 

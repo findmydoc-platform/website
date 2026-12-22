@@ -12,9 +12,24 @@ describe('clinic profile drafts migration', () => {
     expect(migration).not.toMatch(/INSERT INTO "clinic_profile_drafts"/u)
   })
 
-  it('does not copy coordinates or create audit and event history', () => {
-    expect(migration).not.toContain('coordinates')
-    expect(migration).not.toMatch(/audit|event/iu)
+  it('does not write clinic coordinates or audit and event history in forward SQL', () => {
+    const upSource = migration.split('export async function down')[0] ?? migration
+    const sql = upSource.replace(/--[^\n]*|\/\*[\s\S]*?\*\//gu, '')
+    const statements = sql.split(';')
+    const coordinateWrites = statements.filter(
+      (statement) =>
+        /\b(?:CREATE TABLE|ALTER TABLE|INSERT INTO|UPDATE)\s+(?:"public"\.)?"(?:clinics|clinic_profile_drafts)"/iu.test(
+          statement,
+        ) && /"coordinates"/u.test(statement),
+    )
+    const historyTargets = Array.from(
+      sql.matchAll(/\b(?:CREATE TABLE|INSERT INTO|UPDATE|DELETE FROM)\s+(?:"public"\.)?"(\w+)"/giu),
+      ([, table = '']) => table,
+    )
+
+    expect(coordinateWrites).toEqual([])
+    expect(historyTargets.filter((table) => /(?:^|_)audit(?:_|$)/iu.test(table))).toEqual([])
+    expect(historyTargets.filter((table) => /(?:^|_)events?(?:_|$)/iu.test(table))).toEqual([])
   })
 
   it('removes the locked-document relationship before dropping the draft table', () => {

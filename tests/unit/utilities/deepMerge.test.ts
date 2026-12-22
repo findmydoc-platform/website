@@ -53,7 +53,7 @@ describe('deepMerge', () => {
       const target = {
         level1: {
           level2: {
-            level3: { value: 'original' },
+            level3: { value: 'original', retainedValue: 'target only' },
           },
         },
       }
@@ -69,7 +69,7 @@ describe('deepMerge', () => {
       expect(result).toEqual({
         level1: {
           level2: {
-            level3: { value: 'updated', newValue: 'added' },
+            level3: { value: 'updated', newValue: 'added', retainedValue: 'target only' },
           },
         },
       })

@@ -79,7 +79,7 @@ describe('Patient LoginPage', () => {
     ['en', '/listing-comparison?from=login#results', '/en/listing-comparison?from=login#results'],
     ['en', '/patient/favorites?from=login', '/en/patient/favorites?from=login'],
     ['en', '/en/login/patient?next=/', '/en'],
-  ] as const)('opens the %s destination after a successful sign-in with next=%s', async (locale, next, target) => {
+  ] as const)('passes the redirect destination to the %s login form for next=%s', async (locale, next, target) => {
     mockLoginRequest(locale)
     const LoginPage = await getLoginPage()
 

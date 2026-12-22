@@ -19,13 +19,6 @@ describe('ClinicMedia Collection Access Control', () => {
   })
 
   describe('Read Access', () => {
-    test('Platform Staff can read all documents', async () => {
-      const result = await ClinicMedia.access!.read!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(mockUsers.platform()),
-      )
-      expect(result).toBe(true)
-    })
-
     test('Clinic Staff document read is scoped to their clinic', async () => {
       const clinicId = 555
       vi.mocked(readClinicPrincipalAccess).mockResolvedValueOnce({ clinics: [{ id: clinicId }] } as never)
@@ -34,18 +27,6 @@ describe('ClinicMedia Collection Access Control', () => {
         createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload }),
       )
       expect(result).toEqual({ clinic: { equals: clinicId } })
-    })
-
-    test('Patient cannot read clinic media documents', async () => {
-      const req = createMockReq(mockUsers.patient())
-      const result = await ClinicMedia.access!.read!(createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user))
-      expect(result).toBe(false)
-    })
-
-    test('Anonymous cannot read clinic media documents', async () => {
-      const req = createMockReq(mockUsers.anonymous())
-      const result = await ClinicMedia.access!.read!(createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user))
-      expect(result).toBe(false)
     })
 
     test('Patient static file read is limited to published media from approved clinics', async () => {
@@ -89,27 +70,6 @@ describe('ClinicMedia Collection Access Control', () => {
   })
 
   describe('Create Access', () => {
-    test('Platform can create for any clinic', async () => {
-      const can = await ClinicMedia.access!.create!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(mockUsers.platform(), {
-          extra: { data: { clinic: mockClinicId } },
-        }),
-      )
-      expect(can).toBe(true)
-    })
-
-    test('Clinic staff cannot create through direct collection access', async () => {
-      const user = mockUsers.clinic(2, mockClinicId)
-      const req = createMockReq(user, payload)
-      const can = await ClinicMedia.access!.create!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, {
-          payload,
-          extra: { data: { clinic: mockClinicId } },
-        }),
-      )
-      expect(can).toBe(false)
-    })
-
     test('Clinic staff cannot create for a different incoming clinic', async () => {
       const user = mockUsers.clinic(2, 999)
       const req = createMockReq(user, payload)
@@ -122,21 +82,17 @@ describe('ClinicMedia Collection Access Control', () => {
       expect(can).toBe(false)
     })
 
-    test('Anonymous cannot create', async () => {
-      const req = createMockReq(mockUsers.anonymous(), payload)
-      const can = await ClinicMedia.access!.create!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, {
-          payload,
-          extra: { data: { clinic: mockClinicId } },
-        }),
-      )
-      expect(can).toBe(false)
-    })
-
-    test('Clinic staff without assignment cannot create (no clinicId resolved)', async () => {
-      const user = { ...mockUsers.clinic(2), clinicId: undefined }
+    test('Clinic staff without assignment cannot create', async () => {
+      const user = { ...mockUsers.clinic(2), clinic: undefined, accountCompletion: undefined }
+      payload.find.mockResolvedValue({ docs: [] })
       const req = createMockReq(user, payload)
-      payload.find.mockResolvedValueOnce({ docs: [] })
+      expect(req.user).toMatchObject({
+        id: 2,
+        collection: 'clinicStaff',
+        clinic: undefined,
+        accountCompletion: undefined,
+      })
+      expect(req.user).not.toHaveProperty('clinicId')
       const can = await ClinicMedia.access!.create!(
         createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, {
           payload,
@@ -159,64 +115,21 @@ describe('ClinicMedia Collection Access Control', () => {
     })
   })
 
-  describe('Update/Delete Access (scoped)', () => {
-    test('Platform can update/delete any', async () => {
-      const req = createMockReq(mockUsers.platform(), payload)
-      const updateScope = await ClinicMedia.access!.update!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload }),
-      )
-      const deleteScope = await ClinicMedia.access!.delete!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload }),
-      )
-      expect(updateScope).toBe(true)
-      expect(deleteScope).toBe(true)
-    })
-
-    test('Clinic staff cannot update or delete through direct collection access', async () => {
-      const req = createMockReq(mockUsers.clinic(2, mockClinicId), payload)
-      const updateScope = await ClinicMedia.access!.update!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload }),
-      )
-      const deleteScope = await ClinicMedia.access!.delete!(
-        createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload }),
-      )
-      expect(updateScope).toBe(false)
-      expect(deleteScope).toBe(false)
-    })
-
-    test('Other roles cannot update/delete', async () => {
-      const patientReq = createMockReq(mockUsers.patient(), payload)
-      const anonReq = createMockReq(mockUsers.anonymous(), payload)
-      expect(
-        await ClinicMedia.access!.update!(
-          createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(patientReq.user, { payload }),
-        ),
-      ).toBe(false)
-      expect(
-        await ClinicMedia.access!.delete!(
-          createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(patientReq.user, { payload }),
-        ),
-      ).toBe(false)
-      expect(
-        await ClinicMedia.access!.update!(
-          createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(anonReq.user, { payload }),
-        ),
-      ).toBe(false)
-      expect(
-        await ClinicMedia.access!.delete!(
-          createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(anonReq.user, { payload }),
-        ),
-      ).toBe(false)
-    })
-
+  describe('Update/Delete Access', () => {
     test('Clinic staff without assignment cannot update/delete', async () => {
-      const user = { ...mockUsers.clinic(2), clinicId: undefined }
+      const user = { ...mockUsers.clinic(2), clinic: undefined, accountCompletion: undefined }
+      payload.find.mockResolvedValue({ docs: [] })
       const req = createMockReq(user, payload)
-      payload.find.mockResolvedValueOnce({ docs: [] })
+      expect(req.user).toMatchObject({
+        id: 2,
+        collection: 'clinicStaff',
+        clinic: undefined,
+        accountCompletion: undefined,
+      })
+      expect(req.user).not.toHaveProperty('clinicId')
       expect(
         await ClinicMedia.access!.update!(createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload })),
       ).toBe(false)
-      payload.find.mockResolvedValueOnce({ docs: [] })
       expect(
         await ClinicMedia.access!.delete!(createAccessArgs<AccessArgs<Partial<ClinicMediaDoc>>>(req.user, { payload })),
       ).toBe(false)

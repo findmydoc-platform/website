@@ -284,6 +284,7 @@ describe('DoctorSpecialties lifecycle integration', () => {
 
     expect(updated.specializationLevel).toBe('advanced')
     expect(updated.certifications?.length).toBe(1)
+    expect(updated.certifications?.[0]?.certification).toBe('Advanced Certification')
   })
 
   it('allows platform users to delete doctor specialties', async () => {

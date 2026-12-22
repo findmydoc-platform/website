@@ -730,18 +730,17 @@ describe('MCP Post drafts', () => {
     })
   })
 
-  it('rejects an English-first draft, publication controls and unavailable attachments', async () => {
+  it.each([
+    { name: 'an English-first draft', slugSuffix: 'english-first', locale: 'en', fields: {} },
+    { name: 'publication controls', slugSuffix: 'published-status', locale: 'de', fields: { _status: 'published' } },
+    { name: 'unavailable attachments', slugSuffix: 'missing-image', locale: 'de', fields: { heroImage: 2147483647 } },
+  ])('rejects $name', async ({ slugSuffix, locale, fields }) => {
     const key = await createKey({ createDraft: true })
-    const slug = `${prefix}-invalid`
-    const data = { title: 'Test article', slug }
-    for (const args of [
-      { locale: 'en', data },
-      { locale: 'de', data: { ...data, _status: 'published' } },
-      { locale: 'de', data: { ...data, heroImage: 2147483647 } },
-    ]) {
-      const response = await callTool(key, 'managePostDraft', { action: 'create', ...args })
-      expect(Boolean(response.error || response.result?.isError)).toBe(true)
-    }
+    const slug = `${prefix}-${slugSuffix}`
+    await expect(
+      callTool(key, 'managePostDraft', { action: 'create', locale, data: { title: 'Test article', slug, ...fields } }),
+    ).resolves.toMatchObject({ result: { isError: true, structuredContent: { code: 'invalid_input' } } })
+
     const result = await payload.find({
       collection: 'posts',
       draft: true,

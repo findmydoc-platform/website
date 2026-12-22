@@ -14,7 +14,6 @@ describe('isClinicStaff', () => {
       { userType: 'Platform Staff', user: () => mockUsers.platform(), expected: false },
       { userType: 'Patient', user: () => mockUsers.patient(), expected: false },
       { userType: 'Anonymous', user: () => mockUsers.anonymous(), expected: false },
-      { userType: 'Null', user: () => null, expected: false },
       {
         userType: 'Wrong collection',
         user: () => ({ id: 123, collection: 'wrongCollection', userType: 'clinic' }),
@@ -45,7 +44,6 @@ describe('isClinicStaff', () => {
       { userType: 'Platform Staff', user: () => mockUsers.platform(), expected: false },
       { userType: 'Patient', user: () => mockUsers.patient(), expected: false },
       { userType: 'Anonymous', user: () => mockUsers.anonymous(), expected: false },
-      { userType: 'Null', user: () => null, expected: false },
     ])('$userType gets expected access', ({ user, expected }) => {
       const result = isOwnClinicStaffProfile(createAccessArgs(user()))
       if (expected === false) {

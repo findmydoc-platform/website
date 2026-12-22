@@ -33,8 +33,7 @@ describe('LandingHeroSearchBarClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Run homepage search' }))
 
-    expect(mocks.routerPush).toHaveBeenCalledWith('/listing-comparison?specialty=2&location=10&budget=5000')
-    expect(mocks.routerPush.mock.calls[0]?.[0]).not.toContain('service=')
+    expect(mocks.routerPush.mock.calls).toEqual([['/listing-comparison?specialty=2&location=10&budget=5000']])
   })
 
   it('hands the same selected filters to the English comparison', () => {

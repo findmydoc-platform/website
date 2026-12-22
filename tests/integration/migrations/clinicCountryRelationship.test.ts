@@ -20,7 +20,7 @@ const extractSql = (chunk: unknown): string => {
 }
 
 describe('clinic country relationship migration', () => {
-  it('normalizes supported legacy country spellings and rejects every unmapped non-empty value', async () => {
+  it('emits SQL for legacy country mapping and guards against unmapped non-empty values', async () => {
     const execute = vi.fn().mockResolvedValue(undefined)
 
     await up({

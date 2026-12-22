@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cleanupClinicGalleryDraftMedia,
+  CLINIC_GALLERY_CLEANUP_BATCH_SIZE,
+  CLINIC_GALLERY_CLEANUP_CONCURRENCY,
   CLINIC_GALLERY_CLEANUP_RETRY_DELAYS_MS,
 } from '@/features/clinicDashboard/gallery/cleanup'
 
@@ -28,13 +30,14 @@ describe('clinic gallery draft cleanup', () => {
       started.push(String(id))
       return new Promise<void>((resolve) => pending.push(resolve))
     })
-    const ids = Array.from({ length: 20 }, (_, index) => String(index + 1))
+    const ids = Array.from({ length: CLINIC_GALLERY_CLEANUP_BATCH_SIZE + 1 }, (_, index) => String(index + 1))
 
     vi.useFakeTimers()
     try {
       const cleanup = cleanupClinicGalleryDraftMedia(payload, 1, ids, 'gallery-read')
       for (let completed = 0; completed < 12; completed += 1) {
         await vi.advanceTimersByTimeAsync(0)
+        if (completed === 0) expect(started).toHaveLength(CLINIC_GALLERY_CLEANUP_CONCURRENCY)
         expect(started.length - completed).toBeLessThanOrEqual(3)
         expect(pending.length).toBeGreaterThan(0)
         pending.shift()!()

@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { VALID_USER_TYPES, getUserConfig } from '@/auth/config/authConfig'
+import { USER_CONFIG, VALID_USER_TYPES, getUserConfig } from '@/auth/config/authConfig'
 
 describe('authConfig', () => {
   describe('VALID_USER_TYPES', () => {
     it('should contain exactly the supported user types', () => {
       expect([...VALID_USER_TYPES].sort()).toEqual(['clinic', 'patient', 'platform'])
+      expect(Object.keys(USER_CONFIG).sort()).toEqual([...VALID_USER_TYPES].sort())
     })
   })
 

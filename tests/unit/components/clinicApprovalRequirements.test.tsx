@@ -74,6 +74,14 @@ describe('ClinicApprovalRequirements', () => {
     }
 
     const { rerender } = render(<ClinicApprovalRequirements />)
+    expect(screen.getByRole('region')).toHaveClass('requirements-checklist--warning')
+    expect(screen.getByRole('region')).toHaveTextContent('Opening hours')
+    expect(screen.getByRole('region')).toHaveTextContent('Profile gallery')
+    for (const day of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']) {
+      formState.fields[`openingHours.${day}.isClosed`] = { value: true }
+    }
+    formState.fields.profileGallery = { value: [42] }
+    rerender(<ClinicApprovalRequirements />)
     expect(screen.getByRole('region')).toHaveClass('requirements-checklist--success')
     formState.fields.openingHours = { valid: false, errorMessage: 'Enter the weekly schedule.' }
     formState.fields.profileGallery = { valid: false, errorMessage: 'Select a published image.' }

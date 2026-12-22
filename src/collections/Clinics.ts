@@ -359,7 +359,8 @@ export const Clinics: CollectionConfig<'clinics'> = {
               },
               admin: {
                 allowCreate: false,
-                description: 'Public clinic images in display order. The first image is the main image.',
+                components: { Error: CLINIC_APPROVAL_ERROR_COMPONENT },
+                description: `Public clinic images in display order. The first image is the main image. ${CLINIC_APPROVAL_MARKER}.`,
                 isSortable: true,
               },
             },
@@ -631,7 +632,16 @@ export const Clinics: CollectionConfig<'clinics'> = {
         },
         {
           label: 'Opening Hours',
-          fields: [openingHoursField],
+          fields: [
+            {
+              ...openingHoursField,
+              admin: {
+                ...openingHoursField.admin,
+                components: { Error: CLINIC_APPROVAL_ERROR_COMPONENT },
+                description: `Local opening hours for the complete week. ${CLINIC_APPROVAL_MARKER}.`,
+              },
+            },
+          ],
         },
         {
           label: 'Facilities & patient services',

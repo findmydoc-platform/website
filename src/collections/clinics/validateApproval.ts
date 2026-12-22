@@ -3,8 +3,7 @@ import { readClinicPairs } from '@/features/clinicPairs/eligibility'
 import type { Clinic } from '@/payload-types'
 import { resolveMediaDescriptorFromLoadedRelation } from '@/utilities/media/relationMedia'
 import { toValidationFieldErrors } from '../common/conditionalRequirements'
-import { getMissingClinicApprovalRequirements } from './approvalRequirements'
-import { normalizeOpeningHours, validateOpeningHours } from './openingHours'
+import { firstApprovalRequirements, getMissingClinicApprovalRequirements } from './approvalRequirements'
 import { relationId } from './profileGallery'
 
 async function hasPublishedImage(req: PayloadRequest, clinicId: number, gallery: Clinic['profileGallery']) {
@@ -36,21 +35,14 @@ export const validateApprovedClinicCompleteness: CollectionBeforeChangeHook<Clin
   if (data.status === 'approved' && originalDoc?.status !== 'approved') {
     const clinicId = originalDoc?.id
     const profile = { ...originalDoc, ...data }
-    const hours = normalizeOpeningHours(profile.openingHours)
-    if (!hours || validateOpeningHours(hours) !== true) {
-      errors.push({
-        path: 'openingHours',
-        label: 'Opening hours',
-        message: 'Enter opening hours for the whole week and mark the days the clinic is closed.',
-      })
-    }
-    if (!clinicId || !(await hasPublishedImage(req, clinicId, profile.profileGallery))) {
-      errors.push({
-        path: 'profileGallery',
-        label: 'Profile gallery',
-        message: 'Add at least one published image of this clinic to its profile gallery.',
-      })
-    }
+    const { openingHours, profileGallery } = firstApprovalRequirements
+    if (!openingHours.valueIsPresent(profile.openingHours)) errors.push(...toValidationFieldErrors([openingHours]))
+    if (
+      !clinicId ||
+      !profileGallery.valueIsPresent(profile.profileGallery) ||
+      !(await hasPublishedImage(req, clinicId, profile.profileGallery))
+    )
+      errors.push(...toValidationFieldErrors([profileGallery]))
     if (!clinicId || !(await readClinicPairs({ payload: req.payload, req, clinicIds: [clinicId] })).active.length) {
       errors.push({
         path: 'status',

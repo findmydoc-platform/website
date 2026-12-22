@@ -247,6 +247,7 @@ test('previews four specialties and opens every public offer in the directory @s
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         await preview.evaluate((section) => section.scrollIntoView({ block: 'center', behavior: 'instant' }))
         await page.screenshot({
+          caret: 'initial',
           path: testInfo.outputPath(`clinic-shortlist-${locale}-${width}.png`),
           style: 'nextjs-portal { visibility: hidden }',
         })
@@ -600,7 +601,10 @@ test.describe('published clinic overview languages', () => {
         const treatment = page.getByRole('button', { name: new RegExp(labels.treatment) }).first()
         if (width === 320 || width === 375 || width === 1280) {
           await treatment.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
-          await page.screenshot({ path: testInfo.outputPath(`clinic-offer-card-${locale}-${width}.png`) })
+          await page.screenshot({
+            caret: 'initial',
+            path: testInfo.outputPath(`clinic-offer-card-${locale}-${width}.png`),
+          })
         }
         await treatment.press('Enter')
         const treatmentDetails = page.getByRole('dialog', { name: labels.treatment })
@@ -625,9 +629,12 @@ test.describe('published clinic overview languages', () => {
           await expect(treatmentDetails.getByText(text, { exact: true })).toBeVisible()
         }
         if (width === 375 || width === 1280) {
-          await page.screenshot({ path: testInfo.outputPath(`clinic-offer-${locale}-${width}.png`) })
+          await page.screenshot({ caret: 'initial', path: testInfo.outputPath(`clinic-offer-${locale}-${width}.png`) })
           await steps.scrollIntoViewIfNeeded()
-          await page.screenshot({ path: testInfo.outputPath(`clinic-process-${locale}-${width}.png`) })
+          await page.screenshot({
+            caret: 'initial',
+            path: testInfo.outputPath(`clinic-process-${locale}-${width}.png`),
+          })
         }
         const team = treatmentDetails.getByRole('list').filter({ hasText: doctorName })
         await expect(team.getByRole('listitem')).toHaveCount(2)
@@ -836,11 +843,13 @@ test.describe('published clinic overview languages', () => {
         .getByRole('banner')
         .getByRole('button', { name: new RegExp(copy.language) })
         .click()
-      await page
+      const destination = `${profile[alternate].prefix}/clinics/${slug}`
+      const languageLink = page
         .getByRole('dialog', { name: copy.language })
-        .getByRole('link', { name: alternate === 'en' ? 'English' : 'Deutsch' })
-        .click()
-      await expect(page).toHaveURL((url) => url.pathname === `${profile[alternate].prefix}/clinics/${slug}`)
+        .getByRole('link', { name: alternate === 'en' ? 'English' : 'Deutsch', exact: true })
+      await expect(languageLink).toHaveAttribute('href', destination)
+      await Promise.all([page.waitForURL((url) => url.pathname === destination), languageLink.click()])
+      await expect(page.getByText(profile[alternate].description, { exact: true })).toBeVisible()
     }
     await expectNoBrowserIssues(issues)
   })

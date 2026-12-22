@@ -1,6 +1,7 @@
 import { APIError, type PayloadRequest, type Where } from 'payload'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
+import { guardNotificationAuthorizationSession } from '@/features/clinicNotifications/authorizationBarrier'
 import { isCommandTarget } from './changes'
 import { readClinicPairs } from './eligibility'
 import { clinicForPairChange, pairImpact, type PairTarget } from './impact'
@@ -76,6 +77,7 @@ export async function verifyPairLoss(req: PayloadRequest, collection: string, re
   const check = guarded.get(req)
   if (check?.collection !== collection) return
   guarded.delete(req)
+  await guardNotificationAuthorizationSession({ req })
   if (check.transactionID !== (await req.transactionID)) throw conflict()
   requireNotificationTransaction(req, check.transactionID)
   if (

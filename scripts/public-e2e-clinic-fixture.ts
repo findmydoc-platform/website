@@ -1,4 +1,5 @@
-import payload from 'payload'
+import payload, { createLocalReq } from 'payload'
+import { withPreparationStorage } from '../src/features/inquiryPreparations/context'
 
 import type { Clinic } from '../src/payload-types'
 import { fallbackMedicalSpecialtyIconKey } from '../src/utilities/medicalSpecialties/iconKeys'
@@ -467,6 +468,28 @@ async function createTreatmentAssignmentFixtures(
 }
 
 async function cleanupFixture(prefix: string) {
+  const fixtures = await payload.find({
+    collection: 'clinics',
+    where: { slug: { equals: `${prefix}-clinic` } },
+    select: { slug: true },
+    depth: 0,
+    limit: 1,
+    overrideAccess: true,
+  })
+  const fixture = fixtures.docs[0]
+  if (fixture) {
+    const req = await createLocalReq({}, payload)
+    await withPreparationStorage(req, async () => {
+      const removed = await payload.delete({
+        collection: 'inquiryPreparations',
+        where: { clinic: { equals: fixture.id } },
+        req,
+        overrideAccess: true,
+        depth: 0,
+      })
+      if (removed.errors.length) throw new Error('Could not remove the clinic fixture preparations.')
+    })
+  }
   await cleanupTestEntities(payload, 'patientClinicInquiries', prefix)
   await cleanupTestEntities(payload, 'clinictreatments', prefix)
   const doctors = await payload.find({

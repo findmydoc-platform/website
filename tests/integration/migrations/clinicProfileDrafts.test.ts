@@ -14,16 +14,22 @@ describe('clinic profile drafts migration', () => {
 
   it('does not write clinic coordinates or audit and event history in forward SQL', () => {
     const upSource = migration.split('export async function down')[0] ?? migration
-    const sql = upSource.replace(/--[^\n]*|\/\*[\s\S]*?\*\//gu, '')
-    const statements = sql.split(';')
-    const coordinateWrites = statements.filter(
-      (statement) =>
-        /\b(?:CREATE TABLE|ALTER TABLE|INSERT INTO|UPDATE)\s+(?:"public"\.)?"(?:clinics|clinic_profile_drafts)"/iu.test(
-          statement,
-        ) && /"coordinates"/u.test(statement),
-    )
+    const sql = upSource
+      .replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/gu, ' ')
+      .replace(/"(\w+)"/gu, '$1')
+      .replace(/\s+/gu, ' ')
+    const coordinateWrites = sql
+      .split(';')
+      .filter(
+        (statement) =>
+          /\b(?:CREATE TABLE|ALTER TABLE|INSERT INTO|UPDATE) (?:IF (?:NOT )?EXISTS )?(?:ONLY )?(?:public *\. *)?(?:clinics|clinic_profile_drafts)\b/iu.test(
+            statement,
+          ) && /\bcoordinates\b/iu.test(statement),
+      )
     const historyTargets = Array.from(
-      sql.matchAll(/\b(?:CREATE TABLE|INSERT INTO|UPDATE|DELETE FROM)\s+(?:"public"\.)?"(\w+)"/giu),
+      sql.matchAll(
+        /\b(?:CREATE TABLE|INSERT INTO|UPDATE|DELETE FROM) (?:IF NOT EXISTS )?(?:ONLY )?(?:public *\. *)?(\w+)/giu,
+      ),
       ([, table = '']) => table,
     )
 

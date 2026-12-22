@@ -667,7 +667,9 @@ test.describe('published clinic overview languages', () => {
           await doctorDetails.getByRole('button', { name: /^(Schließen|Close)$/i }).click()
           await expect(doctorDetails).toHaveCount(0)
           await expect(doctor).toBeFocused()
-          continue
+
+          await treatment.press('Enter')
+          await expect(treatmentTitle).toBeFocused()
         }
         await expect(treatmentDetails.getByRole('group')).toContainText(labels.price)
         await expect(treatmentDetails.getByText('Our two-visit assessment')).toBeVisible()

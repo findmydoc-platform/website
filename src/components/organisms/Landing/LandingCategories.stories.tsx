@@ -28,18 +28,24 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 
 export const ViewAllClinicsHover: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, loaded }) => {
     const canvas = within(canvasElement)
 
     const cta = canvas.getByRole('link', { name: 'View all clinics' })
     await expect(cta).toHaveAttribute('href', '/listing-comparison')
 
     const browser = canvasElement.ownerDocument.defaultView!
+    const nativeBrowserInput = loaded.nativeBrowserInput as
+      { hover: (target: HTMLElement) => Promise<void> } | undefined
+    await nativeBrowserInput?.hover(canvas.getByRole('heading', { name: 'Our Categories' }))
+    if (nativeBrowserInput) expect(cta.matches(':hover')).toBe(false)
     const initialColor = browser.getComputedStyle(cta).color
 
-    await userEvent.hover(cta)
+    if (nativeBrowserInput) await nativeBrowserInput.hover(cta)
+    else await userEvent.hover(cta)
     await expect(cta).toBeVisible()
-    if (browser.matchMedia('(hover: hover)').matches && cta.matches(':hover')) {
+    if (nativeBrowserInput) {
+      await waitFor(() => expect(cta.matches(':hover')).toBe(true))
       await waitFor(() => expect(browser.getComputedStyle(cta).color).not.toBe(initialColor))
     }
   },

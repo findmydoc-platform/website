@@ -1,6 +1,6 @@
 import React from 'react'
 import '@testing-library/jest-dom'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CacheRevalidationVisibilityViewModel } from '@/features/adminDashboard/cacheRevalidationViewModel'
@@ -32,9 +32,14 @@ vi.mock('@payloadcms/ui/elements/Button', () => ({
 }))
 
 import { CacheRevalidationVisibilityCardView } from '@/components/organisms/CacheRevalidationVisibility/CacheRevalidationVisibilityCardView'
+import { loadCacheRevalidationVisibility } from '@/dashboard/adminDashboard/browser/load-cache-revalidation-visibility'
 import CacheRevalidationVisibilityWidget from '@/dashboard/adminDashboard/CacheRevalidationVisibilityWidget.client'
 
 const originalFetch = global.fetch
+
+afterEach(() => {
+  global.fetch = originalFetch
+})
 
 const createJsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -196,38 +201,165 @@ describe('CacheRevalidationVisibilityCardView', () => {
   })
 })
 
-describe('CacheRevalidationVisibilityWidget', () => {
-  afterEach(() => {
-    global.fetch = originalFetch
+describe('loadCacheRevalidationVisibility', () => {
+  it('authenticates the cancellable request and returns only redacted audit data', async () => {
+    const { signal } = new AbortController()
+    const snapshot = createSnapshot()
+    const event = snapshot.events[0]!
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      createJsonResponse({
+        ...snapshot,
+        events: [
+          {
+            ...event,
+            extra: 'private event details',
+            failuresPreview: [{ ...event.failuresPreview[0], message: 'raw backend stack' }],
+          },
+        ],
+      }),
+    )
+    global.fetch = fetchMock
+
+    const result = await loadCacheRevalidationVisibility(signal)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/cache-revalidation/visibility',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(signal)
+    expect(result).toEqual({ kind: 'loaded', snapshot })
   })
 
-  it('loads the protected endpoint and refreshes on demand', async () => {
-    const fetchMock = vi.fn(async () => createJsonResponse(createSnapshot({ count: 0, events: [] })))
-    global.fetch = fetchMock
+  it('distinguishes malformed audit data from a denied or failed request', async () => {
+    const snapshot = createSnapshot()
+    global.fetch = vi.fn(async () =>
+      createJsonResponse({
+        ...snapshot,
+        events: [{ ...snapshot.events[0], source: null }],
+      }),
+    )
+
+    const result = await loadCacheRevalidationVisibility(new AbortController().signal)
+
+    expect(result.kind).toBe('malformed')
+  })
+
+  it('keeps invalid JSON out of the audit error message', async () => {
+    global.fetch = vi.fn(async () => new Response('private response body'))
+
+    const result = await loadCacheRevalidationVisibility(new AbortController().signal)
+
+    expect(result).toEqual({ kind: 'malformed', message: expect.not.stringContaining('private') })
+  })
+
+  it('distinguishes permission denial from other HTTP failures without reading the error body', async () => {
+    global.fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('private response body', { status: 403 }))
+      .mockResolvedValueOnce(new Response('private response body', { status: 503, statusText: 'Audit unavailable' }))
+
+    const { signal } = new AbortController()
+    await expect(loadCacheRevalidationVisibility(signal)).resolves.toEqual({ kind: 'access-denied' })
+    await expect(loadCacheRevalidationVisibility(signal)).resolves.toEqual({
+      kind: 'failed',
+      message: '503 Audit unavailable',
+    })
+  })
+
+  it('discards an audit response cancelled while the body is being read', async () => {
+    const controller = new AbortController()
+    const response = createJsonResponse(createSnapshot())
+    vi.spyOn(response, 'json').mockImplementation(async () => {
+      controller.abort()
+      return createSnapshot()
+    })
+    global.fetch = vi.fn(async () => response)
+
+    await expect(loadCacheRevalidationVisibility(controller.signal)).resolves.toEqual({ kind: 'aborted' })
+  })
+})
+
+describe('CacheRevalidationVisibilityWidget', () => {
+  it('displays newly recorded audit events on refresh', async () => {
+    global.fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(createJsonResponse(createSnapshot({ count: 0, events: [] })))
+      .mockResolvedValueOnce(createJsonResponse(createSnapshot()))
 
     render(<CacheRevalidationVisibilityWidget />)
 
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
     expect(screen.getByRole('region').querySelector('[aria-live=polite]')?.textContent ?? '').toMatch(/\S/)
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/cache-revalidation/visibility',
-      expect.objectContaining({ credentials: 'include' }),
-    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh cache revalidation visibility' }))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('article')).toHaveTextContent('cache.revalidation.failed')
   })
 
-  it('shows denied state without exposing event data', async () => {
-    global.fetch = vi.fn(async () => createJsonResponse({ error: 'Access denied' }, 403))
+  it('removes previously visible events when refresh is denied', async () => {
+    global.fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(createJsonResponse(createSnapshot()))
+      .mockResolvedValueOnce(createJsonResponse({ error: 'Access denied' }, 403))
 
     render(<CacheRevalidationVisibilityWidget />)
+    expect(await screen.findByRole('article')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button'))
 
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
     expect(screen.getByRole('region').querySelector('[aria-live=polite]')?.textContent ?? '').toMatch(/\S/)
-    expect(screen.queryByText('cache.revalidation.failed')).not.toBeInTheDocument()
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
+  })
+
+  it('keeps the latest audit visible when a superseded request resolves late', async () => {
+    let finishFirstRequest!: (response: Response) => void
+    const firstRequest = new Promise<Response>((resolve) => {
+      finishFirstRequest = resolve
+    })
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(firstRequest)
+      .mockResolvedValueOnce(createJsonResponse(createSnapshot()))
+    global.fetch = fetchMock
+
+    render(<CacheRevalidationVisibilityWidget />, { reactStrictMode: true })
+    expect(await screen.findByRole('article')).toBeInTheDocument()
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+
+    await act(async () => {
+      finishFirstRequest(createJsonResponse({ error: 'Access denied' }, 403))
+    })
+    expect(screen.getByRole('article')).toHaveTextContent('cache.revalidation.failed')
+    expect(screen.getByRole('button')).toBeEnabled()
+  })
+
+  it('aborts the pending audit request when the widget unmounts', () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(createJsonResponse(createSnapshot()))
+    global.fetch = fetchMock
+
+    const { unmount } = render(<CacheRevalidationVisibilityWidget />)
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal
+    expect(signal?.aborted).toBe(false)
+    unmount()
+
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('shows the request failure and enables a retry', async () => {
+    global.fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503, statusText: 'Audit unavailable' }))
+      .mockResolvedValueOnce(createJsonResponse(createSnapshot()))
+
+    render(<CacheRevalidationVisibilityWidget />)
+    await waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
+    const announcement = screen.getByRole('region').querySelector('[aria-live=polite]')
+    expect(announcement).toHaveTextContent('503 Audit unavailable')
+
+    fireEvent.click(screen.getByRole('button'))
+    expect(await screen.findByRole('article')).toBeInTheDocument()
+    expect(announcement).toBeEmptyDOMElement()
   })
 
   it('rejects malformed nested endpoint data at the dashboard adapter boundary', async () => {

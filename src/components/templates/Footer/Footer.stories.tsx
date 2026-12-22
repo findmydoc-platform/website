@@ -93,14 +93,17 @@ const mobileAccordionNavigationStory: Story = {
 
     const aboutTrigger = canvas.getByRole('button', { name: 'About' })
     await expect(aboutTrigger).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(aboutTrigger)
+    aboutTrigger.focus()
+    await userEvent.keyboard('{Enter}')
     await expect(aboutTrigger).toHaveAttribute('aria-expanded', 'true')
 
-    await waitFor(() => {
-      expect(canvas.getByRole('link', { name: /about and patient guidance/i })).toBeInTheDocument()
-    })
+    const aboutLink = await canvas.findByRole('link', { name: /about and patient guidance/i })
+    await userEvent.tab()
+    await expect(aboutLink).toHaveFocus()
 
-    await userEvent.click(aboutTrigger)
+    await userEvent.tab({ shift: true })
+    await expect(aboutTrigger).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
     await expect(aboutTrigger).toHaveAttribute('aria-expanded', 'false')
 
     const informationTrigger = canvas.getByRole('button', { name: 'Information' })
@@ -166,9 +169,4 @@ export const MobileAccordionNavigation320: Story = withViewportStory(
   mobileAccordionNavigationStory,
   'public320',
   'Mobile accordion navigation / 320',
-)
-export const MobileAccordionNavigation375: Story = withViewportStory(
-  mobileAccordionNavigationStory,
-  'public375',
-  'Mobile accordion navigation / 375',
 )

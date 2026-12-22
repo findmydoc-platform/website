@@ -44,16 +44,16 @@ describe('clinic profile gallery hooks', () => {
     ).rejects.toThrow('Profile gallery')
   })
 
-  it('rejects draft and foreign media', async () => {
+  it.each([
+    ['draft media', 2, 1, 'draft'],
+    ['foreign media', 3, 9, 'published'],
+  ] as const)('rejects %s', async (_label, id, clinic, status) => {
     await expect(
       beforeChangeSynchronizeClinicProfileGallery({
-        data: { profileGallery: [2, 3] },
+        data: { profileGallery: [id] },
         operation: 'update',
         originalDoc: { id: 1 },
-        req: buildReq([
-          { id: 2, clinic: 1, status: 'draft' },
-          { id: 3, clinic: 9, status: 'published' },
-        ]),
+        req: buildReq([{ id, clinic, status }]),
       } as never),
     ).rejects.toThrow('Profile gallery')
   })

@@ -73,19 +73,12 @@ describe('Permission Boundary Tests', () => {
   })
 
   describe('Platform Staff Access Patterns', () => {
-    test('Platform staff should bypass all scoping restrictions', async () => {
+    test('Platform staff bypasses scoping without reading clinic access state', async () => {
       const req = createMockReq(mockUsers.platform())
 
       const resourceResult = await platformOrOwnClinicResource({ req })
       expect(resourceResult).toBe(true)
-    })
-
-    test('Platform staff should not trigger database lookups', async () => {
-      const mockPayload = createMockPayload()
-      const req = createMockReq(mockUsers.platform(), mockPayload)
-
-      await platformOrOwnClinicResource({ req })
-      expect(mockPayload.find).not.toHaveBeenCalled()
+      expect(accessStateMocks.readClinicAccessState).not.toHaveBeenCalled()
     })
   })
 

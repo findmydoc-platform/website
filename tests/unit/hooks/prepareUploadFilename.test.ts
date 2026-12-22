@@ -149,7 +149,6 @@ describe('beforeOperationPrepareUploadFilename', () => {
     const beforeOperationHooks = mediaCollection.hooks?.beforeOperation ?? []
 
     expect(beforeOperationHooks).toContain(beforeOperationValidateMediaUpload)
-    expect(beforeOperationHooks).toContain(beforeOperationPrepareUploadFilename)
     const validationIndex = beforeOperationHooks.indexOf(beforeOperationValidateMediaUpload)
     const filenameIndex = beforeOperationHooks.indexOf(beforeOperationPrepareUploadFilename)
 

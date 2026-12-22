@@ -218,13 +218,13 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-async function choose(canvas: ReturnType<typeof within>, label: string, name: string) {
+async function choose(canvas: ReturnType<typeof within>, label: string, name: string, query = name) {
   const trigger = canvas.getByRole('combobox', { name: label })
   await userEvent.click(trigger)
   const popup = within(document.body)
   const search = popup.getByRole('combobox', { name: `Search ${label.toLowerCase()} options` })
   await expect(search).toHaveFocus()
-  await userEvent.type(search, name)
+  await userEvent.type(search, query)
   await userEvent.click(popup.getAllByRole('option', { name })[0]!)
   await expect(trigger).toHaveFocus()
 }
@@ -766,19 +766,24 @@ export const PickerKeyboard: Story = {
     await userEvent.keyboard('{Enter}')
     const search = within(document.body).getByRole('combobox', { name: 'Search treatment options' })
     await expect(search).toHaveFocus()
-    await userEvent.type(search, 'nonexistent option')
+    await userEvent.type(search, 'x')
     await userEvent.click(within(document.body).getByRole('button', { name: 'Clear search' }))
     await expect(search).toHaveValue('')
     await expect(search).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect(trigger).toHaveFocus()
 
-    for (const [label, choices] of [
-      ['Treatment', args.data.treatments],
-      ['Doctor', args.data.doctors.filter((doctor) => args.data.treatments.at(-1)?.doctorIds?.includes(doctor.id))],
+    for (const [label, choices, initialPrefix, filteredPrefix] of [
+      ['Treatment', args.data.treatments, 'Fami', 'Rout'],
+      [
+        'Doctor',
+        args.data.doctors.filter((doctor) => args.data.treatments.at(-1)?.doctorIds?.includes(doctor.id)),
+        'Dr. L',
+        'Dr. N',
+      ],
     ] as const) {
       const name = choices.at(-1)!.name
-      await choose(canvas, label, name)
+      await choose(canvas, label, name, initialPrefix)
       const picker = canvas.getByRole('combobox', { name: label })
       await userEvent.keyboard('{Enter}')
       const searchLabel = `Search ${label.toLowerCase()} options`
@@ -811,8 +816,9 @@ export const PickerKeyboard: Story = {
         expect(filteredSearch).not.toHaveAttribute('aria-activedescendant')
       })
       await userEvent.clear(filteredSearch)
-      await userEvent.type(filteredSearch, choices[0]!.name)
+      await userEvent.type(filteredSearch, filteredPrefix)
       const filteredChoice = await filteredPopup.findByRole('option', { name: choices[0]!.name, selected: true })
+      await expect(filteredPopup.getAllByRole('option')).toHaveLength(1)
       await expect(filteredSearch).toHaveAttribute('aria-activedescendant', filteredChoice.id)
       filteredPopup.getByRole('button', { name: 'Clear search' }).focus()
       await userEvent.keyboard('{Enter}')

@@ -18,7 +18,7 @@ describe('review versioned moderation foundation migration', () => {
     expect(upSource).toContain('CREATE INDEX "reviews_withdrawal_state_idx"')
   })
 
-  it('creates one neutral baseline version for reviews without native history', () => {
+  it('defines a neutral baseline insert with a guard for existing review versions', () => {
     expect(upSource).toContain('INSERT INTO "_reviews_v"')
     expect(upSource).toContain('\'none\'::"enum__reviews_v_version_public_measure"')
     expect(upSource).toContain('\'active\'::"enum__reviews_v_version_withdrawal_state"')

@@ -43,11 +43,12 @@ describe('Footer template', () => {
     },
   ]
 
-  it('renders nav and social links', () => {
+  it('renders navigation, social links and the platform disclaimer', () => {
     render(<Footer footerGroups={footerGroups} />)
 
     expect(screen.getAllByRole('link', { name: 'About us' }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('link', { name: 'Meta' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(DISCLAIMER_COPY.platform).length).toBeGreaterThan(0)
   })
 
   it('hides hard-coded social destinations in Holding mode', () => {
@@ -99,11 +100,5 @@ describe('Footer template', () => {
     expect(screen.queryByRole('button', { name: 'Services' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Information' })).not.toBeInTheDocument()
     expect(within(legalQuickLinks).getByRole('link', { name: 'Privacy Policy' })).toBeInTheDocument()
-  })
-
-  it('renders the platform disclaimer in the footer flow', () => {
-    render(<Footer footerGroups={footerGroups} />)
-
-    expect(screen.getAllByText(DISCLAIMER_COPY.platform).length).toBeGreaterThan(0)
   })
 })

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { FAQSection } from '@/components/organisms/FAQ'
 
 describe('FAQSection', () => {
-  it('renders heading and description', () => {
+  it('renders a single question', () => {
     render(
       <FAQSection
         title="FAQ"
@@ -16,13 +16,14 @@ describe('FAQSection', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'FAQ' })).toBeInTheDocument()
-    expect(screen.getByText('Common questions.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Question 1?' })).toBeInTheDocument()
   })
 
   it('supports default open item and switching between items', () => {
     render(
       <FAQSection
         title="FAQ"
+        description="Common questions."
         defaultOpenItemId="q1"
         items={[
           { id: 'q1', question: 'Question 1?', answer: 'Answer 1.' },
@@ -31,6 +32,8 @@ describe('FAQSection', () => {
       />,
     )
 
+    expect(screen.getByRole('heading', { name: 'FAQ' })).toBeInTheDocument()
+    expect(screen.getByText('Common questions.')).toBeInTheDocument()
     expect(screen.getByText('Answer 1.')).toBeVisible()
     const answer2Initial = screen.queryByText('Answer 2.')
     if (answer2Initial) {

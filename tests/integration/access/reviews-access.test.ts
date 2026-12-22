@@ -231,6 +231,7 @@ describe('Reviews access', () => {
         treatmentId,
         comment: 'Pending review',
         status: 'pending',
+        starRating: 2,
       }),
       overrideAccess: true,
     })
@@ -244,6 +245,7 @@ describe('Reviews access', () => {
         treatmentId,
         comment: 'Approved review',
         status: 'approved',
+        starRating: 5,
       }),
       overrideAccess: true,
     })
@@ -257,7 +259,7 @@ describe('Reviews access', () => {
     })
 
     expect(anonymousRead.docs).toHaveLength(1)
-    expect(anonymousRead.docs[0]?.id).toBe(approvedReview.id)
+    expect(anonymousRead.docs[0]).toMatchObject({ id: approvedReview.id, status: 'approved' })
     expect((anonymousRead.docs[0] as Record<string, unknown> | undefined)?.patient).toBeUndefined()
 
     const patientReader = await createPatientTestUser(payload, {
@@ -273,7 +275,7 @@ describe('Reviews access', () => {
     })
 
     expect(patientRead.docs).toHaveLength(1)
-    expect(patientRead.docs[0]?.id).toBe(approvedReview.id)
+    expect(patientRead.docs[0]).toMatchObject({ id: approvedReview.id, status: 'approved' })
     expect((patientRead.docs[0] as Record<string, unknown> | undefined)?.patient).toBeUndefined()
 
     const clinicUser = await createClinicTestUser(payload, {
@@ -290,7 +292,7 @@ describe('Reviews access', () => {
     })
 
     expect(clinicRead.docs).toHaveLength(1)
-    expect(clinicRead.docs[0]?.id).toBe(approvedReview.id)
+    expect(clinicRead.docs[0]).toMatchObject({ id: approvedReview.id, status: 'approved' })
     expect((clinicRead.docs[0] as Record<string, unknown> | undefined)?.patient).toBeUndefined()
 
     const moderator = await createPlatformUser(`${slugPrefix}-platform-reader`)

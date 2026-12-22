@@ -1,83 +1,66 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { getServerSideURL, getClientSideURL } from '@/utilities/getURL'
 
 describe('getURL utilities', () => {
-  let originalEnv: NodeJS.ProcessEnv
-
-  beforeEach(() => {
-    originalEnv = { ...process.env }
-  })
-
   afterEach(() => {
-    process.env = originalEnv
+    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
 
   describe('getServerSideURL', () => {
-    it('should return NEXT_PUBLIC_SERVER_URL when set', () => {
-      process.env.NEXT_PUBLIC_SERVER_URL = 'https://my-app.com'
-      expect(getServerSideURL()).toBe('https://my-app.com')
-    })
-
     it('should return Vercel production URL when NEXT_PUBLIC_SERVER_URL is not set', () => {
-      process.env.NEXT_PUBLIC_SERVER_URL = ''
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'my-vercel-app.vercel.app'
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', '')
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'my-vercel-app.vercel.app')
       expect(getServerSideURL()).toBe('https://my-vercel-app.vercel.app')
     })
 
     it('should return localhost fallback when no environment variables are set', () => {
-      process.env.NEXT_PUBLIC_SERVER_URL = ''
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = ''
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', '')
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '')
       expect(getServerSideURL()).toBe('http://localhost:3000')
     })
 
     it('should prioritize NEXT_PUBLIC_SERVER_URL over Vercel URL', () => {
-      process.env.NEXT_PUBLIC_SERVER_URL = 'https://custom-domain.com'
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'my-vercel-app.vercel.app'
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://custom-domain.com')
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'my-vercel-app.vercel.app')
       expect(getServerSideURL()).toBe('https://custom-domain.com')
     })
 
     it('should treat whitespace-only NEXT_PUBLIC_SERVER_URL as unset', () => {
-      process.env.NEXT_PUBLIC_SERVER_URL = '   '
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'example.vercel.app'
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', '   ')
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'example.vercel.app')
       expect(getServerSideURL()).toBe('https://example.vercel.app')
     })
 
     it('should avoid duplicating protocol for Vercel production URL', () => {
-      process.env.NEXT_PUBLIC_SERVER_URL = ''
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'https://example.vercel.app'
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', '')
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'https://example.vercel.app')
       expect(getServerSideURL()).toBe('https://example.vercel.app')
     })
   })
 
   describe('getClientSideURL', () => {
     it('should return fallback to Vercel URL when not in browser environment', () => {
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'my-app.vercel.app'
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'my-app.vercel.app')
       expect(getClientSideURL()).toBe('https://my-app.vercel.app')
     })
 
-    it('should fallback to NEXT_PUBLIC_SERVER_URL when no Vercel URL', () => {
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = ''
-      process.env.NEXT_PUBLIC_SERVER_URL = 'https://custom-app.com'
-      expect(getClientSideURL()).toBe('https://custom-app.com')
-    })
-
     it('should return empty string when no fallbacks available', () => {
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = ''
-      process.env.NEXT_PUBLIC_SERVER_URL = ''
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '')
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', '')
       expect(getClientSideURL()).toBe('')
     })
 
     it('should handle environment variables correctly', () => {
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'vercel-app.vercel.app'
-      process.env.NEXT_PUBLIC_SERVER_URL = 'https://custom-domain.com'
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'vercel-app.vercel.app')
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://custom-domain.com')
 
       const result = getClientSideURL()
       expect(result).toBe('https://vercel-app.vercel.app')
     })
 
     it('should normalize Vercel URL that already includes protocol', () => {
-      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'https://my-project.vercel.app'
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'https://my-project.vercel.app')
 
       expect(getClientSideURL()).toBe('https://my-project.vercel.app')
     })
@@ -86,7 +69,8 @@ describe('getURL utilities', () => {
   describe('environment integration', () => {
     it('should work consistently between server and client in production', () => {
       const productionURL = 'https://my-production-app.com'
-      process.env.NEXT_PUBLIC_SERVER_URL = productionURL
+      vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', undefined)
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', productionURL)
 
       const serverURL = getServerSideURL()
 

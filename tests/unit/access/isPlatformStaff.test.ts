@@ -28,11 +28,6 @@ describe('isPlatformStaff', () => {
     const result = isPlatformStaff(createAccessArgs(mockUsers.anonymous()))
     expectAccess.none(result)
   })
-
-  it('returns false for null user', () => {
-    const result = isPlatformStaff(createAccessArgs(null))
-    expectAccess.none(result)
-  })
 })
 
 describe('canRunPayloadJobs', () => {

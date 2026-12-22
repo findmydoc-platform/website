@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest'
 import noUncheckedJsonAssertion from '../../../scripts/eslint/no-unchecked-json-assertion.mjs'
 
 const rule = 'findmydoc/no-unchecked-json-assertion'
-const eslint = new ESLint({ ruleFilter: ({ ruleId }) => ruleId === rule })
+const eslint = new ESLint({
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false } } },
+  ruleFilter: ({ ruleId }) => ruleId === rule,
+})
 
 async function lint(code: string, filePath = 'src/app/api/read/route.ts') {
   const [result] = await eslint.lintText(code, { filePath })

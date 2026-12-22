@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 
 import { routePrefetchOwner } from '../../../scripts/eslint/route-prefetch.mjs'
 
-const eslint = new ESLint()
+const eslint = new ESLint({
+  overrideConfig: {
+    languageOptions: { parserOptions: { projectService: false } },
+    rules: { '@typescript-eslint/switch-exhaustiveness-check': 'off' },
+  },
+})
 
 describe('route prefetch policy', () => {
   it.each([

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -120,20 +120,25 @@ describe('PatientInquiriesController', () => {
   })
 
   it.each(['doctor', 'treatment', 'pair'] as const)(
-    'explains a stale %s on resume without sending it',
+    'shows the %s correction on resume without retrying a held inquiry',
     async (field) => {
       const messages = structuredClone(patientInquiryStoryMessages.en)
       const handoff = messages.website.inquiry.handoff!
+      handoff.name = 'Synthetic preparations'
       handoff[`${field}Unavailable`] = `Fix synthetic ${field}`
       const receipt = {
         reference: '730dc63f-2998-47b6-bf13-350cf0e87494',
         authorizedAt: '2026-11-15T12:00:00.000Z',
         expiresAt: '2026-11-16T12:00:00.000Z',
+        firstAttemptAt: '2026-11-15T12:01:00.000Z',
+        attemptKey: '9c62f249-6343-4f4b-9eb3-6807b9d6cb1b',
         status: 'selection-invalid' as const,
         field,
         clinicName: 'Sample Clinic',
       }
-      const reads = vi.fn().mockResolvedValueOnce(Response.json({ preparations: [receipt], nextCursor: null }))
+      const reads = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({ preparations: [receipt], nextCursor: null }))
       vi.stubGlobal('fetch', reads)
       render(
         <RuntimePatientInquiriesController
@@ -141,12 +146,15 @@ describe('PatientInquiriesController', () => {
           api={createApi()}
           loginHref="/login/patient"
           mode="index"
-          initialPreparations={[receipt]}
+          initialPreparations={[]}
         />,
       )
-      const notice = await screen.findByText(`Fix synthetic ${field}`)
-      expect(notice.closest('li')?.querySelector('button')).toBeNull()
-      expect(reads).toHaveBeenCalledTimes(1)
+      const preparations = within(await screen.findByRole('region', { name: handoff.name }))
+      expect(preparations.getAllByRole('status').map((notice) => notice.textContent)).toContain(
+        `Fix synthetic ${field}`,
+      )
+      expect(preparations.queryByRole('button')).toBeNull()
+      expect(reads.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET'])
     },
   )
 

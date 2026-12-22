@@ -270,12 +270,23 @@ describe('Changes to active clinic assignments', () => {
       doctorId: String(pair.doctor.id),
     }
     const preview = (await (await post(change)).json()).error.preview
+    const observed: unknown[] = []
     const hooks = payload.collections.clinictreatments.config.hooks
     const original = hooks.afterChange
     hooks.afterChange = [
       ...(original ?? []),
-      ({ doc }) => {
-        if (doc.id === pair.offer.id && !doc.active) throw new Error('Rejected offer write')
+      async ({ doc, req }) => {
+        if (doc.id === pair.offer.id && !doc.active) {
+          const links = await payload.find({
+            collection: 'doctortreatments',
+            where: { id: { equals: pair.assignment.id } },
+            req,
+            depth: 0,
+          })
+          const doctor = await payload.findByID({ collection: 'doctors', id: pair.doctor.id, req, depth: 0 })
+          observed.push({ links: links.totalDocs, active: doctor.active })
+          throw new Error('Rejected offer write')
+        }
         return doc
       },
     ]
@@ -284,6 +295,7 @@ describe('Changes to active clinic assignments', () => {
     } finally {
       hooks.afterChange = original
     }
+    expect(observed).toEqual([{ links: 0, active: false }])
     expect((await payload.findByID({ collection: 'doctortreatments', id: pair.assignment.id, depth: 0 })).doctor).toBe(
       pair.doctor.id,
     )

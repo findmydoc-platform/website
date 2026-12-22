@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import sharp from 'sharp'
@@ -91,7 +91,8 @@ describe('clinic profile draft lifecycle', () => {
     const city = cityResult.docs[0]
     if (!city) throw new Error('Expected Türkiye baseline city')
     cityId = city.id
-
+  })
+  beforeEach(async () => {
     clinic = await payload.create({
       collection: 'clinics',
       data: {
@@ -130,7 +131,7 @@ describe('clinic profile draft lifecycle', () => {
     req = await createLocalReq({}, payload)
   })
 
-  afterAll(async () => {
+  afterEach(async () => {
     if (!payload || !clinic) return
     await payload.delete({
       collection: 'clinicProfileDrafts',

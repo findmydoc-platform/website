@@ -83,8 +83,13 @@ describe('Clinic Dashboard treatment endpoints', () => {
   })
 
   it('requires an explicit pair contract, treatment edit access and a scoped intent', async () => {
-    const req = request({ change: { kind: 'deactivateDoctor', doctorId: '42' }, affected: [] })
-    expect((await clinicDashboardPairChangeHandler(req)).status).toBe(400)
+    const change = { kind: 'deactivateDoctor', doctorId: '42' }
+    for (const header of [undefined, 'clinic-pairs-future']) {
+      const valid = request({ change })
+      if (header) valid.headers.set('X-Findmydoc-Clinic-Pairs-Contract', header)
+      expect((await clinicDashboardPairChangeHandler(valid)).status).toBe(400)
+    }
+    const req = request({ change, affected: [] })
     req.headers.set('X-Findmydoc-Clinic-Pairs-Contract', 'clinic-pairs-v1')
     expect((await clinicDashboardPairChangeHandler(req)).status).toBe(400)
     mocks.bootstrap.mockResolvedValue({

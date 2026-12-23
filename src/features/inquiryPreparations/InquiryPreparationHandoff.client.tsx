@@ -112,6 +112,7 @@ export function useInquiryPreparationHandoff({
       )
       if (result.status === 'submitted') {
         submitted.current.set(reference, result)
+        setErrors((current) => (current[reference] ? { ...current, [reference]: '' } : current))
         setLoading((current) => current.filter((item) => item !== reference))
         const clinic = result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName
         const message = clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic')

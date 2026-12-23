@@ -254,6 +254,46 @@ describe('PatientInquiriesController', () => {
     },
   )
 
+  it('clears the failed retry when another status check confirms delivery before the list refreshes', async () => {
+    const failed = { ...pendingPreparation, status: 'try-again' as const }
+    const followUp = deferred<Response>()
+    const reads = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(preparationPage(failed, otherPreparation))
+      .mockReturnValueOnce(followUp.promise)
+      .mockImplementationOnce(async (_, init) =>
+        Response.json({ ...failed, attemptKey: JSON.parse(String(init?.body)).attemptKey }),
+      )
+    vi.stubGlobal('fetch', reads)
+    const readQueue = vi.fn().mockResolvedValueOnce(queue).mockReturnValue(deferred<PatientInquiryQueueDTO>().promise)
+    render(
+      <PatientInquiriesController
+        api={createApi({ readQueue })}
+        loginHref="/login"
+        mode="index"
+        initialPreparations={[failed, otherPreparation]}
+      />,
+    )
+
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+    const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
+    const region = within(screen.getByRole('region', { name: handoff.name }))
+    fireEvent.click(region.getByRole('button', { name: handoff.retry }))
+    expect(await region.findByRole('alert')).toBeTruthy()
+
+    await act(async () => {
+      followUp.resolve(
+        preparationPage(submittedPreparation, { ...otherPreparation, status: 'submitted', inquiryId: '80' }),
+      )
+    })
+    expect(region.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/en/patient/inquiries/23',
+      '/en/patient/inquiries/80',
+    ])
+    expect(region.queryByRole('alert')).toBeNull()
+    expect(region.queryByRole('button', { name: handoff.retry })).toBeNull()
+  })
+
   it('announces all simultaneous confirmations together and only new confirmations later', async () => {
     const messages = confirmationMessages()
     const middle = {
@@ -294,11 +334,14 @@ describe('PatientInquiriesController', () => {
 
   it('updates the same live region for consecutive confirmations with identical clinic names', async () => {
     const second = { ...otherPreparation, clinicName: pendingPreparation.clinicName }
+    const confirmed = { ...second, status: 'submitted' as const, inquiryId: '80' }
     const followUp = deferred<Response>()
+    const lateFocus = deferred<Response>()
     const reads = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(preparationPage(submittedPreparation, second))
       .mockReturnValueOnce(followUp.promise)
+      .mockReturnValueOnce(lateFocus.promise)
     vi.stubGlobal('fetch', reads)
     render(
       <RuntimePatientInquiriesController
@@ -313,17 +356,24 @@ describe('PatientInquiriesController', () => {
     await waitFor(() => expect(confirmations()).toHaveLength(1))
     const region = confirmations()[0]!
     expect(region.textContent).toBe('Confirmed for Sample Clinic.')
+    fireEvent(window, new Event('focus'))
+    expect(reads).toHaveBeenCalledTimes(3)
     const onChange = vi.fn()
     const observer = new MutationObserver(onChange)
     observer.observe(region, { childList: true, characterData: true, subtree: true })
     try {
       await act(async () => {
-        followUp.resolve(preparationPage(submittedPreparation, { ...second, status: 'submitted', inquiryId: '80' }))
+        followUp.resolve(preparationPage(submittedPreparation, confirmed))
       })
       expect(confirmations()).toHaveLength(1)
       expect(confirmations()[0]).toBe(region)
       expect(region.textContent).toBe('Confirmed for Sample Clinic.')
-      expect(onChange).toHaveBeenCalled()
+      expect(onChange).toHaveBeenCalledOnce()
+
+      await act(async () => lateFocus.resolve(preparationPage(submittedPreparation, confirmed)))
+      expect(confirmations()).toHaveLength(1)
+      expect(confirmations()[0]).toBe(region)
+      expect(onChange).toHaveBeenCalledOnce()
     } finally {
       observer.disconnect()
     }

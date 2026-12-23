@@ -95,6 +95,13 @@ const submittedPreparation = {
   inquiryId: '23',
 } satisfies PreparationReceipt
 
+const otherPreparation = {
+  ...pendingPreparation,
+  reference: 'a1f8832e-bd98-4a2d-b763-657897a99745',
+  attemptKey: '7b236029-1561-411c-a688-bfbf289c942d',
+  clinicName: 'Another Clinic',
+}
+
 const preparationPage = (...preparations: PreparationReceipt[]) => Response.json({ preparations, nextCursor: null })
 
 const createApi = (overrides: Partial<PatientInquiriesApi> = {}): PatientInquiriesApi => ({
@@ -201,49 +208,86 @@ describe('PatientInquiriesController', () => {
     expect(preparations.queryByRole('button')).toBeNull()
   })
 
-  it('protects a confirmed inquiry from a stale focus response while the first inquiry is still pending', async () => {
-    const first = {
+  it('announces all simultaneous confirmations together and only new confirmations later', async () => {
+    const messages = structuredClone(patientInquiryStoryMessages.en)
+    messages.website.inquiry.handoff!.sentAnnouncement = 'Confirmed for {clinic}.'
+    const middle = {
       ...pendingPreparation,
-      reference: 'a1f8832e-bd98-4a2d-b763-657897a99745',
-      attemptKey: '7b236029-1561-411c-a688-bfbf289c942d',
-      clinicName: 'Another Clinic',
+      reference: '66eecf1f-e7ea-4041-84e4-7cee23658a56',
+      attemptKey: '86cec91a-f97c-45e8-8049-d2c11eff095b',
+      clinicName: 'Middle Clinic',
     }
-    const initialRead = deferred<Response>()
-    const focusRead = deferred<Response>()
-    const firstStatus = deferred<Response>()
+    const last = { ...otherPreparation, status: 'submitted' as const, inquiryId: '80' }
+    const middleRead = deferred<Response>()
     const reads = vi
       .fn<typeof fetch>()
-      .mockReturnValueOnce(initialRead.promise)
-      .mockReturnValueOnce(focusRead.promise)
-      .mockReturnValueOnce(firstStatus.promise)
+      .mockResolvedValueOnce(preparationPage(submittedPreparation, middle, last))
+      .mockReturnValueOnce(middleRead.promise)
     vi.stubGlobal('fetch', reads)
     render(
-      <PatientInquiriesController
+      <RuntimePatientInquiriesController
         api={createApi()}
         loginHref="/login"
         mode="index"
-        initialPreparations={[first, pendingPreparation]}
+        messages={messages}
+        initialPreparations={[pendingPreparation, middle, otherPreparation]}
       />,
     )
-    await waitFor(() => expect(reads).toHaveBeenCalledOnce())
-    fireEvent(window, new Event('focus'))
-    await act(async () => initialRead.resolve(preparationPage(first, submittedPreparation)))
-    const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
-    const preparations = within(screen.getByRole('region', { name: handoff.name }))
-    expect(preparations.getByRole('link').getAttribute('href')).toBe('/en/patient/inquiries/23')
 
-    await act(async () => focusRead.resolve(preparationPage(first, { ...pendingPreparation, status: 'try-again' })))
-    expect(preparations.getByRole('link').getAttribute('href')).toBe('/en/patient/inquiries/23')
-    expect(preparations.queryByRole('button', { name: handoff.retry })).toBeNull()
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+    const statuses = () => screen.getAllByRole('status').map((status) => status.textContent)
+    expect(statuses()).toContain('Confirmed for Sample Clinic. Confirmed for Another Clinic.')
 
     await act(async () => {
-      firstStatus.resolve(preparationPage({ ...first, status: 'submitted', inquiryId: '80' }, submittedPreparation))
+      middleRead.resolve(
+        preparationPage(submittedPreparation, { ...middle, status: 'submitted', inquiryId: '42' }, last),
+      )
     })
-    expect(preparations.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/en/patient/inquiries/80',
-      '/en/patient/inquiries/23',
-    ])
+    expect(statuses()).toContain('Confirmed for Middle Clinic.')
   })
+
+  it.each(['focus', 'initial'])(
+    'protects a confirmed inquiry from a stale %s response while the first inquiry is still pending',
+    async (staleRead) => {
+      const initialRead = deferred<Response>()
+      const focusRead = deferred<Response>()
+      const firstStatus = deferred<Response>()
+      const reads = vi
+        .fn<typeof fetch>()
+        .mockReturnValueOnce(initialRead.promise)
+        .mockReturnValueOnce(focusRead.promise)
+        .mockReturnValueOnce(firstStatus.promise)
+      vi.stubGlobal('fetch', reads)
+      render(
+        <PatientInquiriesController
+          api={createApi()}
+          loginHref="/login"
+          mode="index"
+          initialPreparations={[otherPreparation, pendingPreparation]}
+        />,
+      )
+      await waitFor(() => expect(reads).toHaveBeenCalledOnce())
+      fireEvent(window, new Event('focus'))
+      const [current, late] = staleRead === 'focus' ? [initialRead, focusRead] : [focusRead, initialRead]
+      await act(async () => current.resolve(preparationPage(otherPreparation, submittedPreparation)))
+      const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
+      const preparations = within(screen.getByRole('region', { name: handoff.name }))
+      const links = () => preparations.getAllByRole('link').map((link) => link.getAttribute('href'))
+      expect(links()).toEqual(['/en/patient/inquiries/23'])
+
+      await act(async () => {
+        late.resolve(preparationPage(otherPreparation, { ...pendingPreparation, status: 'try-again' }))
+      })
+      expect(links()).toEqual(['/en/patient/inquiries/23'])
+      expect(preparations.queryByRole('button', { name: handoff.retry })).toBeNull()
+
+      await act(async () => {
+        const confirmed = { ...otherPreparation, status: 'submitted' as const, inquiryId: '80' }
+        firstStatus.resolve(preparationPage(confirmed, submittedPreparation))
+      })
+      expect(links()).toEqual(['/en/patient/inquiries/80', '/en/patient/inquiries/23'])
+    },
+  )
 
   it('keeps inbox links available after resuming an empty draft list without restarting the load', async () => {
     const api = createApi()
@@ -1190,8 +1234,15 @@ describe('PatientInquiriesController', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more inquiries' }))
     expect(await screen.findByText('Inquiry 2')).toBeTruthy()
-    await act(async () => latePage.resolve({ ...firstPage, items: [{ ...item, id: '1' }], nextCursor: undefined }))
+    await act(async () => {
+      latePage.resolve({
+        ...firstPage,
+        items: [{ ...item, id: 'expired', preview: 'Expired inquiry' }],
+        nextCursor: undefined,
+      })
+    })
     expect(screen.getByText(reply.preview)).toBeTruthy()
+    expect(screen.queryByText('Expired inquiry')).toBeNull()
     expect(screen.getAllByRole('link')).toHaveLength(26)
   })
 
@@ -1218,9 +1269,12 @@ describe('PatientInquiriesController', () => {
       expect(await screen.findByText(older.preview)).toBeTruthy()
 
       await act(async () => {
-        latePage.resolve({ ...queue, items: [{ ...older, preview: 'Outdated inquiry' }] })
+        latePage.resolve({ ...queue, items: [{ ...item, id: 'inquiry-3', preview: 'Outdated inquiry' }] })
       })
       expect(screen.queryByText('Outdated inquiry')).toBeNull()
+      expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain(
+        '/en/patient/inquiries/inquiry-3',
+      )
       expect(screen.getByText(older.preview)).toBeTruthy()
       expect(screen.getByText(item.preview)).toBeTruthy()
     },
@@ -1247,6 +1301,62 @@ describe('PatientInquiriesController', () => {
       fireEvent(window, new Event('focus'))
     })
     expect(screen.getByText(reply.preview)).toBeTruthy()
+  })
+
+  it('uses the refreshed cursor for a load more click during reconnection', async () => {
+    const firstPage = { ...queue, nextCursor: 'before-reply' }
+    const reply = { ...item, id: 'inquiry-2', preview: 'A new answer after reconnect', revision: 3 }
+    const refresh = deferred<PatientInquiryQueueDTO>()
+    const readQueue = vi
+      .fn<PatientInquiriesApi['readQueue']>()
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(deferred<PatientInquiryQueueDTO>().promise)
+      .mockRejectedValueOnce(new Error('Connection interrupted'))
+      .mockReturnValueOnce(refresh.promise)
+      .mockImplementation(async (input) => ({
+        ...queue,
+        changeCursor: 'queue-2',
+        items: input?.cursor === 'after-reply' ? [item] : [],
+      }))
+    render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more inquiries' }))
+    fireEvent(window, new Event('online'))
+    const retry = await screen.findByRole('button', { name: 'Load more inquiries' })
+    fireEvent(window, new Event('focus'))
+    fireEvent.click(retry)
+    expect(retry.hasAttribute('disabled')).toBe(true)
+    await act(async () => {
+      refresh.resolve({ ...firstPage, changeCursor: 'queue-2', items: [reply], nextCursor: 'after-reply' })
+    })
+    expect(screen.getByText(reply.preview)).toBeTruthy()
+    expect(screen.getByText(item.preview)).toBeTruthy()
+    expect(readQueue).toHaveBeenLastCalledWith({ cursor: 'after-reply', lifecycle: 'all', limit: 25 })
+  })
+
+  it('continues past the last loaded page when a refresh finds no changes', async () => {
+    const second = { ...item, id: 'inquiry-2', preview: 'On the second page' }
+    const third = { ...item, id: 'inquiry-3', preview: 'On the third page' }
+    const firstPage = { ...queue, nextCursor: 'page-2' }
+    const refresh = deferred<PatientInquiryQueueDTO>()
+    const readQueue = vi
+      .fn<PatientInquiriesApi['readQueue']>()
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce({ ...queue, items: [second], nextCursor: 'page-3' })
+      .mockReturnValueOnce(refresh.promise)
+      .mockImplementation(async (input) => ({ ...queue, items: input?.cursor === 'page-3' ? [third] : [] }))
+    render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more inquiries' }))
+    expect(await screen.findByText(second.preview)).toBeTruthy()
+    fireEvent(window, new Event('focus'))
+    fireEvent.click(screen.getByRole('button', { name: 'Load more inquiries' }))
+    expect(readQueue).toHaveBeenCalledTimes(3)
+
+    await act(async () => refresh.resolve(firstPage))
+    expect(screen.getByText(item.preview)).toBeTruthy()
+    expect(screen.getByText(second.preview)).toBeTruthy()
+    expect(screen.getByText(third.preview)).toBeTruthy()
   })
 
   it('keeps attachment removal disabled while the upload is in flight', async () => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { readPreparations, submitPreparation } from './browserGateway'
@@ -79,7 +79,11 @@ export function useInquiryPreparationHandoff({
   const [items, setItems] = useState(initialItems ?? [])
   const itemsRef = useRef(items)
   itemsRef.current = items
-  const [announcement, setAnnouncement] = useState('')
+  const [announcements, setAnnouncements] = useState<string[]>([])
+  const pendingAnnouncements = useRef<string[]>([])
+  useLayoutEffect(() => {
+    pendingAnnouncements.current = []
+  }, [announcements])
   const initialUnresolved = (initialItems ?? [])
     .filter((item) => !['submitted', 'selection-invalid', 'sign-in-required'].includes(item.status))
     .map((item) => item.reference)
@@ -123,7 +127,9 @@ export function useInquiryPreparationHandoff({
         submitted.current.set(reference, result)
         setLoading((current) => current.filter((item) => item !== reference))
         const clinic = result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName
-        setAnnouncement(clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic'))
+        const message = clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic')
+        pendingAnnouncements.current = [...pendingAnnouncements.current, message]
+        setAnnouncements(pendingAnnouncements.current)
         window.dispatchEvent(new Event('patient-inquiries-updated'))
       }
     },
@@ -302,7 +308,7 @@ export function useInquiryPreparationHandoff({
     unknown,
     error,
     errors,
-    announcement,
+    announcement: announcements.join(' '),
     reconcileInitialPreparations,
     refresh,
     onRetry: (reference) => {

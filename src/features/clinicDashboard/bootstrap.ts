@@ -4,6 +4,10 @@ import { extractTokenFromHeader, validateSupabaseBearerToken } from '@/auth/util
 import { findUserBySupabaseId } from '@/auth/utilities/userLookup'
 import { readClinicAccessState } from '@/auth/utilities/clinicAccessState'
 import { readClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
+import {
+  classifyDatabaseAvailabilityError,
+  type DatabaseAvailabilityFailure,
+} from '@/features/databaseAvailability/availability'
 import type { PayloadRequest } from 'payload'
 import { toLoggedError } from '@/utilities/logging/shared'
 import type { ClinicDashboardContract } from './contractNegotiation'
@@ -54,17 +58,23 @@ export type ClinicScopeBootstrapDTO = {
   clinics: Array<ClinicDashboardBootstrapDTO['clinic'] & { capabilities: ClinicDashboardCapability[] }>
 }
 
-type BootstrapFailure = { status: 'unauthorized' | 'access-denied' | 'unavailable' }
+type BootstrapFailure =
+  | { status: 'unauthorized' | 'access-denied' }
+  | { status: 'unavailable'; databaseFailure?: DatabaseAvailabilityFailure }
 
 export async function resolveClinicDashboardPrincipal(
   req: PayloadRequest,
 ): Promise<{ status: 'success'; principalId: number | string } | BootstrapFailure> {
   const token = extractTokenFromHeader(req.headers)
   if (!token) return { status: 'unauthorized' }
+  const validation = await validateSupabaseBearerToken({
+    token,
+    headers: req.headers,
+    logger: req.payload.logger,
+  }).catch(() => ({ status: 'unavailable' }) as const)
+  if (validation.status === 'unavailable') return { status: 'unavailable' }
+  if (validation.status === 'invalid' || validation.authData.userType !== 'clinic') return { status: 'unauthorized' }
   try {
-    const validation = await validateSupabaseBearerToken({ token, headers: req.headers, logger: req.payload.logger })
-    if (validation.status === 'unavailable') return { status: 'unavailable' }
-    if (validation.status === 'invalid' || validation.authData.userType !== 'clinic') return { status: 'unauthorized' }
     const principal =
       req.user ?? (await findUserBySupabaseId(req.payload, validation.authData, req, req.payload.logger))
     if (
@@ -77,7 +87,8 @@ export async function resolveClinicDashboardPrincipal(
   } catch (error: unknown) {
     if (isAuthFlowError(error) && error.code === AUTH_FLOW_ERROR_CODES.USER_LOOKUP_FAILED && !error.retryable)
       return { status: 'unauthorized' }
-    return { status: 'unavailable' }
+    const databaseFailure = classifyDatabaseAvailabilityError(isAuthFlowError(error) ? error.causeError : error)
+    return databaseFailure ? { status: 'unavailable', databaseFailure } : { status: 'unavailable' }
   }
 }
 
@@ -106,6 +117,8 @@ export async function resolveClinicScopeBootstrap(
       },
     }
   } catch (error: unknown) {
+    const databaseFailure = classifyDatabaseAvailabilityError(error)
+    if (databaseFailure) return { status: 'unavailable', databaseFailure }
     req.payload.logger.error(
       { err: toLoggedError(error), event: 'clinic_dashboard.bootstrap.read_failed' },
       'Clinic Dashboard bootstrap state could not be read',

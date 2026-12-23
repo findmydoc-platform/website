@@ -17,16 +17,15 @@ can replace the application trigger with the same stable onboarding command. New
 rejected, deleted, disabled, offboarded, reassigned, or changed-email participants. Historical failed or waiting records
 are not promoted automatically.
 
-The existing native invitation path remains active. The service records its first attempt before dispatch. Later retries
-only reconcile the intended existing identity; they do not authorize another invitation. The provider's server-controlled
-`app_metadata.onboarding_key` binds recovery to the source. User-editable metadata cannot establish ownership. An uncertain
-response without this binding requires operator repair. An existing identity is checked before invitation dispatch,
-including recovery after a request rollback. Business approval remains recorded when provider or binding preparation fails.
+Website prepares or reconciles the Supabase identity without native invitation mail. The server-controlled
+`app_metadata.onboarding_key` binds recovery to the original source. Ambiguous identities require operator repair.
+Business approval survives a preparation failure. Website reserves an eligible [clinic invitation](auth-actions.md#initial-clinic-invitation-admission)
+after binding and sends it through the transactional outbox and Lettermint. An earlier native invitation attempt
+excludes automatic reinvitation.
 
-Usable access additionally requires synchronized identity and private password evidence bound to the current staff
-subject and clinic. Delivery and invitation acceptance do not establish that evidence. The
-[clinic participation contract](clinic-participation.md) defines completion, the bounded legacy transition, and the
-Website-owned integration boundary. Authentication never creates staff or grants additional participants.
+Personal access requires current staff approval, synchronized identity and [activation evidence](clinic-participation.md)
+bound to the person and subject. Delivery cannot establish readiness. Local or group assignments determine which
+participating clinics the person can access. Authentication never creates staff or grants another assignment.
 
 ## Clinic Staff Lifecycle
 

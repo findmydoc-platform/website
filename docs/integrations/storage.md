@@ -31,7 +31,7 @@ We keep media collections separated by “who owns this file” because ownershi
   - Create/update/delete are restricted to Platform Staff.
 - Clinic-owned uploads go to `clinicMedia`.
   - Read is scoped by access rules.
-  - Clinic Staff can create/update/delete only for their assigned clinic.
+  - Only platform staff may write directly to the collection. Clinic staff use the [focused gallery operations](clinic-dashboard-api.md), which verify the target clinic, capability and media ownership.
 
 This separation helps prevent cross-tenant leakage and keeps permissions easy to reason about.
 
@@ -85,15 +85,11 @@ The S3 adapter is active in every runtime. There is no local filesystem fallback
 
 The test harness starts and stops its isolated S3Mock alongside Postgres. S3Mock retains files in the `s3mock-test-data` volume at `/s3root`, so baseline media records keep matching objects across container restarts. `TEST_DB_REBUILD_TEMPLATES=1` removes both the Postgres and S3Mock volumes before rebuilding. With `TEST_DB_ALLOW_REMOTE=1`, the harness still starts local S3Mock for the default local endpoint; an explicit external `S3_TEST_ENDPOINT` keeps both remote lifecycles external.
 
-## Current Online Storage Constraint
+## Hosted object limits
 
-In the active Supabase-compatible online storage setup, the bucket is currently constrained to `1 MB` per object. This is stricter than the app-level Payload upload guard and is the effective limit for seed and admin uploads in preview/production.
+The effective bucket limit is unverified for both Preview and Production. The [Preview attachment test](https://github.com/findmydoc-platform/website/issues/2525#issuecomment-7635791333) accepted 5 MiB. It establishes neither a maximum nor the Production setting. Verify the target bucket separately in each environment before relying on an upload size.
 
-Practical consequence:
-- large original photos can fail with `413 EntityTooLarge` even when the Payload request itself is accepted
-- seed assets should be source-prepared before upload without making the final browser-delivery compression decision
-- the repo includes a small CLI around `sharp` for this: `pnpm images:optimize -- --input <path> --output <path>`
-- image delivery policy is documented in `docs/frontend/image-pipeline.md`
+Storage may return `413 EntityTooLarge` after Payload accepts the request. Prepare seed photos with `pnpm images:optimize -- --input <path> --output <path>`. The [image pipeline](../frontend/image-pipeline.md) controls browser delivery independently.
 
 ### Environment variables (what they mean)
 

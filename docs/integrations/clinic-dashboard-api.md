@@ -21,17 +21,12 @@ durable architecture documentation, not an execution plan. The contract does not
 Payload CORS origins, a Dashboard database, service-role credentials, public cache behavior, or clinic login UI to the
 website.
 
-Payload exposes the private bootstrap contract, the persistent clinic-profile draft workflow, the focused clinic
-treatment and gallery contracts, and the inquiry communication contract. The Clinic Dashboard session and BFF runtime
-are implemented in the Dashboard repository; trusted preview and production rollout evidence remain pending.
+Website owns bootstrap and business authorization. The Dashboard owns its [session and BFF](https://github.com/findmydoc-platform/clinic-dashboard/blob/main/docs/authentication-and-bff.md). Verify rollout by capability and environment.
 
-The notification foundation adds Website-owned immutable occurrences, personal receipt storage and the read-only
-new-inquiry path. A verified inquiry submission captures one occurrence inside its source transaction,
-subject to a persisted activation boundary that defaults to inactive. Installed `clinic-notifications-v1` support
-is negotiated separately from capture activation. Its [closed wire contract](../architecture/clinic-notifications-v1.md)
-defines the complete catalog for the following implementation slices. Personal explicit marking now persists first
-read receipts through the authorized acknowledgement command. Remaining producers, continuation loading and independent cleanup remain separate slices.
-Hosted capture stays inactive; local isolated acceptance does not establish Preview or Production availability.
+The [notification contract](../architecture/clinic-notifications-v1.md) covers seven producers, personal read receipts,
+continuation pages and independent cleanup. Capture defaults to inactive. Negotiating `clinic-notifications-v1`
+does not enable it. The bounded Production checks on 2026-10-24 covered expiry and cleanup on v0.50.5 and group-manager
+and personal appeal access on v0.50.6. They establish neither Preview readiness nor the state of later deployments.
 
 The personal notification feed reads the current union of eligible clinics for the principal's local or group
 assignment. Each occurrence or patient-message presentation includes one strict `clinic: { id, name }` attribution
@@ -151,9 +146,10 @@ and fails closed for group managers.
 identifiers, tokens, internal roles, account evidence, Payload timestamps and unrelated fields. Private activation
 contracts remain documented in [clinic participation](../security/clinic-participation.md).
 
-Success and error responses use `Cache-Control: private, no-store`, `Pragma: no-cache`, `Expires: 0`, and
-`Vary: Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract`. Bootstrap grants are
-request-bound projections. A selected clinic path never grants permission and later requests read current access again.
+Endpoint responses use `Cache-Control: private, no-store`, `Pragma: no-cache`, `Expires: 0`, and
+`Vary: Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract`. A database outage can
+also stop Payload initialization before dispatch. That response is private and uncached. The Dashboard BFF varies its
+own bootstrap response on `Cookie`. A selected path grants no permission. Each request checks current access.
 
 ## Clinic Dashboard reporting contract
 
@@ -881,7 +877,8 @@ repository owns only the upstream Payload behavior they require.
 | Client bootstrap refresh | Same-origin Dashboard Route Handler returns the same projected bootstrap DTO. |
 | Capability read | Route-specific Payload REST or custom endpoint returns a purpose-limited DTO. |
 | Capability mutation | Payload validates the principal and derives clinic and actor before applying the mutation. |
-| Login, callback, refresh, logout | No Payload call is required unless the Dashboard verifies the current principal after establishing or refreshing a session. |
+| Login, refresh and logout | Supabase manages the session. Bootstrap checks Website authorization. |
+| Invitation and recovery | The BFF signs `requestRecovery`, `validateAction`, `confirmAction` and `completeAction` requests under the [auth-action protocol](auth-action-protocol.md). |
 
 There is no catch-all route that accepts a Payload path, collection slug, query, or arbitrary request body from the
 browser.
@@ -1060,13 +1057,15 @@ belongs entirely to the Dashboard BFF and requires no Payload change.
 
 ## Error Mapping
 
-The bootstrap always returns one of these stable Payload status and code pairs:
+Bootstrap errors have stable status and code pairs.
 
 | Payload or upstream condition | Payload result | Session effect |
 | --- | --- | --- |
-| Missing or invalid explicit Bearer token, non-clinic principal, conflicting identity mapping, or valid identity without matching clinic staff | `401` with `CLINIC_DASHBOARD_UNAUTHORIZED` | Dashboard may attempt one controlled refresh; persistent failure clears invalid cookies. Staff is never created during authentication. |
+| Missing or unsupported scope contract or unsupported Dashboard contract | `400` with `CLINIC_DASHBOARD_INVALID_CONTRACT` | Withhold clinic data. Check provider and consumer versions. |
+| Missing or invalid explicit Bearer token, non-clinic principal, conflicting identity mapping, or valid identity without matching clinic staff | `401` with `CLINIC_DASHBOARD_UNAUTHORIZED` | Dashboard may refresh once. A second `401` clears invalid cookies. Staff is never created during authentication. |
 | Principal not eligible for personal Dashboard access | `403` with `CLINIC_DASHBOARD_ACCESS_DENIED` | Preserve the session so the Dashboard can render an access-state explanation. |
-| Supabase or Payload temporarily unavailable | `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Preserve the session; do not present an upstream outage as logout. |
+| Confirmed database outage during initialization, identity lookup or clinic access | `503` with `DATABASE_TEMPORARILY_UNAVAILABLE` per [ADR 027](../adrs/027-adr-database-runtime-connection-modes.md) | Preserve the session and offer a retry. |
+| Other upstream outage or uncertain cause | `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Preserve the session and offer a retry. |
 
 Capability routes additionally use these general semantics:
 
@@ -1110,18 +1109,20 @@ The profile endpoints also vary by the clinic-profile contract header.
 | Environment | Dashboard origin | Supabase | Payload API | Callback allowlist |
 | --- | --- | --- | --- | --- |
 | Local | `http://localhost:3000` | Staging | Exact `https://preview.findmydoc.eu` | Exact `http://localhost:3000/auth/callback` |
-| Pull-request preview | Trusted Vercel deployment URL | Staging | Exact `https://preview.findmydoc.eu` | `https://clinic-dashboard-*-findmydoc.vercel.app/auth/callback` |
+| Main Preview | `https://clinics.preview.findmydoc.eu` and the validated current deployment host | Staging | Exact `https://preview.findmydoc.eu` | Stable and validated deployment `/auth/callback` URLs |
+| Pull-request preview | Validated current Vercel deployment and stable Preview origin | Staging | Exact `https://preview.findmydoc.eu` | `https://clinic-dashboard-*-findmydoc.vercel.app/auth/callback` |
 | Production | `https://clinics.findmydoc.eu` | Production | Exact `https://findmydoc.eu` | Exact `https://clinics.findmydoc.eu/auth/callback` |
 
 The Dashboard validates `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `PAYLOAD_API_URL`, and its expected origin as one
 environment bundle. No service-role key is permitted. Preview origin derivation may use trusted Vercel metadata after
 validating the expected project suffix and HTTPS scheme; it must not trust an arbitrary request `Host` header.
 
-`PAYLOAD_API_URL` must equal the exact Payload origin shown for the active environment. The server-only client requires
-HTTPS, treats redirects as errors, and never forwards a Bearer token after a redirect or origin change.
+Ordinary local use requires the same exact Preview API origin. Only the isolated, non-deployed acceptance test can
+use a loopback HTTP provider with controlled authentication. The client rejects redirects and never forwards tokens
+across origins. Vercel Preview protection controls deployment access separately from application authentication.
 
-Payload does not add Dashboard origins to CORS. Server-to-server requests are authenticated by Bearer token and
-environment, not browser-origin allowlisting.
+Payload does not add Dashboard origins to CORS. Business requests carry the current user's Bearer token. The
+[account protocol](auth-action-protocol.md) authenticates service requests with an environment-specific HMAC.
 
 ## Cache and Data Handling
 
@@ -1153,7 +1154,7 @@ The architecture remains valid only while the following properties hold:
 - Every state-changing Dashboard route uses the central session-bound HMAC-CSRF guard; Payload remains unchanged.
 - The Payload client accepts only the exact environment origin and does not follow authenticated redirects.
 - Invalid, missing, conflicting, and ineligible principals fail closed with the documented status mapping.
-- Payload and Supabase outages preserve an otherwise valid Dashboard session.
+- Temporary or uncertain Supabase refresh and verification failures block access and preserve session cookies for retry. A confirmed invalid session ends access.
 - Local, preview, and production configurations reject cross-environment combinations.
 - Authenticated responses bypass shared and durable caches.
 - Public-impacting Payload mutations retain their established ADR 023 revalidation behavior.

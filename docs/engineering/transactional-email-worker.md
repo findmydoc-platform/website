@@ -30,8 +30,9 @@ Production and Preview each own an independent one-minute scheduler, authenticat
 configuration, scheduling authority, and failure domain. Production never calls Preview. Neither environment can
 access or store the other's credentials. Shared source code does not grant runtime authority across environments.
 
-The root `vercel.json` schedules only the Production Website worker. Vercel Cron invokes only Production deployments,
-so Preview owns the separate application in `apps/preview-email-scheduler`. Its `/api/tick` function authenticates the
+The root [Vercel configuration](../../vercel.json) schedules the Production email worker every minute alongside
+separate five-minute jobs for Payload and notification retention. The Preview email worker uses a separate
+scheduler in `apps/preview-email-scheduler`. Its `/api/tick` function authenticates the
 Vercel Cron request, then invokes only the fixed Preview worker URL with the Preview scheduler credential. It refuses
 redirects, any other target, and any logical environment other than Preview. One Preview failure produces a 503 in
 that application; it cannot affect Production scheduling or invoke the Production worker. The relay has a 250-second

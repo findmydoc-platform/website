@@ -5,6 +5,10 @@ import {
 } from '@/features/clinicNotifications/contracts'
 import { resolveClinicScopeBootstrap } from '@/features/clinicDashboard/bootstrap'
 import {
+  DATABASE_TEMPORARILY_UNAVAILABLE_CODE,
+  reportDatabaseAvailabilityFailure,
+} from '@/features/databaseAvailability/availability'
+import {
   CLINIC_DASHBOARD_CONTRACT_HEADER,
   CLINIC_SCOPE_CONTRACT_HEADER,
   hasClinicScopeContract,
@@ -48,6 +52,15 @@ export const clinicDashboardBootstrapGetHandler: PayloadHandler = async (req) =>
     case 'access-denied':
       return clinicScopePrivateJsonResponse({ error: { code: CLINIC_DASHBOARD_ERROR_CODES.accessDenied } }, 403)
     case 'unavailable':
+      if (result.databaseFailure) {
+        reportDatabaseAvailabilityFailure({
+          failure: result.databaseFailure,
+          logger: req.payload.logger,
+          phase: 'payload-request',
+          req,
+        })
+        return clinicScopePrivateJsonResponse({ error: { code: DATABASE_TEMPORARILY_UNAVAILABLE_CODE } }, 503)
+      }
       return clinicScopePrivateJsonResponse(
         { error: { code: CLINIC_DASHBOARD_ERROR_CODES.temporarilyUnavailable } },
         503,

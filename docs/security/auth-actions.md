@@ -9,12 +9,14 @@ Payload's immutable positive numeric ID is the authoritative `authActionId` cons
 | Action type | Principal collection | Supabase token type | Lifetime | Completion route | Final destination |
 | --- | --- | --- | --- | --- | --- |
 | `patient-verification` | `patients` | `magiclink` | 24 hours | `/patient/inquiries` | `patient-inquiries` |
-| `clinic-invitation` | `clinicStaff` | `invite` | 24 hours | `/auth/invite/complete` | `clinic-dashboard` |
+| `clinic-invitation` | `clinicStaff` | `invite` or `recovery` on renewal | 24 hours | `/auth/invite/complete` | `clinic-dashboard` |
 | `patient-recovery` | `patients` | `recovery` | 60 minutes | `/auth/password/reset/complete` | `patient-inquiries` |
 | `clinic-recovery` | `clinicStaff` | `recovery` | 60 minutes | `/auth/password/reset/complete` | `clinic-dashboard` |
 | `platform-recovery` | `platformStaff` | `recovery` | 60 minutes | `/auth/password/reset/complete` | `platform-administration` |
 
 `callbackDestination` is derived from the action type. Patient verification, patient recovery and platform recovery use `website-auth-callback`. Clinic invitation and clinic recovery use `clinic-dashboard-auth-callback`. Both identify `/auth/callback` on the owning application's deployment environment. The Website still owns lifecycle transitions for Dashboard flows; Dashboard callback routes use the authenticated Website protocol. A callback/link adapter resolves these identifiers against trusted environment configuration. This collection accepts neither callback origins nor arbitrary redirect URLs.
+
+Clinic callbacks include a signed `actionRef` in addition to `authActionId`. A renewed invitation with a recovery token keeps `type=invite` and adds `token_type=recovery`. The action and destination remain an invitation. The [Dashboard protocol](../integrations/auth-action-protocol.md) binds confirmation and completion to the verified subject.
 
 The principal relationship contains only the authoritative collection and positive numeric Payload ID. Create and bind commands verify its existence with Payload Local API. Only patient verification may be created without a principal. A private immutable `principalBoundAt` timestamp records the first binding, preventing replacement even if native principal deletion later removes the relationship. Expiry, cancellation and terminal retention still work after principal deletion. Targets, action type, environment, expiry and creation time are immutable.
 
@@ -138,8 +140,9 @@ provider exceptions or raw recipient addresses.
 and `keys`, each containing `version` and `secret`. Its environment must match the deployment. Keys use the validation
 and rotation rules above. Missing configuration fails closed. Catalog construction resolves the ring lazily so an
 unused verification entry cannot disable unrelated clinic receipt mail. No secret value is committed or supplied by a
-browser. Hosted verification remains disabled until its separate activation declaration and credentials are present.
-The registration path then returns 503 before creating an identity; it never falls back to native Supabase sending.
+browser. The [activation registry](../../src/features/transactionalEmail/activationRegistry.json) declares verification
+for Preview and Production. Missing activation or credentials blocks registration before identity creation with `503`.
+The service never falls back to native mail.
 
 The production catalog reads the current active action and its bound Supabase UUID before acceptance, preparation and
 each attempt. It requires the same environment, 24-hour expiry, patient role, unconfirmed identity and original
@@ -158,10 +161,10 @@ Local API storage and Fake delivery. They prove this source behavior, not live S
 
 ## Patient verification completion
 
-`GET /auth/callback` accepts only one `authActionId`, `token_hash` and `type=magiclink`, with no `code`, `next` or
-additional parameter. It checks the current active action, fixed policy, environment, expiry and correlated
-unconfirmed patient identity without calling `verifyOtp`. Every link redirects to the same token-free
-`/auth/confirm?type=patient-verification` state. Every syntactically valid link receives an opaque ten-minute `HttpOnly`, same-site cookie
+`GET /auth/callback` accepts one `authActionId`, `token_hash` and `type=magiclink`, plus an optional supported
+`locale`. It rejects `code`, `next` and unrelated fields. It validates policy, environment, expiry and the correlated
+unconfirmed patient without consuming the token. The token-free redirect uses `/auth/confirm?type=patient-verification`
+or `/auth/en/confirm?type=patient-verification` for English. A valid link receives an opaque ten-minute `HttpOnly`, same-site cookie
 scoped to `/auth`. The cookie contains the action, subject, fixed flow and destination, expiry, a random CSRF value
 and the pending token hash. It contains no email. AES-256-GCM encryption and HMAC signing derive separate purposes from
 the existing environment key ring, preserving rotation without adding configuration. Ineligible actions receive an
@@ -229,13 +232,13 @@ mail scheduler reads committed, unmarked initial staff in ID pages and prepares 
 30-second budget. Ineligible sources do not prevent later IDs in that scan from being examined. Failed preparation
 leaves approval, identity and business access unchanged, and reports only a safe event and staff ID. Independent
 mail work still runs within the remaining invocation budget. No additional queue, scheduler or public resend route
-exists. Both paths remain inactive until `auth.invitation` is declared for their hosted environment; this change
-adds no Preview or Production activation. Native invitation cohorts are never automatically reinvited.
+exists. The registry declares `auth.invitation` for Preview and Production. Dispatch still requires runtime
+eligibility and configuration. Native invitation cohorts are never automatically reinvited.
 
 The scan restarts at the lowest ID each invocation. A sufficiently large or slow set of permanently ineligible
 sources can consume the budget before later eligible sources are reached. This conditional liveness risk is a
-documented low-severity follow-up, not an authorization bypass. Before hosted invitation activation, inspect the
-actual candidate inventory and preparation throughput. Unit tests do not prove fairness across invocations.
+scheduling risk. Check the actual candidate inventory and preparation throughput when investigating delays.
+Unit tests cannot establish fairness across invocations.
 
 The Payload-generated migration is additive: one nullable date column and its index. Both application versions
 can run against the expanded schema. Keep the column during application rollback; the generated down operation
@@ -337,11 +340,12 @@ correlation is cleared after one hour by the existing Auth sweep. No schema or m
 
 The static catalog validates action state, environment, expiry, original recipient, subject and current principal before
 acceptance, preparation and every attempt. It derives the callback, completion route and final destination from the
-immutable action policy. The exact `@findmydoc-platform/email-templates@0.3.0` root exports are
+immutable action policy. The [pinned templates package](../../package.json) exports
 `PatientPasswordRecoveryEmail`, `ClinicPasswordRecoveryEmail` and `PlatformPasswordRecoveryEmail`; each receives only
 `actionUrl`. Hosted `generateLink({ type: 'recovery' })` supplies a token hash without native mail. The rendered callback
-contains `authActionId`, the fixed completion `next`, `token_hash` and `type=recovery`. Final destinations remain on the
-action. Website completion consumes patient and platform recovery; the Dashboard owns clinic completion.
+contains `authActionId`, the fixed completion `next`, `token_hash` and `type=recovery`. Patient links may include
+`locale`. Clinic links also carry `actionRef`. Website handles patient and platform recovery. The Dashboard calls the
+signed Website protocol for clinic completion.
 
 The shared worker preserves the prepared bytes, generated link, operation and provider idempotency key on technical
 retry, and suppresses changed or missing recipients and lost authority. The existing scheduler reaccepts interrupted
@@ -352,17 +356,16 @@ late source reads or transitions cannot start another acceptance. Supabase direc
 
 Local, test and CI use synthetic identity/link evidence and the shared Fake transport without constructing the live
 Supabase SDK. The lazily resolved `AUTH_RECOVERY_CORRELATION_KEYS_JSON` contains the exact environment and a current-first
-`keys` array of `{ version, secret }`. Keep prior keys while their recovery window remains live. Hosted recovery remains
-inactive because Preview and Production have no `auth.password-recovery` activation declaration. Source validation
-establishes no hosted configuration, email delivery or completion evidence.
+`keys` array of `{ version, secret }`. Keep prior keys while their recovery window remains live. The registry declares
+`auth.password-recovery` for Preview and Production. A declaration alone proves neither live configuration nor delivery.
 
 ## Website recovery completion
 
 The existing Website reset request acknowledges every valid email neutrally. Patient and platform recovery URLs come
-from the pinned catalog described above. `GET /auth/callback` accepts exactly one `authActionId`, fixed completion
-`next`, 56-character lowercase hexadecimal token hash and `type=recovery`. It validates current action policy, environment, expiry, original
-recipient correlation, unique Payload principal and authoritative Supabase subject, email, role and ban status without
-consuming the token. It strips the bearer fields through a 303 redirect to `/auth/confirm?type=recovery`.
+from the pinned catalog. `GET /auth/callback` accepts one `authActionId`, fixed completion `next`, a 56-character
+lowercase hexadecimal token hash, `type=recovery` and optional patient `locale`. It validates policy, environment,
+expiry, recipient, principal and Supabase subject, email, role and ban status without consuming the token. A `303`
+redirect strips credentials and opens `/auth/confirm?type=recovery` or `/auth/en/confirm?type=recovery` for English.
 
 Supabase Auth generates email token hashes with SHA-224, producing 56 hexadecimal characters. The invitation,
 verification and recovery catalogs and Website callback contexts share that format check. Application HMACs,
@@ -457,5 +460,5 @@ abort propagation. They establish no native PostgreSQL scheduling. Form units an
 focus, safe errors and retry. Synthetic local
 Chromium rendering checks the composed pages at 320, 375, 640, 768 and 1024 pixels, plus a 375-by-320 password cycle.
 This evidence does not prove hosted Supabase behavior, native database races, real mobile keyboard behavior or email
-arrival. Preview and Production recovery remain inactive. Cache impact is `no-public-impact`, with private live reads
+arrival. Cache impact is `no-public-impact`, with private live reads
 and no public invalidation.

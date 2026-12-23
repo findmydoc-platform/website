@@ -186,7 +186,7 @@ Static public pages do not need a catalog entry. New surface IDs and catalog ent
 
 Cached reads and writes stay symmetric: every read-side `unstable_cache` tag comes from `cachePolicy`. For mutable data, the matching write-side event reaches the planner before the executor invalidates tags and then paths. For approved immutable Product UI Copy artifacts, the active reference selects a new key. The owner handles artifact retirement and revocation separately from freshness. Hook adapters preserve stable old and new identities or relations and honor `context.disableRevalidate`.
 
-Direct `revalidateTag` and `revalidatePath` calls belong to the executor. `src/hooks/media/revalidateMediaConsumers.ts` is the one temporary legacy exception while [issue #1468](https://github.com/findmydoc-platform/website/issues/1468) owns the bounded media dependency resolver.
+The executor owns direct `revalidateTag` and `revalidatePath` calls. The temporary [media hook](../../src/hooks/media/revalidateMediaConsumers.ts) refreshes affected paths directly. Tag invalidation for media dependencies remains part of [issue #1468](https://github.com/findmydoc-platform/website/issues/1468).
 
 Stop for an ADR decision when a change needs a new cache class, tag family, owner type, freshness expectation, route family, Redis or another remote store, custom cache handler, or changed invalidation semantics.
 
@@ -200,7 +200,7 @@ Adopting Cache Components changes cache ownership, keying, lifetime, and invalid
 
 Direct media dependency resolution remains a bounded follow-up. Media inherits the cache class of the surface where it appears, and referencing documents or relations own invalidation in the first stack.
 
-Redis, custom cache handlers, remote cache storage, locale/domain cache dimensions, and broader public route families are future architecture work. They should extend the policy and planner model instead of bypassing it.
+Post list and detail cache keys already distinguish locales. Further locale and domain dimensions, Redis, custom cache handlers, remote storage and broader route families require a separate architecture decision.
 
 ## Validation And Debugging
 

@@ -113,4 +113,4 @@ The later routing and SEO ADR must consume the readiness model from this ADR ins
 
 ## Superseded by (Optional)
 
-The publication-readiness and fallback-completeness requirements are superseded by [ADR 038 — Native Payload locale publication without aggregate readiness gates](./038-adr-native-payload-locale-publication.md). The source-language, content-ownership, Product UI Copy format, and English-only Payload Admin decisions remain in force.
+The publication-readiness and fallback-completeness requirements are superseded by [ADR 038 — Native Payload locale publication without aggregate readiness gates](./038-adr-native-payload-locale-publication.md). [ADR 045](./045-adr-optional-german-payload-admin.md) supersedes only the English-only Payload Admin rule. Source-language and content-ownership rules remain in force.

@@ -2,11 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clinicDashboardBootstrapGetHandler } from '@/endpoints/clinicDashboardBootstrap'
 import { clinicDashboardReportingGetHandler } from '@/endpoints/clinicDashboardReporting'
 import { revalidateClinicDashboardRequest } from '@/features/clinicDashboard/authorization'
-import { AUTH_FLOW_ERROR_CODES, AuthFlowError } from '@/auth/errors/authFlowError'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 
-const mocks = vi.hoisted(() => ({ validate: vi.fn(), lookup: vi.fn() }))
-vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: mocks.lookup }))
+const mocks = vi.hoisted(() => ({ validate: vi.fn() }))
 vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
   ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
   validateSupabaseBearerToken: mocks.validate,
@@ -36,7 +34,7 @@ const clinic = (id: number, name: string) => ({ id, name, group: 4, participatio
 const request = (clinics = [clinic(9, 'Zeta'), clinic(8, 'Alpha'), clinic(7, 'Alpha')], clinicId?: string) => {
   const payload = createMockPayload()
   payload.find.mockImplementation(async ({ collection }: { collection: string }) => ({
-    docs: collection === 'clinicStaff' ? [staff] : clinics,
+    docs: collection === 'clinicStaff' ? [staff] : collection === 'clinics' ? clinics : [],
     hasNextPage: false,
   }))
   payload.findByID.mockResolvedValue({ id: 4 })
@@ -55,7 +53,7 @@ describe('clinic-scope-v1 person bootstrap', () => {
   beforeEach(() =>
     mocks.validate.mockResolvedValue({
       status: 'authenticated',
-      authData: { userType: 'clinic', supabaseUserId: 'subject-22' },
+      authData: { userType: 'clinic', supabaseUserId: 'subject-22', userEmail: staff.email },
     }),
   )
 
@@ -127,27 +125,36 @@ describe('clinic-scope-v1 person bootstrap', () => {
   it('resolves a missing request principal through the existing identity lookup without creating an account', async () => {
     const req = request()
     req.user = null
-    mocks.lookup.mockResolvedValueOnce(staff)
     expect((await clinicDashboardBootstrapGetHandler(req)).status).toBe(200)
     expect(req.payload.create).not.toHaveBeenCalled()
   })
 
-  it.each([
-    [false, 401],
-    [true, 503],
-  ])('maps lookup errors with retryable=%s to %s', async (retryable, status) => {
+  it('rejects a subject shared by a staff member and a patient', async () => {
     const req = request()
     req.user = null
-    mocks.lookup.mockRejectedValueOnce(
-      new AuthFlowError({
-        code: AUTH_FLOW_ERROR_CODES.USER_LOOKUP_FAILED,
-        message: 'Private lookup detail',
-        retryable,
-      }),
+    vi.mocked(req.payload.find).mockImplementation(
+      async ({ collection }) =>
+        ({
+          docs:
+            collection === 'clinicStaff'
+              ? [staff]
+              : collection === 'patients'
+                ? [{ id: 33, supabaseUserId: staff.supabaseUserId }]
+                : [],
+        }) as never,
     )
     const response = await clinicDashboardBootstrapGetHandler(req)
-    expect(response.status).toBe(status)
-    expect(JSON.stringify(await response.json())).not.toContain('Private lookup detail')
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ error: { code: 'CLINIC_DASHBOARD_UNAUTHORIZED' } })
+  })
+
+  it('sanitizes an unclassified identity lookup failure', async () => {
+    const req = request()
+    req.user = null
+    vi.mocked(req.payload.find).mockRejectedValueOnce(new Error('Private lookup detail'))
+    const response = await clinicDashboardBootstrapGetHandler(req)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: { code: 'CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE' } })
   })
 
   it('rejects cookie-only authentication before reading assignment state', async () => {
@@ -222,6 +229,28 @@ describe('clinic-scope-v1 person bootstrap', () => {
     const response = await clinicDashboardBootstrapGetHandler(req)
     expect(response.status).toBe(status)
     expect(req.payload.find).not.toHaveBeenCalled()
+  })
+
+  it.each(['principal', 'clinic access'])('identifies a database outage during %s lookup', async (step) => {
+    const req = request()
+    const cause = Object.assign(new Error('private database detail'), { code: '53300' })
+    if (step === 'principal') req.user = null
+    vi.mocked(req.payload.find).mockRejectedValueOnce(cause)
+
+    const response = await clinicDashboardBootstrapGetHandler(req)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: { code: 'DATABASE_TEMPORARILY_UNAVAILABLE' } })
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('vary')).toBe(
+      'Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract',
+    )
+  })
+
+  it('keeps a token service timeout separate from a database outage', async () => {
+    mocks.validate.mockRejectedValueOnce(Object.assign(new Error('upstream'), { code: 'ETIMEDOUT' }))
+    const response = await clinicDashboardBootstrapGetHandler(request())
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: { code: 'CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE' } })
   })
 
   it('sanitizes source failures and keeps every response private and request-bound', async () => {

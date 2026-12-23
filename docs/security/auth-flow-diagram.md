@@ -9,17 +9,24 @@ sequenceDiagram
     participant Payload as Payload Onboarding Service
     participant Collections as Payload Collections
     participant Supabase as Supabase Auth
+    participant Mail as Lettermint
+    actor Staff as Clinic Staff
     participant Dashboard as Clinic Dashboard
 
     Platform->>Application: Approve registration request
     Application->>Payload: Provision with stable onboarding key
     Payload->>Collections: Create private clinic and approved initial clinicStaff through Local API
     Payload->>Collections: Resolve key before creation and enforce unique provisioning IDs
-    Payload->>Supabase: Invite or reconcile clinic identity
-    Supabase-->>Dashboard: Invitation callback target
-    Payload->>Collections: Bind Supabase id and mark auth sync as synced
-    Payload->>Application: Store completed links or retryable failure
-    Note over Dashboard,Collections: Participation approved and verified password completion still required
+    Payload->>Supabase: Prepare or reconcile identity without native email
+    Payload->>Collections: Bind the subject and mark identity synchronized
+    Payload->>Application: Record linked participants or retryable failure
+    Payload->>Collections: Reserve eligible invitation and enqueue delivery
+    Payload->>Supabase: Generate link for the bound identity
+    Payload->>Mail: Send prepared Website invitation
+    Mail-->>Staff: Deliver link
+    Staff->>Dashboard: Open callback and confirm
+    Dashboard->>Payload: Confirm and complete through signed requests
+    Note over Dashboard,Collections: Personal readiness and clinic assignment are evaluated separately
     Platform->>Collections: Public publication remains a separate quality decision
     Collections-->>Dashboard: Access becomes eligible on the next fresh Payload check
 ```
@@ -57,11 +64,15 @@ sequenceDiagram
         else Invalid or unmatched identity
             Payload-->>BFF: 401
             BFF->>Supabase: Attempt one server-side session refresh
-            opt Session refresh succeeds
-                BFF->>Payload: Retry bootstrap with refreshed session
+            alt Session refresh and verification succeed
+                BFF->>Payload: Retry bootstrap once with renewed token
                 Payload-->>BFF: Current access result
+                BFF-->>Browser: Apply result and clear invalid session on second 401
+            else Temporary or uncertain failure
+                BFF-->>Browser: Preserve session and offer retry without clinic data
+            else Confirmed invalid session
+                BFF-->>Browser: Clear invalid cookies and return to login
             end
-            BFF-->>Browser: Return login result after retry or clear invalid session
         end
     else Invalid credentials or Auth unavailable
         Supabase-->>BFF: Authentication failed or unavailable
@@ -71,9 +82,10 @@ sequenceDiagram
 
 The [Website bootstrap contract](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) defines the upstream outcomes. The [Dashboard BFF guide](https://github.com/findmydoc-platform/clinic-dashboard/blob/main/docs/authentication-and-bff.md#error-and-ui-state-mapping) explains how the Dashboard maps them to user states.
 
-Invite and recovery emails use a separate prefetch-safe sequence: the callback `GET` validates `TokenHash`, fixed flow,
-and internal destination without consuming the token; the user confirms on `/auth/confirm`; only the same-origin
-callback `POST` calls `verifyOtp` and establishes the temporary completion session.
+The [signed protocol](../integrations/auth-action-protocol.md) validates the action reference and destination on
+callback `GET`. Only the same-origin confirmation `POST` consumes the token with `verifyOtp`. If Website confirmation
+needs a retry, the Dashboard can resume with signed state for the same flow and verified subject without replaying
+the token. Website rechecks eligibility before password completion.
 
 The Dashboard browser calls only the Dashboard origin for application data. Tokens remain in host-bound `HttpOnly`
 cookies and server code. Payload receives server-to-server requests from the BFF, so Dashboard origins are not Payload

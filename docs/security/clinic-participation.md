@@ -1,10 +1,10 @@
 # Clinic participation and password evidence
 
-Application approval, account preparation, and public publication are distinct decisions. New approved applications
-authorize the clinic and the named initial staff member. The clinic stays unpublished. Usable Dashboard access requires
-current staff approval, synchronized Supabase identity, approved clinic participation, versioned activation readiness for
-that exact personal principal and identity, an explicit local clinic assignment, and a clinic that is neither rejected nor deleted. Additional staff do not inherit the
-application decision.
+Application approval authorizes the clinic and its named initial staff member. It leaves the clinic unpublished and
+confers no rights on other staff. Personal Dashboard eligibility requires current approval, a synchronized Supabase
+identity and activation evidence bound to that principal and identity. Eligible people without an available clinic
+receive `200` with `clinics: []`. Clinic operations require a current local assignment or authorized group membership
+and an eligible participating clinic. A rejected or deleted clinic remains inaccessible.
 
 `clinics.participationStatus` controls participation. A null value preserves the old participation decision only for
 an already publicly approved clinic. Newly created clinics receive `pending` unless the trusted application workflow
@@ -75,9 +75,9 @@ original clinic check. Staff lifecycle, identity synchronization, current assign
 publication and operation permissions keep their own checks. Assignment alone never establishes activation.
 The existing pending/restricted flow and trusted activation or recovery process apply when readiness is absent.
 
-The migration adds nullable columns and backfills through the trusted command. Old code can read the additive schema;
-new code requires explicit local scope and readiness. Existing sessions and older Dashboard clients have no
-compatibility bridge. Deployment and environment activation require separate authorization and acceptance evidence.
+The additive migration and trusted backfill established the original local scope and readiness evidence. The
+[person-scoped contract](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) also resolves group
+assignments. Deployment and environment activation require separate authorization and evidence.
 
 ## Additive legacy transition
 

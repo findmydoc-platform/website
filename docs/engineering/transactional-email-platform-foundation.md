@@ -8,12 +8,12 @@ The private `@findmydoc-platform/email-templates` package owns template componen
 owns recipient resolution, HTML and plain-text rendering, the outbox, worker, provider integration, and delivery state.
 Package releases reach Website only through a reviewed exact-version dependency change.
 
-The Website pins `@findmydoc-platform/email-templates@0.3.0` for a shared public-export contract. Only the package
+The Website pins [`@findmydoc-platform/email-templates`](../../package.json) for a shared public-export contract. Only the package
 root export is supported. The consumer test imports every published component, subject constant, and prop type through
 that root, then checks the rendered synthetic template with typed fictional props. The Website script
 `scripts/render-synthetic-email-template.mjs` uses Website's `@react-email/render` dependency to produce HTML and plain
-text. This contract does not register a product command or invoke the outbox, worker, or a delivery adapter.
-Production templates and flow activation require separate issues.
+text. This synthetic check exercises rendering only. The [command catalog](transactional-email-command-acceptance.md)
+owns product entries and activation requirements.
 
 ### Private package installation
 

@@ -7,6 +7,7 @@ import type {
   InquiryTimelineItemDTO,
   PatientInquiryQueueDTO,
 } from '@/features/inquiryCommunication/contracts'
+import type { PreparationReceipt } from '@/features/inquiryPreparations/contracts'
 import { PatientInquiriesApiError, type PatientInquiriesApi } from '@/features/patientInquiries/browserGateway'
 import { renderToString } from 'react-dom/server'
 import type { ComponentProps } from 'react'
@@ -77,6 +78,41 @@ const queue: PatientInquiryQueueDTO = {
   unreadCount: 1,
 }
 
+const pendingPreparation = {
+  reference: '730dc63f-2998-47b6-bf13-350cf0e87494',
+  authorizedAt: '2026-11-15T12:00:00.000Z',
+  expiresAt: '2026-11-16T12:00:00.000Z',
+  firstAttemptAt: '2026-11-15T12:01:00.000Z',
+  attemptKey: '9c62f249-6343-4f4b-9eb3-6807b9d6cb1b',
+  status: 'outcome-unknown',
+  clinicName: 'Sample Clinic',
+} satisfies PreparationReceipt
+
+const submittedPreparation = {
+  ...pendingPreparation,
+  attemptKey: 'b6f44da6-d80e-41f3-8629-3c13be41e78d',
+  status: 'submitted',
+  inquiryId: '23',
+} satisfies PreparationReceipt
+
+const otherPreparation = {
+  ...pendingPreparation,
+  reference: 'a1f8832e-bd98-4a2d-b763-657897a99745',
+  attemptKey: '7b236029-1561-411c-a688-bfbf289c942d',
+  clinicName: 'Another Clinic',
+}
+
+const preparationPage = (...preparations: PreparationReceipt[]) => Response.json({ preparations, nextCursor: null })
+
+function confirmationMessages() {
+  const messages = structuredClone(patientInquiryStoryMessages.en)
+  messages.website.inquiry.handoff!.sentAnnouncement = 'Confirmed for {clinic}.'
+  return messages
+}
+
+const confirmations = () =>
+  screen.getAllByRole('status').filter((status) => status.textContent?.startsWith('Confirmed for '))
+
 const createApi = (overrides: Partial<PatientInquiriesApi> = {}): PatientInquiriesApi => ({
   appeal: vi.fn().mockResolvedValue({ submitted: true }),
   attachmentDownloadHref: (attachmentId) => `/download/${attachmentId}`,
@@ -116,7 +152,6 @@ describe('PatientInquiriesController', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
-    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -128,19 +163,8 @@ describe('PatientInquiriesController', () => {
       const handoff = messages.website.inquiry.handoff!
       handoff.name = 'Synthetic preparations'
       handoff[`${field}Unavailable`] = `Fix synthetic ${field}`
-      const receipt = {
-        reference: '730dc63f-2998-47b6-bf13-350cf0e87494',
-        authorizedAt: '2026-11-15T12:00:00.000Z',
-        expiresAt: '2026-11-16T12:00:00.000Z',
-        firstAttemptAt: '2026-11-15T12:01:00.000Z',
-        attemptKey: '9c62f249-6343-4f4b-9eb3-6807b9d6cb1b',
-        status: 'selection-invalid' as const,
-        field,
-        clinicName: 'Sample Clinic',
-      }
-      const reads = vi
-        .fn<typeof fetch>()
-        .mockResolvedValueOnce(Response.json({ preparations: [receipt], nextCursor: null }))
+      const receipt = { ...pendingPreparation, status: 'selection-invalid' as const, field }
+      const reads = vi.fn<typeof fetch>().mockResolvedValueOnce(preparationPage(receipt))
       vi.stubGlobal('fetch', reads)
       render(
         <RuntimePatientInquiriesController
@@ -157,6 +181,244 @@ describe('PatientInquiriesController', () => {
       )
       expect(preparations.queryByRole('button')).toBeNull()
       expect(reads.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET'])
+    },
+  )
+
+  it('keeps the submitted inquiry accessible when an earlier status check returns a retry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const reads = vi.fn<typeof fetch>().mockImplementation(async () => preparationPage(pendingPreparation))
+    vi.stubGlobal('fetch', reads)
+    render(
+      <PatientInquiriesController
+        api={createApi()}
+        loginHref="/login"
+        mode="index"
+        initialPreparations={[pendingPreparation]}
+      />,
+    )
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+
+    const late = deferred<Response>()
+    reads.mockReturnValueOnce(late.promise).mockResolvedValueOnce(preparationPage(submittedPreparation))
+    const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
+    const preparations = within(screen.getByRole('region', { name: handoff.name }))
+    fireEvent.click(preparations.getByRole('button', { name: handoff.check }))
+    await act(async () => {
+      fireEvent(window, new Event('focus'))
+    })
+    expect(preparations.getByRole('link').getAttribute('href')).toBe('/en/patient/inquiries/23')
+
+    await act(async () => {
+      late.resolve(preparationPage({ ...pendingPreparation, status: 'try-again' }))
+    })
+    expect(preparations.getByRole('link').getAttribute('href')).toBe('/en/patient/inquiries/23')
+    expect(preparations.queryByRole('button')).toBeNull()
+  })
+
+  it.each(['outcome-unknown', 'saved-not-sent'] as const)(
+    'uses all confirmations from a follow-up read without checking or sending the %s inquiry again',
+    async (status) => {
+      const second =
+        status === 'outcome-unknown'
+          ? otherPreparation
+          : { ...otherPreparation, status, firstAttemptAt: undefined, attemptKey: undefined }
+      const confirmed = { ...otherPreparation, status: 'submitted' as const, inquiryId: '80' }
+      const reads = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(preparationPage(pendingPreparation, second))
+        .mockResolvedValueOnce(preparationPage(submittedPreparation, confirmed))
+        .mockReturnValue(deferred<Response>().promise)
+      vi.stubGlobal('fetch', reads)
+      const messages = confirmationMessages()
+      render(
+        <RuntimePatientInquiriesController
+          api={createApi()}
+          loginHref="/login"
+          mode="index"
+          messages={messages}
+          initialPreparations={[pendingPreparation, second]}
+        />,
+      )
+
+      const region = within(screen.getByRole('region', { name: messages.website.inquiry.handoff!.name }))
+      expect((await region.findAllByRole('link')).map((link) => link.getAttribute('href'))).toEqual([
+        '/en/patient/inquiries/23',
+        '/en/patient/inquiries/80',
+      ])
+      expect(reads.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'GET'])
+      expect(confirmations().map((status) => status.textContent)).toEqual([
+        'Confirmed for Sample Clinic. Confirmed for Another Clinic.',
+      ])
+    },
+  )
+
+  it('clears the failed retry when another status check confirms delivery before the list refreshes', async () => {
+    const failed = { ...pendingPreparation, status: 'try-again' as const }
+    const followUp = deferred<Response>()
+    const reads = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(preparationPage(failed, otherPreparation))
+      .mockReturnValueOnce(followUp.promise)
+      .mockImplementationOnce(async (_, init) =>
+        Response.json({ ...failed, attemptKey: JSON.parse(String(init?.body)).attemptKey }),
+      )
+    vi.stubGlobal('fetch', reads)
+    const readQueue = vi.fn().mockResolvedValueOnce(queue).mockReturnValue(deferred<PatientInquiryQueueDTO>().promise)
+    render(
+      <PatientInquiriesController
+        api={createApi({ readQueue })}
+        loginHref="/login"
+        mode="index"
+        initialPreparations={[failed, otherPreparation]}
+      />,
+    )
+
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+    const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
+    const region = within(screen.getByRole('region', { name: handoff.name }))
+    fireEvent.click(region.getByRole('button', { name: handoff.retry }))
+    expect(await region.findByRole('alert')).toBeTruthy()
+
+    await act(async () => {
+      followUp.resolve(
+        preparationPage(submittedPreparation, { ...otherPreparation, status: 'submitted', inquiryId: '80' }),
+      )
+    })
+    expect(region.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/en/patient/inquiries/23',
+      '/en/patient/inquiries/80',
+    ])
+    expect(region.queryByRole('alert')).toBeNull()
+    expect(region.queryByRole('button', { name: handoff.retry })).toBeNull()
+  })
+
+  it('announces all simultaneous confirmations together and only new confirmations later', async () => {
+    const messages = confirmationMessages()
+    const middle = {
+      ...pendingPreparation,
+      reference: '66eecf1f-e7ea-4041-84e4-7cee23658a56',
+      attemptKey: '86cec91a-f97c-45e8-8049-d2c11eff095b',
+      clinicName: 'Middle Clinic',
+    }
+    const last = { ...otherPreparation, status: 'submitted' as const, inquiryId: '80' }
+    const middleRead = deferred<Response>()
+    const reads = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(preparationPage(submittedPreparation, middle, last))
+      .mockReturnValueOnce(middleRead.promise)
+    vi.stubGlobal('fetch', reads)
+    render(
+      <RuntimePatientInquiriesController
+        api={createApi()}
+        loginHref="/login"
+        mode="index"
+        messages={messages}
+        initialPreparations={[pendingPreparation, middle, otherPreparation]}
+      />,
+    )
+
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+    expect(confirmations().map((status) => status.textContent)).toEqual([
+      'Confirmed for Sample Clinic. Confirmed for Another Clinic.',
+    ])
+
+    await act(async () => {
+      middleRead.resolve(
+        preparationPage(submittedPreparation, { ...middle, status: 'submitted', inquiryId: '42' }, last),
+      )
+    })
+    expect(confirmations().map((status) => status.textContent)).toEqual(['Confirmed for Middle Clinic.'])
+  })
+
+  it('updates the same live region for consecutive confirmations with identical clinic names', async () => {
+    const second = { ...otherPreparation, clinicName: pendingPreparation.clinicName }
+    const confirmed = { ...second, status: 'submitted' as const, inquiryId: '80' }
+    const followUp = deferred<Response>()
+    const lateFocus = deferred<Response>()
+    const reads = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(preparationPage(submittedPreparation, second))
+      .mockReturnValueOnce(followUp.promise)
+      .mockReturnValueOnce(lateFocus.promise)
+    vi.stubGlobal('fetch', reads)
+    render(
+      <RuntimePatientInquiriesController
+        api={createApi()}
+        loginHref="/login"
+        mode="index"
+        messages={confirmationMessages()}
+        initialPreparations={[pendingPreparation, second]}
+      />,
+    )
+
+    await waitFor(() => expect(confirmations()).toHaveLength(1))
+    const region = confirmations()[0]!
+    expect(region.textContent).toBe('Confirmed for Sample Clinic.')
+    fireEvent(window, new Event('focus'))
+    expect(reads).toHaveBeenCalledTimes(3)
+    const onChange = vi.fn()
+    const observer = new MutationObserver(onChange)
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+    try {
+      await act(async () => {
+        followUp.resolve(preparationPage(submittedPreparation, confirmed))
+      })
+      expect(confirmations()).toHaveLength(1)
+      expect(confirmations()[0]).toBe(region)
+      expect(region.textContent).toBe('Confirmed for Sample Clinic.')
+      expect(onChange).toHaveBeenCalledOnce()
+
+      await act(async () => lateFocus.resolve(preparationPage(submittedPreparation, confirmed)))
+      expect(confirmations()).toHaveLength(1)
+      expect(confirmations()[0]).toBe(region)
+      expect(onChange).toHaveBeenCalledOnce()
+    } finally {
+      observer.disconnect()
+    }
+  })
+
+  it.each(['focus', 'initial'])(
+    'protects a confirmed inquiry from a stale %s response while the first inquiry is still pending',
+    async (staleRead) => {
+      const initialRead = deferred<Response>()
+      const focusRead = deferred<Response>()
+      const firstStatus = deferred<Response>()
+      const reads = vi
+        .fn<typeof fetch>()
+        .mockReturnValueOnce(initialRead.promise)
+        .mockReturnValueOnce(focusRead.promise)
+        .mockReturnValueOnce(firstStatus.promise)
+      vi.stubGlobal('fetch', reads)
+      render(
+        <PatientInquiriesController
+          api={createApi()}
+          loginHref="/login"
+          mode="index"
+          initialPreparations={[otherPreparation, pendingPreparation]}
+        />,
+      )
+      await waitFor(() => expect(reads).toHaveBeenCalledOnce())
+      fireEvent(window, new Event('focus'))
+      const [current, late] = staleRead === 'focus' ? [initialRead, focusRead] : [focusRead, initialRead]
+      await act(async () => current.resolve(preparationPage(otherPreparation, submittedPreparation)))
+      const handoff = patientInquiryStoryMessages.en.website.inquiry.handoff!
+      const preparations = within(screen.getByRole('region', { name: handoff.name }))
+      const links = () => preparations.getAllByRole('link').map((link) => link.getAttribute('href'))
+      expect(links()).toEqual(['/en/patient/inquiries/23'])
+
+      await act(async () => {
+        late.resolve(preparationPage(otherPreparation, { ...pendingPreparation, status: 'try-again' }))
+      })
+      expect(links()).toEqual(['/en/patient/inquiries/23'])
+      expect(preparations.queryByRole('button', { name: handoff.retry })).toBeNull()
+
+      await act(async () => {
+        const confirmed = { ...otherPreparation, status: 'submitted' as const, inquiryId: '80' }
+        firstStatus.resolve(preparationPage(confirmed, submittedPreparation))
+      })
+      expect(links()).toEqual(['/en/patient/inquiries/80', '/en/patient/inquiries/23'])
     },
   )
 
@@ -1055,6 +1317,179 @@ describe('PatientInquiriesController', () => {
         .getAllByRole('link')
         .filter((link) => link.getAttribute('href')?.startsWith('/en/patient/inquiries/inquiry-')),
     ).toHaveLength(2)
+  })
+
+  it('keeps a new clinic reply visible when load more is pressed again during a refresh', async () => {
+    const items = Array.from({ length: 25 }, (_, index) => ({
+      ...item,
+      id: String(26 - index),
+      preview: `Inquiry ${26 - index}`,
+    }))
+    const firstPage = {
+      ...queue,
+      counts: { all: 26, closed: 0, open: 26 },
+      items,
+      nextCursor: 'after-2',
+      unreadCount: 26,
+    }
+    const reply = {
+      ...item,
+      id: '1',
+      lastActivityAt: '2026-08-25T10:06:00.000Z',
+      preview: 'A new reply on the oldest inquiry',
+      revision: 3,
+    }
+    const updated = {
+      ...firstPage,
+      changeCursor: 'queue-2',
+      items: [reply, ...items.slice(0, 24)],
+      nextCursor: 'after-3',
+    }
+    const refresh = deferred<PatientInquiryQueueDTO>()
+    const latePage = deferred<PatientInquiryQueueDTO>()
+    const readQueue = vi
+      .fn<PatientInquiriesApi['readQueue']>()
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(latePage.promise)
+      .mockReturnValueOnce(refresh.promise)
+      .mockImplementation(async (input) => {
+        if (!input?.cursor) return updated
+        return { ...updated, items: input.cursor === 'after-3' ? items.slice(-1) : [], nextCursor: undefined }
+      })
+    render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+    const loadMore = await screen.findByRole('button', { name: 'Load more inquiries' })
+    fireEvent.click(loadMore)
+    fireEvent(window, new Event('online'))
+    fireEvent.click(loadMore)
+    await act(async () => refresh.resolve(updated))
+    expect(screen.getByText(reply.preview)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more inquiries' }))
+    expect(await screen.findByText('Inquiry 2')).toBeTruthy()
+    await act(async () => {
+      latePage.resolve({
+        ...firstPage,
+        items: [{ ...item, id: 'expired', preview: 'Expired inquiry' }],
+        nextCursor: undefined,
+      })
+    })
+    expect(screen.getByText(reply.preview)).toBeTruthy()
+    expect(screen.queryByText('Expired inquiry')).toBeNull()
+    expect(screen.getAllByRole('link')).toHaveLength(26)
+  })
+
+  it.each(['unchanged', 'failed'])(
+    'restores access to older inquiries after a refresh even if the old page is still pending (%s)',
+    async (refresh) => {
+      const firstPage = { ...queue, nextCursor: 'page-2' }
+      const latePage = deferred<PatientInquiryQueueDTO>()
+      const older = { ...item, id: 'inquiry-2', preview: 'Older inquiry after reconnect' }
+      const readQueue = vi.fn().mockResolvedValueOnce(firstPage).mockReturnValueOnce(latePage.promise)
+      if (refresh === 'failed') readQueue.mockRejectedValueOnce(new Error('Connection interrupted'))
+      else readQueue.mockResolvedValueOnce(firstPage)
+      readQueue.mockResolvedValueOnce({ ...queue, items: [older] })
+      render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+      const loadMore = await screen.findByRole('button', { name: 'Load more inquiries' })
+      fireEvent.click(loadMore)
+      expect(loadMore.hasAttribute('disabled')).toBe(true)
+      await act(async () => {
+        fireEvent(window, new Event('online'))
+      })
+      expect(loadMore.hasAttribute('disabled')).toBe(false)
+      fireEvent.click(loadMore)
+      expect(await screen.findByText(older.preview)).toBeTruthy()
+
+      await act(async () => {
+        latePage.resolve({ ...queue, items: [{ ...item, id: 'inquiry-3', preview: 'Outdated inquiry' }] })
+      })
+      expect(screen.queryByText('Outdated inquiry')).toBeNull()
+      expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain(
+        '/en/patient/inquiries/inquiry-3',
+      )
+      expect(screen.getByText(older.preview)).toBeTruthy()
+      expect(screen.getByText(item.preview)).toBeTruthy()
+    },
+  )
+
+  it('still shows a new reply when a retried page already reported the updated list revision', async () => {
+    const firstPage = { ...queue, nextCursor: 'page-2' }
+    const reply = { ...item, preview: 'New clinic reply while offline', revision: 3 }
+    const older = { ...item, id: 'inquiry-2', preview: 'Older inquiry after retry' }
+    const readQueue = vi
+      .fn<PatientInquiriesApi['readQueue']>()
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(deferred<PatientInquiryQueueDTO>().promise)
+      .mockRejectedValueOnce(new Error('Connection interrupted'))
+      .mockResolvedValueOnce({ ...queue, changeCursor: 'queue-2', items: [older] })
+      .mockResolvedValueOnce({ ...firstPage, changeCursor: 'queue-2', items: [reply] })
+    render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more inquiries' }))
+    fireEvent(window, new Event('online'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more inquiries' }))
+    expect(await screen.findByText(older.preview)).toBeTruthy()
+    await act(async () => {
+      fireEvent(window, new Event('focus'))
+    })
+    expect(screen.getByText(reply.preview)).toBeTruthy()
+  })
+
+  it('uses the refreshed cursor for a load more click during reconnection', async () => {
+    const firstPage = { ...queue, nextCursor: 'before-reply' }
+    const reply = { ...item, id: 'inquiry-2', preview: 'A new answer after reconnect', revision: 3 }
+    const refresh = deferred<PatientInquiryQueueDTO>()
+    const readQueue = vi
+      .fn<PatientInquiriesApi['readQueue']>()
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(deferred<PatientInquiryQueueDTO>().promise)
+      .mockRejectedValueOnce(new Error('Connection interrupted'))
+      .mockReturnValueOnce(refresh.promise)
+      .mockImplementation(async (input) => ({
+        ...queue,
+        changeCursor: 'queue-2',
+        items: input?.cursor === 'after-reply' ? [item] : [],
+      }))
+    render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more inquiries' }))
+    fireEvent(window, new Event('online'))
+    const retry = await screen.findByRole('button', { name: 'Load more inquiries' })
+    fireEvent(window, new Event('focus'))
+    fireEvent.click(retry)
+    expect(retry.hasAttribute('disabled')).toBe(true)
+    await act(async () => {
+      refresh.resolve({ ...firstPage, changeCursor: 'queue-2', items: [reply], nextCursor: 'after-reply' })
+    })
+    expect(screen.getByText(reply.preview)).toBeTruthy()
+    expect(screen.getByText(item.preview)).toBeTruthy()
+    expect(readQueue).toHaveBeenLastCalledWith({ cursor: 'after-reply', lifecycle: 'all', limit: 25 })
+  })
+
+  it('continues past the last loaded page when a refresh finds no changes', async () => {
+    const second = { ...item, id: 'inquiry-2', preview: 'On the second page' }
+    const third = { ...item, id: 'inquiry-3', preview: 'On the third page' }
+    const firstPage = { ...queue, nextCursor: 'page-2' }
+    const refresh = deferred<PatientInquiryQueueDTO>()
+    const readQueue = vi
+      .fn<PatientInquiriesApi['readQueue']>()
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce({ ...queue, items: [second], nextCursor: 'page-3' })
+      .mockReturnValueOnce(refresh.promise)
+      .mockImplementation(async (input) => ({ ...queue, items: input?.cursor === 'page-3' ? [third] : [] }))
+    render(<PatientInquiriesController api={createApi({ readQueue })} loginHref="/login" mode="index" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more inquiries' }))
+    expect(await screen.findByText(second.preview)).toBeTruthy()
+    fireEvent(window, new Event('focus'))
+    fireEvent.click(screen.getByRole('button', { name: 'Load more inquiries' }))
+    expect(readQueue).toHaveBeenCalledTimes(3)
+
+    await act(async () => refresh.resolve(firstPage))
+    expect(screen.getByText(item.preview)).toBeTruthy()
+    expect(screen.getByText(second.preview)).toBeTruthy()
+    expect(screen.getByText(third.preview)).toBeTruthy()
   })
 
   it('keeps attachment removal disabled while the upload is in flight', async () => {

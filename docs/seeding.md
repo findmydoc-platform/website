@@ -307,7 +307,7 @@ operator workflow has run.
 - **L2 families**: Dental Implants; Orthodontics; Cosmetic Dentistry; Restorative Dentistry; Lens Surgery; Laser Vision Correction; Cataract Surgery; Cornea; Scalp Hair Transplant; Facial Hair Transplant; Hair Loss Therapy; Injectables; Skin Conditions; Laser Dermatology; Facial Surgery; Breast Surgery; Body Contouring
 - **Implementation**: Two-pass upsert (L1 first, then L2 with `parentSpecialty` references)
 - **Feature images**: Specialty images are seeded through baseline `platformContentMedia` and attached in a second specialty pass when a platform user is available for media attribution.
-- **Asset preparation**: Keep seed images as high-quality source-prepared assets, then let Payload generate deterministic variants and Next/Image handle final browser delivery. Use `pnpm images:optimize` only when raw source exports exceed storage limits or need deterministic seed derivatives. The active online Supabase-compatible bucket has a `1 MB` object limit, so raw photo exports can fail in hosted environments even when Payload accepts the request. Local development always seeds into S3Mock.
+- **Asset preparation**. Keep the high-quality source images and use `pnpm images:optimize` when an export exceeds the [media upload limit](./integrations/storage.md#hosted-object-limits) or needs a reproducible seed variant. Payload generates the image sizes and Next/Image handles browser delivery. Local development seeds into S3Mock.
 
 #### Specialty Image Optimization Workflow
 - Default preset for category or taxonomy imagery: `pnpm images:optimize -- --input src/endpoints/seed/assets/baseline/medical-specialties --output tmp/medical-specialties --preset category`

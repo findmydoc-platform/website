@@ -87,7 +87,20 @@ The test harness starts and stops its isolated S3Mock alongside Postgres. S3Mock
 
 ## Hosted object limits
 
-The effective bucket limit is unverified for both Preview and Production. The [Preview attachment test](https://github.com/findmydoc-platform/website/issues/2525#issuecomment-7635791333) accepted 5 MiB. It establishes neither a maximum nor the Production setting. Verify the target bucket separately in each environment before relying on an upload size.
+On 2026-12-23, each hosted Supabase project contained one private bucket. The [project limit](https://supabase.com/docs/reference/api/v1-get-storage-config) and the bucket's `storage.buckets.file_size_limit` both apply to each object. The [lower limit](https://supabase.com/docs/guides/storage/uploads/file-limits) determines the maximum stored object size.
+
+| Environment | Project limit | Private bucket limit | Effective storage limit per object |
+| --- | --- | --- | --- |
+| Preview | 50 MiB | 15 MiB | 15,728,640 bytes |
+| Production | 50 MiB | 15 MiB | 15,728,640 bytes |
+
+These are configured limits. The Website applies smaller limits to incoming files.
+
+- [Payload media](../../src/config/mediaUploadPolicy.ts) and [clinic gallery images](../../src/features/clinicDashboard/gallery/contracts.ts) accept up to 4 MiB per file.
+- [Inquiry attachments](../../src/features/inquiryCommunication/contracts.ts) accept up to 5 MiB. The [upload service](../../src/features/inquiryCommunication/storage.ts) signs a direct upload and checks the stored size before accepting the attachment. The [Preview test](https://github.com/findmydoc-platform/website/issues/2525#issuecomment-7635791333) verified a 5 MiB attachment.
+- [MCP image uploads](mcp.md) accept up to 3,100,000 bytes before Base64 encoding.
+
+Recheck the project and bucket settings after a storage change. Each generated image variant is a separate object.
 
 Storage may return `413 EntityTooLarge` after Payload accepts the request. Prepare seed photos with `pnpm images:optimize -- --input <path> --output <path>`. The [image pipeline](../frontend/image-pipeline.md) controls browser delivery independently.
 

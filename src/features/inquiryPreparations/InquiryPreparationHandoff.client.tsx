@@ -53,19 +53,6 @@ function settlesAttempt(result: PreparationReceipt, attemptKey?: string) {
   )
 }
 
-async function reconcile(
-  reference: string,
-  attemptKey?: string,
-  signal?: AbortSignal,
-): Promise<PreparationReceipt | null> {
-  const matches = (item: PreparationReceipt) => item.reference === reference && settlesAttempt(item, attemptKey)
-  try {
-    return (await readPreparations(signal, (items) => items.some(matches))).find(matches) ?? null
-  } catch {
-    return null
-  }
-}
-
 export function useInquiryPreparationHandoff({
   initialItems,
   initialError,
@@ -79,8 +66,8 @@ export function useInquiryPreparationHandoff({
   const [items, setItems] = useState(initialItems ?? [])
   const itemsRef = useRef(items)
   itemsRef.current = items
-  const [announcements, setAnnouncements] = useState<string[]>([])
-  const pendingAnnouncements = useRef<string[]>([])
+  const [announcements, setAnnouncements] = useState<{ reference: string; message: string }[]>([])
+  const pendingAnnouncements = useRef<typeof announcements>([])
   useLayoutEffect(() => {
     pendingAnnouncements.current = []
   }, [announcements])
@@ -128,12 +115,36 @@ export function useInquiryPreparationHandoff({
         setLoading((current) => current.filter((item) => item !== reference))
         const clinic = result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName
         const message = clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic')
-        pendingAnnouncements.current = [...pendingAnnouncements.current, message]
+        pendingAnnouncements.current = [...pendingAnnouncements.current, { reference, message }]
         setAnnouncements(pendingAnnouncements.current)
         window.dispatchEvent(new Event('patient-inquiries-updated'))
       }
     },
     [t],
+  )
+  const applyConfirmations = useCallback(
+    (prepared: PreparationReceipt[]) => {
+      const visible = new Set(itemsRef.current.map((item) => item.reference))
+      for (const item of prepared) {
+        if (item.status === 'submitted' && visible.has(item.reference)) applyResult(item.reference, item)
+      }
+    },
+    [applyResult],
+  )
+  const reconcile = useCallback(
+    async (reference: string, attemptKey?: string, signal?: AbortSignal): Promise<PreparationReceipt | null> => {
+      const matches = (item: PreparationReceipt) => item.reference === reference && settlesAttempt(item, attemptKey)
+      try {
+        const prepared = await readPreparations(signal, (items) => {
+          if (!signal?.aborted) applyConfirmations(items)
+          return items.some(matches)
+        })
+        return prepared.find(matches) ?? null
+      } catch {
+        return null
+      }
+    },
+    [applyConfirmations],
   )
   const send = useCallback(
     async (item: PreparationReceipt, retry: boolean) => {
@@ -175,7 +186,7 @@ export function useInquiryPreparationHandoff({
         }))
       setLoading((current) => current.filter((item) => item !== reference))
     },
-    [applyResult, t],
+    [applyResult, reconcile, t],
   )
   const reconcileInitialPreparations = useCallback(
     (inbox: HTMLDivElement | null) => {
@@ -212,10 +223,16 @@ export function useInquiryPreparationHandoff({
               }
               return item
             })
-            const visible = reconciled.filter(
-              (item) =>
-                item.status !== 'submitted' || initialItems.some((initial) => initial.reference === item.reference),
-            )
+            const visible = reconciled
+              .filter(
+                (item) =>
+                  item.status !== 'submitted' || initialItems.some((initial) => initial.reference === item.reference),
+              )
+              .map((item) => ({
+                ...item,
+                clinicName:
+                  item.clinicName || initialItems.find((initial) => initial.reference === item.reference)?.clinicName,
+              }))
             setUnknown(visible.filter((item) => item.status === 'outcome-unknown').map((item) => item.reference))
             setLoading(
               visible
@@ -226,16 +243,9 @@ export function useInquiryPreparationHandoff({
                 )
                 .map((item) => item.reference),
             )
-            setItems(
-              visible.map((item) => ({
-                ...item,
-                clinicName:
-                  item.clinicName || initialItems.find((initial) => initial.reference === item.reference)?.clinicName,
-              })),
-            )
-            for (const item of visible) {
-              if (item.status === 'submitted') applyResult(item.reference, item)
-            }
+            itemsRef.current = visible
+            setItems(visible)
+            applyConfirmations(visible)
             for (const item of visible) {
               if (disposed) return
               if (submitted.current.has(item.reference)) continue
@@ -263,7 +273,7 @@ export function useInquiryPreparationHandoff({
         reads.abort()
       }
     },
-    [initialItems, initialError, send, applyResult, t],
+    [initialItems, initialError, send, applyResult, applyConfirmations, reconcile, t],
   )
 
   async function checkStatus(reference: string) {
@@ -289,8 +299,11 @@ export function useInquiryPreparationHandoff({
     if (!pending.length) return
     refreshing.current = true
     try {
-      const prepared = await readPreparations(statusReads.current?.signal)
+      const signal = statusReads.current?.signal
+      const prepared = await readPreparations(signal)
+      if (signal?.aborted) return
       setError(undefined)
+      applyConfirmations(prepared)
       for (const item of pending) {
         const result = prepared.find((entry) => entry.reference === item.reference)
         if (result && settlesAttempt(result, pendingAttempts.current[item.reference] ?? item.attemptKey))
@@ -300,7 +313,7 @@ export function useInquiryPreparationHandoff({
     } finally {
       refreshing.current = false
     }
-  }, [applyResult])
+  }, [applyConfirmations, applyResult])
   return {
     locale,
     items,
@@ -308,7 +321,8 @@ export function useInquiryPreparationHandoff({
     unknown,
     error,
     errors,
-    announcement: announcements.join(' '),
+    announcement: announcements.map((item) => item.message).join(' '),
+    announcementKey: announcements.at(-1)?.reference,
     reconcileInitialPreparations,
     refresh,
     onRetry: (reference) => {
@@ -320,6 +334,7 @@ export function useInquiryPreparationHandoff({
     },
   } satisfies InquiryPreparationNoticesProps & {
     announcement: string
+    announcementKey?: string
     reconcileInitialPreparations: (inbox: HTMLDivElement | null) => void | (() => void)
     refresh: () => Promise<void>
   }

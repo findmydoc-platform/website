@@ -104,6 +104,15 @@ const otherPreparation = {
 
 const preparationPage = (...preparations: PreparationReceipt[]) => Response.json({ preparations, nextCursor: null })
 
+function confirmationMessages() {
+  const messages = structuredClone(patientInquiryStoryMessages.en)
+  messages.website.inquiry.handoff!.sentAnnouncement = 'Confirmed for {clinic}.'
+  return messages
+}
+
+const confirmations = () =>
+  screen.getAllByRole('status').filter((status) => status.textContent?.startsWith('Confirmed for '))
+
 const createApi = (overrides: Partial<PatientInquiriesApi> = {}): PatientInquiriesApi => ({
   appeal: vi.fn().mockResolvedValue({ submitted: true }),
   attachmentDownloadHref: (attachmentId) => `/download/${attachmentId}`,
@@ -208,9 +217,45 @@ describe('PatientInquiriesController', () => {
     expect(preparations.queryByRole('button')).toBeNull()
   })
 
+  it.each(['outcome-unknown', 'saved-not-sent'] as const)(
+    'uses all confirmations from a follow-up read without checking or sending the %s inquiry again',
+    async (status) => {
+      const second =
+        status === 'outcome-unknown'
+          ? otherPreparation
+          : { ...otherPreparation, status, firstAttemptAt: undefined, attemptKey: undefined }
+      const confirmed = { ...otherPreparation, status: 'submitted' as const, inquiryId: '80' }
+      const reads = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(preparationPage(pendingPreparation, second))
+        .mockResolvedValueOnce(preparationPage(submittedPreparation, confirmed))
+        .mockReturnValue(deferred<Response>().promise)
+      vi.stubGlobal('fetch', reads)
+      const messages = confirmationMessages()
+      render(
+        <RuntimePatientInquiriesController
+          api={createApi()}
+          loginHref="/login"
+          mode="index"
+          messages={messages}
+          initialPreparations={[pendingPreparation, second]}
+        />,
+      )
+
+      const region = within(screen.getByRole('region', { name: messages.website.inquiry.handoff!.name }))
+      expect((await region.findAllByRole('link')).map((link) => link.getAttribute('href'))).toEqual([
+        '/en/patient/inquiries/23',
+        '/en/patient/inquiries/80',
+      ])
+      expect(reads.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'GET'])
+      expect(confirmations().map((status) => status.textContent)).toEqual([
+        'Confirmed for Sample Clinic. Confirmed for Another Clinic.',
+      ])
+    },
+  )
+
   it('announces all simultaneous confirmations together and only new confirmations later', async () => {
-    const messages = structuredClone(patientInquiryStoryMessages.en)
-    messages.website.inquiry.handoff!.sentAnnouncement = 'Confirmed for {clinic}.'
+    const messages = confirmationMessages()
     const middle = {
       ...pendingPreparation,
       reference: '66eecf1f-e7ea-4041-84e4-7cee23658a56',
@@ -235,15 +280,53 @@ describe('PatientInquiriesController', () => {
     )
 
     await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
-    const statuses = () => screen.getAllByRole('status').map((status) => status.textContent)
-    expect(statuses()).toContain('Confirmed for Sample Clinic. Confirmed for Another Clinic.')
+    expect(confirmations().map((status) => status.textContent)).toEqual([
+      'Confirmed for Sample Clinic. Confirmed for Another Clinic.',
+    ])
 
     await act(async () => {
       middleRead.resolve(
         preparationPage(submittedPreparation, { ...middle, status: 'submitted', inquiryId: '42' }, last),
       )
     })
-    expect(statuses()).toContain('Confirmed for Middle Clinic.')
+    expect(confirmations().map((status) => status.textContent)).toEqual(['Confirmed for Middle Clinic.'])
+  })
+
+  it('updates the same live region for consecutive confirmations with identical clinic names', async () => {
+    const second = { ...otherPreparation, clinicName: pendingPreparation.clinicName }
+    const followUp = deferred<Response>()
+    const reads = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(preparationPage(submittedPreparation, second))
+      .mockReturnValueOnce(followUp.promise)
+    vi.stubGlobal('fetch', reads)
+    render(
+      <RuntimePatientInquiriesController
+        api={createApi()}
+        loginHref="/login"
+        mode="index"
+        messages={confirmationMessages()}
+        initialPreparations={[pendingPreparation, second]}
+      />,
+    )
+
+    await waitFor(() => expect(confirmations()).toHaveLength(1))
+    const region = confirmations()[0]!
+    expect(region.textContent).toBe('Confirmed for Sample Clinic.')
+    const onChange = vi.fn()
+    const observer = new MutationObserver(onChange)
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+    try {
+      await act(async () => {
+        followUp.resolve(preparationPage(submittedPreparation, { ...second, status: 'submitted', inquiryId: '80' }))
+      })
+      expect(confirmations()).toHaveLength(1)
+      expect(confirmations()[0]).toBe(region)
+      expect(region.textContent).toBe('Confirmed for Sample Clinic.')
+      expect(onChange).toHaveBeenCalled()
+    } finally {
+      observer.disconnect()
+    }
   })
 
   it.each(['focus', 'initial'])(

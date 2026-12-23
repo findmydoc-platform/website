@@ -37,7 +37,7 @@ type PatientInquiryQueueProps = {
   refreshError?: string
   selectedInquiryId?: string
   status: 'error' | 'idle' | 'loading' | 'ready'
-  preparations?: InquiryPreparationNoticesProps & { announcement?: string }
+  preparations?: InquiryPreparationNoticesProps & { announcement?: string; announcementKey?: string }
 }
 
 const getInitials = (name: string): string =>
@@ -254,7 +254,7 @@ export function PatientInquiryQueue({
 
       {preparations ? (
         <p className="sr-only" role="status" aria-atomic="true">
-          {preparations.announcement}
+          <span key={preparations.announcementKey}>{preparations.announcement}</span>
         </p>
       ) : null}
       {filter === 'all' && preparations ? (

@@ -49,8 +49,10 @@
         "src/auth/utilities/emailNormalization.ts",
         "src/collections/AuthActions.ts",
         "src/collections/RecoveryRequestEvents.ts",
+        "src/features/transactionalEmail/delivery.ts",
         "src/features/transactionalEmail/passwordRecovery.ts",
         "src/features/transactionalEmail/patientVerification.ts",
+        "src/features/transactionalEmail/worker.ts",
         "tests/helpers/emailCommandStorage.ts"
       ]
     },

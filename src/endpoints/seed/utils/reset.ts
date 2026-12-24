@@ -1,5 +1,6 @@
 import { createLocalReq } from 'payload'
 import { deactivateClinicDoctor } from '@/features/clinicPairs/changes'
+import { pendingSelectionWhere } from '@/features/inquiryPreparations/deletionGuard'
 import { withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { revokeResetClinicAssignment } from '@/features/clinicGroups/staffAssignments'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
@@ -304,13 +305,7 @@ async function checkPendingSelections(payload: Payload, kind: SeedKind) {
       depth: 0,
       limit: 1,
       select: { expiresAt: true },
-      where: {
-        and: [
-          { submittedInquiry: { exists: false } },
-          { expiresAt: { greater_than: new Date().toISOString() } },
-          { or: selections },
-        ],
-      },
+      where: pendingSelectionWhere({ or: selections }),
     }),
   )
   if (docs.length) throw new Error('Seed reset preflight failed: a pending inquiry protects a selected record.')

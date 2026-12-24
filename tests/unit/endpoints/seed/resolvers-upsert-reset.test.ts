@@ -354,6 +354,7 @@ describe('resetCollections', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.useRealTimers()
     revokeResetClinicAssignment.mockReset()
     find.mockResolvedValue({ docs: [] })
     update.mockResolvedValue({ id: 'updated' })
@@ -415,6 +416,9 @@ describe('resetCollections', () => {
       vi.stubEnv('VERCEL_ENV', '')
       vi.stubEnv('DEPLOYMENT_ENVIRONMENT', '')
       vi.stubEnv('NODE_ENV', 'test')
+      const now = new Date('2026-12-24T11:00:00.000Z')
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(now)
       const onPrepared = vi.fn()
       find.mockImplementation(async ({ collection }) => {
         if (collection === 'inquiryPreparations') return { docs: [{ id: 8 }] }
@@ -429,7 +433,7 @@ describe('resetCollections', () => {
           where: {
             and: [
               { submittedInquiry: { exists: false } },
-              { expiresAt: { greater_than: expect.any(String) } },
+              { expiresAt: { greater_than: now.toISOString() } },
               {
                 or:
                   kind === 'demo'

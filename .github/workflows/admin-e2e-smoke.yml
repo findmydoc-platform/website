@@ -161,7 +161,7 @@ jobs:
       - admin-smoke
     if: needs.e2e-scope.outputs.e2e_required == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       E2E_PORT: 3100
     steps:

@@ -298,6 +298,30 @@ export const AppendUniqueReviews: Story = {
   },
 }
 
+export const WithdrawnReviewDuringPagination: Story = {
+  args: {
+    inPanel: true,
+    reviews: { items: reviewItems.slice(0, 6), totalCount: 8, hasMore: true },
+    loadPage: async ({ page }) => ({
+      page,
+      items: page === 1 ? reviewItems.slice(1, 7) : reviewItems.slice(7),
+      totalCount: 7,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const more = () => canvas.queryByRole('button', { name: getClinicProfileCopy('en').review.showMore })
+    const first = more()
+    if (first) await userEvent.click(first)
+    await expect(await canvas.findByText('Test review 7.')).toBeVisible()
+    await expect(canvas.queryByText(reviewItems[0]!.comment)).not.toBeInTheDocument()
+    const next = more()
+    if (next) await userEvent.click(next)
+    await expect(await canvas.findByText('Test review 8.')).toBeVisible()
+    await expect(canvas.getAllByRole('article')).toHaveLength(7)
+  },
+}
+
 export const DebouncedSearch: Story = {
   args: {
     loadPage: fn(async () => ({ page: 1, totalCount: 1, items: reviewItems.slice(0, 1) })),

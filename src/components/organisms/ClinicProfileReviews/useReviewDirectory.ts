@@ -92,6 +92,10 @@ export function useReviewDirectory(props: ClinicProfileReviewsProps) {
       void loadPage(next, controller.signal).then(
         (page) => {
           if (controller.signal.aborted) return
+          if (appendTo && appendTo.totalCount !== page.totalCount) {
+            request({ ...next, page: 1 })
+            return
+          }
           const data = appendTo ? appendPage(appendTo, page) : page
           setState({ query: next, status: 'ready', data })
         },

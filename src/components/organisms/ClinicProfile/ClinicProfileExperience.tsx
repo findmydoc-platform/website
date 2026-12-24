@@ -1084,6 +1084,7 @@ export function ClinicProfileExperience({
             {stack.map((frame) => (
               <div
                 key={frame.key}
+                data-review-scroll={frame.destination.type === 'reviews' ? true : undefined}
                 hidden={frame !== current}
                 className={cn(
                   motion.panelBody,

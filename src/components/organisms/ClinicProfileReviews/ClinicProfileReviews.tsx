@@ -244,17 +244,42 @@ function LoadMoreReviews({ onMore }: { onMore: (manual: boolean) => void }) {
   )
 }
 
+function captureReviewPosition(results: HTMLElement | null) {
+  if (!results?.parentElement) return
+  const panel = results.closest<HTMLElement>('[data-review-scroll]')
+  if (!panel) return
+  const top = panel.getBoundingClientRect().top
+  const entries = Array.from(results.parentElement.querySelectorAll('article'))
+  const anchors = entries
+    .filter((entry) => entry.getBoundingClientRect().bottom > top)
+    .map((entry) => ({ entry, offset: entry.getBoundingClientRect().top }))
+  const focused = document.activeElement
+  const hadFocus = panel.contains(focused)
+  return () => {
+    const anchor = anchors.find(({ entry }) => entry.isConnected)
+    if (anchor) panel.scrollTop += anchor.entry.getBoundingClientRect().top - anchor.offset
+    if (hadFocus && !focused?.isConnected) results.focus({ preventScroll: true })
+  }
+}
+
 export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
   const { ratingValue, reviews, navigation, reporting, loadPage, inPanel } = props
   const copy = useClinicProfileCopy()
   const reviewCopy = copy.review
-  const directory = useReviewDirectory(props)
+  const resultsRef = React.useRef<HTMLParagraphElement>(null)
+  const restorePosition = React.useRef<(() => void) | undefined>(undefined)
+  const directory = useReviewDirectory(props, () => {
+    restorePosition.current = captureReviewPosition(resultsRef.current)
+  })
+  React.useLayoutEffect(() => {
+    restorePosition.current?.()
+    restorePosition.current = undefined
+  }, [directory.visible])
   const { query, rating, sort, doctor, treatment, page } = directory.query
   const { pending, failed, total, start, visible, pageCount, stop } = directory
   const [doctorCleared, setDoctorCleared] = React.useState(false)
   const [responses, setResponses] = React.useState<ReadonlySet<string>>(new Set())
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const resultsRef = React.useRef<HTMLParagraphElement>(null)
   const appendStatusRef = React.useRef<HTMLParagraphElement>(null)
   const pendingPageFocus = React.useRef<number | null>(null)
   const resultMotion = React.useRef<Animation | undefined>(undefined)
@@ -344,7 +369,7 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
               {ratingValue !== null ? (
                 <RatingStars value={ratingValue} label={reviewCopy.ratingLabel(ratingValue)} />
               ) : null}
-              <p className="text-xs text-secondary/75">{copy.reviews.patientCount(reviews.totalCount)}</p>
+              <p className="text-xs text-secondary/75">{copy.reviews.patientCount(directory.publishedCount)}</p>
             </div>
           </div>
           {reviews.items.some((review) => review.kind === 'text') ||
@@ -447,7 +472,7 @@ export function ClinicProfileReviews(props: ClinicProfileReviewsProps) {
                   }}
                 />
               ))}
-              {inPanel && visible.length > 0 && (
+              {inPanel && (
                 <p
                   ref={appendStatusRef}
                   tabIndex={-1}

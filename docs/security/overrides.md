@@ -9,6 +9,15 @@ JSON does not support comments, so we keep the rationale and evidence here for r
 
 ## Entries
 
+### Email text conversion (`html-to-text>htmlparser2` -> `12.0.0`)
+- Both `html-to-text@9.0.5` and `html-to-text@10.0.1` select parser versions that require `domutils@3`. Both converters use `parseDocument`. The scoped override selects a parser that supports `domutils@4`, and the lockfile resolves `4.1.2`. The security fixes start at `4.1.0`.
+- Remove the override when both email renderers select a patched dependency tree on their own. Verify HTML and plain-text messages in the supported Node runtime before removing it.
+- References:
+  - https://github.com/advisories/GHSA-42h4-gpjh-8xhf
+  - https://github.com/advisories/GHSA-67qx-9g9r-35qr
+  - https://registry.npmjs.org/htmlparser2/12.0.0
+  - https://registry.npmjs.org/domutils/4.1.2
+
 ### @modelcontextprotocol/sdk (`@modelcontextprotocol/sdk` -> `1.31.0`)
 - Reason: `@payloadcms/plugin-mcp@3.90.0` and `mcp-handler@1.1.0` resolve the SDK at `1.31.0`, which contains the OAuth issuer binding fix for `GHSA-6qxp-vccf-f47h`.
 - References:

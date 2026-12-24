@@ -89,12 +89,27 @@ const noUiFetch = {
         return undefined
       }
 
-      const targets = new Set(
-        variable.references.filter((reference) => reference.isWrite()).map((reference) => reference.identifier),
-      )
-      if (targets.size !== 1) return undefined
+      const writes = variable.references.filter((reference) => reference.isWrite())
+      const targets = new Set(writes.map((reference) => reference.identifier))
+      if (targets.size === 1) return writtenSource(writes[0].identifier, new Set(seen).add(variable))
 
-      const [target] = targets
+      const scope = sourceCode.getScope(node).variableScope
+      const previous = writes.findLast(
+        (reference) => (reference.writeExpr ?? reference.identifier).range[1] <= node.range[0],
+      )
+      if (!previous || previous.from.variableScope !== scope) return
+      const target = previous.identifier
+      let assignment = target
+      while (['AssignmentPattern', 'Property', 'ObjectPattern'].includes(assignment.parent.type)) {
+        assignment = assignment.parent
+      }
+      const statement = assignment.parent.parent
+      if (
+        !['VariableDeclaration', 'ExpressionStatement'].includes(statement.type) ||
+        !['BlockStatement', 'Program'].includes(statement.parent.type) ||
+        statement.parent.range[1] < node.range[1]
+      )
+        return
       return writtenSource(target, new Set(seen).add(variable))
     }
 

@@ -63,6 +63,10 @@ describe(rule, () => {
     'let res; if (ok) res = await fetch(url); else res = cached; (await res.json()) as T',
     'async function read(get: typeof fetch) { return (await (await get(url)).json()) as T }',
     'new Response().json().then(value => value as T)',
+    '(await new Response().json().then(undefined, recover)) as T',
+    '(await cached.then(undefined, () => new Response().json())) as T',
+    '(await cached.then(parse, () => new Response().json())) as T',
+    '(await fetch(url).then(null, recover).then(res => res.json())) as T',
     'fetch(url).then(res => res.json()).then(value => { const body = value; return body as T })',
     '(await fetch(url).then(async res => { return await res.json() })) as T',
     '(await fetch(url).then(res => { if (res.ok) return res.json(); return null })) as T | null',
@@ -78,6 +82,8 @@ describe(rule, () => {
 
   it.each([
     'Response.json(body) as Response',
+    '(await new Response().json().then(item => schema.parse(item), recover)) as T',
+    'function read(undefined: Validator) { return new Response().json().then(undefined, recover) as Promise<T> }',
     'const result = new Response().json() as Promise<unknown>; schema.parse(await result)',
     'const json = getKey(); new Request(url)[json]() as T',
     'const response = { json: serialize }; response.json() as T',

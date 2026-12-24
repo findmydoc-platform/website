@@ -1,4 +1,5 @@
 const legacyApiConsumers = new Set([
+  '@stryker-mutator/core',
   'typescript-eslint',
   '@typescript-eslint/eslint-plugin',
   '@typescript-eslint/parser',

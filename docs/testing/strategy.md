@@ -78,6 +78,10 @@ For core medical-network collections (`clinics`, `doctors`, `medical-specialties
 - Use descriptive filenames (`clinics.permission.test.ts`, `patientProvisioning.hook.test.ts`) to make intent obvious when scanning `pnpm tests --watch` output.
 - Shared helpers live in `tests/unit/helpers`; if you need a new mock, add it there instead of duplicating code.
 
+## Focused mutation testing
+
+Run `pnpm test:mutation:check` before handing off changes to registered rules, their tests, or named dependencies. The pre-push hook checks the outgoing Git revision and reuses matching local results. Consult the [mutation testing guide](./mutation-testing.md) to register a target, investigate a result, or generate the validation row for a pull request.
+
 ## CI results and full integration
 
 PR Validation uses native job results and complete path-filter outputs. A documentation omission is permitted only after successful classification. The workflow summary records the reason. Failed classification, invalid outputs, failed or cancelled prerequisites, unexpected skips, missing expected coverage reports, artifact transfer failures and coverage merge failures remain errors.

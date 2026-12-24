@@ -74,6 +74,7 @@
   ],
   "exclude": [
     "node_modules",
+    ".stryker-tmp",
     ".next/types",
     "tmp"
   ]

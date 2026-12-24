@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-while read -r local_ref local_tip remote_ref _remote_tip; do
+while read -r local_ref local_tip remote_ref remote_tip; do
   if [[ $local_ref != '(delete)' && $remote_ref == refs/heads/* ]]; then
     source scripts/payload-migration-warning.sh
     warn_new_payload_migrations 2 "$local_tip"
+    if [[ $remote_ref == refs/heads/main && ! $remote_tip =~ ^0+$ ]]; then
+      node scripts/mutation-check.mjs --base "$remote_tip" --push "$local_tip"
+    else
+      node scripts/mutation-check.mjs --push "$local_tip"
+    fi
   fi
 done
 

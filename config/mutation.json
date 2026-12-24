@@ -1,0 +1,45 @@
+{
+  "critical": [
+    "src/{access,auth,security,collections,globals,hooks}/**",
+    "src/proxy.ts",
+    "src/app/{api/auth,auth}/**",
+    "src/features/{clinicDashboard,patientInquiries,inquiryCommunication}/**",
+    "src/endpoints/{clinicDashboard*,patientInquiries*,inquiry*,cacheRevalidation*}.ts",
+    "src/utilities/{cachePolicy,cacheRevalidation}/**"
+  ],
+  "sharedInputs": [
+    ".pnpmfile.cjs",
+    "config/coverage/vitest.thresholds.integration.js",
+    "config/coverage/vitest.thresholds.storybook.js",
+    "config/coverage/vitest.thresholds.unit.js",
+    "package.json",
+    "pnpm-lock.yaml",
+    "scripts/mutation-check.mjs",
+    "scripts/mutation-result.mjs",
+    "scripts/mutation-test.mjs",
+    "tsconfig.json",
+    "vitest.config.ts",
+    "vitest.mutation.config.ts"
+  ],
+  "targets": {
+    "publication": {
+      "mutate": "src/collections/common/localizedPublicationAccess.ts",
+      "tests": ["tests/unit/collections/localizedPublicationAccess.test.ts"],
+      "dependencies": [
+        "scripts/permission-matrix/derive-json.ts",
+        "src/access/isPlatformStaff.ts",
+        "src/access/scopeFilters.ts",
+        "src/security/permission-matrix.config.ts",
+        "tests/setup/nextCacheMock.ts",
+        "tests/setup/nextServerOnly.ts",
+        "tests/setup/permissionMatrixUnitGlobalSetup.ts",
+        "tests/setup/silenceLogs.ts",
+        "tests/setup/supabaseProvisionMock.ts",
+        "tests/unit/helpers/mockUsers.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ],
+      "decisions": "tests/unit/collections/localizedPublicationAccess.mutation-decisions.json"
+    }
+  },
+  "exclusions": {}
+}

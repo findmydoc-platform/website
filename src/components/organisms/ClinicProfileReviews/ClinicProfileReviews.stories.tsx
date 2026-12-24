@@ -298,6 +298,38 @@ export const AppendUniqueReviews: Story = {
   },
 }
 
+export const WithdrawnReviewDuringPagination: Story = {
+  args: {
+    inPanel: true,
+    reviews: { items: reviewItems.slice(0, 6), totalCount: 8, hasMore: true },
+    reporting: { loginHref: '/login', submit: async () => 'received' },
+    loadPage: async ({ page }) => {
+      if (page === 2) return { page, items: reviewItems.slice(7), totalCount: 7 }
+      if (page !== 1) throw new Error('Unexpected review page.')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return { page, items: reviewItems.slice(1, 7), totalCount: 7 }
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const copy = getClinicProfileCopy('en')
+    const retained = canvas.getAllByRole('article')[5]!
+    await userEvent.click(within(retained).getByRole('button', { name: copy.review.report.open }))
+    const reason = within(retained).getByRole('textbox')
+    await userEvent.type(reason, 'Please check this review.')
+    const more = canvas.queryByRole('button', { name: copy.review.showMore })
+    if (more) await userEvent.click(more)
+    await expect(await canvas.findByText('Test review 8.')).toBeVisible()
+    await expect(canvas.getByText('Test review 7.')).toBeVisible()
+    await expect(canvas.queryByText(reviewItems[0]!.comment)).not.toBeInTheDocument()
+    await expect(canvas.getAllByRole('article')).toHaveLength(7)
+    await expect(canvas.getAllByText(copy.reviews.patientCount(7))).toHaveLength(2)
+    await expect(reason).toBeVisible()
+    await expect(reason).toHaveValue('Please check this review.')
+    if (more) await expect(canvasElement.ownerDocument.activeElement).toHaveAttribute('role', 'status')
+  },
+}
+
 export const DebouncedSearch: Story = {
   args: {
     loadPage: fn(async () => ({ page: 1, totalCount: 1, items: reviewItems.slice(0, 1) })),

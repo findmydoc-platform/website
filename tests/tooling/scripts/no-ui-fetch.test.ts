@@ -18,6 +18,11 @@ async function lint(code: string, filePath = 'src/components/organisms/ClinicPro
 }
 
 describe(rule, () => {
+  it('uses the previous alias until the replacement finishes evaluating', async () => {
+    const code = 'let send = fetch;\nsend = choose(await send(url));\nsend(url)'
+    expect(await lint(code)).toMatchObject([{ ruleId: rule, line: 2, column: 21 }])
+  })
+
   it.each([
     'fetch(url)',
     'window.fetch(url)',
@@ -30,6 +35,12 @@ describe(rule, () => {
     'const { "fetch": send } = window; send(url)',
     'const key = "fetch"; let send; ({ [key]: send } = window); send(url)',
     'let send; send = globalThis.fetch; send(url)',
+    'let { fetch: send } = window; send(url); send = adapter',
+    'let send; ({ fetch: send } = window); send(url); send = adapter',
+    'let { fetch: send = adapter } = globalThis; send(url); send = adapter',
+    'let send = fetch; send(url); send = adapter; send(url)',
+    'let send = adapter; send = fetch; send(url); send = adapter',
+    'let send = fetch; const request = send; send = adapter; request(url)',
     'const { window: { fetch: send } } = globalThis; send(url)',
     'const { fetch: send = adapter } = globalThis; send(url)',
     'let send; ({ fetch: send = adapter } = globalThis); send(url)',
@@ -55,6 +66,9 @@ describe(rule, () => {
     'sendWithAdapter(url, fetch); const send = globalThis.fetch; sendWithAdapter(url, send)',
     'const load = (send: typeof fetch = fetch) => send(url)',
     'let send = fetch; send = adapter; send(url)',
+    'let send = adapter; send(url); send = fetch',
+    'let send = adapter; if (ready) send = fetch; send(url)',
+    'let send = fetch; const later = () => send(url); send = adapter; later()',
     'const send = fetch.bind(window); sendWithAdapter(url, send)',
   ])('allows unrelated calls or dependency injection in %s', async (code) => {
     expect(await lint(code)).toEqual([])

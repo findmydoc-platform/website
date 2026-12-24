@@ -190,8 +190,15 @@ const noUncheckedJsonAssertion = {
       }
       const method = memberName(callee)
       if (method === 'then' || method === 'catch') {
-        const values = results(localFunction(node.arguments[0]))
-        return promised(alternatives(method === 'catch' ? [callee.object, ...values] : values, seen))
+        const handler = node.arguments[0]
+        const passThrough =
+          method === 'catch' ||
+          !handler ||
+          (handler.type === 'Literal' && handler.value === null) ||
+          (handler.type === 'Identifier' && handler.name === 'undefined' && !binding(handler)?.defs.length)
+        const values = passThrough ? [callee.object] : results(localFunction(handler))
+        const rejected = method === 'then' ? results(localFunction(node.arguments[1])) : results(localFunction(handler))
+        return promised(alternatives([...values, ...rejected], seen))
       }
       if (method === 'finally') return origin(callee.object, seen)
       if (method === 'json' && ['Response', 'NextResponse'].includes(webName(callee.object))) return 'body'

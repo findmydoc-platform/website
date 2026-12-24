@@ -23,6 +23,7 @@ import {
 } from '@/features/inquiryCommunication/service'
 import { createS3InquiryAttachmentStorage } from '@/features/inquiryCommunication/storage'
 import { createInquiryModerationReport } from '@/features/inquiryModeration/service'
+import { withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { placeInquiryLegalHold } from '@/features/inquiryRetention/service'
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 import { runDemoSeeds } from '@/endpoints/seed/demo'
@@ -314,6 +315,41 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     ).docs[0]!
     vi.clearAllMocks()
 
+    const storageReq = await createLocalReq({}, payload)
+    const preparation = await withPreparationStorage(storageReq, () =>
+      payload.create({
+        collection: 'inquiryPreparations',
+        req: storageReq,
+        overrideAccess: true,
+        data: {
+          environment: 'test',
+          reference: crypto.randomUUID(),
+          submissionKey: crypto.randomUUID(),
+          originAttemptKey: crypto.randomUUID(),
+          groupBinding: crypto.randomUUID(),
+          authorizedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          doctor: doctor.id,
+        },
+      }),
+    )
+    const onPrepared = vi.fn()
+    await expect(resetCollections(payload, 'demo', { onPrepared })).rejects.toThrow(/pending inquiry/i)
+    expect(onPrepared).not.toHaveBeenCalled()
+    expect(
+      await payload.findByID({ collection: 'doctors', id: doctor.id, depth: 0, overrideAccess: true }),
+    ).toBeDefined()
+    for (const key of removedKeys) expect((await fetch(objectUrl(key))).status).toBe(200)
+
+    await withPreparationStorage(storageReq, () =>
+      payload.update({
+        collection: 'inquiryPreparations',
+        req: storageReq,
+        overrideAccess: true,
+        id: preparation.id,
+        data: { expiresAt: new Date(Date.now() - 1000).toISOString() },
+      }),
+    )
     await resetCollections(payload, 'demo')
 
     for (const collection of [

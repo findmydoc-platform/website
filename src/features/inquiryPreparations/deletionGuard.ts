@@ -1,5 +1,15 @@
-import { APIError, type CollectionBeforeDeleteHook } from 'payload'
+import { APIError, type CollectionBeforeDeleteHook, type Where } from 'payload'
 import { withPreparationStorage } from './context'
+
+export function pendingSelectionWhere(selection: Where): Where {
+  return {
+    and: [
+      { submittedInquiry: { exists: false } },
+      { expiresAt: { greater_than: new Date().toISOString() } },
+      selection,
+    ],
+  }
+}
 
 export const guardPreparedSelection: CollectionBeforeDeleteHook = async ({ collection, id, req }) => {
   const field = collection.slug === 'doctors' ? 'doctor' : 'treatment'
@@ -12,13 +22,7 @@ export const guardPreparedSelection: CollectionBeforeDeleteHook = async ({ colle
       pagination: false,
       req,
       select: { expiresAt: true },
-      where: {
-        and: [
-          { [field]: { equals: id } },
-          { submittedInquiry: { exists: false } },
-          { expiresAt: { greater_than: new Date().toISOString() } },
-        ],
-      },
+      where: pendingSelectionWhere({ [field]: { equals: id } }),
     }),
   )
   if (docs.length)

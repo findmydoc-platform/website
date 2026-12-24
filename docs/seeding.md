@@ -177,6 +177,10 @@ is deleted. Both reset types validate the baseline and demo platform media lists
 relations. Missing or invalid lists fail preflight; a valid empty deletion set does not. A failed preflight leaves the
 stored data unchanged.
 
+Both reset types stop during preflight if an unexpired, unsubmitted inquiry preparation references a doctor.
+A baseline reset also checks for selected treatments because it removes the treatment catalogue.
+Retry after the pending inquiries have been submitted or expired.
+
 After preflight and the queued job's preparation callback, the reset reads inquiry attachments in pages and deletes
 both stored draft and ready objects before changing principal relations or deleting any collection. It skips empty keys
 and `deleted/` placeholders. This cleanup uses the existing attachment storage gateway, without scanning or clearing the

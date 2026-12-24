@@ -61,6 +61,7 @@ function localPage(
 
 type DirectoryState = {
   query: ClinicReviewQuery
+  publishedCount?: number
   data?: ClinicReviewPage
   status: 'initial' | 'pending' | 'failed' | 'ready'
 }
@@ -71,7 +72,25 @@ function appendPage(previous: ClinicReviewPage, current: ClinicReviewPage) {
   return { ...current, items: [...items.values()] }
 }
 
-export function useReviewDirectory(props: ClinicProfileReviewsProps) {
+async function refreshPages(
+  next: ClinicReviewQuery,
+  received: ClinicReviewPage,
+  loadPage: NonNullable<ClinicProfileReviewsProps['loadPage']>,
+  signal: AbortSignal,
+) {
+  const last = Math.min(next.page, Math.max(1, Math.ceil(received.totalCount / clinicReviewPageSize)))
+  let data: ClinicReviewPage | undefined
+  for (let page = 1; page <= last; page++) {
+    signal.throwIfAborted()
+    const result = page === received.page ? received : await loadPage({ ...next, page }, signal)
+    if (result.page !== page || result.totalCount !== received.totalCount)
+      throw new Error('Review pages changed during refresh.')
+    data = data ? appendPage(data, result) : result
+  }
+  return data
+}
+
+export function useReviewDirectory(props: ClinicProfileReviewsProps, beforeRefresh: () => void) {
   const { loadPage, reviews, inPanel } = props
   const copy = useClinicProfileCopy()
   const [state, setState] = useState<DirectoryState>({ query: initial, status: 'initial' })
@@ -87,29 +106,37 @@ export function useReviewDirectory(props: ClinicProfileReviewsProps) {
     }
 
     const controller = new AbortController()
-    setState({ query: next, data: appendTo, status: 'pending' })
-    const start = () => {
-      void loadPage(next, controller.signal).then(
-        (page) => {
-          if (controller.signal.aborted) return
-          if (appendTo && appendTo.totalCount !== page.totalCount) {
-            request({ ...next, page: 1 })
-            return
-          }
-          const data = appendTo ? appendPage(appendTo, page) : page
-          setState({ query: next, status: 'ready', data })
-        },
-        () => {
-          if (!controller.signal.aborted) setState({ query: next, status: 'failed', data: appendTo })
-        },
-      )
+    setState({ query: next, publishedCount, data: appendTo, status: 'pending' })
+    const start = async () => {
+      const { signal } = controller
+      let refreshing = false
+      try {
+        const page = await loadPage(next, signal)
+        if (signal.aborted) return
+        refreshing = Boolean(appendTo && appendTo.totalCount !== page.totalCount)
+        const data = refreshing
+          ? await refreshPages(next, page, loadPage, signal)
+          : appendTo
+            ? appendPage(appendTo, page)
+            : page
+        if (signal.aborted) return
+        if (refreshing) beforeRefresh()
+        setState({ query: next, publishedCount, status: 'ready', data })
+      } catch {
+        if (!signal.aborted)
+          setState(
+            refreshing
+              ? { query: { ...next, page: 1 }, publishedCount, status: 'failed' }
+              : { query: next, publishedCount, status: 'failed', data: appendTo },
+          )
+      }
     }
-    const cancelStart = typing ? afterNextPaint(start, 300) : undefined
+    const cancelStart = typing ? afterNextPaint(() => void start(), 300) : undefined
     cancel.current = () => {
       cancelStart?.()
       controller.abort()
     }
-    if (!typing) start()
+    if (!typing) void start()
   }
 
   const data = !loadPage
@@ -117,8 +144,11 @@ export function useReviewDirectory(props: ClinicProfileReviewsProps) {
     : status === 'initial'
       ? { ...reviews, page: 1 }
       : state.data
+  const unfiltered =
+    !query.query.trim() && query.rating === 'all' && query.doctor === 'all' && query.treatment === 'all'
   const page = data?.page ?? query.page
   const total = data?.totalCount ?? 0
+  const publishedCount = (unfiltered ? data?.totalCount : undefined) ?? state.publishedCount ?? reviews.totalCount
   const pageCount = Math.ceil(total / clinicReviewPageSize)
 
   return {
@@ -126,6 +156,7 @@ export function useReviewDirectory(props: ClinicProfileReviewsProps) {
     total,
     page,
     pageCount,
+    publishedCount,
     visible: data?.items ?? [],
     start: inPanel ? 0 : (page - 1) * clinicReviewPageSize,
     pending: status === 'pending',

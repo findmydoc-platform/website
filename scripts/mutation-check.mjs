@@ -82,17 +82,30 @@ function registrations(data) {
 async function declarative(file, content) {
   const { default: ts } = await import('typescript-legacy')
   const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest)
+  function typeImport(clause) {
+    if (!clause || clause.name) return false
+    const bindings = clause.namedBindings
+    return (
+      bindings &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.length > 0 &&
+      bindings.elements.every((item) => item.isTypeOnly)
+    )
+  }
+
   return (
     !source.parseDiagnostics.length &&
     source.statements.every(
       (node) =>
         ts.isTypeAliasDeclaration(node) ||
         ts.isInterfaceDeclaration(node) ||
-        (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) ||
+        (ts.isImportDeclaration(node) && (node.importClause?.isTypeOnly || typeImport(node.importClause))) ||
         (ts.isExportDeclaration(node) &&
           (node.isTypeOnly ||
             node.moduleSpecifier ||
-            (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length === 0))) ||
+            (node.exportClause &&
+              ts.isNamedExports(node.exportClause) &&
+              node.exportClause.elements.every((item) => item.isTypeOnly)))) ||
         (ts.canHaveModifiers(node) &&
           ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)),
     )

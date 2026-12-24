@@ -139,17 +139,20 @@ describe('mutation selection and results', () => {
     },
   )
 
-  test('a change only to the recovery callback selects password-reset using the real registry', () => {
+  test.each([
+    'src/features/transactionalEmail/patientVerification.ts',
+    'src/features/transactionalEmail/worker.ts',
+    'src/features/transactionalEmail/delivery.ts',
+  ])('a single change to %s selects password-reset using the real registry', (inputFile) => {
     const registryPath = 'config/mutation.json'
     const registry = JSON.parse(readFileSync(join(repository, registryPath), 'utf8'))
     const target = registry.targets['password-reset']
-    const callback = 'src/features/transactionalEmail/patientVerification.ts'
     for (const input of [
       target.mutate.split(':')[0],
       ...target.dependencies,
       ...target.tests,
       ...registry.sharedInputs,
-      callback,
+      inputFile,
     ]) {
       if (!existsSync(join(root, input))) write(input, 'export {}\n')
     }
@@ -161,7 +164,7 @@ describe('mutation selection and results', () => {
     write('README.md', 'Unrelated\n')
     expect(nodeCheck().stdout.trim()).toBe(skipLine)
 
-    write(callback, 'export const callback = () => "/fixture"\n')
+    write(inputFile, 'export const callback = () => "/fixture"\n')
     const result = nodeCheck()
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain('password-reset (baseline passed')
@@ -186,6 +189,27 @@ describe('mutation selection and results', () => {
     write('README.md', 'Edited documentation\n')
 
     expect(nodeCheck().stdout.trim()).toBe(skipLine)
+  })
+
+  test('local exports and imports with only inline type specifiers require no runtime classification', () => {
+    write(
+      'src/access/types.ts',
+      'import { type Other, type Staff } from "./staff"\nexport { type Other, type Staff }\n',
+    )
+    expect(nodeCheck().stdout.trim()).toBe(skipLine)
+  })
+
+  test.each([
+    'import "./staff"',
+    'import {} from "./staff"',
+    'import { type Other, staff } from "./staff"',
+    'import staff, { type Other } from "./staff"',
+    'export { type Other, staff }',
+  ])('keeps runtime bindings subject to classification for %s', (statement) => {
+    write('src/access/runtime.ts', statement)
+    const result = nodeCheck()
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('src/access/runtime.ts')
   })
 
   test('a re-export with executable logic requires classification', () => {

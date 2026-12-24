@@ -1,0 +1,70 @@
+{
+  "critical": [
+    "src/{access,auth,security,collections,globals,hooks}/**",
+    "src/proxy.ts",
+    "src/app/{api/auth,auth}/**",
+    "src/features/{clinicDashboard,patientInquiries,inquiryCommunication}/**",
+    "src/endpoints/{clinicDashboard*,patientInquiries*,inquiry*,cacheRevalidation*}.ts",
+    "src/utilities/{cachePolicy,cacheRevalidation}/**"
+  ],
+  "sharedInputs": [
+    ".pnpmfile.cjs",
+    "config/coverage/vitest.thresholds.integration.js",
+    "config/coverage/vitest.thresholds.storybook.js",
+    "config/coverage/vitest.thresholds.unit.js",
+    "package.json",
+    "pnpm-lock.yaml",
+    "scripts/mutation-check.mjs",
+    "scripts/mutation-result.mjs",
+    "scripts/mutation-test.mjs",
+    "scripts/permission-matrix/derive-json.ts",
+    "src/security/permission-matrix.config.ts",
+    "tests/setup/nextCacheMock.ts",
+    "tests/setup/nextServerOnly.ts",
+    "tests/setup/permissionMatrixUnitGlobalSetup.ts",
+    "tests/setup/silenceLogs.ts",
+    "tests/setup/supabaseProvisionMock.ts",
+    "tsconfig.json",
+    "vitest.config.ts",
+    "vitest.mutation.config.ts"
+  ],
+  "targets": {
+    "patient-access": {
+      "mutate": "src/access/isPatient.ts",
+      "tests": ["tests/unit/access/isPatient.test.ts"],
+      "dependencies": ["tests/unit/helpers/mockUsers.ts", "tests/unit/helpers/testHelpers.ts"]
+    },
+    "password-reset": {
+      "mutate": "src/auth/actions/recoveryPrincipal.ts:38-63",
+      "tests": ["tests/unit/auth/passwordRecoveryFlow.test.ts", "tests/unit/auth/recoveryAdmission.test.ts"],
+      "dependencies": [
+        "src/auth/actions/contracts.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/passwordRecoveryRequests.ts",
+        "src/auth/actions/protocol/http.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "src/auth/actions/recoveryCorrelation.ts",
+        "src/auth/actions/recoveryRequests.ts",
+        "src/auth/utilities/clinicDashboardOrigin.ts",
+        "src/auth/utilities/emailNormalization.ts",
+        "src/collections/AuthActions.ts",
+        "src/collections/RecoveryRequestEvents.ts",
+        "src/features/transactionalEmail/passwordRecovery.ts",
+        "src/features/transactionalEmail/patientVerification.ts",
+        "tests/helpers/emailCommandStorage.ts"
+      ]
+    },
+    "publication": {
+      "mutate": "src/collections/common/localizedPublicationAccess.ts",
+      "tests": ["tests/unit/collections/localizedPublicationAccess.test.ts"],
+      "dependencies": [
+        "src/access/isPlatformStaff.ts",
+        "src/access/scopeFilters.ts",
+        "tests/unit/helpers/mockUsers.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ],
+      "decisions": "tests/unit/collections/localizedPublicationAccess.mutation-decisions.json"
+    }
+  },
+  "exclusions": {}
+}

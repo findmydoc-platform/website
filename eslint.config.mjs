@@ -365,6 +365,7 @@ const eslintConfig = [
       'src/migrations/',
       'node_modules/',
       'coverage/',
+      '.stryker-tmp/',
       'dist/',
       'build/',
       'tmp/',

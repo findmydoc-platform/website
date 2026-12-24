@@ -101,15 +101,12 @@ async function declarative(file, content) {
 
 async function affected(changes, policy, all) {
   const targets = registrations(policy.targets)
-  const named = new Set([
-    ...policy.sharedInputs,
-    ...targets.flatMap(([, target]) => [target.file, ...target.dependencies]),
-  ])
+  const registered = new Set(targets.map(([, target]) => target.file))
   const unclassified = []
   const excluded = []
   for (const file of [...changes.changed].sort()) {
     if (
-      named.has(file) ||
+      registered.has(file) ||
       !/\.[cm]?[jt]sx?$/u.test(file) ||
       !policy.critical.some((pattern) => matchesGlob(file, pattern))
     )
@@ -121,7 +118,7 @@ async function affected(changes, policy, all) {
   }
   if (unclassified.length) {
     throw new Error(
-      `Unclassified critical files. Register a target, name its dependency, or record a reason in ${registry}.\n${unclassified.join('\n')}`,
+      `Unclassified critical files. Register a mutation target or record an exclusion in ${registry}.\n${unclassified.join('\n')}`,
     )
   }
   const selected = targets.filter(
@@ -154,7 +151,8 @@ function decisionEntries(path, readInput) {
 }
 
 function fingerprints(target, inputKeys, readInput) {
-  const dependencies = digest(
+  const source = required(readInput, target.file)
+  const key = digest(
     JSON.stringify([
       process.version,
       process.platform,
@@ -162,10 +160,10 @@ function fingerprints(target, inputKeys, readInput) {
       target.mutate,
       target.tests,
       inputKeys.map((file) => [file, digest(required(readInput, file))]),
+      source,
     ]),
   )
-  const source = required(readInput, target.file)
-  return { source, dependencies, key: digest(JSON.stringify([dependencies, source])) }
+  return { source, key }
 }
 
 function runAtRevision(tip, run) {
@@ -186,12 +184,13 @@ function runAtRevision(tip, run) {
 
 function resultFor(name, target, changes, sharedInputs, reportOnly) {
   const inputKeys = [...new Set([lockfile, ...sharedInputs, ...target.tests, ...target.dependencies])].sort()
-  const { source, key, dependencies } = fingerprints(target, inputKeys, changes.readInput)
-  if (read('node_modules/.pnpm/lock.yaml') !== required(changes.readInput, lockfile)) {
-    throw new Error('Install dependencies from the selected revision with pnpm install --frozen-lockfile.')
-  }
+  const { source, key } = fingerprints(target, inputKeys, changes.readInput)
+  const logicInputs = [
+    ...new Set([target.file, ...target.dependencies.filter((file) => file.startsWith('src/'))]),
+  ].sort()
+  const sourceSha256 = digest(JSON.stringify(logicInputs.map((file) => [file, required(changes.readInput, file)])))
   const summary = (result) =>
-    summarize(name, target, result, source, decisionEntries(target.decisions, changes.readInput))
+    summarize(name, target, result, sourceSha256, decisionEntries(target.decisions, changes.readInput))
   const directory = resolve(evidenceRoot, name)
   const evidence = join(directory, 'evidence.json')
   let previous
@@ -202,17 +201,22 @@ function resultFor(name, target, changes, sharedInputs, reportOnly) {
   }
   const result = previous?.key === key && completedResult(previous.report, target.file, source, target.tests)
   if (result) return summary(result)
+  if (changes.tip && changes.tip !== commit('HEAD')) {
+    throw new Error(
+      `Missing or stale mutation report for ${name}. Check out ${changes.tip} and run pnpm test:mutation:check --push ${changes.tip}.`,
+    )
+  }
   if (reportOnly)
     throw new Error(
       `Missing or stale mutation report for ${name}. Run pnpm test:mutation:check with the same selection.`,
     )
+  if (read('node_modules/.pnpm/lock.yaml') !== required(changes.readInput, lockfile)) {
+    throw new Error('Install dependencies from the selected revision with pnpm install --frozen-lockfile.')
+  }
 
   mkdirSync(directory, { recursive: true })
   const output = mkdtempSync(join(directory, 'run-'))
   try {
-    if (previous?.dependencies === dependencies && previous.incremental) {
-      writeFileSync(join(output, 'incremental.json'), previous.incremental)
-    }
     console.error(`Checking mutations for ${name}.`)
     runAtRevision(changes.tip, (cwd) =>
       execFileSync(
@@ -241,9 +245,8 @@ function resultFor(name, target, changes, sharedInputs, reportOnly) {
         `Incomplete mutation result for ${name}. Reported statuses: ${[...new Set(statuses)].sort().join(', ') || 'none'}.`,
       )
     }
-    const incremental = read(join(output, 'incremental.json'))
     const next = join(output, 'evidence.json')
-    writeFileSync(next, JSON.stringify({ key, dependencies, report, incremental }))
+    writeFileSync(next, JSON.stringify({ key, report }))
     renameSync(next, evidence)
     return summary(finished)
   } finally {

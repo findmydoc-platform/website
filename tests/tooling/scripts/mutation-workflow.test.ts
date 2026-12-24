@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -8,9 +7,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 const source = 'src/access/publication.ts'
 const dependency = 'src/access/staff.ts'
 const suite = 'tests/unit/publication.test.ts'
+const fixtureConfig = 'vitest.mutation.config.ts'
+const original = 'export const published = () => true\n'
 const decisionsFile = 'tests/unit/publication.decisions.json'
+const fileExclusion = ' [File exclusions](config/mutation.json) for `src/access/staff.ts`.'
 const installedLock = 'node_modules/.pnpm/lock.yaml'
-const reportLine = '- [x] Mutation testing: publication (1 baseline tests passed, 1 killed, 0 equivalent, 0 deferred)'
+const reportLine = '- [x] Mutation testing: publication (baseline passed, 1 killed, 0 equivalent, 0 deferred)'
 const skipLine = '- [ ] Mutation testing: Not applicable. No affected mutation targets.'
 const repository = resolve(import.meta.dirname, '../../..')
 let root: string
@@ -53,14 +55,18 @@ beforeEach(() => {
     'config/mutation.json',
     JSON.stringify({
       critical: ['src/access/**'],
-      sharedInputs: ['pnpm-lock.yaml'],
+      sharedInputs: ['pnpm-lock.yaml', fixtureConfig],
       targets: {
         publication: { mutate: source, tests: [suite], dependencies: [dependency], decisions: decisionsFile },
       },
-      exclusions: { 'src/access/bridge.ts': 'This file only forwards framework transport options.' },
+      exclusions: {
+        [dependency]: 'Covered by the staff behavior tests.',
+        'src/access/bridge.ts': 'This file only forwards framework transport options.',
+      },
     }),
   )
-  write(source, 'export const published = () => true\n')
+  write(source, original)
+  write(fixtureConfig, 'export default {}\n')
   write(dependency, 'export const staff = () => true\n')
   write(suite, 'test-owned fixture\n')
   write(decisionsFile, '{}')
@@ -72,20 +78,23 @@ beforeEach(() => {
   }
   write(
     'scripts/mutation-test.mjs',
-    `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+    `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 const args = process.argv.slice(2)
 const reportDir = args[args.indexOf('--output') + 1]
-const file = args[args.indexOf('--mutate') + 1]
-const suite = args[args.indexOf('--testFiles') + 1]
+const file = args[args.indexOf('--mutate') + 1].split(':')[0]
+const suites = args.flatMap((arg, index) => arg === '--testFiles' ? [args[index + 1]] : [])
 const source = readFileSync(file, 'utf8')
-const status = readFileSync('status.txt', 'utf8')
+const incremental = reportDir + '/incremental.json'
+const status = existsSync(incremental)
+  ? JSON.parse(readFileSync(incremental, 'utf8')).files[file].mutants[0].status
+  : readFileSync('status.txt', 'utf8')
 mkdirSync(${JSON.stringify(join(root, 'coverage'))}, { recursive: true })
 appendFileSync(${JSON.stringify(join(root, 'coverage/attempts'))}, JSON.stringify({ source, status }) + '\\n')
 if (status === 'FailedBaseline') process.exit(1)
 const result = {
   schemaVersion: '1.0',
   files: { [file]: { source, mutants: [{ id: '0', status, location: { start: { line: 1, column: 32 } }, mutatorName: 'BooleanLiteral', replacement: 'false' }] } },
-  testFiles: { [suite]: { tests: status === 'Incomplete' ? [] : [{ id: '0', name: 'fixture' }] } },
+  testFiles: Object.fromEntries(suites.map((suite) => [suite, { tests: status === 'Incomplete' ? [] : [{ id: '0', name: 'fixture' }] }])),
 }
 writeFileSync(reportDir + '/mutation.json', JSON.stringify(result))
 writeFileSync(reportDir + '/incremental.json', JSON.stringify(result))
@@ -105,25 +114,70 @@ describe('local mutation workflow', () => {
 
     const result = nodeCheck()
     expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout.trim()).toBe(reportLine)
+    expect(result.stdout.trim()).toBe(reportLine + fileExclusion)
     write('README.md', 'Unrelated\n')
-    expect(nodeCheck().stdout.trim()).toBe(reportLine)
+    expect(nodeCheck().stdout.trim()).toBe(reportLine + fileExclusion)
     expect(runCount()).toBe(1)
   })
 })
 
 describe('mutation selection and results', () => {
-  test.each([source, suite])('reruns when %s changes and report cannot reuse stale evidence', (file) => {
-    write(file, 'export const fixture = () => true\n')
-    expect(nodeCheck().status).toBe(0)
+  test.each([source, suite, dependency, fixtureConfig])(
+    'reruns without incremental results when %s changes',
+    (file) => {
+      expect(nodeCheck('--all').status).toBe(0)
+      write(file, `${file === source ? original : ''}export const changed = true\n`)
+      write('status.txt', 'Survived')
+      const stale = nodeCheck('--report')
+      expect(stale.status).toBe(1)
+      expect(stale.stderr).toContain('Missing or stale mutation report')
+      expect(runCount()).toBe(1)
+      const checked = nodeCheck()
+      expect(checked.status).toBe(1)
+      expect(checked.stderr).toContain('Survived')
+      expect(runCount()).toBe(2)
+    },
+  )
 
-    write(file, 'export const fixture = () => false\n')
-    const stale = nodeCheck('--report')
-    expect(stale.status).toBe(1)
-    expect(stale.stderr).toContain('Missing or stale mutation report')
+  test('a change only to the recovery callback selects password-reset using the real registry', () => {
+    const registryPath = 'config/mutation.json'
+    const registry = JSON.parse(readFileSync(join(repository, registryPath), 'utf8'))
+    const target = registry.targets['password-reset']
+    const callback = 'src/features/transactionalEmail/patientVerification.ts'
+    for (const input of [
+      target.mutate.split(':')[0],
+      ...target.dependencies,
+      ...target.tests,
+      ...registry.sharedInputs,
+      callback,
+    ]) {
+      if (!existsSync(join(root, input))) write(input, 'export {}\n')
+    }
+    write(registryPath, JSON.stringify(registry))
+    git('add', '.')
+    git('commit', '--quiet', '--message=recovery-fixture')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+    write('README.md', 'Unrelated\n')
+    expect(nodeCheck().stdout.trim()).toBe(skipLine)
+
+    write(callback, 'export const callback = () => "/fixture"\n')
+    const result = nodeCheck()
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain('password-reset (baseline passed')
     expect(runCount()).toBe(1)
-    expect(nodeCheck().status).toBe(0)
-    expect(runCount()).toBe(2)
+  })
+
+  test('a named dependency in a critical area still requires classification when changed', () => {
+    const registryPath = 'config/mutation.json'
+    const registry = JSON.parse(readFileSync(join(root, registryPath), 'utf8'))
+    delete registry.exclusions[dependency]
+    write(registryPath, JSON.stringify(registry))
+    write(dependency, 'export const staff = () => false\n')
+    const result = nodeCheck()
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Unclassified critical files')
+    expect(result.stderr).toContain(dependency)
   })
 
   test('a direct re-export, type declaration and unrelated changes do not start a runner', () => {
@@ -157,30 +211,30 @@ describe('mutation selection and results', () => {
     },
   )
 
-  test('a current equivalence entry links to its decision and changing source invalidates it', () => {
-    const original = 'export const published = () => true\n'
+  test('a current equivalence entry links to its decision and changing a named dependency invalidates it', () => {
+    write('status.txt', 'Survived')
+    write(dependency, 'export const staff = () => false\n')
+    const blocked = nodeCheck()
+    expect(blocked.status).toBe(1)
+    const sourceSha256 = /Logic SHA-256: ([a-f0-9]{64})/u.exec(blocked.stderr)?.[1]
     const decision = {
       kind: 'equivalent',
-      sourceSha256: createHash('sha256').update(original).digest('hex'),
+      sourceSha256,
       mutant: { line: 1, column: 32, mutatorName: 'BooleanLiteral', replacement: 'false' },
       reason: 'Fixture equivalence rationale.',
     }
-    write('status.txt', 'Survived')
-    write(dependency, 'export const staff = () => false\n')
-    expect(nodeCheck().status).toBe(1)
-
     write(decisionsFile, JSON.stringify({ 'fixture-rule': decision }))
     const first = nodeCheck('--report')
     expect(first.status, first.stderr).toBe(0)
     expect(first.stdout.trim()).toBe(
-      `- [x] Mutation testing: publication (1 baseline tests passed, 0 killed, 1 equivalent, 0 deferred) [fixture-rule](${decisionsFile})`,
+      `- [x] Mutation testing: publication (baseline passed, 0 killed, 1 equivalent, 0 deferred) [fixture-rule](${decisionsFile})${fileExclusion}`,
     )
     write('pr.md', `# Validation\n${skipLine}\n`)
     expect(nodeCheck('--report', '--pr-body', 'pr.md').stdout).toBe(first.stdout)
     expect(readFileSync(join(root, 'pr.md'), 'utf8')).toBe(`# Validation\n${first.stdout}`)
     expect(runCount()).toBe(1)
 
-    write(source, 'export const published = () => false\n')
+    write(dependency, 'export const staff = () => null\n')
     const stale = nodeCheck()
     expect(stale.status).toBe(1)
     expect(stale.stderr).toContain('Survived src/access/publication.ts:1:32')
@@ -188,11 +242,11 @@ describe('mutation selection and results', () => {
 
   test('a deferred gap requires a reason and an owner', () => {
     write('status.txt', 'Survived')
+    const blocked = nodeCheck('--all')
+    const sourceSha256 = /Logic SHA-256: ([a-f0-9]{64})/u.exec(blocked.stderr)?.[1]
     const decision = {
       kind: 'deferred',
-      sourceSha256: createHash('sha256')
-        .update(readFileSync(join(root, source)))
-        .digest('hex'),
+      sourceSha256,
       mutant: { line: 1, column: 32, mutatorName: 'BooleanLiteral', replacement: 'false' },
       reason: 'Fixture deferral rationale.',
     }
@@ -221,19 +275,42 @@ describe('outgoing mutation check', () => {
     })
   }
 
-  test('the hook tests an outgoing tip using committed files even when the checkout differs', () => {
+  test('the hook tests the checked-out tip using committed files even when the checkout differs', () => {
     const outgoingSource = 'export const published = () => false\n'
     write(source, outgoingSource)
     git('add', source)
     git('commit', '--quiet', '--message=outgoing')
     const tip = git('rev-parse', 'HEAD')
-    git('switch', '--quiet', 'main')
     write(source, 'export const published = () => null\n')
+    write('status.txt', 'FailedBaseline')
 
     const result = hook(`refs/heads/feature ${tip} refs/heads/feature ${'0'.repeat(tip.length)}\n`)
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout.trim()).toBe(reportLine)
     expect(readFileSync(join(root, 'coverage/attempts'), 'utf8')).toContain(JSON.stringify(outgoingSource))
+  })
+
+  test('the hook requires deliberate checkout for missing off-HEAD evidence and reuses exact evidence afterwards', () => {
+    write(source, 'export const published = () => false\n')
+    write('pnpm-lock.yaml', 'different revision\n')
+    git('add', source, 'pnpm-lock.yaml')
+    git('commit', '--quiet', '--message=outgoing')
+    const tip = git('rev-parse', 'HEAD')
+    const outgoing = `refs/heads/feature ${tip} refs/heads/feature ${'0'.repeat(tip.length)}\n`
+    git('switch', '--quiet', 'main')
+
+    const result = hook(outgoing)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(`Check out ${tip}`)
+    expect(existsSync(join(root, 'coverage/attempts'))).toBe(false)
+
+    git('switch', '--quiet', 'feature')
+    write(installedLock, 'different revision\n')
+    expect(hook(outgoing).status).toBe(0)
+    git('switch', '--quiet', 'main')
+    write(installedLock, '{}\n')
+    expect(hook(outgoing).stdout.trim()).toBe(reportLine)
+    expect(runCount()).toBe(1)
   })
 
   test('the hook blocks a completed outgoing run with an unresolved survivor', () => {

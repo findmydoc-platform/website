@@ -50,6 +50,7 @@
         "src/collections/AuthActions.ts",
         "src/collections/RecoveryRequestEvents.ts",
         "src/features/transactionalEmail/passwordRecovery.ts",
+        "src/features/transactionalEmail/patientVerification.ts",
         "tests/helpers/emailCommandStorage.ts"
       ]
     },

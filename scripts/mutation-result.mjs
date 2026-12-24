@@ -26,15 +26,14 @@ export function completedResult(report, file, source, tests) {
   )
     return
 
-  return { mutants: result.mutants, baseline: suites.flat().length }
+  return result.mutants
 }
 
-export function summarize(name, target, result, source, decisions) {
-  const sourceSha256 = digest(source)
+export function summarize(name, target, mutants, sourceSha256, decisions) {
   const counts = { killed: 0, equivalent: 0, deferred: 0 }
   const references = new Set()
   const failures = []
-  for (const { status, location, mutatorName, replacement } of result.mutants) {
+  for (const { status, location, mutatorName, replacement } of mutants) {
     if (status === 'Killed') {
       counts.killed++
       continue
@@ -61,8 +60,8 @@ export function summarize(name, target, result, source, decisions) {
     references.add(`[${id}](${target.decisions})`)
   }
   if (failures.length) {
-    throw new Error(`${name}: Unresolved mutation results\n${failures.join('\n')}\nSource SHA-256: ${sourceSha256}`)
+    throw new Error(`${name}: Unresolved mutation results\n${failures.join('\n')}\nLogic SHA-256: ${sourceSha256}`)
   }
   const decisionLinks = references.size ? ` ${[...references].sort().join(', ')}` : ''
-  return `${name} (${result.baseline} baseline tests passed, ${counts.killed} killed, ${counts.equivalent} equivalent, ${counts.deferred} deferred)${decisionLinks}`
+  return `${name} (baseline passed, ${counts.killed} killed, ${counts.equivalent} equivalent, ${counts.deferred} deferred)${decisionLinks}`
 }

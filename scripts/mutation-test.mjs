@@ -77,8 +77,6 @@ try {
       vitest: { configFile: 'vitest.mutation.config.ts', related: false },
       ...(integration ? { concurrency: 1 } : {}),
       cleanTempDir: 'always',
-      incremental: Boolean(values.output),
-      incrementalFile: directory + '/incremental.json',
       dryRunOnly: values.dryRunOnly,
       thresholds: { break: 0 },
       reporters: values.output ? ['json'] : ['progress', 'clear-text', 'html', 'json'],

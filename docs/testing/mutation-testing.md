@@ -1,6 +1,12 @@
 # Focused mutation testing
 
-The Website uses StrykerJS and its Vitest runner to check how well existing tests detect changes to critical rules. The first target, `publication`, checks locale-specific read access in `localizedPublicationAccess.ts` with the existing publication unit tests. Use the repository's supported Node and pnpm versions and install its locked dependencies.
+The Website uses StrykerJS and its Vitest runner to check how well existing tests detect changes to critical rules. Use the repository's supported Node and pnpm versions and install its locked dependencies.
+
+| Target | Rule |
+| --- | --- |
+| `patient-access` | Patients can access their own record. The result limits requests without an ID to the patient's record. |
+| `password-reset` | The recovery flow selects an action for a single eligible patient, clinic staff member, or platform staff member. The selected action determines the Website or Clinic Dashboard callback. |
+| `publication` | Locale-specific publication status controls public read access. |
 
 ## Check and report changes
 

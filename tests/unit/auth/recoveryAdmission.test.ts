@@ -205,10 +205,13 @@ describe('recovery admission through the owned Auth command', () => {
   })
 
   it.each([
-    { status: 'blocked', authSync: { status: 'synced' } },
-    { status: 'approved', authSync: { status: 'failed' } },
-    { status: 'approved', authSync: { status: 'synced' }, supabaseUserId: null },
-  ])('counts ineligible clinic targets without preparing recovery', async (fields) => {
+    { reason: 'blocked status', fields: { status: 'blocked', authSync: { status: 'synced' } } },
+    { reason: 'failed identity sync', fields: { status: 'approved', authSync: { status: 'failed' } } },
+    {
+      reason: 'missing identity',
+      fields: { status: 'approved', authSync: { status: 'synced' }, supabaseUserId: null },
+    },
+  ])('counts ineligible clinic targets with $reason without preparing recovery', async ({ fields }) => {
     const fixture = storage()
     fixture.rows.clinicStaff!.push({
       id: 75,
@@ -222,16 +225,28 @@ describe('recovery admission through the owned Auth command', () => {
     expect(fixture.rows.authActions).toHaveLength(0)
   })
 
-  it('does not choose a principal when an address belongs to multiple authoritative collections', async () => {
+  it.each([
+    {
+      scenario: 'a patient and a platform staff member share an email address and identity',
+      collection: 'platformStaff',
+      staff: { supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0' },
+    },
+    {
+      scenario: 'a patient and a clinic staff member share an email address with distinct identities',
+      collection: 'clinicStaff',
+      staff: {
+        supabaseUserId: '25196744-bfa8-4947-b341-93df2879220f',
+        status: 'approved',
+        authSync: { status: 'synced' },
+      },
+    },
+  ])('does not route recovery when $scenario', async ({ collection, staff }) => {
     const fixture = storage()
-    for (const collection of ['patients', 'platformStaff'])
-      fixture.rows[collection]!.push({
-        id: 75,
-        email: 'person@example.test',
-        supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0',
-      })
+    const email = 'person@example.test'
+    fixture.rows.patients!.push({ id: 75, email, supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0' })
+    fixture.rows[collection]!.push({ id: 75, email, ...staff })
     const actions = bindAuthActions(fixture.req, { environment: 'preview', now: () => start, recoveryKeys: [key] })
-    expect(await actions.reserveRecovery({ email: 'person@example.test', context: fixture.context() })).toBeNull()
+    expect(await actions.reserveRecovery({ email, context: fixture.context() })).toBeNull()
     expect(fixture.rows.authActions).toHaveLength(0)
   })
 
@@ -335,6 +350,7 @@ describe('recovery admission through the owned Auth command', () => {
       expect(fixture.rows.recoveryRequestEvents).toHaveLength(2)
     },
   )
+
   it('supersedes the prior action after a new admitted request while retaining immutable recipient evidence', async () => {
     const fixture = storage()
     fixture.rows.patients!.push({

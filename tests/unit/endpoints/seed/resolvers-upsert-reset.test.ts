@@ -409,6 +409,44 @@ describe('resetCollections', () => {
     })
   })
 
+  it.each(['demo', 'baseline'] as const)(
+    'protects stored data when a pending inquiry blocks %s reset',
+    async (kind) => {
+      vi.stubEnv('VERCEL_ENV', '')
+      vi.stubEnv('DEPLOYMENT_ENVIRONMENT', '')
+      vi.stubEnv('NODE_ENV', 'test')
+      const onPrepared = vi.fn()
+      find.mockImplementation(async ({ collection }) => {
+        if (collection === 'inquiryPreparations') return { docs: [{ id: 8 }] }
+        if (collection === 'inquiryAttachments') return { docs: [{ id: 5, readyObjectKey: 'ready/file' }] }
+        return { docs: [] }
+      })
+
+      await expect(resetCollections(payload, kind, { onPrepared })).rejects.toThrow(/pending inquiry/i)
+      expect(find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          collection: 'inquiryPreparations',
+          where: {
+            and: [
+              { submittedInquiry: { exists: false } },
+              { expiresAt: { greater_than: expect.any(String) } },
+              {
+                or:
+                  kind === 'demo'
+                    ? [{ doctor: { exists: true } }]
+                    : [{ doctor: { exists: true } }, { treatment: { exists: true } }],
+              },
+            ],
+          },
+        }),
+      )
+      expect(onPrepared).not.toHaveBeenCalled()
+      expect(deleteObjects).not.toHaveBeenCalled()
+      expect(deleteDocuments).not.toHaveBeenCalled()
+      expect(update).not.toHaveBeenCalled()
+    },
+  )
+
   it('rejects an inherited transaction before destructive reset work', async () => {
     await expect(resetCollections(payload, 'demo', { req: { transactionID: 'outer-owner' } })).rejects.toThrow(
       'independent native deletion owners',
@@ -613,6 +651,7 @@ describe('resetCollections', () => {
 
     find.mockImplementation(async ({ collection, where }: { collection: string; where?: Record<string, unknown> }) => {
       if (collection === 'clinics' || collection === 'posts' || collection === 'inquiryAttachments') return { docs: [] }
+      if (collection === 'inquiryPreparations') return { docs: [] }
       if (collection === 'platformStaff') return { docs: [{ id: 'platform-1' }] }
       if (collection === 'clinicStaff') return { docs: [{ id: 7, clinic: 11 }] }
       if (collection === 'patients') return { docs: [{ id: 'patient-1' }] }

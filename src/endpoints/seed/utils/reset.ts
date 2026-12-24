@@ -1,5 +1,6 @@
 import { createLocalReq } from 'payload'
 import { deactivateClinicDoctor } from '@/features/clinicPairs/changes'
+import { withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { revokeResetClinicAssignment } from '@/features/clinicGroups/staffAssignments'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 import fs from 'node:fs'
@@ -291,6 +292,30 @@ async function activeClinicOffers(payload: Payload) {
   return docs
 }
 
+async function checkPendingSelections(payload: Payload, kind: SeedKind) {
+  const req = await createLocalReq({}, payload)
+  const selections: Where[] = [{ doctor: { exists: true } }]
+  if (kind === 'baseline') selections.push({ treatment: { exists: true } })
+  const { docs } = await withPreparationStorage(req, () =>
+    payload.find({
+      collection: 'inquiryPreparations',
+      req,
+      overrideAccess: true,
+      depth: 0,
+      limit: 1,
+      select: { expiresAt: true },
+      where: {
+        and: [
+          { submittedInquiry: { exists: false } },
+          { expiresAt: { greater_than: new Date().toISOString() } },
+          { or: selections },
+        ],
+      },
+    }),
+  )
+  if (docs.length) throw new Error('Seed reset preflight failed: a pending inquiry protects a selected record.')
+}
+
 async function preparePairRetirement(payload: Payload, caller?: Partial<PayloadRequest>) {
   const clinics = await payload.find({
     collection: 'clinics',
@@ -477,6 +502,7 @@ export async function resetCollections(
   }
 
   await preflightSeedInputs(kind)
+  await checkPendingSelections(payload, kind)
   const platformContentMediaStableIds = await collectResettablePlatformContentMediaStableIds()
   const plannedUserUpdates = await planProtectedUserRelationCleanup(payload, kind)
   const affectedPostSlugs = await collectPostSlugsBeforeReset(payload)

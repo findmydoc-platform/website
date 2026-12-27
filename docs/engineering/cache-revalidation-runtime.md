@@ -190,6 +190,18 @@ The executor owns direct `revalidateTag` and `revalidatePath` calls. The tempora
 
 Stop for an ADR decision when a change needs a new cache class, tag family, owner type, freshness expectation, route family, Redis or another remote store, custom cache handler, or changed invalidation semantics.
 
+## Schema changes and cache compatibility
+
+Apply [ADR 047](../adrs/047-adr-public-payload-cache-compatibility.md) to each affected public Payload read. Check what the loader returns on a cache miss and what the page receives on a cache hit from the previous release. A single change can require work on both paths.
+
+- **Content edit.** An editor changes a header link. The planner targets `global:header` and `surface:public-chrome`. Keep the key version because the reader still understands the result.
+- **Stored data change.** A new required field has no value on older records. Follow the [migration rules](../../src/migrations/AGENTS.md). Handle missing values during rollout, backfill the records and verify them before enforcing the constraint. Check cached results separately before removing the fallback.
+- **Incompatible cached result.** A blog listing now needs the language of each category title to render it correctly. Older entries contain only the title. If the reader cannot recover the language, change the list key version before serving the new page. Check detail pages separately because they use their own keys.
+
+The [globals loader](../../src/utilities/getGlobals.ts) includes `GLOBAL_CACHE_NAMESPACE_VERSION` in every key it builds. A version change affects all globals that use this loader. Keep the version when a new field is optional and the reader handles its absence correctly. Change it when an old result lacks required data or includes a field that has become private.
+
+When access narrows, verify that fresh reads and previously rendered pages across all active releases expose only the fields visitors may still see.
+
 ## Framework Compatibility
 
 The runtime uses `unstable_cache`, canonical cache tags, `revalidateTag`, and `revalidatePath`. Next.js Cache Components are not enabled in this stack: `cacheComponents`, `'use cache'`, `cacheTag`, and `cacheLife` are not implementation choices for ordinary feature work.

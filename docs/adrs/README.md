@@ -85,7 +85,7 @@ When adding a new ADR:
 - [020 — Database migration quality gate](./020-adr-database-migration-quality-gate.md)
 - [021 — Localization source, ownership, and readiness governance](./021-adr-localization-source-ownership-and-readiness-governance.md) _(publication-readiness rules superseded by ADR 038; canonical UI Copy format specified by ADR 039; Admin language rule superseded by ADR 045)_
 - [022 — Public localization routing, SEO, and domain strategy](./022-adr-public-localization-routing-seo-and-domain-strategy.md) _(aggregate readiness condition superseded by ADR 038; other decisions remain in force)_
-- [023 — Public website cache and revalidation strategy](./023-adr-public-website-cache-and-revalidation-strategy.md)
+- [023 — Public website cache and revalidation strategy](./023-adr-public-website-cache-and-revalidation-strategy.md) _(see also [047 — Public Payload cache compatibility across releases](./047-adr-public-payload-cache-compatibility.md))_
 - [024 — Production build webpack fallback](./024-adr-production-build-webpack-fallback.md)
 - [025 — Direct staff authentication collections](./025-adr-direct-staff-auth-collections.md)
 - [026 — Standalone Clinic Dashboard BFF architecture](https://github.com/findmydoc-platform/platform-architecture/blob/main/decisions/026-adr-standalone-clinic-dashboard-bff-architecture.md) _(migrated to the shared platform catalog; [former path](./026-adr-standalone-clinic-dashboard-bff-architecture.md) redirects; GitHub access required)_

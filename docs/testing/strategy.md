@@ -86,6 +86,10 @@ Run `pnpm test:mutation:check` before handing off changes to registered rules, t
 
 PR Validation uses native job results and complete path-filter outputs. A documentation omission is permitted only after successful classification. The workflow summary records the reason. Failed classification, invalid outputs, failed or cancelled prerequisites, unexpected skips, missing expected coverage reports, artifact transfer failures and coverage merge failures remain errors.
 
+On pull requests, pushes to `main` and manual runs, `Build` depends only on `Path Filter`. When a build is required,
+it can run alongside `Static Checks`, `Unit Tests` and `Storybook Tests`. A failure in `Static Checks` still blocks
+merging even if the build succeeds. Integration tests still wait for `Static Checks`.
+
 PR Validation and Preview use `.github/filters/validation.yml` with the pinned native `dorny/paths-filter` action and `predicate-quantifier: every`. The application build and new Preview deployment are omitted only when all changed paths belong to these classes, including mixtures:
 
 | Class | Permitted paths |

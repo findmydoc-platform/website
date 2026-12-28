@@ -13,6 +13,14 @@
     // The integration runner selects this guarded config by filename, not an import.
     "vitest.integration.config.ts",
     "vitest.mutation.config.ts",
+    "playwright.clinic-reviews.config.ts",
+    "playwright.inquiry-existing-account.config.ts",
+    "playwright.inquiry-preparation-layout.config.ts",
+    "playwright.inquiry-preparation-multiple.config.ts",
+    "playwright.inquiry-preparation-unsettled.config.ts",
+    "playwright.inquiry-preparation.config.ts",
+    "playwright.patient-auth.config.ts",
+    "playwright.saved-clinics.config.ts",
     // Development globs must not overlap the explicitly classified production operations.
     "scripts/**/!(derive-json|lettermint-digest-key-retirement|renew-clinic-invitation).{js,mjs,ts}",
     "tests/**/*.{ts,tsx}",

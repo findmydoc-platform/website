@@ -5,6 +5,7 @@
 - Run `pnpm migration:create <name>` only after the schema change is complete.
 - Usually add at most one new migration per PR. If multiple migrations are needed, explain why in the PR.
 - Classify every migration as additive, backfill, constraint-hardening, or destructive before editing or approving it.
+- Check [public cache compatibility](../../docs/engineering/cache-revalidation-runtime.md#schema-changes-and-cache-compatibility) separately. Invalidating entries or changing a cache namespace leaves stored records untouched. Migrate or backfill incompatible records, or handle old and missing values safely when reading them.
 - Prefer production-compatible multi-release changes: expand first, backfill idempotently, switch application reads/writes, then contract later.
 - Do not combine field/table drops, renames, required constraint hardening, or data deletion with the first release that introduces the replacement shape.
 - If the migration needs a backfill or a manual security or data-safety fix, ask the user for approval before proceeding.

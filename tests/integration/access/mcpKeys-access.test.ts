@@ -70,6 +70,35 @@ describe('MCP key management and client access', () => {
     expect(await response.json()).toMatchObject({ jsonrpc: '2.0', error: { code: -32600 }, id: null })
   })
 
+  it('accepts a 4 MiB MCP request and rejects one additional UTF-8 byte', async () => {
+    const token = randomUUID()
+    const key = await payload.create({
+      collection: 'payload-mcp-api-keys',
+      data: { user: admin.id, apiKey: token, enableAPIKey: true },
+    })
+    keyIds.push(key.id)
+
+    const limit = 4 * 1024 * 1024
+    const listing = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: { _meta: { padding: 'ä' } },
+    }
+    const bodyBytes = () => Buffer.byteLength(JSON.stringify(listing), 'utf8')
+    listing.params._meta.padding += 'x'.repeat(limit - bodyBytes())
+    expect(bodyBytes()).toBe(limit)
+    const accepted = await postMcpBody(payload, token, listing)
+    expect(accepted.status).toBe(200)
+    await accepted.text()
+
+    listing.params._meta.padding += 'x'
+    expect(bodyBytes()).toBe(limit + 1)
+    const rejected = await postMcpBody(payload, token, listing)
+    expect(rejected.status).toBe(413)
+    expect(await rejected.json()).toMatchObject({ jsonrpc: '2.0', error: { code: -32600 }, id: null })
+  })
+
   it('advertises exactly the task catalog and rejects retired calls for both current and old keys', async () => {
     const legacyGrants = {
       ...Object.fromEntries(

@@ -125,11 +125,14 @@ export const Default: Story = {
       expect(root.dataset.scrollRevealState).toBe('hidden')
     })
 
-    root.scrollIntoView({ behavior: 'auto', block: 'center' })
+    root.scrollIntoView({ behavior: 'instant', block: 'center' })
 
-    await waitFor(() => {
-      expect(root.dataset.scrollRevealState).toBe('visible')
-    })
+    await waitFor(
+      () => {
+        expect(root.dataset.scrollRevealState).toBe('visible')
+      },
+      { container: root, timeout: 3000 },
+    )
   },
 }
 

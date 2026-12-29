@@ -223,7 +223,9 @@
       "html-to-text>htmlparser2": "12.0.0",
       "@payloadcms/graphql@3.94.2>graphql-scalars": "2.0.1",
       "@payloadcms/storage-s3@3.94.2>@aws-sdk/lib-storage": "3.1152.0",
-      "typed-rest-client@2.3.1>qs": "6.16.1"
+      "typed-rest-client@2.3.1>qs": "6.16.1",
+      "@stryker-mutator/core>minimatch": "11.0.22",
+      "@tinyhttp/res@1.3.0>@tinyhttp/send": "2.2.6"
     },
     "patchedDependencies": {
       "@payloadcms/drizzle@3.94.2": "patches/@payloadcms__drizzle@3.94.2.patch",

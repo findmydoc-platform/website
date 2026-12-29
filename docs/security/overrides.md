@@ -42,7 +42,15 @@ JSON does not support comments, so we keep the rationale and evidence here for r
 
 The Storybook documentation plugin `@joshwooding/vite-plugin-react-docgen-typescript@0.7.0` requests `glob@^13.0.1`. Its scoped override selects `14.0.6` for the [ignore pattern limit](https://github.com/advisories/GHSA-qxr8-q827-836c) and [absolute path fix](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). Remove the override when the plugin accepts a patched version.
 
-The ranges declared by glob 14, TypeScript ESLint and ts-morph accept `minimatch@11.0.22` directly. The old pins forced [an affected version](https://github.com/advisories/GHSA-3924-r96c-gp9w). Stryker still requires major 10, so its [separate advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249) remains open.
+The ranges declared by glob 14, TypeScript ESLint and ts-morph accept `minimatch@11.0.22` directly. The old pins forced [an affected version](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+
+### Stryker file selection
+
+Stryker core 10.1.1 requests minimatch `~10.2.4`. The scoped override selects `11.0.22` to cover [pattern expansion](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). Remove it when Stryker accepts a patched version. Verify file selection and the registered mutation tests after upgrades.
+
+### Preview toolbar
+
+The toolbar's tinyhttp app uses `@tinyhttp/res@1.3.0`, which pins `@tinyhttp/send@1.3.0`. Override that edge to `2.2.6` for the [file path fix](https://github.com/advisories/GHSA-6j45-w2wp-gg6g). The toolbar uses status and JSON responses. Check both before removing this override when the upstream dependency changes.
 
 ### Query serialization in typed-rest-client
 

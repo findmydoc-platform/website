@@ -216,16 +216,14 @@
       "@contentauth/c2pa-node@0.12.3>unzipper": "0.12.5",
       "@modelcontextprotocol/sdk": "1.32.2",
       "@payloadcms/plugin-mcp>zod": "4.6.7",
-      "@tailwindcss/typography@0.5.20>postcss-selector-parser": "7.1.6",
+      "@tailwindcss/typography@0.5.20>postcss-selector-parser": "7.2.1",
       "esbuild@<0.28.1": "0.28.1",
-      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "14.0.2",
+      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "14.0.6",
       "happy-dom": "21.0.4",
       "html-to-text>htmlparser2": "12.0.0",
-      "@ts-morph/common>minimatch": "11.0.7",
-      "@typescript-eslint/typescript-estree>minimatch": "11.0.7",
-      "glob@14>minimatch": "11.0.7",
       "@payloadcms/graphql@3.94.2>graphql-scalars": "2.0.1",
-      "@payloadcms/storage-s3@3.94.2>@aws-sdk/lib-storage": "3.1152.0"
+      "@payloadcms/storage-s3@3.94.2>@aws-sdk/lib-storage": "3.1152.0",
+      "typed-rest-client@2.3.1>qs": "6.16.1"
     },
     "patchedDependencies": {
       "@payloadcms/drizzle@3.94.2": "patches/@payloadcms__drizzle@3.94.2.patch",

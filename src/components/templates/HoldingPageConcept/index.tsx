@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'
-import { ImmersiveVideoHero } from '@/components/molecules/ImmersiveVideoHero'
+import { ImmersiveVideoHero, type ImmersiveVideoHeroProps } from '@/components/molecules/ImmersiveVideoHero'
 import { Container } from '@/components/molecules/Container'
 import { UiLink, type UiLinkProps } from '@/components/molecules/Link'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
@@ -39,8 +39,7 @@ export type HoldingPageConceptHeroVideo = {
   videoBlurPx?: number
   subheadlineText?: string
   useReducedMotionFallback?: boolean
-  videoSrc?: string
-  withCrossfade?: boolean
+  videoSources?: ImmersiveVideoHeroProps['videoSources']
 }
 
 export type HoldingPageConceptVisualVariant =
@@ -1325,8 +1324,7 @@ function renderVariantLayout(
               subheadlineText={heroVideo?.subheadlineText}
               videoBlurPx={heroVideo?.videoBlurPx}
               useReducedMotionFallback={heroVideo?.useReducedMotionFallback}
-              videoUrl={heroVideo?.videoSrc}
-              withCrossfade={heroVideo?.withCrossfade ?? true}
+              videoSources={heroVideo?.videoSources}
             />
 
             <div

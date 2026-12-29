@@ -42,6 +42,8 @@ import doctorPortraitOne from '@/endpoints/seed/assets/demo/generated/doctors/se
 import doctorPortraitTwo from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-dental-male-1.webp'
 import doctorPortraitThree from '@/endpoints/seed/assets/demo/generated/doctors/seed-doctor-portrait-body-contouring-female-1.webp'
 
+export { holdingHeroMedia as storyHoldingHeroMedia } from '@/features/temporaryLandingMode/heroMedia'
+
 export const getStoryImageSrc = (image: string | { src: string }) => (typeof image === 'string' ? image : image.src)
 
 export const storyClinicProfileDoctorPortraits = [doctorPortraitOne, doctorPortraitTwo, doctorPortraitThree].map(

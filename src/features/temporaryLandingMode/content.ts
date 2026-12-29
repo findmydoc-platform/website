@@ -2,6 +2,7 @@ import type { HoldingPageConceptProps } from '@/components/templates/HoldingPage
 import type { ContactRequestFormLabels } from '@/components/organisms/Contact'
 import { ArrowLeftRight, ShieldCheck, UserRoundSearch } from 'lucide-react'
 
+import { holdingHeroMedia } from './heroMedia'
 import { TEMPORARY_LANDING_DEFAULT_LOCALE, type TemporaryLandingLocale } from './i18n'
 
 export type TemporaryLandingPageContent = Omit<HoldingPageConceptProps, 'contactForm'> & {
@@ -214,16 +215,11 @@ const buildTemporaryLandingPageContent = (locale: TemporaryLandingLocale): Tempo
       { href: '/imprint', label: copy.footerImprintLabel, appearance: 'inline' },
     ],
     heroVideo: {
+      ...holdingHeroMedia,
       ctaHref: '#contact',
-      crossfadeMs: 700,
-      playbackRate: 0.78,
-      posterSrc: '/images/clinic-registration-funnel-panel.webp',
-      videoBlurPx: 2.2,
-      videoSrc: '/images/holding-page/immersive-hero-loop.mp4',
       requiredLabel: 'Background video currently unavailable',
       subheadlineText: copy.subheadlineText,
       useReducedMotionFallback: true,
-      withCrossfade: true,
     },
     layoutMode: 'video',
     mediaNote: {

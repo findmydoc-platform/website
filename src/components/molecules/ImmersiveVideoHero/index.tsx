@@ -3,7 +3,7 @@
 import type { StaticImageData } from 'next/image'
 import Image from 'next/image'
 import { ChevronDown } from 'lucide-react'
-import type { MouseEvent, ReactNode, SyntheticEvent } from 'react'
+import { useCallback, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'
 import { Button } from '@/components/atoms/button'
@@ -11,7 +11,7 @@ import { Logo } from '@/components/molecules/Logo/Logo'
 import { usePrefersReducedMotion } from '@/utilities/use-prefers-reduced-motion'
 import { cn } from '@/utilities/ui'
 
-import { useImmersiveVideoLoop } from './logic'
+import { fadeToFirstFrame, normalizePlaybackRate } from './logic'
 
 export type ImmersiveVideoHeroProps = {
   className?: string
@@ -37,9 +37,67 @@ export type ImmersiveVideoHeroProps = {
   subheadlineClassName?: string
   subheadlineText?: string
   useReducedMotionFallback?: boolean
-  videoUrl?: string
-  withCrossfade?: boolean
+  videoSources?: readonly { src: string; type: string }[]
   playbackRate?: number
+}
+
+const mediaClassName = 'absolute inset-0 h-full w-full object-cover object-[68%_center] lg:object-center'
+
+function LoopingVideo({
+  crossfadeMs = 0,
+  playbackRate,
+  sources,
+}: {
+  crossfadeMs?: number
+  playbackRate?: number
+  sources: NonNullable<ImmersiveVideoHeroProps['videoSources']>
+}) {
+  const [unavailable, setUnavailable] = useState(false)
+  const attachVideo = useCallback(
+    (video: HTMLVideoElement | null) => {
+      if (!video) return
+      let attached = true
+      const rate = normalizePlaybackRate(playbackRate)
+      video.defaultPlaybackRate = rate
+      video.playbackRate = rate
+      const stopFading = fadeToFirstFrame(video, crossfadeMs)
+      void video.play().catch(() => {
+        if (attached) setUnavailable(true)
+      })
+      return () => {
+        attached = false
+        stopFading?.()
+        video.pause()
+      }
+    },
+    [crossfadeMs, playbackRate],
+  )
+
+  if (unavailable) return null
+
+  return (
+    <video
+      ref={attachVideo}
+      aria-hidden="true"
+      className={mediaClassName}
+      loop
+      muted
+      playsInline
+      preload="none"
+      onError={(event) => {
+        if (event.target === event.currentTarget) setUnavailable(true)
+      }}
+    >
+      {sources.map(({ src, type }, index) => (
+        <source
+          key={src}
+          src={src}
+          type={type}
+          onError={index === sources.length - 1 ? () => setUnavailable(true) : undefined}
+        />
+      ))}
+    </video>
+  )
 }
 
 export function ImmersiveVideoHero({
@@ -66,47 +124,19 @@ export function ImmersiveVideoHero({
   subheadlineClassName,
   subheadlineText,
   useReducedMotionFallback,
-  videoUrl,
-  withCrossfade = true,
+  videoSources,
   playbackRate,
 }: ImmersiveVideoHeroProps) {
-  const prefersReducedMotion = usePrefersReducedMotion()
-  const posterSource = typeof posterSrc === 'string' ? posterSrc : (posterSrc?.src ?? undefined)
+  const prefersReducedMotion = usePrefersReducedMotion(true)
+  const showStill = (useReducedMotionFallback ?? true) && prefersReducedMotion
   const imageFallback = posterSrc ?? fallbackImageSrc
   const normalizedBlurPx =
     typeof videoBlurPx === 'number' && Number.isFinite(videoBlurPx) ? Math.min(8, Math.max(0, videoBlurPx)) : 0
   const videoTransformClassName = normalizedBlurPx > 0 ? 'scale-[1.04] transform-gpu' : undefined
   const videoFilterStyle = {
-    filter: `blur(${normalizedBlurPx}px) brightness(0.82) contrast(1.12) saturate(0.92)`,
+    filter: `blur(calc(${normalizedBlurPx}px + var(--loop-blur, 0px))) brightness(0.82) contrast(1.12) saturate(0.92)`,
   }
 
-  const {
-    crossfadeDurationMs,
-    handleVideoError,
-    handleVideoMetadata,
-    isLayerVisible,
-    playbackRateValue,
-    renderMode,
-    videoARef,
-    videoBRef,
-    videoSource,
-    videoSourceFailed,
-    nativeVideoRef,
-  } = useImmersiveVideoLoop({
-    crossfadeMs,
-    playbackRate,
-    prefersReducedMotion,
-    useReducedMotionFallback,
-    videoUrl,
-    withCrossfade,
-  })
-
-  const handleMetadataEvent = (event: SyntheticEvent<HTMLVideoElement>) => {
-    handleVideoMetadata(event.currentTarget)
-  }
-
-  const showPoster = renderMode === 'reduced-motion' || (renderMode === 'placeholder' && imageFallback)
-  const showPlaceholder = renderMode === 'placeholder' && (!videoSourceFailed || !imageFallback)
   const shouldRenderButton = Boolean(ctaLabel && ctaHref)
   const shouldRenderScrollArrow = showScrollArrow && Boolean(scrollHintHref)
 
@@ -173,96 +203,32 @@ export function ImmersiveVideoHero({
         className,
       )}
     >
-      {renderMode === 'dual-crossfade' ? (
-        <>
-          <video
-            key={`a:${videoSource}`}
-            ref={videoARef}
-            data-testid="hero-video-layer-a"
-            data-video-source={videoSource}
-            data-video-playback-rate={playbackRateValue.toFixed(2)}
-            autoPlay
-            muted
-            playsInline
-            preload="auto"
-            onLoadedMetadata={handleMetadataEvent}
-            onError={handleVideoError}
-            poster={posterSource}
-            className={cn(
-              'absolute inset-0 h-full w-full object-cover transition-opacity ease-linear',
-              videoTransformClassName,
-              isLayerVisible('a') ? 'opacity-100' : 'opacity-0',
-            )}
-            style={{
-              transitionDuration: `${crossfadeDurationMs}ms`,
-              ...videoFilterStyle,
-            }}
-          >
-            <source src={videoSource} />
-          </video>
+      <div
+        className={cn('absolute inset-0 max-lg:max-h-[110vw] max-lg:mask-b-from-70%', videoTransformClassName)}
+        style={videoFilterStyle}
+      >
+        {imageFallback ? (
+          <Image
+            data-testid={showStill ? 'hero-video-reduced-motion-fallback' : undefined}
+            src={imageFallback}
+            alt={mediaAlt}
+            fill
+            priority
+            unoptimized
+            className={mediaClassName}
+          />
+        ) : null}
+        {videoSources?.length && !showStill ? (
+          <LoopingVideo
+            key={videoSources.map((source) => source.src).join('|')}
+            sources={videoSources}
+            playbackRate={playbackRate}
+            crossfadeMs={posterSrc ? crossfadeMs : 0}
+          />
+        ) : null}
+      </div>
 
-          <video
-            key={`b:${videoSource}`}
-            ref={videoBRef}
-            data-testid="hero-video-layer-b"
-            data-video-source={videoSource}
-            data-video-playback-rate={playbackRateValue.toFixed(2)}
-            muted
-            playsInline
-            preload="auto"
-            onLoadedMetadata={handleMetadataEvent}
-            onError={handleVideoError}
-            poster={posterSource}
-            className={cn(
-              'absolute inset-0 h-full w-full object-cover transition-opacity ease-linear',
-              videoTransformClassName,
-              isLayerVisible('b') ? 'opacity-100' : 'opacity-0',
-            )}
-            style={{
-              transitionDuration: `${crossfadeDurationMs}ms`,
-              ...videoFilterStyle,
-            }}
-          >
-            <source src={videoSource} />
-          </video>
-        </>
-      ) : null}
-
-      {renderMode === 'native' ? (
-        <video
-          key={videoSource}
-          ref={nativeVideoRef}
-          data-testid="hero-video-native"
-          data-video-source={videoSource}
-          data-video-playback-rate={playbackRateValue.toFixed(2)}
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="auto"
-          onLoadedMetadata={handleMetadataEvent}
-          onError={handleVideoError}
-          poster={posterSource}
-          className={cn('absolute inset-0 h-full w-full object-cover', videoTransformClassName)}
-          style={videoFilterStyle}
-        >
-          <source src={videoSource} />
-        </video>
-      ) : null}
-
-      {showPoster ? (
-        <Image
-          data-testid={renderMode === 'reduced-motion' ? 'hero-video-reduced-motion-fallback' : undefined}
-          src={imageFallback ?? '/fmd-logo-1-dark.svg'}
-          alt={mediaAlt}
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center"
-        />
-      ) : null}
-
-      {showPlaceholder ? (
+      {!videoSources?.length ? (
         <>
           <div className="absolute inset-0 bg-linear-to-tr from-slate-900/20 via-slate-900/36 to-slate-950/48" />
           <div

@@ -2,18 +2,12 @@ import type { UiLinkProps } from '@/components/molecules/Link'
 import type { HoldingPageConceptProps } from '@/components/templates/HoldingPageConcept'
 import { ArrowLeftRight, ShieldCheck, UserRoundSearch } from 'lucide-react'
 
-import { storyClinicImages } from './assets'
+import { storyClinicImages, storyHoldingHeroMedia } from './assets'
 
 const footerLinks: UiLinkProps[] = [
   { href: '#contact', label: 'Contact', appearance: 'inline' },
   { href: '/privacy-policy', label: 'Privacy Policy', appearance: 'inline' },
   { href: '/imprint', label: 'Imprint', appearance: 'inline' },
-  {
-    href: 'https://www.istockphoto.com/de/video/medizinisches-dokument-junge-%C3%A4rztin-erkl%C3%A4rt-dokument-mit-analysen-auf-dem-tisch-und-gm2175001398-594611883',
-    label: 'Video Reference',
-    appearance: 'inline',
-    newTab: true,
-  },
 ]
 
 const internalLinks: UiLinkProps[] = [
@@ -36,16 +30,11 @@ export const holdingPageConcept: Omit<HoldingPageConceptProps, 'contactForm'> = 
   eyebrow: 'Clinic comparison starts with structured information',
   footerLinks,
   heroVideo: {
+    ...storyHoldingHeroMedia,
     ctaHref: '#contact',
-    crossfadeMs: 700,
-    playbackRate: 0.78,
-    posterSrc: storyClinicImages.listing.exterior,
-    videoBlurPx: 2.2,
-    videoSrc: '/stories/immersive-hero-loop.mp4',
     requiredLabel: 'Background video currently unavailable',
     subheadlineText: 'Compare clinic-provided profiles, listed services, and contact options.',
     useReducedMotionFallback: true,
-    withCrossfade: true,
   },
   layoutMode: 'video',
   mediaNote: {

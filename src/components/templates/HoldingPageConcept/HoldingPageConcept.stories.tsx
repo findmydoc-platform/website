@@ -6,6 +6,7 @@ import { ContactRequestForm } from '@/components/organisms/Contact/ContactReques
 import { HoldingPageConcept } from '@/components/templates/HoldingPageConcept'
 import { TemporaryLandingBlogSection } from '@/components/templates/TemporaryLandingPage/TemporaryLandingBlogSection'
 import { holdingPageConcept } from '@/stories/fixtures/holdingPageConcepts'
+import { assertHeroMedia } from '@/stories/utils/assertHeroMedia'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const submitContact = () => new Promise<void>((resolve) => setTimeout(resolve, 120))
@@ -88,7 +89,7 @@ const meta = {
           '',
           'Hero video template notes:',
           '- The hero is intentionally dominant (near fullscreen) to create a calm, premium first impression.',
-          '- If a `heroVideo.videoSrc` is missing, the UI shows a visible placeholder to prevent silent regressions.',
+          '- If no video sources are configured, the UI shows a visible placeholder to prevent silent regressions.',
           '- The final video asset can be swapped without changing layout or copy.',
           '',
           'Context:',
@@ -140,44 +141,18 @@ const assertConceptFrame: Story['play'] = async ({ args, canvasElement }) => {
     await expect(canvas.getByLabelText('Message')).toBeInTheDocument()
   }
 
-  await expect(canvas.getByTestId('immersive-video-hero')).toBeInTheDocument()
-
   const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
   const useReducedMotionFallback = args.heroVideo?.useReducedMotionFallback ?? true
-  const withCrossfade = args.heroVideo?.withCrossfade ?? true
-  const expectedPlaybackRate = (args.heroVideo?.playbackRate ?? 1).toFixed(2)
-
-  if (!args.heroVideo?.videoSrc) {
+  const hero = canvas.getByTestId('immersive-video-hero')
+  if (!args.heroVideo?.videoSources?.length) {
     await expect(canvas.getByTestId('hero-video-placeholder')).toBeInTheDocument()
     return
   }
 
+  await assertHeroMedia(hero, '', args.heroVideo.playbackRate)
   if (prefersReducedMotion && useReducedMotionFallback) {
-    await expect(canvas.getByTestId('hero-video-reduced-motion-fallback')).toBeInTheDocument()
-    await expect(canvas.queryByTestId('hero-video-layer-a')).not.toBeInTheDocument()
-    await expect(canvas.queryByTestId('hero-video-layer-b')).not.toBeInTheDocument()
-    await expect(canvas.queryByTestId('hero-video-native')).not.toBeInTheDocument()
-    return
-  }
-
-  if (withCrossfade) {
-    const layerA = canvas.getByTestId('hero-video-layer-a')
-    const layerB = canvas.getByTestId('hero-video-layer-b')
-
-    await expect(layerA).toBeInTheDocument()
-    await expect(layerB).toBeInTheDocument()
-    await expect(layerA.getAttribute('data-video-source')).toBe(layerB.getAttribute('data-video-source'))
-    await expect(layerA.getAttribute('data-video-source')).toBe(args.heroVideo.videoSrc)
-    await expect(layerA.getAttribute('data-video-playback-rate')).toBe(expectedPlaybackRate)
-    await expect(layerB.getAttribute('data-video-playback-rate')).toBe(expectedPlaybackRate)
-    await expect(canvas.queryByTestId('hero-video-native')).not.toBeInTheDocument()
-  } else {
-    const nativeVideo = canvas.getByTestId('hero-video-native')
-    await expect(nativeVideo).toBeInTheDocument()
-    await expect(nativeVideo.getAttribute('data-video-source')).toBe(args.heroVideo.videoSrc)
-    await expect(nativeVideo.getAttribute('data-video-playback-rate')).toBe(expectedPlaybackRate)
-    await expect(canvas.queryByTestId('hero-video-layer-a')).not.toBeInTheDocument()
-    await expect(canvas.queryByTestId('hero-video-layer-b')).not.toBeInTheDocument()
+    await expect(canvas.getByTestId('hero-video-reduced-motion-fallback')).toBeVisible()
+    await expect(hero.querySelector('video')).toBeNull()
   }
 }
 

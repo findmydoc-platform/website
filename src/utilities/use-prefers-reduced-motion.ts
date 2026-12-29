@@ -15,6 +15,6 @@ function subscribeToReducedMotion(notify: () => void) {
   return () => mediaQuery.removeEventListener?.('change', notify)
 }
 
-export const usePrefersReducedMotion = (): boolean => {
-  return useSyncExternalStore(subscribeToReducedMotion, getReducedMotion, () => false)
+export const usePrefersReducedMotion = (serverPreference = false): boolean => {
+  return useSyncExternalStore(subscribeToReducedMotion, getReducedMotion, () => serverPreference)
 }

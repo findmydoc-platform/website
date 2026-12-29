@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fireEvent, within } from 'storybook/test'
+import { expect, fireEvent, waitFor, within } from 'storybook/test'
 
 import { ImmersiveVideoHero } from '@/components/molecules/ImmersiveVideoHero'
-import { storyClinicImages } from '@/stories/fixtures/assets'
+import { storyHoldingHeroMedia } from '@/stories/fixtures/assets'
+import { assertHeroMedia } from '@/stories/utils/assertHeroMedia'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const meta = {
@@ -14,29 +15,23 @@ const meta = {
     docs: {
       description: {
         component:
-          'Reusable immersive video hero with optional dual crossfade, four optional text slots, and optional CTA target.',
+          'A single muted video loops over a matching first frame. The still remains visible when playback is unavailable.',
       },
     },
   },
   tags: ['autodocs', 'domain:shared', 'layer:molecule', 'status:stable', 'used-in:shared'],
   args: {
+    ...storyHoldingHeroMedia,
     ctaHref: '#contact',
     ctaLabel: 'Join launch updates',
-    crossfadeMs: 700,
     descriptionText:
       'findmydoc is launching a clearer way to compare clinics abroad. This hero keeps motion premium while preserving readability.',
     eyebrowText: 'Clinic comparison starts with structured information',
-    fallbackImageSrc: storyClinicImages.listing.exterior,
     headlineText: 'A new way to compare clinics abroad starts here.',
     mediaAlt: 'Medical consultation background video',
-    playbackRate: 0.78,
-    posterSrc: storyClinicImages.listing.exterior,
     requiredLabel: 'Background video currently unavailable',
     subheadlineText: 'Compare clinic-provided profiles before contact.',
-    videoBlurPx: 2.2,
     useReducedMotionFallback: true,
-    videoUrl: '/stories/immersive-hero-loop.mp4',
-    withCrossfade: true,
   },
 } satisfies Meta<typeof ImmersiveVideoHero>
 
@@ -62,31 +57,26 @@ const assertBaseHero: Story['play'] = async ({ args, canvasElement }) => {
   }
 }
 
+const assertVideoHero: Story['play'] = async (context) => {
+  await assertBaseHero(context)
+  const { args, canvasElement } = context
+  const hero = within(canvasElement).getByTestId('immersive-video-hero')
+  await assertHeroMedia(hero, args.mediaAlt ?? meta.args.mediaAlt, args.playbackRate)
+  if (args.useReducedMotionFallback && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await expect(hero.querySelector('video')).toBeNull()
+  }
+}
+
 export const WithCrossfade: Story = {
-  play: async (context) => {
-    await assertBaseHero(context)
-    const canvas = within(context.canvasElement)
-    const layerA = canvas.getByTestId('hero-video-layer-a')
-    const layerB = canvas.getByTestId('hero-video-layer-b')
-    const { videoUrl } = context.args
-    await expect(videoUrl).toBeTruthy()
-    await expect(layerA).toHaveAttribute('data-video-source', videoUrl)
-    await expect(layerB).toHaveAttribute('data-video-source', videoUrl)
-  },
+  play: assertVideoHero,
 }
 
 export const WithoutCrossfade: Story = {
   args: {
-    withCrossfade: false,
+    crossfadeMs: 0,
+    useReducedMotionFallback: false,
   },
-  play: async (context) => {
-    await assertBaseHero(context)
-    const canvas = within(context.canvasElement)
-    const nativeVideo = canvas.getByTestId('hero-video-native')
-    await expect(nativeVideo).toBeInTheDocument()
-    await expect(canvas.queryByTestId('hero-video-layer-a')).not.toBeInTheDocument()
-    await expect(canvas.queryByTestId('hero-video-layer-b')).not.toBeInTheDocument()
-  },
+  play: assertVideoHero,
 }
 
 export const WithoutButton: Story = {
@@ -101,7 +91,7 @@ export const WithoutButton: Story = {
 
 export const MissingVideo: Story = {
   args: {
-    videoUrl: '',
+    videoSources: [],
   },
   play: async (context) => {
     await assertBaseHero(context)
@@ -113,14 +103,16 @@ export const MissingVideo: Story = {
 export const PlaybackUnavailable: Story = {
   args: { useReducedMotionFallback: false },
   play: async (context) => {
-    const canvas = within(context.canvasElement)
-    await fireEvent.error(canvas.getByTestId('hero-video-layer-a'))
-    await assertBaseHero(context)
-    const poster = canvas.getByRole<HTMLImageElement>('img', { name: context.args.mediaAlt })
-    await poster.decode()
-    await expect(poster).toBeVisible()
-    await expect(poster.naturalWidth).toBeGreaterThan(0)
-    await expect(canvas.queryByTestId('hero-video-placeholder')).not.toBeInTheDocument()
+    await assertVideoHero(context)
+    const clip = context.canvasElement.querySelector('video')
+    if (!clip) return
+
+    const sources = clip.querySelectorAll('source')
+    await fireEvent.error(sources[0]!)
+    await expect(clip).toBeInTheDocument()
+    await fireEvent.error(sources[1]!)
+    await waitFor(() => expect(context.canvasElement.querySelector('video')).toBeNull())
+    await assertVideoHero(context)
   },
 }
 

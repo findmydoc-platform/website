@@ -91,14 +91,106 @@ test('the German Holding home keeps contact visible and reachable by keyboard @s
   await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
 })
 
+test('the Holding home plays one silent consultation clip at its original speed @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const requestedVideos = new Set<string>()
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') requestedVideos.add(request.url())
+  })
+  await page.goto(germanHome)
+
+  const video = page.getByTestId('immersive-video-hero').locator('video')
+  await expect(video).toHaveCount(1)
+  await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0)
+  const playback = await video.evaluate((clip: HTMLVideoElement) => ({
+    duration: clip.duration,
+    loop: clip.loop,
+    muted: clip.muted,
+    rate: clip.playbackRate,
+    source: clip.currentSrc,
+    supportsAv1: Boolean(clip.canPlayType('video/mp4; codecs="av01.0.05M.08"')),
+  }))
+  expect(playback).toMatchObject({ duration: 15, loop: true, muted: true, rate: 1 })
+  expect(playback.source).toMatch(playback.supportsAv1 ? /consultation-av1\.mp4$/ : /consultation\.mp4$/)
+  await video.evaluate((clip: HTMLVideoElement) => {
+    clip.currentTime = clip.duration - 1
+  })
+  await expect
+    .poll(
+      () =>
+        video.evaluate((clip: HTMLVideoElement) => {
+          const opacity = Number(getComputedStyle(clip).opacity)
+          return clip.currentTime > clip.duration - 1 && opacity > 0 && opacity < 1
+        }),
+      { intervals: [40], message: 'Video blends into the still before the loop restarts' },
+    )
+    .toBe(true)
+  await expect
+    .poll(() =>
+      video.evaluate((clip: HTMLVideoElement) =>
+        clip.currentTime < 3 && !clip.paused ? Number(getComputedStyle(clip).opacity) : 0,
+      ),
+    )
+    .toBe(1)
+  expect([...requestedVideos]).toEqual([playback.source])
+})
+
+test('the Holding home plays H.264 when AV1 cannot load @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  const supportsH264 = await page.evaluate(() =>
+    document.createElement('video').canPlayType('video/mp4; codecs="avc1.640032"'),
+  )
+  test.skip(!supportsH264, 'Requires H.264 playback')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.route('**/consultation-av1.mp4', (route) => route.abort('failed'))
+  await page.goto(germanHome)
+
+  const video = page.getByTestId('immersive-video-hero').locator('video')
+  await expect(video).toHaveCount(1)
+  await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0)
+  await expect(video).toHaveJSProperty('currentSrc', new URL('/images/holding-page/consultation.mp4', page.url()).href)
+})
+
+test('the Holding home loads only the still for reduced motion @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const media: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') media.push(request.url())
+  })
+  await page.goto(germanHome)
+
+  const hero = page.getByTestId('immersive-video-hero')
+  const still = hero.locator('img[alt=""]')
+  await expect(still).toBeVisible()
+  await still.evaluate((image: HTMLImageElement) => image.decode())
+  await expect(hero.locator('video')).toHaveCount(0)
+  expect(media).toEqual([])
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const video = hero.locator('video')
+  await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(video).toHaveCount(0)
+  await expect(still).toBeVisible()
+})
+
 test('the Holding home shows a decorative image when video playback is blocked @smoke', async ({ context, page }) => {
   test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
   await setCookieConsent(context)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.addInitScript(() => {
-    HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('Playback blocked', 'NotAllowedError'))
+    HTMLMediaElement.prototype.play = () => {
+      performance.mark('blocked-playback')
+      return Promise.reject(new DOMException('Playback blocked', 'NotAllowedError'))
+    }
   })
   await page.goto(germanHome)
+  await page.waitForFunction(() => performance.getEntriesByName('blocked-playback').length > 0)
 
   const hero = page.getByTestId('immersive-video-hero')
   const background = hero.locator('img[alt=""]')

@@ -53,14 +53,27 @@ export async function signOutRecoverySession(accessToken: string, signal?: Abort
 }
 
 export function createVerificationClient(signal?: AbortSignal) {
+  return createPendingSessionClient([], signal)
+}
+
+export async function createCodeExchangeClient() {
+  const store = await cookies()
+  return createPendingSessionClient(store.getAll())
+}
+
+function createPendingSessionClient(incoming: { name: string; value: string }[], signal?: AbortSignal) {
   const { url, key } = getSupabaseConfig()
   const storageKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`
+  const verifier = `${storageKey}-code-verifier`
   let pendingCookies: { name: string; value: string; options: CookieOptions }[] = []
   const client = createServerClient(url, key, {
     ...(signal ? { global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', signal }) } } : {}),
     cookieOptions: { name: storageKey },
     cookies: {
-      getAll: () => [],
+      getAll: () =>
+        incoming.filter(
+          ({ name }) => name === verifier || (name.startsWith(verifier) && /^\.\d+$/.test(name.slice(verifier.length))),
+        ),
       setAll: (values) => {
         pendingCookies = values
       },

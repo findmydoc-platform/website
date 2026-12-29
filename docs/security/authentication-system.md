@@ -38,6 +38,17 @@ requests are server-to-server.
 
 ## Authorization and Integrity
 
+For both cookies and bearer requests, the website passes the same access token to Supabase `getUser` and
+`getClaims`. The subject must match the current user. The signed claims must identify an authenticated session
+with a valid `session_id` and an accepted password or email authentication method in `amr`. Refresh and second
+factor entries alone cannot establish the sign-in method. OAuth, mixed OAuth and password evidence, and unknown
+methods fail closed. Linking a Google identity to an account leaves its password sessions unchanged. An invalid
+bearer credential cannot fall back to a cookie.
+
+The generic code callback reads only the local PKCE verifier and stages new cookies until the session passes this
+check. The browser client disables automatic URL sign-in. Invitation links verify the access token before installing
+the session, and the password form checks the original subject and session again before submitting.
+
 `app_metadata.user_type` selects only `platform`, `clinic`, or `patient`. It never grants role, clinic, or approval. Payload reads those facts from the resolved principal for every request and rejects missing, duplicate, conflicting, or ineligible staff principals.
 
 Platform roles are `admin`, `support`, and `content-manager`; new platform principals default to `support`. Only the trusted operations path or an existing administrator can assign a platform role. Personal Dashboard access requires approved staff, synchronized identity and matching [activation evidence](clinic-participation.md). The [bootstrap](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) can return an empty clinic list. Each clinic operation checks the current assignment and participation. Rejected and deleted clinics remain inaccessible. Public publication is independent. A requested clinic ID never grants authority.

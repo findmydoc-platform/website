@@ -29,6 +29,79 @@
     "vitest.mutation.config.ts"
   ],
   "targets": {
+    "session-method": {
+      "mutate": "src/auth/utilities/sessionAuthentication.ts:27-38",
+      "tests": [
+        "tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts",
+        "tests/unit/auth/utilities/hydrateSessionFromHash.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/jwtValidation.ts",
+        "src/auth/utilities/hydrateSessionFromHash.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "session-transport": {
+      "mutate": "src/auth/utilities/jwtValidation.ts:182-184",
+      "tests": ["tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts"],
+      "dependencies": ["src/auth/utilities/supabaseAuthPolicy.ts", "src/auth/utilities/sessionAuthentication.ts"]
+    },
+    "session-holding": {
+      "decisions": "tests/unit/app/frontend/publicSiteMode.mutation-decisions.json",
+      "mutate": "src/proxy.ts:70-82",
+      "tests": [
+        "tests/unit/app/frontend/publicSiteMode.proxy.test.ts",
+        "tests/unit/posthog/holding-local-evaluation.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "session-principal": {
+      "mutate": "src/auth/utilities/userLookup.ts:33-36",
+      "tests": ["tests/unit/auth/utilities/userLookup.test.ts"],
+      "dependencies": ["src/auth/config/authConfig.ts", "tests/unit/helpers/testHelpers.ts"]
+    },
+    "session-code": {
+      "decisions": "tests/unit/app/auth/callback/route.mutation-decisions.json",
+      "mutate": "src/app/auth/callback/route.ts:92-99",
+      "tests": ["tests/unit/app/auth/callback/route.test.ts", "tests/unit/app/auth/callback/route.supabase.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/supaBaseServer.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "session-browser": {
+      "mutate": "src/auth/utilities/supaBaseClient.ts",
+      "tests": ["tests/unit/auth/utilities/supaBaseClient.test.ts"],
+      "dependencies": []
+    },
+    "session-verifier": {
+      "mutate": "src/auth/utilities/supaBaseServer.ts:73-80",
+      "tests": [
+        "tests/unit/auth/utilities/supaBaseServer.test.ts",
+        "tests/unit/app/auth/callback/route.supabase.test.ts"
+      ],
+      "dependencies": [
+        "src/app/auth/callback/route.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "session-fragment": {
+      "mutate": "src/auth/utilities/hydrateSessionFromHash.ts:73-87",
+      "tests": ["tests/unit/auth/utilities/hydrateSessionFromHash.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
     "patient-access": {
       "mutate": "src/access/isPatient.ts",
       "tests": ["tests/unit/access/isPatient.test.ts"],

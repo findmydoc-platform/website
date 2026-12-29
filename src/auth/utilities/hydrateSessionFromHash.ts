@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { verifyEmailSession } from './sessionAuthentication'
 
 const supabaseAuthHashKeys = new Set([
   'access_token',
@@ -24,6 +25,8 @@ function clearUrlHash(): void {
 }
 
 let capturedSupabaseAuthHash: string | null = null
+
+const invalidInvitationSession = () => new Error('Invalid invitation session')
 
 function readSupabaseAuthHashFromUrl(): string | null {
   const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash
@@ -67,7 +70,19 @@ export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<
   const accessToken = params.get('access_token')
   const refreshToken = params.get('refresh_token')
 
-  if (!accessToken || !refreshToken) return
+  if (
+    !accessToken ||
+    !refreshToken ||
+    params.getAll('access_token').length !== 1 ||
+    params.getAll('refresh_token').length !== 1 ||
+    ['error', 'error_code', 'error_description'].some((key) => params.has(key))
+  )
+    throw invalidInvitationSession()
 
-  await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+  const proof = await verifyEmailSession(supabase.auth, accessToken)
+  if (proof.status !== 'verified') throw invalidInvitationSession()
+  const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+  if (error || data.session?.user.id !== proof.subject || data.session.access_token !== accessToken) {
+    throw invalidInvitationSession()
+  }
 }

@@ -4,7 +4,8 @@ import { preparationCookie } from '@/features/inquiryPreparations/context'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { openWebsiteRecovery, confirmWebsiteRecovery } from '@/auth/actions/websiteRecoveryHttp'
-import { createClient } from '@/auth/utilities/supaBaseServer'
+import { createCodeExchangeClient } from '@/auth/utilities/supaBaseServer'
+import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 import { supabaseEmailTokenHashSchema } from '@/auth/utilities/supabaseEmailTokenHash'
 import { sanitizeInternalRedirectPath } from '@/utilities/routing/sanitizeInternalRedirectPath'
 import { InvalidPatientVerification, patientVerificationAuthority } from '@/auth/actions/patientVerificationCompletion'
@@ -70,14 +71,31 @@ export async function GET(request: NextRequest) {
   })
   const hasTokenHashParameters = requestUrl.searchParams.has('token_hash') || requestUrl.searchParams.has('type')
 
-  if (code) {
-    const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-
-    if (error) {
-      return applyPrivateAuthHeaders(
-        NextResponse.redirect(`${requestUrl.origin}/auth/password/reset/complete?error=auth_callback_failed`),
-      )
+  if (requestUrl.searchParams.has('code')) {
+    const rejectCode = () =>
+      applyPrivateAuthHeaders(NextResponse.redirect(`${requestUrl.origin}/admin/login?message=auth_callback_failed`))
+    if (
+      !code?.trim() ||
+      requestUrl.searchParams.getAll('code').length !== 1 ||
+      hasTokenHashParameters ||
+      ['error', 'error_code', 'error_description'].some((key) => requestUrl.searchParams.has(key))
+    )
+      return rejectCode()
+    try {
+      const supabase = await createCodeExchangeClient()
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+      if (error) {
+        return applyPrivateAuthHeaders(
+          NextResponse.redirect(`${requestUrl.origin}/auth/password/reset/complete?error=auth_callback_failed`),
+        )
+      }
+      const session = data?.session
+      if (!session?.user?.id) return rejectCode()
+      const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
+      if (proof.status !== 'verified') return rejectCode()
+      await supabase.commitSession()
+    } catch {
+      return rejectCode()
     }
   }
 

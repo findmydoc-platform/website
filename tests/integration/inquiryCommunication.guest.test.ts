@@ -13,7 +13,7 @@ import { testSlug } from '../fixtures/testSlug'
 
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: null }, error: null }) },
+    auth: { getSession: async () => ({ data: { session: null }, error: null }) },
   }),
 }))
 

@@ -11,6 +11,7 @@ import { Label } from '@/components/atoms/label'
 import { Button } from '@/components/atoms/button'
 import { Alert } from '@/components/atoms/alert'
 import { createClient } from '@/auth/utilities/supaBaseClient'
+import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 import { hydrateSessionFromHash } from '@/auth/utilities/hydrateSessionFromHash'
 import { resolvePasswordResetLoginTarget, type PasswordResetLoginTarget } from '@/auth/utilities/loginRedirects'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
@@ -29,10 +30,26 @@ const passwordSchema = z
 
 type PasswordState = z.infer<typeof passwordSchema>
 
+async function currentInviteSession(supabase: ReturnType<typeof createClient>) {
+  try {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession()
+    if (error || !session?.user?.id) return null
+    const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
+    if (proof.status !== 'verified') return null
+    return { subject: proof.subject, sessionId: proof.sessionId, userType: session.user.app_metadata?.user_type }
+  } catch {
+    return null
+  }
+}
+
 function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: string; error?: string }) {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const sessionFromLink = useRef<ReturnType<typeof hydrateSessionFromHash> | undefined>(undefined)
+  const invitation = useRef<Awaited<ReturnType<typeof currentInviteSession>>>(null)
   const [isSessionReady, setSessionReady] = useState(false)
   const [loginTarget, setLoginTarget] = useState<PasswordResetLoginTarget>(() =>
     resolvePasswordResetLoginTarget(undefined, clinicLoginHref),
@@ -74,9 +91,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
           return
         }
 
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
+        const session = await currentInviteSession(supabase)
         if (!active) return
 
         if (!session) {
@@ -84,7 +99,8 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
           return
         }
 
-        setLoginTarget(resolvePasswordResetLoginTarget(session.user.app_metadata?.user_type, clinicLoginHref))
+        invitation.current = session
+        setLoginTarget(resolvePasswordResetLoginTarget(session.userType, clinicLoginHref))
         setSessionReady(true)
       }
 
@@ -130,6 +146,17 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
     }
 
     setFormState({ status: 'saving', error: null, success: false })
+
+    const current = await currentInviteSession(supabase)
+    if (
+      !current ||
+      current.subject !== invitation.current?.subject ||
+      current.sessionId !== invitation.current.sessionId
+    ) {
+      setSessionReady(false)
+      router.replace(expiredRecoveryHref)
+      return
+    }
 
     const { error } = await supabase.auth.updateUser({ password: validation.data.password })
 
@@ -177,6 +204,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
                 id="password"
                 name="password"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={8}
                 disabled={!isSessionReady || isSaving}
@@ -193,6 +221,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
                 id="confirmPassword"
                 name="confirmPassword"
                 type="password"
+                autoComplete="new-password"
                 required
                 disabled={!isSessionReady || isSaving}
                 onChange={formValidation.handleFieldChange}

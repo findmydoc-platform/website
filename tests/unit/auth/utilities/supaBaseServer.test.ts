@@ -47,6 +47,30 @@ describe('createAdminClient', () => {
       }),
     )
   })
+  it('exposes only the local PKCE verifier to the exchange and holds back the new session', async () => {
+    const verifier = { name: 'sb-example-auth-token-code-verifier.0', value: 'local-proof' }
+    const laterChunk = { name: 'sb-example-auth-token-code-verifier.10', value: 'later-chunk' }
+    cookieGetAll.mockReturnValue([
+      verifier,
+      laterChunk,
+      { name: 'sb-example-auth-token', value: 'other-identity' },
+      { name: 'sb-example-auth-token-code-verifier.other', value: 'foreign' },
+      { name: 'sb-example-auth-token-code-verifier.other.1', value: 'foreign' },
+      { name: 'sb-example-auth-token-code-verifier.1.old', value: 'foreign' },
+      { name: 'sb-other-auth-token-code-verifier', value: 'foreign' },
+      { name: 'unrelated', value: 'keep' },
+    ])
+    createServerClientMock.mockReturnValueOnce({ auth: {} })
+    const { createCodeExchangeClient } = await import('@/auth/utilities/supaBaseServer')
+    const client = await createCodeExchangeClient()
+    const { cookies } = createServerClientMock.mock.calls[0]![2]
+    expect(cookies.getAll()).toEqual([verifier, laterChunk])
+    cookies.setAll([{ name: 'sb-example-auth-token', value: 'pending', options: { path: '/' } }])
+    expect(cookieSet).not.toHaveBeenCalled()
+    await client.commitSession()
+    expect(cookieSet).toHaveBeenLastCalledWith('sb-example-auth-token', 'pending', { path: '/' })
+  })
+
   it('buffers token-verification cookies until the authorized subject is committed', async () => {
     createServerClientMock.mockReturnValueOnce({ auth: {} })
     const { createVerificationClient } = await import('@/auth/utilities/supaBaseServer')

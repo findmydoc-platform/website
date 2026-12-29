@@ -25,12 +25,12 @@ export async function findUserBySupabaseId(
       collection,
       depth: 0,
       where: { supabaseUserId: { equals: authData.supabaseUserId } },
-      limit: 1,
+      limit: 2,
       overrideAccess: true,
       req,
     })
 
-    if (userBySupabaseId.docs.length !== 1) {
+    if (userBySupabaseId.docs.length !== 1 || userBySupabaseId.totalDocs > 1) {
       return null
     }
 

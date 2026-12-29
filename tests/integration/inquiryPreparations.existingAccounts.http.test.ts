@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import config from '@payload-config'
+import { syntheticSessionClaims } from '../fixtures/supabaseSession'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import { POST as login } from '@/app/api/auth/login/route'
 import { POST as register } from '@/app/api/auth/register/patient/route'
@@ -29,6 +30,12 @@ const provider = vi.hoisted(() => ({
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
+      getSession: async () => ({
+        data: { session: provider.session ? { access_token: 'existing-patient' } : null },
+        error: null,
+      }),
+      getClaims: async (token: string) =>
+        syntheticSessionClaims(token === 'existing-patient' ? provider.user?.id : undefined),
       getUser: async (token?: string) => ({
         data: { user: token === 'existing-patient' || provider.session ? provider.user : null },
         error: null,
@@ -43,7 +50,6 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
         provider.session = false
         return { error: null }
       },
-      getSession: async () => ({ data: { session: { access_token: 'existing-patient' } }, error: null }),
       updateUser: async (input: { password: string }) => {
         provider.passwordWrites++
         provider.password = input.password

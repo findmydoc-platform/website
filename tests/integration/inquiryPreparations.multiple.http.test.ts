@@ -11,6 +11,7 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
+import { syntheticSessionClaims } from '../fixtures/supabaseSession'
 import { createActiveClinicPair, createClinicPair } from '../fixtures/clinicPair'
 import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
@@ -33,6 +34,12 @@ vi.mock('next/server.js', async (importOriginal) => ({
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
+      getSession: async () => ({
+        data: { session: provider.session ? { access_token: 'synthetic-patient' } : null },
+        error: null,
+      }),
+      getClaims: async (token: string) =>
+        syntheticSessionClaims(token === 'synthetic-patient' ? provider.user?.id : undefined),
       getUser: async (token?: string) => ({
         data: { user: token === 'synthetic-patient' || provider.session ? provider.user : null },
         error: null,

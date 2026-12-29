@@ -9,6 +9,7 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
+import { syntheticSessionClaims } from '../fixtures/supabaseSession'
 import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -29,6 +30,14 @@ const provider = vi.hoisted(() => ({
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
+      getSession: async () => ({
+        data: { session: provider.session ? { access_token: 'synthetic-patient' } : null },
+        error: null,
+      }),
+      getClaims: async (token: string) =>
+        syntheticSessionClaims(
+          provider.preparationUsers.get(token)?.id ?? (token === 'synthetic-patient' ? provider.user?.id : undefined),
+        ),
       getUser: async (token?: string) => ({
         data: {
           user:

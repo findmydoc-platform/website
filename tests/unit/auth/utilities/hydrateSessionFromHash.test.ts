@@ -1,11 +1,15 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureSupabaseAuthHashFromUrl, hydrateSessionFromHash } from '@/auth/utilities/hydrateSessionFromHash'
+import { syntheticSessionClaims } from '../../../fixtures/supabaseSession'
 
-function createSupabaseMock() {
+function createSupabaseMock(method = 'invite') {
   return {
     auth: {
-      setSession: vi.fn().mockResolvedValue({ data: {}, error: null }),
+      getClaims: vi.fn().mockResolvedValue(syntheticSessionClaims('account', method)),
+      setSession: vi
+        .fn()
+        .mockResolvedValue({ data: { session: { access_token: 'access123', user: { id: 'account' } } }, error: null }),
     },
   } as unknown as SupabaseClient
 }
@@ -41,6 +45,40 @@ describe('hydrateSessionFromHash', () => {
     await hydrateSessionFromHash(supabase)
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
+  })
+
+  it('clears the URL and refuses OAuth tokens disguised as an invitation before setting a session', async () => {
+    const supabase = createSupabaseMock('oauth')
+    global.window.location.hash = '#access_token=oauth&refresh_token=refresh&type=invite'
+    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
+    expect(supabase.auth.setSession).not.toHaveBeenCalled()
+    expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')
+  })
+
+  it('does not fall back to an old session if a valid link cannot be installed', async () => {
+    const supabase = createSupabaseMock()
+    vi.mocked(supabase.auth.setSession).mockResolvedValueOnce({
+      data: { session: null, user: null },
+      error: null,
+    })
+    global.window.location.hash = '#access_token=invite&refresh_token=refresh'
+    await expect(hydrateSessionFromHash(supabase)).rejects.toMatchObject({ name: 'Error' })
+  })
+
+  it.each([
+    ['wrong-account', 'invite', false],
+    ['account', 'replaced', false],
+    ['account', 'invite', true],
+  ] as const)('rejects a failed or mismatched installation (%s, %s, %s)', async (id, token, failed) => {
+    const supabase = createSupabaseMock()
+    const install = vi.fn().mockResolvedValue({
+      data: { session: { access_token: token, user: { id } } },
+      error: failed ? { status: 401 } : null,
+    })
+    supabase.auth.setSession = install
+    global.window.location.hash = '#access_token=invite&refresh_token=refresh'
+    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
+    expect(install).toHaveBeenCalledOnce()
   })
 
   it('sets session when access and refresh tokens exist in hash', async () => {
@@ -98,12 +136,21 @@ describe('hydrateSessionFromHash', () => {
     })
   })
 
-  it('clears hashes without setting a session when tokens are incomplete', async () => {
+  it.each([
+    '#access_token=access123',
+    '#access_token=&refresh_token=refresh',
+    '#access_token=access123&refresh_token=',
+    '#access_token=access123&refresh_token=refresh&error_code=expired',
+    '#access_token=access123&refresh_token=refresh&error_description=expired',
+    '#access_token=access123&access_token=other&refresh_token=refresh',
+    '#access_token=access123&refresh_token=refresh&refresh_token=other',
+    '#access_token=access123&refresh_token=refresh&error=expired',
+  ])('does not use an existing session for an ambiguous or incomplete fragment (%s)', async (hash) => {
     const supabase = createSupabaseMock()
 
-    global.window.location.hash = '#access_token=access123'
+    global.window.location.hash = hash
 
-    await hydrateSessionFromHash(supabase)
+    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
     expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')
@@ -115,7 +162,7 @@ describe('hydrateSessionFromHash', () => {
     global.window.location.hash =
       '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'
 
-    await hydrateSessionFromHash(supabase)
+    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
     expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')

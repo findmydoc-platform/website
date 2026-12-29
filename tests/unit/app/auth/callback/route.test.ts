@@ -1,23 +1,88 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const { exchangeCodeForSessionMock } = vi.hoisted(() => ({
-  exchangeCodeForSessionMock: vi.fn().mockResolvedValue({ error: null }),
+const { exchangeCodeForSessionMock, getClaims, commitSession } = vi.hoisted(() => ({
+  exchangeCodeForSessionMock: vi.fn(),
+  getClaims: vi.fn(),
+  commitSession: vi.fn(),
 }))
 
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
-  createClient: vi.fn().mockResolvedValue({
-    auth: {
-      exchangeCodeForSession: exchangeCodeForSessionMock,
-    },
+  createCodeExchangeClient: async () => ({
+    auth: { exchangeCodeForSession: exchangeCodeForSessionMock, getClaims },
+    commitSession,
   }),
 }))
 
 import { GET } from '@/app/auth/callback/route'
 
 describe('GET /auth/callback', () => {
+  const claims = {
+    sub: 'account',
+    session_id: '13dabbd1-57d5-4e56-8298-9254fb93c77d',
+    aud: 'authenticated',
+    role: 'authenticated',
+    amr: [{ method: 'invite', timestamp: 1 }],
+  }
   beforeEach(() => {
     vi.clearAllMocks()
+    exchangeCodeForSessionMock.mockResolvedValue({
+      data: { session: { access_token: 'exchanged', user: { id: 'account' } } },
+      error: null,
+    })
+    getClaims.mockResolvedValue({ data: { claims }, error: null })
+  })
+
+  it.each(['/admin', '/auth/invite/complete', '/auth/password/reset/complete'])(
+    'does not install an OAuth session through the generic callback targeting %s',
+    async (next) => {
+      getClaims.mockResolvedValueOnce({
+        data: { claims: { ...claims, amr: [{ method: 'oauth', timestamp: 1 }] } },
+        error: null,
+      })
+      const request = new NextRequest(`http://localhost/auth/callback?code=secret-code&next=${next}`)
+      const response = await GET(request)
+      expect(response.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
+      expect(response.headers.get('set-cookie')).toBeNull()
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(commitSession).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([undefined, { session: null }, { session: { access_token: 'unbound', user: {} } }])(
+    'does not accept an exchange that lacks a bound user (%j)',
+    async (data) => {
+      exchangeCodeForSessionMock.mockResolvedValueOnce({ data, error: null })
+      const response = await GET(new NextRequest('http://localhost/auth/callback?code=private-code&next=/admin'))
+      expect(response.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
+      expect(getClaims).not.toHaveBeenCalled()
+      expect(commitSession).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not install a session if the provider cannot verify the exchanged token', async () => {
+    getClaims.mockRejectedValueOnce(new Error('private-provider-detail'))
+    const response = await GET(new NextRequest('http://localhost/auth/callback?code=private-code&next=/admin'))
+    expect(response.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
+    expect(commitSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['code=one&code=two', 'code=one&type=invite', 'code=one&token_hash=hash', 'code=', 'code=one&error=denied'])(
+    'rejects an ambiguous or incomplete code callback before exchange (%s)',
+    async (query) => {
+      const response = await GET(new NextRequest(`http://localhost/auth/callback?${query}&next=/admin`))
+      expect(response.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(exchangeCodeForSessionMock).not.toHaveBeenCalled()
+      expect(commitSession).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not expose an exchange failure to the browser or install cookies', async () => {
+    exchangeCodeForSessionMock.mockRejectedValueOnce(new Error('private-provider-detail'))
+    const response = await GET(new NextRequest('http://localhost/auth/callback?code=private-code&next=/admin'))
+    expect(response.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
+    expect(commitSession).not.toHaveBeenCalled()
   })
 
   it('falls back to internal reset path for protocol-relative next path', async () => {
@@ -80,6 +145,8 @@ describe('GET /auth/callback', () => {
     expect(response.status).toBe(307)
     expect(response.headers.get('location')).toBe('http://localhost/auth/invite/complete')
     expect(exchangeCodeForSessionMock).toHaveBeenCalledWith('auth-code')
+    expect(getClaims).toHaveBeenCalledWith('exchanged')
+    expect(commitSession).toHaveBeenCalledOnce()
   })
 
   it('rejects mismatched TokenHash flow destinations before verification', async () => {

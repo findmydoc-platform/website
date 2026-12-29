@@ -38,18 +38,15 @@ JSON does not support comments, so we keep the rationale and evidence here for r
   - https://registry.npmjs.org/vite/8.2.2
   - https://github.com/advisories/GHSA-67mh-4wv8-2f99
 
-### glob (`@joshwooding/vite-plugin-react-docgen-typescript>glob` -> `14.0.2`)
-- Reason: The Storybook documentation plugin declares `glob@^13.0.1`. The override keeps that dependency on major 14 without changing the older glob used by `copyfiles`. The pinned release still has open advisories.
-- References:
-  - https://registry.npmjs.org/@joshwooding/vite-plugin-react-docgen-typescript/0.7.0
-  - https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
-  - https://github.com/advisories/GHSA-qxr8-q827-836c
+### Storybook and glob
 
-### minimatch (`@ts-morph/common` and `@typescript-eslint/typescript-estree` -> `11.0.5`)
-- Reason: Dependabot alert `#253` identified `minimatch@10.2.6` in development-only paths. Scoped overrides move the two direct package paths to the patched `11.0.5` release without changing the separate `minimatch@3.1.5` path used by `glob@7`.
-- References:
-  - https://github.com/advisories/GHSA-g3hv-75wg-m249
-  - https://github.com/isaacs/minimatch/releases/tag/v11.0.5
+The Storybook documentation plugin `@joshwooding/vite-plugin-react-docgen-typescript@0.7.0` requests `glob@^13.0.1`. Its scoped override selects `14.0.6` for the [ignore pattern limit](https://github.com/advisories/GHSA-qxr8-q827-836c) and [absolute path fix](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). Remove the override when the plugin accepts a patched version.
+
+The ranges declared by glob 14, TypeScript ESLint and ts-morph accept `minimatch@11.0.22` directly. The old pins forced [an affected version](https://github.com/advisories/GHSA-3924-r96c-gp9w). Stryker still requires major 10, so its [separate advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249) remains open.
+
+### Query serialization in typed-rest-client
+
+Stryker uses `typed-rest-client@2.3.1`, which pins `qs@6.15.1`. The scoped override selects `6.16.1` to handle [null array entries](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) and [custom object properties](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) during comma-separated query serialization. Recheck the override when the client changes its exact dependency.
 
 ### graphql-scalars (`@payloadcms/graphql@3.94.2` -> `2.0.1`)
 - Reason: Payload resolves `graphql-scalars@1.22.2` through an exact dependency. Version 2.0.1 contains the linear-time `PhoneNumber` scalar parser that fixes the high-severity regular-expression denial-of-service advisory. Payload uses the unchanged `DateTimeResolver` and `EmailAddressResolver` exports.

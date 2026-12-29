@@ -12,6 +12,7 @@ import { LandingFeatures } from '@/components/organisms/Landing/LandingFeatures'
 import { LandingTestimonials } from '@/components/organisms/Landing/LandingTestimonials'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
 import { LocalizedPublicContactSection } from '@/features/contactRequests/LocalizedPublicContactSection'
+import { CookieConsentLauncherSlot } from '@/features/cookieConsent/CookieConsentLauncherSlot.client'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
@@ -258,6 +259,7 @@ export async function renderFullHome(
           />
         </ScrollReveal>
       )}
+      <CookieConsentLauncherSlot />
     </article>
   )
 }

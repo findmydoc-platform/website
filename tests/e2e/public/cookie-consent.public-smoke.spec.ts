@@ -146,10 +146,13 @@ for (const locale of ['de', 'en'] as const) {
       const prompt = page.getByRole('dialog')
       await expect(prompt).toHaveAttribute('lang', locale)
       await expect(prompt).toHaveAccessibleDescription(/\S+/)
+      for (const link of await prompt.getByRole('link').all()) {
+        await expect(link).toBeInViewport({ ratio: 1 })
+        expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+      }
       for (const label of [copy.accept, copy.reject]) {
         const action = prompt.getByRole('button', { name: label, exact: true })
-        await action.scrollIntoViewIfNeeded()
-        await expect(action).toBeInViewport()
+        await expect(action).toBeInViewport({ ratio: 1 })
       }
       const bounds = await prompt.boundingBox()
       expect(bounds!.x).toBeGreaterThanOrEqual(0)

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
+import { LanguageSwitcher } from '@/components/molecules/LanguageSwitcher'
 import { ContactRequestForm } from '@/components/organisms/Contact/ContactRequestForm.client'
 import { HoldingPageConcept } from '@/components/templates/HoldingPageConcept'
 import { TemporaryLandingBlogSection } from '@/components/templates/TemporaryLandingPage/TemporaryLandingBlogSection'
@@ -188,6 +189,53 @@ export const HoldingPage: Story = {
   },
   play: assertConceptFrame,
 }
+
+export const LongHeadline: Story = {
+  args: {
+    title: 'Ihre Beratungs\u00adplattform für Gesundheits\u00adfragen.',
+    statusLabel: 'Veröffentlichung in Vorbereitung',
+    eyebrow: 'Orientierung vor dem ersten Gespräch',
+    description: 'Vergleichen Sie die Angebote und bereiten Sie Ihre Fragen für den ersten Termin in der Klinik vor.',
+    primaryCtaLabel: 'Anfrage stellen',
+    heroOverlay: (
+      <LanguageSwitcher
+        currentValue="de"
+        options={[
+          { href: '#en', label: 'EN', value: 'en' },
+          { href: '#de', label: 'DE', value: 'de' },
+          { href: '#tr', label: 'TR', value: 'tr' },
+        ]}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const heading = canvas.getByRole('heading', { level: 1 })
+    await document.fonts.ready
+    const style = getComputedStyle(heading)
+    const lines = Math.round(heading.scrollHeight / Number.parseFloat(style.lineHeight))
+    if (window.innerWidth >= 640) await expect(lines).toBe(2)
+    else await expect(lines).toBeLessThanOrEqual(3)
+    await expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth)
+    if (heading.scrollHeight > heading.clientHeight) await expect(style.overflowY).toBe('visible')
+
+    const languages = canvas.getByRole('navigation')
+    const status = canvas.getByText('Veröffentlichung in Vorbereitung')
+    const badge = status.getBoundingClientRect()
+    const navigation = languages.getBoundingClientRect()
+    await expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth)
+    await expect(badge.right <= navigation.left || badge.bottom <= navigation.top).toBe(true)
+    await expect(navigation.bottom).toBeLessThanOrEqual(heading.getBoundingClientRect().top)
+    for (const link of within(languages).getAllByRole('link')) {
+      const { width, height } = link.getBoundingClientRect()
+      await expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
+    }
+  },
+}
+
+export const LongHeadline320: Story = withViewportStory(LongHeadline, 'public320', 'Long headline / 320')
+export const LongHeadline375: Story = withViewportStory(LongHeadline, 'public375', 'Long headline / 375')
+export const LongHeadline1024: Story = withViewportStory(LongHeadline, 'public1024', 'Long headline / 1024')
 
 export const MobileStress: Story = {
   args: mobileStressArgs,

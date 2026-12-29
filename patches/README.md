@@ -4,13 +4,26 @@
 
 Tailwind Typography 0.5.20 pins postcss-selector-parser to vulnerable version
 6.0.10. A parent-scoped override in `package.json` resolves that dependency to
-7.1.6, the patched release for
-[GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf).
+7.2.1 to cover [GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf)
+and [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738).
 Remove the override when Typography itself declares a patched parser version.
+
+## Payload updates
+
+Keep the direct Payload packages on one exact release. The patch selectors cover
+compatible releases from 3.97.0 up to, but excluding, 4.0.0. This lets Dependabot
+resolve a grouped update while pnpm still fails if a patch no longer applies.
+The file names identify the release used to prepare the patches. Recheck all
+three patches together before merging an update.
+
+The MCP patch limits each POST to one request, supports per-request tool schemas
+and handles accounts without tools. Verify listing, access and draft writes.
+Drizzle 3.97.0 propagates failed commits and distinguishes a requested rollback
+from a transaction failure. The local patch adds only the gallery evidence below.
 
 ## Native Gallery upload provenance
 
-`payload@3.94.2` and `@payloadcms/drizzle@3.94.2` carry the narrowly approved
+`payload@3.97.0` and `@payloadcms/drizzle@3.97.0` carry the narrowly approved
 [ADR 036](../docs/adrs/036-adr-clinic-authorization-mutation-ordering.md#bounded-native-media-initialization-retry)
 Gallery exception. Keep both patch files and their lockfile hashes together.
 

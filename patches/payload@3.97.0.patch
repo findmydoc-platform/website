@@ -1,5 +1,5 @@
 diff --git a/dist/collections/operations/create.js b/dist/collections/operations/create.js
-index 552db141139000c7af7ee7689859e603c58b9d17..c897091a2abf15c9956d4d73e5df80ee6903de59 100644
+index 329ab7c4305f4e3d2b06f16599eb0c3e2ac08a7f..60cd6eb3979a282c11d1b9644ea708f6fbf87993 100644
 --- a/dist/collections/operations/create.js
 +++ b/dist/collections/operations/create.js
 @@ -1,3 +1,4 @@
@@ -32,7 +32,7 @@ index 552db141139000c7af7ee7689859e603c58b9d17..c897091a2abf15c9956d4d73e5df80ee
          // Keep a remote URL only as an ephemeral file source, then strip all submitted generated
          // identity before untrusted create hooks run. The fetched file receives new server-owned
          // identity before persistence.
-@@ -263,12 +277,16 @@ export const createOperation = async (incomingArgs)=>{
+@@ -264,12 +278,16 @@ export const createOperation = async (incomingArgs)=>{
          // /////////////////////////////////////
          // Write files to local storage
          // /////////////////////////////////////
@@ -49,7 +49,7 @@ index 552db141139000c7af7ee7689859e603c58b9d17..c897091a2abf15c9956d4d73e5df80ee
          let doc;
          const select = sanitizeSelect({
              fields: collectionConfig.flattenedFields,
-@@ -418,6 +436,8 @@ export const createOperation = async (incomingArgs)=>{
+@@ -419,6 +437,8 @@ export const createOperation = async (incomingArgs)=>{
          // Return results
          // /////////////////////////////////////
          if (shouldCommit) {
@@ -58,7 +58,7 @@ index 552db141139000c7af7ee7689859e603c58b9d17..c897091a2abf15c9956d4d73e5df80ee
              await commitTransaction(req);
          }
          return result;
-@@ -432,7 +452,20 @@ export const createOperation = async (incomingArgs)=>{
+@@ -433,7 +453,20 @@ export const createOperation = async (incomingArgs)=>{
                  msg: 'Failed to remove temp file'
              });
          });
@@ -138,7 +138,7 @@ index 576ac222b4cf5ea36259b88f94d9048bd1d121a9..95dcd04f93cc31eea49e9af2d59bfa0b
          // swallow any errors while attempting to rollback
          }
 diff --git a/package.json b/package.json
-index 30c269f7af77cde248dd939166af7a9eb7fdff6a..875267772b92c9a0e1a5deacee15a3ebc6e8bc63 100644
+index def89930c19205440708821b1fec1b2e20161748..bcc42b15dc169925583187d327ba78fcf0723639 100644
 --- a/package.json
 +++ b/package.json
 @@ -73,6 +73,11 @@

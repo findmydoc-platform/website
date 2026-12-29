@@ -48,12 +48,16 @@ jobs:
           skip-verification: true
           skip-commit-verification: true
 
+      # Payload updates need a review of the local MCP and gallery patches.
       - name: Mark minor and patch updates for delayed auto-merge
         id: add-auto-merge-marker
         if: |
           (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor') &&
-          !contains(fromJSON(steps.metadata.outputs.updated-dependencies-json).*.dependencyName, '@findmydoc-platform/ui-copy')
+          fromJSON(steps.metadata.outputs.updated-dependencies-json)[0].dependencyName != '' &&
+          !contains(fromJSON(steps.metadata.outputs.updated-dependencies-json).*.dependencyName, '@findmydoc-platform/ui-copy') &&
+          !contains(fromJSON(steps.metadata.outputs.updated-dependencies-json).*.dependencyName, 'payload') &&
+          !contains(join(fromJSON(steps.metadata.outputs.updated-dependencies-json).*.dependencyName, ','), '@payloadcms/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

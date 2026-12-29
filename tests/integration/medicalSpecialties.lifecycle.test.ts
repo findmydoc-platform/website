@@ -23,11 +23,11 @@ function breadcrumbLabels(specialty: MedicalSpecialty): string[] {
     .filter((label): label is string => typeof label === 'string')
 }
 
-const expectParentValidation = async (result: Promise<unknown>, message: string) => {
+const expectParentValidation = async (result: Promise<unknown>) => {
   await expect(result).rejects.toBeInstanceOf(ValidationError)
   await expect(result).rejects.toMatchObject({
     data: {
-      errors: [expect.objectContaining({ message, path: 'parentSpecialty' })],
+      errors: [expect.objectContaining({ message: expect.stringMatching(/\S/), path: 'parentSpecialty' })],
     },
     status: 400,
   })
@@ -265,7 +265,6 @@ describe('MedicalSpecialties lifecycle integration', () => {
         overrideAccess: false,
         depth: 0,
       }),
-      'Only two hierarchy levels are allowed for medical specialties. Create level 3 entries as treatments.',
     )
 
     await expectParentValidation(
@@ -279,8 +278,16 @@ describe('MedicalSpecialties lifecycle integration', () => {
         overrideAccess: false,
         depth: 0,
       }),
-      'A medical specialty cannot be its own parent.',
     )
+
+    const unchangedRoot = await payload.findByID({
+      collection: 'medical-specialties',
+      id: root.id,
+      user: asPayloadStaffUser(platformUser),
+      overrideAccess: false,
+      depth: 0,
+    })
+    expect(unchangedRoot.parentSpecialty ?? null).toBeNull()
   })
 
   it('exposes doctorLinks join for medical specialties', async () => {

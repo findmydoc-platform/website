@@ -267,6 +267,14 @@ describe('MedicalSpecialties lifecycle integration', () => {
       }),
     )
 
+    const grandchildren = await payload.count({
+      collection: 'medical-specialties',
+      where: { parentSpecialty: { equals: child.id } },
+      user: asPayloadStaffUser(platformUser),
+      overrideAccess: false,
+    })
+    expect(grandchildren.totalDocs).toBe(0)
+
     await expectParentValidation(
       payload.update({
         collection: 'medical-specialties',

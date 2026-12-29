@@ -217,7 +217,7 @@ const buildTemporaryLandingPageContent = (locale: TemporaryLandingLocale): Tempo
       ctaHref: '#contact',
       crossfadeMs: 700,
       playbackRate: 0.78,
-      posterSrc: '/images/holding-page/E105NVPR.jpg',
+      posterSrc: '/images/clinic-registration-funnel-panel.webp',
       videoBlurPx: 2.2,
       videoSrc: '/images/holding-page/immersive-hero-loop.mp4',
       requiredLabel: 'Background video currently unavailable',

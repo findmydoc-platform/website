@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fireEvent, within } from 'storybook/test'
 
 import { ImmersiveVideoHero } from '@/components/molecules/ImmersiveVideoHero'
 import { storyClinicImages } from '@/stories/fixtures/assets'
@@ -107,6 +107,20 @@ export const MissingVideo: Story = {
     await assertBaseHero(context)
     const canvas = within(context.canvasElement)
     await expect(canvas.getByTestId('hero-video-placeholder')).toBeInTheDocument()
+  },
+}
+
+export const PlaybackUnavailable: Story = {
+  args: { useReducedMotionFallback: false },
+  play: async (context) => {
+    const canvas = within(context.canvasElement)
+    await fireEvent.error(canvas.getByTestId('hero-video-layer-a'))
+    await assertBaseHero(context)
+    const poster = canvas.getByRole<HTMLImageElement>('img', { name: context.args.mediaAlt })
+    await poster.decode()
+    await expect(poster).toBeVisible()
+    await expect(poster.naturalWidth).toBeGreaterThan(0)
+    await expect(canvas.queryByTestId('hero-video-placeholder')).not.toBeInTheDocument()
   },
 }
 

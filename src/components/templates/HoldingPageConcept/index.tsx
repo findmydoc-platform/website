@@ -373,6 +373,7 @@ function ContactPanel({
   return (
     <div
       id="contact"
+      tabIndex={-1}
       className={cn(
         baseSurfaceClassName,
         layout === 'strip' ? 'rounded-[32px] p-5 lg:p-6' : 'rounded-[32px] p-5 sm:p-6 lg:p-7',
@@ -462,7 +463,7 @@ function FooterBlock({
             <UiLink
               key={`${link.href}-${link.label ?? 'link'}`}
               {...link}
-              className="text-slate-600 transition-colors hover:text-slate-950"
+              className="inline-flex min-h-11 items-center text-slate-600 transition-colors hover:text-slate-950"
             />
           ))}
         </div>
@@ -1294,45 +1295,45 @@ function renderVariantLayout(
       return (
         <>
           <div className="mx-auto max-w-[94rem]">
-            <div className="relative">
-              {statusLabel ? (
-                <div className="pointer-events-none absolute top-2 left-2 z-30 sm:top-6 sm:left-6">
-                  <div className="inline-flex items-center gap-1 rounded-full border border-white/35 bg-slate-900/38 p-0.5 backdrop-blur-md sm:p-1">
-                    <span className="inline-flex h-9 min-w-fit items-center justify-center rounded-full px-3 text-[11px] font-semibold tracking-[0.1em] text-white/88 uppercase sm:h-10 sm:px-4 sm:text-xs sm:tracking-[0.14em]">
-                      {statusLabel}
-                    </span>
+            <ImmersiveVideoHero
+              contentClassName={statusLabel || heroOverlay ? 'pt-4' : undefined}
+              ctaHref={heroVideo?.ctaHref ?? '#contact'}
+              ctaLabel={primaryCtaLabel}
+              crossfadeMs={heroVideo?.crossfadeMs}
+              descriptionText={description}
+              eyebrowText={eyebrow}
+              fallbackImageSrc={backgroundImage}
+              header={
+                statusLabel || heroOverlay ? (
+                  <div className="relative z-20 flex flex-wrap justify-between gap-2 px-2 pt-2 sm:px-6 sm:pt-6">
+                    {statusLabel ? (
+                      <span className="inline-flex min-h-11 max-w-fit flex-1 items-center justify-center rounded-full border border-white/35 bg-slate-900/38 px-2 text-center text-[10px] font-semibold tracking-[0.05em] text-white uppercase backdrop-blur-md sm:px-4 sm:text-xs sm:tracking-[0.14em]">
+                        {statusLabel}
+                      </span>
+                    ) : null}
+                    {heroOverlay ? <div className="ml-auto max-w-full">{heroOverlay}</div> : null}
                   </div>
-                </div>
-              ) : null}
+                ) : null
+              }
+              headlineText={title}
+              mediaAlt=""
+              playbackRate={heroVideo?.playbackRate}
+              posterSrc={heroVideo?.posterSrc ?? backgroundImage}
+              requiredLabel={heroVideo?.requiredLabel}
+              scrollHintHref="#landing-content-start"
+              showScrollArrow
+              subheadlineText={heroVideo?.subheadlineText}
+              videoBlurPx={heroVideo?.videoBlurPx}
+              useReducedMotionFallback={heroVideo?.useReducedMotionFallback}
+              videoUrl={heroVideo?.videoSrc}
+              withCrossfade={heroVideo?.withCrossfade ?? true}
+            />
 
-              {heroOverlay ? (
-                <div className="absolute top-2 right-2 z-30 sm:top-6 sm:right-6">{heroOverlay}</div>
-              ) : null}
-
-              <ImmersiveVideoHero
-                contentClassName={statusLabel || heroOverlay ? 'sm:pt-24' : undefined}
-                ctaHref={heroVideo?.ctaHref ?? '#contact'}
-                ctaLabel={primaryCtaLabel}
-                crossfadeMs={heroVideo?.crossfadeMs}
-                descriptionText={description}
-                eyebrowText={eyebrow}
-                fallbackImageSrc={backgroundImage}
-                headlineText={title}
-                mediaAlt={mediaNote.title}
-                playbackRate={heroVideo?.playbackRate}
-                posterSrc={heroVideo?.posterSrc ?? backgroundImage}
-                requiredLabel={heroVideo?.requiredLabel}
-                scrollHintHref="#landing-content-start"
-                showScrollArrow
-                subheadlineText={heroVideo?.subheadlineText}
-                videoBlurPx={heroVideo?.videoBlurPx}
-                useReducedMotionFallback={heroVideo?.useReducedMotionFallback}
-                videoUrl={heroVideo?.videoSrc}
-                withCrossfade={heroVideo?.withCrossfade ?? true}
-              />
-            </div>
-
-            <div id="landing-content-start" className="mt-4 grid gap-4 sm:mt-6 xl:grid-cols-[1.08fr_0.92fr]">
+            <div
+              id="landing-content-start"
+              tabIndex={-1}
+              className="mt-4 grid grid-cols-1 gap-4 wrap-anywhere sm:mt-6 xl:grid-cols-[1.08fr_0.92fr]"
+            >
               <ScrollReveal preset="surface" className="h-full">
                 <div className={cn(baseSurfaceClassName, 'flex h-full flex-col rounded-[28px] p-5 sm:p-6 lg:p-7')}>
                   <p className="text-xs font-semibold tracking-[0.28em] text-slate-500 uppercase">
@@ -1385,16 +1386,16 @@ function renderVariantLayout(
                 <p className="text-[11px] font-semibold tracking-[0.22em] text-slate-500 uppercase">
                   {whatYouGetEyebrow ?? 'What you get'}
                 </p>
-                <div className="mt-3 grid gap-3 lg:grid-cols-3">
+                <div className="mt-3 grid grid-cols-1 gap-3 wrap-anywhere lg:grid-cols-3">
                   {signals.map((signal) => {
                     const Icon = signal.icon
 
                     return (
                       <div
                         key={signal.title}
-                        className="rounded-[18px] border border-slate-200 bg-white/92 px-4 py-3 sm:px-5 sm:py-4"
+                        className="@container rounded-[18px] border border-slate-200 bg-white/92 px-4 py-3 sm:px-5 sm:py-4"
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex flex-col items-start gap-3 @3xs:flex-row">
                           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50">
                             <Icon className="h-4 w-4 text-[#0f8f85]" aria-hidden="true" />
                           </span>
@@ -1507,7 +1508,12 @@ export function HoldingPageConcept({
         visualVariant={visualVariant}
       />
 
-      <Container className="relative z-10 py-6 sm:py-8 lg:py-10">
+      <Container
+        className={cn(
+          'relative z-10 py-6 sm:py-8 lg:py-10',
+          visualVariant === 'videoImmersiveHero' && 'max-sm:px-[min(1.5rem,7.5vw)]',
+        )}
+      >
         {showMetadataPills ? (
           <MetadataPills
             className="mb-8"

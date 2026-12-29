@@ -144,6 +144,11 @@ export const DenseSimple: Story = {
   args: denseSimplePost,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const title = canvas.getByRole('heading', { level: 3 })
+    await document.fonts.ready
+    const lineHeight = Number.parseFloat(getComputedStyle(title).lineHeight)
+    await expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(2 * lineHeight + 1)
+
     const link = canvas.getByRole('link', {
       name: 'Cardiology diagnostics abroad: reading your results with confidence',
     })

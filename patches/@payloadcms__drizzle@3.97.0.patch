@@ -29,7 +29,7 @@ index 0000000000000000000000000000000000000000..afa4ebfd17a96369c9447439a7e354fc
 +    });
 +};
 diff --git a/dist/transactions/beginTransaction.js b/dist/transactions/beginTransaction.js
-index b997960d6443005979890c1fdeef9271810a407c..ff1f73f7022e905f349f70def0c4366feba4bf08 100644
+index f95aebb7b0da70281242a1639b2c1750f32e719d..93f69d98babe4cc9c05b8c121dce79cd208432c2 100644
 --- a/dist/transactions/beginTransaction.js
 +++ b/dist/transactions/beginTransaction.js
 @@ -1,5 +1,7 @@
@@ -40,58 +40,6 @@ index b997960d6443005979890c1fdeef9271810a407c..ff1f73f7022e905f349f70def0c4366f
      let id;
      try {
          id = uuid();
-@@ -8,6 +10,9 @@ export const beginTransaction = async function beginTransaction(options) {
-         let transaction;
-         let transactionReady;
-         let transactionFailed;
-+        let transactionError;
-+        let failed = false;
-+        const rollbackSignal = Symbol('payload-rollback');
-         // Await initialization here
-         // Prevent race conditions where the adapter may be
-         // re-initializing, and `this.drizzle` is potentially undefined
-@@ -22,17 +27,23 @@ export const beginTransaction = async function beginTransaction(options) {
-             await new Promise((res, rej)=>{
-                 resolve = ()=>{
-                     res();
--                    return done;
-+                    return done.then(()=>{
-+                        if (failed) throw transactionError;
-+                    });
-                 };
-                 reject = ()=>{
-                     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
--                    rej();
--                    return done;
-+                    rej(rollbackSignal);
-+                    return done.then(()=>{
-+                        if (failed && transactionError !== rollbackSignal) throw transactionError;
-+                    });
-                 };
-                 transactionReady();
-             });
-         }, options || this.transactionOptions).catch((err)=>{
-             // Connection failed before callback ran - reject instead of hanging forever
-+            failed = true;
-+            transactionError = err;
-             transactionFailed(err);
-         });
-         // Need to wait until the transaction is ready
-diff --git a/dist/transactions/commitTransaction.js b/dist/transactions/commitTransaction.js
-index 50c8251dbd29fe3ca7296800ed4fe5d2bb814057..df70d39b26c1a97e43ab10765858800d5167f866 100644
---- a/dist/transactions/commitTransaction.js
-+++ b/dist/transactions/commitTransaction.js
-@@ -10,8 +10,9 @@ export const commitTransaction = async function commitTransaction(incomingID = '
-     delete this.sessions[transactionID];
-     try {
-         await session.resolve();
--    } catch (_) {
-+    } catch (error) {
-         await session.reject();
-+        throw error;
-     }
- };
- 
 diff --git a/dist/transactions/rollbackTransaction.js b/dist/transactions/rollbackTransaction.js
 index fab4c91c4565003876c56225256d96b0ff2048b8..4df739eddfc1e367d979ad41360577669fe30cab 100644
 --- a/dist/transactions/rollbackTransaction.js

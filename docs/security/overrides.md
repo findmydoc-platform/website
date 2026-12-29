@@ -18,18 +18,18 @@ JSON does not support comments, so we keep the rationale and evidence here for r
   - https://registry.npmjs.org/htmlparser2/12.0.0
   - https://registry.npmjs.org/domutils/4.1.2
 
-### @modelcontextprotocol/sdk (`@modelcontextprotocol/sdk` -> `1.31.0`)
-- Reason: `@payloadcms/plugin-mcp@3.90.0` and `mcp-handler@1.1.0` resolve the SDK at `1.31.0`, which contains the OAuth issuer binding fix for `GHSA-6qxp-vccf-f47h`.
+### @modelcontextprotocol/sdk (`@modelcontextprotocol/sdk` -> `1.32.2`)
+- Reason: `@payloadcms/plugin-mcp@3.97.0` and `mcp-handler@1.1.0` resolve the SDK at `1.32.2`, which contains the OAuth issuer binding fix for `GHSA-6qxp-vccf-f47h`.
 - References:
   - https://github.com/advisories/GHSA-6qxp-vccf-f47h
   - https://registry.npmjs.org/mcp-handler/1.1.0
 
-### Payload and Drizzle patches (`payload@3.94.2` and `@payloadcms/drizzle@3.94.2`)
-- Reason: Transactional email and gallery uploads rely on native transaction error propagation and gallery failure provenance. The Payload patch keeps the upstream localized status change and preserves the local create and rollback checks. Payload requires `undici@7.30.1` directly.
+### Payload and Drizzle patches (`payload@3.97.0` and `@payloadcms/drizzle@3.97.0`)
+- Reason: Transactional email and gallery uploads rely on native transaction error propagation and gallery failure provenance. Drizzle now propagates commit failures directly. The [local patches](../../patches/README.md) preserve gallery upload and rollback evidence. Payload requires `undici@7.30.1` directly.
 - References:
   - https://github.com/advisories/GHSA-r488-j9vj-wx3q
-  - https://github.com/payloadcms/payload/releases/tag/v3.94.2
-  - https://registry.npmjs.org/payload/3.94.2
+  - https://github.com/payloadcms/payload/releases/tag/v3.97.0
+  - https://registry.npmjs.org/payload/3.97.0
 
 ### esbuild (`esbuild@<0.28.1` -> `0.28.1`)
 - Reason: `@esbuild-kit/core-utils@3.3.2` declares `esbuild@~0.18.20`. Without the range override, the graph restores vulnerable `esbuild@0.18.20` and resolves Vite's esbuild peer to an unsupported `0.25.12`.
@@ -56,17 +56,17 @@ The toolbar's tinyhttp app uses `@tinyhttp/res@1.3.0`, which pins `@tinyhttp/sen
 
 Stryker uses `typed-rest-client@2.3.1`, which pins `qs@6.15.1`. The scoped override selects `6.16.1` to handle [null array entries](https://github.com/advisories/GHSA-q8mj-m7cp-5q26) and [custom object properties](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) during comma-separated query serialization. Recheck the override when the client changes its exact dependency.
 
-### graphql-scalars (`@payloadcms/graphql@3.94.2` -> `2.0.1`)
+### graphql-scalars (`@payloadcms/graphql@^3.97.0` -> `2.0.1`)
 - Reason: Payload resolves `graphql-scalars@1.22.2` through an exact dependency. Version 2.0.1 contains the linear-time `PhoneNumber` scalar parser that fixes the high-severity regular-expression denial-of-service advisory. Payload uses the unchanged `DateTimeResolver` and `EmailAddressResolver` exports.
 - References:
   - https://github.com/advisories/GHSA-x8rm-f576-gq67
   - https://github.com/graphql-hive/graphql-scalars/releases/tag/v2.0.1
 
-### AWS S3 storage (`@payloadcms/storage-s3@3.94.2` -> `@aws-sdk/lib-storage@3.1152.0`)
-- Reason: The storage plugin's range allows `lib-storage@3.1183.0`, which requires a newer S3 client than the application's pinned `@aws-sdk/client-s3@3.1172.0`. The scoped override keeps the upload helper compatible with that client.
+### AWS S3 storage (`@payloadcms/storage-s3@^3.97.0` -> `@aws-sdk/lib-storage@3.1152.0`)
+- Reason: The storage plugin accepts `lib-storage@3.1198.0`, which brings its own S3 client at ^3.1198.0. The scoped override keeps the upload helper on the application's existing `@aws-sdk/client-s3@3.1188.0`.
 - References:
-  - https://registry.npmjs.org/@payloadcms/storage-s3/3.94.2
-  - https://registry.npmjs.org/@aws-sdk/lib-storage/3.1183.0
+  - https://registry.npmjs.org/@payloadcms/storage-s3/3.97.0
+  - https://registry.npmjs.org/@aws-sdk/lib-storage/3.1198.0
 
 ## Notes
 - If you prefer the rationale next to the override entries, consider keeping this file in `.github/` or adding a PR template that references this page. `package.json` cannot contain comments.

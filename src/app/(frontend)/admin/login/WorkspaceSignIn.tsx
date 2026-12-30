@@ -25,6 +25,50 @@ type GoogleButtons = {
 
 type Stage = 'loading' | 'ready' | 'checking' | 'unavailable' | 'rejected' | 'expired'
 
+function watchGoogleControls(target: HTMLDivElement) {
+  let controls: HTMLElement[] = []
+  let suppressed = new Set<HTMLElement>()
+  function sync() {
+    const candidates = controls.filter(
+      (control) => control.tabIndex >= 0 && (!control.hasAttribute('inert') || suppressed.has(control)),
+    )
+    const visible = candidates.find(
+      (control) =>
+        control.offsetWidth > 0 &&
+        control.offsetHeight > 0 &&
+        !control.matches(':disabled, [aria-disabled="true"], [aria-hidden="true"]') &&
+        getComputedStyle(control).visibility === 'visible',
+    )
+    const next = new Set(
+      visible
+        ? candidates.filter((control) => !control.offsetWidth && !control.offsetHeight && !control.contains(visible))
+        : [],
+    )
+    for (const control of suppressed) if (!next.has(control)) control.removeAttribute('inert')
+    for (const control of next) if (!suppressed.has(control)) control.setAttribute('inert', '')
+    suppressed = next
+  }
+  const sizes = new ResizeObserver(sync)
+  function observe() {
+    sizes.disconnect()
+    controls = Array.from(target.querySelectorAll<HTMLElement>('button, [role="button"], iframe'))
+    for (const control of controls) sizes.observe(control)
+    sync()
+  }
+  const content = new MutationObserver(observe)
+  content.observe(target, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ['aria-disabled', 'aria-hidden', 'disabled', 'role', 'tabindex'],
+  })
+  observe()
+  return () => {
+    content.disconnect()
+    sizes.disconnect()
+    for (const control of suppressed) control.removeAttribute('inert')
+  }
+}
+
 function mountButton(client: GoogleButtons, target: HTMLDivElement) {
   let width = 0
   function render() {
@@ -36,9 +80,13 @@ function mountButton(client: GoogleButtons, target: HTMLDivElement) {
   }
   render()
   if (typeof ResizeObserver === 'undefined') return
+  const stopWatching = watchGoogleControls(target)
   const observer = new ResizeObserver(render)
   observer.observe(target)
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+    stopWatching()
+  }
 }
 
 export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNode; redirectPath: string }) {

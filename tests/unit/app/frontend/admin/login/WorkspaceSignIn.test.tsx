@@ -88,6 +88,55 @@ describe('Google sign-in inside the staff form', () => {
     expect(renderButton).toHaveBeenCalledWith(button.parentElement, expect.objectContaining({ locale: 'en' }))
   })
 
+  it.each(['iframe', 'div'])(
+    'keeps a collapsed Google %s out of keyboard navigation while the button is available',
+    async (tag) => {
+      const observers = new Set<() => void>()
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private readonly callback: () => void) {}
+          observe() {
+            observers.add(this.callback)
+          }
+          disconnect() {
+            observers.delete(this.callback)
+          }
+        },
+      )
+      const button = await ready()
+      Object.defineProperties(button, { offsetWidth: { value: 285 }, offsetHeight: { value: 40 } })
+      const hiddenByProvider = document.createElement('button')
+      hiddenByProvider.setAttribute('inert', '')
+      const extra = document.createElement(tag)
+      if (tag === 'div') {
+        extra.setAttribute('role', 'button')
+        extra.tabIndex = 0
+      }
+      let size = 0
+      Object.defineProperties(extra, { offsetWidth: { get: () => size }, offsetHeight: { get: () => size } })
+      button.after(extra, hiddenByProvider)
+      await waitFor(() => expect(extra).toHaveAttribute('inert'))
+      expect(button).not.toHaveAttribute('inert')
+      size = 40
+      for (const notify of [...observers]) notify()
+      expect(extra).not.toHaveAttribute('inert')
+      size = 0
+      for (const notify of [...observers]) notify()
+      expect(extra).toHaveAttribute('inert')
+      button.setAttribute('aria-hidden', 'true')
+      await waitFor(() => expect(extra).not.toHaveAttribute('inert'))
+      button.removeAttribute('aria-hidden')
+      await waitFor(() => expect(extra).toHaveAttribute('inert'))
+      button.remove()
+      await waitFor(() => expect(extra).not.toHaveAttribute('inert'))
+      expect(hiddenByProvider).toHaveAttribute('inert')
+      expect(screen.getByLabelText('Fixture email')).toBeEnabled()
+      cleanup()
+      expect(observers.size).toBe(0)
+    },
+  )
+
   it('uses the server challenge once and navigates only after the server approves this session', async () => {
     const approve = deferNextResponse()
     const button = await ready()

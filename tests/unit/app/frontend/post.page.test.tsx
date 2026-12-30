@@ -20,7 +20,8 @@ const mocks = vi.hoisted(() => {
     postShareActionBarComponent: vi.fn(() => null),
     reactCacheMock: vi.fn((callback: (...args: unknown[]) => unknown) => {
       const entries = new Map<string, unknown>()
-      reactCacheResolverMock.mockImplementation((...args: unknown[]) => {
+      return (...args: unknown[]) => {
+        reactCacheResolverMock(...args)
         const key = JSON.stringify(args)
 
         if (!entries.has(key)) {
@@ -28,9 +29,7 @@ const mocks = vi.hoisted(() => {
         }
 
         return entries.get(key)
-      })
-
-      return reactCacheResolverMock
+      }
     }),
     reactCacheResolverMock,
     relatedPostsComponent: vi.fn(() => null),
@@ -412,8 +411,10 @@ describe('frontend post detail route', () => {
       searchParams: Promise.resolve({ locale: 'de' }),
     })
 
-    expect(mocks.reactCacheResolverMock).toHaveBeenNthCalledWith(1, 'hello-world', 'de', 'de')
-    expect(mocks.reactCacheResolverMock).toHaveBeenNthCalledWith(2, 'hello-world', 'de', 'de')
+    expect(mocks.reactCacheResolverMock.mock.calls.filter((args) => args.length)).toEqual([
+      ['hello-world', 'de', 'de'],
+      ['hello-world', 'de', 'de'],
+    ])
     expect(mocks.draftModeMock).toHaveBeenCalledTimes(1)
     expect(mocks.getCachedPublicPostRouteMock).toHaveBeenCalledTimes(1)
   })

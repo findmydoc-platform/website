@@ -1,4 +1,5 @@
 import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { resolveDraftPayload } from '@/app/(frontend)/_data/resolveDraftPayload'
 import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import type { Metadata } from 'next'
 import { cookies, draftMode, headers } from 'next/headers'
@@ -39,15 +40,15 @@ export async function renderClinicProfile(
   previewRoot?: string,
 ) {
   const { slug } = await params
-  const [{ isEnabled: draftEnabled }, payload, requestHeaders, requestCookies, { website }] = await Promise.all([
-    draftMode(),
-    getPayload({ config: configPromise }),
+  const [requestHeaders, requestCookies, { website }] = await Promise.all([
     headers(),
     cookies(),
     getMessages({ locale }),
   ])
   const copyPreview = isClinicCopyPreview(requestHeaders)
-  const draft = draftEnabled && !copyPreview
+  const draftPayload = copyPreview ? null : await resolveDraftPayload()
+  const draft = draftPayload !== null
+  const payload = draftPayload ?? (await getPayload({ config: configPromise }))
   const translate = createClinicProfileTranslator(locale, website.clinicProfile)
 
   const clinicDetailData = draft

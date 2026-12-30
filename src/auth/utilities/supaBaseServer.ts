@@ -56,6 +56,12 @@ export function createVerificationClient(signal?: AbortSignal) {
   return createPendingSessionClient([], signal)
 }
 
+export async function revokePendingSession(accessToken: string) {
+  const { auth } = createVerificationClient(AbortSignal.timeout(6000))
+  const { error } = await auth.admin.signOut(accessToken, 'local')
+  if (error) throw new Error('Pending session revocation failed')
+}
+
 export async function createCodeExchangeClient() {
   const store = await cookies()
   return createPendingSessionClient(store.getAll())
@@ -85,7 +91,7 @@ function createPendingSessionClient(incoming: { name: string; value: string }[],
   return {
     auth: client.auth,
     async commitSession() {
-      if (!pendingCookies.length) return
+      if (!pendingCookies.length) return false
       const store = await cookies()
       await clearAuthCookiesAtScopes({
         storageKey,
@@ -97,6 +103,7 @@ function createPendingSessionClient(incoming: { name: string; value: string }[],
       })
       pendingCookies.forEach(({ name, value, options }) => store.set(name, value, options))
       pendingCookies = []
+      return true
     },
   }
 }

@@ -23,6 +23,7 @@ vi.mock('next/server.js', () => ({ after: vi.fn() }))
 
 import { AUTH_FLOW_ERROR_CODES, AuthFlowError } from '@/auth/errors/authFlowError'
 import { supabaseStrategy } from '@/auth/strategies/supabaseStrategy'
+import { matchesPrincipalSession } from '@/auth/workspace/access'
 import { payloadDatabaseAvailabilityAfterError } from '@/features/databaseAvailability'
 
 const payload = {
@@ -52,6 +53,25 @@ describe('supabaseStrategy', () => {
 
     await expect(supabaseStrategy.authenticate(args)).resolves.toEqual({ user: principal })
     expect(mocks.ensurePatientOnAuth).not.toHaveBeenCalled()
+  })
+
+  it('binds Workspace access only to the current principal and verified session', async () => {
+    const workspace = { sessionId: 'approved', staffId: 9, role: 'admin', expiresAt: Date.now() + 30000 }
+    const principal = { id: 9, collection: 'platformStaff', role: 'admin', supabaseUserId: 'subject' }
+    const data = { supabaseUserId: 'subject', userEmail: 'staff@findmydoc.eu', userType: 'platform' }
+    mocks.extractSupabaseUserData.mockResolvedValueOnce({ ...data, workspace }).mockResolvedValueOnce(data)
+    mocks.findUserBySupabaseId.mockResolvedValue(principal)
+
+    const { user } = await supabaseStrategy.authenticate(args)
+    expect(user).toEqual(principal)
+    expect(matchesPrincipalSession(user!, 'approved', true)).toBe(true)
+    expect(matchesPrincipalSession(user!, 'another', true)).toBe(false)
+    expect(matchesPrincipalSession(user!, 'approved', false)).toBe(false)
+    expect(matchesPrincipalSession(JSON.parse(JSON.stringify(user)), 'approved', true)).toBe(false)
+    expect(matchesPrincipalSession(principal, 'approved', true)).toBe(false)
+    const password = await supabaseStrategy.authenticate(args)
+    expect(matchesPrincipalSession(password.user!, 'approved', true)).toBe(false)
+    expect(matchesPrincipalSession(password.user!, 'approved', false)).toBe(true)
   })
 
   it('fails closed for a missing staff principal and does not auto-create it', async () => {

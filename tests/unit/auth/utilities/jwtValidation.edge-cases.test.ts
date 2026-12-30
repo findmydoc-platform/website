@@ -5,7 +5,11 @@ import {
   validateSupabaseFreshFirstFactor,
 } from '@/auth/utilities/jwtValidation'
 import type { User } from '@supabase/supabase-js'
-import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
+import {
+  classifyEmailClaims,
+  readSupabaseSessionUser,
+  verifyEmailSession,
+} from '@/auth/utilities/sessionAuthentication'
 
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: vi.fn(),
@@ -66,6 +70,40 @@ describe('jwtValidation edge cases', () => {
   })
 
   describe('sign-in evidence', () => {
+    it('never promotes an OAuth session to an email session and never accepts a mixed first factor', async () => {
+      const { auth } = mockSupabaseClient
+      const user = makeSupabaseUser({ id: claims.sub, app_metadata: { user_type: 'platform' } })
+      auth.getUser.mockResolvedValue({ data: { user }, error: null })
+      const approval = {
+        staffId: 9,
+        role: 'admin' as const,
+        sessionId: claims.session_id,
+        expiresAt: Date.now() + 10000,
+      }
+      const verify = vi.fn().mockResolvedValue(approval)
+      for (const methods of [['oauth'], ['token_refresh', 'oauth', 'mfa/totp']]) {
+        const evidence = { ...claims, amr: methods.map((method) => ({ method, timestamp: 1000 })) }
+        auth.getClaims.mockResolvedValue({ data: { claims: evidence }, error: null })
+        expect(classifyEmailClaims(evidence, claims.sub)).toEqual({ status: 'invalid' })
+        expect(await verifyEmailSession(auth, 'token', claims.sub)).toEqual({ status: 'invalid' })
+        expect((await readSupabaseSessionUser(auth, 'token')).user).toBeNull()
+        expect(await readSupabaseSessionUser(auth, 'token', verify)).toMatchObject({
+          user,
+          workspace: approval,
+          sessionId: claims.session_id,
+        })
+        expect(verify).toHaveBeenLastCalledWith(user, claims.session_id)
+      }
+      verify.mockClear()
+      for (const methods of [['oauth', 'password'], ['token_refresh'], ['otp', 'oauth'], ['oauth', 'unknown']]) {
+        auth.getClaims.mockResolvedValue({
+          data: { claims: { ...claims, amr: methods.map((method) => ({ method, timestamp: 1000 })) } },
+          error: null,
+        })
+        expect((await readSupabaseSessionUser(auth, 'token', verify)).user).toBeNull()
+      }
+      expect(verify).not.toHaveBeenCalled()
+    })
     it('never sends an empty token to a provider that might read a different session', async () => {
       await expect(verifyEmailSession(mockSupabaseClient.auth, '', claims.sub)).resolves.toEqual({ status: 'invalid' })
       expect(mockSupabaseClient.auth.getClaims).not.toHaveBeenCalled()

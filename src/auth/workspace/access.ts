@@ -1,0 +1,63 @@
+import type { User } from '@supabase/supabase-js'
+import type { Payload } from 'payload'
+import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalization'
+import { isFindmydocPlatformEmail } from '@/auth/utilities/platformStaffEmailPolicy'
+import type { GoogleIdentity } from './identity'
+import { workspaceConfiguration } from './configuration'
+import type { WorkspaceGrant } from './approvals'
+
+const grantedPrincipals = new WeakMap<object, Pick<WorkspaceGrant, 'sessionId' | 'expiresAt'>>()
+
+export function bindWorkspacePrincipal(user: object, { sessionId, expiresAt }: WorkspaceGrant) {
+  grantedPrincipals.set(user, { sessionId, expiresAt })
+}
+
+export function matchesPrincipalSession(user: object, sessionId: string, oauth: boolean) {
+  const approval = grantedPrincipals.get(user)
+  if (!oauth) return !approval
+  return approval?.sessionId === sessionId && approval.expiresAt > Date.now()
+}
+
+export function linkedGoogleIdentity(user: User): GoogleIdentity | null {
+  const email = normalizeEmail(user.email)
+  if (
+    user.app_metadata?.user_type !== 'platform' ||
+    !user.id ||
+    !user.email_confirmed_at ||
+    !isValidEmail(email) ||
+    !isFindmydocPlatformEmail(email)
+  )
+    return null
+  const identities = user.identities?.filter((identity) => identity.provider === 'google')
+  const google = identities?.[0]
+  if (!google || identities?.length !== 1) return null
+  const data = google.identity_data
+  if (
+    !google.id ||
+    google.user_id !== user.id ||
+    data?.sub !== google.id ||
+    data.email_verified !== true ||
+    normalizeEmail(data.email) !== email
+  )
+    return null
+  return { id: google.id, email }
+}
+
+export async function resolveWorkspaceApproval(
+  user: User,
+  sessionId: string,
+  loadPayload: () => Payload | Promise<Payload>,
+) {
+  const config = workspaceConfiguration()
+  const identity = linkedGoogleIdentity(user)
+  if (!config || !identity) return null
+  const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
+  const workspace = await approvedStaff(payload, { subject: user.id, sessionId, identity, config })
+  return workspace ? { payload, identity, workspace } : null
+}
+
+export function workspaceApproval(payload?: Payload) {
+  if (!payload) return undefined
+  return async (user: User, sessionId: string) =>
+    (await resolveWorkspaceApproval(user, sessionId, () => payload))?.workspace ?? null
+}

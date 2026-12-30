@@ -67,7 +67,7 @@ describe('createAdminClient', () => {
     expect(cookies.getAll()).toEqual([verifier, laterChunk])
     cookies.setAll([{ name: 'sb-example-auth-token', value: 'pending', options: { path: '/' } }])
     expect(cookieSet).not.toHaveBeenCalled()
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(true)
     expect(cookieSet).toHaveBeenLastCalledWith('sb-example-auth-token', 'pending', { path: '/' })
   })
 
@@ -80,9 +80,9 @@ describe('createAdminClient', () => {
     }
     options.cookies.setAll([{ name: 'sb-offline-auth-token', value: 'offline-session', options: { httpOnly: true } }])
     expect(cookieSet).not.toHaveBeenCalled()
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(true)
     expect(cookieSet).toHaveBeenCalledWith('sb-offline-auth-token', 'offline-session', { httpOnly: true })
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(false)
     expect(cookieSet).toHaveBeenCalledOnce()
   })
   it('replaces the old session cookie family before installing chunked verification cookies', async () => {
@@ -102,7 +102,7 @@ describe('createAdminClient', () => {
       { name: 'sb-example-auth-token.0', value: 'new-0', options: { path: '/' } },
       { name: 'sb-example-auth-token.1', value: 'new-1', options: { path: '/' } },
     ])
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(true)
     expect(cookieSet.mock.calls.slice(0, 3)).toEqual([
       ['sb-example-auth-token', '', expect.objectContaining({ maxAge: 0, path: '/' })],
       ['sb-example-auth-token.0', '', expect.objectContaining({ maxAge: 0, path: '/' })],

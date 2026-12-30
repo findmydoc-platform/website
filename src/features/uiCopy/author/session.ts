@@ -2,7 +2,8 @@ import type { PayloadRequest } from 'payload'
 
 import { requireCurrentPlatformStaff } from '@/access/requireCurrentPlatformStaff'
 import { createClient } from '@/auth/utilities/supaBaseServer'
-import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
+import { verifySession } from '@/auth/utilities/sessionAuthentication'
+import { matchesPrincipalSession } from '@/auth/workspace/access'
 import { readBearerCredential } from '@/auth/utilities/supabaseAuthPolicy'
 
 export type CopyAuthor = { subject: string; session: string }
@@ -21,7 +22,7 @@ export async function currentCopyAuthor(req: PayloadRequest): Promise<CopyAuthor
     token = data.session.access_token
   }
   if (!token) return 401
-  const proof = await verifyEmailSession(auth, token, req.user.supabaseUserId)
-  if (proof.status !== 'verified') return 401
+  const proof = await verifySession(auth, token, req.user.supabaseUserId)
+  if (proof.status !== 'verified' || !matchesPrincipalSession(req.user, proof.sessionId, !!proof.oauth)) return 401
   return { subject: proof.subject, session: proof.sessionId }
 }

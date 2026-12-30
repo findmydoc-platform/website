@@ -8,6 +8,7 @@ import { FRONTEND_PATH_HEADER, type UiCopyLocale } from '@/i18n/requestLocale'
 import { cloneBaselineLandingPages } from '../../helpers/landingPagesBaseline'
 
 const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
   draftMode: vi.fn(),
   find: vi.fn(),
   findGlobal: vi.fn(),
@@ -35,7 +36,10 @@ vi.mock('next/navigation', async (importOriginal) => ({
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
-  getPayload: async () => ({ find: mocks.find, findGlobal: mocks.findGlobal }),
+  getPayload: async ({ config }: { config: unknown }) => {
+    if (!config) throw new Error('Missing Payload configuration')
+    return { auth: mocks.auth, find: mocks.find, findGlobal: mocks.findGlobal }
+  },
 }))
 vi.mock('@/app/(frontend)/_components/PayloadRedirects', () => ({ PayloadRedirects: () => null }))
 vi.mock('@/blocks/RenderBlocks', () => ({ RenderBlocks: () => null }))
@@ -85,6 +89,36 @@ describe('frontend CMS page route metadata', () => {
     vi.clearAllMocks()
     mocks.draftMode.mockResolvedValue({ isEnabled: false })
     mocks.headers.mockResolvedValue(new Headers())
+  })
+
+  it.each([null, { collection: 'patients' }, { collection: 'clinicStaff' }])(
+    'never loads draft pages or metadata with a draft cookie and no current staff access, case %#',
+    async (user) => {
+      const { default: Page, generateMetadata } = await import('@/app/(frontend)/(pages)/[...slug]/page')
+      mocks.draftMode.mockResolvedValue({ isEnabled: true })
+      mocks.auth.mockResolvedValue({ user })
+      findPages(true)
+      const args = routeArgs('pflege/deutschland', 'en')
+      await generateMetadata(args)
+      await Page(args)
+      expect(mocks.find).toHaveBeenCalledWith(
+        expect.objectContaining({ collection: 'pages', draft: false, locale: 'de' }),
+      )
+      expect(mocks.find).not.toHaveBeenCalledWith(
+        expect.objectContaining({ collection: 'pages', overrideAccess: true }),
+      )
+    },
+  )
+
+  it('loads the requested draft locale only for an authenticated platform author', async () => {
+    const { generateMetadata } = await import('@/app/(frontend)/(pages)/[...slug]/page')
+    mocks.draftMode.mockResolvedValue({ isEnabled: true })
+    mocks.auth.mockResolvedValue({ user: { collection: 'platformStaff' } })
+    findPages(true)
+    await generateMetadata(routeArgs('care/germany', 'en'))
+    expect(mocks.find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'pages', draft: true, locale: 'en', overrideAccess: true }),
+    )
   })
 
   it('keeps an unavailable Full English home out of search and links to the German home', async () => {

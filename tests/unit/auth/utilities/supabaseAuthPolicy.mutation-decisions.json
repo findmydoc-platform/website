@@ -2,7 +2,7 @@
   "missing-authorization-header": {
     "kind": "equivalent",
     "reason": "The fallback array is used only when there is no Authorization header. An empty array yields an undefined scheme. The replacement yields a non-Bearer scheme. Both return the same absent status without reading a token.",
-    "sourceSha256": "766712e000beccb1fb5816690e2fe593f073d25eb17493387eb4a291438f451b",
+    "sourceSha256": "3b0ce41e1be376d43c3b5e63387bac4cee8f13bbaa56269b4d69a79d0e8887b0",
     "mutant": {
       "line": 37,
       "column": 84,

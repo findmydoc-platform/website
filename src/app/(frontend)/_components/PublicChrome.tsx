@@ -18,7 +18,11 @@ import { getLanguageSwitcherCopy } from '@/features/languageSwitch/copy'
 import { HeaderLanguageSwitcher } from '@/features/languageSwitch/HeaderLanguageSwitcher.client'
 import { isNonProductionRuntime } from '@/features/runtimePolicy'
 import { projectHoldingFooterGroups, projectHoldingHeaderNavItems } from '@/features/temporaryLandingMode/navigation'
-import { readHoldingViewRequestHeader, readPublicSiteModeRequestHeader } from '@/features/temporaryLandingMode'
+import {
+  isHoldingPlatformView,
+  readHoldingViewRequestHeader,
+  readPublicSiteModeRequestHeader,
+} from '@/features/temporaryLandingMode'
 import { resolveHoldingMode } from '@/features/temporaryLandingMode/resolver'
 import { CLINIC_PARTNER_PATHS, publishedEditorialDestination } from '@/i18n/editorialLandingPaths'
 import { PATIENT_LOGIN_PATH, PATIENT_LOGOUT_PATH } from '@/i18n/patientAuthPath'
@@ -89,11 +93,12 @@ const getFrontendChrome = cache(async () => {
   const personal = requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER)
   const review = requestHeaders.get(TEAM_COPY_REVIEW_HEADER)
   const previewHref = previewLinks(requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/', personal, review)
+  const platformView = requestMode === 'holding' && isHoldingPlatformView(requestHeaders)
   const [authData, { locale }] = await Promise.all([
-    personal || review ? null : extractSupabaseUserData({ headers: requestHeaders }),
+    personal || review || platformView ? null : extractSupabaseUserData({ headers: requestHeaders }),
     resolveFrontendLocale(requestHeaders),
   ])
-  const isHoldingPublicView = resolvedMode === 'holding' && authData?.userType !== 'platform'
+  const isHoldingPublicView = resolvedMode === 'holding' && !platformView && authData?.userType !== 'platform'
   const showPreviewBadge = isNonProductionRuntime(process.env)
   const configuredHeaderLogoSrc = process.env.NEXT_PUBLIC_HEADER_LOGO_SRC?.trim() || undefined
   const configuredFooterLogoSrc = process.env.NEXT_PUBLIC_FOOTER_LOGO_SRC?.trim() || undefined

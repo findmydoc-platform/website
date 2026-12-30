@@ -63,7 +63,7 @@ describe('public site mode proxy', () => {
     }
 
     vi.clearAllMocks()
-    mocks.approveHoldingStaff.mockResolvedValue(null)
+    mocks.approveHoldingStaff.mockReset().mockResolvedValue(null)
     mockHoldingMode()
 
     mocks.createServerClient.mockReturnValue({
@@ -461,6 +461,8 @@ describe('public site mode proxy', () => {
     ['holding', '/admin/collections/posts'],
     ['holding', '/admin/login'],
     ['holding', '/auth/callback'],
+    ['holding', '/logout'],
+    ['holding', '/en/logout'],
   ])('does not read private grants to evaluate the %s site flag or route to %s', async (mode, path) => {
     mocks.getUser.mockResolvedValue({
       data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
@@ -478,6 +480,28 @@ describe('public site mode proxy', () => {
     expect(mocks.approveHoldingStaff).not.toHaveBeenCalled()
     expect(actors).toEqual([null])
     expect(mocks.getClaims).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    '/register/patient',
+    '/en/register/patient',
+    '/login/patient',
+    '/en/login/patient',
+    '/auth/password/reset',
+    '/en/auth/password/reset',
+  ])('keeps the normal navigation on %s only while the Google staff approval is current', async (path) => {
+    mockHoldingMode('holding')
+    const user = { id: 'user-2', app_metadata: { user_type: 'platform' } }
+    mocks.getUser.mockResolvedValue({ data: { user }, error: null })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims(user.id, 'oauth'))
+    mocks.approveHoldingStaff.mockResolvedValueOnce({ staffId: 42 })
+    const view = async () => {
+      const response = await proxy(new NextRequest('https://findmydoc.eu' + path))
+      expect(response.status).toBe(200)
+      return response.headers.get(`x-middleware-request-${HOLDING_VIEW_REQUEST_HEADER}`)
+    }
+    expect(await view()).toBe('platform')
+    expect(await view()).toBe('standalone')
   })
 
   it('checks a verified Google session once for platform access to the Holding home after flag evaluation', async () => {

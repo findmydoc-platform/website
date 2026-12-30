@@ -17,6 +17,7 @@ import { packagedPublicErrors } from '@/features/uiCopy/packagedPublicErrors'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isPreviewRuntime } from '@/features/runtimePolicy'
 import {
+  HOLDING_PLATFORM_VIEW,
   HOLDING_VIEW_REQUEST_HEADER,
   getLegacyTemporaryLandingLocation,
   isTemporaryLandingModeExemptPath,
@@ -42,6 +43,7 @@ import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import {
   FRONTEND_PATH_HEADER,
   FRONTEND_PREVIEW_LOCALE_HEADER,
+  patientAuthFormLocaleFromPath,
   patientAuthLocaleFromPath,
   uiCopyLocaleFromPath,
   UI_COPY_LOCALE_HEADER,
@@ -142,7 +144,7 @@ const nextWithPublicMode = (
 ): NextResponse =>
   nextWithRequestHeaders(request, {
     [CMS_TRANSLATION_SOURCE_HEADER]: translationSource,
-    [HOLDING_VIEW_REQUEST_HEADER]: publicMode === 'holding' ? 'platform' : null,
+    [HOLDING_VIEW_REQUEST_HEADER]: publicMode === 'holding' ? HOLDING_PLATFORM_VIEW : null,
     [PUBLIC_SITE_MODE_REQUEST_HEADER]: publicMode,
     [TEMPORARY_LANDING_MODE_REQUEST_HEADER]: null,
   })
@@ -211,8 +213,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   const holdingSession = holdingMode === 'holding' && !discovery ? await getSession() : null
-  const needsPlatformAccess =
-    !isTemporaryLandingModeExemptPath(pathname) || isTemporaryLandingPublicExemptPath(pathname)
+  const patientLocale =
+    holdingMode === 'holding' ? patientAuthLocaleFromPath(pathname, request.nextUrl.searchParams) : null
+  const needsPlatformAccess = patientLocale
+    ? patientAuthFormLocaleFromPath(pathname) !== null
+    : !isTemporaryLandingModeExemptPath(pathname) || isTemporaryLandingPublicExemptPath(pathname)
   const viewer =
     needsPlatformAccess && holdingSession?.confirmWorkspace
       ? await holdingSession.confirmWorkspace().catch(() => null)
@@ -266,10 +271,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return privateResponse(withSearchRobotsHeader(response))
     }
 
-    if (
-      isTemporaryLandingModeExemptPath(pathname) ||
-      patientAuthLocaleFromPath(pathname, request.nextUrl.searchParams) === 'en'
-    ) {
+    if (isTemporaryLandingModeExemptPath(pathname) || patientLocale === 'en') {
       return privateResponse(withSearchRobotsHeader(nextWithTemporaryLandingHeaders(request, holdingMode)))
     }
 

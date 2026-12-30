@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
 import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
+import { mockAbortTimeout } from '../../../../helpers/abortTimeout'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 const script = vi.hoisted(() => ({ ready: vi.fn(), fail: vi.fn() }))
@@ -107,7 +108,7 @@ describe('Google sign-in inside the staff form', () => {
     fireEvent.focus(button)
     fireEvent.blur(button)
     fireEvent.focus(window)
-    expect(screen.getByRole('status', { name: 'Google sign-in time' })).toBeVisible()
+    expect(screen.getByRole('status', { name: /\S/ })).toBeVisible()
     expect(button.parentElement).not.toHaveAttribute('inert')
     expect(screen.getByRole('button', { name: 'Fixture password sign-in' })).toBeEnabled()
     expect(transport).toHaveBeenCalledOnce()
@@ -131,15 +132,15 @@ describe('Google sign-in inside the staff form', () => {
     const email = screen.getByRole('textbox', { name: 'Fixture email' })
     fireEvent.change(email, { target: { value: 'fixture@example.invalid' } })
     email.focus()
-    const status = screen.getByRole('status', { name: 'Google sign-in time' })
+    const status = screen.getByRole('status', { name: /\S/ })
     const initial = status.textContent
     await advance(239999)
-    expect(screen.queryByRole('button', { name: 'Give me more time' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Get more time/ })).toBeNull()
     await advance(1)
     expect(email).toHaveFocus()
     const warning = status.textContent
     expect(warning).not.toEqual(initial)
-    const extend = screen.getByRole('button', { name: 'Give me more time' })
+    const extend = screen.getByRole('button', { name: /Get more time/ })
     expect(extend).toBeEnabled()
     transport.mockResolvedValueOnce(Response.json({ ok: true, canExtend: true }))
     await act(async () => {
@@ -180,29 +181,42 @@ describe('Google sign-in inside the staff form', () => {
     await advance(240000)
     transport.mockResolvedValueOnce(Response.json({ ok: true, canExtend: false }))
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Give me more time' }))
+      fireEvent.click(screen.getByRole('button', { name: /Get more time/ }))
     })
-    const status = screen.getByRole('status', { name: 'Google sign-in time' })
+    const status = screen.getByRole('status', { name: /\S/ })
     const confirmation = status.textContent
     await advance(240000)
     expect(status.textContent).not.toEqual(confirmation)
-    expect(screen.queryByRole('button', { name: 'Give me more time' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Get more time/ })).toBeNull()
     await advance(60000)
     expect(screen.getByRole('alert')).toBeVisible()
   })
 
-  it('never sends the credential after a failed extension', async () => {
-    await readyWithTimers()
-    await advance(240000)
-    transport.mockResolvedValueOnce(Response.json({ canExtend: true }))
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Give me more time' }))
-    })
-    expect(screen.getByRole('alert')).toBeVisible()
-    await act(async () => callback({ credential }))
-    expect(transport).toHaveBeenCalledTimes(2)
-    expect(router.replace).not.toHaveBeenCalled()
-  })
+  it.each([false, true])(
+    'returns focus after a failed extension unless focus moved to the password form, moved %s',
+    async (moved) => {
+      await readyWithTimers()
+      await advance(240000)
+      let finish!: (response: Response) => void
+      transport.mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+      )
+      const extend = screen.getByRole('button', { name: /Get more time/ })
+      const password = screen.getByLabelText('Fixture password')
+      extend.focus()
+      fireEvent.click(extend)
+      if (moved) password.focus()
+      await act(async () => finish(Response.json({ canExtend: true })))
+      const alert = screen.getByRole('alert')
+      expect(alert).toBeVisible()
+      expect(moved ? password : alert).toHaveFocus()
+      await act(async () => callback({ credential }))
+      expect(transport).toHaveBeenCalledTimes(2)
+      expect(router.replace).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([true, false])('waits for a pending extension before handling a Google response, renewal %s', async (ok) => {
     const button = await readyWithTimers()
@@ -214,7 +228,7 @@ describe('Google sign-in inside the staff form', () => {
       }),
     )
     transport.mockResolvedValueOnce(Response.json({ ok: true }))
-    fireEvent.click(screen.getByRole('button', { name: 'Give me more time' }))
+    fireEvent.click(screen.getByRole('button', { name: /Get more time/ }))
     fireEvent.click(button)
     expect(transport).toHaveBeenCalledTimes(2)
     await act(async () => {
@@ -242,11 +256,7 @@ describe('Google sign-in inside the staff form', () => {
 
   async function readyWithTimers() {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((delay) => {
-      const deadline = new AbortController()
-      setTimeout(() => deadline.abort(), delay)
-      return deadline.signal
-    })
+    mockAbortTimeout()
     mount()
     await act(async () => {
       script.ready()

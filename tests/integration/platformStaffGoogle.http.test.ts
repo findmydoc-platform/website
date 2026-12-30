@@ -257,7 +257,7 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
 
   it('extends only the sign-in window, requires a fresh credential and consumes it once across cookie versions', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    const { cookie, body } = await prepare()
+    const { cookie, body } = await prepare({ exp: Math.floor(Date.now() / 1000) + 3600 })
     const nonce = JSON.parse(Buffer.from(body.credential.split('.')[1]!, 'base64url').toString('utf8')).nonce
     vi.advanceTimersByTime(240000)
     const extended = await request({ action: 'extend', nonce }, cookie)
@@ -266,6 +266,7 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     expect(nextCookie).not.toEqual(cookie)
     vi.advanceTimersByTime(61000)
     expect((await request(body, nextCookie)).status).toBe(403)
+    expect(provider.calls.login).toBe(0)
     const credential = await provider.google(nonce)
     provider.auth.idToken = credential
     expect((await request({ ...body, credential }, cookie)).status).toBe(403)

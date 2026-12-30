@@ -8,6 +8,10 @@ import { temporaryLandingLocaleFromPath } from './i18n'
 export const TEMPORARY_LANDING_MODE_REQUEST_HEADER = 'x-temporary-landing-mode'
 export const PUBLIC_SITE_MODE_REQUEST_HEADER = 'x-public-site-mode'
 export const HOLDING_VIEW_REQUEST_HEADER = 'x-holding-view'
+export const HOLDING_PLATFORM_VIEW = 'platform'
+
+export const isHoldingPlatformView = (headers: Headers) =>
+  headers.get(HOLDING_VIEW_REQUEST_HEADER) === HOLDING_PLATFORM_VIEW
 
 export const readHoldingViewRequestHeader = (headers: Headers): 'standalone' | 'public' | null => {
   const view = headers.get(HOLDING_VIEW_REQUEST_HEADER)

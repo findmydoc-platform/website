@@ -57,9 +57,10 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
 
   const focusFailure = useCallback(
     (node: HTMLDivElement | null) => {
-      if (stage === 'rejected') node?.focus()
+      const failedExtension = stage === 'expired' && time.kind === 'extending'
+      if (stage === 'rejected' || (failedExtension && document.activeElement === document.body)) node?.focus()
     },
-    [stage],
+    [stage, time.kind],
   )
 
   const attach = useCallback(
@@ -125,6 +126,7 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
 
   const failed = stage === 'unavailable' || stage === 'rejected' || stage === 'expired'
   const checking = stage === 'checking'
+  const extend = stage === 'ready' && time.kind === 'warning' ? time.extend : undefined
   return (
     <>
       <Script
@@ -172,13 +174,15 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
         </div>
         {!failed && (
           <div
-            className={
-              stage === 'ready'
-                ? 'space-y-2 text-center text-sm text-supporting-foreground'
-                : 'invisible text-center text-sm'
-            }
+            className={`grid min-h-11 items-center text-center text-sm text-supporting-foreground${stage === 'ready' ? '' : 'invisible'}`}
           >
-            <p role="status" aria-label="Google sign-in time" tabIndex={-1} ref={focusRenewal}>
+            <p
+              role="status"
+              aria-label="Google sign-in time"
+              tabIndex={-1}
+              ref={focusRenewal}
+              className={extend ? 'sr-only' : undefined}
+            >
               {time.kind === 'warning'
                 ? 'Google sign-in expires in one minute.'
                 : time.kind === 'extending'
@@ -187,15 +191,15 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
                     ? 'You have five more minutes to sign in.'
                     : 'If you close the Google window, you can try again.'}
             </p>
-            {stage === 'ready' && time.kind === 'warning' && time.extend && (
+            {extend && (
               <Button
                 type="button"
-                className="min-h-11 w-full"
+                className="h-auto min-h-11 w-full flex-wrap gap-1 whitespace-normal"
                 variant="outline"
                 disabled={passwordPending}
-                onClick={time.extend}
+                onClick={extend}
               >
-                Give me more time
+                1 min left · Get more time
               </Button>
             )}
           </div>

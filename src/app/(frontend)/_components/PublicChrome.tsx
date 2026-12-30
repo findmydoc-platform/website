@@ -19,7 +19,7 @@ import { HeaderLanguageSwitcher } from '@/features/languageSwitch/HeaderLanguage
 import { isNonProductionRuntime } from '@/features/runtimePolicy'
 import { projectHoldingFooterGroups, projectHoldingHeaderNavItems } from '@/features/temporaryLandingMode/navigation'
 import {
-  HOLDING_VIEW_REQUEST_HEADER,
+  isHoldingPlatformView,
   readHoldingViewRequestHeader,
   readPublicSiteModeRequestHeader,
 } from '@/features/temporaryLandingMode'
@@ -93,7 +93,7 @@ const getFrontendChrome = cache(async () => {
   const personal = requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER)
   const review = requestHeaders.get(TEAM_COPY_REVIEW_HEADER)
   const previewHref = previewLinks(requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/', personal, review)
-  const platformView = requestMode === 'holding' && requestHeaders.get(HOLDING_VIEW_REQUEST_HEADER) === 'platform'
+  const platformView = requestMode === 'holding' && isHoldingPlatformView(requestHeaders)
   const [authData, { locale }] = await Promise.all([
     personal || review || platformView ? null : extractSupabaseUserData({ headers: requestHeaders }),
     resolveFrontendLocale(requestHeaders),

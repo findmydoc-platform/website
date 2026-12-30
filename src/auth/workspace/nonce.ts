@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { challengeLifetime } from './timing'
 
-export const challengeLifetime = 300
 export const challengeCookie = 'staff-google-challenge'
 
 const windowMs = challengeLifetime * 1000

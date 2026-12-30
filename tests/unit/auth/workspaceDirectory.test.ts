@@ -6,6 +6,7 @@ import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { directoryCredentials } from '@/auth/workspace/credentials'
 import { checkWorkspaceRole } from '@/auth/workspace/directory'
 import { workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { mockAbortTimeout } from '../helpers/abortTimeout'
 
 describe('Workspace Directory evidence', () => {
   let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -161,11 +162,7 @@ describe('Workspace Directory evidence', () => {
   })
   it('cancels a stalled second page ten seconds after starting the entire Directory check', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((delay) => {
-      const deadline = new AbortController()
-      setTimeout(() => deadline.abort(), delay)
-      return deadline.signal
-    })
+    mockAbortTimeout()
     const network = globalThis.fetch
     const pages: string[] = []
     const canceled = vi.fn()

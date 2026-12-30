@@ -43,13 +43,21 @@ export function linkedGoogleIdentity(user: User): GoogleIdentity | null {
   return { id: google.id, email }
 }
 
+export async function resolveWorkspaceApproval(
+  user: User,
+  sessionId: string,
+  loadPayload: () => Payload | Promise<Payload>,
+) {
+  const config = workspaceConfiguration()
+  const identity = linkedGoogleIdentity(user)
+  if (!config || !identity) return null
+  const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
+  const workspace = await approvedStaff(payload, { subject: user.id, sessionId, identity, config })
+  return workspace ? { payload, identity, workspace } : null
+}
+
 export function workspaceApproval(payload?: Payload) {
   if (!payload) return undefined
-  return async (user: User, sessionId: string) => {
-    const config = workspaceConfiguration()
-    const identity = linkedGoogleIdentity(user)
-    if (!config || !identity) return null
-    const { approvedStaff } = await import('./approvals')
-    return approvedStaff(payload, { subject: user.id, sessionId, identity, config })
-  }
+  return async (user: User, sessionId: string) =>
+    (await resolveWorkspaceApproval(user, sessionId, () => payload))?.workspace ?? null
 }

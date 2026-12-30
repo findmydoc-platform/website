@@ -1,5 +1,5 @@
-import type { Access } from 'payload'
+import type { Access, PayloadRequest } from 'payload'
 
-export const isPlatformStaff: Access = ({ req: { user } }) => {
-  return Boolean(user && user.collection === 'platformStaff')
-}
+export const isPlatformStaffUser = (user: PayloadRequest['user'] | undefined) => user?.collection === 'platformStaff'
+
+export const isPlatformStaff: Access = ({ req }) => isPlatformStaffUser(req.user)

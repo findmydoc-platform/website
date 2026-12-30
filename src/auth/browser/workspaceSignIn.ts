@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { challengeLifetime } from '@/auth/workspace/timing'
 
 async function post(
   body: { action: 'start' } | { action: 'extend'; nonce: string } | { action: 'complete'; credential: string },
@@ -43,7 +44,7 @@ export async function beginWorkspaceSignIn(
   function schedule(from: number, canExtend: boolean) {
     timers = new AbortController()
     const options = { once: true, signal: timers.signal }
-    const remaining = Math.max(0, from + 300000 - Date.now())
+    const remaining = Math.max(0, from + challengeLifetime * 1000 - Date.now())
     AbortSignal.timeout(Math.max(0, remaining - 60000)).addEventListener(
       'abort',
       () => notify({ kind: 'warning', extend: canExtend ? extend : undefined }),

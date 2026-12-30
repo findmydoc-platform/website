@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { draftMode, headers } from 'next/headers'
 import { cache } from 'react'
 
+import { isPlatformStaffUser } from '@/access/isPlatformStaff'
 import { isTemporaryLandingModeRequest } from '@/features/temporaryLandingMode'
 
 export const resolveDraftPayload = cache(async () => {
@@ -12,5 +13,5 @@ export const resolveDraftPayload = cache(async () => {
 
   const payload = await getPayload({ config: configPromise })
   const session = await payload.auth({ headers: requestHeaders }).catch(() => null)
-  return session?.user?.collection === 'platformStaff' ? payload : null
+  return isPlatformStaffUser(session?.user) ? payload : null
 })

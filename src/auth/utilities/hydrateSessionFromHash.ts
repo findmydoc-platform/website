@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { verifyEmailSession } from './sessionAuthentication'
+import { invitationBinding, isInvitationBinding } from './invitationSession'
+import { callbackErrorKeys, verifyEmailSession } from './sessionAuthentication'
 
 const supabaseAuthHashKeys = new Set([
   'access_token',
-  'error',
-  'error_code',
-  'error_description',
+  'invitation',
+  ...callbackErrorKeys,
   'expires_at',
   'expires_in',
   'refresh_token',
@@ -61,11 +61,17 @@ function consumeSupabaseAuthHashParams(): URLSearchParams | null {
   return params
 }
 
-export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<void> {
+export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<string | undefined> {
   if (typeof window === 'undefined') return
 
   const params = consumeSupabaseAuthHashParams()
   if (!params) return
+
+  if (params.has('invitation')) {
+    const binding = params.get('invitation')
+    if (params.size !== 1 || !isInvitationBinding(binding)) throw invalidInvitationSession()
+    return binding
+  }
 
   const accessToken = params.get('access_token')
   const refreshToken = params.get('refresh_token')
@@ -75,7 +81,7 @@ export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<
     !refreshToken ||
     params.getAll('access_token').length !== 1 ||
     params.getAll('refresh_token').length !== 1 ||
-    ['error', 'error_code', 'error_description'].some((key) => params.has(key))
+    callbackErrorKeys.some((key) => params.has(key))
   )
     throw invalidInvitationSession()
 
@@ -85,4 +91,5 @@ export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<
   if (error || data.session?.user.id !== proof.subject || data.session.access_token !== accessToken) {
     throw invalidInvitationSession()
   }
+  return invitationBinding(proof)
 }

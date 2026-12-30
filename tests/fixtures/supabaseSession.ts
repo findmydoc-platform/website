@@ -17,3 +17,10 @@ export function syntheticSessionClaims(
     error: null,
   }
 }
+
+export function syntheticBearerSession(users: ReadonlyMap<string, { subject: string }>) {
+  return {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    getClaims: async (token: string) => syntheticSessionClaims(users.get(token)?.subject),
+  }
+}

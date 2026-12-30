@@ -18,6 +18,7 @@ const schema = z
     issuedAt: z.number().int(),
     expiresAt: z.number().int(),
     stage: z.enum(['pending', 'confirmed']),
+    sessionId: z.uuid().optional(),
     tokenHash: supabaseEmailTokenHashSchema.optional(),
   })
   .strict()

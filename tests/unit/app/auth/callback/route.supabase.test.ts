@@ -63,7 +63,9 @@ describe('callback with the Supabase server client and offline Auth HTTP respons
       expect(result.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
       expect(cookieStore.set).not.toHaveBeenCalled()
     } else {
-      expect(result.headers.get('location')).toBe('http://localhost/auth/invite/complete')
+      expect(result.headers.get('location')).toMatch(
+        /^http:\/\/localhost\/auth\/invite\/complete#invitation=[a-f0-9]{64}$/,
+      )
       expect(cookieStore.set).toHaveBeenCalledWith(storage, expect.stringMatching(/^base64-/), expect.any(Object))
     }
   })

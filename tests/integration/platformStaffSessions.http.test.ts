@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@payload-config'
 import type { PlatformStaff } from '@/payload-types'
+import { syntheticSessionClaims } from '../fixtures/supabaseSession'
 
 const provider = vi.hoisted(() => ({ getUser: vi.fn(), getSession: vi.fn(), getClaims: vi.fn() }))
 vi.mock('@/auth/utilities/supaBaseServer', async (importOriginal) => ({
@@ -40,18 +41,11 @@ describe('Platform staff access through Supabase sessions', () => {
     })
     provider.getClaims.mockImplementation(async (token: string) => {
       const password = token === 'password-session'
-      return {
-        data: {
-          claims: {
-            sub: subject,
-            role: 'authenticated',
-            aud: 'authenticated',
-            session_id: password ? passwordSession : googleSession,
-            amr: [{ method: password ? 'password' : 'oauth', timestamp: 1_800_000_000 }],
-          },
-        },
-        error: null,
-      }
+      return syntheticSessionClaims(
+        subject,
+        password ? 'password' : 'oauth',
+        password ? passwordSession : googleSession,
+      )
     })
   })
 

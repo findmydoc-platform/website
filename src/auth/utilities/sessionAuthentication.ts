@@ -4,8 +4,10 @@ import { z } from 'zod'
 import { isTemporarySupabaseAuthError, type SupabaseAuthErrorLike } from './supabaseAuthPolicy'
 
 type SessionAuth = Pick<SupabaseClient['auth'], 'getClaims' | 'getSession' | 'getUser'>
-type SessionUser = { user: User | null; error: SupabaseAuthErrorLike | null }
+type SessionUser = { user: User | null; error: SupabaseAuthErrorLike | null; sessionId?: string }
 type SessionProof = { status: 'verified'; subject: string; sessionId: string } | { status: 'invalid' | 'unavailable' }
+
+export const callbackErrorKeys = ['error', 'error_code', 'error_description'] as const
 
 const emailFactors = new Set(['password', 'otp', 'magiclink', 'invite', 'recovery', 'email/signup'])
 const additionalFactors = new Set(['token_refresh', 'totp', 'mfa/totp', 'mfa/phone'])
@@ -50,5 +52,6 @@ export async function readSupabaseSessionUser(auth: SessionAuth, bearer?: string
   if (error || !data.user?.id) return { user: null, error }
   const verification = await verifyEmailSession(auth, token, data.user.id)
   if (verification.status === 'unavailable') return { user: null, error: { status: 503 } }
-  return { user: verification.status === 'verified' ? data.user : null, error: null }
+  if (verification.status !== 'verified') return { user: null, error: null }
+  return { user: data.user, error: null, sessionId: verification.sessionId }
 }

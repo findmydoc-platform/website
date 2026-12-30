@@ -3,7 +3,7 @@ import type { AuthData } from '@/auth/types/authTypes'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 import {
-  extractTokenFromHeader,
+  readBearerCredential,
   isTemporarySupabaseAuthError,
   type SupabaseAuthErrorLike,
   validateSupabaseUser,
@@ -179,9 +179,8 @@ export async function extractSupabaseUserData({
   headers?: Headers
   logger?: ServerLogger
 } = {}): Promise<AuthData | null> {
-  const token = extractTokenFromHeader(headers)
-  const authorization = headers?.get('authorization')
-  if (!token && authorization && /^bearer(?:\s|$)/i.test(authorization)) return null
+  const { status, token } = readBearerCredential(headers)
+  if (status === 'invalid') return null
   const activeLogger = await getSupabaseLogger({ headers, logger })
 
   try {

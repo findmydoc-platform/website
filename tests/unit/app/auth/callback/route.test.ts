@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { syntheticSessionClaims } from '../../../../fixtures/supabaseSession'
 
 const { exchangeCodeForSessionMock, getClaims, commitSession } = vi.hoisted(() => ({
   exchangeCodeForSessionMock: vi.fn(),
@@ -17,29 +18,19 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
 import { GET } from '@/app/auth/callback/route'
 
 describe('GET /auth/callback', () => {
-  const claims = {
-    sub: 'account',
-    session_id: '13dabbd1-57d5-4e56-8298-9254fb93c77d',
-    aud: 'authenticated',
-    role: 'authenticated',
-    amr: [{ method: 'invite', timestamp: 1 }],
-  }
   beforeEach(() => {
     vi.clearAllMocks()
     exchangeCodeForSessionMock.mockResolvedValue({
       data: { session: { access_token: 'exchanged', user: { id: 'account' } } },
       error: null,
     })
-    getClaims.mockResolvedValue({ data: { claims }, error: null })
+    getClaims.mockResolvedValue(syntheticSessionClaims('account', 'invite'))
   })
 
   it.each(['/admin', '/auth/invite/complete', '/auth/password/reset/complete'])(
     'does not install an OAuth session through the generic callback targeting %s',
     async (next) => {
-      getClaims.mockResolvedValueOnce({
-        data: { claims: { ...claims, amr: [{ method: 'oauth', timestamp: 1 }] } },
-        error: null,
-      })
+      getClaims.mockResolvedValueOnce(syntheticSessionClaims('account', 'oauth'))
       const request = new NextRequest(`http://localhost/auth/callback?code=secret-code&next=${next}`)
       const response = await GET(request)
       expect(response.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
@@ -128,7 +119,13 @@ describe('GET /auth/callback', () => {
       const response = await GET(request)
 
       expect(response.status).toBe(303)
-      expect(response.headers.get('location')).toBe(`http://localhost/auth/confirm?type=${type}`)
+      const location = new URL(response.headers.get('location')!)
+      const pending = JSON.parse(
+        Buffer.from(response.cookies.get('findmydoc_auth_token_hash')!.value, 'base64url').toString(),
+      )
+      expect(location.pathname + location.search).toBe(`/auth/confirm?type=${type}`)
+      expect(pending.flowId).toMatch(/^[a-f0-9-]{36}$/)
+      expect(location.hash).toBe(`#flow=${pending.flowId}`)
       expect(response.headers.get('location')).not.toContain('secret-token')
       expect(response.headers.get('set-cookie')).toContain('findmydoc_auth_token_hash=')
       expect(response.headers.get('set-cookie')).toContain('HttpOnly')
@@ -143,11 +140,32 @@ describe('GET /auth/callback', () => {
     )
 
     expect(response.status).toBe(307)
-    expect(response.headers.get('location')).toBe('http://localhost/auth/invite/complete')
+    expect(response.headers.get('location')).toMatch(
+      /^http:\/\/localhost\/auth\/invite\/complete#invitation=[a-f0-9]{64}$/,
+    )
     expect(exchangeCodeForSessionMock).toHaveBeenCalledWith('auth-code')
     expect(getClaims).toHaveBeenCalledWith('exchanged')
     expect(commitSession).toHaveBeenCalledOnce()
   })
+
+  it('commits verified non-invitation code sessions without attaching an invitation', async () => {
+    const response = await GET(new NextRequest('http://localhost/auth/callback?code=auth-code&next=/admin'))
+    expect(response.headers.get('location')).toBe('http://localhost/admin')
+    expect(commitSession).toHaveBeenCalledOnce()
+  })
+
+  it.each(['type=invite', 'token_hash=other', 'next=/auth/invite/complete'])(
+    'rejects invitations with repeated parameters (%s)',
+    async (extra) => {
+      const response = await GET(
+        new NextRequest(
+          'http://localhost/auth/callback?type=invite&token_hash=first&next=/auth/invite/complete&' + extra,
+        ),
+      )
+      expect(response.headers.get('location')).toBe('http://localhost/auth/password/reset?reason=expired')
+      expect(response.headers.has('set-cookie')).toBe(false)
+    },
+  )
 
   it('rejects mismatched TokenHash flow destinations before verification', async () => {
     const request = new NextRequest(

@@ -33,16 +33,15 @@ export const isTemporarySupabaseAuthError = (error: unknown): boolean => {
   )
 }
 
+export function readBearerCredential(headers?: Headers) {
+  const [scheme, token, ...extra] = headers?.get('authorization')?.split(/\s+/) ?? []
+  if (scheme?.toLowerCase() !== 'bearer') return { status: 'absent' } as const
+  if (!token || extra.length > 0) return { status: 'invalid' } as const
+  return { status: 'present', token } as const
+}
+
 export function extractTokenFromHeader(headers?: Headers): string | undefined {
-  if (!headers) return undefined
-
-  const authHeader = headers.get('authorization') || headers.get('Authorization')
-  if (!authHeader) return undefined
-
-  const [scheme, ...rest] = authHeader.trim().split(/\s+/)
-  if (scheme?.toLowerCase() !== 'bearer' || rest.length !== 1) return undefined
-
-  return rest[0]
+  return readBearerCredential(headers).token
 }
 
 export function validateSupabaseUser(user: User | null): boolean {

@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import type { Payload } from 'payload'
 import type { User } from '@supabase/supabase-js'
 import { createEmailCommandStorage } from '../../helpers/emailCommandStorage'
+import { syntheticSessionClaims } from '../../fixtures/supabaseSession'
 import { requestPatientVerification } from '@/auth/actions/patientVerificationRequests'
 import { GET, POST } from '@/app/auth/callback/route'
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
@@ -12,6 +13,7 @@ const boundary = vi.hoisted(() => ({
   admin: {} as Record<string, ReturnType<typeof vi.fn>>,
   verify: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   setSession: vi.fn(),
 }))
 vi.mock('payload', async (load) => ({
@@ -27,8 +29,17 @@ vi.mock('payload', async (load) => ({
 }))
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createAdminClient: async () => ({ auth: { admin: boundary.admin } }),
-  createClient: async () => ({ auth: { getUser: boundary.getUser, setSession: boundary.setSession } }),
-  createVerificationClient: () => ({ auth: { verifyOtp: boundary.verify }, commitSession: boundary.setSession }),
+  createClient: async () => ({
+    auth: {
+      getUser: boundary.getUser,
+      getSession: async () => ({ data: { session: { access_token: 'offline-access' } }, error: null }),
+      getClaims: boundary.getClaims,
+    },
+  }),
+  createVerificationClient: () => ({
+    auth: { verifyOtp: boundary.verify, getClaims: boundary.getClaims },
+    commitSession: boundary.setSession,
+  }),
 }))
 
 const key = { version: 'offline-v1', secret: 'offline-only-verification-completion-key' }
@@ -68,6 +79,7 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
       }
     })
     boundary.getUser.mockReset().mockImplementation(async () => ({ data: { user }, error: null }))
+    boundary.getClaims.mockReset().mockResolvedValue(syntheticSessionClaims(subject, 'magiclink'))
     boundary.setSession.mockReset().mockResolvedValue({ error: null })
     await requestPatientVerification(storage.req, { email: user.email!, password: 'OfflinePatient123' })
   })
@@ -178,6 +190,32 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     expect((await submit(context)).status).toBe(400)
     expect(boundary.verify).not.toHaveBeenCalled()
   })
+  test.each(['oauth', 'magiclink'])(
+    'blocks a different %s session from resuming patient provisioning',
+    async (method) => {
+      const context = await staged()
+      const verify = boundary.verify.getMockImplementation()!
+      boundary.verify.mockImplementationOnce(async () => {
+        const result = await verify()
+        boundary.admin.getUserById!.mockResolvedValueOnce({ data: { user: null }, error: { status: 500 } })
+        return result
+      })
+      const first = await submit(context)
+      expect(first.status).toBe(503)
+      const cookie = first.cookies.get('findmydoc_patient_verification')!
+      boundary.getClaims.mockResolvedValue(syntheticSessionClaims(subject, method, crypto.randomUUID()))
+      expect((await submit({ ...context, cookie: `${cookie.name}=${cookie.value}` })).status).toBe(400)
+      expect(storage.rows.patients!.size).toBe(0)
+      expect(boundary.verify).toHaveBeenCalledOnce()
+    },
+  )
+
+  test('does not install a session that the verification provider could not prove', async () => {
+    boundary.getClaims.mockResolvedValue({ data: null, error: { status: 503 } })
+    expect((await submit(await staged())).status).toBe(503)
+    expect(boundary.setSession).not.toHaveBeenCalled()
+  })
+
   test('retains a confirmed receipt when the post-consumption authority recheck is temporarily unavailable', async () => {
     const context = await staged()
     const verify = boundary.verify.getMockImplementation()!

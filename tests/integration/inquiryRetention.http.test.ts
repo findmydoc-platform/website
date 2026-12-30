@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 
 import config from '@payload-config'
-import { syntheticSessionClaims } from '../fixtures/supabaseSession'
+import { syntheticBearerSession } from '../fixtures/supabaseSession'
 import { createVerifiedPatientInquiry, sendPatientInquiryMessage } from '@/features/inquiryCommunication/service'
 import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
@@ -29,8 +29,7 @@ vi.mock('@/auth/utilities/supaBaseServer', async (importOriginal) => {
     ...actual,
     createClient: async () => ({
       auth: {
-        getSession: async () => ({ data: { session: null }, error: null }),
-        getClaims: async (token: string) => syntheticSessionClaims(syntheticBearerUsers.get(token)?.subject),
+        ...syntheticBearerSession(syntheticBearerUsers),
         getUser: async (token?: string) => {
           const user = token ? syntheticBearerUsers.get(token) : undefined
           if (!user) {

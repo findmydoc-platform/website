@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { Payload } from 'payload'
 import { createEmailCommandStorage } from '../../helpers/emailCommandStorage'
+import { syntheticSessionClaims } from '../../fixtures/supabaseSession'
 import { GET, POST } from '@/app/auth/callback/route'
 import { readWebsiteRecoveryContext } from '@/auth/actions/websiteRecoveryContext'
 import { requestPasswordRecovery } from '@/auth/actions/passwordRecoveryRequests'
@@ -19,6 +20,7 @@ const boundary = vi.hoisted(() => ({
   adminUser: vi.fn(),
   adminUpdate: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   commit: vi.fn(),
   update: vi.fn(),
   signOut: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
       getUser: boundary.getUser,
+      getClaims: boundary.getClaims,
       getSession: async () => ({ data: { session: { access_token: 'synthetic-access-token' } }, error: null }),
       updateUser: boundary.update,
     },
@@ -46,7 +49,10 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createAdminClient: async () => ({
     auth: { admin: { getUserById: boundary.adminUser, updateUserById: boundary.adminUpdate } },
   }),
-  createVerificationClient: () => ({ auth: { verifyOtp: boundary.verify }, commitSession: boundary.commit }),
+  createVerificationClient: () => ({
+    auth: { verifyOtp: boundary.verify, getClaims: boundary.getClaims },
+    commitSession: boundary.commit,
+  }),
   clearLocalAuthSession: boundary.clear,
   signOutRecoverySession: boundary.signOut,
 }))
@@ -125,7 +131,10 @@ describe('Website recovery at the callback HTTP boundary', () => {
       return { data: { user }, error: null }
     })
     boundary.getUser.mockReset().mockResolvedValue({ data: { user }, error: null })
-    boundary.verify.mockReset().mockResolvedValue({ data: { user, session: { user } }, error: null })
+    boundary.getClaims.mockReset().mockResolvedValue(syntheticSessionClaims(subject, 'recovery'))
+    boundary.verify
+      .mockReset()
+      .mockResolvedValue({ data: { user, session: { user, access_token: 'synthetic-access-token' } }, error: null })
     boundary.update.mockReset().mockResolvedValue({ data: { user }, error: null })
     boundary.signOut.mockReset().mockResolvedValue({ error: null })
     const id = Number([...storage.rows.authActions!.values()].at(-1)!.id)
@@ -275,11 +284,50 @@ describe('Website recovery at the callback HTTP boundary', () => {
     boundary.verify.mockImplementationOnce(async () => {
       storage.rows.authActions!.get(pending.id)!.state = 'revoked'
       const { data } = await boundary.getUser()
-      return { data: { ...data, session: { user: data.user } }, error: null }
+      return { data: { ...data, session: { user: data.user, access_token: 'synthetic-access-token' } }, error: null }
     })
     expect((await submit(pending)).status).toBe(400)
     expect(boundary.commit).not.toHaveBeenCalled()
   })
+  test.each(['oauth', 'recovery'])(
+    'rejects replacing a confirmed recovery session with another %s session',
+    async (method) => {
+      const grant = await confirmed('platformStaff')
+      boundary.getClaims.mockResolvedValue(syntheticSessionClaims(subject, method, randomUUID()))
+      expect((await submit(grant)).status).toBe(400)
+      expect((await finish(grant)).status).toBe(400)
+      expect(boundary.update).not.toHaveBeenCalled()
+      expect(boundary.signOut).not.toHaveBeenCalled()
+    },
+  )
+
+  test('keeps recovery retryable if the verification service is unavailable', async () => {
+    const pending = await staged('patients')
+    boundary.getClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } })
+    const response = await submit(pending)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ code: 'RECOVERY_TEMPORARILY_UNAVAILABLE' })
+    expect(boundary.commit).not.toHaveBeenCalled()
+  })
+
+  test('treats a claims response arriving after the recovery deadline as unavailable', async () => {
+    const pending = await staged('patients')
+    boundary.getClaims.mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 31000)
+      return syntheticSessionClaims(subject, 'oauth')
+    })
+    const response = await submit(pending)
+    expect(response.status).toBe(503)
+    expect(boundary.commit).not.toHaveBeenCalled()
+  })
+
+  test('does not commit an OAuth session returned during a recovery verification', async () => {
+    const pending = await staged('patients')
+    boundary.getClaims.mockResolvedValue(syntheticSessionClaims(subject, 'oauth'))
+    expect((await submit(pending)).status).toBe(400)
+    expect(boundary.commit).not.toHaveBeenCalled()
+  })
+
   test('rejects altered or expired grants before a password update', async () => {
     const grant = await confirmed()
     const altered = { ...grant, cookie: `${grant.cookie.slice(0, -1)}${grant.cookie.endsWith('0') ? '1' : '0'}` }

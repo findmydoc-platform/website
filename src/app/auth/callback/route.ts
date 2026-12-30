@@ -5,7 +5,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { openWebsiteRecovery, confirmWebsiteRecovery } from '@/auth/actions/websiteRecoveryHttp'
 import { createCodeExchangeClient } from '@/auth/utilities/supaBaseServer'
-import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
+import { invitationBinding } from '@/auth/utilities/invitationSession'
+import { tokenHashDestinations } from '@/auth/utilities/tokenHashDestinations'
+import { callbackErrorKeys, verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 import { supabaseEmailTokenHashSchema } from '@/auth/utilities/supabaseEmailTokenHash'
 import { sanitizeInternalRedirectPath } from '@/utilities/routing/sanitizeInternalRedirectPath'
 import { InvalidPatientVerification, patientVerificationAuthority } from '@/auth/actions/patientVerificationCompletion'
@@ -69,6 +71,7 @@ export async function GET(request: NextRequest) {
     nextPath: requestUrl.searchParams.get('next'),
     fallbackPath: '/auth/password/reset/complete',
   })
+  const destination = new URL(next, requestUrl.origin)
   const hasTokenHashParameters = requestUrl.searchParams.has('token_hash') || requestUrl.searchParams.has('type')
 
   if (requestUrl.searchParams.has('code')) {
@@ -78,7 +81,7 @@ export async function GET(request: NextRequest) {
       !code?.trim() ||
       requestUrl.searchParams.getAll('code').length !== 1 ||
       hasTokenHashParameters ||
-      ['error', 'error_code', 'error_description'].some((key) => requestUrl.searchParams.has(key))
+      callbackErrorKeys.some((key) => requestUrl.searchParams.has(key))
     )
       return rejectCode()
     try {
@@ -93,6 +96,8 @@ export async function GET(request: NextRequest) {
       if (!session?.user?.id) return rejectCode()
       const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
       if (proof.status !== 'verified') return rejectCode()
+      if (destination.pathname === tokenHashDestinations.invite)
+        destination.hash = `invitation=${await invitationBinding(proof)}`
       await supabase.commitSession()
     } catch {
       return rejectCode()
@@ -107,12 +112,13 @@ export async function GET(request: NextRequest) {
 
     const confirmationUrl = new URL('/auth/confirm', requestUrl.origin)
     confirmationUrl.searchParams.set('type', callback.type)
+    confirmationUrl.hash = `flow=${callback.flowId}`
     const response = NextResponse.redirect(confirmationUrl, { status: 303 })
     setPendingTokenHashCookie(response, callback)
     return applyPrivateAuthHeaders(response)
   }
 
-  return applyPrivateAuthHeaders(NextResponse.redirect(`${requestUrl.origin}${next}`))
+  return applyPrivateAuthHeaders(NextResponse.redirect(destination))
 }
 
 export async function POST(request: NextRequest) {

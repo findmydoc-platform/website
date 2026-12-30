@@ -10,6 +10,7 @@ import { bindAuthActions } from './lifecycle'
 import { resolveVerificationKeys } from './verificationConfiguration'
 import { verificationCorrelations } from './verificationCorrelation'
 import type { PatientVerificationContext } from './patientVerificationContext'
+import { readSupabaseSessionUser, verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 
 const policy = authActionPolicies['patient-verification']
 export class InvalidPatientVerification extends Error {}
@@ -106,9 +107,10 @@ export async function patientVerificationAuthority() {
       let commitConfirmation: (() => Promise<void>) | undefined
       if (context.stage === 'confirmed') {
         const supabase = await createClient()
-        const result = await supabase.auth.getUser()
+        const result = await readSupabaseSessionUser(supabase.auth)
         if (result.error) providerFailure(result.error)
-        user = result.data.user
+        if (!context.sessionId || result.sessionId !== context.sessionId) invalid()
+        user = result.user
       } else {
         const verification = createVerificationClient()
         const result = await verification.auth.verifyOtp({
@@ -117,11 +119,19 @@ export async function patientVerificationAuthority() {
         })
         if (result.error) providerFailure(result.error)
         if (!result.data.session || !verified(result.data.user, expected)) invalid()
+        const proof = await verifyEmailSession(verification.auth, result.data.session.access_token, expected.id)
+        if (proof.status === 'unavailable') providerFailure({ status: 503 })
+        if (proof.status !== 'verified') invalid()
         user = result.data.user
         const { tokenHash: _token, ...receipt } = context
         commitConfirmation = async () => {
           await verification.commitSession()
-          saveConfirmation({ ...receipt, expiresAt: Date.parse(action.expiresAt), stage: 'confirmed' })
+          saveConfirmation({
+            ...receipt,
+            sessionId: proof.sessionId,
+            expiresAt: Date.parse(action.expiresAt),
+            stage: 'confirmed',
+          })
         }
       }
       if (!verified(user, expected)) invalid()

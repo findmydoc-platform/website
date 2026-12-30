@@ -91,7 +91,7 @@ test('an active recovery switches language and completes through the localized l
   await page.route('**/auth/callback?flow=recovery', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ csrf: pending.csrf })
     const confirmed = new NextResponse()
-    setWebsiteRecoveryContext(confirmed, confirmedWebsiteRecovery(pending), keys)
+    setWebsiteRecoveryContext(confirmed, confirmedWebsiteRecovery(pending, randomUUID()), keys)
     await route.fulfill({
       headers: { 'set-cookie': confirmed.headers.get('set-cookie')!.replace(/; Secure/i, '') },
       json: { redirectTo: '/auth/password/reset/complete' },

@@ -66,6 +66,10 @@ describe('jwtValidation edge cases', () => {
   })
 
   describe('sign-in evidence', () => {
+    it('never sends an empty token to a provider that might read a different session', async () => {
+      await expect(verifyEmailSession(mockSupabaseClient.auth, '', claims.sub)).resolves.toEqual({ status: 'invalid' })
+      expect(mockSupabaseClient.auth.getClaims).not.toHaveBeenCalled()
+    })
     it('reports an interrupted verification without passing the provider exception to the caller', async () => {
       mockSupabaseClient.auth.getClaims.mockRejectedValue(new Error('offline'))
       await expect(verifyEmailSession(mockSupabaseClient.auth, 'token', claims.sub)).resolves.toEqual({
@@ -277,6 +281,13 @@ describe('jwtValidation edge cases', () => {
       await expect(extractSupabaseUserData({ logger })).resolves.toBeNull()
     })
 
+    it('uses the supplied bearer credential even with multiple spaces between scheme and token', async () => {
+      mockSupabaseClient.auth.getUser.mockResolvedValue({ data: { user: makeSupabaseUser() }, error: null })
+      const headers = new Headers({ Authorization: 'Bearer    supplied-token' })
+      expect(await extractSupabaseUserData({ headers, logger })).toMatchObject({ supabaseUserId: claims.sub })
+      expect(mockSupabaseClient.auth.getSession).not.toHaveBeenCalled()
+      expect(mockSupabaseClient.auth.getUser).toHaveBeenCalledWith('supplied-token')
+    })
     it.each(['Bearer invalid extra', 'bEaReR'])('does not use a valid cookie for malformed %s', async (value) => {
       mockSupabaseClient.auth.getUser.mockResolvedValue({ data: { user: makeSupabaseUser() }, error: null })
       const headers = new Headers({ Authorization: value })

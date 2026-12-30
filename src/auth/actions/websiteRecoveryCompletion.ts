@@ -19,6 +19,7 @@ import { confirmedWebsiteRecovery, type WebsiteRecoveryContext } from './website
 import { withWebsiteRecoveryExecution, type RecoveryExecution } from './websiteRecoveryExecution'
 import { websiteRecoveryProgress } from './websiteRecoveryProgress'
 import { completeInquiryPreparationAccount } from '@/features/inquiryCommunication/service'
+import { readSupabaseSessionUser, verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 
 export class InvalidWebsiteRecovery extends Error {}
 export class RecoveryPasswordRejected extends Error {}
@@ -100,8 +101,8 @@ export async function websiteRecoveryAuthority() {
       (!user.banned_until || Date.parse(user.banned_until) <= Date.now()),
     )
   }
-  function providerFailure(error: { status?: number }): never {
-    if (error.status && error.status >= 400 && error.status < 500 && error.status !== 429) invalid()
+  function providerFailure(error?: { status?: number }): never {
+    if (error?.status && error.status >= 400 && error.status < 500 && error.status !== 429) invalid()
     throw new Error('RECOVERY_TEMPORARILY_UNAVAILABLE')
   }
   return {
@@ -140,7 +141,11 @@ export async function websiteRecoveryAuthority() {
               !matches(result.data.user, source.user.id, source.user.email!, source.principal.userType)
             )
               invalid()
-            grant = confirmedWebsiteRecovery(context)
+            const proof = await verifyEmailSession(verification.auth, result.data.session.access_token, source.user.id)
+            execution.assertActive()
+            if (proof.status === 'unavailable') providerFailure()
+            if (proof.status !== 'verified') invalid()
+            grant = confirmedWebsiteRecovery(context, proof.sessionId)
             try {
               await load(context.actionId, grant, execution)
             } catch (error) {
@@ -158,10 +163,15 @@ export async function websiteRecoveryAuthority() {
           } else {
             const client = await createClient(execution.signal)
             execution.assertActive()
-            const result = await client.auth.getUser()
+            const result = await readSupabaseSessionUser(client.auth)
             execution.assertActive()
             if (result.error) providerFailure(result.error)
-            if (!matches(result.data.user, source.user.id, source.user.email!, source.principal.userType)) invalid()
+            if (
+              !context.sessionId ||
+              result.sessionId !== context.sessionId ||
+              !matches(result.user, source.user.id, source.user.email!, source.principal.userType)
+            )
+              invalid()
           }
           const { action, user } = await load(context.actionId, grant, execution)
           const progress = websiteRecoveryProgress(action, environment, keys)
@@ -221,10 +231,15 @@ export async function websiteRecoveryAuthority() {
           }
           const client = await createClient(execution.signal)
           execution.assertActive()
-          const identity = await client.auth.getUser()
+          const identity = await readSupabaseSessionUser(client.auth)
           execution.assertActive()
           if (identity.error) providerFailure(identity.error)
-          if (!matches(identity.data.user, source.user.id, source.user.email!, source.principal.userType)) invalid()
+          if (
+            !context.sessionId ||
+            identity.sessionId !== context.sessionId ||
+            !matches(identity.user, source.user.id, source.user.email!, source.principal.userType)
+          )
+            invalid()
           let grant = context
           const progress = websiteRecoveryProgress(source.action, environment, keys)
           const current = progress.read(source.user)

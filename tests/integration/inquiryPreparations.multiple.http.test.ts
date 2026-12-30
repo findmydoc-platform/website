@@ -39,7 +39,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
         error: null,
       }),
       getClaims: async (token: string) =>
-        syntheticSessionClaims(token === 'synthetic-patient' ? provider.user?.id : undefined),
+        syntheticSessionClaims(token === 'synthetic-patient' ? provider.user?.id : undefined, 'magiclink'),
       getUser: async (token?: string) => ({
         data: { user: token === 'synthetic-patient' || provider.session ? provider.user : null },
         error: null,
@@ -75,6 +75,8 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   }),
   createVerificationClient: () => ({
     auth: {
+      getClaims: async (token: string) =>
+        syntheticSessionClaims(token === 'synthetic-patient' ? provider.user?.id : undefined, 'magiclink'),
       verifyOtp: async () => {
         provider.user = { ...provider.user!, email_confirmed_at: new Date().toISOString() }
         return {

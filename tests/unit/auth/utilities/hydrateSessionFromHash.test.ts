@@ -47,6 +47,17 @@ describe('hydrateSessionFromHash', () => {
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
   })
 
+  it('takes the invitation binding from the callback once and scrubs it before telemetry', async () => {
+    const supabase = createSupabaseMock()
+    const binding = 'f'.repeat(64)
+    global.window.location.hash = '#invitation=' + binding
+    expect(captureSupabaseAuthHashFromUrl()).toBe(true)
+    global.window.location.hash = ''
+    expect(await hydrateSessionFromHash(supabase)).toBe(binding)
+    expect(await hydrateSessionFromHash(supabase)).toBeUndefined()
+    expect(supabase.auth.setSession).not.toHaveBeenCalled()
+  })
+
   it('clears the URL and refuses OAuth tokens disguised as an invitation before setting a session', async () => {
     const supabase = createSupabaseMock('oauth')
     global.window.location.hash = '#access_token=oauth&refresh_token=refresh&type=invite'
@@ -137,6 +148,9 @@ describe('hydrateSessionFromHash', () => {
   })
 
   it.each([
+    '#invitation=bad',
+    '#invitation=' + 'f'.repeat(64) + '&access_token=access123&refresh_token=refresh',
+    '#invitation=' + 'f'.repeat(64) + '&invitation=' + 'a'.repeat(64),
     '#access_token=access123',
     '#access_token=&refresh_token=refresh',
     '#access_token=access123&refresh_token=',

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { NextRequest } from 'next/server'
+import { syntheticSessionClaims } from '../../../fixtures/supabaseSession'
 import { UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
 import nextConfig from '../../../../next.config.js'
 
@@ -73,18 +74,7 @@ describe('public site mode proxy', () => {
       data: { user: null },
       error: null,
     })
-    mocks.getClaims.mockResolvedValue({
-      data: {
-        claims: {
-          sub: 'user-2',
-          session_id: '13dabbd1-57d5-4e56-8298-9254fb93c77d',
-          aud: 'authenticated',
-          role: 'authenticated',
-          amr: [{ method: 'password', timestamp: 1 }],
-        },
-      },
-      error: null,
-    })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'password'))
   })
 
   afterEach(() => {
@@ -460,18 +450,7 @@ describe('public site mode proxy', () => {
       data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
       error: null,
     })
-    mocks.getClaims.mockResolvedValue({
-      data: {
-        claims: {
-          sub: 'user-2',
-          session_id: '13dabbd1-57d5-4e56-8298-9254fb93c77d',
-          aud: 'authenticated',
-          role: 'authenticated',
-          amr: [{ method: 'oauth', timestamp: 1 }],
-        },
-      },
-      error: null,
-    })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'oauth'))
     const response = await proxy(new NextRequest('https://findmydoc.eu/clinics/example'))
     expect(response.status).toBe(404)
     expect(mocks.getClaims).toHaveBeenCalledWith('cookie-token')

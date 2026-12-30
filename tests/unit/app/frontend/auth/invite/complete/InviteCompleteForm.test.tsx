@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHash, webcrypto } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InviteCompleteForm from '@/app/(frontend)/auth/invite/complete/InviteCompleteForm'
 import { syntheticSessionClaims } from '../../../../../../fixtures/supabaseSession'
@@ -14,10 +15,20 @@ const routerMock = vi.hoisted(() => ({
 const supabaseAuthMock = vi.hoisted(() => ({
   getSession: vi.fn(),
   getClaims: vi.fn(),
+  setSession: vi.fn(),
   updateUser: vi.fn(),
 }))
 
-const hydrateSessionFromHashMock = vi.hoisted(() => vi.fn())
+const account = '6b10eab7-9e75-439e-90d9-75422c2187fc'
+const invitation = createHash('sha256')
+  .update(JSON.stringify([account, '13dabbd1-57d5-4e56-8298-9254fb93c77d']))
+  .digest('hex')
+
+function setNewPassword() {
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'PatientPass123' } })
+  fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'PatientPass123' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Set password' }))
+}
 
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
@@ -29,21 +40,28 @@ vi.mock('@/auth/utilities/supaBaseClient', () => ({
   }),
 }))
 
-vi.mock('@/auth/utilities/hydrateSessionFromHash', () => ({
-  hydrateSessionFromHash: hydrateSessionFromHashMock,
-}))
-
 describe('InviteCompleteForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    hydrateSessionFromHashMock.mockResolvedValue(undefined)
-    supabaseAuthMock.getClaims.mockResolvedValue(syntheticSessionClaims('account', 'invite'))
+    vi.stubGlobal('crypto', webcrypto)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'offline')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => Response.json({ id: account })),
+    )
+    window.history.replaceState({}, '', '/auth/invite/complete#access_token=invite&refresh_token=offline&type=invite')
+    supabaseAuthMock.setSession.mockResolvedValue({
+      data: { session: { access_token: 'invite', user: { id: account } } },
+      error: null,
+    })
+    supabaseAuthMock.getClaims.mockResolvedValue(syntheticSessionClaims(account, 'invite'))
     supabaseAuthMock.getSession.mockResolvedValue({
       data: {
         session: {
           access_token: 'invite',
           user: {
-            id: 'account',
+            id: account,
             app_metadata: {},
           },
         },
@@ -52,8 +70,74 @@ describe('InviteCompleteForm', () => {
     supabaseAuthMock.updateUser.mockResolvedValue({ error: null })
   })
 
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('refuses to adopt the session installed in another tab before initialization', async () => {
+    supabaseAuthMock.getClaims
+      .mockResolvedValueOnce(syntheticSessionClaims(account, 'invite'))
+      .mockResolvedValueOnce(syntheticSessionClaims(account, 'invite', 'a2625a4a-7053-4329-b9ef-d3b9495e4d72'))
+    render(<InviteCompleteForm />)
+    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+    expect(screen.getByRole('button')).toBeDisabled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['', '#invitation=' + 'b'.repeat(64)])(
+    'does not adopt an unrelated cookie session when the handoff is wrong (%s)',
+    async (hash) => {
+      window.history.replaceState({}, '', '/auth/invite/complete' + hash)
+      render(<InviteCompleteForm />)
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+      expect(screen.getByRole('button')).toBeDisabled()
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  it('accepts a confirmed invitation and pins a refreshed token for the same session when saving', async () => {
+    window.history.replaceState({}, '', '/auth/invite/complete#invitation=' + invitation)
+    render(<InviteCompleteForm />)
+    await waitFor(() => expect(screen.getByLabelText('New password')).toBeEnabled())
+    expect(window.location.hash).toBe('')
+    expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
+    supabaseAuthMock.getSession.mockResolvedValueOnce({
+      data: { session: { access_token: 'refreshed', user: { id: account } } },
+    })
+    setNewPassword()
+    await screen.findByRole('link', { name: 'Return to sign in' })
+    expect(supabaseAuthMock.getClaims).toHaveBeenLastCalledWith('refreshed')
+    expect(fetch).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        method: 'PUT',
+        headers: expect.objectContaining({ Authorization: 'Bearer refreshed' }),
+        body: JSON.stringify({ password: 'PatientPass123' }),
+      }),
+    )
+    expect(supabaseAuthMock.updateUser).not.toHaveBeenCalled()
+  })
+
+  it('keeps entered values available for a manual retry if claims verification is temporarily unavailable', async () => {
+    render(<InviteCompleteForm />)
+    const input = screen.getByLabelText('New password')
+    await waitFor(() => expect(input).toBeEnabled())
+    supabaseAuthMock.getClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } })
+    setNewPassword()
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(input).toBeEnabled()
+    expect(input).toHaveValue('PatientPass123')
+    expect(fetch).not.toHaveBeenCalled()
+    expect(routerMock.replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button'))
+    await screen.findByRole('link', { name: 'Return to sign in' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('redirects hash hydration errors to the reset request page', async () => {
-    hydrateSessionFromHashMock.mockRejectedValueOnce(new Error('invalid session'))
+    supabaseAuthMock.setSession.mockRejectedValueOnce(new Error('invalid session'))
 
     render(<InviteCompleteForm />)
 
@@ -83,13 +167,13 @@ describe('InviteCompleteForm', () => {
       expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref)
     })
 
-    expect(hydrateSessionFromHashMock).not.toHaveBeenCalled()
+    expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
     expect(supabaseAuthMock.getSession).not.toHaveBeenCalled()
     expect(screen.queryByText('otp_expired')).not.toBeInTheDocument()
   })
 
   it('rejects an OAuth session already present on the invitation page', async () => {
-    supabaseAuthMock.getClaims.mockResolvedValueOnce(syntheticSessionClaims('account', 'oauth'))
+    supabaseAuthMock.getClaims.mockResolvedValueOnce(syntheticSessionClaims(account, 'oauth'))
     render(<InviteCompleteForm />)
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
     expect(screen.getByRole('button', { name: 'Set password' })).toBeDisabled()
@@ -102,11 +186,12 @@ describe('InviteCompleteForm', () => {
     render(<InviteCompleteForm />)
     const password = screen.getByLabelText('New password')
     await waitFor(() => expect(password).toBeEnabled())
-    supabaseAuthMock.getClaims.mockResolvedValueOnce(syntheticSessionClaims('account', method, sessionId))
+    supabaseAuthMock.getClaims.mockResolvedValueOnce(syntheticSessionClaims(account, method, sessionId))
     fireEvent.change(password, { target: { value: 'PatientPass123' } })
     fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'PatientPass123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Set password' }))
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+    expect(fetch).not.toHaveBeenCalled()
     expect(supabaseAuthMock.updateUser).not.toHaveBeenCalled()
   })
 
@@ -129,7 +214,7 @@ describe('InviteCompleteForm', () => {
         session: {
           access_token: 'invite',
           user: {
-            id: 'account',
+            id: account,
             app_metadata: { user_type: 'patient' },
           },
         },

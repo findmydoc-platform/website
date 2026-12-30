@@ -106,6 +106,11 @@ export default async function LoginPage({
     }
   }
 
+  if (!statusMessage && resolvedSearchParams?.message === 'auth_callback_failed') {
+    statusMessage = 'We could not verify your sign-in. Please try again.'
+    statusVariant = 'warning'
+  }
+
   return (
     <div className="flex min-h-svh flex-col items-center justify-start gap-5 px-6 pt-6 pb-44 md:justify-center md:gap-6 md:p-10">
       {showPreviewLogo ? (

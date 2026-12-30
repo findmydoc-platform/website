@@ -45,9 +45,15 @@ factor entries alone cannot establish the sign-in method. OAuth, mixed OAuth and
 methods fail closed. Linking a Google identity to an account leaves its password sessions unchanged. An invalid
 bearer credential cannot fall back to a cookie.
 
-The generic code callback reads only the local PKCE verifier and stages new cookies until the session passes this
-check. The browser client disables automatic URL sign-in. Invitation links verify the access token before installing
-the session, and the password form checks the original subject and session again before submitting.
+The generic code callback reads only the local PKCE verifier. Both the code exchange and the invitation TokenHash
+confirmation stage cookies until the session passes these checks. Each pending invitation has a random identifier.
+The confirmation tab must present the identifier that matches the current cookie before the server consumes the link.
+
+The browser client disables automatic URL sign-in. The invitation page removes the fragment before analytics starts.
+Native links verify the access token before installing it. Server callbacks pass a fingerprint of the verified subject
+and session in the fragment. The fingerprint alone grants no access. The form checks the signed session against the
+original fingerprint when it opens and again when it submits. It writes the password with that exact token. A token
+refresh within the same session works. A second tab that switches sessions cannot redirect the password change.
 
 `app_metadata.user_type` selects only `platform`, `clinic`, or `patient`. It never grants role, clinic, or approval. Payload reads those facts from the resolved principal for every request and rejects missing, duplicate, conflicting, or ineligible staff principals.
 
@@ -126,6 +132,8 @@ Patient provisioning remains the established ensure-on-auth flow. Staff deletion
 Invite and recovery email templates use `TokenHash`, not browser hash tokens. The callback `GET` validates the fixed
 flow and internal destination but does not consume the token. A same-origin confirmation `POST` performs `verifyOtp`.
 Website patient and platform recovery require the matching private AuthAction and a signed ten-minute context.
+Patient verification and recovery bind confirmed receipts to the verified session ID. A retry or password change
+requires the same session, even for the same account. Local cleanup can still finish after a confirmed sign-out.
 Password completion updates Supabase before completing the action, then revokes all refresh-token sessions and clears
 the Website session. It returns the fixed patient or platform sign-in route. Already-issued access JWTs can remain
 valid until expiry. [The completion contract](auth-actions.md#website-recovery-completion) describes technical retries.

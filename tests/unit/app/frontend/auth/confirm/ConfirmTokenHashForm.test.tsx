@@ -7,9 +7,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const flowId = 'bb87f33d-c15a-49bc-8cb5-2dbb046f468e'
+const invitation = 'a'.repeat(64)
+
 function confirm(type: 'invite' | 'recovery', response: Response) {
   const assign = vi.fn()
-  vi.stubGlobal('location', { assign })
+  vi.stubGlobal('location', { assign, hash: `#flow=${flowId}` })
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
   render(<ConfirmTokenHashForm type={type} />)
   fireEvent.click(screen.getByRole('button'))
@@ -20,16 +23,18 @@ test.each([
   ['invite', '/auth/invite/complete'],
   ['recovery', '/auth/password/reset/complete'],
 ] as const)('continues %s confirmation at its matching destination', async (type, redirectTo) => {
-  const assign = confirm(type, Response.json({ redirectTo }))
+  const assign = confirm(type, Response.json({ redirectTo, invitation }))
 
-  await waitFor(() => expect(assign).toHaveBeenCalledWith(redirectTo))
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledWith(type === 'invite' ? `${redirectTo}#invitation=${invitation}` : redirectTo),
+  )
   expect(fetch).toHaveBeenCalledWith(
     '/api/auth/callback',
     expect.objectContaining({
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+      body: type === 'invite' ? JSON.stringify({ flowId }) : '{}',
       redirect: 'error',
     }),
   )
@@ -62,6 +67,18 @@ test.each([
 })
 
 test.each([
+  ['an array instead of a binding', Response.json({ redirectTo: '/auth/invite/complete', invitation: [invitation] })],
+  ['a prefixed binding', Response.json({ redirectTo: '/auth/invite/complete', invitation: '!' + invitation })],
+  ['a suffixed binding', Response.json({ redirectTo: '/auth/invite/complete', invitation: invitation + '!' })],
+  [
+    'a rejected handoff with a plausible body',
+    Response.json({ redirectTo: '/auth/invite/complete', invitation }, { status: 403 }),
+  ],
+  ['an absent invitation binding', Response.json({ redirectTo: '/auth/invite/complete' })],
+  [
+    'an invalid invitation binding',
+    Response.json({ redirectTo: '/auth/invite/complete', invitation: 'other#fragment' }),
+  ],
   ['a password recovery destination', Response.json({ redirectTo: '/auth/password/reset/complete' })],
   ['a protocol-relative URL', Response.json({ redirectTo: '//example.org' })],
   ['a non-string destination', Response.json({ redirectTo: ['/auth/invite/complete'] })],

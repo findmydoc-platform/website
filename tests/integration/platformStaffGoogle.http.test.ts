@@ -518,10 +518,13 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     provider = useProvider(await workspaceProvider(subject, email, target))
     const { body, cookie } = await prepare()
     const create = payload.create.bind(payload)
+    let lostApprovalReplies = 0
     vi.spyOn(payload, 'create').mockImplementation(async (input) => {
       const saved = await create(input)
-      if (input.collection === 'payload-kv' && 'key' in saved && saved.key?.includes(':session:'))
+      if (input.collection === 'payload-kv' && 'key' in saved && saved.key?.includes(':session:')) {
+        lostApprovalReplies++
         throw new Error('Lost approval reply')
+      }
       return saved
     })
     const transport = globalThis.fetch
@@ -533,6 +536,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     })
 
     const response = await request(body, cookie)
+    expect(lostApprovalReplies).toBe(1)
     expect(response.status).toBe(503)
     expect(response.headers.has('set-cookie')).toBe(false)
     expect(browser.size).toBe(0)

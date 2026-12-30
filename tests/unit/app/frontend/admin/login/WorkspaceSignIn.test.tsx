@@ -6,6 +6,7 @@ import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
 import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import { mockAbortTimeout } from '../../../../helpers/abortTimeout'
+import { stubResizeNotifications } from '../../../../helpers/resizeObserver'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 const script = vi.hoisted(() => ({ load: vi.fn(), ready: vi.fn(), fail: vi.fn() }))
@@ -91,24 +92,7 @@ describe('Google sign-in inside the staff form', () => {
   it.each(['iframe', 'div'])(
     'keeps a collapsed Google %s out of keyboard navigation while the button is available',
     async (tag) => {
-      const observers = new Map<() => void, Set<Element>>()
-      function resize(element: Element) {
-        for (const [notify, targets] of observers) if (targets.has(element)) notify()
-      }
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(private readonly callback: () => void) {}
-          observe(element: Element) {
-            const targets = observers.get(this.callback) ?? new Set<Element>()
-            targets.add(element)
-            observers.set(this.callback, targets)
-          }
-          disconnect() {
-            observers.delete(this.callback)
-          }
-        },
-      )
+      const { resize, activeCount } = stubResizeNotifications()
       const button = await ready()
       Object.defineProperties(button, { offsetWidth: { value: 285 }, offsetHeight: { value: 40 } })
       const hiddenByProvider = document.createElement('button')
@@ -120,9 +104,16 @@ describe('Google sign-in inside the staff form', () => {
       }
       let size = 0
       Object.defineProperties(extra, { offsetWidth: { get: () => size }, offsetHeight: { get: () => size } })
-      button.after(extra, hiddenByProvider)
+      const styles = document.createElement('style')
+      styles.textContent = '.fixture-preparing { visibility: hidden }'
+      button.after(extra, hiddenByProvider, styles)
       await waitFor(() => expect(extra).toHaveAttribute('inert'))
       expect(button).not.toHaveAttribute('inert')
+      const slot = button.parentElement!
+      slot.classList.add('fixture-preparing')
+      await waitFor(() => expect(extra).not.toHaveAttribute('inert'))
+      slot.classList.remove('fixture-preparing')
+      await waitFor(() => expect(extra).toHaveAttribute('inert'))
       size = 40
       resize(extra)
       expect(extra).not.toHaveAttribute('inert')
@@ -138,7 +129,7 @@ describe('Google sign-in inside the staff form', () => {
       expect(hiddenByProvider).toHaveAttribute('inert')
       expect(screen.getByLabelText('Fixture email')).toBeEnabled()
       cleanup()
-      expect(observers.size).toBe(0)
+      expect(activeCount()).toBe(0)
     },
   )
 

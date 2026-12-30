@@ -55,11 +55,14 @@ function watchGoogleControls(target: HTMLDivElement) {
     for (const control of controls) sizes.observe(control)
     sync()
   }
-  const content = new MutationObserver(observe)
+  const content = new MutationObserver((changes) => {
+    if (changes.some(({ type, attributeName }) => type === 'childList' || attributeName === 'role')) observe()
+    else sync()
+  })
   content.observe(target, {
     childList: true,
     subtree: true,
-    attributeFilter: ['aria-disabled', 'aria-hidden', 'disabled', 'role', 'tabindex'],
+    attributeFilter: ['aria-disabled', 'aria-hidden', 'class', 'disabled', 'role', 'style', 'tabindex'],
   })
   observe()
   return () => {

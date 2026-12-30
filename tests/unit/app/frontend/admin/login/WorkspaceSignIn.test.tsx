@@ -6,12 +6,14 @@ import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
 import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import { mockAbortTimeout } from '../../../../helpers/abortTimeout'
+import { stubResizeNotifications } from '../../../../helpers/resizeObserver'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
-const script = vi.hoisted(() => ({ ready: vi.fn(), fail: vi.fn() }))
+const script = vi.hoisted(() => ({ load: vi.fn(), ready: vi.fn(), fail: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/script', () => ({
-  default: ({ onReady, onError }: { onReady: () => void; onError: () => void }) => {
+  default: ({ src, onReady, onError }: { src: string; onReady: () => void; onError: () => void }) => {
+    script.load(src)
     script.ready.mockImplementation(onReady)
     script.fail.mockImplementation(onError)
     return null
@@ -80,6 +82,66 @@ describe('Google sign-in inside the staff form', () => {
     })
     return screen.findByRole('button', { name: 'Fixture identity' })
   }
+
+  it('requests English from both the Google script and the button renderer for the staff form', async () => {
+    const button = await ready()
+    expect(script.load).toHaveBeenCalledWith('https://accounts.google.com/gsi/client?hl=en')
+    expect(renderButton).toHaveBeenCalledWith(button.parentElement, expect.objectContaining({ locale: 'en' }))
+  })
+
+  it.each(['iframe', 'div'])(
+    'keeps a collapsed Google %s out of keyboard navigation while the button is available',
+    async (tag) => {
+      const { resize, activeCount } = stubResizeNotifications()
+      const button = await ready()
+      let available = true
+      Object.defineProperties(button, {
+        offsetWidth: { get: () => (available ? 285 : 0) },
+        offsetHeight: { get: () => (available ? 40 : 0) },
+      })
+      const hiddenByProvider = document.createElement('button')
+      hiddenByProvider.setAttribute('inert', '')
+      const extra = document.createElement(tag)
+      if (tag === 'div') {
+        extra.setAttribute('role', 'button')
+        extra.tabIndex = 0
+      }
+      let size = 0
+      Object.defineProperties(extra, { offsetWidth: { get: () => size }, offsetHeight: { get: () => size } })
+      const styles = document.createElement('style')
+      styles.textContent = '.fixture-preparing { visibility: hidden }'
+      button.after(extra, hiddenByProvider, styles)
+      await waitFor(() => expect(extra).toHaveAttribute('inert'))
+      expect(button).not.toHaveAttribute('inert')
+      available = false
+      resize(button)
+      expect(extra).not.toHaveAttribute('inert')
+      available = true
+      resize(button)
+      expect(extra).toHaveAttribute('inert')
+      const slot = button.parentElement!
+      slot.classList.add('fixture-preparing')
+      await waitFor(() => expect(extra).not.toHaveAttribute('inert'))
+      slot.classList.remove('fixture-preparing')
+      await waitFor(() => expect(extra).toHaveAttribute('inert'))
+      size = 40
+      resize(extra)
+      expect(extra).not.toHaveAttribute('inert')
+      size = 0
+      resize(extra)
+      expect(extra).toHaveAttribute('inert')
+      button.setAttribute('aria-hidden', 'true')
+      await waitFor(() => expect(extra).not.toHaveAttribute('inert'))
+      button.removeAttribute('aria-hidden')
+      await waitFor(() => expect(extra).toHaveAttribute('inert'))
+      button.remove()
+      await waitFor(() => expect(extra).not.toHaveAttribute('inert'))
+      expect(hiddenByProvider).toHaveAttribute('inert')
+      expect(screen.getByLabelText('Fixture email')).toBeEnabled()
+      cleanup()
+      expect(activeCount()).toBe(0)
+    },
+  )
 
   it('uses the server challenge once and navigates only after the server approves this session', async () => {
     const approve = deferNextResponse()

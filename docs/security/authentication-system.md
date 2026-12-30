@@ -46,7 +46,7 @@ requests are server-to-server.
 For cookie and bearer requests the Website passes the same access token to Supabase `getUser` and `getClaims`.
 The signed subject must match the current user. The token must identify an authenticated session with a valid
 `session_id`. The Website checks the sign-in method in `amr`. Password and email methods use the existing principal
-checks. Only [local staff sign-in](#google-workspace-for-local-staff-sign-in) can authorize a Google session.
+checks. Only [the Workspace staff flow](#google-workspace-for-staff-sign-in) can authorize a Google session.
 Unknown methods, mixed OAuth and email evidence, and refresh or second factors alone fail closed. Linking a Google
 identity leaves password sessions unchanged. An invalid bearer credential cannot fall back to a cookie.
 
@@ -75,26 +75,38 @@ An identity invariant checks all three auth collections through the Payload Loca
 
 Supabase refresh-token revocation does not invalidate already-issued access tokens immediately. A token remains usable only while it resolves to a currently eligible Payload principal; changed metadata appears only after the browser refreshes its session.
 
-## Google Workspace for local staff sign-in
+## Google Workspace for staff sign-in
 
-The [Admin login](<../../src/app/(frontend)/admin/login/page.tsx>) offers Google alongside password sign-in only
-when the [Development configuration](../../src/auth/workspace/configuration.ts) is complete. Both `VERCEL_ENV` and
-`DEPLOYMENT_ENVIRONMENT` must select Development. Public deployment flags must agree when present. The only allowed
-origin is `http://localhost:3000`. Preview and production reject Google sessions, including those from a shared
-Supabase project. Each manual test alias continues to sign in with its own email and password.
+The [Admin login](<../../src/app/(frontend)/admin/login/page.tsx>) offers the same Google and password forms in
+Development and on the protected shared Preview. Each manual test alias keeps its own password and assigned
+access, even when several aliases deliver mail to the same inbox. The primary Workspace account signs in to its
+own staff record. A missing [configuration](../../src/auth/workspace/configuration.ts) leaves the password form
+available and disables Workspace access. Production and individual deployment URLs reject Google sessions.
 
-Use the approved Development client ID as `GOOGLE_WORKSPACE_CLIENT_ID` and the configured Supabase project URL
-and publishable key. The server reads `GOOGLE_WORKSPACE_ADMIN_GROUP`, `GOOGLE_WORKSPACE_SUPPORT_GROUP`,
-`GOOGLE_WORKSPACE_CONTENT_MANAGER_GROUP`, `GOOGLE_WORKSPACE_SERVICE_ACCOUNT` and
-`GOOGLE_WORKLOAD_IDENTITY_AUDIENCE` from the Development environment. Pass the short-lived `VERCEL_OIDC_TOKEN`
-only to the running server. Keep it out of files and logs. The Website needs neither a Google client secret
-nor a service account key. Enabling the provider on shared Staging is a separate operations decision. Every
-reachable Website deployment using that project must reject unapproved sessions first.
+| Environment | Admin origin | Directory reader identity |
+| --- | --- | --- |
+| Development | `http://localhost:3000` | Pass a fresh `VERCEL_OIDC_TOKEN` to the running server only. |
+| Preview | `https://preview.findmydoc.eu` | The deployed function reads `x-vercel-oidc-token` for the current deployment. |
+
+`VERCEL_ENV` and `DEPLOYMENT_ENVIRONMENT` must select the same environment. Public deployment flags and
+`VERCEL_TARGET_ENV` must agree when present. `NEXT_PUBLIC_SERVER_URL` and the request host must match the configured origin.
+Preview also requires a Vercel deployment ID and `GOOGLE_WORKSPACE_PREVIEW_ENABLED=true`. The latter
+selects the UI and sign-in route. Google must independently authorize the deployment to use the Preview
+reader. A hostname check or a firewall rule alone cannot restrict outbound Directory access.
+
+Both environments use the approved Web client ID in `GOOGLE_WORKSPACE_CLIENT_ID` and the Staging Supabase
+URL and publishable key. Register both exact JavaScript origins with Google Identity Services. The server
+reads the same three groups from `GOOGLE_WORKSPACE_ADMIN_GROUP`, `GOOGLE_WORKSPACE_SUPPORT_GROUP` and
+`GOOGLE_WORKSPACE_CONTENT_MANAGER_GROUP`. Use a separate `GOOGLE_WORKSPACE_SERVICE_ACCOUNT` and
+`GOOGLE_WORKLOAD_IDENTITY_AUDIENCE` for each environment. Keep short-lived tokens out of files and logs.
+The Website needs neither a Google client secret nor a service account key. Any change to the shared Staging provider requires separate Ops approval.
+Before activation, verify that every reachable deployment rejects unapproved sessions.
 
 ### Sign-in and role check
 
 1. The [same-origin endpoint](../../src/app/api/auth/workspace/route.ts) starts an attempt with a five-minute
-   signed, HTTP-only challenge cookie. Google Identity Services receives the SHA-256 digest of the random nonce.
+   signed, HTTP-only challenge cookie bound to the exact origin. Preview requires HTTPS and sets the Secure
+   cookie attribute. Google Identity Services receives the SHA-256 digest of the random nonce.
    The form warns one minute before expiry. The user can request another five-minute window for the same
    unspent challenge. The server checks its signature, the browser's nonce digest and the original deadline.
    The window cannot end more than 55 minutes after the first request. The Google token must still be at most
@@ -119,7 +131,7 @@ reachable Website deployment using that project must reject unapproved sessions 
 ### Session lifetime
 
 Only a successful check can release session cookies. The server stores a [private approval](../../src/auth/workspace/approvals.ts)
-in `payload-kv`. A keyed digest binds it to the environment, configuration, Google identity, Supabase subject,
+in `payload-kv`. Development and Preview use separate key prefixes for challenges and approvals. A keyed digest binds it to the environment, configuration, Google identity, Supabase subject,
 session ID, staff ID, role and expiry. The record contains no email, tokens or raw provider identifiers.
 Each protected Google API request uses an indexed key lookup and checks the current Payload staff record.
 Password sessions use no approval lookup. Neither path calls Directory during ordinary requests.

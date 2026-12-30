@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const workspaceOrigin = 'http://localhost:3000'
+const origins = { development: 'http://localhost:3000', preview: 'https://preview.findmydoc.eu' } as const
 export const workspaceRoles = ['admin', 'support', 'content-manager'] as const
 export type WorkspaceRole = (typeof workspaceRoles)[number]
 
@@ -19,20 +19,35 @@ const config = z
   })
   .refine((value) => new Set(Object.values(value.groups)).size === workspaceRoles.length)
 
-export type WorkspaceConfiguration = z.infer<typeof config>
+export type WorkspaceConfiguration = z.infer<typeof config> & NonNullable<ReturnType<typeof workspaceRuntime>>
 
 export function workspaceRuntime() {
-  return (
-    process.env.VERCEL_ENV === 'development' &&
-    process.env.DEPLOYMENT_ENVIRONMENT === 'development' &&
-    (process.env.NEXT_PUBLIC_DEPLOYMENT_ENV ?? 'development') === 'development' &&
-    (process.env.NEXT_PUBLIC_VERCEL_ENV ?? 'development') === 'development' &&
-    process.env.NEXT_PUBLIC_SERVER_URL === workspaceOrigin
+  const environment = process.env.VERCEL_ENV
+  if (environment !== 'development' && environment !== 'preview') return null
+  const origin = origins[environment]
+  if (
+    process.env.DEPLOYMENT_ENVIRONMENT !== environment ||
+    (process.env.NEXT_PUBLIC_DEPLOYMENT_ENV ?? environment) !== environment ||
+    (process.env.NEXT_PUBLIC_VERCEL_ENV ?? environment) !== environment ||
+    (process.env.VERCEL_TARGET_ENV ?? environment) !== environment ||
+    process.env.NEXT_PUBLIC_SERVER_URL !== origin
   )
+    return null
+  if (
+    environment === 'preview' &&
+    (process.env.VERCEL !== '1' ||
+      !process.env.VERCEL_DEPLOYMENT_ID ||
+      process.env.GOOGLE_WORKSPACE_PREVIEW_ENABLED !== 'true')
+  )
+    return null
+  return { environment, origin } as const
 }
 
-export function workspaceConfiguration(): WorkspaceConfiguration | null {
-  if (!workspaceRuntime() || !process.env.VERCEL_OIDC_TOKEN || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null
+export function workspaceConfiguration(headers?: Headers): WorkspaceConfiguration | null {
+  const target = workspaceRuntime()
+  if (!target || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null
+  if (target.environment === 'development' && !process.env.VERCEL_OIDC_TOKEN) return null
+  if (headers?.get('host') !== new URL(target.origin).host) return null
   const result = config.safeParse({
     clientId: process.env.GOOGLE_WORKSPACE_CLIENT_ID,
     groups: {
@@ -44,5 +59,5 @@ export function workspaceConfiguration(): WorkspaceConfiguration | null {
     audience: process.env.GOOGLE_WORKLOAD_IDENTITY_AUDIENCE,
     authOrigin: process.env.NEXT_PUBLIC_SUPABASE_URL,
   })
-  return result.success ? result.data : null
+  return result.success ? { ...target, ...result.data } : null
 }

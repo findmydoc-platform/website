@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/auth/workspace/route'
 import * as authentication from '@/auth/utilities/sessionAuthentication'
 import { revokePendingSession } from '@/auth/utilities/supaBaseServer'
-import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { previewOrigin, workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 
 const storage = vi.hoisted(() => ({
   consumeChallenge: vi.fn(),
@@ -31,7 +31,7 @@ const post = (body: string, headers: Record<string, string> = {}, url = endpoint
     new NextRequest(url, {
       method: 'POST',
       signal,
-      headers: { origin: workspaceOrigin, 'content-type': 'application/json', ...headers },
+      headers: { origin: workspaceOrigin, host: new URL(url).host, 'content-type': 'application/json', ...headers },
       body,
     }),
   )
@@ -76,7 +76,21 @@ describe('Staff Google sign-in request', () => {
     expect(result.headers.get('set-cookie')).toMatch(/Max-Age=300/i)
     expect(result.headers.get('set-cookie')).toMatch(/path=\/api\/auth\/workspace/i)
     expect(result.headers.get('set-cookie')).toMatch(/httponly/i)
+    expect(result.headers.get('set-cookie')).not.toMatch(/; Secure(?:;|$)/i)
     expect(result.headers.get('set-cookie')).toMatch(/samesite=strict/i)
+  })
+  it('starts on the exact shared Preview origin with a Secure challenge cookie', async () => {
+    const preview = await workspaceProvider(subject, email, 'preview')
+    preview.install()
+    const url = previewOrigin + '/api/auth/workspace'
+    const headers = { origin: previewOrigin, host: new URL(previewOrigin).host }
+    const result = await post(start, headers, url)
+    expect(result.status).toBe(200)
+    expect(result.headers.get('set-cookie')).toMatch(/; Secure(?:;|$)/i)
+    expect((await post(start, { ...headers, host: 'other.vercel.app' }, url)).status).toBe(404)
+    expect((await post(start, { ...headers, origin: workspaceOrigin }, url)).status).toBe(403)
+    expect((await post(start, headers, endpoint)).status).toBe(403)
+    expect(getPayload).toHaveBeenCalledTimes(1)
   })
   it('lets the user keep a live sign-in open ten times without contacting an identity provider', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -139,7 +153,7 @@ describe('Staff Google sign-in request', () => {
     expect((await POST(req)).status).toBe(403)
     expect(getPayload).not.toHaveBeenCalled()
   })
-  it('keeps the endpoint unavailable outside Development before parsing any client data', async () => {
+  it('rejects inconsistent deployment settings before parsing client data', async () => {
     vi.stubEnv('VERCEL_ENV', 'preview')
     expect((await post('invalid', { origin: 'https://example.invalid' })).status).toBe(404)
     expect(getPayload).not.toHaveBeenCalled()

@@ -35,11 +35,21 @@ async function exchange(
   return response.json()
 }
 
-export async function directoryCredentials(config: WorkspaceConfiguration, signal: AbortSignal) {
-  const token = process.env.VERCEL_OIDC_TOKEN
+export async function directoryCredentials(
+  config: WorkspaceConfiguration,
+  signal: AbortSignal,
+  workloadToken?: string | null,
+) {
+  const preview = config.environment === 'preview'
+  const token = preview ? workloadToken : process.env.VERCEL_OIDC_TOKEN
   if (!token) throw new Error('Workload identity unavailable')
   const claims = decodeJwt(token)
-  if (claims.environment !== 'development' || typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now())
+  if (
+    claims.environment !== config.environment ||
+    (preview && claims.deployment_id !== process.env.VERCEL_DEPLOYMENT_ID) ||
+    typeof claims.exp !== 'number' ||
+    claims.exp * 1000 <= Date.now()
+  )
     throw new Error('Workload identity unavailable')
   const federated = exchangeResponse.parse(
     await exchange(

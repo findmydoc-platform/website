@@ -67,6 +67,7 @@ describe('TrustQualitySection', () => {
       <TrustQualitySection
         title="Comparison details for scenario 554"
         subtitle="Synthetic comparison introduction for scenario 554."
+        detailsLabel="Vergleich 554"
         numberLocale="de-DE"
         stats={[
           { value: 1200, suffix: '+', label: 'verified clinics', Icon: Hospital },
@@ -85,7 +86,8 @@ describe('TrustQualitySection', () => {
       expect(screen.getAllByText('1.200+')[0]).toBeInTheDocument()
     })
 
-    expect(screen.getByRole('list', { name: 'Comparison details' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Comparison details for scenario 554' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Vergleich 554' })).toBeInTheDocument()
     expect(screen.getAllByText('86')[0]).toBeInTheDocument()
     expect(screen.getByText('Fixture badge 772')).toBeInTheDocument()
   })

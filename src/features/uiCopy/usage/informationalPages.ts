@@ -44,6 +44,7 @@ function placements(
 
 const categories = { id: 'specialty-categories', label: 'Specialty categories' }
 const testimonials = { id: 'testimonials', label: 'Testimonials' }
+const partnerTeam = { id: 'partner-team', label: 'Team carousel' }
 const teasers = { id: 'blog-teasers', label: 'Article teasers' }
 const contact = { id: 'contact-form', label: 'Contact form' }
 const application = { id: 'clinic-application-form', label: 'Clinic application form' }
@@ -158,6 +159,8 @@ export const informationalCopyUsage = [
     ...applicationConditionalKeys,
   ]),
   ...placements(pages.partners, application, 'website.clinicApplication', applicationKeys, applicationConditionalKeys),
+  ...placements(pages.partners, partnerTeam, 'website.home.testimonials', ['carousel', 'slide']),
+  ...placements(pages.partners, partnerTeam, 'blog.archive.pagination', ['previous', 'next']),
   ...placements(pages.about, { id: 'about-actions', label: 'Page actions' }, 'website.aboutPage', [
     'compare',
     'contact',

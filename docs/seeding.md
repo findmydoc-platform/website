@@ -211,6 +211,27 @@ image references. Global documents are not deleted. Keeping baseline media IDs p
 references from becoming invalid between reset and seeding.
 
 ## Idempotency
+
+The initial collection steps import both languages for category titles, tag display names, clinic introductions,
+descriptive doctor qualifications, image alternatives and the descriptions of specialties, treatments and
+accreditations. The medical catalogs keep their shared source descriptions. Later gallery, portrait and activation steps reuse the same
+records. The shared source values identify the original qualifications and remain available for untranslated fields.
+These fixtures describe the seed data. Applying the schema migration does not translate existing editorial records.
+
+For records matched by stable ID, the collection importer reads both locales without fallback and fills only
+missing translations. It keeps existing text, nonempty qualification lists and explicitly empty image alternatives.
+If a missing storage object forces the importer to recreate an upload, it restores the saved translations in
+the same database transaction. The demo importer preserves existing localized post URLs. It skips deleted posts
+and posts with a draft in either locale, including the step that assigns related posts.
+When updating a medical catalog, the importer preserves existing source descriptions, names, treatment tags
+and specialties, including specialties that an editor moved to the root. It only uses a fixture translation if
+the source description is unchanged or missing.
+The importer writes English explicitly before applying German values, independent of the requesting user's
+locale. For the two-level specialty tree, children of active parents receive their translations first.
+The importer restores deleted parents before adding their children.
+This keeps a parent update from copying German breadcrumb IDs into an empty English translation when Payload
+resaves its children. For new trees, the parent still has to exist before its children can reference it.
+
 Baseline upserts ensure second run yields `{ created: 0 }` for each unit unless new reference data is added. Demo units skip creating duplicates using slug / unique lookups.
 
 Versioned review workflow fixtures additionally match each intended snapshot against native Payload versions before

@@ -9,6 +9,7 @@ type MediaSize = {
 type MediaLike = {
   url?: string | null
   alt?: string | null
+  localizedAlt?: string | null
   width?: number | null
   height?: number | null
   focalX?: number | null
@@ -134,6 +135,10 @@ const resolveObjectPosition = (media: MediaLike): string | undefined => {
   return `${focalX ?? 50}% ${focalY ?? 50}%`
 }
 
+export function resolveMediaAlt(media: NonNullable<MediaLike>): string | undefined {
+  return typeof media.localizedAlt === 'string' ? media.localizedAlt : (media.alt ?? undefined)
+}
+
 export function resolveMediaImage(
   media: MediaLike,
   options: {
@@ -144,7 +149,7 @@ export function resolveMediaImage(
   if (!media) return undefined
 
   const policy = MEDIA_IMAGE_POLICIES[options.usage]
-  const alt = media.alt ?? options.fallbackAlt ?? ''
+  const alt = resolveMediaAlt(media) ?? options.fallbackAlt ?? ''
   const sizes = media.sizes ?? {}
   const objectPosition = resolveObjectPosition(media)
 

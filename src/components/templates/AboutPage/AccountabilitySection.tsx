@@ -61,17 +61,22 @@ const TeamProfileLinks: React.FC<{ className?: string; member: AboutTeamMember; 
         'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm motion-safe:delay-100 motion-safe:duration-200 motion-reduce:animate-none',
         className,
       )}
-      aria-label={`${member.name} links`}
+      role="group"
+      aria-label={`${member.name} · ${contact.label}`}
     >
       {socialLinks.length > 0 ? (
-        <div className="flex items-center gap-2" aria-label={`${member.name} social profiles`}>
+        <div
+          className="flex items-center gap-2"
+          role="group"
+          aria-label={socialLinks.map((link) => link.label).join(', ')}
+        >
           {socialLinks.map((link) => {
             const opensCurrentPage = link.href.startsWith('#')
 
             return (
               <SocialLink
                 key={link.platform}
-                aria-label={`${member.name} on ${link.label}`}
+                aria-label={`${member.name} · ${link.label}`}
                 className="h-11 w-11 rounded-full text-secondary/58 hover:bg-primary/8 hover:text-primary focus-visible:ring-primary/35 focus-visible:ring-offset-site-canvas sm:h-9 sm:w-9"
                 href={link.href}
                 platform={link.platform}

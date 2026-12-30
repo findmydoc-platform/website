@@ -139,6 +139,7 @@ import * as migration_20261221_074424_clinic_visit_facilities from './20261221_0
 import * as migration_20261221_080348_clinic_offer_details from './20261221_080348_clinic_offer_details'
 import * as migration_20261221_082750_clinic_arrival_and_support from './20261221_082750_clinic_arrival_and_support'
 import * as migration_20261221_091707_doctor_inactive_default from './20261221_091707_doctor_inactive_default'
+import * as migration_20261230_141219_bilingual_public_labels from './20261230_141219_bilingual_public_labels'
 
 export const migrations = [
   {
@@ -845,5 +846,10 @@ export const migrations = [
     up: migration_20261221_091707_doctor_inactive_default.up,
     down: migration_20261221_091707_doctor_inactive_default.down,
     name: '20261221_091707_doctor_inactive_default',
+  },
+  {
+    up: migration_20261230_141219_bilingual_public_labels.up,
+    down: migration_20261230_141219_bilingual_public_labels.down,
+    name: '20261230_141219_bilingual_public_labels',
   },
 ]

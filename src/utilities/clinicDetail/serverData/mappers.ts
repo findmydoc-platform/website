@@ -73,6 +73,15 @@ const languageLabels = {
   en: new Intl.DisplayNames('en', { type: 'language', fallback: 'none' }),
 }
 
+function isOfficialQualification(value: string) {
+  const title = value.trim().replaceAll('.', '')
+  return (
+    /^(?:[A-Z]{2,}|[A-Z][a-z]+[A-Z]+|Dr med)$/.test(title) ||
+    title === 'MSc Implant Dentistry' ||
+    title === 'European Board of Plastic Surgery'
+  )
+}
+
 const DOCTOR_SPECIALTY_PRIORITY: Record<string, number> = {
   expert: 5,
   specialist: 4,
@@ -338,7 +347,14 @@ function mapDoctors({
       specialty: specialtyByDoctorId.get(doctor.id),
       ratingValue: typeof doctor.averageRating === 'number' ? doctor.averageRating : undefined,
       reviewCount: typeof reviewCount === 'number' ? reviewCount : undefined,
-      qualifications: doctor.qualifications,
+      qualifications: doctor.qualifications.map((qualification) => {
+        const credentials = qualification.split(/[,;/+&]/)
+        if (credentials.some(isOfficialQualification)) return qualification
+        return (
+          doctor.qualificationTranslations?.find(({ original }) => original === qualification)?.label.trim() ||
+          qualification
+        )
+      }),
       yearsExperience: typeof doctor.experienceYears === 'number' ? doctor.experienceYears : undefined,
       languages,
       description: doctor.localizedBiography?.trim() || (locale === 'en' ? doctor.biography?.trim() : undefined),

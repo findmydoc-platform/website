@@ -198,6 +198,7 @@ const unitDomTests = [
   'tests/unit/components/formLanguage.test.tsx',
   'tests/unit/components/landingCategories.test.tsx',
   'tests/unit/components/landingHeroSearchBar.test.tsx',
+  'tests/unit/components/localizedSearchLists.test.tsx',
   'tests/unit/components/lifecycleStatusPanel.test.tsx',
   'tests/unit/components/listingCard.test.tsx',
   'tests/unit/components/listingComparisonFilters.test.tsx',

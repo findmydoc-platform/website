@@ -14,7 +14,7 @@ import {
 } from '@/posthog/client-api'
 
 import { temporaryLandingLocaleFromPath } from '@/features/temporaryLandingMode/i18n'
-import { AUTH_CONFIRMATION_PATH } from '@/i18n/patientAuthPath'
+import { useDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getManagedLegalPageSlugFromPath } from '@/utilities/legalPages'
@@ -31,12 +31,9 @@ export function CookieConsentClientAdapter({ config, ...props }: CookieConsentCl
   const pathname = usePathname()
   const launcherSlot = useCookieConsentLauncherSlot()
   const path = pathname?.replace(/\/+$/, '') || '/'
-  const locale =
-    path === AUTH_CONFIRMATION_PATH
-      ? 'de'
-      : temporaryLandingLocaleFromPath(path) === 'tr'
-        ? 'en'
-        : publicPageLocaleFromPath(path)
+  const documentLanguage =
+    useDocumentLanguage() ?? temporaryLandingLocaleFromPath(path) ?? publicPageLocaleFromPath(path)
+  const locale = documentLanguage === 'tr' ? 'en' : documentLanguage
   const activeConfig = config && 'de' in config ? config[locale] : config
   const deferInitialPrompt = Boolean(
     getManagedLegalPageSlugFromPath(path) ||

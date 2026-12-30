@@ -115,6 +115,7 @@ export const LayoutStressTest: Story = {
           waitTime: { label: '2–3 weeks', minWeeks: 2, maxWeeks: 3 },
           tags: [
             'Orthopedics',
+            'Auslandskrankenversicherungsbescheinigung',
             'Sports medicine',
             'On-site physiotherapy',
             'Rehabilitation',
@@ -137,6 +138,11 @@ export const LayoutStressTest: Story = {
       return width > 0 && heading.scrollWidth <= heading.clientWidth + 1
     }
     await expect(titleFits()).toBe(true)
+    const tag = canvas.getByText('Auslandskrankenversicherungsbescheinigung')
+    await expect(tag.scrollWidth).toBeLessThanOrEqual(tag.clientWidth + 1)
+    const tagList = tag.parentElement
+    if (!tagList) throw new Error('Expected the label inside the tag list')
+    await expect(tag.getBoundingClientRect().right).toBeLessThanOrEqual(tagList.getBoundingClientRect().right + 1)
     await expect(canvas.getByRole('link', { name: 'Details' })).toHaveAttribute('href')
     await expect(canvas.getByRole('link', { name: 'Compare' })).toHaveAttribute('href')
   },

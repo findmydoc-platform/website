@@ -5,6 +5,7 @@ import type { PayloadRequest } from 'payload'
 const afterMock = vi.hoisted(() => vi.fn())
 vi.mock('next/server', () => ({ after: afterMock }))
 
+import { Tags } from '@/collections/Tags'
 import {
   dispatchClinicPairChangeRevalidation,
   dispatchClinicTreatmentChangeRevalidation,
@@ -80,6 +81,23 @@ describe('clinic surface revalidation hooks', () => {
         'surface:listing-comparison',
       ]),
     )
+  })
+
+  it('invalidates comparison results after a translated tag changes or disappears', async () => {
+    const doc = { id: 61, name: 'Shared', displayName: 'Test' }
+    const req = buildReq()
+    const collection = { slug: 'tags' } as unknown as AfterChangeArgs['collection']
+    const base = { doc, req, collection, context: req.context }
+    for (const hook of Tags.hooks?.afterChange ?? []) {
+      await hook({ ...base, data: doc, operation: 'update', previousDoc: doc })
+    }
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:tags', 'surface:listing-comparison']))
+    vi.clearAllMocks()
+    for (const hook of Tags.hooks?.afterDelete ?? []) {
+      await hook({ ...base, id: doc.id })
+    }
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:tags', 'surface:listing-comparison']))
+    expect(getPathCalls()).toEqual([])
   })
 
   it('revalidates approved clinic detail paths and listing tags', () => {

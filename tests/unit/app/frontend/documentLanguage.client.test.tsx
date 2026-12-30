@@ -8,6 +8,7 @@ const route = vi.hoisted(() => ({ pathname: '/pflege/deutschland' }))
 
 vi.mock('next/navigation', () => ({
   usePathname: () => route.pathname,
+  useSearchParams: () => new URLSearchParams(),
 }))
 
 afterEach(() => {

@@ -370,6 +370,205 @@ describe('importCollection', () => {
     })
   })
 
+  it('writes the first translation in the seed source language even for a German request', async () => {
+    const request = { locale: 'de' as const }
+    const update = vi.fn(async () => ({ id: 'tag-1-id' }))
+    mockLoadSeedFile.mockResolvedValueOnce([
+      { stableId: 'tag-1', name: 'Shared', displayName: { de: 'Beispiel', en: 'Example' } },
+    ])
+
+    await importCollection({
+      payload: makePayload({ update: update as unknown as Payload['update'] }),
+      kind: 'baseline',
+      collection: 'tags',
+      fileName: 'tags',
+      localizedFields: ['displayName'],
+      resolvers: makeResolvers(),
+      req: request,
+    })
+
+    expect(mockUpsertByStableId).toHaveBeenCalledWith(
+      expect.anything(),
+      'tags',
+      expect.objectContaining({ displayName: 'Example' }),
+      expect.objectContaining({ req: expect.objectContaining({ locale: 'en' }) }),
+    )
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ locale: 'de', data: { displayName: 'Beispiel' } }))
+    expect(request.locale).toBe('de')
+  })
+
+  it('fills only missing translations on a repeat import, including empty localized arrays', async () => {
+    const qualifications = {
+      en: [{ original: 'Surgeon', label: 'Surgeon' }],
+      de: [{ original: 'Surgeon', label: 'Chirurg' }],
+    }
+    const edited = [{ original: 'Surgeon', label: 'Edited' }]
+    const docs = [
+      { stableId: 'doctor-1', qualificationTranslations: { en: edited, de: [] } },
+      { stableId: 'doctor-2', qualificationTranslations: { de: edited } },
+    ]
+    const find = vi.fn(async () => ({ docs }))
+    const update = vi.fn(async () => ({}))
+    mockLoadSeedFile.mockResolvedValueOnce(
+      docs.map(({ stableId }) => ({ stableId, qualificationTranslations: qualifications })),
+    )
+
+    await importCollection({
+      payload: makePayload({
+        find: find as unknown as Payload['find'],
+        update: update as unknown as Payload['update'],
+      }),
+      kind: 'demo',
+      collection: 'doctors',
+      fileName: 'doctors',
+      localizedFields: ['qualificationTranslations'],
+      resolvers: makeResolvers(),
+    })
+
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ locale: 'all', fallbackLocale: false, depth: 0 }))
+    expect(mockUpsertByStableId.mock.calls.map((call) => call[2])).toEqual([
+      { stableId: 'doctor-1' },
+      { stableId: 'doctor-2', qualificationTranslations: qualifications.en },
+    ])
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'doctor-1-id',
+        locale: 'de',
+        data: { qualificationTranslations: qualifications.de },
+      }),
+    )
+  })
+
+  it('does not replace edited medical sources or relationships when completing a treatment translation', async () => {
+    const stableId = 'treatment-1'
+    const description = { root: { children: [{ text: 'Original' }] } }
+    const saved = {
+      stableId,
+      name: 'Edited treatment',
+      description: { root: { children: [{ text: 'Edited source' }] } },
+      medicalSpecialty: 18,
+      tags: [8],
+      displayName: { en: 'Edited treatment' },
+    }
+    const find = vi.fn().mockResolvedValue({ docs: [saved] })
+    const update = vi.fn()
+    mockLoadSeedFile.mockResolvedValueOnce([
+      {
+        stableId,
+        name: 'Treatment',
+        description,
+        medicalSpecialtyStableId: 'original',
+        tagsStableIds: [],
+        displayName: { en: 'Treatment', de: 'Behandlung' },
+        localizedDescription: { en: description, de: { root: { children: [{ text: 'Originaltext' }] } } },
+      },
+    ])
+    const result = await importCollection({
+      payload: makePayload({ find, update }),
+      kind: 'baseline',
+      collection: 'treatments',
+      fileName: 'treatments',
+      mapping: [
+        {
+          sourceField: 'medicalSpecialtyStableId',
+          targetField: 'medicalSpecialty',
+          collection: 'medical-specialties',
+          required: true,
+        },
+        { sourceField: 'tagsStableIds', targetField: 'tags', collection: 'tags', many: true },
+      ],
+      localizedFields: ['displayName', 'localizedDescription'],
+      resolvers: makeResolvers(),
+    })
+    expect(result.failures).toEqual([])
+    expect(mockUpsertByStableId.mock.calls[0]?.[2]).toEqual({ stableId })
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ locale: 'de', data: { displayName: 'Behandlung' } }))
+  })
+
+  it('keeps an editorially detached specialty at the root when filling a translation', async () => {
+    const stableId = 'detached'
+    const find = vi
+      .fn()
+      .mockResolvedValue({ docs: [{ stableId, displayName: { en: 'Topic' }, parentSpecialty: null }] })
+    const update = vi.fn()
+    mockLoadSeedFile.mockResolvedValueOnce([
+      { stableId, displayName: { en: 'Topic', de: 'Thema' }, parentSpecialtyStableId: 'original' },
+    ])
+    const result = await importCollection({
+      payload: makePayload({ find, update }),
+      kind: 'baseline',
+      collection: 'medical-specialties',
+      fileName: 'medicalSpecialties',
+      localizedFields: ['displayName'],
+      mapping: [
+        { sourceField: 'parentSpecialtyStableId', targetField: 'parentSpecialty', collection: 'medical-specialties' },
+      ],
+      resolvers: makeResolvers(),
+    })
+    expect(result.failures).toEqual([])
+    expect(mockUpsertByStableId.mock.calls[0]?.[2]).toEqual({ stableId })
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ locale: 'de', data: { displayName: 'Thema' } }))
+  })
+
+  it('restores trashed specialty parents before importing new children', async () => {
+    const parent = { stableId: 'root', name: 'Root' }
+    const child = { stableId: 'child', name: 'Child', parentSpecialtyStableId: parent.stableId }
+    mockLoadSeedFile.mockResolvedValueOnce([parent, child])
+    const find = vi.fn().mockResolvedValue({ docs: [{ ...parent, deletedAt: '2025-01-02T00:00:00Z' }] })
+    await importCollection({
+      payload: makePayload({ find }),
+      kind: 'baseline',
+      collection: 'medical-specialties',
+      fileName: 'medicalSpecialties',
+      localizedFields: ['displayName', 'localizedDescription'],
+      mapping: [
+        { sourceField: 'parentSpecialtyStableId', targetField: 'parentSpecialty', collection: 'medical-specialties' },
+      ],
+      resolvers: makeResolvers(),
+    })
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ deletedAt: true }) }))
+    expect(mockUpsertByStableId.mock.calls.map((call) => call[2].stableId)).toEqual(['root', 'child'])
+  })
+
+  it('keeps both published post addresses and excludes withdrawn posts from relation updates', async () => {
+    const published = {
+      stableId: 'published',
+      title: { en: 'Title' },
+      slug: { en: 'editorial', de: 'redaktion' },
+      _status: { en: 'published', de: 'published' },
+    }
+    const draft = { ...published, stableId: 'withdrawn', _status: { en: 'published', de: 'draft' } }
+    const find = vi.fn().mockResolvedValue({ docs: [published, draft] })
+    const update = vi.fn()
+    mockLoadSeedFile.mockResolvedValueOnce(
+      [published, draft].map(({ stableId }) => ({
+        stableId,
+        title: { en: 'Title', de: 'Titel' },
+        slug: 'fixture',
+        _status: 'published',
+      })),
+    )
+    const result = await importCollection({
+      payload: makePayload({ find, update }),
+      kind: 'demo',
+      collection: 'posts',
+      fileName: 'posts',
+      localizedFields: ['title'],
+      resolvers: makeResolvers(),
+    })
+    expect(result.failures).toEqual([])
+    expect(mockUpsertByStableId).toHaveBeenCalledTimes(1)
+    expect(mockUpsertByStableId.mock.calls[0]?.[2]).toMatchObject({ slug: 'editorial', generateSlug: false })
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        locale: 'de',
+        data: expect.objectContaining({ slug: 'redaktion', generateSlug: false }),
+      }),
+    )
+    expect(result.importedPostStableIds).toEqual(['published'])
+  })
+
   it('publishes complete demo Post translations with their stable public slug', async () => {
     const englishContent = {
       root: {

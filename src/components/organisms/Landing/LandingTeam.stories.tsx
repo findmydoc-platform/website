@@ -28,6 +28,7 @@ const meta = {
   tags: ['autodocs', 'domain:landing', 'layer:organism', 'status:stable', 'used-in:block:landing-team'],
   args: {
     team: clinicTeamData,
+    controls: { carousel: 'Galerie', slide: 'Eintrag', previous: 'Zurück im Team', next: 'Weiter im Team' },
     title: 'Our Team',
     description:
       'We are a multidisciplinary team with backgrounds in healthcare, international patient management, medical marketing, and platform technology.',
@@ -62,13 +63,18 @@ export const MixedPhotoDisplayModes: Story = {
 }
 
 const carouselNavigationBase: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     const slides = canvas.getAllByRole('group')
     const firstSlide = slides[0]!
+    await expect(canvas.getByRole('region', { name: args.title })).toHaveAttribute(
+      'aria-roledescription',
+      args.controls.carousel,
+    )
+    await expect(firstSlide).toHaveAttribute('aria-roledescription', args.controls.slide)
 
-    const nextButton = canvas.getByRole('button', { name: 'Next slide' })
-    const prevButton = canvas.getByRole('button', { name: 'Previous slide' })
+    const nextButton = canvas.getByRole('button', { name: 'Weiter im Team' })
+    const prevButton = canvas.getByRole('button', { name: 'Zurück im Team' })
     const initialLeft = firstSlide.getBoundingClientRect().left
 
     await expect(nextButton).toBeEnabled()

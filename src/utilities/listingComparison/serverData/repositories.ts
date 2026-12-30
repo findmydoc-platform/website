@@ -1,4 +1,5 @@
 import { PublicPairRead } from '@/features/clinicPairs/eligibility'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -120,11 +121,13 @@ export async function findAllSpecialties(payload: Payload): Promise<MedicalSpeci
   })
 }
 
-async function findAllApprovedClinics(payload: Payload): Promise<Clinic[]> {
+async function findAllApprovedClinics(payload: Payload, locale: UiCopyLocale): Promise<Clinic[]> {
   return collectAllPages<Clinic>(async (page) => {
     const result = await payload.find({
       collection: 'clinics',
       depth: 1,
+      locale,
+      fallbackLocale: false,
       page,
       limit: QUERY_PAGE_SIZE,
       pagination: true,
@@ -171,12 +174,15 @@ async function findAvailableClinicMediaFiles(): Promise<ReadonlySet<string> | un
   }
 }
 
-export async function findListingComparisonCatalog(payload: Payload): Promise<ListingComparisonCatalogSnapshot> {
+export async function findListingComparisonCatalog(
+  payload: Payload,
+  locale: UiCopyLocale,
+): Promise<ListingComparisonCatalogSnapshot> {
   const [cityDocs, treatmentDocs, specialtyDocs, approvedClinics, availableClinicMediaFiles] = await Promise.all([
     findAllCities(payload),
     findAllTreatments(payload),
     findAllSpecialties(payload),
-    findAllApprovedClinics(payload),
+    findAllApprovedClinics(payload, locale),
     findAvailableClinicMediaFiles(),
   ])
 

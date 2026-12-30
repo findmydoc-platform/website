@@ -7,7 +7,7 @@ import RichText from '@/blocks/_shared/RichText'
 import type { MapCmsLinkHref } from '@/blocks/_shared/utils'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 import { versionPayloadMediaFileUrl } from '@/utilities/media/fileUrls'
-import { resolveMediaImage } from '@/utilities/media/resolveMediaImage'
+import { resolveMediaAlt, resolveMediaImage } from '@/utilities/media/resolveMediaImage'
 
 export type ResolveImageDisclosure = (
   choice: PlatformContentMedia['aiDisclosure'],
@@ -57,11 +57,10 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
       src = m.url ? versionPayloadMediaFileUrl(m.url, m.updatedAt) : undefined
       width = m.width || undefined
       height = m.height || undefined
-      alt = m.alt || undefined
+      alt = resolveMediaAlt(m)
       type = 'video'
     } else {
       const image = resolveMediaImage(m, {
-        fallbackAlt: m.alt || undefined,
         usage: 'content',
       })
       src = image?.src
@@ -72,12 +71,13 @@ const MediaBlockComponent: React.FC<Props> = (props) => {
       quality = image?.quality
       if (image && !staticImage) aiDisclosure = resolveImageDisclosure?.(m.aiDisclosure, m.aiDisclosureOnImage)
     }
-    if (m.caption) {
+    const caption = m.localizedCaption ?? m.caption
+    if (caption) {
       captionNode = (
         <RichText
           className="text-sm text-muted-foreground"
           contentLocale={contentLocale}
-          data={m.caption}
+          data={caption}
           enableGutter={false}
           enableProse={false}
           mapLinkHref={mapLinkHref}

@@ -9,6 +9,8 @@ import { beforeChangePlatformContentMedia } from './hooks/beforeChangePlatformCo
 import { stableIdBeforeChangeHook, stableIdField } from '@/collections/common/stableIdField'
 import {
   buildMediaAltField,
+  buildLocalizedMediaAltField,
+  buildLocalizedMediaCaptionField,
   buildMediaCaptionField,
   buildMediaCreatedByField,
   buildMediaPrefixField,
@@ -61,8 +63,10 @@ export const PlatformContentMedia: CollectionConfig = {
   },
   fields: [
     stableIdField(),
-    buildMediaAltField(),
-    buildMediaCaptionField(),
+    buildMediaAltField({ label: 'Default alt text' }),
+    buildMediaCaptionField({ label: 'Default caption' }),
+    buildLocalizedMediaAltField(),
+    buildLocalizedMediaCaptionField(),
     buildMediaCreatedByField({
       relationTo: 'platformStaff',
     }),

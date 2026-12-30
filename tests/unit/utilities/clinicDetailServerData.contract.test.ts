@@ -52,6 +52,8 @@ type MockData = {
 
 type FindCall = {
   collection: string
+  locale?: string
+  fallbackLocale?: false
   overrideAccess?: boolean
   select?: Record<string, unknown>
 }
@@ -406,6 +408,8 @@ function createMockPayload(data: MockData, findCalls: FindCall[] = []): Payload 
   return {
     find: async (args: {
       collection: keyof MockData
+      locale?: string
+      fallbackLocale?: false
       page?: number
       limit?: number
       select?: Record<string, unknown>
@@ -414,7 +418,13 @@ function createMockPayload(data: MockData, findCalls: FindCall[] = []): Payload 
       overrideAccess?: boolean
       pagination?: boolean
     }) => {
-      findCalls.push({ collection: args.collection, overrideAccess: args.overrideAccess, select: args.select })
+      findCalls.push({
+        collection: args.collection,
+        overrideAccess: args.overrideAccess,
+        select: args.select,
+        locale: args.locale,
+        fallbackLocale: args.fallbackLocale,
+      })
       const source = data[args.collection] ?? []
 
       const accessFiltered =
@@ -904,6 +914,46 @@ describe('getClinicDetailServerData (contract)', () => {
       languages: ['Englisch', 'Spanisch'],
       image: { alt: 'Ärztin vor dem Untersuchungszimmer', src: '/api/doctorMedia/file/doctor-amelia.jpg' },
     })
+  })
+
+  it('translates matching qualification descriptions without changing or reordering credentials', async () => {
+    const calls: FindCall[] = []
+    const data: MockData = {
+      ...mockData,
+      doctors: [
+        {
+          ...mockData.doctors[0],
+          qualifications: ['MD', 'Special training', 'FAAP', 'MSc Implant Dentistry', 'MD, PhD', 'Dr. med.', 'MBBS'],
+          qualificationTranslations: [
+            { original: 'MD', label: 'Doktor' },
+            { original: 'MD, PhD', label: 'Doktortitel' },
+            { original: 'Dr. med.', label: 'Arzt' },
+            { original: 'MBBS', label: 'Medizinstudium' },
+            { original: 'MSc Implant Dentistry', label: 'Master' },
+            { original: 'Previous qualification', label: 'Alte Erklärung' },
+            { original: 'Special training', label: 'Zusatzweiterbildung' },
+          ],
+        },
+      ],
+    }
+    const result = await getClinicDetailServerData(createMockPayload(data, calls), 'berlin-health-clinic', {
+      draft: false,
+      locale: 'de',
+    })
+    expect(calls.find(({ collection }) => collection === 'doctors')).toMatchObject({
+      locale: 'de',
+      fallbackLocale: false,
+      select: { qualificationTranslations: true, qualifications: true },
+    })
+    expect(result?.doctors[0]?.qualifications).toEqual([
+      'MD',
+      'Zusatzweiterbildung',
+      'FAAP',
+      'MSc Implant Dentistry',
+      'MD, PhD',
+      'Dr. med.',
+      'MBBS',
+    ])
   })
 
   it('maps approved clinic data without loading the disabled gallery', async () => {

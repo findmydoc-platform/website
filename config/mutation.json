@@ -29,6 +29,47 @@
     "vitest.mutation.config.ts"
   ],
   "targets": {
+    "public-cache-tag-eligibility": {
+      "mutate": "src/utilities/cachePolicy/index.ts:891-893",
+      "tests": ["tests/unit/utilities/cachePolicy.test.ts"],
+      "dependencies": []
+    },
+    "comparison-tag-invalidation": {
+      "mutate": "src/utilities/cacheRevalidation/planner.ts:466-469",
+      "tests": [
+        "tests/unit/hooks/revalidateClinicSurfaces.test.ts",
+        "tests/unit/utilities/cacheRevalidation/listingTaxonomies.test.ts"
+      ],
+      "dependencies": [
+        "src/collections/Tags.ts",
+        "src/hooks/revalidateClinicSurfaces.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "tag-cache-hooks": {
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:810-811",
+      "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
+      "dependencies": [
+        "src/collections/Tags.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "tag-hook-registration": {
+      "mutate": "src/collections/Tags.ts:28-29",
+      "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
+      "dependencies": [
+        "src/hooks/revalidateClinicSurfaces.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "session-method": {
       "mutate": "src/auth/utilities/sessionAuthentication.ts:31-63",
       "tests": [
@@ -527,6 +568,14 @@
     }
   },
   "exclusions": {
+    "src/collections/Accreditation.ts": "Adds an optional localized rich text field. The medical description integration tests cover the original and both translations.",
+    "src/collections/ClinicMedia/index.ts": "Reuses existing localized field definitions. The clinic media access and publication rules are unchanged.",
+    "src/collections/DoctorMedia/index.ts": "Reuses the localized alt field without modifying doctor media access or upload behavior.",
+    "src/collections/Doctors.ts": "Adds an optional localized array. The clinic detail contract tests cover matching translations to original qualifications.",
+    "src/collections/MedicalSpecialties.ts": "Adds an optional localized description. Integration tests cover the original text, both locales and the specialty hierarchy.",
+    "src/collections/PlatformContentMedia/index.ts": "Adds optional localized alt and caption fields. The media resolver tests cover language selection and preservation of original text.",
+    "src/collections/Treatments.ts": "Adds an optional localized rich text field. The medical description integration tests cover both translations and the shared source.",
+    "src/collections/common/mediaCollection.ts": "The two new field builders only return static Payload field definitions. The generated schema and media resolver tests cover the storage and read contracts.",
     "src/auth/actions/patientVerificationContext.ts": "The only change adds the optional session identifier to the encrypted receipt schema. The patient-session target checks the identifier on a retry after the full cookie round trip.",
     "src/auth/actions/protocol/http.ts": "Only the import and local names of the provider functions changed. The session-password target covers the shared transport and runs again if this adapter changes."
   }

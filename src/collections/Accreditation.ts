@@ -58,9 +58,17 @@ export const Accreditation: CollectionConfig = {
       name: 'description',
       type: 'richText',
       admin: {
-        description: 'What this accreditation covers',
+        description: 'Original description of the accreditation, shared across languages.',
       },
       required: true,
+    },
+    {
+      name: 'localizedDescription',
+      type: 'richText',
+      localized: true,
+      admin: {
+        description: 'Explain what the accreditation covers in the selected language.',
+      },
     },
     {
       name: 'icon',

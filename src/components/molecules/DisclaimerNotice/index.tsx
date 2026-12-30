@@ -141,7 +141,7 @@ export function DisclaimerNotice({
   return (
     <aside
       lang={lang}
-      aria-label={accessibleLabel ?? (routeLabel ? `${routeLabel} disclaimer` : 'Disclaimer')}
+      aria-label={accessibleLabel ?? routeLabel ?? title}
       className={cn(
         'flex items-start gap-3 rounded-xl border border-border/60 shadow-xs',
         surfaceClasses(surface),

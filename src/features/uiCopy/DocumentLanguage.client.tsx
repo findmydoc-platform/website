@@ -1,7 +1,7 @@
 'use client'
 
-import { usePathname } from 'next/navigation'
-import { type ReactNode, useCallback, useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { createContext, type ReactNode, useCallback, useContext, useState } from 'react'
 
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isAuthConfirmationPath, uiCopyLocaleFromPath } from '@/i18n/requestLocale'
@@ -9,6 +9,11 @@ import type { ContentLocale } from '@/utilities/contentLocalization'
 import type { TemporaryLandingLocale } from '@/features/temporaryLandingMode/i18n'
 
 type DocumentLocale = ContentLocale | TemporaryLandingLocale
+const ActiveDocumentLanguage = createContext<DocumentLocale | undefined>(undefined)
+
+export function useDocumentLanguage() {
+  return useContext(ActiveDocumentLanguage)
+}
 
 export function CmsDocumentLanguage({
   locale,
@@ -37,6 +42,10 @@ export function DocumentLanguage({
 }) {
   const pathname = usePathname()
   const [initialPath] = useState(pathname)
+  const search = useSearchParams()
+  const confirmationLocale =
+    pathname && isAuthConfirmationPath(pathname) ? (uiCopyLocaleFromPath(pathname, search) ?? 'en') : null
+  const [locale, setLocale] = useState(confirmationLocale ?? initialLocale)
   const observeLanguage = useCallback(
     (root: HTMLDivElement | null) => {
       if (!root) return
@@ -44,13 +53,13 @@ export function DocumentLanguage({
       const updateLanguage = () => {
         const explicitLocale = root.querySelector<HTMLElement>('[data-document-language]')?.lang
         const path = pathname || window.location.pathname
-        const defaultLocale = isAuthConfirmationPath(path)
-          ? (uiCopyLocaleFromPath(path, new URLSearchParams(window.location.search)) ?? 'en')
-          : pathname === initialPath && initialLocale
-            ? initialLocale
-            : publicPageLocaleFromPath(path)
-        const next = explicitLocale || defaultLocale
+        const defaultLocale =
+          confirmationLocale ??
+          (pathname === initialPath && initialLocale ? initialLocale : publicPageLocaleFromPath(path))
+        const next =
+          explicitLocale === 'de' || explicitLocale === 'en' || explicitLocale === 'tr' ? explicitLocale : defaultLocale
         if (document.documentElement.lang !== next) document.documentElement.lang = next
+        setLocale(next)
       }
       const observer = new MutationObserver(updateLanguage)
       observer.observe(root, {
@@ -62,12 +71,14 @@ export function DocumentLanguage({
       updateLanguage()
       return () => observer.disconnect()
     },
-    [initialLocale, initialPath, pathname],
+    [confirmationLocale, initialLocale, initialPath, pathname],
   )
 
   return (
-    <div ref={observeLanguage} className="contents">
-      {children}
-    </div>
+    <ActiveDocumentLanguage.Provider value={locale}>
+      <div ref={observeLanguage} className="contents">
+        {children}
+      </div>
+    </ActiveDocumentLanguage.Provider>
   )
 }

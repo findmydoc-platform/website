@@ -6,7 +6,12 @@ import { unstable_cache } from 'next/cache'
 import type { City, Clinic, MedicalSpecialty, Treatment } from '@/payload-types'
 import { getTaxonomyDisplayName, getTaxonomySearchLabels } from '@/features/listingComparison/taxonomy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import { buildCollectionTag, buildSitemapTag, buildSurfaceTag } from '@/utilities/cachePolicy'
+import {
+  buildCollectionTag,
+  buildSitemapTag,
+  buildSurfaceTag,
+  LISTING_COMPARISON_COLLECTIONS,
+} from '@/utilities/cachePolicy'
 import { buildFreshnessSignals } from '@/utilities/freshness'
 import { findLatestIsoTimestampString } from '@/utilities/timestamps'
 import { slugify } from '@/utilities/slugify'
@@ -79,15 +84,7 @@ const getCachedListingComparisonCacheFacets = () =>
 
 export const buildListingComparisonDataCacheTags = (): string[] => [
   buildSurfaceTag('listing-comparison'),
-  buildCollectionTag('clinics'),
-  buildCollectionTag('clinictreatments'),
-  buildCollectionTag('doctors'),
-  buildCollectionTag('doctortreatments'),
-  buildCollectionTag('reviews'),
-  buildCollectionTag('treatments'),
-  buildCollectionTag('medical-specialties'),
-  buildCollectionTag('cities'),
-  buildCollectionTag('countries'),
+  ...LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag),
   buildSitemapTag('pages'),
 ]
 
@@ -298,7 +295,7 @@ export async function getListingComparisonServerData(
   const initialQueryState = parsed.state
 
   const { cityDocs, treatmentDocs, specialtyDocs, approvedClinics, availableClinicMediaFiles } =
-    await findListingComparisonCatalog(payload)
+    await findListingComparisonCatalog(payload, locale)
   const totalAvailableResults = approvedClinics.length
   const verifiedClinics = approvedClinics.filter((clinic) => isVerifiedClinic(clinic)).length
   const treatmentTypes = treatmentDocs.length

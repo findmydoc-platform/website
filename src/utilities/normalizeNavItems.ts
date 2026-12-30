@@ -18,6 +18,7 @@ function resolveLinkType(value: unknown): SupportedLinkType | null {
 }
 
 export type HeaderSubItem = {
+  current?: boolean
   href: string
   label: string | null
   hrefLang?: string
@@ -25,6 +26,7 @@ export type HeaderSubItem = {
 }
 
 export type HeaderNavItem = {
+  current?: boolean
   href?: string
   label: string | null
   hrefLang?: string

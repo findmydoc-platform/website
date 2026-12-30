@@ -161,13 +161,13 @@ const desktopHoverToleranceBase: Story = {
     const canvas = within(canvasElement)
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
-    await fireEvent.mouseOver(trigger)
+    await fireEvent.pointerOver(trigger, { pointerType: 'mouse' })
     const submenuItem = await canvas.findByRole('link', { name: 'All Clinics' })
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    await fireEvent.mouseOut(trigger, { relatedTarget: firstLevelLink })
+    await fireEvent.pointerOut(trigger, { pointerType: 'mouse', relatedTarget: firstLevelLink })
     await expect(submenuItem).toBeVisible()
-    await fireEvent.mouseOut(firstLevelLink, { relatedTarget: submenuItem })
+    await fireEvent.pointerOut(firstLevelLink, { pointerType: 'mouse', relatedTarget: submenuItem })
 
     const view = canvasElement.ownerDocument.defaultView!
     await new Promise<void>((resolve) => {
@@ -176,9 +176,17 @@ const desktopHoverToleranceBase: Story = {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await expect(submenuItem).toBeVisible()
 
-    await fireEvent.mouseOut(submenuItem, { relatedTarget: firstLevelLink })
+    await fireEvent.pointerOut(submenuItem, { pointerType: 'mouse', relatedTarget: firstLevelLink })
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
     expect(submenuItem).not.toBeInTheDocument()
+
+    await fireEvent.pointerOver(trigger, { pointerType: 'touch' })
+    await fireEvent.pointerOut(trigger, { pointerType: 'touch' })
+    await fireEvent.mouseOver(trigger)
+    await fireEvent.click(trigger)
+    await fireEvent.mouseOut(trigger)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(canvas.getByRole('link', { name: 'All Clinics' })).toBeVisible()
   },
 }
 

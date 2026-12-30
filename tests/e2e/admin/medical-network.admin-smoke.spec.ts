@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { getAdminJourneyDefinition, executeAdminJourney } from '../helpers/adminJourneys'
-import { CANONICAL_NAME_FIELD_LABEL } from '../helpers/adminJourneys/steps'
+import { CANONICAL_NAME_FIELD_LABEL, MEDICAL_SPECIALTY_DESCRIPTION_LABEL } from '../helpers/adminJourneys/steps'
 import { createBrowserIssueCollector, expectNoBrowserIssues, openAdminCollectionPage } from '../helpers/adminUI'
 
 test.describe.configure({ mode: 'serial' })
@@ -35,6 +35,10 @@ test('platform staff can create a medical specialty from the admin UI @smoke', a
   })
 
   await expect(page.getByLabel(CANONICAL_NAME_FIELD_LABEL)).toHaveValue(result.state.specialtyName)
+  await expect(page.getByLabel(MEDICAL_SPECIALTY_DESCRIPTION_LABEL)).toHaveValue(
+    'Created during Playwright admin journey',
+  )
+  await expect(page.getByRole('textbox', { name: 'Localized Description' })).toHaveValue('')
   await expectNoBrowserIssues(issues)
 })
 

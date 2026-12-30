@@ -296,9 +296,12 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     expect(boundary.verify).not.toHaveBeenCalled()
   })
   test('does not install a session or provision for a token belonging to another subject', async () => {
-    const other = { ...user, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email_confirmed_at: new Date().toISOString() }
-    boundary.verify.mockResolvedValue(syntheticEmailVerification(other, 'magiclink'))
+    boundary.verify.mockImplementationOnce(async () => {
+      user = { ...user, email_confirmed_at: new Date().toISOString() }
+      return syntheticEmailVerification({ ...user, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, 'magiclink')
+    })
     const response = await submit(await staged())
+    expect(boundary.verify).toHaveBeenCalledOnce()
     expect(response.status).toBe(400)
     expect(boundary.setSession).not.toHaveBeenCalled()
     expect(

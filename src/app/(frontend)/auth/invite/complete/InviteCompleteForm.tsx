@@ -178,7 +178,10 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
     }
 
     const result = await updateSupabasePassword(current.accessToken, validation.data.password).catch(() => null)
-    if (result?.error?.code === 'weak_password' || result?.error?.code === 'same_password') {
+    if (
+      result?.error?.status === 422 &&
+      (result.error.code === 'weak_password' || result.error.code === 'same_password')
+    ) {
       setFormState({ status: 'idle', error: null, success: false })
       formValidation.setCustomFieldError(
         'password',

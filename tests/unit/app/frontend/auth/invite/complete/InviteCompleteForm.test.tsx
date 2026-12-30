@@ -173,6 +173,18 @@ describe('InviteCompleteForm', () => {
     },
   )
 
+  it('does not blame the password when a service error returns a rejection code', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code: 'weak_password' }, { status: 503 }))
+    render(<InviteCompleteForm />)
+    const input = screen.getByLabelText('New password')
+    await waitFor(() => expect(input).toBeEnabled())
+    setNewPassword()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to set your password. Please try again.')
+    expect(input).not.toHaveAttribute('aria-invalid', 'true')
+    expect(input).toBeEnabled()
+    expect(input).toHaveValue('PatientPass123')
+  })
+
   it('keeps entered values available for a manual retry if claims verification is temporarily unavailable', async () => {
     render(<InviteCompleteForm />)
     const input = screen.getByLabelText('New password')

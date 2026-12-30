@@ -332,9 +332,11 @@ test('returning to the top with the filter jump focused keeps the home link clic
   await page.keyboard.press('Tab')
   await expect(jump).toBeFocused()
   await page.keyboard.press('Home')
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await expect(home).toBeInViewport({ ratio: 1 })
   await expect(jump).toBeFocused()
   await expect(jump).toBeInViewport({ ratio: 1 })
+  await home.click({ trial: true, timeout: 3000 })
   const maximum = page.getByRole('slider').last()
   await maximum.evaluate((slider) =>
     window.scrollBy({ top: slider.getBoundingClientRect().top - 32, behavior: 'instant' }),
@@ -349,7 +351,7 @@ test('returning to the top with the filter jump focused keeps the home link clic
       }),
     )
     .toBe(true)
-  await page.keyboard.press('Home')
+  await page.mouse.wheel(0, await page.evaluate(() => -window.scrollY))
   await expect(home).toBeInViewport({ ratio: 1 })
   await expect(jump).toBeFocused()
   await expect(jump).toBeInViewport({ ratio: 1 })

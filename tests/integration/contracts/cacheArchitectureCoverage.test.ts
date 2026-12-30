@@ -542,7 +542,17 @@ const getTagVariableInputs = (variable: ts.VariableDeclaration, checker: ts.Type
     if (!ts.isIdentifier(node) || node.text !== name || node === variable.name) return
     if (resolveTagDeclaration(node, checker) !== variable) return
 
-    const parent = node.parent
+    let usage: ts.Expression = node
+    while (
+      ts.isParenthesizedExpression(usage.parent) ||
+      ts.isAsExpression(usage.parent) ||
+      ts.isTypeAssertionExpression(usage.parent) ||
+      ts.isSatisfiesExpression(usage.parent) ||
+      (ts.isConditionalExpression(usage.parent) && usage.parent.condition !== usage)
+    ) {
+      usage = usage.parent
+    }
+    const parent = usage.parent
     if (
       ts.isShorthandPropertyAssignment(parent) ||
       (ts.isPropertyAssignment(parent) && getPropertyName(parent.name) === 'tags') ||
@@ -879,7 +889,7 @@ describe('Cache architecture coverage gate', () => {
         const mapped = () => [...collections.map(tag)]
         const tags = mapped()
         tags.push(tag('pages'))
-        const cached = unstable_cache(async () => null, [], { tags })
+        const cached = (active: boolean) => unstable_cache(async () => null, [], { tags: active ? tags : [tag('pages')] })
       `,
     })
 

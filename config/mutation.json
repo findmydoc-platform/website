@@ -220,7 +220,7 @@
       ]
     },
     "recovery-session": {
-      "mutate": "src/auth/actions/websiteRecoveryCompletion.ts:135-140",
+      "mutate": "src/auth/actions/websiteRecoveryCompletion.ts:136-141",
       "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
       "dependencies": [
         "src/auth/actions/websiteRecoveryContext.ts",
@@ -265,7 +265,7 @@
       ]
     },
     "session-password": {
-      "mutate": "src/auth/utilities/supabasePassword.ts:29-37",
+      "mutate": "src/auth/utilities/supabasePassword.ts:29-55",
       "tests": [
         "tests/unit/auth/authActionProtocolProvider.test.ts",
         "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx"
@@ -278,6 +278,31 @@
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "src/auth/utilities/invitationSession.ts",
         "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "password-rejection": {
+      "mutate": "src/auth/utilities/supabaseAuthPolicy.ts:57-58",
+      "tests": [
+        "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx",
+        "tests/unit/auth/authActionProtocolHttp.test.ts",
+        "tests/unit/auth/websiteRecoveryCompletion.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/supabasePassword.ts",
+        "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
+        "src/auth/actions/protocol/http.ts",
+        "src/auth/actions/protocol/passwordCompletion.ts",
+        "src/auth/actions/websiteRecoveryCompletion.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "protocol-password": {
+      "mutate": "src/auth/actions/protocol/passwordCompletion.ts:101-107",
+      "tests": ["tests/unit/auth/authActionProtocolHttp.test.ts"],
+      "dependencies": [
+        "src/auth/actions/protocol/http.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/supabasePassword.ts"
       ]
     }
   },

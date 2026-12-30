@@ -80,6 +80,7 @@ describe('auth-action ordinary Supabase boundary', () => {
     expect(String(url)).toBe('https://auth.example.invalid/auth/v1/user')
     expect(init?.method).toBe('PUT')
     expect(init?.redirect).toBe('error')
+    expect(new Headers(init?.headers).get('X-Supabase-Api-Version')).toBe('2024-01-01')
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
     expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${token}`)
     expect(new Headers(init?.headers).get('apikey')).toBe('offline-public-key')
@@ -108,6 +109,24 @@ describe('auth-action ordinary Supabase boundary', () => {
     expect(await updateSupabasePassword(token, password)).toEqual({
       data: { user: null },
       error: { status: 422, code: 'weak_password' },
+    })
+  })
+
+  it.each([
+    [{ code: 422, error_code: 'weak_password' }, null, 'weak_password'],
+    [{ code: 422, error_code: 'same_password' }, '2024-01-01', 'same_password'],
+    [{ code: 'validation_failed', error_code: 'weak_password' }, '2024-01-01', 'validation_failed'],
+    [{ code: 'weak_password', error_code: 'validation_failed' }, null, 'validation_failed'],
+    [{ code: 'weak_password', error_code: 'validation_failed' }, '2023-12-31', 'validation_failed'],
+    [{ code: 422, error_code: false }, null, undefined],
+    [null, null, undefined],
+  ] as const)('uses the password error format for %j with API version %s', async (body, version, expected) => {
+    const headers = new Headers()
+    if (version) headers.set('X-Supabase-Api-Version', version)
+    fetchBoundary.mockResolvedValueOnce(Response.json(body, { status: 422, headers }))
+    expect(await updateSupabasePassword(token, password)).toStrictEqual({
+      data: { user: null },
+      error: { status: 422, code: expected },
     })
   })
 

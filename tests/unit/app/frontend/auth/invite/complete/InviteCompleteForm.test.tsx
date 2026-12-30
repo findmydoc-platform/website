@@ -155,23 +155,25 @@ describe('InviteCompleteForm', () => {
     expect(supabaseAuthMock.setSession).toHaveBeenCalledOnce()
     expect(screen.getByLabelText('New password')).toBeDisabled()
   })
-  it.each(['same_password', 'weak_password'])(
-    'marks and focuses the field for %s without exposing provider details',
-    async (code) => {
-      vi.mocked(fetch).mockResolvedValueOnce(
-        Response.json({ code, message: 'private-provider-detail' }, { status: 422 }),
-      )
-      render(<InviteCompleteForm />)
-      const input = screen.getByLabelText('New password')
-      await waitFor(() => expect(input).toBeEnabled())
-      setNewPassword()
-      await waitFor(() => expect(input).toHaveFocus())
-      expect(input).toHaveAttribute('aria-invalid', 'true')
-      expect(input).toHaveAccessibleDescription()
-      expect(screen.queryByText('private-provider-detail')).not.toBeInTheDocument()
-      expect(routerMock.replace).not.toHaveBeenCalled()
-    },
-  )
+  it.each([
+    { code: 'same_password' },
+    { code: 'weak_password' },
+    { code: 422, error_code: 'same_password' },
+    { code: 422, error_code: 'weak_password' },
+  ])('marks and focuses the field for %s without exposing provider details', async (detail) => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ ...detail, message: 'private-provider-detail' }, { status: 422 }),
+    )
+    render(<InviteCompleteForm />)
+    const input = screen.getByLabelText('New password')
+    await waitFor(() => expect(input).toBeEnabled())
+    setNewPassword()
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription()
+    expect(screen.queryByText('private-provider-detail')).not.toBeInTheDocument()
+    expect(routerMock.replace).not.toHaveBeenCalled()
+  })
 
   it('does not blame the password when a service error returns a rejection code', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code: 'weak_password' }, { status: 503 }))
@@ -179,10 +181,13 @@ describe('InviteCompleteForm', () => {
     const input = screen.getByLabelText('New password')
     await waitFor(() => expect(input).toBeEnabled())
     setNewPassword()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to set your password. Please try again.')
+    expect(await screen.findByRole('alert')).toBeVisible()
     expect(input).not.toHaveAttribute('aria-invalid', 'true')
     expect(input).toBeEnabled()
     expect(input).toHaveValue('PatientPass123')
+    fireEvent.click(screen.getByRole('button'))
+    await screen.findByRole('link', { name: 'Return to sign in' })
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('keeps entered values available for a manual retry if claims verification is temporarily unavailable', async () => {

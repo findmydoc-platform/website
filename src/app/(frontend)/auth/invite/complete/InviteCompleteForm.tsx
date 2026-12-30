@@ -12,7 +12,7 @@ import { Button } from '@/components/atoms/button'
 import { Alert } from '@/components/atoms/alert'
 import { updateSupabasePassword } from '@/auth/utilities/supabasePassword'
 import { invitationBinding } from '@/auth/utilities/invitationSession'
-import { isTemporarySupabaseAuthError } from '@/auth/utilities/supabaseAuthPolicy'
+import { isSupabasePasswordRejection, isTemporarySupabaseAuthError } from '@/auth/utilities/supabaseAuthPolicy'
 import { createClient } from '@/auth/utilities/supaBaseClient'
 import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 import { prepareInvitationSession, InvitationVerificationUnavailable } from '@/auth/utilities/hydrateSessionFromHash'
@@ -178,10 +178,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
     }
 
     const result = await updateSupabasePassword(current.accessToken, validation.data.password).catch(() => null)
-    if (
-      result?.error?.status === 422 &&
-      (result.error.code === 'weak_password' || result.error.code === 'same_password')
-    ) {
+    if (isSupabasePasswordRejection(result?.error)) {
       setFormState({ status: 'idle', error: null, success: false })
       formValidation.setCustomFieldError(
         'password',

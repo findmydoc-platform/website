@@ -31,17 +31,26 @@ export async function updateSupabasePassword(accessToken: string, password: stri
     redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(10_000),
-    headers: { apikey: key, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      'X-Supabase-Api-Version': '2024-01-01',
+    },
     body: JSON.stringify({ password }),
   })
   const body: unknown = await response.json()
   if (!response.ok) {
-    const detail = z.object({ code: z.string().optional(), error_code: z.string().optional() }).safeParse(body)
+    const field = z.string().optional().catch(undefined)
+    const detail = z.object({ code: field, error_code: field }).safeParse(body)
+    const current = detail.data?.code
+    const legacy = detail.data?.error_code
+    const version = z.iso.date().safeParse(response.headers.get('X-Supabase-Api-Version'))
     return {
       data: { user: null },
       error: {
         status: response.status,
-        code: detail.success ? (detail.data.code ?? detail.data.error_code) : undefined,
+        code: version.success && version.data >= '2024-01-01' ? (current ?? legacy) : (legacy ?? current),
       },
     }
   }

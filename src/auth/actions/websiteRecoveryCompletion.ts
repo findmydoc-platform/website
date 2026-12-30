@@ -20,6 +20,7 @@ import { websiteRecoveryProgress } from './websiteRecoveryProgress'
 import { completeInquiryPreparationAccount } from '@/features/inquiryCommunication/service'
 import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
 import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
+import { isSupabasePasswordRejection } from '@/auth/utilities/supabaseAuthPolicy'
 
 export class InvalidWebsiteRecovery extends Error {}
 export class RecoveryPasswordRejected extends Error {}
@@ -258,7 +259,7 @@ export async function websiteRecoveryAuthority() {
             const result = await client.auth.updateUser({ password })
             execution.assertActive()
             if (result.error) {
-              if (result.error.status === 422 && ['weak_password', 'same_password'].includes(result.error.code ?? '')) {
+              if (isSupabasePasswordRejection(result.error)) {
                 const nextAttempt = grant.progressAttempt! + 1
                 await progress.write('ready', nextAttempt, execution)
                 const fresh = await load(context.actionId, grant, execution)

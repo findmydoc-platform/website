@@ -50,3 +50,9 @@ export function validateSupabaseUser(user: User | null): boolean {
   const userType = user.app_metadata?.user_type
   return typeof userType === 'string' && VALID_USER_TYPES.some((validUserType) => validUserType === userType)
 }
+
+export function isSupabasePasswordRejection(
+  error?: SupabaseAuthErrorLike | null,
+): error is { status: 422; code: 'weak_password' | 'same_password' } {
+  return error?.status === 422 && (error.code === 'weak_password' || error.code === 'same_password')
+}

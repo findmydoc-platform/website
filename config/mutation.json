@@ -383,7 +383,7 @@
       ]
     },
     "workspace-extend": {
-      "mutate": "src/auth/workspace/nonce.ts:41-47",
+      "mutate": "src/auth/workspace/nonce.ts:44-50",
       "tests": ["tests/unit/auth/workspaceSignIn.test.ts", "tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",
@@ -429,7 +429,7 @@
       ]
     },
     "workspace-challenge": {
-      "mutate": "src/auth/workspace/nonce.ts:32-37",
+      "mutate": "src/auth/workspace/nonce.ts:30-40",
       "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
       "dependencies": ["tests/fixtures/workspaceSignIn.ts", "src/auth/workspace/timing.ts"]
     },

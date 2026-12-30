@@ -34,6 +34,16 @@ const renderButton = vi.fn((target: HTMLElement) => {
 })
 const transport = vi.fn()
 
+function deferNextResponse() {
+  let finish!: (response: Response) => void
+  transport.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      finish = resolve
+    }),
+  )
+  return finish
+}
+
 function mount() {
   render(
     <LoginForm.Root userTypes="platform">
@@ -72,12 +82,7 @@ describe('Google sign-in inside the staff form', () => {
   }
 
   it('uses the server challenge once and navigates only after the server approves this session', async () => {
-    let approve!: (response: Response) => void
-    transport.mockReturnValueOnce(
-      new Promise<Response>((resolve) => {
-        approve = resolve
-      }),
-    )
+    const approve = deferNextResponse()
     const button = await ready()
     expect(initialize).toHaveBeenCalledWith(
       expect.objectContaining({ client_id: challenge.clientId, nonce: challenge.nonce, auto_select: false }),
@@ -197,12 +202,7 @@ describe('Google sign-in inside the staff form', () => {
     async (moved) => {
       await readyWithTimers()
       await advance(240000)
-      let finish!: (response: Response) => void
-      transport.mockReturnValueOnce(
-        new Promise<Response>((resolve) => {
-          finish = resolve
-        }),
-      )
+      const finish = deferNextResponse()
       const extend = screen.getByRole('button', { name: /Get more time/ })
       const password = screen.getByLabelText('Fixture password')
       extend.focus()
@@ -221,12 +221,7 @@ describe('Google sign-in inside the staff form', () => {
   it.each([true, false])('waits for a pending extension before handling a Google response, renewal %s', async (ok) => {
     const button = await readyWithTimers()
     await advance(240000)
-    let finish!: (response: Response) => void
-    transport.mockReturnValueOnce(
-      new Promise<Response>((resolve) => {
-        finish = resolve
-      }),
-    )
+    const finish = deferNextResponse()
     transport.mockResolvedValueOnce(Response.json({ ok: true }))
     fireEvent.click(screen.getByRole('button', { name: /Get more time/ }))
     fireEvent.click(button)

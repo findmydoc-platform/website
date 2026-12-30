@@ -1,1 +1,2 @@
-export const challengeLifetime = 5 * 60
+export const challengeLifetimeSeconds = 5 * 60
+export const challengeLifetimeMs = challengeLifetimeSeconds * 1000

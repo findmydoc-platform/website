@@ -5,7 +5,7 @@ import config from '@payload-config'
 import { applyPrivateAuthHeaders } from '@/auth/utilities/tokenHashCallback'
 import { workspaceConfiguration, workspaceOrigin, workspaceRuntime } from '@/auth/workspace/configuration'
 import { challengeCookie, createChallenge, extendChallenge } from '@/auth/workspace/nonce'
-import { challengeLifetime } from '@/auth/workspace/timing'
+import { challengeLifetimeSeconds } from '@/auth/workspace/timing'
 import { challengeConsumed } from '@/auth/workspace/approvals'
 import { signInWithWorkspace } from '@/auth/workspace/signIn'
 
@@ -57,7 +57,7 @@ function challengeResponse(response: NextResponse, value: string) {
     httpOnly: true,
     sameSite: 'strict',
     path: '/api/auth/workspace',
-    maxAge: value ? challengeLifetime : 0,
+    maxAge: value ? challengeLifetimeSeconds : 0,
   })
   return response
 }

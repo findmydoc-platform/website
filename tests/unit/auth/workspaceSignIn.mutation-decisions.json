@@ -2,7 +2,7 @@
   "only-verified-proofs-carry-oauth": {
     "kind": "equivalent",
     "reason": "verifySession constructs an oauth marker only on verified OAuth proofs. Both invalid and unavailable results lack the marker, so the remaining !verified.oauth test rejects each before any staff lookup. Verified password proofs lack it too.",
-    "sourceSha256": "2208ed6e9dd3ccc87b6677f9af7c4d3ac8f27d4b24c3cca44d1f0d49a5d491e0",
+    "sourceSha256": "80d607deab83dc657153ba8effe6fffbf4b88e2896ba6aa4e5b353f77d04885c",
     "mutant": {
       "line": 47,
       "column": 9,

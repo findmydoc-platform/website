@@ -46,19 +46,37 @@ export function useMobileMenuState(
       const previousOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
 
+      const header = menu.closest('header')
+      const trigger = menuButtonRef?.current
+      const positionMenu = () => {
+        if (trigger && getComputedStyle(trigger).display === 'none') {
+          if (menu.contains(document.activeElement) || document.activeElement === trigger) focusFallbackTarget()
+          close()
+          return
+        }
+        if (header)
+          menu.style.setProperty('--site-header-height', `${Math.max(0, header.getBoundingClientRect().bottom)}px`)
+      }
+      positionMenu()
+      const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(positionMenu) : null
+      if (header) observer?.observe(header)
+      if (trigger) observer?.observe(trigger)
+      window.addEventListener('scroll', positionMenu, { passive: true })
+
+      const handleFocus = (event: FocusEvent) => {
+        if (header && event.target instanceof Node && !header.contains(event.target)) close()
+      }
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key === 'Escape') close({ returnFocus: true })
       }
-      const mediaQuery = window.matchMedia?.('(min-width: 1024px)')
-      const handleViewportChange = (event: MediaQueryListEvent) => {
-        if (event.matches) close()
-      }
       document.addEventListener('keydown', handleKeyDown)
-      mediaQuery?.addEventListener('change', handleViewportChange)
+      document.addEventListener('focusin', handleFocus)
       return () => {
         document.body.style.overflow = previousOverflow
+        observer?.disconnect()
+        window.removeEventListener('scroll', positionMenu)
+        document.removeEventListener('focusin', handleFocus)
         document.removeEventListener('keydown', handleKeyDown)
-        mediaQuery?.removeEventListener('change', handleViewportChange)
         queueMicrotask(() => {
           if (!menu.isConnected && !menuButtonRef?.current?.isConnected) focusFallbackTarget()
         })

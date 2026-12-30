@@ -74,7 +74,7 @@ export function PublicLanguageSwitcher({
             className="min-h-11 min-w-11 gap-0.5 px-1 font-bold text-foreground sm:gap-1 sm:px-2"
           >
             {locale.toUpperCase()}
-            <ChevronDown aria-hidden className="size-3.5" />
+            <ChevronDown aria-hidden className="size-[14px]" />
           </Button>
         </PopoverTrigger>
         <PopoverContent
@@ -83,7 +83,7 @@ export function PublicLanguageSwitcher({
           lang={locale}
           align="center"
           sideOffset={8}
-          className="max-h-[var(--radix-popover-content-available-height)] w-48 max-w-[var(--radix-popover-content-available-width)] overflow-y-auto p-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+          className="max-h-[var(--radix-popover-content-available-height)] w-48 max-w-[var(--radix-popover-content-available-width)] overflow-y-auto overscroll-contain p-1 wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
           onOpenAutoFocus={(event) => {
             const panel = optionsPanel.current
             if (!panel) return
@@ -130,7 +130,7 @@ export function PublicLanguageSwitcher({
           lang={locale}
           aria-modal={true}
           closeLabel={confirmation.close}
-          className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-lg"
+          className="@container/language max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-sm grid-cols-1 overflow-y-auto overscroll-contain rounded-lg p-[16px] wrap-anywhere sm:p-6"
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             stay.current?.focus()
@@ -140,23 +140,23 @@ export function PublicLanguageSwitcher({
             trigger.current?.focus()
           }}
         >
-          <DialogHeader className="pr-8 text-left">
-            <DialogTitle>{confirmation.title}</DialogTitle>
-            <DialogDescription>{confirmation.description}</DialogDescription>
+          <DialogHeader className="text-left @max-[13rem]/language:pt-12">
+            <DialogTitle className="@min-[13rem]/language:pr-10">{confirmation.title}</DialogTitle>
+            <DialogDescription className="text-supporting-foreground">{confirmation.description}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
             <Button
               ref={stay}
               type="button"
               variant="outline"
-              className="min-h-11"
+              className="h-auto min-h-11 px-3 whitespace-normal"
               onClick={() => setPendingHref(null)}
             >
               {confirmation.stay}
             </Button>
             <Button
               type="button"
-              className="min-h-11"
+              className="h-auto min-h-11 px-3 whitespace-normal"
               onClick={() => {
                 if (!pendingHref) return
                 onConfirm(pendingHref)

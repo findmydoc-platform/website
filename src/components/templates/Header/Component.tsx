@@ -27,13 +27,13 @@ export const Header: React.FC<HeaderProps> = ({
   rightActions,
   showPreviewBadge = false,
 }) => (
-  <header className="relative z-40 bg-site-chrome [--site-header-height:4.25rem] sm:[--site-header-height:5.5rem]">
-    <Container className="flex items-center justify-between gap-2 px-3 py-3 min-[375px]:px-6 sm:gap-3 sm:px-8 sm:py-4 lg:px-12 xl:px-20 2xl:px-32">
+  <header className="@container/site-header relative z-40 bg-site-chrome has-[#header-mobile-navigation]:z-50">
+    <Container className="flex items-center justify-between gap-[8px] px-[12px] py-3 min-[375px]:px-[24px] sm:gap-3 sm:px-8 sm:py-4 lg:px-12 xl:px-20 2xl:px-32">
       <Link
         href={homeHref}
         hrefLang={homeHrefLang}
         data-site-home
-        className={languageSwitcher ? 'min-w-0' : 'shrink-0'}
+        className="flex min-h-11 min-w-[96px] items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:max-w-1/3"
       >
         <Logo
           loading="eager"
@@ -43,7 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
           showPreviewBadge={showPreviewBadge}
         />
       </Link>
-      <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3 [&_button]:shrink-0">
+      <div className="flex min-w-0 items-center gap-[8px] max-lg:shrink-0 sm:gap-3 [&_button]:shrink-0">
         {languageSwitcher}
         <HeaderNav navItems={navItems} copy={navigationCopy} />
         {rightActions}

@@ -18,6 +18,18 @@ export function syntheticSessionClaims(
   }
 }
 
+export function syntheticEmailVerification(user: { id: string }, method: string, extra: Record<string, unknown> = {}) {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const claims = {
+    ...syntheticSessionClaims(user.id, method).data?.claims,
+    iss: 'https://auth.example.invalid/auth/v1',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    ...extra,
+  }
+  const access_token = [encode({ alg: 'ES256', typ: 'JWT' }), encode(claims), encode('offline')].join('.')
+  return { data: { user, session: { user, access_token, refresh_token: 'offline-refresh' } }, error: null }
+}
+
 export function syntheticBearerSession(users: ReadonlyMap<string, { subject: string }>) {
   return {
     getSession: async () => ({ data: { session: null }, error: null }),

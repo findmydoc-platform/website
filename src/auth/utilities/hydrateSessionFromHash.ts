@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isTemporarySupabaseAuthError } from './supabaseAuthPolicy'
 import { invitationBinding, isInvitationBinding } from './invitationSession'
 import { callbackErrorKeys, verifyEmailSession } from './sessionAuthentication'
 
@@ -61,10 +62,33 @@ function consumeSupabaseAuthHashParams(): URLSearchParams | null {
   return params
 }
 
-export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<string | undefined> {
-  if (typeof window === 'undefined') return
+export class InvitationVerificationUnavailable extends Error {}
 
-  const params = consumeSupabaseAuthHashParams()
+export function prepareInvitationSession(supabase: SupabaseClient) {
+  let params = consumeSupabaseAuthHashParams()
+  let session: Promise<string | undefined> | undefined
+  return () => {
+    session ??= hydrateSessionFromHash(supabase, params)
+      .then((binding) => {
+        params = null
+        return binding
+      })
+      .catch((error: unknown) => {
+        if (error instanceof InvitationVerificationUnavailable || isTemporarySupabaseAuthError(error)) {
+          session = undefined
+          throw new InvitationVerificationUnavailable()
+        }
+        params = null
+        throw error
+      })
+    return session
+  }
+}
+
+export async function hydrateSessionFromHash(
+  supabase: SupabaseClient,
+  params = typeof window === 'undefined' ? null : consumeSupabaseAuthHashParams(),
+): Promise<string | undefined> {
   if (!params) return
 
   if (params.has('invitation')) {
@@ -86,8 +110,10 @@ export async function hydrateSessionFromHash(supabase: SupabaseClient): Promise<
     throw invalidInvitationSession()
 
   const proof = await verifyEmailSession(supabase.auth, accessToken)
+  if (proof.status === 'unavailable') throw new InvitationVerificationUnavailable()
   if (proof.status !== 'verified') throw invalidInvitationSession()
   const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+  if (isTemporarySupabaseAuthError(error)) throw new InvitationVerificationUnavailable()
   if (error || data.session?.user.id !== proof.subject || data.session.access_token !== accessToken) {
     throw invalidInvitationSession()
   }

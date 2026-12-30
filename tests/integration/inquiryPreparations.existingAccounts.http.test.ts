@@ -4,7 +4,7 @@ import type { User } from '@supabase/supabase-js'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import config from '@payload-config'
-import { syntheticSessionClaims } from '../fixtures/supabaseSession'
+import { syntheticEmailVerification, syntheticSessionClaims } from '../fixtures/supabaseSession'
 import { createTransactionalEmailWorker } from '@/features/transactionalEmail/worker'
 import { POST as login } from '@/app/api/auth/login/route'
 import { POST as register } from '@/app/api/auth/register/patient/route'
@@ -79,11 +79,9 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   }),
   createVerificationClient: () => ({
     auth: {
-      getClaims: async (token: string) =>
-        syntheticSessionClaims(token === 'existing-patient' ? provider.user?.id : undefined, 'recovery'),
       verifyOtp: async () => {
         provider.user = { ...provider.user!, email_confirmed_at: new Date().toISOString() }
-        return { data: { user: provider.user, session: { access_token: 'existing-patient' } }, error: null }
+        return syntheticEmailVerification(provider.user, 'recovery')
       },
     },
     commitSession: async () => {
@@ -127,6 +125,7 @@ describe('existing account inquiry continuation HTTP boundary', () => {
   let doctorId: number | string
   beforeEach(() => {
     vi.stubEnv('CI', 'false')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.invalid')
     vi.stubEnv(
       'AUTH_VERIFICATION_CORRELATION_KEYS_JSON',
       JSON.stringify({

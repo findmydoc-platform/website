@@ -67,7 +67,10 @@ function createPendingSessionClient(incoming: { name: string; value: string }[],
   const verifier = `${storageKey}-code-verifier`
   let pendingCookies: { name: string; value: string; options: CookieOptions }[] = []
   const client = createServerClient(url, key, {
-    ...(signal ? { global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', signal }) } } : {}),
+    global: {
+      fetch: (input, init) =>
+        fetch(input, { ...init, cache: 'no-store', redirect: 'error', ...(signal ? { signal } : {}) }),
+    },
     cookieOptions: { name: storageKey },
     cookies: {
       getAll: () =>

@@ -5,7 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import { AuthActions } from '@/collections/AuthActions'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
 import { bindAuthActionProtocol } from '@/auth/actions/protocol/http'
-import type { updateProtocolPassword } from '@/auth/actions/protocol/provider'
+import type { updateSupabasePassword } from '@/auth/utilities/supabasePassword'
 import { createActionReference, type AuthActionProtocolKeys } from '@/auth/actions/protocol/credentials'
 import type { DashboardActionFlow } from '@/auth/actions/contracts'
 import { protectAuthActionProtocolStorage } from '@/auth/actions/protocol/storage'
@@ -182,7 +182,7 @@ function fixture(flow: DashboardActionFlow = 'clinic-invitation') {
     created_at: new Date(start).toISOString(),
   } as User
   const verifyUser = vi.fn(async () => user)
-  const updatePassword = vi.fn<typeof updateProtocolPassword>(async () => {
+  const updatePassword = vi.fn<typeof updateSupabasePassword>(async () => {
     calls.push('password')
     return { data: { user: { id: user.id } }, error: null }
   })

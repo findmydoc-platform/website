@@ -15,7 +15,11 @@ import {
 } from './credentials'
 import { bindProtocolReplay, type ProtocolOutcome } from './replay'
 import { bindProtocolPasswordCompletion } from './passwordCompletion'
-import { authenticateProtocolPassword, updateProtocolPassword, verifyProtocolUser } from './provider'
+import {
+  authenticateSupabasePassword,
+  updateSupabasePassword,
+  verifySupabaseUser,
+} from '@/auth/utilities/supabasePassword'
 import { recordClinicInitialPasswordCompletion } from '@/auth/utilities/clinicAccountCompletion'
 
 const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
@@ -110,17 +114,17 @@ export function bindAuthActionProtocol(
   options: {
     keys: AuthActionProtocolKeys
     now?: () => number
-    verifyUser?: typeof verifyProtocolUser
-    updatePassword?: typeof updateProtocolPassword
-    authenticatePassword?: typeof authenticateProtocolPassword
+    verifyUser?: typeof verifySupabaseUser
+    updatePassword?: typeof updateSupabasePassword
+    authenticatePassword?: typeof authenticateSupabasePassword
     recoveryKeys?: ReturnType<typeof resolveRecoveryKeys>
   },
 ) {
   const { keys } = options
   const now = options.now ?? Date.now
-  const verifyUser = options.verifyUser ?? verifyProtocolUser
-  const updatePassword = options.updatePassword ?? updateProtocolPassword
-  const authenticatePassword = options.authenticatePassword ?? authenticateProtocolPassword
+  const verifyUser = options.verifyUser ?? verifySupabaseUser
+  const updatePassword = options.updatePassword ?? updateSupabasePassword
+  const authenticatePassword = options.authenticatePassword ?? authenticateSupabasePassword
   const replay = bindProtocolReplay(req, keys, now)
   const passwordCompletion = bindProtocolPasswordCompletion(req, keys.environment)
   function actions(flow: string) {

@@ -1,13 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-import { syntheticSessionClaims } from '../../../../fixtures/supabaseSession'
+import { syntheticEmailVerification } from '../../../../fixtures/supabaseSession'
 
 const flowId = 'c0dede24-a894-40a1-a9de-b3f1799142ff'
 const { verifyOtpMock, getClaims, commitSession } = vi.hoisted(() => ({
-  verifyOtpMock: vi
-    .fn()
-    .mockResolvedValue({ data: { session: { access_token: 'invited', user: { id: 'account' } } }, error: null }),
+  verifyOtpMock: vi.fn(),
   getClaims: vi.fn(),
   commitSession: vi.fn(),
 }))
@@ -45,8 +43,11 @@ function request(type: 'invite' | 'recovery', origin = 'http://localhost', body 
 describe('POST /api/auth/callback', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getClaims.mockResolvedValue(syntheticSessionClaims('account', 'invite'))
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.invalid')
+    verifyOtpMock.mockReset().mockResolvedValue(syntheticEmailVerification({ id: 'account' }, 'invite'))
+    getClaims.mockRejectedValue(new Error('offline'))
   })
+  afterEach(() => vi.unstubAllEnvs())
 
   it.each([
     undefined,
@@ -91,25 +92,79 @@ describe('POST /api/auth/callback', () => {
     ['account', 'oauth'],
     ['other', 'invite'],
   ])('does not publish an invalid %s / %s verification', async (subject, method) => {
-    getClaims.mockResolvedValueOnce(syntheticSessionClaims(subject, method))
+    verifyOtpMock.mockResolvedValueOnce(syntheticEmailVerification({ id: 'account' }, method, { sub: subject }))
     const response = await POST(request('invite').request)
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ code: 'INVALID_OR_EXPIRED_LINK' })
     expect(commitSession).not.toHaveBeenCalled()
   })
 
-  it('does not publish cookies for a verification without a session', async () => {
-    verifyOtpMock.mockResolvedValueOnce({ data: { session: null }, error: null })
+  it.each([null, {}, { id: 'other' }])('rejects a provider session with a mismatched user (%j)', async (user) => {
+    const { data } = syntheticEmailVerification({ id: 'account' }, 'invite')
+    verifyOtpMock.mockResolvedValueOnce({ data: { ...data, session: { ...data.session, user } }, error: null })
     const response = await POST(request('invite').request)
     expect(response.status).toBe(400)
     expect(commitSession).not.toHaveBeenCalled()
   })
 
-  it('retains the pending callback when session verification is unavailable', async () => {
-    getClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } })
+  it('requires an authenticated user in addition to the session identity', async () => {
+    const { data } = syntheticEmailVerification({ id: 'account' }, 'invite')
+    verifyOtpMock.mockResolvedValueOnce({ data: { ...data, user: null }, error: null })
+    expect((await POST(request('invite').request)).status).toBe(400)
+    expect(commitSession).not.toHaveBeenCalled()
+  })
+
+  it('does not publish cookies for a verification without a session', async () => {
+    verifyOtpMock.mockResolvedValueOnce({ data: { session: null, user: { id: 'account' } }, error: null })
+    const response = await POST(request('invite').request)
+    expect(response.status).toBe(400)
+    expect(commitSession).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { iss: 'https://other.example.invalid/auth/v1' },
+    { exp: 0 },
+    { exp: 'not-an-expiry' },
+    { session_id: 'bad-session' },
+    { role: 'anon' },
+    { aud: 'anon' },
+  ])('does not publish inconsistent provider evidence (%j)', async (change) => {
+    verifyOtpMock.mockResolvedValueOnce(syntheticEmailVerification({ id: 'account' }, 'invite', change))
+    expect((await POST(request('invite').request)).status).toBe(400)
+    expect(commitSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['missing-signature', 'unknown-algorithm', 'bad-encoding', 'expired'])(
+    'rejects %s in the direct provider response',
+    async (invalid) => {
+      const now = Date.now()
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Math.floor(now / 1000) * 1000)
+      try {
+        const response = syntheticEmailVerification(
+          { id: 'account' },
+          'invite',
+          invalid === 'expired' ? { exp: Math.floor(now / 1000) } : {},
+        )
+        const parts = response.data.session.access_token.split('.')
+        if (invalid === 'missing-signature') parts[2] = ''
+        if (invalid === 'unknown-algorithm')
+          parts[0] = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')
+        if (invalid === 'bad-encoding') parts[1] = 'unreadable'
+        response.data.session.access_token = parts.join('.')
+        verifyOtpMock.mockResolvedValueOnce(response)
+        expect((await POST(request('invite').request)).status).toBe(400)
+        expect(commitSession).not.toHaveBeenCalled()
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
+
+  it('keeps the original link available when a secure provider is not configured', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://auth.example.invalid')
     const response = await POST(request('invite').request)
     expect(response.status).toBe(503)
-    expect(response.headers.has('set-cookie')).toBe(false)
+    expect(verifyOtpMock).not.toHaveBeenCalled()
     expect(commitSession).not.toHaveBeenCalled()
   })
 
@@ -122,7 +177,7 @@ describe('POST /api/auth/callback', () => {
       redirectTo: input.next,
       invitation: expect.stringMatching(/^[a-f0-9]{64}$/),
     })
-    expect(getClaims).toHaveBeenCalledWith('invited')
+    expect(getClaims).not.toHaveBeenCalled()
     expect(commitSession).toHaveBeenCalledOnce()
     expect(verifyOtpMock).toHaveBeenCalledWith({ token_hash: 'secret-token-hash', type })
     expect(response.headers.get('set-cookie')).toContain('findmydoc_auth_token_hash=;')

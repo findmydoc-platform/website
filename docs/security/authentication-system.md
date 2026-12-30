@@ -49,11 +49,18 @@ The generic code callback reads only the local PKCE verifier. Both the code exch
 confirmation stage cookies until the session passes these checks. Each pending invitation has a random identifier.
 The confirmation tab must present the identifier that matches the current cookie before the server consumes the link.
 
+For one-time email links, a fresh server client with no incoming session sends the token hash to the configured
+Supabase project over HTTPS. It refuses redirects. The Website checks the returned user, session, issuer, expiry
+and email sign-in evidence directly in that response. This avoids a second provider call between consuming the link
+and saving the receipt. Only the server's verification adapter can supply that response. Browser tokens and all
+subsequent requests still require independent verification with Supabase.
+
 The browser client disables automatic URL sign-in. The invitation page removes the fragment before analytics starts.
 Native links verify the access token before installing it. Server callbacks pass a fingerprint of the verified subject
 and session in the fragment. The fingerprint alone grants no access. The form checks the signed session against the
 original fingerprint when it opens and again when it submits. It writes the password with that exact token. A token
 refresh within the same session works. A second tab that switches sessions cannot redirect the password change.
+A temporary verification failure keeps the form available for a manual retry in the original tab.
 
 `app_metadata.user_type` selects only `platform`, `clinic`, or `patient`. It never grants role, clinic, or approval. Payload reads those facts from the resolved principal for every request and rejects missing, duplicate, conflicting, or ineligible staff principals.
 

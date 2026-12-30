@@ -19,6 +19,16 @@ const sessionClaims = z.object({
   amr: z.array(z.object({ method: z.string(), timestamp: z.number().int().positive() })).min(1),
 })
 
+export function classifyEmailClaims(claims: unknown, subject?: string): SessionProof {
+  const parsed = sessionClaims.safeParse(claims)
+  if (!parsed.success || (subject !== undefined && parsed.data.sub !== subject)) return { status: 'invalid' }
+  const methods = parsed.data.amr.map((factor) => factor.method)
+  if (!methods.some((method) => emailFactors.has(method))) return { status: 'invalid' }
+  if (methods.some((method) => !emailFactors.has(method) && !additionalFactors.has(method)))
+    return { status: 'invalid' }
+  return { status: 'verified', subject: parsed.data.sub, sessionId: parsed.data.session_id }
+}
+
 export async function verifyEmailSession(
   auth: Pick<SessionAuth, 'getClaims'>,
   token: string,
@@ -28,13 +38,7 @@ export async function verifyEmailSession(
   try {
     const { data, error } = await auth.getClaims(token)
     if (error) return { status: isTemporarySupabaseAuthError(error) ? 'unavailable' : 'invalid' }
-    const parsed = sessionClaims.safeParse(data?.claims)
-    if (!parsed.success || (subject !== undefined && parsed.data.sub !== subject)) return { status: 'invalid' }
-    const methods = parsed.data.amr.map((factor) => factor.method)
-    if (!methods.some((method) => emailFactors.has(method))) return { status: 'invalid' }
-    if (methods.some((method) => !emailFactors.has(method) && !additionalFactors.has(method)))
-      return { status: 'invalid' }
-    return { status: 'verified', subject: parsed.data.sub, sessionId: parsed.data.session_id }
+    return classifyEmailClaims(data?.claims, subject)
   } catch {
     return { status: 'unavailable' }
   }

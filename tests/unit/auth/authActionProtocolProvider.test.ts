@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  authenticateProtocolPassword,
-  updateProtocolPassword,
-  verifyProtocolUser,
-} from '@/auth/actions/protocol/provider'
+  authenticateSupabasePassword,
+  updateSupabasePassword,
+  verifySupabaseUser,
+} from '@/auth/utilities/supabasePassword'
 
 const subject = randomUUID()
 const token = 'offline-session'
@@ -26,7 +26,7 @@ describe('auth-action ordinary Supabase boundary', () => {
     fetchBoundary.mockResolvedValueOnce(
       Response.json({ access_token: token, refresh_token: 'offline-refresh', user: { id: subject } }),
     )
-    expect(await authenticateProtocolPassword('synthetic@example.invalid', password)).toEqual({
+    expect(await authenticateSupabasePassword('synthetic@example.invalid', password)).toEqual({
       accessToken: token,
       subject,
     })
@@ -51,7 +51,7 @@ describe('auth-action ordinary Supabase boundary', () => {
             ? Response.json({ message: password }, { status: 400 })
             : Response.json({ access_token: token }),
         )
-      await expect(authenticateProtocolPassword('synthetic@example.invalid', password)).rejects.toThrow()
+      await expect(authenticateSupabasePassword('synthetic@example.invalid', password)).rejects.toThrow()
       expect(fetchBoundary).toHaveBeenCalledOnce()
     },
   )
@@ -59,7 +59,7 @@ describe('auth-action ordinary Supabase boundary', () => {
     fetchBoundary.mockResolvedValueOnce(
       Response.json({ id: subject, email: 'synthetic@example.invalid', app_metadata: { user_type: 'clinic' } }),
     )
-    expect(await verifyProtocolUser(token)).toMatchObject({ id: subject, app_metadata: { user_type: 'clinic' } })
+    expect(await verifySupabaseUser(token)).toMatchObject({ id: subject, app_metadata: { user_type: 'clinic' } })
     expect(fetchBoundary).toHaveBeenCalledOnce()
     const [url, init] = fetchBoundary.mock.calls[0]!
     expect(String(url)).toBe('https://auth.example.invalid/auth/v1/user')
@@ -71,7 +71,7 @@ describe('auth-action ordinary Supabase boundary', () => {
 
   it('observes one ordinary authenticated password PUT, without an Admin endpoint or retry', async () => {
     fetchBoundary.mockResolvedValueOnce(Response.json({ id: subject }))
-    expect(await updateProtocolPassword(token, password)).toMatchObject({
+    expect(await updateSupabasePassword(token, password)).toMatchObject({
       data: { user: { id: subject } },
       error: null,
     })
@@ -79,6 +79,8 @@ describe('auth-action ordinary Supabase boundary', () => {
     const [url, init] = fetchBoundary.mock.calls[0]!
     expect(String(url)).toBe('https://auth.example.invalid/auth/v1/user')
     expect(init?.method).toBe('PUT')
+    expect(init?.redirect).toBe('error')
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
     expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${token}`)
     expect(new Headers(init?.headers).get('apikey')).toBe('offline-public-key')
     expect(init?.body).toBe(JSON.stringify({ password }))
@@ -90,7 +92,7 @@ describe('auth-action ordinary Supabase boundary', () => {
     fetchBoundary.mockResolvedValueOnce(
       Response.json({ id: subject, email: 'synthetic@example.invalid', app_metadata: { user_type: 'clinic' } }),
     )
-    expect(await updateProtocolPassword(token, password)).toStrictEqual({
+    expect(await updateSupabasePassword(token, password)).toStrictEqual({
       data: { user: { id: subject } },
       error: null,
     })
@@ -103,7 +105,7 @@ describe('auth-action ordinary Supabase boundary', () => {
         { status: 422 },
       ),
     )
-    expect(await updateProtocolPassword(token, password)).toEqual({
+    expect(await updateSupabasePassword(token, password)).toEqual({
       data: { user: null },
       error: { status: 422, code: 'weak_password' },
     })
@@ -111,17 +113,17 @@ describe('auth-action ordinary Supabase boundary', () => {
 
   it('does not retry a lost password response or manufacture a success from a malformed response', async () => {
     fetchBoundary.mockRejectedValueOnce(new Error('Synthetic connection loss.'))
-    await expect(updateProtocolPassword(token, password)).rejects.toThrow()
+    await expect(updateSupabasePassword(token, password)).rejects.toThrow()
     expect(fetchBoundary).toHaveBeenCalledOnce()
     fetchBoundary.mockResolvedValueOnce(Response.json({ success: true }))
-    await expect(updateProtocolPassword(token, password)).rejects.toThrow('Auth-action protocol unavailable.')
+    await expect(updateSupabasePassword(token, password)).rejects.toThrow('Supabase Auth unavailable.')
     expect(fetchBoundary).toHaveBeenCalledTimes(2)
   })
 
   it('rejects invalid current sessions and distinguishes infrastructure failure internally', async () => {
     fetchBoundary.mockResolvedValueOnce(Response.json({ code: 'bad_jwt' }, { status: 401 }))
-    expect(await verifyProtocolUser(token)).toBeNull()
+    expect(await verifySupabaseUser(token)).toBeNull()
     fetchBoundary.mockResolvedValueOnce(Response.json({ code: 'unexpected_failure' }, { status: 500 }))
-    await expect(verifyProtocolUser(token)).rejects.toThrow('Auth-action protocol unavailable.')
+    await expect(verifySupabaseUser(token)).rejects.toThrow('Supabase Auth unavailable.')
   })
 })

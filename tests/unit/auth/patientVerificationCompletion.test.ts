@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import type { Payload } from 'payload'
 import type { User } from '@supabase/supabase-js'
 import { createEmailCommandStorage } from '../../helpers/emailCommandStorage'
-import { syntheticSessionClaims } from '../../fixtures/supabaseSession'
+import { syntheticEmailVerification, syntheticSessionClaims } from '../../fixtures/supabaseSession'
 import { requestPatientVerification } from '@/auth/actions/patientVerificationRequests'
 import { GET, POST } from '@/app/auth/callback/route'
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
@@ -53,6 +53,7 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-03T12:00:00Z'))
     vi.stubEnv('CI', 'false')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.invalid')
     vi.stubEnv('VERCEL_ENV', '')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
     vi.stubEnv('AUTH_VERIFICATION_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [key] }))
@@ -72,11 +73,9 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
       getUserById: vi.fn(async () => ({ data: { user }, error: null })),
     }
     boundary.verify.mockReset().mockImplementation(async () => {
+      if (user.email_confirmed_at) return { data: { user: null, session: null }, error: { status: 400 } }
       user = { ...user, email_confirmed_at: new Date().toISOString() }
-      return {
-        data: { user, session: { user, access_token: 'offline-access', refresh_token: 'offline-refresh' } },
-        error: null,
-      }
+      return syntheticEmailVerification(user, 'magiclink')
     })
     boundary.getUser.mockReset().mockImplementation(async () => ({ data: { user }, error: null }))
     boundary.getClaims.mockReset().mockResolvedValue(syntheticSessionClaims(subject, 'magiclink'))
@@ -210,10 +209,22 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     },
   )
 
-  test('does not install a session that the verification provider could not prove', async () => {
+  test('confirms the patient with the direct provider response even when a second service call would fail', async () => {
     boundary.getClaims.mockResolvedValue({ data: null, error: { status: 503 } })
-    expect((await submit(await staged())).status).toBe(503)
+    expect((await submit(await staged())).status).toBe(200)
+    expect(boundary.setSession).toHaveBeenCalledOnce()
+    expect(storage.rows.patients!.size).toBe(1)
+    expect(boundary.verify).toHaveBeenCalledOnce()
+  })
+
+  test('does not provision or sign in a matching patient when the first response carries OAuth evidence', async () => {
+    boundary.verify.mockImplementationOnce(async () => {
+      user = { ...user, email_confirmed_at: new Date().toISOString() }
+      return syntheticEmailVerification(user, 'oauth')
+    })
+    expect((await submit(await staged())).status).toBe(400)
     expect(boundary.setSession).not.toHaveBeenCalled()
+    expect(storage.rows.patients!.size).toBe(0)
   })
 
   test('retains a confirmed receipt when the post-consumption authority recheck is temporarily unavailable', async () => {
@@ -285,13 +296,8 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     expect(boundary.verify).not.toHaveBeenCalled()
   })
   test('does not install a session or provision for a token belonging to another subject', async () => {
-    boundary.verify.mockResolvedValue({
-      data: {
-        user: { ...user, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email_confirmed_at: new Date().toISOString() },
-        session: {},
-      },
-      error: null,
-    })
+    const other = { ...user, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email_confirmed_at: new Date().toISOString() }
+    boundary.verify.mockResolvedValue(syntheticEmailVerification(other, 'magiclink'))
     const response = await submit(await staged())
     expect(response.status).toBe(400)
     expect(boundary.setSession).not.toHaveBeenCalled()

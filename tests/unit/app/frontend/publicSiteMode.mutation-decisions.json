@@ -2,7 +2,7 @@
   "anonymous-after-auth-failure": {
     "kind": "equivalent",
     "reason": "The catch returns null. An empty catch resolves to undefined. The Holding actor normalizes both with a nullish fallback, and the platform check reads optional metadata. Neither result grants the exemption.",
-    "sourceSha256": "f04fac526844a24717c5b3672794ded01360ba0b2becd0c03e475dbf9779f6bc",
+    "sourceSha256": "faf81b80572c32c2da202914355e8a6225230e5161d58dd150886647406fc230",
     "mutant": {
       "line": 79,
       "column": 11,

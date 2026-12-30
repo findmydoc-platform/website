@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { invitationBinding } from '@/auth/utilities/invitationSession'
-import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
-import { createVerificationClient } from '@/auth/utilities/supaBaseServer'
+import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
 import {
   applyPrivateAuthHeaders,
   clearPendingTokenHashCookie,
@@ -47,19 +46,13 @@ export async function POST(request: NextRequest) {
     return response
   }
   try {
-    const supabase = createVerificationClient()
-    const { data, error } = await supabase.auth.verifyOtp({
-      token_hash: callback.tokenHash,
-      type: callback.type,
-    })
-    if (error) return isDefinitiveVerificationRejection(error) ? rejected() : unavailable()
-    const session = data.session
-    if (!session?.user.id) return rejected()
-    const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
-    if (proof.status === 'unavailable') return unavailable()
-    if (proof.status !== 'verified') return rejected()
-    const response = jsonResponse({ redirectTo: callback.next, invitation: await invitationBinding(proof) }, 200)
-    await supabase.commitSession()
+    const verification = await verifyServerEmailOtp(callback.tokenHash, callback.type)
+    if (verification.error) return isDefinitiveVerificationRejection(verification.error) ? rejected() : unavailable()
+    const response = jsonResponse(
+      { redirectTo: callback.next, invitation: await invitationBinding(verification.proof) },
+      200,
+    )
+    await verification.commitSession()
     clearPendingTokenHashCookie(response)
     return response
   } catch {

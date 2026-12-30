@@ -9,7 +9,7 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
-import { syntheticSessionClaims } from '../fixtures/supabaseSession'
+import { syntheticEmailVerification, syntheticSessionClaims } from '../fixtures/supabaseSession'
 import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -81,18 +81,10 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   }),
   createVerificationClient: () => ({
     auth: {
-      getClaims: async (token: string) =>
-        syntheticSessionClaims(token === 'synthetic-patient' ? provider.user?.id : undefined, 'magiclink'),
       verifyOtp: async () => {
         provider.verifications++
         provider.user = { ...provider.user!, email_confirmed_at: new Date().toISOString() }
-        return {
-          data: {
-            user: provider.user,
-            session: { user: provider.user, access_token: 'synthetic-patient', refresh_token: 'synthetic-refresh' },
-          },
-          error: null,
-        }
+        return syntheticEmailVerification(provider.user, 'magiclink')
       },
     },
     commitSession: async () => {
@@ -124,6 +116,7 @@ describe('authorized inquiry preparation HTTP boundary', () => {
   let patientId: number
   beforeEach(() => {
     vi.stubEnv('CI', 'false')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.invalid')
     vi.stubEnv('AUTH_VERIFICATION_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [key] }))
   })
   afterEach(() => {

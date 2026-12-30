@@ -120,6 +120,59 @@ describe('InviteCompleteForm', () => {
     expect(supabaseAuthMock.updateUser).not.toHaveBeenCalled()
   })
 
+  it.each(['invite-link', 'server-callback', 'install-session'])(
+    'retries a temporary %s error without adopting another session',
+    async (failure) => {
+      if (failure === 'server-callback')
+        window.history.replaceState({}, '', '/auth/invite/complete#invitation=' + invitation)
+      if (failure === 'install-session')
+        supabaseAuthMock.setSession.mockResolvedValueOnce({ data: { session: null }, error: { status: 503 } })
+      else supabaseAuthMock.getClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } })
+      render(<InviteCompleteForm />)
+      const input = screen.getByLabelText('New password')
+      expect(await screen.findByRole('alert')).toBeVisible()
+      expect(input).toBeDisabled()
+      expect(window.location.hash).toBe('')
+      expect(routerMock.replace).not.toHaveBeenCalled()
+      expect(fetch).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(input).toBeEnabled())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(supabaseAuthMock.setSession).toHaveBeenCalledTimes(
+        failure === 'server-callback' ? 0 : failure === 'install-session' ? 2 : 1,
+      )
+    },
+  )
+  it('does not reinstall the link over a different session during a manual retry', async () => {
+    supabaseAuthMock.getSession.mockResolvedValueOnce({ error: { status: 503 }, data: { session: null } })
+    render(<InviteCompleteForm />)
+    await screen.findByRole('alert')
+    supabaseAuthMock.getClaims.mockResolvedValueOnce(
+      syntheticSessionClaims(account, 'invite', 'a2625a4a-7053-4329-b9ef-d3b9495e4d72'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+    expect(supabaseAuthMock.setSession).toHaveBeenCalledOnce()
+    expect(screen.getByLabelText('New password')).toBeDisabled()
+  })
+  it.each(['same_password', 'weak_password'])(
+    'marks and focuses the field for %s without exposing provider details',
+    async (code) => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ code, message: 'private-provider-detail' }, { status: 422 }),
+      )
+      render(<InviteCompleteForm />)
+      const input = screen.getByLabelText('New password')
+      await waitFor(() => expect(input).toBeEnabled())
+      setNewPassword()
+      await waitFor(() => expect(input).toHaveFocus())
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAccessibleDescription()
+      expect(screen.queryByText('private-provider-detail')).not.toBeInTheDocument()
+      expect(routerMock.replace).not.toHaveBeenCalled()
+    },
+  )
+
   it('keeps entered values available for a manual retry if claims verification is temporarily unavailable', async () => {
     render(<InviteCompleteForm />)
     const input = screen.getByLabelText('New password')

@@ -4,7 +4,6 @@ import configPromise from '@/payload.config'
 import {
   createAdminClient,
   createClient,
-  createVerificationClient,
   clearLocalAuthSession,
   signOutRecoverySession,
 } from '@/auth/utilities/supaBaseServer'
@@ -19,7 +18,8 @@ import { confirmedWebsiteRecovery, type WebsiteRecoveryContext } from './website
 import { withWebsiteRecoveryExecution, type RecoveryExecution } from './websiteRecoveryExecution'
 import { websiteRecoveryProgress } from './websiteRecoveryProgress'
 import { completeInquiryPreparationAccount } from '@/features/inquiryCommunication/service'
-import { readSupabaseSessionUser, verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
+import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
+import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 
 export class InvalidWebsiteRecovery extends Error {}
 export class RecoveryPasswordRejected extends Error {}
@@ -101,8 +101,8 @@ export async function websiteRecoveryAuthority() {
       (!user.banned_until || Date.parse(user.banned_until) <= Date.now()),
     )
   }
-  function providerFailure(error?: { status?: number }): never {
-    if (error?.status && error.status >= 400 && error.status < 500 && error.status !== 429) invalid()
+  function providerFailure(error: { status?: number }): never {
+    if (error.status && error.status >= 400 && error.status < 500 && error.status !== 429) invalid()
     throw new Error('RECOVERY_TEMPORARILY_UNAVAILABLE')
   }
   return {
@@ -132,20 +132,11 @@ export async function websiteRecoveryAuthority() {
           if (context.progressReady && !initial?.own) invalid()
           let grant = context
           if (context.stage === 'pending') {
-            const verification = createVerificationClient(execution.signal)
-            const result = await verification.auth.verifyOtp({ token_hash: context.tokenHash!, type: 'recovery' })
+            const verification = await verifyServerEmailOtp(context.tokenHash!, 'recovery', execution.signal)
             execution.assertActive()
-            if (result.error) providerFailure(result.error)
-            if (
-              !result.data.session ||
-              !matches(result.data.user, source.user.id, source.user.email!, source.principal.userType)
-            )
-              invalid()
-            const proof = await verifyEmailSession(verification.auth, result.data.session.access_token, source.user.id)
-            execution.assertActive()
-            if (proof.status === 'unavailable') providerFailure()
-            if (proof.status !== 'verified') invalid()
-            grant = confirmedWebsiteRecovery(context, proof.sessionId)
+            if (verification.error) providerFailure(verification.error)
+            if (!matches(verification.user, source.user.id, source.user.email!, source.principal.userType)) invalid()
+            grant = confirmedWebsiteRecovery(context, verification.proof.sessionId)
             try {
               await load(context.actionId, grant, execution)
             } catch (error) {

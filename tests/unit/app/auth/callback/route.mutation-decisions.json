@@ -2,7 +2,7 @@
   "missing-session-is-rejected": {
     "kind": "equivalent",
     "reason": "A missing session either fails the explicit ID check or throws while reading its user. The catch returns the same rejection and commits no session.",
-    "sourceSha256": "5a653905903ad0a5160e1b810f2d30fbe28a777286e6646462756e3ddc45d9de",
+    "sourceSha256": "8c2d20a2874acea43a902e946d9928276643b2f93b3e04ac047793e4e3ae6c85",
     "mutant": {
       "line": 96,
       "column": 12,
@@ -13,7 +13,7 @@
   "missing-user-is-rejected": {
     "kind": "equivalent",
     "reason": "A missing user either fails the explicit ID check or throws inside the callback's try block. Both paths return the same private failure redirect before claim verification or cookie writes.",
-    "sourceSha256": "5a653905903ad0a5160e1b810f2d30fbe28a777286e6646462756e3ddc45d9de",
+    "sourceSha256": "8c2d20a2874acea43a902e946d9928276643b2f93b3e04ac047793e4e3ae6c85",
     "mutant": {
       "line": 96,
       "column": 12,
@@ -24,7 +24,7 @@
   "missing-response-is-rejected": {
     "kind": "equivalent",
     "reason": "Reading session from missing response data throws inside the same try block. The callback rejects the response without verifying a token or changing cookies in either case.",
-    "sourceSha256": "5a653905903ad0a5160e1b810f2d30fbe28a777286e6646462756e3ddc45d9de",
+    "sourceSha256": "8c2d20a2874acea43a902e946d9928276643b2f93b3e04ac047793e4e3ae6c85",
     "mutant": {
       "line": 95,
       "column": 23,

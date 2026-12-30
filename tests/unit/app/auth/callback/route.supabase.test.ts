@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET } from '@/app/auth/callback/route'
+import { POST as confirmInvitation } from '@/app/api/auth/callback/route'
 import { syntheticSessionClaims } from '../../../../fixtures/supabaseSession'
 
 const cookieStore = vi.hoisted(() => ({ set: vi.fn(), getAll: vi.fn() }))
@@ -27,6 +28,65 @@ describe('callback with the Supabase server client and offline Auth HTTP respons
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
+
+  it.each(['invite', 'oauth'])(
+    'consumes an invitation exactly once and only publishes the direct %s result when eligible',
+    async (method) => {
+      const requests: Request[] = []
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init)
+        requests.push(request)
+        if (requests.length > 1) return Response.json({}, { status: 503 })
+        const claims = {
+          ...syntheticSessionClaims(subject, method).data?.claims,
+          iss: 'https://example.supabase.co/auth/v1',
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        }
+        return Response.json({
+          access_token: [encode({ alg: 'ES256', typ: 'JWT' }), encode(claims), encode('offline')].join('.'),
+          refresh_token: 'offline',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: account,
+        })
+      })
+      const staged = await GET(
+        new NextRequest('http://localhost/auth/callback?token_hash=offline&type=invite&next=/auth/invite/complete'),
+      )
+      const cookie = staged.cookies.get('findmydoc_auth_token_hash')!
+      const invitation = new URL(staged.headers.get('location')!)
+      const flowId = new URLSearchParams(invitation.hash.slice(1)).get('flow')
+      const result = await confirmInvitation(
+        new NextRequest('http://localhost/api/auth/callback', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: 'http://localhost',
+            cookie: `${cookie.name}=${cookie.value}`,
+          },
+          body: JSON.stringify({ flowId }),
+        }),
+      )
+      expect(requests).toHaveLength(1)
+      expect(requests[0]!.url).toBe('https://example.supabase.co/auth/v1/verify')
+      expect(requests[0]!.method).toBe('POST')
+      expect(requests[0]!.redirect).toBe('error')
+      expect(requests[0]!.cache).toBe('no-store')
+      expect(await requests[0]!.json()).toMatchObject({ token_hash: 'offline', type: 'invite' })
+      expect(result.headers.get('cache-control')).toBe('private, no-store')
+      if (method === 'oauth') {
+        expect(result.status).toBe(400)
+        expect(cookieStore.set).not.toHaveBeenCalled()
+      } else {
+        expect(result.status).toBe(200)
+        expect(await result.json()).toStrictEqual({
+          redirectTo: '/auth/invite/complete',
+          invitation: expect.stringMatching(/^[a-f0-9]{64}$/),
+        })
+        expect(cookieStore.set).toHaveBeenCalledWith(storage, expect.stringMatching(/^base64-/), expect.any(Object))
+      }
+    },
+  )
 
   it.each(['invite', 'oauth'])('exchanges the code and only publishes an eligible %s session', async (method) => {
     const claims = {

@@ -741,13 +741,16 @@ describe('Website auth-action HTTP protocol', () => {
       state: 'confirmed',
     })
     const completion = bindProtocolPasswordCompletion(f.req, keys.environment)
+    expect(await completion.invitationRenewalBlocked(action)).toBe(false)
+    f.updatePassword.mockResolvedValueOnce({ data: { user: null }, error: { status: 503, code: undefined } })
     const outcome = await completion.execute({
       action,
       subject,
       requestId: randomUUID(),
       verifyCurrentAuthority: async () => {},
-      updatePassword: async () => ({ data: { user: null }, error: { status: 503 } }),
+      updatePassword: () => f.updatePassword(token, password),
     })
+    expect(f.updatePassword).toHaveBeenCalledOnce()
     expect(outcome).toBe('unavailable')
     expect(await completion.invitationRenewalBlocked(action)).toBe(true)
   })

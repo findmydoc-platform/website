@@ -59,6 +59,7 @@ export function formatListingComparisonResults(
   results: ListingComparisonResult[],
   locale: UiCopyLocale,
   t: ListingComparisonTranslator,
+  newTabDescription: string,
 ): ListingCardData[] {
   const formatRating = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const verificationLabels = {
@@ -71,6 +72,7 @@ export function formatListingComparisonResults(
   return results.map((result) => ({
     ...result,
     location: result.location || t('unknownLocation'),
+    newTabDescription,
     media: { ...result.media, alt: result.media.alt ?? t('clinicImage', { clinic: result.name }) },
     verification: { ...result.verification, label: verificationLabels[result.verification.variant] },
     rating: { ...result.rating, ariaLabel: t('ratingOutOfFive', { rating: formatRating.format(result.rating.value) }) },

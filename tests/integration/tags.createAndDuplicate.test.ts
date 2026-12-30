@@ -23,6 +23,32 @@ describe('Tags integration - create and duplicate behavior', () => {
     await cleanupTestEntities(payload, 'tags', slugPrefix)
   })
 
+  it('stores the public label per locale and keeps the shared tag identity', async () => {
+    const name = `${slugPrefix} shared`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: { name, slug: slugify(name), displayName: 'Sample service' },
+      locale: 'en',
+      depth: 0,
+    })
+    const translated = await payload.update({
+      collection: 'tags',
+      id: tag.id,
+      locale: 'de',
+      data: { displayName: 'Beispielangebot' },
+      depth: 0,
+    })
+    expect(translated).toMatchObject({ name, slug: tag.slug, displayName: 'Beispielangebot' })
+    const english = await payload.findByID({
+      collection: 'tags',
+      id: tag.id,
+      locale: 'en',
+      fallbackLocale: false,
+      depth: 0,
+    })
+    expect(english).toMatchObject({ name, slug: tag.slug, displayName: 'Sample service' })
+  })
+
   it('creates distinct tag slugs and rejects a duplicate tag', async () => {
     const nameA = `${slugPrefix} alpha`
     const nameB = `${slugPrefix} beta`

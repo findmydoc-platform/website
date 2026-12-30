@@ -15,7 +15,7 @@ if (!existing) Object.defineProperty(globalThis, brokerKey, { value: writes, wri
 function protectedKey(key: unknown) {
   return (
     typeof key === 'string' &&
-    ['auth-action-protocol:', 'auth-action-password:'].some((prefix) => key.startsWith(prefix))
+    ['auth-action-protocol:', 'auth-action-password:', 'auth-workspace:'].some((prefix) => key.startsWith(prefix))
   )
 }
 function permission(req: PayloadRequest) {

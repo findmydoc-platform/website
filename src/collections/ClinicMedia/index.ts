@@ -17,6 +17,8 @@ import { computedOnlyFieldAccess } from '@/access/fieldAccess'
 import { stableIdBeforeChangeHook, stableIdField } from '@/collections/common/stableIdField'
 import {
   buildMediaAltField,
+  buildLocalizedMediaAltField,
+  buildLocalizedMediaCaptionField,
   buildMediaCaptionField,
   buildMediaCreatedByField,
   buildMediaPrefixField,
@@ -86,20 +88,8 @@ export const ClinicMedia: CollectionConfig = {
     stableIdField(),
     buildMediaAltField({ required: false }),
     buildMediaCaptionField({ label: 'Default caption' }),
-    {
-      name: 'localizedAlt',
-      label: 'Alt text',
-      type: 'text',
-      localized: true,
-      admin: { description: 'Image description for screen readers in the selected language' },
-    },
-    {
-      name: 'localizedCaption',
-      label: 'Caption',
-      type: 'richText',
-      localized: true,
-      admin: { description: 'Optional image caption in the selected language' },
-    },
+    buildLocalizedMediaAltField(),
+    buildLocalizedMediaCaptionField(),
     {
       name: 'addToClinicGallery',
       type: 'ui',

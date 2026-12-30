@@ -3,7 +3,17 @@ import { MapPin } from 'lucide-react'
 
 import { cn } from '@/utilities/ui'
 
-export function LocationLine({ value, href, className }: { value: string; href?: string; className?: string }) {
+export function LocationLine({
+  value,
+  href,
+  newTabDescription,
+  className,
+}: {
+  value: string
+  href?: string
+  newTabDescription?: string
+  className?: string
+}) {
   const content = (
     <React.Fragment>
       <MapPin className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -17,7 +27,7 @@ export function LocationLine({ value, href, className }: { value: string; href?:
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`View ${value} on Google Maps (opens in a new tab)`}
+        aria-label={[`${value} · Google Maps`, newTabDescription?.trim()].filter(Boolean).join(' ')}
         className={cn(
           'inline-flex items-center gap-2 text-sm text-foreground transition-colors hover:text-primary',
           className,

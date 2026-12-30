@@ -68,6 +68,7 @@ export function ListingComparison({
         subtitle: trust.subtitle,
         stats: trust.stats,
         badges: trust.badges,
+        detailsLabel: trust.detailsLabel,
         numberLocale: trust.numberLocale,
         className: trust.className,
       }

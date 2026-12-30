@@ -17,6 +17,9 @@ import {
 } from '@/utilities/content/serverData'
 import type { Post, Tag, Category, PlatformStaff } from '@/payload-types'
 import demoPosts from '@/endpoints/seed/data/demo/posts.json'
+import { importCollection } from '@/endpoints/seed/utils/import-collection'
+import * as seedFiles from '@/endpoints/seed/utils/load-json'
+import { createStableIdResolvers } from '@/endpoints/seed/utils/resolvers'
 
 type CreatedUser = {
   platformStaffId: number
@@ -387,6 +390,53 @@ describe('Posts integration - lifecycle and access', () => {
       const publicPost = await findPostBySlug(payload, String(draft.slug), false)
       expect(publicPost?.id).toBe(draft.id)
     }
+  })
+
+  it('does not republish a withdrawn article when the demo import runs again', async () => {
+    const data = buildPostData({ title: `${slugPrefix} withdrawn`, status: 'published' })
+    const post = await payload.create({ collection: 'posts', locale: 'en', data, draft: false })
+    const title = `${slugPrefix} private edits`
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      locale: 'en',
+      data: { title, _status: 'draft' },
+      draft: false,
+    })
+    const visible = async () =>
+      (
+        await payload.find({
+          collection: 'posts',
+          locale: 'en',
+          draft: false,
+          fallbackLocale: false,
+          overrideAccess: false,
+          where: { id: { equals: post.id } },
+        })
+      ).totalDocs
+    expect(await visible()).toBe(0)
+    if (!post.stableId) throw new Error('Expected a stable Post ID')
+    const load = vi
+      .spyOn(seedFiles, 'loadSeedFile')
+      .mockResolvedValueOnce([
+        { stableId: post.stableId, title: { en: data.title }, slug: data.slug, _status: 'published' },
+      ])
+    try {
+      const imported = await importCollection({
+        payload,
+        collection: 'posts',
+        fileName: 'posts',
+        kind: 'demo',
+        resolvers: createStableIdResolvers(payload),
+        localizedFields: ['title', 'content', 'excerpt', 'meta.title', 'meta.description'],
+      })
+      expect(imported.failures).toEqual([])
+    } finally {
+      load.mockRestore()
+    }
+    expect(await visible()).toBe(0)
+    const stored = await payload.findByID({ collection: 'posts', id: post.id, locale: 'en', draft: true })
+    expect(stored).toMatchObject({ title, _status: 'draft' })
   })
 
   it('includes a post in sitemap data only while published', async () => {

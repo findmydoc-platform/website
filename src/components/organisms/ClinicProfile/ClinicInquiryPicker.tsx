@@ -39,9 +39,11 @@ function makeRoomForOptions(trigger: HTMLButtonElement) {
 }
 
 function PickerResults({
+  label,
   search,
   children,
 }: {
+  label: string
   search: React.RefObject<HTMLInputElement | null>
   children: React.ReactNode
 }) {
@@ -87,7 +89,7 @@ function PickerResults({
   }, [search])
 
   return (
-    <CommandList ref={list} className="max-h-none min-h-0 overscroll-contain">
+    <CommandList ref={list} label={label} className="max-h-none min-h-0 overscroll-contain">
       {children}
     </CommandList>
   )
@@ -232,7 +234,7 @@ export const ClinicInquiryPicker = React.forwardRef<HTMLButtonElement, Props>(fu
               </Button>
             ) : null}
           </div>
-          <PickerResults search={search}>
+          <PickerResults label={label} search={search}>
             <CommandEmpty>{copy.inquiry.noOptions}</CommandEmpty>
             <CommandGroup className="p-1.5">
               {visible.map((option) => (

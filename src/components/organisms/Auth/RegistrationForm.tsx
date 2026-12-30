@@ -16,6 +16,7 @@ import {
 } from '@/components/molecules/PublicFormValidation'
 import Link from '@/components/molecules/Link/NavigationLink'
 import { cn } from '@/utilities/ui'
+import { useAuthFormDisabled } from './useAuthFormDisabled'
 
 interface FormField {
   name: string
@@ -72,6 +73,7 @@ export function RegistrationForm({
   onSuccess,
 }: RegistrationFormProps) {
   const [isLoading, setIsLoading] = useState(false)
+  const controlsDisabled = useAuthFormDisabled(isLoading)
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const headingId = useId()
@@ -137,7 +139,7 @@ export function RegistrationForm({
           placeholder={field.placeholder}
           autoComplete={field.autoComplete}
           required={field.required}
-          disabled={isLoading}
+          disabled={controlsDisabled}
           minLength={field.minLength}
           defaultValue={initialValues?.[field.name]}
           onChange={(event) => {
@@ -200,6 +202,7 @@ export function RegistrationForm({
             ) : (
               <form
                 ref={formRef}
+                method="post"
                 aria-labelledby={headingId}
                 onSubmit={handleSubmit}
                 onInvalid={formValidation.handleInvalid}
@@ -219,7 +222,7 @@ export function RegistrationForm({
                   ),
                 )}
 
-                <Button type="submit" className="w-full" disabled={isLoading}>
+                <Button type="submit" className="w-full" disabled={controlsDisabled}>
                   {isLoading ? pendingText : submitButtonText}
                 </Button>
               </form>

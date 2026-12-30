@@ -28,6 +28,7 @@ export type ListingCardData = {
   name: string
   location: string
   locationHref?: string
+  newTabDescription?: string
   media: ListingCardMedia
   verification: {
     variant: VerificationBadgeVariant
@@ -109,7 +110,11 @@ export function ListingCard({
               </Heading>
               <VerificationBadge variant={data.verification.variant} label={data.verification.label} />
               <div className="text-sm text-foreground">
-                <LocationLine value={data.location} href={data.locationHref} />
+                <LocationLine
+                  value={data.location}
+                  href={data.locationHref}
+                  newTabDescription={data.newTabDescription}
+                />
               </div>
             </div>
           </div>

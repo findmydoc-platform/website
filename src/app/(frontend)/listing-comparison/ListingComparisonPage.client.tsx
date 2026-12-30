@@ -78,6 +78,7 @@ type ListingComparisonSpecialtyContext = {
 
 export type ListingComparisonTrust = {
   title: string
+  detailsLabel: string
   subtitle: string
   stats: ListingComparisonTrustStatInput[]
   badges: string[]

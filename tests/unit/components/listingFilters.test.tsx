@@ -1,24 +1,13 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { stubResizeObserver } from '../helpers/resizeObserver'
 
 import { ListingFilters } from '@/components/organisms/Listing/ListingFilters'
 
 describe('ListingFilters', () => {
   beforeAll(() => {
-    class ResizeObserverMock {
-      observe() {
-        return undefined
-      }
-      unobserve() {
-        return undefined
-      }
-      disconnect() {
-        return undefined
-      }
-    }
-
-    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+    stubResizeObserver()
   })
 
   afterAll(() => {

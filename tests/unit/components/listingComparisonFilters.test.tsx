@@ -3,6 +3,7 @@ import { getListingFilterMessages } from '@/features/listingComparison/filterCop
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { stubResizeObserver } from '../helpers/resizeObserver'
 
 import { ListingComparisonFilters } from '@/app/(frontend)/listing-comparison/ListingComparisonFilters.client'
 
@@ -48,19 +49,7 @@ const openMedicalSpecialtyAndTreatmentSections = {
 
 describe('ListingComparisonFilters', () => {
   beforeAll(() => {
-    class ResizeObserverMock {
-      observe() {
-        return undefined
-      }
-      unobserve() {
-        return undefined
-      }
-      disconnect() {
-        return undefined
-      }
-    }
-
-    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+    stubResizeObserver()
   })
 
   afterAll(() => {

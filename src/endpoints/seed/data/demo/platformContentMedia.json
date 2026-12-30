@@ -2,31 +2,55 @@
   {
     "stableId": "cf490c75-8cfe-4641-8bba-e5cb805943ab",
     "alt": "Aftercare checklist with medication boxes and travel documents on a clinic desk",
+    "localizedAlt": {
+      "de": "Checkliste für die Nachsorge mit Medikamentenschachteln und Reiseunterlagen auf einem Schreibtisch in der Klinik",
+      "en": "Aftercare checklist with medication boxes and travel documents on a clinic desk"
+    },
     "filePath": "src/endpoints/seed/assets/demo/generated/blog/aftercare-essentials.webp"
   },
   {
     "stableId": "6d828b5f-158e-4aaa-a330-125bfe9564c8",
     "alt": "Treatment planning documents, dental model, and material samples on a consultation desk",
+    "localizedAlt": {
+      "de": "Unterlagen zur Behandlungsplanung, Zahnmodell und Materialproben auf einem Beratungstisch",
+      "en": "Treatment planning documents, dental model, and material samples on a consultation desk"
+    },
     "filePath": "src/endpoints/seed/assets/demo/generated/blog/treatment-plan-questions.webp"
   },
   {
     "stableId": "ec18fc0f-a97d-4a05-84cd-96991a304d94",
     "alt": "Dermatology preparation tools and skincare containers arranged in a consultation room",
+    "localizedAlt": {
+      "de": "Instrumente zur Vorbereitung einer Hautbehandlung und Hautpflegeprodukte in einem Sprechzimmer",
+      "en": "Dermatology preparation tools and skincare containers arranged in a consultation room"
+    },
     "filePath": "src/endpoints/seed/assets/demo/generated/blog/dermatology-abroad-prep.webp"
   },
   {
     "stableId": "3552a36c-29ab-4d0c-b859-01de09d9c360",
     "alt": "Physiotherapist guiding a patient through a seated recovery exercise",
+    "localizedAlt": {
+      "de": "Physiotherapeut leitet einen Patienten bei einer Reha-Übung im Sitzen an",
+      "en": "Physiotherapist guiding a patient through a seated recovery exercise"
+    },
     "filePath": "src/endpoints/seed/assets/demo/generated/blog/rehabilitation-timelines.webp"
   },
   {
     "stableId": "67924732-d1b4-4e5a-8bea-ae1a3ed2d14a",
     "alt": "Cardiology diagnostics desk with ECG monitor and blank result documents",
+    "localizedAlt": {
+      "de": "Arbeitsplatz für kardiologische Diagnostik mit EKG-Monitor und leeren Befundbögen",
+      "en": "Cardiology diagnostics desk with ECG monitor and blank result documents"
+    },
     "filePath": "src/endpoints/seed/assets/demo/generated/blog/cardiology-diagnostics.webp"
   },
   {
     "stableId": "70e4e2e9-4009-4b80-9278-e8d80b190009",
     "alt": "Clinic comparison checklist and laptop on a home office desk",
+    "localizedAlt": {
+      "de": "Checkliste zum Klinikvergleich und Laptop auf einem Schreibtisch zu Hause",
+      "en": "Clinic comparison checklist and laptop on a home office desk"
+    },
     "filePath": "src/endpoints/seed/assets/demo/generated/blog/clinic-checklist.webp"
   }
 ]

@@ -59,7 +59,15 @@ export const MedicalSpecialties: CollectionConfig = {
       type: 'textarea',
       required: false,
       admin: {
-        description: 'Short explanation of this specialty',
+        description: 'Original explanation of the specialty, shared across languages.',
+      },
+    },
+    {
+      name: 'localizedDescription',
+      type: 'textarea',
+      localized: true,
+      admin: {
+        description: 'Explain the specialty in the selected language.',
       },
     },
     {

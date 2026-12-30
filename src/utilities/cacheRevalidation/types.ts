@@ -28,6 +28,7 @@ export type ClinicSurfaceRevalidationCollection =
   | 'medical-specialties'
   | 'cities'
   | 'countries'
+  | 'tags'
   | 'accreditation'
 
 export type ClinicPublicStatus = 'draft' | 'pending' | 'approved' | 'rejected'

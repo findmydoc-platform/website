@@ -1,10 +1,22 @@
-import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
+import {
+  commitTransaction,
+  initTransaction,
+  killTransaction,
+  type CollectionSlug,
+  type Payload,
+  type PayloadRequest,
+  type Where,
+} from 'payload'
+import { CONTENT_LOCALES, DEFAULT_CONTENT_LOCALE, type ContentLocale } from '@/utilities/contentLocalization'
 import { resolveS3StorageBucket } from '@/plugins/storageConfig'
 import { cloneSeedOperationRequest as cloneOperationReq } from './operation-request'
+
+export type LocalizedSeedUpdates = Partial<Record<ContentLocale, Record<string, unknown>>>
 
 export type UpsertResult = {
   created: boolean
   updated: boolean
+  replacementId?: string | number
   previousSlug?: string
   nextSlug?: string
 }
@@ -356,6 +368,7 @@ async function updateWithNoSuchKeyRecovery(
     req: Partial<PayloadRequest>
     filePath?: string
     includeTrashed?: boolean
+    replacementFields?: LocalizedSeedUpdates
   },
 ) {
   const maxRetries = 3
@@ -384,11 +397,37 @@ async function updateWithNoSuchKeyRecovery(
       }
 
       payload.logger.warn(`Seed media replacement fallback for missing object key: ${missingKey}`)
-      await replaceSeedUploadDocument(payload, {
-        ...params,
-        filePath: params.filePath,
-      })
-      return
+      const upload = { ...params, filePath: params.filePath }
+      const retained = params.replacementFields
+      if (!retained || !Object.keys(retained).length) return replaceSeedUploadDocument(payload, upload)
+      const req = { ...cloneOperationReq(params.req), payload }
+      const ownsTransaction = await initTransaction(req)
+      if (!(await req.transactionID)) throw new Error('Cannot restore seed media translations without a transaction')
+      try {
+        const doc = await replaceSeedUploadDocument(payload, {
+          ...upload,
+          data: { ...params.data, ...retained[DEFAULT_CONTENT_LOCALE] },
+          req,
+        })
+        for (const locale of CONTENT_LOCALES) {
+          const data = retained[locale]
+          if (locale === DEFAULT_CONTENT_LOCALE || !data) continue
+          await payload.update({
+            collection: params.collection,
+            id: doc.id,
+            locale,
+            data,
+            overrideAccess: true,
+            context: params.context,
+            req: cloneOperationReq({ ...req, locale }),
+          })
+        }
+        if (ownsTransaction) await commitTransaction(req)
+        return doc
+      } catch (restoreError) {
+        if (ownsTransaction) await killTransaction(req)
+        throw restoreError
+      }
     }
   }
 }
@@ -413,7 +452,7 @@ async function replaceSeedUploadDocument(
     req: cloneOperationReq(params.req),
   })
 
-  await withTransientUploadRetry(
+  return withTransientUploadRetry(
     () =>
       payload.create({
         collection: params.collection,
@@ -436,6 +475,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     context?: Record<string, unknown>
     req?: Partial<PayloadRequest>
     policy?: SeedUpsertPolicy
+    replacementFields?: LocalizedSeedUpdates
   },
 ): Promise<UpsertResult> {
   if (!hasStableId(data)) {
@@ -609,10 +649,11 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     }
   }
 
-  await updateWithNoSuchKeyRecovery(payload, {
+  const replacement = await updateWithNoSuchKeyRecovery(payload, {
     collection,
     id: current.id,
     data: nextData,
+    replacementFields: options?.replacementFields,
     context: operationContext,
     req: operationReq,
     filePath: options?.filePath,
@@ -621,6 +662,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
   return {
     created: false,
     updated: true,
+    ...(replacement ? { replacementId: replacement.id } : {}),
     ...(collection === 'posts' && typeof current.slug === 'string' ? { previousSlug: current.slug } : {}),
     ...(collection === 'posts' && typeof data.slug === 'string' ? { nextSlug: data.slug } : {}),
   }

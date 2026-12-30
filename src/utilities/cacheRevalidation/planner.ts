@@ -15,6 +15,7 @@ import {
   buildSurfaceInstanceTag,
   buildSurfaceTag,
   getCachePolicyEntry,
+  LISTING_COMPARISON_COLLECTIONS,
 } from '@/utilities/cachePolicy'
 import type {
   CategoryRevalidationEvent,
@@ -317,6 +318,7 @@ const isPublicRelatedEvent = (event: ClinicSurfaceRevalidationEvent): boolean =>
     case 'doctorspecialties':
     case 'doctortreatments':
     case 'medical-specialties':
+    case 'tags':
     case 'treatments':
     default:
       return true
@@ -401,18 +403,6 @@ const CLINIC_DETAIL_RELATED_COLLECTIONS = [
   'reviews',
   'reviewResponses',
   'accreditation',
-  'countries',
-] as const satisfies readonly ClinicSurfaceRevalidationCollection[]
-
-const LISTING_COMPARISON_COLLECTIONS = [
-  'clinics',
-  'clinictreatments',
-  'doctors',
-  'doctortreatments',
-  'reviews',
-  'treatments',
-  'medical-specialties',
-  'cities',
   'countries',
 ] as const satisfies readonly ClinicSurfaceRevalidationCollection[]
 

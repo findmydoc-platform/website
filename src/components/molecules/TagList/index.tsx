@@ -8,7 +8,7 @@ export function TagList({ tags, className }: { tags: string[]; className?: strin
       {tags.map((tag) => (
         <span
           key={tag}
-          className="rounded-lg border border-border bg-muted px-3 py-1 text-xs font-semibold text-foreground"
+          className="max-w-full min-w-0 rounded-lg border border-border bg-muted px-3 py-1 text-xs font-semibold wrap-anywhere text-foreground"
         >
           {tag}
         </span>

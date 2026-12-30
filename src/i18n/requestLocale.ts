@@ -53,22 +53,20 @@ export function patientAuthLocaleFromPath(
 
   if (path === RECOVERY_COMPLETION_PATH) return 'de'
   if (path === ENGLISH_RECOVERY_COMPLETION_PATH) return 'en'
-  if (
-    path === PATIENT_LOGIN_PATH ||
-    path === PATIENT_LOGOUT_PATH ||
-    path === PATIENT_REGISTRATION_PATH ||
-    path === RECOVERY_REQUEST_PATH
-  ) {
-    return 'de'
-  }
+  if (path === PATIENT_LOGOUT_PATH) return 'de'
+  if (path === ENGLISH_PATIENT_LOGOUT_PATH) return 'en'
+  return patientAuthFormLocaleFromPath(pathname)
+}
+
+export function patientAuthFormLocaleFromPath(pathname: string): UiCopyLocale | null {
+  const path = pathname.replace(/\/$/, '')
+  if (path === PATIENT_LOGIN_PATH || path === PATIENT_REGISTRATION_PATH || path === RECOVERY_REQUEST_PATH) return 'de'
   if (
     path === ENGLISH_PATIENT_LOGIN_PATH ||
-    path === ENGLISH_PATIENT_LOGOUT_PATH ||
     path === ENGLISH_PATIENT_REGISTRATION_PATH ||
     path === ENGLISH_RECOVERY_REQUEST_PATH
-  ) {
+  )
     return 'en'
-  }
   return null
 }
 

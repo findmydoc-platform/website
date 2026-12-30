@@ -33,6 +33,14 @@ import {
 } from '@/utilities/cachePolicy'
 
 describe('cache policy contract', () => {
+  it('keeps location and translated tag changes in the clinic comparison cache boundary', () => {
+    expect(getCachePolicyEntry('route:listing-comparison')).toMatchObject({
+      owner: 'collection-hook',
+      collections: expect.arrayContaining(['countries', 'tags']),
+      surfaces: ['listing-comparison'],
+    })
+  })
+
   it('assigns the active delivery reference a separate Global dependency', () => {
     expect(getCachePolicyEntry('global:uiCopyDelivery')).toMatchObject({
       kind: 'global',

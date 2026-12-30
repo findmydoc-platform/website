@@ -19,6 +19,31 @@ beforeEach(() => {
 })
 
 describe('userLookup utilities', () => {
+  it('only accepts the current staff principal named in the workspace approval', async () => {
+    const user = { id: 12, supabaseUserId: 'subject', email: 'staff@findmydoc.eu', role: 'support' }
+    const input = {
+      supabaseUserId: user.supabaseUserId,
+      userType: 'platform' as const,
+      userEmail: user.email,
+      workspace: { staffId: user.id, role: 'support' as const, sessionId: 'session', expiresAt: Date.now() + 1000 },
+    }
+    const payload = mockPayload as unknown as Payload
+    mockPayload.find.mockResolvedValueOnce({ docs: [user], totalDocs: 1 }).mockResolvedValue({ docs: [] })
+    expect(await findUserBySupabaseId(payload, input)).toEqual(user)
+    for (const changed of [
+      { role: 'admin' },
+      { id: 13 },
+      { supabaseUserId: 'other' },
+      { email: 'other@findmydoc.eu' },
+    ]) {
+      mockPayload.find.mockResolvedValueOnce({ docs: [{ ...user, ...changed }], totalDocs: 1 })
+      expect(await findUserBySupabaseId(payload, input)).toBeNull()
+    }
+    mockPayload.find.mockResolvedValueOnce({ docs: [user], totalDocs: 1 })
+    expect(await findUserBySupabaseId(payload, { ...input, userType: 'clinic' })).toBeNull()
+    mockPayload.find.mockResolvedValueOnce({ docs: [null], totalDocs: 1 })
+    expect(await findUserBySupabaseId(payload, input)).toBeNull()
+  })
   it('looks up a clinic principal in clinicStaff and checks the other direct collections', async () => {
     const clinicPrincipal = { id: 12, supabaseUserId: 'supabase-123', collection: 'clinicStaff' }
     mockPayload.find.mockResolvedValueOnce({ docs: [clinicPrincipal], totalDocs: 1 }).mockResolvedValue({ docs: [] })

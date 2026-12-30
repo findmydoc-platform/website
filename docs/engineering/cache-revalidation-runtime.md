@@ -154,6 +154,8 @@ Redirect rules are cached at rule level, while reference redirect targets resolv
 
 Clinic Detail and Listing Comparison public server data are cached with canonical tags. Draft clinic reads, private favorites, cookies, auth state, preview reads, and request-bound data remain live.
 
+Listing Comparison resolves tag display names in the requested locale. Tag edits and deletes invalidate the comparison across locales through the collection hook, including when a label reverts to the shared name. Doctor updates invalidate both surfaces, including changes to qualification wording.
+
 Post list, latest-post teasers, and sitemap reads use canonical aggregated-public tags. Paginated post lists do not maintain a path matrix; freshness is owned by tags plus bounded route/Data Cache behavior.
 
 Seed imports suppress per-record public revalidation through `disableRevalidate`. A run that wrote public-affecting data emits one terminal `seed-final-flush` plan that aggregates affected collections, globals, surfaces, sitemaps, and discovery IDs. A `platformContentMedia` write adds its published Page, Post, landing-page, and sitemap consumers to that plan.

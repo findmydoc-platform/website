@@ -7,6 +7,10 @@
       "en": "Dental"
     },
     "description": "Dental care focused on the health, function, and appearance of teeth, gums, and jaw support.",
+    "localizedDescription": {
+      "de": "Die Zahnmedizin befasst sich mit der Gesundheit, der Funktion und dem Aussehen von Zähnen, Zahnfleisch und Zahnhalteapparat.",
+      "en": "Dental care focused on the health, function, and appearance of teeth, gums, and jaw support."
+    },
     "featureImageStableId": "af5b6f47-47ce-4260-91d7-934ad09d1800",
     "iconKey": "dental"
   },
@@ -18,6 +22,10 @@
       "en": "Eye Care"
     },
     "description": "Care for vision and eye health, including the lens, cornea, and other important parts of the eye.",
+    "localizedDescription": {
+      "de": "Die Augenheilkunde befasst sich mit dem Sehvermögen und der Gesundheit des Auges, etwa der Linse und der Hornhaut.",
+      "en": "Care for vision and eye health, including the lens, cornea, and other important parts of the eye."
+    },
     "featureImageStableId": "47efd5f1-fbc0-4120-9b61-79e5839d318d",
     "iconKey": "eye-care"
   },
@@ -29,6 +37,10 @@
       "en": "Hair Restoration"
     },
     "description": "Care focused on restoring hair growth, hair density, and a natural-looking hairline.",
+    "localizedDescription": {
+      "de": "Ziel der Behandlung ist es, Haarwachstum, Haardichte und einen natürlich wirkenden Haaransatz wiederherzustellen.",
+      "en": "Care focused on restoring hair growth, hair density, and a natural-looking hairline."
+    },
     "featureImageStableId": "082d7528-0185-4a49-bf3a-477913e58212",
     "iconKey": "hair-restoration"
   },
@@ -40,6 +52,10 @@
       "en": "Dermatology"
     },
     "description": "Care focused on skin health, visible skin concerns, and non-surgical aesthetic skin treatments.",
+    "localizedDescription": {
+      "de": "Die Dermatologie befasst sich mit der Hautgesundheit, sichtbaren Hautveränderungen und ästhetischen Hautbehandlungen ohne Operation.",
+      "en": "Care focused on skin health, visible skin concerns, and non-surgical aesthetic skin treatments."
+    },
     "featureImageStableId": "1e3851db-86ef-4593-9bf4-4f97b0e3c3b8",
     "iconKey": "dermatology"
   },
@@ -51,6 +67,10 @@
       "en": "Plastic Surgery"
     },
     "description": "Surgical care that reshapes or refines facial and body features.",
+    "localizedDescription": {
+      "de": "Bei diesen Operationen werden Gesichts- oder Körperpartien geformt oder korrigiert.",
+      "en": "Surgical care that reshapes or refines facial and body features."
+    },
     "featureImageStableId": "7299afb5-570d-4bfc-a4a8-2df7407718ae",
     "iconKey": "plastic-surgery"
   },
@@ -62,6 +82,10 @@
       "en": "Dental Implants"
     },
     "description": "A dental field that replaces missing teeth with fixed implant-supported restorations.",
+    "localizedDescription": {
+      "de": "Die zahnärztliche Implantologie ersetzt fehlende Zähne durch festsitzenden Zahnersatz auf Implantaten.",
+      "en": "A dental field that replaces missing teeth with fixed implant-supported restorations."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000001",
     "featureImageStableId": "231b2167-c87c-4663-9d47-7a245ae70511",
     "iconKey": "dental"
@@ -74,6 +98,10 @@
       "en": "Orthodontics"
     },
     "description": "A dental field that aligns teeth and bite using braces or clear aligner systems.",
+    "localizedDescription": {
+      "de": "Die Kieferorthopädie korrigiert die Zahnstellung und den Biss mit Zahnspangen oder transparenten Zahnschienen.",
+      "en": "A dental field that aligns teeth and bite using braces or clear aligner systems."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000001",
     "featureImageStableId": "5099f05d-a4d0-4c2d-816e-0726ec608669",
     "iconKey": "dental"
@@ -86,6 +114,10 @@
       "en": "Cosmetic Dentistry"
     },
     "description": "Dental care focused on improving the visible appearance of teeth and smile.",
+    "localizedDescription": {
+      "de": "Die ästhetische Zahnmedizin zielt darauf ab, das Aussehen der Zähne und des Lächelns zu verbessern.",
+      "en": "Dental care focused on improving the visible appearance of teeth and smile."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000001",
     "featureImageStableId": "b3e749fd-961b-4f5d-88f7-1e4b5225f6ff",
     "iconKey": "dental"
@@ -98,6 +130,10 @@
       "en": "Restorative Dentistry"
     },
     "description": "Dental care that repairs damaged or missing tooth structure to restore normal chewing function.",
+    "localizedDescription": {
+      "de": "Die restaurative Zahnmedizin repariert oder ersetzt geschädigte oder fehlende Zahnsubstanz, um die normale Kaufunktion wiederherzustellen.",
+      "en": "Dental care that repairs damaged or missing tooth structure to restore normal chewing function."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000001",
     "featureImageStableId": "76a6f574-f397-4715-9483-658270e97164",
     "iconKey": "dental"
@@ -110,6 +146,10 @@
       "en": "Lens Surgery"
     },
     "description": "Eye surgery involving the natural lens or an artificial lens placed inside the eye.",
+    "localizedDescription": {
+      "de": "Diese Augenoperationen betreffen die natürliche Linse oder eine im Auge eingesetzte Kunstlinse.",
+      "en": "Eye surgery involving the natural lens or an artificial lens placed inside the eye."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000002",
     "featureImageStableId": "c5212c9d-3851-41f8-9cdc-36f2f9213a70",
     "iconKey": "eye-care"
@@ -122,6 +162,10 @@
       "en": "Laser Vision Correction"
     },
     "description": "Eye procedures that reshape the cornea with laser technology to reduce refractive error.",
+    "localizedDescription": {
+      "de": "Bei diesen Eingriffen verändert ein Laser die Form der Hornhaut, um eine Fehlsichtigkeit zu verringern.",
+      "en": "Eye procedures that reshape the cornea with laser technology to reduce refractive error."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000002",
     "featureImageStableId": "06aa8ddd-5e48-4388-b3b0-9b4f8b3f97fe",
     "iconKey": "eye-care"
@@ -134,6 +178,10 @@
       "en": "Cataract Surgery"
     },
     "description": "Eye surgery that removes a cloudy lens and replaces it with a clear artificial lens.",
+    "localizedDescription": {
+      "de": "Bei der Operation des Grauen Stars wird die getrübte Linse durch eine klare Kunstlinse ersetzt.",
+      "en": "Eye surgery that removes a cloudy lens and replaces it with a clear artificial lens."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000002",
     "featureImageStableId": "620080e7-f54a-4097-8316-5c40f69258ad",
     "iconKey": "eye-care"
@@ -146,6 +194,10 @@
       "en": "Cornea"
     },
     "description": "Eye care focused on the cornea, the clear front surface that helps focus vision.",
+    "localizedDescription": {
+      "de": "Im Mittelpunkt steht die Hornhaut, die durchsichtige Vorderfläche des Auges, die zum scharfen Sehen beiträgt.",
+      "en": "Eye care focused on the cornea, the clear front surface that helps focus vision."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000002",
     "featureImageStableId": "c11c11cf-f69c-4ea1-9daf-7b492d372a94",
     "iconKey": "eye-care"
@@ -158,6 +210,10 @@
       "en": "Scalp Hair Transplant"
     },
     "description": "Hair transplant procedures that move healthy follicles to thinning or bald areas on the scalp.",
+    "localizedDescription": {
+      "de": "Bei der Haartransplantation werden gesunde Haarfollikel an dünn behaarte oder kahle Stellen der Kopfhaut verpflanzt.",
+      "en": "Hair transplant procedures that move healthy follicles to thinning or bald areas on the scalp."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000003",
     "featureImageStableId": "6956cb1c-f0f1-48e5-bbda-76f24fd66311",
     "iconKey": "hair-restoration"
@@ -170,6 +226,10 @@
       "en": "Facial Hair Transplant"
     },
     "description": "Hair transplant procedures for the beard, mustache, eyebrows, and other facial hair areas.",
+    "localizedDescription": {
+      "de": "Diese Eingriffe dienen der Haarverpflanzung an Bart, Schnurrbart, Augenbrauen und anderen Gesichtspartien.",
+      "en": "Hair transplant procedures for the beard, mustache, eyebrows, and other facial hair areas."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000003",
     "featureImageStableId": "81ccfe2d-8800-4dd1-9368-1b32671f9510",
     "iconKey": "hair-restoration"
@@ -182,6 +242,10 @@
       "en": "Hair Loss Therapy"
     },
     "description": "Non-surgical care for hair thinning and hair loss, including regenerative and injection-based treatments.",
+    "localizedDescription": {
+      "de": "Die Behandlung von dünner werdendem Haar und Haarausfall ohne Operation umfasst unter anderem regenerative Verfahren und Injektionen.",
+      "en": "Non-surgical care for hair thinning and hair loss, including regenerative and injection-based treatments."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000003",
     "featureImageStableId": "277ffc77-9c5c-44cc-96fd-ee21c383547c",
     "iconKey": "hair-restoration"
@@ -194,6 +258,10 @@
       "en": "Skin Conditions"
     },
     "description": "Care for common skin concerns that affect the look, comfort, or health of the skin.",
+    "localizedDescription": {
+      "de": "Behandelt werden häufige Hautprobleme, die das Aussehen, das Wohlbefinden oder die Gesundheit der Haut beeinträchtigen.",
+      "en": "Care for common skin concerns that affect the look, comfort, or health of the skin."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000004",
     "featureImageStableId": "d32dd6cd-702e-447c-ac10-739816cd2523",
     "iconKey": "dermatology"
@@ -206,6 +274,10 @@
       "en": "Laser Dermatology"
     },
     "description": "Laser-based skin care for concerns such as texture, tone, pigmentation, and unwanted hair.",
+    "localizedDescription": {
+      "de": "Laserbehandlungen der Haut kommen etwa bei Veränderungen der Hautstruktur, des Hauttons und der Pigmentierung sowie bei unerwünschtem Haarwuchs zum Einsatz.",
+      "en": "Laser-based skin care for concerns such as texture, tone, pigmentation, and unwanted hair."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000004",
     "featureImageStableId": "c2d467e5-c942-4709-9e5e-730e836a9134",
     "iconKey": "dermatology"
@@ -218,6 +290,10 @@
       "en": "Injectables"
     },
     "description": "Non-surgical aesthetic treatments that are placed into the skin or tissue by injection.",
+    "localizedDescription": {
+      "de": "Bei diesen ästhetischen Behandlungen ohne Operation werden Substanzen in die Haut oder ins Gewebe gespritzt.",
+      "en": "Non-surgical aesthetic treatments that are placed into the skin or tissue by injection."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000004",
     "featureImageStableId": "1910476f-40a0-473f-af51-efc8cfe4b28b",
     "iconKey": "dermatology"
@@ -230,6 +306,10 @@
       "en": "Facial Surgery"
     },
     "description": "Plastic surgery focused on changing the shape or structure of facial features.",
+    "localizedDescription": {
+      "de": "Die plastische Gesichtschirurgie verändert die Form oder den Aufbau einzelner Gesichtspartien.",
+      "en": "Plastic surgery focused on changing the shape or structure of facial features."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000005",
     "featureImageStableId": "574b10a3-cf8e-4424-a9f9-163f36d88542",
     "iconKey": "plastic-surgery"
@@ -242,6 +322,10 @@
       "en": "Breast Surgery"
     },
     "description": "Plastic surgery focused on changing breast size, shape, and position.",
+    "localizedDescription": {
+      "de": "Die plastische Brustchirurgie verändert Größe, Form oder Position der Brust.",
+      "en": "Plastic surgery focused on changing breast size, shape, and position."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000005",
     "featureImageStableId": "96fe7fa9-5794-499c-a6f2-b2419a543530",
     "iconKey": "plastic-surgery"
@@ -254,6 +338,10 @@
       "en": "Body Contouring"
     },
     "description": "Plastic surgery procedures that reshape body contours by removing fat or tightening tissue.",
+    "localizedDescription": {
+      "de": "Bei diesen plastisch-chirurgischen Eingriffen werden Körperkonturen durch Fettentfernung oder Gewebestraffung verändert.",
+      "en": "Plastic surgery procedures that reshape body contours by removing fat or tightening tissue."
+    },
     "parentSpecialtyStableId": "10000000-0000-0000-0000-000000000005",
     "featureImageStableId": "e70c8540-6b51-41ed-9f7d-4877b4397428",
     "iconKey": "plastic-surgery"

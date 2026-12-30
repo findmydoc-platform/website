@@ -75,7 +75,15 @@ export const Treatments: CollectionConfig<'treatments'> = {
               type: 'richText',
               required: true,
               admin: {
-                description: 'Explain what the treatment is',
+                description: 'Original explanation of the treatment, shared across languages.',
+              },
+            },
+            {
+              name: 'localizedDescription',
+              type: 'richText',
+              localized: true,
+              admin: {
+                description: 'Explain the treatment in the selected language.',
               },
             },
             {

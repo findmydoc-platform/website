@@ -54,6 +54,26 @@ export function buildMediaUploadConfig(options: {
   }
 }
 
+export function buildLocalizedMediaAltField(): Field {
+  return {
+    name: 'localizedAlt',
+    label: 'Alt text',
+    type: 'text',
+    localized: true,
+    admin: { description: 'Image description for screen readers in the selected language' },
+  }
+}
+
+export function buildLocalizedMediaCaptionField(): Field {
+  return {
+    name: 'localizedCaption',
+    label: 'Caption',
+    type: 'richText',
+    localized: true,
+    admin: { description: 'Optional image caption in the selected language' },
+  }
+}
+
 export function buildMediaAltField(options?: { label?: string; description?: string; required?: boolean }): Field {
   return {
     ...(options?.label ? { label: options.label } : {}),

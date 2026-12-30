@@ -4,6 +4,12 @@ import * as mediaImageModule from '@/utilities/media/resolveMediaImage'
 import { resolveMediaImage, type MediaImageUsage } from '@/utilities/media/resolveMediaImage'
 
 describe('resolveMediaImage', () => {
+  it('uses the localized image description from the current Payload read', () => {
+    const media = { url: '/test.webp', alt: 'Shared', localizedAlt: 'Seitenansicht' }
+    expect(resolveMediaImage(media, { usage: 'blogCard' })?.alt).toBe('Seitenansicht')
+    expect(resolveMediaImage({ ...media, localizedAlt: null }, { usage: 'content' })?.alt).toBe('Shared')
+  })
+
   it('matches blog card image hints to the sm and xl grid breakpoints', () => {
     const image = resolveMediaImage(
       {

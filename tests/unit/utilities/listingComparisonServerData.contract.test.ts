@@ -247,6 +247,30 @@ function createMockPayload(data: MockCollectionData): MockPayload {
 }
 
 describe('getListingComparisonServerData (contract)', () => {
+  it.each(['de', 'en'] as const)('shows localized tag names and keeps shared-only tags in %s', async (locale) => {
+    const displayName = { de: 'Testplanung', en: 'Test planning' }
+    const payload = createMockPayload({
+      ...baseData,
+      clinics: baseData.clinics.map((clinic) =>
+        clinic.id === 201
+          ? {
+              ...clinic,
+              tags: [
+                { name: 'Shared', displayName: displayName[locale] },
+                { name: 'Fallback' },
+                { name: 'Another tag', displayName: displayName[locale] },
+              ],
+            }
+          : clinic,
+      ),
+    })
+    const result = await getListingComparisonServerData(payload, {}, locale)
+    expect(result.results.find(({ id }) => id === 201)?.tags).toEqual([displayName[locale], 'Fallback'])
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'clinics', locale, fallbackLocale: false }),
+    )
+  })
+
   it.each([
     ['de', 'Klinikeingang', 501],
     ['de', 'Klinikeingang', { id: 501, filename: 'clinic.webp', alt: 'Default entrance' }],
@@ -340,6 +364,7 @@ describe('getListingComparisonServerData (contract)', () => {
       'collection:medical-specialties',
       'collection:cities',
       'collection:countries',
+      'collection:tags',
       'surface:sitemap:pages',
     ])
   })

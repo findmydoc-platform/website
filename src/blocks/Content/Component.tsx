@@ -7,6 +7,7 @@ import type { ResolveImageDisclosure } from '@/blocks/MediaBlock/Component'
 import { isRecord, resolveHrefFromCMSLink, type MapCmsLinkHref } from '@/blocks/_shared/utils'
 import type { ContentLocaleContext } from '@/utilities/contentLocalization'
 import { versionPayloadMediaFileUrl } from '@/utilities/media/fileUrls'
+import { resolveMediaAlt } from '@/utilities/media/resolveMediaImage'
 
 function pickImageSrc(
   m?: PlatformContentMedia | number | string | null,
@@ -31,7 +32,7 @@ function pickImageSrc(
     src,
     width,
     height,
-    alt: m.alt ?? '',
+    alt: resolveMediaAlt(m) ?? '',
     aiDisclosure: src ? resolveImageDisclosure?.(m.aiDisclosure, m.aiDisclosureOnImage) : undefined,
   }
 }

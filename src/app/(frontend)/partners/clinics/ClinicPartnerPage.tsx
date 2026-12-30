@@ -160,6 +160,12 @@ export async function renderClinicPartnerPage(locale: ContentLocale, previewRoot
       )}
       <ScrollReveal>
         <LandingTeam
+          controls={{
+            carousel: t('testimonials.carousel'),
+            slide: t('testimonials.slide'),
+            previous: blog('archive.pagination.previous'),
+            next: blog('archive.pagination.next'),
+          }}
           team={landingContent.team.map(({ aiDisclosure, aiDisclosureOnImage, ...member }) => ({
             ...member,
             aiDisclosure: getAiImageDisclosureDisplay(

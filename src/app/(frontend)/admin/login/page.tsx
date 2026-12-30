@@ -14,6 +14,8 @@ import { createScopedLogger, getRequestLogContext, hashLogValue } from '@/utilit
 import { isNonProductionRuntime } from '@/features/runtimePolicy'
 import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import { sanitizeInternalRedirectPath } from '@/utilities/routing/sanitizeInternalRedirectPath'
+import { workspaceConfiguration } from '@/auth/workspace/configuration'
+import { WorkspaceSignIn } from './WorkspaceSignIn'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +32,7 @@ export default async function LoginPage({
     component: 'admin-login',
     ...getRequestLogContext({ headers: requestHeaders }),
   })
-  const authData = await extractSupabaseUserData({ headers: requestHeaders })
+  const authData = await extractSupabaseUserData({ headers: requestHeaders, payload })
   const postLoginRedirectPath = sanitizeInternalRedirectPath({
     nextPath: resolvedSearchParams?.next,
     fallbackPath: '/admin',
@@ -111,6 +113,14 @@ export default async function LoginPage({
     statusVariant = 'warning'
   }
 
+  const passwordForm = (
+    <LoginForm.Form>
+      <LoginForm.EmailField placeholder="staff@example.com" />
+      <LoginForm.PasswordField forgotPasswordHref="/auth/password/reset" />
+      <LoginForm.SubmitButton>Sign in</LoginForm.SubmitButton>
+    </LoginForm.Form>
+  )
+
   return (
     <div className="flex min-h-svh flex-col items-center justify-start gap-5 px-6 pt-6 pb-44 md:justify-center md:gap-6 md:p-10">
       {showPreviewLogo ? (
@@ -120,11 +130,11 @@ export default async function LoginPage({
         <LoginForm.Header title="Platform Login" description="Sign in to the platform administration area" />
         <LoginForm.Status message={statusMessage} variant={statusVariant} />
         <AuthFlashStatus />
-        <LoginForm.Form>
-          <LoginForm.EmailField placeholder="staff@example.com" />
-          <LoginForm.PasswordField forgotPasswordHref="/auth/password/reset" />
-          <LoginForm.SubmitButton>Sign in</LoginForm.SubmitButton>
-        </LoginForm.Form>
+        {workspaceConfiguration() ? (
+          <WorkspaceSignIn redirectPath={postLoginRedirectPath}>{passwordForm}</WorkspaceSignIn>
+        ) : (
+          passwordForm
+        )}
       </LoginForm.Root>
     </div>
   )

@@ -65,6 +65,8 @@ fi
       COPY_RELEASE_TEST_ENABLED: undefined,
       GITHUB_ACTOR_ID: undefined,
       GITHUB_EVENT_NAME: undefined,
+      WORKSPACE_PREVIEW_PUBLISH: undefined,
+      PREVIEW_ALIAS_RESERVED: undefined,
       BUILD_ENVIRONMENT_LOG: buildEnvironmentLog,
       COMMAND_LOG: commandLog,
       TOKEN_LOG: tokenLog,
@@ -128,6 +130,61 @@ describe('Vercel deployment boundary', () => {
     expect(production.commands[0]).toContain('--env RELEASE_VERSION=v1.2.3')
     expect(production.commands[0]).toContain('--build-env PAYLOAD_SECRET=payload-test-secret')
     expect(production.commands[0]).toContain('--build-env DATABASE_URI=postgresql://runtime.example.test:6543/postgres')
+  })
+
+  const approvedMain = {
+    WORKSPACE_PREVIEW_PUBLISH: 'true',
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_SHA: 'a'.repeat(40),
+    GITHUB_REPOSITORY: 'findmydoc-platform/website',
+    GITHUB_RUN_ID: '12345',
+    PREVIEW_ALIAS_RESERVED: 'false',
+  }
+
+  it('scopes the Workspace opt-in to a specific main Preview runtime and build run', () => {
+    const { result, commands } = runDeployHelper('preview', approvedMain)
+    expect(result.status).toBe(0)
+    expect(commands[0]).not.toContain('GOOGLE_WORKSPACE_PREVIEW_ENABLED')
+    expect(commands[1]).toContain('--env GOOGLE_WORKSPACE_PREVIEW_ENABLED=true')
+    expect(commands[1]).not.toContain('--build-env GOOGLE_WORKSPACE_PREVIEW_ENABLED')
+    expect(commands[1]).toContain('--meta workspacePreviewRun=12345')
+    expect(commands[1]).toContain('--meta githubCommitRef=main')
+    expect(commands[1]).toContain(`--meta githubCommitSha=${approvedMain.GITHUB_SHA}`)
+  })
+
+  it('never activates Workspace through ordinary Preview, PR, dispatch or production deployment', () => {
+    for (const { result, commands } of [
+      runDeployHelper('preview', { GITHUB_EVENT_NAME: 'pull_request' }),
+      runDeployHelper('preview', { GITHUB_EVENT_NAME: 'workflow_dispatch' }),
+      runDeployHelper('preview', { ...approvedMain, WORKSPACE_PREVIEW_PUBLISH: 'false' }),
+      runDeployHelper('production'),
+    ]) {
+      expect(result.status).toBe(0)
+      expect(commands.join(' ')).not.toContain('GOOGLE_WORKSPACE_PREVIEW_ENABLED')
+      expect(commands.join(' ')).not.toContain('workspacePreviewRun')
+    }
+  })
+
+  it('rejects unauthorized opt-ins and project-wide activation before building', () => {
+    for (const { commands, result } of [
+      runDeployHelper('production', approvedMain),
+      runDeployHelper('preview', {}, 'GOOGLE_WORKSPACE_PREVIEW_ENABLED=true'),
+      runDeployHelper('preview', approvedMain, ' export GOOGLE_WORKSPACE_PREVIEW_ENABLED = "true"'),
+      ...[
+        { GITHUB_EVENT_NAME: 'workflow_dispatch' },
+        { GITHUB_EVENT_NAME: 'pull_request' },
+        { GITHUB_REF: 'refs/tags/main' },
+        { GITHUB_REPOSITORY: 'other/website' },
+        { GITHUB_SHA: 'b'.repeat(40) },
+        { GITHUB_RUN_ID: 'invalid' },
+        { WORKSPACE_PREVIEW_PUBLISH: 'yes' },
+        { PREVIEW_ALIAS_RESERVED: 'true' },
+      ].map((change) => runDeployHelper('preview', { ...approvedMain, ...change })),
+    ]) {
+      expect(result.status).not.toBe(0)
+      expect(commands).toHaveLength(0)
+    }
   })
 
   it('uses the editor override only at runtime in the requested Preview deployment', () => {

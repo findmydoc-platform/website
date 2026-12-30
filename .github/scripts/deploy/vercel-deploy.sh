@@ -4,6 +4,7 @@ set -euo pipefail
 target="${1:-}"
 copy_editor_service_origin="${COPY_EDITOR_SERVICE_ORIGIN_OVERRIDE:-}"
 copy_release_test_enabled="${COPY_RELEASE_TEST_ENABLED:-false}"
+workspace_preview_publish="${WORKSPACE_PREVIEW_PUBLISH:-false}"
 max_attempts="${VERCEL_DEPLOY_MAX_ATTEMPTS:-3}"
 retry_delay_seconds="${VERCEL_DEPLOY_RETRY_DELAY_SECONDS:-10}"
 
@@ -66,6 +67,11 @@ validate_pulled_preview_environment() {
     exit 1
   fi
 
+  if grep -Eq '^[[:space:]]*(export[[:space:]]+)?GOOGLE_WORKSPACE_PREVIEW_ENABLED[[:space:]]*=' "${environment_file}"; then
+    echo "Workspace sign-in requires a deployment-specific Preview opt-in." >&2
+    exit 1
+  fi
+
   if command -v rg >/dev/null 2>&1; then
     if rg -q '^[[:space:]]*(export[[:space:]]+)?RELEASE_VERSION[[:space:]]*=' "${environment_file}"; then
       echo "Pulled Preview environment must not define RELEASE_VERSION." >&2
@@ -112,6 +118,22 @@ case "${target}" in
 esac
 
 validate_deployment_metadata
+
+case "$workspace_preview_publish" in
+  true)
+    if [[ "$target" != preview || "${GITHUB_EVENT_NAME:-}" != push || "${GITHUB_REF:-}" != refs/heads/main ||
+      "${GITHUB_REPOSITORY:-}" != findmydoc-platform/website || "${GITHUB_SHA:-}" != "$DEPLOYMENT_COMMIT_SHA" ||
+      "${PREVIEW_ALIAS_RESERVED:-}" != false || ! "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ ]]; then
+      echo "Workspace publishing requires an unreserved main push to Website Preview." >&2
+      exit 1
+    fi
+    ;;
+  false) ;;
+  *)
+    echo "WORKSPACE_PREVIEW_PUBLISH must be true or false." >&2
+    exit 1
+    ;;
+esac
 
 if [[ -n "$copy_editor_service_origin" ]]; then
   if [[ "$target" != preview || "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]]; then
@@ -185,6 +207,15 @@ if [[ "$copy_release_test_enabled" == true ]]; then
   deploy_command+=(--env "UI_COPY_RELEASE_OPERATOR_IDS=$GITHUB_ACTOR_ID")
 fi
 
+if [[ "$workspace_preview_publish" == true ]]; then
+  deploy_command+=(
+    --env "GOOGLE_WORKSPACE_PREVIEW_ENABLED=true"
+    --meta "workspacePreviewRun=$GITHUB_RUN_ID"
+    --meta "githubCommitRef=main"
+    --meta "githubCommitSha=$DEPLOYMENT_COMMIT_SHA"
+  )
+fi
+
 if [[ "${target}" == "production" ]]; then
   deploy_command+=(
     --build-env "RELEASE_VERSION=${RELEASE_VERSION}"
@@ -236,6 +267,7 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     fi
 
     echo "deploymentUrl=${deployment_url}" >> "$GITHUB_OUTPUT"
+    echo "publishWorkspace=${workspace_preview_publish}" >> "$GITHUB_OUTPUT"
     echo "${label} deployment successful: ${deployment_url}"
     exit 0
   fi

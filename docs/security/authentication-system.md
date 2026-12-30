@@ -92,7 +92,9 @@ available and disables Workspace access. Production and individual deployment UR
 `VERCEL_TARGET_ENV` must agree when present. `NEXT_PUBLIC_SERVER_URL` and the request host must match the configured origin.
 Preview also requires a Vercel deployment ID and `GOOGLE_WORKSPACE_PREVIEW_ENABLED=true`. The latter
 selects the UI and sign-in route. Google must independently authorize the deployment to use the Preview
-reader. A hostname check or a firewall rule alone cannot restrict outbound Directory access.
+reader. The [protected Preview publisher](../deployment-runbook.md#publish-a-protected-workspace-preview)
+binds the keyless reader to one verified deployment. A hostname check or a firewall rule alone cannot
+restrict outbound Directory access.
 
 Both environments use the approved Web client ID in `GOOGLE_WORKSPACE_CLIENT_ID` and the Staging Supabase
 URL and publishable key. Register both exact JavaScript origins with Google Identity Services. The server

@@ -75,6 +75,13 @@ describe('Workspace logout', () => {
     expect(api.clearLocalAuthSession).not.toHaveBeenCalled()
   })
 
+  it('reports an unconfirmed sign-out and clears cookies when Auth returns an error after revocation', async () => {
+    api.auth.signOut.mockResolvedValueOnce({ error: { status: 503 } })
+    await expect(logoutWorkspace(loadPayload)).rejects.toThrow('Unable to confirm sign-out')
+    expect(api.revokeSession).toHaveBeenCalledBefore(api.auth.signOut)
+    expect(api.clearLocalAuthSession).toHaveBeenCalledOnce()
+  })
+
   it('clears local cookies even if Auth fails after revocation', async () => {
     api.auth.signOut.mockRejectedValueOnce(new Error('Auth unavailable'))
     await expect(logoutWorkspace(loadPayload)).rejects.toThrow()

@@ -56,11 +56,23 @@ async function sweep(store: ReturnType<typeof bindProtocolStorage>) {
   }
 }
 
-export async function consumeChallenge(payload: Payload, challenge: { nonce: string; expiresAt: number }) {
+function challengeKey(payload: Payload, nonce: string) {
+  return challenges + digest(payload, challenges, nonce)
+}
+
+export async function challengeConsumed(payload: Payload, nonce: string) {
+  const nonces = await storage(payload, challenges)
+  return Boolean(await nonces.read(challengeKey(payload, nonce)))
+}
+
+export async function consumeChallenge(
+  payload: Payload,
+  challenge: { nonce: string; expiresAt: number; retainUntil: number },
+) {
   const nonces = await storage(payload, challenges)
   await sweep(nonces)
   if (challenge.expiresAt <= Date.now()) throw new Error('Workspace challenge expired')
-  await nonces.append(challenges + digest(payload, challenges, challenge.nonce), { expiresAt: challenge.expiresAt })
+  await nonces.append(challengeKey(payload, challenge.nonce), { expiresAt: challenge.retainUntil })
 }
 
 export async function approveSession(payload: Payload, binding: Binding, staff: WorkspaceStaff, checkedAt: number) {

@@ -145,6 +145,11 @@ describe('Workspace Directory evidence', () => {
     expect(await check()).toBe(false)
   })
 
+  it('denies a second direct role even if the second membership is inactive', async () => {
+    provider.groups.set(provider.roleGroups.support, { members: [{ ...provider.direct, status: 'SUSPENDED' }] })
+    expect(await check()).toBe(false)
+  })
+
   it('rejects duplicate users, inactive direct members and different Google accounts', async () => {
     provider.groups.set(provider.roleGroups.admin, { members: [provider.direct, provider.direct] })
     expect(await check()).toBe(false)
@@ -154,7 +159,50 @@ describe('Workspace Directory evidence', () => {
     provider.account.id = 'unrelated'
     expect(await check()).toBe(false)
   })
-  it('fails closed on a directory timeout without extending the deadline per group', async () => {
+  it('cancels a stalled second page ten seconds after starting the entire Directory check', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((delay) => {
+      const deadline = new AbortController()
+      setTimeout(() => deadline.abort(), delay)
+      return deadline.signal
+    })
+    const network = globalThis.fetch
+    const pages: string[] = []
+    const canceled = vi.fn()
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(new Request(input, init).url)
+      if (!decodeURIComponent(url.pathname).includes(provider.roleGroups.admin)) return network(input, init)
+      const signal = init?.signal
+      if (!signal) throw new Error('Missing cancellation')
+      const page = url.searchParams.get('pageToken')
+      pages.push(page ?? 'first')
+      if (!page) {
+        await new Promise((resolve) => setTimeout(resolve, 9000))
+        return Response.json({ members: [provider.direct], nextPageToken: 'last' })
+      }
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            canceled()
+            reject(signal.reason)
+          },
+          { once: true },
+        )
+      })
+    })
+    const result = vi.fn()
+    void check().then(result)
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(pages).toEqual(['first', 'last'])
+    expect(canceled).not.toHaveBeenCalled()
+    expect(result).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(canceled).toHaveBeenCalledOnce()
+    expect(result).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('rejects a Directory check when the calling request is canceled', async () => {
     const controller = new AbortController()
     const network = globalThis.fetch
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -169,7 +217,6 @@ describe('Workspace Directory evidence', () => {
       return network(input, init)
     })
     expect(await check(controller.signal)).toBe(false)
-    expect(controller.signal.aborted).toBe(true)
   })
   it('does not trust a partial response or an unavailable federation endpoint', async () => {
     const network = globalThis.fetch

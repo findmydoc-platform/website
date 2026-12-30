@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
+import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
@@ -56,6 +57,7 @@ describe('Google sign-in inside the staff form', () => {
   })
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
@@ -100,7 +102,164 @@ describe('Google sign-in inside the staff form', () => {
     expect(router.refresh).toHaveBeenCalledOnce()
   })
 
-  it('leaves password sign-in available on cancellation or rejection and never displays the credential', async () => {
+  it('keeps both sign-in methods available when the popup closes without a callback', async () => {
+    const button = await ready()
+    fireEvent.focus(button)
+    fireEvent.blur(button)
+    fireEvent.focus(window)
+    expect(screen.getByRole('status', { name: 'Google sign-in time' })).toBeVisible()
+    expect(button.parentElement).not.toHaveAttribute('inert')
+    expect(screen.getByRole('button', { name: 'Fixture password sign-in' })).toBeEnabled()
+    expect(transport).toHaveBeenCalledOnce()
+    expect(router.replace).not.toHaveBeenCalled()
+    transport.mockResolvedValueOnce(Response.json({ ok: true }))
+    fireEvent.click(button)
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(next))
+  })
+
+  it('returns to password sign-in when Google returns without a credential', async () => {
+    await ready()
+    await act(async () => callback({}))
+    expect(screen.getByRole('alert')).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Fixture password sign-in' })).toBeEnabled()
+    expect(transport).toHaveBeenCalledOnce()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('warns before expiry, preserves the password form during an extension and accepts the live callback', async () => {
+    const button = await readyWithTimers()
+    const email = screen.getByRole('textbox', { name: 'Fixture email' })
+    fireEvent.change(email, { target: { value: 'fixture@example.invalid' } })
+    email.focus()
+    const status = screen.getByRole('status', { name: 'Google sign-in time' })
+    const initial = status.textContent
+    await advance(239999)
+    expect(screen.queryByRole('button', { name: 'Give me more time' })).toBeNull()
+    await advance(1)
+    expect(email).toHaveFocus()
+    const warning = status.textContent
+    expect(warning).not.toEqual(initial)
+    const extend = screen.getByRole('button', { name: 'Give me more time' })
+    expect(extend).toBeEnabled()
+    transport.mockResolvedValueOnce(Response.json({ ok: true, canExtend: true }))
+    await act(async () => {
+      extend.focus()
+      fireEvent.click(extend)
+    })
+    expect(transport).toHaveBeenLastCalledWith(
+      '/api/auth/workspace',
+      expect.objectContaining({ body: JSON.stringify({ action: 'extend', nonce: challenge.nonce }) }),
+    )
+    expect(status.textContent).not.toEqual(warning)
+    expect(status).toHaveFocus()
+    expect(email).toHaveValue('fixture@example.invalid')
+    expect(initialize).toHaveBeenCalledOnce()
+    await advance(61000)
+    expect(screen.queryByRole('alert')).toBeNull()
+    transport.mockResolvedValueOnce(Response.json({ ok: true }))
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(router.replace).toHaveBeenCalledWith(next)
+  })
+
+  it('discards late credentials after expiry with the password form still available', async () => {
+    await readyWithTimers()
+    await advance(300000)
+    expect(screen.getByRole('alert')).toBeVisible()
+    await act(async () => {
+      callback({ credential })
+    })
+    expect(transport).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Fixture password sign-in' })).toBeEnabled()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('stops offering more time after the last confirmed extension', async () => {
+    await readyWithTimers()
+    await advance(240000)
+    transport.mockResolvedValueOnce(Response.json({ ok: true, canExtend: false }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give me more time' }))
+    })
+    const status = screen.getByRole('status', { name: 'Google sign-in time' })
+    const confirmation = status.textContent
+    await advance(240000)
+    expect(status.textContent).not.toEqual(confirmation)
+    expect(screen.queryByRole('button', { name: 'Give me more time' })).toBeNull()
+    await advance(60000)
+    expect(screen.getByRole('alert')).toBeVisible()
+  })
+
+  it('never sends the credential after a failed extension', async () => {
+    await readyWithTimers()
+    await advance(240000)
+    transport.mockResolvedValueOnce(Response.json({ canExtend: true }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give me more time' }))
+    })
+    expect(screen.getByRole('alert')).toBeVisible()
+    await act(async () => callback({ credential }))
+    expect(transport).toHaveBeenCalledTimes(2)
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('waits for a pending extension before handling a Google response, renewal %s', async (ok) => {
+    const button = await readyWithTimers()
+    await advance(240000)
+    let finish!: (response: Response) => void
+    transport.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        finish = resolve
+      }),
+    )
+    transport.mockResolvedValueOnce(Response.json({ ok: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Give me more time' }))
+    fireEvent.click(button)
+    expect(transport).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      finish(Response.json({ ok, canExtend: true }))
+    })
+    expect(transport).toHaveBeenCalledTimes(ok ? 3 : 2)
+    expect(router.replace).toHaveBeenCalledTimes(ok ? 1 : 0)
+    if (!ok) expect(screen.getByRole('alert')).toHaveFocus()
+  })
+
+  it('closes a browser attempt on request cancellation without sending a credential', async () => {
+    const controller = new AbortController()
+    const attempt = await beginWorkspaceSignIn(controller.signal, vi.fn(), vi.fn())
+    controller.abort()
+    await expect(attempt.complete(credential)).rejects.toThrow('Sign-in expired')
+    expect(transport).toHaveBeenCalledOnce()
+  })
+
+  it('consumes an attempt even when the provider returns no credential', async () => {
+    const attempt = await beginWorkspaceSignIn(new AbortController().signal, vi.fn(), vi.fn())
+    await expect(attempt.complete()).rejects.toThrow('Sign-in not confirmed')
+    await expect(attempt.complete(credential)).rejects.toThrow('Sign-in expired')
+    expect(transport).toHaveBeenCalledOnce()
+  })
+
+  async function readyWithTimers() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((delay) => {
+      const deadline = new AbortController()
+      setTimeout(() => deadline.abort(), delay)
+      return deadline.signal
+    })
+    mount()
+    await act(async () => {
+      script.ready()
+    })
+    return screen.getByRole('button', { name: 'Fixture identity' })
+  }
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  it('leaves password sign-in available on rejection and never displays the credential', async () => {
     transport.mockResolvedValueOnce(Response.json({ ok: false, detail: credential }, { status: 403 }))
     const button = await ready()
     const submit = screen.getByRole('button', { name: 'Fixture password sign-in' })

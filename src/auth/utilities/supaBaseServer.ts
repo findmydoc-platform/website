@@ -56,6 +56,12 @@ export function createVerificationClient(signal?: AbortSignal) {
   return createPendingSessionClient([], signal)
 }
 
+export async function revokePendingSession(accessToken: string) {
+  const { auth } = createVerificationClient(AbortSignal.timeout(6000))
+  const { error } = await auth.admin.signOut(accessToken, 'local')
+  if (error) throw new Error('Pending session revocation failed')
+}
+
 export async function createCodeExchangeClient() {
   const store = await cookies()
   return createPendingSessionClient(store.getAll())

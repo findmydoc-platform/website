@@ -6,13 +6,19 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import config from '@payload-config'
 import { POST } from '@/app/api/auth/workspace/route'
 import { signOutAction } from '@/app/(frontend)/logout/signOutAction'
+import { loadPageRoute } from '@/app/(frontend)/_data/loadPageRoute'
+import { proxy } from '@/proxy'
+import { PUBLIC_SITE_MODE_REQUEST_HEADER, TEMPORARY_LANDING_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import { currentCopyAuthor } from '@/features/uiCopy/author/session'
 import type { PlatformStaff } from '@/payload-types'
 import { workspaceClient, workspaceOrigin, workspaceProvider } from '../fixtures/workspaceSignIn'
 
 const browser = vi.hoisted(() => new Map<string, string>())
+vi.mock('@/features/temporaryLandingMode/resolver', () => ({ resolveHoldingMode: async () => ({ mode: 'holding' }) }))
 vi.mock('next/headers.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/headers.js')>()),
+  draftMode: async () => ({ isEnabled: true }),
+  headers: async () => new Headers(),
   cookies: async () => ({
     getAll: () => Array.from(browser, ([name, value]) => ({ name, value })),
     set: (name: string, value: string) => (value ? browser.set(name, value) : browser.delete(name)),
@@ -131,6 +137,39 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     expect(provider.calls.directory).toBe(5)
   })
 
+  function openHoldingPreview(path = '/staff-draft-preview') {
+    const cookie = Array.from(browser, ([name, value]) => name + '=' + value).join('; ')
+    return proxy(new NextRequest(workspaceOrigin + path, { headers: { cookie } }))
+  }
+
+  it('uses only the Payload grant lookup for an Admin page in Holding mode', async () => {
+    await signIn()
+    const reads = vi.spyOn(payload, 'find')
+    const grants = () => reads.mock.calls.filter(([query]) => query.collection === 'payload-kv')
+    expect((await openHoldingPreview('/admin/account')).status).toBe(200)
+    expect(grants()).toHaveLength(0)
+    expect(await principal(new Headers())).toMatchObject({ collection: 'platformStaff', id: staff.id })
+    expect(grants()).toHaveLength(1)
+    expect(provider.calls.directory).toBe(5)
+  })
+
+  it('keeps a copied draft cookie and a Holding URL subject to the live session deadline', async () => {
+    await signIn()
+    const preview = () => loadPageRoute(['staff-draft-preview'], 'en')
+    expect(await preview()).toMatchObject({ draft: true })
+    const reads = vi.spyOn(payload, 'find')
+    const response = await openHoldingPreview()
+    expect(reads.mock.calls.filter(([query]) => query.collection === 'payload-kv')).toHaveLength(1)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-middleware-request-' + PUBLIC_SITE_MODE_REQUEST_HEADER)).toBe('holding')
+    expect(response.headers.get('x-middleware-request-' + TEMPORARY_LANDING_MODE_REQUEST_HEADER)).toBeNull()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.advanceTimersByTime(30 * 60 * 1000)
+    expect(await preview()).toMatchObject({ draft: false })
+    expect((await openHoldingPreview()).status).toBe(404)
+    expect(provider.calls.directory).toBe(5)
+  })
+
   it('uses one keyed lookup per protected request without repeating Directory or penalizing password sessions', async () => {
     await signIn()
     const accepted = await provider.session()
@@ -216,6 +255,26 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     },
   )
 
+  it('extends only the sign-in window, requires a fresh credential and consumes it once across cookie versions', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { cookie, body } = await prepare()
+    const nonce = JSON.parse(Buffer.from(body.credential.split('.')[1]!, 'base64url').toString('utf8')).nonce
+    vi.advanceTimersByTime(240000)
+    const extended = await request({ action: 'extend', nonce }, cookie)
+    expect(extended.status).toBe(200)
+    const nextCookie = extended.headers.get('set-cookie')!.split(';')[0]!
+    expect(nextCookie).not.toEqual(cookie)
+    vi.advanceTimersByTime(61000)
+    expect((await request(body, nextCookie)).status).toBe(403)
+    const credential = await provider.google(nonce)
+    provider.auth.idToken = credential
+    expect((await request({ ...body, credential }, cookie)).status).toBe(403)
+    expect((await request({ ...body, credential }, nextCookie)).status).toBe(200)
+    expect((await request({ action: 'extend', nonce }, nextCookie)).status).toBe(403)
+    expect((await request({ ...body, credential }, nextCookie)).ok).toBe(false)
+    expect(provider.calls.login).toBe(1)
+  })
+
   it('stops using a grant if the current staff role no longer agrees', async () => {
     await signIn()
     const headers = bearer(await provider.session())
@@ -223,6 +282,7 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     try {
       await updateRole('support')
       expect(await principal(headers)).toBeNull()
+      expect((await openHoldingPreview()).status).toBe(404)
       expect([401, 403, 404]).toContain((await readStaff(headers)).status)
     } finally {
       await updateRole('admin')

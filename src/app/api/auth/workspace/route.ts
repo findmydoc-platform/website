@@ -4,11 +4,13 @@ import { z } from 'zod'
 import config from '@payload-config'
 import { applyPrivateAuthHeaders } from '@/auth/utilities/tokenHashCallback'
 import { workspaceConfiguration, workspaceOrigin, workspaceRuntime } from '@/auth/workspace/configuration'
-import { challengeCookie, challengeLifetime, createChallenge } from '@/auth/workspace/nonce'
+import { challengeCookie, challengeLifetime, createChallenge, extendChallenge } from '@/auth/workspace/nonce'
+import { challengeConsumed } from '@/auth/workspace/approvals'
 import { signInWithWorkspace } from '@/auth/workspace/signIn'
 
 const action = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('start') }),
+  z.strictObject({ action: z.literal('extend'), nonce: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.strictObject({ action: z.literal('complete'), credential: z.string().min(1).max(12288) }),
 ])
 
@@ -81,6 +83,11 @@ export async function POST(request: NextRequest) {
       return challengeResponse(respond({ clientId: settings.clientId, nonce }), cookie)
     }
     const cookie = request.cookies.get(challengeCookie)?.value
+    if (body.action === 'extend') {
+      const extension = extendChallenge(cookie, payload.secret, settings.clientId, body.nonce)
+      if (!extension || (await challengeConsumed(payload, body.nonce))) return deny()
+      return challengeResponse(respond({ ok: true, canExtend: extension.canExtend }), extension.cookie)
+    }
     const accepted = await signInWithWorkspace(payload, settings, cookie, body.credential, request.signal)
     return challengeResponse(accepted ? respond({ ok: true }) : deny(), '')
   } catch {

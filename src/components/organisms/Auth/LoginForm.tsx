@@ -167,7 +167,7 @@ export const Header = ({
         {title}
       </Heading>
 
-      <p className="mx-auto max-w-[28rem] text-sm leading-6 text-balance text-muted-foreground">{description}</p>
+      <p className="mx-auto max-w-[28rem] text-sm leading-6 text-balance text-supporting-foreground">{description}</p>
     </div>
   )
 }

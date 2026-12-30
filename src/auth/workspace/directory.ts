@@ -56,26 +56,28 @@ function groupRoot(group: string) {
   return directory + '/groups/' + encodeURIComponent(group)
 }
 
-async function directMembership(read: Reader, group: string, id: string) {
+type Membership = 'active' | 'inactive' | 'absent' | 'omitted'
+
+async function directMembership(read: Reader, group: string, id: string): Promise<Membership> {
   const url = new URL(groupRoot(group) + '/members')
   url.searchParams.set('fields', 'kind,etag,members(id,type,status),nextPageToken')
   url.searchParams.set('includeDerivedMembership', 'false')
   url.searchParams.set('maxResults', '200')
   const pages = new Set<string>()
   const users = new Set<string>()
-  let status: string | undefined
+  let membership: Membership = 'absent'
   for (;;) {
     const data = await read(url)
-    if (!pages.size && metadata.safeParse(data).success) return null
+    if (!pages.size && metadata.safeParse(data).success) return 'omitted'
     const page = members.parse(data)
     for (const entry of page.members) {
       if (entry.type !== 'USER') continue
       if (!entry.status || users.has(entry.id)) throw new Error('Ambiguous directory member')
       users.add(entry.id)
-      if (entry.id === id) status = entry.status
+      if (entry.id === id) membership = entry.status === 'ACTIVE' ? 'active' : 'inactive'
     }
     const next = page.nextPageToken
-    if (!next) return status
+    if (!next) return membership
     if (pages.has(next)) throw new Error('Repeated directory page')
     pages.add(next)
     url.searchParams.set('pageToken', next)
@@ -103,9 +105,9 @@ export async function checkWorkspaceRole(
       activeAccount(read, identity),
       ...workspaceRoles.map((candidate) => directMembership(read, config.groups[candidate], identity.id)),
     ])
-    if (!active || groups[workspaceRoles.indexOf(role)] !== 'ACTIVE') return false
-    if (groups.filter((status) => status != null).length !== 1) return false
-    const omitted = workspaceRoles.filter((_, index) => groups[index] === null)
+    if (!active || groups[workspaceRoles.indexOf(role)] !== 'active') return false
+    if (groups.includes('inactive') || groups.filter((group) => group === 'active').length !== 1) return false
+    const omitted = workspaceRoles.filter((_, index) => groups[index] === 'omitted')
     const confirmed = await Promise.all(
       omitted.map((candidate) => confirmAbsence(read, config.groups[candidate], identity.id)),
     )

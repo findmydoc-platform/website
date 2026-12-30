@@ -3,9 +3,16 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { POST } from '@/app/api/auth/workspace/route'
+import * as authentication from '@/auth/utilities/sessionAuthentication'
+import { revokePendingSession } from '@/auth/utilities/supaBaseServer'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 
-const storage = vi.hoisted(() => ({ consumeChallenge: vi.fn(), approveSession: vi.fn(), revokeSession: vi.fn() }))
+const storage = vi.hoisted(() => ({
+  consumeChallenge: vi.fn(),
+  challengeConsumed: vi.fn(),
+  approveSession: vi.fn(),
+  revokeSession: vi.fn(),
+}))
 const { getPayload, lookup, cookie } = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn(), cookie: vi.fn() }))
 vi.mock('payload', () => ({ getPayload }))
 vi.mock('@payload-config', () => ({ default: {} }))
@@ -19,23 +26,29 @@ const subject = randomUUID()
 const email = 'workspace@findmydoc.eu'
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
 const start = JSON.stringify({ action: 'start' })
-const post = (body: string, headers: Record<string, string> = {}, url = endpoint) =>
+const post = (body: string, headers: Record<string, string> = {}, url = endpoint, signal?: AbortSignal) =>
   POST(
     new NextRequest(url, {
       method: 'POST',
+      signal,
       headers: { origin: workspaceOrigin, 'content-type': 'application/json', ...headers },
       body,
     }),
   )
 
-async function complete(overrides: Record<string, unknown> = {}) {
+async function complete(overrides: Record<string, unknown> = {}, signal?: AbortSignal) {
   const init = await post(start)
   const { nonce } = await init.json()
   const credential = await provider.google(nonce, overrides)
   provider.auth.idToken = credential
-  return post(JSON.stringify({ action: 'complete', credential }), {
-    cookie: init.headers.get('set-cookie')!.split(';')[0]!,
-  })
+  return post(
+    JSON.stringify({ action: 'complete', credential }),
+    {
+      cookie: init.headers.get('set-cookie')!.split(';')[0]!,
+    },
+    endpoint,
+    signal,
+  )
 }
 
 describe('Staff Google sign-in request', () => {
@@ -47,6 +60,7 @@ describe('Staff Google sign-in request', () => {
     lookup.mockResolvedValue({ id: 9, supabaseUserId: subject, email, role: 'admin' })
   })
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -64,6 +78,46 @@ describe('Staff Google sign-in request', () => {
     expect(result.headers.get('set-cookie')).toMatch(/httponly/i)
     expect(result.headers.get('set-cookie')).toMatch(/samesite=strict/i)
   })
+  it('lets the user keep a live sign-in open ten times without contacting an identity provider', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const first = await post(start)
+    const { nonce } = await first.json()
+    const extend = JSON.stringify({ action: 'extend', nonce })
+    let cookie = first.headers.get('set-cookie')!.split(';')[0]!
+    for (let i = 1; i <= 10; i++) {
+      vi.advanceTimersByTime(299999)
+      const response = await post(extend, { cookie })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ ok: true, canExtend: i < 10 })
+      expect(response.headers.get('set-cookie')).toMatch(/Max-Age=300/i)
+      cookie = response.headers.get('set-cookie')!.split(';')[0]!
+    }
+    vi.advanceTimersByTime(240000)
+    expect((await post(extend, { cookie })).status).toBe(403)
+    expect(provider.calls.login).toBe(0)
+    expect(storage.consumeChallenge).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+  })
+
+  it('never extends an expired, consumed, mismatched or cross-origin sign-in', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const first = await post(start)
+    const { nonce } = await first.json()
+    const cookie = first.headers.get('set-cookie')!.split(';')[0]!
+    const other = await post(start)
+    const extend = JSON.stringify({ action: 'extend', nonce })
+    vi.advanceTimersByTime(240000)
+    expect((await post(extend, { cookie: other.headers.get('set-cookie')!.split(';')[0]! })).status).toBe(403)
+    expect((await post(extend, { cookie, origin: 'https://example.invalid' })).status).toBe(403)
+    expect((await post(extend)).status).toBe(403)
+    storage.challengeConsumed.mockResolvedValueOnce(true)
+    expect((await post(extend, { cookie })).status).toBe(403)
+    vi.advanceTimersByTime(60000)
+    expect((await post(extend, { cookie })).status).toBe(403)
+    expect(storage.consumeChallenge).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+  })
+
   it.each([
     { origin: 'https://example.invalid' },
     { origin: '' },
@@ -153,10 +207,15 @@ describe('Staff Google sign-in request', () => {
     'rejects a %s user when checking the current Auth identity after token verification',
     async (state) => {
       const network = globalThis.fetch
-      let reads = 0
+      vi.spyOn(authentication, 'verifySession').mockResolvedValue({
+        status: 'verified',
+        subject,
+        sessionId: provider.sessionId,
+        oauth: true,
+      })
       vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
         const request = new Request(input, init)
-        if (request.url.endsWith('/auth/v1/user') && ++reads === 2) {
+        if (request.url.endsWith('/auth/v1/user')) {
           if (state === 'unavailable') return Response.json({ code: 'bad_jwt' }, { status: 401 })
           if (state === 'malformed') return Response.json(null)
           if (state === 'missing') return Response.json({})
@@ -170,13 +229,48 @@ describe('Staff Google sign-in request', () => {
         return network(input, init)
       })
       const result = await complete()
-      expect(reads).toBe(2)
       expect(result.status).toBe(state === 'malformed' ? 503 : 403)
       expect(lookup).not.toHaveBeenCalled()
       expect(cookie).not.toHaveBeenCalled()
       expect(provider.calls.revocations).toBe(1)
     },
   )
+  it('revokes only the pending Supabase session when the browser cancels during Directory checks', async () => {
+    const stop = new AbortController()
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init)
+      if (req.url.includes('/users/')) {
+        stop.abort()
+        req.signal.throwIfAborted()
+      }
+      return network(input, init)
+    })
+    expect((await complete({}, stop.signal)).ok).toBe(false)
+    expect(cookie).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(provider.calls.revocations).toBe(1)
+  })
+
+  it('reports an unconfirmed pending-session revocation to the handler without forwarding provider details', async () => {
+    await expect(revokePendingSession('invalid-session')).rejects.toThrow('Pending session revocation failed')
+    expect(provider.calls.revocations).toBe(0)
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('keeps the session unpublished when Supabase fails to revoke the pending token', async () => {
+    provider.account.suspended = true
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new Request(input, init).url.includes('/auth/v1/logout'))
+        return Response.json({ code: 'bad_jwt' }, { status: 401 })
+      return network(input, init)
+    })
+    expect((await complete()).status).toBe(503)
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
   it('aborts publication and revokes a new grant if the response cookie store fails', async () => {
     cookie.mockImplementationOnce(() => {
       throw new Error('test store unavailable')

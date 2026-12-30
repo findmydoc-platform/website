@@ -1,0 +1,13 @@
+{
+  "missing-session-after-auth-failure": {
+    "kind": "equivalent",
+    "reason": "On an authentication error, the handler returns null. Returning undefined instead gives the same result from the optional session lookup. Both paths return null before reading any draft.",
+    "sourceSha256": "75f56dee39324bef53a8999a65ee62fdf989c5d40eb364fe1d479f99bc52aa09",
+    "mutant": {
+      "line": 14,
+      "column": 73,
+      "mutatorName": "ArrowFunction",
+      "replacement": "() => undefined"
+    }
+  }
+}

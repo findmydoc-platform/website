@@ -156,6 +156,21 @@ describe('platform navigation during Holding mode', () => {
     expect(screen.getByRole('heading', { name: 'Page content' })).toBeInTheDocument()
   })
 
+  it('keeps the complete navigation after the proxy verified staff access without another session lookup', async () => {
+    mocks.headers.mockResolvedValue(
+      new Headers({ [PUBLIC_SITE_MODE_REQUEST_HEADER]: 'holding', [HOLDING_VIEW_REQUEST_HEADER]: 'platform' }),
+    )
+    mocks.extractSupabaseUserData.mockResolvedValue(null)
+    await renderTemplate()
+    for (const role of ['banner', 'contentinfo']) {
+      expect(within(screen.getByRole(role)).getByRole('link', { name: 'Kliniken vergleichen' })).toHaveAttribute(
+        'href',
+        '/listing-comparison',
+      )
+    }
+    expect(mocks.extractSupabaseUserData).not.toHaveBeenCalled()
+  })
+
   it('announces the shared Preview notice in German on a German Post', async () => {
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
     mocks.pathname = '/posts/gruener-tee'

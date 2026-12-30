@@ -13,7 +13,8 @@ export async function logoutWorkspace(loadPayload: () => Promise<Payload>) {
   if (!verified.oauth) return false
   await revokeSession(await loadPayload(), verified)
   try {
-    await auth.signOut({ scope: 'local' })
+    const result = await auth.signOut({ scope: 'local' })
+    if (result.error) throw new Error('Unable to confirm sign-out')
   } finally {
     await clearLocalAuthSession()
   }

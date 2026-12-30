@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { verifySession } from '@/auth/utilities/sessionAuthentication'
-import { createVerificationClient } from '@/auth/utilities/supaBaseServer'
+import { createVerificationClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
 import { findUserBySupabaseId } from '@/auth/utilities/userLookup'
 import { linkedGoogleIdentity } from './access'
 import { approveSession, consumeChallenge, revokeSession, type WorkspaceSession } from './approvals'
@@ -39,9 +39,10 @@ export async function signInWithWorkspace(
     token: credential,
     nonce: challenge.raw,
   })
-  if (error || !data.session || !data.user) return false
+  const token = data.session?.access_token
+  if (!token) return false
   try {
-    const token = data.session.access_token
+    if (error || !data.user?.id) return false
     const verified = await verifySession(pending.auth, token, data.user.id)
     if (verified.status !== 'verified' || !verified.oauth) return false
     const current = await pending.auth.getUser(token)
@@ -63,7 +64,7 @@ export async function signInWithWorkspace(
       try {
         if (session) await revokeSession(payload, session)
       } finally {
-        await pending.auth.signOut({ scope: 'local' })
+        await revokePendingSession(token)
       }
     }
   }

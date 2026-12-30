@@ -46,7 +46,7 @@ export default function AdminLogout() {
         <Heading as="h1" align="center" size="h4" className="text-2xl font-semibold">
           Logging out...
         </Heading>
-        <p className="text-muted-foreground">Please wait while we sign you out.</p>
+        <p className="text-supporting-foreground">Please wait while we sign you out.</p>
       </div>
     </div>
   )

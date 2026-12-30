@@ -90,9 +90,14 @@ reachable Website deployment using that project must reject unapproved sessions 
 
 1. The [same-origin endpoint](../../src/app/api/auth/workspace/route.ts) starts an attempt with a five-minute
    signed, HTTP-only challenge cookie. Google Identity Services receives the SHA-256 digest of the random nonce.
+   The form warns one minute before expiry. The user can request another five-minute window for the same
+   unspent challenge. The server checks its signature, the browser's nonce digest and the original deadline.
+   The window cannot end more than 55 minutes after the first request. The Google token must still be at most
+   five minutes old.
    The server [verifies the Google ID token](../../src/auth/workspace/identity.ts), including the issuer, audience,
    lifetime, nonce, subject, verified email and hosted domain. It records each consumed challenge under a unique
-   private key before contacting Supabase. Concurrent attempts cannot consume the same challenge twice.
+   private key before contacting Supabase. The record covers all signed cookie versions through the original
+   55-minute limit. Concurrent attempts cannot consume the same challenge twice.
 2. The [sign-in handler](../../src/auth/workspace/signIn.ts) sends the original ID token and raw nonce to
    `signInWithIdToken`. It holds back the cookies. The verified session must use OAuth. The current Supabase user
    must have one matching Google identity, a confirmed platform email and one existing, unambiguous platform staff
@@ -102,18 +107,34 @@ reachable Website deployment using that project must reject unapproved sessions 
    unarchived account by Google ID and all three direct group lists in parallel. It verifies the primary address,
    follows pagination and requires exactly one direct active membership matching the current Payload role.
    A metadata-only first page for another group requires an explicit negative membership check for that account.
-   An indirect membership cannot authorize access. An incomplete result or a timeout denies sign-in.
+   An indirect membership cannot authorize access. All Directory reads share one ten-second deadline.
+   An incomplete result or a timeout denies sign-in. If a pending Supabase session exists when sign-in fails
+   or the request is canceled, the server attempts to revoke only that session with a separate six-second timeout.
 
 ### Session lifetime
 
 Only a successful check can release session cookies. The server stores a [private approval](../../src/auth/workspace/approvals.ts)
 in `payload-kv`. A keyed digest binds it to the environment, configuration, Google identity, Supabase subject,
 session ID, staff ID, role and expiry. The record contains no email, tokens or raw provider identifiers.
-Each protected Google request uses an indexed key lookup and checks the current Payload staff record.
+Each protected Google API request uses an indexed key lookup and checks the current Payload staff record.
 Password sessions use no approval lookup. Neither path calls Directory during ordinary requests.
 The approval expires after 30 minutes. Token refresh preserves the original deadline. Signing out revokes the
-approval for that session before clearing local cookies. A session without a valid approval needs a fresh sign-in.
+approval for that session before clearing local cookies. A Supabase sign-out error leaves the approval revoked
+and clears the local cookies. The form reports that sign-out could not be confirmed.
+A session without a valid approval needs a fresh sign-in.
 Responses from the sign-in endpoint are private and cannot be cached.
+
+### Drafts and Holding mode
+
+The [draft reader](<../../src/app/(frontend)/_data/resolveDraftPayload.ts>) checks current Payload staff access
+before reading unpublished pages, posts or clinic profiles. A draft cookie alone cannot reveal those records.
+Page rendering and metadata share the result within one render. Public reads skip this staff check.
+
+The [Holding check](../../src/auth/workspace/holding.ts) verifies an OAuth session and its current staff role
+before allowing platform navigation. Site-mode evaluation never requests a Workspace approval. The proxy
+leaves the Admin access check to Payload. It removes any incoming view header. The header it sets controls
+navigation only. A draft request in Holding passes both the proxy and the independent Payload check at render
+time. Both checks use the stored approval. Neither repeats the Directory calls.
 
 ## Provisioning and Recovery
 

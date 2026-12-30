@@ -3,7 +3,13 @@ import type { User } from '@supabase/supabase-js'
 import type { Payload } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { approvedStaff, approveSession, consumeChallenge, revokeSession } from '@/auth/workspace/approvals'
+import {
+  approvedStaff,
+  approveSession,
+  challengeConsumed,
+  consumeChallenge,
+  revokeSession,
+} from '@/auth/workspace/approvals'
 import {
   bindWorkspacePrincipal,
   linkedGoogleIdentity,
@@ -11,10 +17,17 @@ import {
   workspaceApproval,
 } from '@/auth/workspace/access'
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
+import { approveHoldingStaff } from '@/auth/workspace/holding'
 import { workspaceProvider } from '../../fixtures/workspaceSignIn'
 
 const records = vi.hoisted(() => new Map<string, { key: string; id: number; data: Record<string, unknown> }>())
-vi.mock('payload', () => ({ createLocalReq: async (_: unknown, payload: Payload) => ({ payload }) }))
+const holding = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn() }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: holding.lookup }))
+vi.mock('payload', () => ({
+  getPayload: holding.getPayload,
+  createLocalReq: async (_: unknown, payload: Payload) => ({ payload }),
+}))
 vi.mock('@/auth/actions/protocol/storage', () => ({
   bindProtocolStorage: (_: unknown, namespace: string) => ({
     read: async (key: string) => records.get(key),
@@ -45,6 +58,11 @@ function actualUser(): User {
   return { ...provider.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
 }
 beforeEach(async () => {
+  vi.clearAllMocks()
+  holding.getPayload.mockImplementation(async ({ config }) => {
+    if (!config) throw new Error('Missing Payload configuration')
+    return payload
+  })
   records.clear()
   provider = await workspaceProvider(subject, email)
   provider.install()
@@ -107,10 +125,15 @@ describe('Private per-session Workspace grant', () => {
     expect(records.size).toBe(1)
   })
   it('never renews a consumed challenge, even at expiry', async () => {
-    const challenge = { nonce: randomUUID(), expiresAt: Date.now() + 300000 }
+    const challenge = { nonce: randomUUID(), expiresAt: Date.now() + 300000, retainUntil: Date.now() + 3300000 }
+    expect(await challengeConsumed(payload, challenge.nonce)).toBe(false)
     await consumeChallenge(payload, challenge)
     await expect(consumeChallenge(payload, challenge)).rejects.toThrow()
     vi.advanceTimersByTime(300000)
+    await expect(consumeChallenge(payload, challenge)).rejects.toThrow('Workspace challenge expired')
+    expect(await challengeConsumed(payload, challenge.nonce)).toBe(true)
+    await expect(consumeChallenge(payload, { ...challenge, expiresAt: Date.now() + 240000 })).rejects.toThrow()
+    vi.advanceTimersByTime(3000000)
     await expect(consumeChallenge(payload, challenge)).rejects.toThrow()
     expect(records.size).toBe(0)
   })
@@ -125,6 +148,37 @@ describe('Private per-session Workspace grant', () => {
     expect(matchesPrincipalSession(first, randomUUID(), true)).toBe(false)
     vi.advanceTimersByTime(1)
     expect(matchesPrincipalSession(first, sessionId, true)).toBe(false)
+  })
+})
+
+describe('Holding access with a verified Google session', () => {
+  it('only exempts staff who still hold the approved role for this exact subject and session', async () => {
+    const user = actualUser()
+    await approveSession(payload, binding(), staff, Date.now())
+    expect(await approveHoldingStaff(user, randomUUID())).toBeNull()
+    expect(holding.lookup).not.toHaveBeenCalled()
+    holding.lookup.mockResolvedValueOnce(null).mockResolvedValueOnce(staff)
+    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
+    const grant = await approveHoldingStaff(user, sessionId)
+    expect(grant).toMatchObject({ staffId: staff.staffId, role: staff.role, sessionId })
+    expect(holding.lookup).toHaveBeenLastCalledWith(payload, {
+      userType: 'platform',
+      supabaseUserId: subject,
+      userEmail: email,
+      workspace: grant,
+    })
+    await revokeSession(payload, binding())
+    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
+    expect(holding.lookup).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps invalid provider identities and other environments out of private storage', async () => {
+    const user = actualUser()
+    expect(await approveHoldingStaff({ ...user, identities: [] }, sessionId)).toBeNull()
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
+    expect(holding.getPayload).not.toHaveBeenCalled()
+    expect(holding.lookup).not.toHaveBeenCalled()
   })
 })
 

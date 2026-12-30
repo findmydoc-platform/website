@@ -1,11 +1,11 @@
 import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { blogArchiveLocaleFromPath } from '@/i18n/blogArchivePath'
 import { createServerClient } from '@supabase/ssr'
-import type { User } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
-import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
+import { prepareSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
+import { approveHoldingStaff } from '@/auth/workspace/holding'
 import { personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { COPY_EDITOR_SHELL_ROOT, copyEditorBrowserMode, vercelCopyEditor } from '@/features/uiCopy/editorOrigins'
 import {
@@ -62,7 +62,7 @@ const shouldBypassProxy = (pathname: string): boolean => {
   return false
 }
 
-const getHoldingRequestUser = async (request: NextRequest): Promise<User | null> => {
+const getHoldingSession = async (request: NextRequest) => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!supabaseUrl || !supabaseAnonKey) return null
@@ -74,8 +74,7 @@ const getHoldingRequestUser = async (request: NextRequest): Promise<User | null>
         setAll() {},
       },
     })
-    const { user, error } = await readSupabaseSessionUser(supabase.auth)
-    return error ? null : user
+    return await prepareSupabaseSessionUser(supabase.auth, undefined, approveHoldingStaff)
   } catch {
     return null
   }
@@ -143,6 +142,7 @@ const nextWithPublicMode = (
 ): NextResponse =>
   nextWithRequestHeaders(request, {
     [CMS_TRANSLATION_SOURCE_HEADER]: translationSource,
+    [HOLDING_VIEW_REQUEST_HEADER]: publicMode === 'holding' ? 'platform' : null,
     [PUBLIC_SITE_MODE_REQUEST_HEADER]: publicMode,
     [TEMPORARY_LANDING_MODE_REQUEST_HEADER]: null,
   })
@@ -199,8 +199,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     PUBLIC_DISCOVERY_PATHS.has(pathname) ||
     isTemporaryLandingPublicDiscoveryPath(pathname) ||
     pathname.endsWith('-sitemap.xml')
-  let verifiedUser: Promise<User | null> | undefined
-  const getVerifiedUser = () => (verifiedUser ??= getHoldingRequestUser(request))
+  let session: ReturnType<typeof getHoldingSession> | undefined
+  const getSession = () => (session ??= getHoldingSession(request))
+  const getVerifiedUser = async () => (await getSession())?.user ?? null
   const holdingMode = (
     await resolveHoldingMode(request.nextUrl, process.env, discovery ? undefined : request.headers, getVerifiedUser)
   ).mode
@@ -209,11 +210,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response
   }
 
-  if (
-    holdingMode === 'holding' &&
-    temporaryLandingLocaleFromPath(pathname) &&
-    !isPlatformUser(await getVerifiedUser())
-  ) {
+  const holdingSession = holdingMode === 'holding' && !discovery ? await getSession() : null
+  const needsPlatformAccess =
+    !isTemporaryLandingModeExemptPath(pathname) || isTemporaryLandingPublicExemptPath(pathname)
+  const viewer =
+    needsPlatformAccess && holdingSession?.confirmWorkspace
+      ? await holdingSession.confirmWorkspace().catch(() => null)
+      : holdingSession
+  const platformUser = isPlatformUser(viewer?.user ?? null)
+
+  if (holdingMode === 'holding' && temporaryLandingLocaleFromPath(pathname) && !platformUser) {
     const legacyLocation =
       request.method === 'GET' || request.method === 'HEAD' ? getLegacyTemporaryLandingLocation(request.nextUrl) : null
     const response = legacyLocation
@@ -245,8 +251,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const response = nextWithPublicMode(request, holdingMode, translationSource)
     return privateResponse(previewDeployment || translationSource ? withSearchRobotsHeader(response) : response)
   }
-
-  const platformUser = isPlatformUser(await getVerifiedUser())
 
   if (holdingMode === 'holding' && !platformUser) {
     if (isTemporaryLandingPublicExemptPath(pathname)) {

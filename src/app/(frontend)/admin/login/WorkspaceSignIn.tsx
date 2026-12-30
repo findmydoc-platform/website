@@ -4,7 +4,7 @@ import Script from 'next/script'
 import { useRouter } from 'next/navigation'
 import { useCallback, useState, type ReactNode } from 'react'
 
-import { beginWorkspaceSignIn, completeWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
+import { beginWorkspaceSignIn, type WorkspaceTime } from '@/auth/browser/workspaceSignIn'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { usePasswordSignInPending } from '@/components/organisms/Auth/LoginForm'
@@ -45,7 +45,15 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
   const router = useRouter()
   const [ready, setReady] = useState(false)
   const [stage, setStage] = useState<Stage>('loading')
+  const [time, setTime] = useState<WorkspaceTime>({ kind: 'ready' })
   const passwordPending = usePasswordSignInPending()
+
+  const focusRenewal = useCallback(
+    (node: HTMLParagraphElement | null) => {
+      if (time.kind === 'extended' && document.activeElement === document.body) node?.focus()
+    },
+    [time.kind],
+  )
 
   const focusFailure = useCallback(
     (node: HTMLDivElement | null) => {
@@ -66,13 +74,12 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
       let used = false
       let observer: (() => void) | undefined
 
-      async function complete({ credential }: { credential?: string }) {
+      async function complete(attempt: Awaited<ReturnType<typeof beginWorkspaceSignIn>>, credential?: string) {
         if (used || signal.aborted || target?.inert) return
         used = true
         setStage('checking')
         try {
-          if (!credential) throw new Error('Missing credential')
-          await completeWorkspaceSignIn(credential, signal)
+          await attempt.complete(credential)
           if (signal.aborted) return
           router.replace(redirectPath)
           router.refresh()
@@ -85,29 +92,25 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
         try {
           const client = (window as Window & { google?: { accounts?: { id?: GoogleButtons } } }).google?.accounts?.id
           if (!client || !target) throw new Error('Identity services unavailable')
-          const expiration = AbortSignal.timeout(300000)
-          const attempt = await beginWorkspaceSignIn(signal)
+          const attempt = await beginWorkspaceSignIn(signal, setTime, () => {
+            used = true
+            setStage('expired')
+          })
           if (signal.aborted) return
           client.initialize({
             client_id: attempt.clientId,
             nonce: attempt.nonce,
             auto_select: false,
             ux_mode: 'popup',
-            callback: complete,
+            callback: ({ credential }) => void complete(attempt, credential),
           })
           observer = mountButton(client, target)
-          expiration.addEventListener(
-            'abort',
-            () => {
-              if (used) return
-              used = true
-              setStage('expired')
-            },
-            { once: true, signal },
-          )
           setStage('ready')
         } catch {
-          if (!signal.aborted) setStage('unavailable')
+          if (!signal.aborted) {
+            controller.abort()
+            setStage('unavailable')
+          }
         }
       }
       void start()
@@ -167,6 +170,36 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
             </Alert>
           )}
         </div>
+        {!failed && (
+          <div
+            className={
+              stage === 'ready'
+                ? 'space-y-2 text-center text-sm text-supporting-foreground'
+                : 'invisible text-center text-sm'
+            }
+          >
+            <p role="status" aria-label="Google sign-in time" tabIndex={-1} ref={focusRenewal}>
+              {time.kind === 'warning'
+                ? 'Google sign-in expires in one minute.'
+                : time.kind === 'extending'
+                  ? 'Requesting more time…'
+                  : time.kind === 'extended'
+                    ? 'You have five more minutes to sign in.'
+                    : 'If you close the Google window, you can try again.'}
+            </p>
+            {stage === 'ready' && time.kind === 'warning' && time.extend && (
+              <Button
+                type="button"
+                className="min-h-11 w-full"
+                variant="outline"
+                disabled={passwordPending}
+                onClick={time.extend}
+              >
+                Give me more time
+              </Button>
+            )}
+          </div>
+        )}
         <div className="flex items-center gap-3 text-sm text-secondary">
           <span className="h-px flex-1 bg-border" />
           Or use your password

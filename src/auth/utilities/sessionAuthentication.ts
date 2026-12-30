@@ -71,11 +71,11 @@ export async function verifyEmailSession(
   return emailOnly(await verifySession(auth, token, subject))
 }
 
-export async function readSupabaseSessionUser(
+export async function prepareSupabaseSessionUser(
   auth: SessionAuth,
   bearer?: string,
   approveOAuth?: ApproveOAuth,
-): Promise<SessionUser> {
+): Promise<SessionUser & { confirmWorkspace?: () => Promise<SessionUser> }> {
   let token = bearer
   if (token === undefined) {
     const { data, error } = await auth.getSession()
@@ -89,9 +89,25 @@ export async function readSupabaseSessionUser(
   if (verification.status === 'unavailable') return { user: null, error: { status: 503 } }
   if (verification.status !== 'verified') return { user: null, error: null }
   if (verification.oauth) {
-    const workspace = await approveOAuth?.(data.user, verification.sessionId)
-    if (!workspace) return { user: null, error: null }
-    return { user: data.user, error: null, sessionId: verification.sessionId, workspace }
+    const user = data.user
+    return {
+      user: null,
+      error: null,
+      async confirmWorkspace() {
+        const workspace = await approveOAuth?.(user, verification.sessionId)
+        if (!workspace) return { user: null, error: null }
+        return { user, error: null, sessionId: verification.sessionId, workspace }
+      },
+    }
   }
   return { user: data.user, error: null, sessionId: verification.sessionId }
+}
+
+export async function readSupabaseSessionUser(
+  auth: SessionAuth,
+  bearer?: string,
+  approveOAuth?: ApproveOAuth,
+): Promise<SessionUser> {
+  const session = await prepareSupabaseSessionUser(auth, bearer, approveOAuth)
+  return session.confirmWorkspace ? session.confirmWorkspace() : session
 }

@@ -287,8 +287,25 @@ describe('frontend clinic detail route', () => {
     })
   })
 
-  it('keeps draft clinic detail reads live', async () => {
+  it.each(['de', 'en'])(
+    'shows only published %s clinic details after losing staff access in draft mode',
+    async (locale) => {
+      routeMocks.draftMode.mockResolvedValue({ isEnabled: true })
+      routeMocks.getPayload.mockResolvedValue({ auth: async () => ({ user: null }), find: async () => ({ docs: [] }) })
+      const pageModule =
+        locale === 'en'
+          ? await import('@/app/(frontend)/en/clinics/[slug]/page')
+          : await import('@/app/(frontend)/clinics/[slug]/page')
+      await pageModule.default({ params: Promise.resolve({ slug: 'berlin-health' }) })
+      expect(routeMocks.getClinicDetailServerData).not.toHaveBeenCalled()
+      expect(routeMocks.getCachedPublicClinicDetailServerData).toHaveBeenCalled()
+    },
+  )
+
+  it('keeps draft clinic detail reads live for staff', async () => {
     routeMocks.draftMode.mockResolvedValue({ isEnabled: true })
+    const payload = { auth: async () => ({ user: { collection: 'platformStaff' } }) }
+    routeMocks.getPayload.mockResolvedValue(payload)
     const pageModule = await import('@/app/(frontend)/clinics/[slug]/page')
 
     await pageModule.default({
@@ -296,7 +313,7 @@ describe('frontend clinic detail route', () => {
     })
 
     expect(routeMocks.getClinicDetailServerData).toHaveBeenCalledWith(
-      {},
+      payload,
       'berlin-health',
       {
         draft: true,

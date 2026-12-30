@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { googleIdentity } from '@/auth/workspace/identity'
-import { createChallenge, readChallenge } from '@/auth/workspace/nonce'
+import { createChallenge, extendChallenge, readChallenge } from '@/auth/workspace/nonce'
 import { workspaceClient, workspaceProvider } from '../../fixtures/workspaceSignIn'
 
 const email = 'offline@findmydoc.eu'
@@ -70,6 +70,34 @@ describe('Google Identity Services sign-in proof', () => {
     vi.advanceTimersByTime(1)
     expect(readChallenge(first.cookie, secret, workspaceClient)).toBeNull()
   })
+  it('signs the absolute deadline and permits a final full window ending exactly at that deadline', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const start = Date.now()
+    const first = createChallenge(secret, workspaceClient)
+    const tampered = first.cookie.replace(String(start + 3300000), String(start + 3600000))
+    expect(tampered).not.toEqual(first.cookie)
+    expect(readChallenge(tampered, secret, workspaceClient)).toBeNull()
+    let cookie = first.cookie
+    for (let i = 0; i < 10; i++) {
+      vi.advanceTimersByTime(270000)
+      const extended = extendChallenge(cookie, secret, workspaceClient, first.nonce)
+      expect(extended?.canExtend).toBe(true)
+      cookie = extended!.cookie
+    }
+    vi.advanceTimersByTime(150000)
+    const last = extendChallenge(cookie, secret, workspaceClient, first.nonce)!
+    expect(last.canExtend).toBe(false)
+    vi.advanceTimersByTime(150000)
+    const final = extendChallenge(last.cookie, secret, workspaceClient, first.nonce)!
+    expect(readChallenge(final.cookie, secret, workspaceClient)).toMatchObject({
+      nonce: first.nonce,
+      expiresAt: start + 3300000,
+      retainUntil: start + 3300000,
+    })
+    vi.advanceTimersByTime(1)
+    expect(extendChallenge(final.cookie, secret, workspaceClient, first.nonce)).toBeNull()
+  })
+
   it('verifies a signed, primary-domain identity with the exact challenge and audience', async () => {
     const { nonce } = createChallenge(secret, workspaceClient)
     const signed = await provider.google(nonce)

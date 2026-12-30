@@ -114,7 +114,11 @@ export async function workspaceProvider(subject: string, email: string) {
           ? Response.json(auth.user)
           : Response.json({ code: 'bad_jwt' }, { status: 401 })
       }
-      if (url.pathname === '/auth/v1/logout') {
+      if (url.pathname === '/auth/v1/logout' && req.method === 'POST') {
+        req.signal.throwIfAborted()
+        const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
+        if (!token || !allowedTokens.has(token) || url.searchParams.get('scope') !== 'local')
+          return new Response(null, { status: 403 })
         calls.revocations++
         return new Response(null, { status: 204 })
       }

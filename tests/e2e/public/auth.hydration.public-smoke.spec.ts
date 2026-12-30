@@ -15,7 +15,7 @@ for (const path of ['/admin/login', '/en/login/patient', '/en/register/patient']
 
     const form = page.locator('form').filter({ has: page.locator('input[type="password"]') })
     const first = form.getByRole('textbox').first()
-    const submit = form.locator('button[type="submit"]')
+    const submit = form.getByRole('button')
     try {
       await page.goto(path, { waitUntil: 'commit' })
       await expect(first).toBeVisible()

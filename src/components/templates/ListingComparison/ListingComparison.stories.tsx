@@ -499,7 +499,9 @@ export const Default320: Story = {
     expect(summary).toBeVisible()
     expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth)
     expect(expand).toBeVisible()
-    expect(expand.getBoundingClientRect().right).toBeLessThanOrEqual(toggle.getBoundingClientRect().right)
+    const expandBounds = expand.getBoundingClientRect()
+    expect(summary.getBoundingClientRect().right).toBeLessThanOrEqual(expandBounds.left)
+    expect(expandBounds.right).toBeLessThanOrEqual(toggle.getBoundingClientRect().right)
 
     await userEvent.click(toggle)
     const selected = canvas.getByRole('checkbox', { name: treatment })

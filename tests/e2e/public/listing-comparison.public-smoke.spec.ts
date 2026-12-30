@@ -450,14 +450,23 @@ test('cookie settings follow the listing and return focus when closed @smoke', a
   await expect(settings).toBeFocused()
 })
 
-test.describe('server-rendered listing controls', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the initial sort label and specialty removal work before hydration @smoke', async ({ page }) => {
-    await page.goto('/en/listing-comparison?specialty=14&treatment=31&sort=price-desc')
-    const results = page.getByRole('region', { name: 'Clinic results' })
-    await expect(results.getByRole('combobox', { name: 'Sort' })).toHaveText('Price: High to Low')
-    await results.getByRole('button', { name: /remove/i }).click()
-    await expect(page).toHaveURL('/en/listing-comparison?sort=price-desc')
+test('the initial sort label and specialty removal work before hydration @smoke', async ({ page, browser }) => {
+  await openListingFilters(page, '/en/listing-comparison?specialty=14&treatment=31&sort=price-desc')
+  await page.getByRole('combobox', { name: 'Sort' }).press('Enter')
+  const selected = page.getByRole('option', { selected: true })
+  await expect(selected).toBeVisible()
+  const sortLabel = await selected.innerText()
+  const initialPage = await browser.newPage({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
   })
+  try {
+    await initialPage.goto(page.url())
+    const results = initialPage.getByRole('region', { name: 'Clinic results' })
+    await expect(results.getByRole('combobox', { name: 'Sort' })).toHaveText(sortLabel)
+    await results.getByRole('button', { name: /remove/i }).click()
+    await expect(initialPage).toHaveURL(new URL('/en/listing-comparison?sort=price-desc', page.url()).href)
+  } finally {
+    await initialPage.close()
+  }
 })

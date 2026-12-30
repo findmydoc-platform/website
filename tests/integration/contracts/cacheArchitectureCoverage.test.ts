@@ -3,12 +3,7 @@ import path from 'node:path'
 import ts from 'typescript-legacy'
 import { describe, expect, it } from 'vitest'
 
-import {
-  CACHE_POLICY_CATALOG,
-  CACHE_POLICY_COLLECTIONS,
-  CACHE_POLICY_GLOBALS,
-  type CachePolicyCatalogEntry,
-} from '@/utilities/cachePolicy'
+import * as cachePolicy from '@/utilities/cachePolicy'
 
 const repositoryRoot = process.cwd()
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'])
@@ -42,8 +37,8 @@ type SourceSlugScan = {
 }
 
 type CatalogCoverageEntry = {
-  readonly boundary?: CachePolicyCatalogEntry['boundary']
-  readonly cacheClass?: CachePolicyCatalogEntry['cacheClass']
+  readonly boundary?: cachePolicy.CachePolicyCatalogEntry['boundary']
+  readonly cacheClass?: cachePolicy.CachePolicyCatalogEntry['cacheClass']
   readonly collections?: readonly string[]
   readonly globals?: readonly string[]
 }
@@ -489,6 +484,50 @@ const getNamedImportLocalNames = (
   return localNames
 }
 
+const taggableCollections = new Set<string>(cachePolicy.CACHE_TAGGABLE_COLLECTIONS)
+const policyCollectionLists = Object.entries(cachePolicy)
+  .filter(
+    ([name, values]) =>
+      name.endsWith('_COLLECTIONS') &&
+      Array.isArray(values) &&
+      values.length > 0 &&
+      values.every((value) => taggableCollections.has(value)),
+  )
+  .map(([name]) => name)
+
+const isPolicyCollectionMapping = (call: ts.CallExpression): boolean => {
+  const method = call.expression
+  const [builder] = call.arguments
+  if (
+    !ts.isPropertyAccessExpression(method) ||
+    method.name.text !== 'map' ||
+    !ts.isIdentifier(method.expression) ||
+    call.arguments.length !== 1 ||
+    !builder ||
+    !ts.isIdentifier(builder)
+  ) {
+    return false
+  }
+
+  const source = call.getSourceFile()
+  const options = { noLib: true, noResolve: true }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = (name) => (name === source.fileName ? source : undefined)
+  const checker = ts.createProgram([source.fileName], options, host).getTypeChecker()
+  const policyImport = (identifier: ts.Identifier) => {
+    const declaration = checker.getSymbolAtLocation(identifier)?.declarations?.[0]
+    if (!declaration || !ts.isImportSpecifier(declaration) || declaration.isTypeOnly) return
+    const clause = declaration.parent.parent
+    if (clause.isTypeOnly || !ts.isImportDeclaration(clause.parent)) return
+    if (getModuleSpecifierText(clause.parent) !== '@/utilities/cachePolicy') return
+    return declaration.propertyName?.text ?? declaration.name.text
+  }
+  const collectionList = policyImport(method.expression)
+  return Boolean(
+    collectionList && policyCollectionLists.includes(collectionList) && policyImport(builder) === 'buildCollectionTag',
+  )
+}
+
 const getPolicyBuilderLocalNames = (sourceFile: ts.SourceFile): Set<string> => {
   const localNames = new Set<string>()
 
@@ -562,6 +601,10 @@ const analyzeTagExpression = (
       analyzeTagExpression(unwrapped.whenTrue, definitions, policyBuilderLocalNames, visiting),
       analyzeTagExpression(unwrapped.whenFalse, definitions, policyBuilderLocalNames, visiting),
     ])
+  }
+
+  if (ts.isCallExpression(unwrapped) && isPolicyCollectionMapping(unwrapped)) {
+    return { containsLiteral: false, isPolicyDerived: true }
   }
 
   if (ts.isCallExpression(unwrapped) && ts.isIdentifier(unwrapped.expression)) {
@@ -717,9 +760,9 @@ describe('Cache architecture coverage gate', () => {
     expect([...collectionScan.violations, ...globalScan.violations]).toEqual([])
     expect(
       getPolicyCoverageViolations({
-        catalog: CACHE_POLICY_CATALOG,
-        knownCollections: CACHE_POLICY_COLLECTIONS,
-        knownGlobals: CACHE_POLICY_GLOBALS,
+        catalog: cachePolicy.CACHE_POLICY_CATALOG,
+        knownCollections: cachePolicy.CACHE_POLICY_COLLECTIONS,
+        knownGlobals: cachePolicy.CACHE_POLICY_GLOBALS,
         sourceCollections: collectionScan.slugs,
         sourceGlobals: globalScan.slugs,
       }),
@@ -852,6 +895,59 @@ describe('Cache architecture coverage gate', () => {
       'src/utilities/literalCache.ts uses a literal unstable_cache tag. Use cachePolicy builders instead.',
     )
     expect(builderViolations).toEqual([])
+  })
+
+  it('accepts cache tags mapped from a policy collection list with aliased imports', () => {
+    const sourceFile = parseSource({
+      relativePath: 'src/utilities/mappedCache.ts',
+      source: `
+        import { unstable_cache } from 'next/cache'
+        import { LISTING_COMPARISON_COLLECTIONS as collections, buildCollectionTag as tag } from '@/utilities/cachePolicy'
+        const tags = () => [...collections.map(tag)]
+        const cached = unstable_cache(async () => null, [], { tags: tags() })
+      `,
+    })
+
+    expect(findUnstableCacheTagViolations(sourceFile)).toEqual([])
+  })
+
+  it.each([
+    ['unverified list', 'otherCollections.map(buildCollectionTag)'],
+    ['unverified builder', 'LISTING_COMPARISON_COLLECTIONS.map(otherTag)'],
+    ['non-taggable collections', 'CACHE_POLICY_COLLECTIONS.map(buildCollectionTag)'],
+    ['literal callback', "LISTING_COMPARISON_COLLECTIONS.map(() => 'pages')"],
+    ['mixed tags', "[...LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag), 'pages']"],
+  ])('rejects mapped cache tags with %s', (_, tags) => {
+    const sourceFile = parseSource({
+      relativePath: 'src/utilities/unverifiedCache.ts',
+      source: `
+        import { unstable_cache } from 'next/cache'
+        import { LISTING_COMPARISON_COLLECTIONS, CACHE_POLICY_COLLECTIONS, buildCollectionTag } from '@/utilities/cachePolicy'
+        import { LISTING_COMPARISON_COLLECTIONS as otherCollections, buildCollectionTag as otherTag } from './cachePolicy'
+        const cached = unstable_cache(async () => null, [], { tags: ${tags} })
+      `,
+    })
+
+    expect(findUnstableCacheTagViolations(sourceFile)).toContain(
+      'src/utilities/unverifiedCache.ts uses unstable_cache tags that do not derive from cachePolicy builders.',
+    )
+  })
+
+  it('rejects a shadowed collection tag builder even when the file imports the genuine one', () => {
+    const sourceFile = parseSource({
+      relativePath: 'src/utilities/shadowedCache.ts',
+      source: `
+        import { unstable_cache } from 'next/cache'
+        import { LISTING_COMPARISON_COLLECTIONS, buildCollectionTag } from '@/utilities/cachePolicy'
+        function createCache(buildCollectionTag) {
+          return unstable_cache(async () => null, [], { tags: LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag) })
+        }
+      `,
+    })
+
+    expect(findUnstableCacheTagViolations(sourceFile)).toContain(
+      'src/utilities/shadowedCache.ts uses unstable_cache tags that do not derive from cachePolicy builders.',
+    )
   })
 
   it('blocks Cache Components primitives with ADR guidance', () => {

@@ -209,7 +209,7 @@ export function ListingComparisonPageClient({
       copy={copy.results}
       filters={
         <ListingComparisonFilters
-          key={filterResetSignature}
+          selectionKey={filterResetSignature}
           messages={copy.filters}
           locale={locale}
           treatmentSearchValue={treatmentSearch}
@@ -273,10 +273,10 @@ export function ListingComparisonPageClient({
               clearSpecialtySelection()
             }}
             className="inline-flex max-w-full items-center gap-1 rounded-full border border-input bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
-            title={copy.specialty.removeTitle}
-            aria-label={copy.specialty.removeLabel}
+            title={copy.specialty.removeLabel}
           >
             <span className="wrap-anywhere">{copy.specialty.chip}</span>
+            <span className="sr-only">{copy.specialty.removeTitle}</span>
             <span aria-hidden="true">×</span>
           </button>
         ) : null

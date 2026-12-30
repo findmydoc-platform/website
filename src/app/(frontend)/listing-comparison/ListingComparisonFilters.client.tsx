@@ -59,6 +59,7 @@ export type ListingComparisonFiltersProps = {
   treatmentGroups?: ListingTreatmentGroup[]
   priceBounds?: PriceBounds
   initialValues?: ListingComparisonFilterValues
+  selectionKey?: string
   onChange?: (filters: ListingComparisonFilterValues) => void
   defaultOpenSections?: Partial<
     Record<'city' | 'waitTime' | 'medicalSpecialty' | 'subspecialty' | 'treatment', boolean>
@@ -239,7 +240,7 @@ function RadioOptionWithLabel({ name, label, checked, disabled, onSelect }: Radi
       />
       <span
         aria-hidden="true"
-        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-primary ring-offset-background transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
+        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-primary ring-offset-background transition-colors peer-checked:bg-primary peer-focus:ring-2 peer-focus:ring-ring peer-focus:ring-offset-2"
       >
         <span
           className={cn(
@@ -264,6 +265,7 @@ export function ListingComparisonFilters({
   treatmentGroups = [],
   priceBounds,
   initialValues,
+  selectionKey,
   onChange,
   defaultOpenSections,
 }: ListingComparisonFiltersProps) {
@@ -289,7 +291,7 @@ export function ListingComparisonFilters({
     treatment: defaultOpenSections?.treatment,
   })
 
-  const [selection, setSelection] = React.useState(() => ({
+  const createSelection = () => ({
     cities: initialValues?.cities ?? [],
     specialty: initialValues?.specialty ?? null,
     waitTimes: (initialValues?.waitTimes ?? []).flatMap((range) => {
@@ -301,7 +303,9 @@ export function ListingComparisonFilters({
     treatments: initialValues?.treatments ?? [],
     priceRange: initialPriceRange,
     rating: initialValues?.rating ?? null,
-  }))
+  })
+  const [selection, setSelection] = React.useState(createSelection)
+  const [previousSelectionKey, setPreviousSelectionKey] = React.useState(selectionKey)
   const { cities, specialty, waitTimes, treatments, priceRange, rating } = selection
   const [localTreatmentSearch, setLocalTreatmentSearch] = React.useState('')
   const treatmentSearch = treatmentSearchValue ?? localTreatmentSearch
@@ -396,7 +400,10 @@ export function ListingComparisonFilters({
   const specialtyWasRemoved = specialty !== null && !specialtyValues.has(specialty)
   const validTreatments = specialtyWasRemoved ? [] : treatments.filter((value) => treatmentSpecialtyByValue.has(value))
   const boundedPriceRange = clampPriceRange(priceRange, activePriceBounds)
-  if (
+  if (selectionKey !== previousSelectionKey) {
+    setPreviousSelectionKey(selectionKey)
+    setSelection(createSelection())
+  } else if (
     specialtyWasRemoved ||
     !hasSameSelectionSequence(treatments, validTreatments) ||
     boundedPriceRange[0] !== priceRange[0] ||
@@ -706,9 +713,9 @@ export function ListingComparisonFilters({
               ) : null}
             </div>
 
-            {visibleTreatmentGroups.length === 0 ? (
-              <p className="text-xs text-supporting-foreground">{treatmentEmptyStateMessage}</p>
-            ) : null}
+            <p role="status" className="text-xs text-supporting-foreground empty:sr-only">
+              {visibleTreatmentGroups.length === 0 ? treatmentEmptyStateMessage : null}
+            </p>
 
             {visibleTreatmentGroups.map((group) => (
               <div key={group.specialty.value} className="space-y-2">

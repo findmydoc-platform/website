@@ -211,6 +211,25 @@ describe('ListingComparisonFilters', () => {
     })
   })
 
+  it('announces an empty treatment search and clears the status when matches return', () => {
+    render(
+      <ListingComparisonFilters
+        messages={{ ...filterMessages, noMatchingTreatments: 'No match in this list' }}
+        specialtyOptions={specialtyOptions}
+        treatmentGroups={treatmentGroups}
+        defaultOpenSections={openTreatmentSection}
+      />,
+    )
+
+    const search = screen.getByRole('textbox')
+    const status = screen.getByRole('status')
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(status).toHaveTextContent('No match in this list')
+    fireEvent.change(search, { target: { value: 'dental' } })
+    expect(status).toBeEmptyDOMElement()
+    expect(screen.getByRole('checkbox', { name: 'Dental implant' })).toBeVisible()
+  })
+
   it('keeps selected treatments visible even when search text does not match them', () => {
     render(
       <ListingComparisonFilters

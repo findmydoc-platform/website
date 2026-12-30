@@ -63,6 +63,33 @@ test('listing filters preserve the selected specialty when rating changes @smoke
   await expectNoBrowserIssues(issues)
 })
 
+test('keyboard focus stays on the active filter when results update @smoke', async ({ page }) => {
+  const issues = createBrowserIssueCollector(page, { ignoredConsoleErrors: [missingListingMediaError] })
+  await openListingFilters(page)
+  const filters = page.locator('#listing-comparison-filters')
+  const minimum = filters.getByRole('slider').first()
+  await minimum.press('ArrowRight')
+  await waitForSearchParam(page, 'priceMin', '500')
+  await expect(minimum).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await waitForMissingSearchParam(page, 'priceMin')
+
+  const city = filters.getByRole('checkbox', { disabled: false }).first()
+  await city.press('Space')
+  await expect.poll(() => getSearchParam(page, 'city')).toBeTruthy()
+  await expect(city).toBeFocused()
+  await expect(city).toBeChecked()
+  await page.keyboard.press('Space')
+  await waitForMissingSearchParam(page, 'city')
+
+  await filters.getByRole('button', { name: /^Medizinisches Fachgebiet/ }).press('Enter')
+  const group = filters.getByRole('radiogroup', { name: 'Medizinisches Fachgebiet' })
+  await group.getByRole('radio', { checked: true }).press('ArrowDown')
+  await expect.poll(() => getSearchParam(page, 'specialty')).toBeTruthy()
+  await expect(group.getByRole('radio', { checked: true })).toBeFocused()
+  await expectNoBrowserIssues(issues)
+})
+
 test('rating filter rehydrates from the URL across browser navigation @smoke', async ({ page }) => {
   const issues = createBrowserIssueCollector(page, {
     ignoredConsoleErrors: [missingListingMediaError],
@@ -101,9 +128,9 @@ test('clearing the specialty chip also clears any selected treatments from the U
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await waitForSearchParam(page, 'specialty', '2')
   await waitForSearchParam(page, 'treatment', '101')
-  await expect(page.getByRole('button', { name: /Filter für .* entfernen/ })).toBeVisible()
-
-  await page.getByRole('button', { name: /Filter für .* entfernen/ }).click()
+  const chip = page.getByRole('region', { name: 'Klinikergebnisse' }).getByRole('button', { name: /entfernen/i })
+  const label = (await chip.locator('span').first().innerText()).trim()
+  await page.getByRole('button', { name: label }).click()
 
   await waitForMissingSearchParam(page, 'specialty')
   await waitForMissingSearchParam(page, 'treatment')
@@ -244,6 +271,12 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
     await expect(treatment).toHaveAttribute('aria-expanded', 'false')
     await page.evaluate(() => document.fonts.ready)
     expect(await treatment.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
+    const clippedText = await treatment
+      .locator('span:not([aria-hidden])')
+      .evaluateAll((spans) =>
+        spans.filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent),
+      )
+    expect(clippedText).toEqual([])
     await treatment.click()
     await expect(filters.getByRole('checkbox', { checked: true })).toBeVisible()
     await treatment.click()

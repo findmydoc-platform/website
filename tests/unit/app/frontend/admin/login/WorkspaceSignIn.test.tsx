@@ -91,13 +91,18 @@ describe('Google sign-in inside the staff form', () => {
   it.each(['iframe', 'div'])(
     'keeps a collapsed Google %s out of keyboard navigation while the button is available',
     async (tag) => {
-      const observers = new Set<() => void>()
+      const observers = new Map<() => void, Set<Element>>()
+      function resize(element: Element) {
+        for (const [notify, targets] of observers) if (targets.has(element)) notify()
+      }
       vi.stubGlobal(
         'ResizeObserver',
         class {
           constructor(private readonly callback: () => void) {}
-          observe() {
-            observers.add(this.callback)
+          observe(element: Element) {
+            const targets = observers.get(this.callback) ?? new Set<Element>()
+            targets.add(element)
+            observers.set(this.callback, targets)
           }
           disconnect() {
             observers.delete(this.callback)
@@ -119,10 +124,10 @@ describe('Google sign-in inside the staff form', () => {
       await waitFor(() => expect(extra).toHaveAttribute('inert'))
       expect(button).not.toHaveAttribute('inert')
       size = 40
-      for (const notify of [...observers]) notify()
+      resize(extra)
       expect(extra).not.toHaveAttribute('inert')
       size = 0
-      for (const notify of [...observers]) notify()
+      resize(extra)
       expect(extra).toHaveAttribute('inert')
       button.setAttribute('aria-hidden', 'true')
       await waitFor(() => expect(extra).not.toHaveAttribute('inert'))

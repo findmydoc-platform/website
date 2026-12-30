@@ -222,6 +222,11 @@ Postgres. Use the shared Supabase Staging URL and publishable key for `NEXT_PUBL
 Set `DEPLOYMENT_ENVIRONMENT=development` and `NEXT_PUBLIC_SERVER_URL=http://localhost:3000`.
 If set, `NEXT_PUBLIC_DEPLOYMENT_ENV`, `NEXT_PUBLIC_VERCEL_ENV` and `VERCEL_TARGET_ENV` must also be `development`.
 
+Each Google or password account you test in Admin needs one existing local `platformStaff` record with that
+account's Supabase user ID. For Google, the record must also use the primary Workspace email address.
+The Google account must be an active, direct member of exactly one Workspace role group.
+That group must match the local role.
+
 If your development environment lacks any of the six public
 [Workspace settings](./security/authentication-system.md#google-workspace-for-staff-sign-in), export the five
 entries in `values.developmentVariables` from the approved
@@ -253,8 +258,11 @@ Never print the token or save it in a file.
 ```
 
 At [Admin login](http://localhost:3000/admin/login), test Google with the primary staff account and password
-sign-in with each platform staff alias. Test patient aliases at the patient login and clinic staff aliases in
-the Clinic Dashboard. When the token expires, restart with the same command. Password sign-in remains available
+sign-in with each platform staff alias. Verify the expected role or a role-specific permission for each account.
+Sign out before switching accounts or use separate browser sessions. Test patient aliases at the patient login
+and clinic staff aliases in the Clinic Dashboard.
+
+When the token expires, restart with the same command. Password sign-in remains available
 without the token. Test Preview separately on the protected deployment with its own reader identity.
 
 ### Reusable Local Playwright Sessions

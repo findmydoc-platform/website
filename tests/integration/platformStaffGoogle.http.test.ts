@@ -511,6 +511,37 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     expect(provider.calls.directory).toBe(5)
   })
 
+  it('denies staff access after a lost approval reply even when Supabase cannot confirm sign-out', async () => {
+    await signIn()
+    const active = provider
+    browser.clear()
+    provider = useProvider(await workspaceProvider(subject, email, target))
+    const { body, cookie } = await prepare()
+    const create = payload.create.bind(payload)
+    vi.spyOn(payload, 'create').mockImplementation(async (input) => {
+      const saved = await create(input)
+      if (input.collection === 'payload-kv' && 'key' in saved && saved.key?.includes(':session:'))
+        throw new Error('Lost approval reply')
+      return saved
+    })
+    const transport = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init)
+      const response = await transport(req)
+      if (new URL(req.url).pathname === '/auth/v1/logout') return Response.json({ code: 'bad_jwt' }, { status: 401 })
+      return response
+    })
+
+    const response = await request(body, cookie)
+    expect(response.status).toBe(503)
+    expect(response.headers.has('set-cookie')).toBe(false)
+    expect(browser.size).toBe(0)
+    expect(provider.calls.revocations).toBe(1)
+    expect([401, 403, 404]).toContain((await readStaff(bearer(provider.auth.lastToken))).status)
+    useProvider(active)
+    expect((await readStaff(bearer(active.auth.lastToken))).status).toBe(200)
+  })
+
   it('revokes the exact verified session on logout, including a previously issued bearer token', async () => {
     await signIn()
     const headers = bearer(await provider.session())

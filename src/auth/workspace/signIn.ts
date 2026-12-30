@@ -55,8 +55,8 @@ export async function signInWithWorkspace(
     if (!(await checkWorkspaceRole(config, identity, staff.role, signal, workloadToken))) return false
     const checkedAt = Date.now()
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config }
-    await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)
     session = binding
+    await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)
     signal.throwIfAborted()
     published = await pending.commitSession()
     return published

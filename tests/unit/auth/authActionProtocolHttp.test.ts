@@ -959,6 +959,14 @@ describe('Website auth-action HTTP protocol', () => {
     await expect(
       f.req.payload.create({
         collection: 'payload-kv',
+        req: { ...f.req, context: { authActionProtocolKV: {} } },
+        overrideAccess: true,
+        data: { key: 'auth-workspace:v1:development:session:forged', data: {} },
+      }),
+    ).rejects.toThrow('Protocol storage is private.')
+    await expect(
+      f.req.payload.create({
+        collection: 'payload-kv',
         req: f.req,
         overrideAccess: true,
         data: { key: 'seed:synthetic-run', data: {} },

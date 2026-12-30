@@ -30,7 +30,7 @@
   ],
   "targets": {
     "session-method": {
-      "mutate": "src/auth/utilities/sessionAuthentication.ts:23-44",
+      "mutate": "src/auth/utilities/sessionAuthentication.ts:31-63",
       "tests": [
         "tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts",
         "tests/unit/auth/utilities/hydrateSessionFromHash.test.ts"
@@ -44,9 +44,13 @@
       ]
     },
     "session-transport": {
-      "mutate": "src/auth/utilities/jwtValidation.ts:182-184",
+      "mutate": "src/auth/utilities/jwtValidation.ts:192-194",
       "tests": ["tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts"],
-      "dependencies": ["src/auth/utilities/supabaseAuthPolicy.ts", "src/auth/utilities/sessionAuthentication.ts"]
+      "dependencies": [
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/workspace/access.ts"
+      ]
     },
     "session-holding": {
       "decisions": "tests/unit/app/frontend/publicSiteMode.mutation-decisions.json",
@@ -62,9 +66,13 @@
       ]
     },
     "session-principal": {
-      "mutate": "src/auth/utilities/userLookup.ts:33-36",
+      "mutate": "src/auth/utilities/userLookup.ts:33-48",
       "tests": ["tests/unit/auth/utilities/userLookup.test.ts"],
-      "dependencies": ["src/auth/config/authConfig.ts", "tests/unit/helpers/testHelpers.ts"]
+      "dependencies": [
+        "src/auth/config/authConfig.ts",
+        "tests/unit/helpers/testHelpers.ts",
+        "src/auth/types/authTypes.ts"
+      ]
     },
     "session-code": {
       "decisions": "tests/unit/app/auth/callback/route.mutation-decisions.json",
@@ -304,6 +312,132 @@
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "src/auth/utilities/supabasePassword.ts"
       ]
+    },
+    "session-oauth": {
+      "mutate": "src/auth/utilities/sessionAuthentication.ts:91-95",
+      "tests": [
+        "tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts",
+        "tests/unit/auth/workspaceRequest.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/jwtValidation.ts",
+        "src/auth/workspace/access.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-principal": {
+      "mutate": "src/auth/strategies/supabaseStrategy.ts:199-202",
+      "tests": ["tests/unit/auth/strategies/supabaseStrategy.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/access.ts",
+        "src/auth/types/authTypes.ts",
+        "src/auth/utilities/jwtValidation.ts",
+        "src/auth/utilities/userLookup.ts"
+      ]
+    },
+    "workspace-protocol": {
+      "mutate": "src/auth/actions/protocol/storage.ts:15-20",
+      "tests": ["tests/unit/auth/authActionProtocolHttp.test.ts"],
+      "dependencies": ["src/auth/workspace/approvals.ts"]
+    },
+    "workspace-runtime": {
+      "mutate": "src/auth/workspace/configuration.ts:24-35",
+      "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
+      "dependencies": ["tests/fixtures/workspaceSignIn.ts"]
+    },
+    "workspace-identity": {
+      "mutate": "src/auth/workspace/identity.ts:28-35",
+      "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
+      "dependencies": ["tests/fixtures/workspaceSignIn.ts", "src/auth/utilities/emailNormalization.ts"]
+    },
+    "workspace-challenge": {
+      "mutate": "src/auth/workspace/nonce.ts:27-32",
+      "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
+      "dependencies": ["tests/fixtures/workspaceSignIn.ts"]
+    },
+    "workspace-credentials": {
+      "mutate": "src/auth/workspace/credentials.ts:41-43",
+      "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/directory.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-directory": {
+      "mutate": "src/auth/workspace/directory.ts:106-114",
+      "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/credentials.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-grant": {
+      "mutate": "src/auth/workspace/approvals.ts:83-90",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-provider": {
+      "mutate": "src/auth/workspace/access.ts:34-43",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/approvals.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "src/auth/utilities/emailNormalization.ts"
+      ]
+    },
+    "workspace-sign-in": {
+      "mutate": "src/auth/workspace/signIn.ts:46-53",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "dependencies": [
+        "src/app/api/auth/workspace/route.ts",
+        "src/auth/workspace/access.ts",
+        "src/auth/workspace/nonce.ts",
+        "src/auth/workspace/identity.ts",
+        "src/auth/workspace/directory.ts",
+        "src/auth/utilities/userLookup.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supaBaseServer.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ],
+      "decisions": "tests/unit/auth/workspaceSignIn.mutation-decisions.json"
+    },
+    "workspace-sign-out": {
+      "mutate": "src/auth/workspace/signOut.ts:10-20",
+      "tests": ["tests/unit/auth/workspaceLogout.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/approvals.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supaBaseServer.ts"
+      ]
+    },
+    "workspace-request": {
+      "mutate": "src/app/api/auth/workspace/route.ts:63-72",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/signIn.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/nonce.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ],
+      "decisions": "tests/unit/auth/workspaceRequest.mutation-decisions.json"
+    },
+    "workspace-browser": {
+      "mutate": "src/auth/browser/workspaceSignIn.ts:21-29",
+      "tests": ["tests/unit/app/frontend/admin/login/WorkspaceSignIn.test.tsx"],
+      "dependencies": ["src/app/(frontend)/admin/login/WorkspaceSignIn.tsx"]
+    },
+    "session-commit": {
+      "mutate": "src/auth/utilities/supaBaseServer.ts:87-101",
+      "tests": ["tests/unit/auth/utilities/supaBaseServer.test.ts", "tests/unit/auth/workspaceRequest.test.ts"],
+      "dependencies": ["src/auth/workspace/signIn.ts", "tests/fixtures/workspaceSignIn.ts"],
+      "decisions": "tests/unit/auth/utilities/supaBaseServer.mutation-decisions.json"
     }
   },
   "exclusions": {

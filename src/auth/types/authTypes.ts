@@ -1,5 +1,6 @@
-import { VALID_USER_TYPES } from '../config/authConfig'
+import type { VALID_USER_TYPES } from '../config/authConfig'
 import type { ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
+import type { WorkspaceGrant } from '../workspace/approvals'
 
 export interface AuthData {
   supabaseUserId: string
@@ -7,6 +8,7 @@ export interface AuthData {
   userType: 'clinic' | 'platform' | 'patient'
   firstName?: string
   lastName?: string
+  workspace?: WorkspaceGrant
 }
 
 export interface UserResult {

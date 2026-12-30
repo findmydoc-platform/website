@@ -1,0 +1,170 @@
+import { randomUUID } from 'node:crypto'
+import type { User } from '@supabase/supabase-js'
+import type { Payload } from 'payload'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { approvedStaff, approveSession, consumeChallenge, revokeSession } from '@/auth/workspace/approvals'
+import {
+  bindWorkspacePrincipal,
+  linkedGoogleIdentity,
+  matchesPrincipalSession,
+  workspaceApproval,
+} from '@/auth/workspace/access'
+import { workspaceConfiguration } from '@/auth/workspace/configuration'
+import { workspaceProvider } from '../../fixtures/workspaceSignIn'
+
+const records = vi.hoisted(() => new Map<string, { key: string; id: number; data: Record<string, unknown> }>())
+vi.mock('payload', () => ({ createLocalReq: async (_: unknown, payload: Payload) => ({ payload }) }))
+vi.mock('@/auth/actions/protocol/storage', () => ({
+  bindProtocolStorage: (_: unknown, namespace: string) => ({
+    read: async (key: string) => records.get(key),
+    append: async (key: string, data: Record<string, unknown>) => {
+      if (records.has(key)) throw new Error('Duplicate key')
+      records.set(key, { key, data, id: records.size + 1 })
+    },
+    oldest: async (limit: number) =>
+      Array.from(records.values())
+        .filter((r) => r.key.startsWith(namespace))
+        .slice(0, limit),
+    remove: async (id: number) => {
+      for (const [key, r] of records) if (r.id === id) records.delete(key)
+    },
+  }),
+}))
+
+const subject = randomUUID()
+const email = 'offline@findmydoc.eu'
+const staff = { staffId: 12, role: 'admin' as const }
+const payload = { secret: randomUUID() } as Payload
+const sessionId = randomUUID()
+let provider: Awaited<ReturnType<typeof workspaceProvider>>
+function binding() {
+  return { subject, sessionId, config: workspaceConfiguration()!, identity: { id: provider.googleId, email } }
+}
+function actualUser(): User {
+  return { ...provider.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
+}
+beforeEach(async () => {
+  records.clear()
+  provider = await workspaceProvider(subject, email)
+  provider.install()
+  vi.useFakeTimers({ toFake: ['Date'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+describe('Private per-session Workspace grant', () => {
+  it('only serves an authentic approval for the original subject, Google identity, role, client and session', async () => {
+    const initial = binding()
+    const checkedAt = Date.now()
+    const read = workspaceApproval(payload)!
+    expect(await read(actualUser(), sessionId)).toBeNull()
+    await approveSession(payload, initial, staff, checkedAt)
+    const result = await read(actualUser(), sessionId)
+    expect(result).toEqual({ ...staff, sessionId, expiresAt: checkedAt + 1800000 })
+    const encoded = JSON.stringify(Array.from(records.values()))
+    for (const value of [email, subject, sessionId, provider.googleId, payload.secret])
+      expect(encoded).not.toContain(value)
+    for (const other of [
+      { ...initial, subject: randomUUID() },
+      { ...initial, sessionId: randomUUID() },
+      { ...initial, identity: { ...initial.identity, id: 'other' } },
+      { ...initial, identity: { ...initial.identity, email: 'other@findmydoc.eu' } },
+      { ...initial, config: { ...initial.config, clientId: 'other' } },
+    ])
+      expect(await approvedStaff(payload, other)).toBeNull()
+    const entry = Array.from(records.values())[0]!
+    const original = { ...entry.data }
+    for (const change of [
+      { staffId: 13 },
+      { role: 'support' },
+      { proof: 'a'.repeat(64) },
+      { unexpected: true },
+      { expiresAt: checkedAt + 500 },
+    ]) {
+      entry.data = { ...original, ...change }
+      expect(await read(actualUser(), sessionId)).toBeNull()
+    }
+    entry.data = original
+    expect(await read(actualUser(), sessionId)).toEqual(result)
+    await revokeSession(payload, initial)
+    expect(await read(actualUser(), sessionId)).toBeNull()
+  })
+  it('expires a grant after exactly thirty minutes even if the session is refreshed', async () => {
+    const initial = binding()
+    const start = Date.now()
+    await approveSession(payload, initial, staff, start)
+    vi.setSystemTime(start - 1)
+    expect(await approvedStaff(payload, initial)).toBeNull()
+    vi.setSystemTime(start + 1799999)
+    expect(await approvedStaff(payload, initial)).toMatchObject(staff)
+    vi.setSystemTime(start + 1800000)
+    expect(await approvedStaff(payload, initial)).toBeNull()
+    await approveSession(payload, { ...initial, sessionId: randomUUID() }, staff, Date.now())
+    expect(records.size).toBe(1)
+  })
+  it('never renews a consumed challenge, even at expiry', async () => {
+    const challenge = { nonce: randomUUID(), expiresAt: Date.now() + 300000 }
+    await consumeChallenge(payload, challenge)
+    await expect(consumeChallenge(payload, challenge)).rejects.toThrow()
+    vi.advanceTimersByTime(300000)
+    await expect(consumeChallenge(payload, challenge)).rejects.toThrow()
+    expect(records.size).toBe(0)
+  })
+  it('does not lend an editor approval to another principal, session, password flow or expired grant', () => {
+    const first = { id: staff.staffId }
+    expect(matchesPrincipalSession(first, sessionId, true)).toBe(false)
+    expect(matchesPrincipalSession(first, sessionId, false)).toBe(true)
+    bindWorkspacePrincipal(first, { ...staff, sessionId, expiresAt: Date.now() + 1 })
+    expect(matchesPrincipalSession(first, sessionId, true)).toBe(true)
+    expect(matchesPrincipalSession(first, sessionId, false)).toBe(false)
+    expect(matchesPrincipalSession({ ...first }, sessionId, true)).toBe(false)
+    expect(matchesPrincipalSession(first, randomUUID(), true)).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(matchesPrincipalSession(first, sessionId, true)).toBe(false)
+  })
+})
+
+describe('Supabase identity association', () => {
+  it('accepts a verified Google identity independently of other linked sign-in methods', () => {
+    const user = actualUser()
+    user.identities!.push({ ...user.identities![0]!, provider: 'email' })
+    expect(linkedGoogleIdentity(user)).toEqual({ id: provider.googleId, email })
+  })
+  it('rejects a conflicting or absent provider identity or an unverified primary address', () => {
+    const user = actualUser()
+    const google = user.identities![0]!
+    const data = google.identity_data!
+    for (const other of [
+      { ...user, id: '' },
+      { ...user, app_metadata: { user_type: 'patient' } },
+      { ...user, email_confirmed_at: undefined },
+      { ...user, identities: undefined },
+      { ...user, identities: [] },
+      { ...user, identities: [google, google] },
+      {
+        ...user,
+        email: 'foreign@example.com',
+        identities: [{ ...google, identity_data: { ...data, email: 'foreign@example.com' } }],
+      },
+      {
+        ...user,
+        email: '@findmydoc.eu',
+        identities: [{ ...google, identity_data: { ...data, email: '@findmydoc.eu' } }],
+      },
+      ...[
+        { provider: 'email' },
+        { user_id: 'other' },
+        { id: '', identity_data: { ...data, sub: '' } },
+        { identity_data: undefined },
+        { identity_data: { ...data, sub: 'other' } },
+        { identity_data: { ...data, email_verified: false } },
+        { identity_data: { ...data, email: 'other@findmydoc.eu' } },
+      ].map((change) => ({ ...user, identities: [{ ...google, ...change }] })),
+    ])
+      expect(linkedGoogleIdentity(other)).toBeNull()
+  })
+})

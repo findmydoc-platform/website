@@ -34,6 +34,19 @@ export async function findUserBySupabaseId(
       return null
     }
 
+    if (authData.workspace) {
+      const current = userBySupabaseId.docs[0]
+      if (
+        collection !== 'platformStaff' ||
+        current?.id !== authData.workspace.staffId ||
+        !('role' in current) ||
+        current.role !== authData.workspace.role ||
+        current.supabaseUserId !== authData.supabaseUserId ||
+        normalizeEmail(current.email) !== authData.userEmail
+      )
+        return null
+    }
+
     const otherCollections = (['platformStaff', 'clinicStaff', 'patients'] as const).filter(
       (candidate) => candidate !== collection,
     )

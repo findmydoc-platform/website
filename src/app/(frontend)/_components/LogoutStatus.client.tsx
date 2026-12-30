@@ -7,7 +7,7 @@ import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import { resetPostHogBrowserIdentity } from '@/posthog/client-api'
 
-type PatientLogoutProps = {
+type LogoutStatusProps = {
   title: string
   description: string
   exitPreviewPath: string
@@ -16,14 +16,14 @@ type PatientLogoutProps = {
   signOutAction: () => Promise<boolean>
 }
 
-export function PatientLogout({
+export function LogoutStatus({
   title,
   description,
   exitPreviewPath,
   errorMessage,
   retryLabel,
   signOutAction,
-}: PatientLogoutProps) {
+}: LogoutStatusProps) {
   const router = useRouter()
   const started = useRef(false)
   const [failed, setFailed] = useState(false)

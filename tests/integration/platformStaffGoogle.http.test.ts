@@ -1,0 +1,341 @@
+import { randomUUID } from 'node:crypto'
+import { NextRequest } from 'next/server'
+import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import config from '@payload-config'
+import { POST } from '@/app/api/auth/workspace/route'
+import { signOutAction } from '@/app/(frontend)/logout/signOutAction'
+import { currentCopyAuthor } from '@/features/uiCopy/author/session'
+import type { PlatformStaff } from '@/payload-types'
+import { workspaceClient, workspaceOrigin, workspaceProvider } from '../fixtures/workspaceSignIn'
+
+const browser = vi.hoisted(() => new Map<string, string>())
+vi.mock('next/headers.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/headers.js')>()),
+  cookies: async () => ({
+    getAll: () => Array.from(browser, ([name, value]) => ({ name, value })),
+    set: (name: string, value: string) => (value ? browser.set(name, value) : browser.delete(name)),
+  }),
+}))
+
+const workspaceEndpoint = workspaceOrigin + '/api/auth/workspace'
+async function request(body: unknown, cookie?: string, origin = workspaceOrigin) {
+  const response = await POST(
+    new NextRequest(workspaceEndpoint, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    }),
+  )
+  expect(response.headers.get('cache-control')).toContain('no-store')
+  return response
+}
+
+const bearer = (value: string) => new Headers({ Authorization: 'Bearer ' + value })
+
+describe('Workspace approval at the staff sign-in and Payload boundaries', () => {
+  let payload: Payload
+  let staff: PlatformStaff
+  let provider: Awaited<ReturnType<typeof workspaceProvider>>
+  const subject = randomUUID()
+  const email = 'workspace-' + subject + '@findmydoc.eu'
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+    staff = await payload.create({
+      collection: 'platformStaff',
+      overrideAccess: true,
+      context: { trustedPlatformStaffOps: true },
+      data: { firstName: 'Google', lastName: 'Staff', email, role: 'admin', supabaseUserId: subject },
+    })
+  })
+
+  beforeEach(async () => {
+    browser.clear()
+    provider = await workspaceProvider(subject, email)
+    provider.install()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    browser.clear()
+  })
+
+  afterAll(async () => {
+    if (staff) await payload.delete({ collection: 'platformStaff', id: staff.id, overrideAccess: true })
+  })
+
+  async function prepare(overrides: Record<string, unknown> = {}) {
+    const start = await request({ action: 'start' })
+    expect(start.status).toBe(200)
+    const result = await start.json()
+    expect(result).toEqual({ clientId: workspaceClient, nonce: expect.stringMatching(/^[a-f0-9]{64}$/) })
+    const challenge = start.headers.get('set-cookie')
+    expect(challenge).toMatch(/HttpOnly/i)
+    expect(challenge).toMatch(/SameSite=Strict/i)
+    const credential = await provider.google(result.nonce, overrides)
+    provider.auth.idToken = credential
+    return { cookie: challenge!.split(';')[0], body: { action: 'complete', credential } }
+  }
+
+  async function signIn() {
+    const attempt = await prepare()
+    const result = await request(attempt.body, attempt.cookie)
+    expect(result.status).toBe(200)
+    expect(await result.json()).toEqual({ ok: true })
+    expect(browser.size).toBeGreaterThan(0)
+    return attempt
+  }
+
+  const readStaff = (headers: Headers) =>
+    handleEndpoints({
+      config,
+      request: new Request(workspaceOrigin + '/api/platformStaff/' + staff.id, { headers }),
+    })
+  const principal = async (headers: Headers) => (await payload.auth({ headers })).user
+  const stored = () => payload.findByID({ collection: 'platformStaff', id: staff.id, depth: 0, overrideAccess: true })
+
+  it('approves only the verified session and preserves the existing staff identity and permissions', async () => {
+    const initial = await stored()
+    await signIn()
+    expect(provider.calls).toMatchObject({ directory: 5, credentials: 2, login: 1, unexpected: 0 })
+    expect(await principal(new Headers())).toMatchObject({ collection: 'platformStaff', id: staff.id, role: 'admin' })
+    const refreshed = await provider.session()
+    expect(refreshed).not.toBe(provider.auth.lastToken)
+    const allowed = await readStaff(bearer(refreshed))
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ id: staff.id, role: 'admin' })
+    const rejected = await handleEndpoints({
+      config,
+      request: new Request(workspaceOrigin + '/api/platformStaff', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + refreshed, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          firstName: 'New',
+          lastName: 'Staff',
+          email: 'other-' + subject + '@findmydoc.eu',
+          role: 'admin',
+          supabaseUserId: randomUUID(),
+        }),
+      }),
+    })
+    expect([401, 403]).toContain(rejected.status)
+    const unapproved = bearer(await provider.session(provider.secondSession))
+    expect(await principal(unapproved)).toBeNull()
+    expect([401, 403, 404]).toContain((await readStaff(unapproved)).status)
+    expect(await stored()).toEqual(initial)
+    expect(provider.calls.directory).toBe(5)
+  })
+
+  it('uses one keyed lookup per protected request without repeating Directory or penalizing password sessions', async () => {
+    await signIn()
+    const accepted = await provider.session()
+    const calls = { ...provider.calls }
+    const reads = vi.spyOn(payload, 'find')
+    const approvals = () =>
+      reads.mock.calls.map(([query]) => query).filter((query) => query.collection === 'payload-kv')
+    const responses = await Promise.all(Array.from({ length: 20 }, () => readStaff(bearer(accepted))))
+    expect(responses.map((r) => r.status)).toEqual(Array(20).fill(200))
+    expect(approvals()).toHaveLength(20)
+    for (const query of approvals()) {
+      expect(query).toMatchObject({ limit: 1, pagination: false, where: { key: { equals: expect.any(String) } } })
+      expect(JSON.stringify(query.where)).not.toContain(subject)
+      expect(JSON.stringify(query.where)).not.toContain(provider.sessionId)
+    }
+    const googleCalls = provider.calls.users - calls.users
+    reads.mockClear()
+    const password = await provider.session(provider.secondSession, 'password')
+    const beforePassword = provider.calls.users
+    expect((await readStaff(bearer(password))).status).toBe(200)
+    expect(approvals()).toHaveLength(0)
+    expect(googleCalls).toBe(20 * (provider.calls.users - beforePassword))
+    expect(provider.calls).toMatchObject({
+      directory: calls.directory,
+      credentials: calls.credentials,
+      login: calls.login,
+      unexpected: 0,
+    })
+  })
+
+  it('permits editor operations only with the same staff session as the Payload request', async () => {
+    await signIn()
+    const headers = bearer(await provider.session())
+    const user = await principal(headers)
+    if (!user) throw new Error('Missing staff user')
+    const req = await createLocalReq({ user, req: { headers } }, payload)
+    const reads = vi.spyOn(payload, 'find')
+    expect(await currentCopyAuthor(req)).toEqual({ subject, session: provider.sessionId })
+    req.headers.set('Authorization', 'Bearer ' + (await provider.session(provider.secondSession)))
+    expect(await currentCopyAuthor(req)).toBe(401)
+    expect(reads.mock.calls.filter(([query]) => query.collection === 'payload-kv')).toHaveLength(0)
+  })
+
+  const updateRole = (role: PlatformStaff['role']) =>
+    payload.update({
+      collection: 'platformStaff',
+      id: staff.id,
+      overrideAccess: true,
+      context: { trustedPlatformStaffOps: true },
+      data: { role },
+    })
+
+  it.each(['support', 'content-manager'] as const)(
+    'preserves %s permissions on direct and editor requests',
+    async (role) => {
+      try {
+        await updateRole(role)
+        const initial = await stored()
+        provider.groups.set(provider.roleGroups.admin, { members: [] })
+        provider.groups.set(provider.roleGroups[role], { members: [provider.direct] })
+        await signIn()
+        const headers = bearer(await provider.session())
+        expect((await readStaff(headers)).status).toBe(200)
+        const user = await principal(headers)
+        if (!user) throw new Error('Missing staff user')
+        expect(user).toMatchObject({ id: staff.id, role })
+        const req = await createLocalReq({ user, req: { headers } }, payload)
+        if (role === 'support') await expect(currentCopyAuthor(req)).rejects.toMatchObject({ status: 403 })
+        else expect(await currentCopyAuthor(req)).toEqual({ subject, session: provider.sessionId })
+        const change = await handleEndpoints({
+          config,
+          request: new Request(workspaceOrigin + '/api/platformStaff/' + staff.id, {
+            method: 'PATCH',
+            headers: { authorization: 'Bearer ' + (await provider.session()), 'content-type': 'application/json' },
+            body: JSON.stringify({ role: 'admin' }),
+          }),
+        })
+        expect(change.status).toBe(403)
+        expect(await stored()).toEqual(initial)
+      } finally {
+        await updateRole('admin')
+      }
+    },
+  )
+
+  it('stops using a grant if the current staff role no longer agrees', async () => {
+    await signIn()
+    const headers = bearer(await provider.session())
+    expect(await principal(headers)).toMatchObject({ role: 'admin' })
+    try {
+      await updateRole('support')
+      expect(await principal(headers)).toBeNull()
+      expect([401, 403, 404]).toContain((await readStaff(headers)).status)
+    } finally {
+      await updateRole('admin')
+    }
+  })
+
+  it('does not replace an existing browser session when the linked staff email is an alias', async () => {
+    const original = await stored()
+    const primary = 'primary-' + email
+    provider = await workspaceProvider(subject, primary)
+    provider.install()
+    browser.set('sb-offline-auth-token', 'previous-session')
+    const { body, cookie } = await prepare()
+    expect((await request(body, cookie)).status).toBe(403)
+    expect(provider.calls).toMatchObject({ directory: 0, revocations: 1 })
+    expect(Array.from(browser)).toEqual([['sb-offline-auth-token', 'previous-session']])
+    expect(await stored()).toEqual(original)
+  })
+
+  it('cannot attach an unprovisioned subject to an existing staff email', async () => {
+    const original = await stored()
+    const unknown = randomUUID()
+    provider = await workspaceProvider(unknown, email)
+    provider.install()
+    const { body, cookie } = await prepare()
+    expect((await request(body, cookie)).ok).toBe(false)
+    expect(browser.size).toBe(0)
+    expect(provider.calls.directory).toBe(0)
+    const matches = await payload.find({
+      collection: 'platformStaff',
+      overrideAccess: true,
+      where: { supabaseUserId: { equals: unknown } },
+    })
+    expect(matches.totalDocs).toBe(0)
+    expect(await stored()).toEqual(original)
+  })
+
+  it('does not renew the approval with a new access token or transfer it to Preview', async () => {
+    await signIn()
+    const headers = bearer(await provider.session())
+    expect(await principal(headers)).toMatchObject({ id: staff.id })
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    expect(await principal(headers)).toBeNull()
+    expect((await request({ action: 'start' })).status).toBe(404)
+    vi.stubEnv('VERCEL_ENV', 'production')
+    expect(await principal(headers)).toBeNull()
+    expect((await request({ action: 'start' })).status).toBe(404)
+    vi.stubEnv('VERCEL_ENV', 'development')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.advanceTimersByTime(30 * 60 * 1000)
+    expect(await principal(bearer(await provider.session()))).toBeNull()
+    expect(provider.calls.directory).toBe(5)
+  })
+
+  it('revokes the exact verified session on logout, including a previously issued bearer token', async () => {
+    await signIn()
+    const headers = bearer(await provider.session())
+    expect(await principal(headers)).toMatchObject({ id: staff.id })
+    expect(await signOutAction()).toBe(true)
+    expect(await principal(headers)).toBeNull()
+    expect(browser.size).toBe(0)
+  })
+
+  it('accepts a signed challenge once, even with simultaneous submissions', async () => {
+    const { body, cookie } = await prepare()
+    const result = await Promise.all([request(body, cookie), request(body, cookie)])
+    expect(result.filter((response) => response.ok)).toHaveLength(1)
+    expect((await request(body, cookie)).ok).toBe(false)
+    expect(provider.calls.login).toBe(1)
+    expect(provider.calls.directory).toBe(5)
+  })
+
+  it('rejects a foreign origin, a missing or wrong challenge, and a mismatched domain before token exchange', async () => {
+    expect((await request({ action: 'start' }, undefined, 'https://other.invalid')).status).toBe(403)
+    const initial = await prepare()
+    expect((await request(initial.body)).ok).toBe(false)
+    const other = await prepare()
+    expect((await request(initial.body, other.cookie)).ok).toBe(false)
+    const foreign = await prepare({ hd: 'outside.invalid' })
+    expect((await request(foreign.body, foreign.cookie)).ok).toBe(false)
+    expect(provider.calls).toMatchObject({ login: 0, credentials: 0, directory: 0, unexpected: 0 })
+    expect(browser.size).toBe(0)
+  })
+
+  it.each([
+    'suspended',
+    'archived',
+    'different primary',
+    'indirect',
+    'missing',
+    'multiple',
+    'different role',
+    'incomplete',
+    'unlinked',
+    'wrong session',
+  ] as const)('rejects %s without publishing cookies or changing the principal', async (reason) => {
+    const initial = await stored()
+    const { account, groups, roleGroups, direct, auth } = provider
+    if (reason === 'suspended') account.suspended = true
+    if (reason === 'archived') account.archived = true
+    if (reason === 'different primary') account.primaryEmail = 'other-' + email
+    if (reason === 'indirect') groups.set(roleGroups.admin, { members: [{ ...direct, type: 'GROUP' }] })
+    if (reason === 'missing' || reason === 'different role') groups.set(roleGroups.admin, { members: [] })
+    if (reason === 'multiple' || reason === 'different role') groups.set(roleGroups.support, { members: [direct] })
+    if (reason === 'incomplete') groups.set(roleGroups.support, {})
+    if (reason === 'unlinked') auth.user.identities = []
+    if (reason === 'wrong session') auth.method = 'password'
+    const { body, cookie } = await prepare()
+    const response = await request(body, cookie)
+    expect(response.ok).toBe(false)
+    expect(browser.size).toBe(0)
+    expect(await stored()).toEqual(initial)
+    if (reason === 'unlinked' || reason === 'wrong session') expect(provider.calls.directory).toBe(0)
+    if (reason !== 'wrong session') expect(await principal(bearer(provider.auth.lastToken))).toBeNull()
+  })
+})

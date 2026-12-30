@@ -46,6 +46,8 @@ const useLoginFormContext = () => {
   return context
 }
 
+export const usePasswordSignInPending = () => useLoginFormContext().state.isLoading
+
 export const Root = ({
   children,
   className,

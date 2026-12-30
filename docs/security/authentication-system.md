@@ -38,12 +38,12 @@ requests are server-to-server.
 
 ## Authorization and Integrity
 
-For both cookies and bearer requests, the website passes the same access token to Supabase `getUser` and
-`getClaims`. The subject must match the current user. The signed claims must identify an authenticated session
-with a valid `session_id` and an accepted password or email authentication method in `amr`. Refresh and second
-factor entries alone cannot establish the sign-in method. OAuth, mixed OAuth and password evidence, and unknown
-methods fail closed. Linking a Google identity to an account leaves its password sessions unchanged. An invalid
-bearer credential cannot fall back to a cookie.
+For cookie and bearer requests the Website passes the same access token to Supabase `getUser` and `getClaims`.
+The signed subject must match the current user. The token must identify an authenticated session with a valid
+`session_id`. The Website checks the sign-in method in `amr`. Password and email methods use the existing principal
+checks. Only [local staff sign-in](#google-workspace-for-local-staff-sign-in) can authorize a Google session.
+Unknown methods, mixed OAuth and email evidence, and refresh or second factors alone fail closed. Linking a Google
+identity leaves password sessions unchanged. An invalid bearer credential cannot fall back to a cookie.
 
 The generic code callback reads only the local PKCE verifier. Both the code exchange and the invitation TokenHash
 confirmation stage cookies until the session passes these checks. Each pending invitation has a random identifier.
@@ -69,6 +69,51 @@ Platform roles are `admin`, `support`, and `content-manager`; new platform princ
 An identity invariant checks all three auth collections through the Payload Local API for every non-empty Supabase user id. Collection-local unique constraints remain the final backstop inside each collection. Staff principals are never created by login. A Supabase identity without its matching Payload principal is unauthorized.
 
 Supabase refresh-token revocation does not invalidate already-issued access tokens immediately. A token remains usable only while it resolves to a currently eligible Payload principal; changed metadata appears only after the browser refreshes its session.
+
+## Google Workspace for local staff sign-in
+
+The [Admin login](<../../src/app/(frontend)/admin/login/page.tsx>) offers Google alongside password sign-in only
+when the [Development configuration](../../src/auth/workspace/configuration.ts) is complete. Both `VERCEL_ENV` and
+`DEPLOYMENT_ENVIRONMENT` must select Development. Public deployment flags must agree when present. The only allowed
+origin is `http://localhost:3000`. Preview and production reject Google sessions, including those from a shared
+Supabase project. Each manual test alias continues to sign in with its own email and password.
+
+Use the approved Development client ID as `GOOGLE_WORKSPACE_CLIENT_ID` and the configured Supabase project URL
+and publishable key. The server reads `GOOGLE_WORKSPACE_ADMIN_GROUP`, `GOOGLE_WORKSPACE_SUPPORT_GROUP`,
+`GOOGLE_WORKSPACE_CONTENT_MANAGER_GROUP`, `GOOGLE_WORKSPACE_SERVICE_ACCOUNT` and
+`GOOGLE_WORKLOAD_IDENTITY_AUDIENCE` from the Development environment. Pass the short-lived `VERCEL_OIDC_TOKEN`
+only to the running server. Keep it out of files and logs. The Website needs neither a Google client secret
+nor a service account key. Enabling the provider on shared Staging is a separate operations decision. Every
+reachable Website deployment using that project must reject unapproved sessions first.
+
+### Sign-in and role check
+
+1. The [same-origin endpoint](../../src/app/api/auth/workspace/route.ts) starts an attempt with a five-minute
+   signed, HTTP-only challenge cookie. Google Identity Services receives the SHA-256 digest of the random nonce.
+   The server [verifies the Google ID token](../../src/auth/workspace/identity.ts), including the issuer, audience,
+   lifetime, nonce, subject, verified email and hosted domain. It records each consumed challenge under a unique
+   private key before contacting Supabase. Concurrent attempts cannot consume the same challenge twice.
+2. The [sign-in handler](../../src/auth/workspace/signIn.ts) sends the original ID token and raw nonce to
+   `signInWithIdToken`. It holds back the cookies. The verified session must use OAuth. The current Supabase user
+   must have one matching Google identity, a confirmed platform email and one existing, unambiguous platform staff
+   record with the same subject and email. The Website never creates or reassigns staff through this route.
+3. [Workload Identity Federation](../../src/auth/workspace/credentials.ts) supplies a short-lived Directory reader
+   independently of the staff login. The [Directory check](../../src/auth/workspace/directory.ts) reads the active,
+   unarchived account by Google ID and all three direct group lists in parallel. It verifies the primary address,
+   follows pagination and requires exactly one direct active membership matching the current Payload role.
+   A metadata-only first page for another group requires an explicit negative membership check for that account.
+   An indirect membership cannot authorize access. An incomplete result or a timeout denies sign-in.
+
+### Session lifetime
+
+Only a successful check can release session cookies. The server stores a [private approval](../../src/auth/workspace/approvals.ts)
+in `payload-kv`. A keyed digest binds it to the environment, configuration, Google identity, Supabase subject,
+session ID, staff ID, role and expiry. The record contains no email, tokens or raw provider identifiers.
+Each protected Google request uses an indexed key lookup and checks the current Payload staff record.
+Password sessions use no approval lookup. Neither path calls Directory during ordinary requests.
+The approval expires after 30 minutes. Token refresh preserves the original deadline. Signing out revokes the
+approval for that session before clearing local cookies. A session without a valid approval needs a fresh sign-in.
+Responses from the sign-in endpoint are private and cannot be cached.
 
 ## Provisioning and Recovery
 

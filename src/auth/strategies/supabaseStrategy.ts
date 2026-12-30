@@ -14,6 +14,7 @@ import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { isFindmydocPlatformEmail } from '@/auth/utilities/platformStaffEmailPolicy'
 import { findUserBySupabaseId } from '@/auth/utilities/userLookup'
 import { extractSupabaseUserData } from '@/auth/utilities/jwtValidation'
+import { bindWorkspacePrincipal } from '@/auth/workspace/access'
 import { validateUserAccess } from '@/auth/utilities/accessValidation'
 import { recordPlatformPrincipalLookupFailure } from '@/features/databaseAvailability'
 import { identifyPostHogActor, resolvePostHogActor } from '@/posthog/api'
@@ -102,9 +103,9 @@ const toAuthFlowError = (
   })
 }
 
-const toAuthUser = (result: UserResult): AuthStrategyResult['user'] => {
+const toAuthUser = (result: UserResult): NonNullable<AuthStrategyResult['user']> => {
   const base = { ...result.user, collection: result.collection }
-  return base as AuthStrategyResult['user']
+  return base as NonNullable<AuthStrategyResult['user']>
 }
 
 const isDisallowedPlatformEmail = (authData: AuthData): boolean => {
@@ -126,7 +127,7 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
       'Supabase auth strategy started',
     )
 
-    const authData = await extractSupabaseUserData({ headers: args.headers, logger })
+    const authData = await extractSupabaseUserData({ headers: args.headers, logger, payload })
     if (!authData) {
       logger.debug(
         {
@@ -140,7 +141,7 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
     logger.info(
       {
         event: 'auth.supabase.authenticate.auth_data',
-        supabaseUserId: authData.supabaseUserId,
+        supabaseUserIdHash: hashLogValue(authData.supabaseUserId),
         userEmailHash: hashLogValue(normalizeEmail(authData.userEmail)),
         userType: authData.userType,
       },
@@ -196,6 +197,7 @@ const authenticate: AuthStrategy['authenticate'] = async (args) => {
     )
 
     const user = toAuthUser(result)
+    if (authData.workspace) bindWorkspacePrincipal(user, authData.workspace)
 
     return { user }
   } catch (error: unknown) {

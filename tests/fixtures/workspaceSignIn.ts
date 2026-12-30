@@ -1,0 +1,184 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { vi } from 'vitest'
+
+export const workspaceOrigin = 'http://localhost:3000'
+export const workspaceClient = '555555555555-offline.apps.googleusercontent.com'
+const roleGroups = {
+  admin: 'offline-admin@findmydoc.eu',
+  support: 'offline-support@findmydoc.eu',
+  'content-manager': 'offline-content@findmydoc.eu',
+}
+const authOrigin = 'https://offline.supabase.co'
+const issuer = 'https://accounts.google.com'
+const keyPair = generateKeyPair('RS256')
+
+export async function workspaceProvider(subject: string, email: string) {
+  const keys = await keyPair
+  const publicKey = { ...(await exportJWK(keys.publicKey)), alg: 'RS256', use: 'sig', kid: 'offline-google' }
+  const googleId = '104801111222233334444'
+  const sessionId = randomUUID()
+  const secondSession = randomUUID()
+  const user = {
+    id: subject,
+    email,
+    email_confirmed_at: new Date().toISOString(),
+    app_metadata: { user_type: 'platform', provider: 'email', providers: ['email', 'google'] },
+    user_metadata: {},
+    identities: [
+      {
+        user_id: subject,
+        identity_id: randomUUID(),
+        provider: 'google',
+        id: googleId,
+        identity_data: { sub: googleId, email, email_verified: true },
+      },
+    ],
+  }
+  const signingKey = crypto.getRandomValues(new Uint8Array(32))
+  let tokenVersion = 0
+  const accessToken = async (id = sessionId, method = 'oauth') =>
+    new SignJWT({
+      aud: 'authenticated',
+      sub: subject,
+      role: 'authenticated',
+      session_id: id,
+      jti: String(++tokenVersion),
+      amr: [{ method, timestamp: Math.floor(Date.now() / 1000) }],
+    })
+      .setIssuer(authOrigin + '/auth/v1')
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .setProtectedHeader({ alg: 'HS256' })
+      .sign(signingKey)
+  const oidc = await new SignJWT({ environment: 'development' })
+    .setExpirationTime('10m')
+    .setProtectedHeader({ alg: 'HS256' })
+    .sign(signingKey)
+  const google = async (nonce: string, overrides: Record<string, unknown> = {}) =>
+    new SignJWT({
+      sub: googleId,
+      email,
+      email_verified: true,
+      hd: 'findmydoc.eu',
+      nonce,
+      iss: issuer,
+      aud: workspaceClient,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 300,
+      ...overrides,
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: 'offline-google' })
+      .sign(keys.privateKey)
+  const direct = { id: googleId, type: 'USER', status: 'ACTIVE' }
+  const groups = new Map<string, unknown>([
+    [roleGroups.admin, { kind: 'admin#directory#members', etag: 'first', members: [direct] }],
+    [roleGroups.support, { kind: 'admin#directory#members', etag: 'empty' }],
+    [roleGroups['content-manager'], { kind: 'admin#directory#members', etag: 'empty-array', members: [] }],
+  ])
+  const account = { id: googleId, primaryEmail: email, suspended: false, archived: false }
+  const calls = { users: 0, directory: 0, credentials: 0, login: 0, revocations: 0, unexpected: 0 }
+  const allowedTokens = new Set<string>()
+  const session = async (id = sessionId, method = 'oauth') => {
+    const token = await accessToken(id, method)
+    allowedTokens.add(token)
+    return token
+  }
+  const auth = { idToken: '', user, method: 'oauth', lastToken: '' }
+  const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init)
+    const url = new URL(req.url)
+    if (url.href === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [publicKey] })
+    if (url.origin === authOrigin) {
+      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'id_token') {
+        const request = await req.json()
+        calls.login++
+        if (request.provider !== 'google' || request.id_token !== auth.idToken || typeof request.nonce !== 'string')
+          return new Response(null, { status: 400 })
+        const claims = JSON.parse(Buffer.from(request.id_token.split('.')[1], 'base64url').toString('utf8'))
+        if (createHash('sha256').update(request.nonce).digest('hex') !== claims.nonce)
+          return new Response(null, { status: 400 })
+        auth.lastToken = await session(sessionId, auth.method)
+        return Response.json({
+          access_token: auth.lastToken,
+          refresh_token: 'offline-refresh',
+          token_type: 'bearer',
+          expires_in: 3600,
+          user: auth.user,
+        })
+      }
+      if (url.pathname === '/auth/v1/user' && req.method === 'GET') {
+        calls.users++
+        const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
+        return token && allowedTokens.has(token)
+          ? Response.json(auth.user)
+          : Response.json({ code: 'bad_jwt' }, { status: 401 })
+      }
+      if (url.pathname === '/auth/v1/logout') {
+        calls.revocations++
+        return new Response(null, { status: 204 })
+      }
+    }
+    if (url.href === 'https://sts.googleapis.com/v1/token') {
+      calls.credentials++
+      const body = await req.json()
+      if (body.subject_token !== oidc) return new Response(null, { status: 403 })
+      return Response.json({ access_token: 'federated', token_type: 'Bearer', expires_in: 600 })
+    }
+    if (url.origin === 'https://iamcredentials.googleapis.com' && url.pathname.endsWith(':generateAccessToken')) {
+      calls.credentials++
+      if (req.headers.get('authorization') !== 'Bearer federated') return new Response(null, { status: 403 })
+      return Response.json({ accessToken: 'reader', expireTime: new Date(Date.now() + 600000).toISOString() })
+    }
+    if (url.origin === 'https://admin.googleapis.com' && req.headers.get('authorization') === 'Bearer reader') {
+      calls.directory++
+      const path = decodeURIComponent(url.pathname)
+      if (path.endsWith('/users/' + googleId)) return Response.json(account)
+      for (const [group, page] of groups) {
+        if (
+          path.endsWith('/groups/' + group + '/members') &&
+          url.searchParams.get('includeDerivedMembership') === 'false'
+        )
+          return Response.json(page)
+        if (path.endsWith('/groups/' + group + '/hasMember/' + googleId)) return Response.json({ isMember: false })
+      }
+    }
+    calls.unexpected++
+    return new Response(null, { status: 500 })
+  }
+  function install() {
+    for (const [name, value] of Object.entries({
+      VERCEL_ENV: 'development',
+      NEXT_PUBLIC_DEPLOYMENT_ENV: 'development',
+      NEXT_PUBLIC_VERCEL_ENV: 'development',
+      DEPLOYMENT_ENVIRONMENT: 'development',
+      NEXT_PUBLIC_SERVER_URL: workspaceOrigin,
+      NEXT_PUBLIC_SUPABASE_URL: authOrigin,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline-only',
+      VERCEL_OIDC_TOKEN: oidc,
+      GOOGLE_WORKSPACE_CLIENT_ID: workspaceClient,
+      GOOGLE_WORKSPACE_ADMIN_GROUP: roleGroups.admin,
+      GOOGLE_WORKSPACE_SUPPORT_GROUP: roleGroups.support,
+      GOOGLE_WORKSPACE_CONTENT_MANAGER_GROUP: roleGroups['content-manager'],
+      GOOGLE_WORKSPACE_SERVICE_ACCOUNT: 'reader@offline-project.iam.gserviceaccount.com',
+      GOOGLE_WORKLOAD_IDENTITY_AUDIENCE:
+        '//iam.googleapis.com/projects/555555555555/locations/global/workloadIdentityPools/offline/providers/offline',
+    }))
+      vi.stubEnv(name, value)
+    vi.stubGlobal('fetch', transport)
+  }
+  return {
+    googleId,
+    sessionId,
+    secondSession,
+    auth,
+    google,
+    install,
+    calls,
+    session,
+    account,
+    groups,
+    roleGroups,
+    direct,
+  }
+}

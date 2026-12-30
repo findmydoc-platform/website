@@ -15,6 +15,11 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `recovery-session`, `recovery-receipt`, `patient-session` | Confirmation and recovery receipts cannot be transferred between sessions. |
 | `session-method`, `session-transport`, `session-bearer` | The token must identify the same user and carry an accepted sign-in method. A malformed bearer request cannot use an unrelated cookie. |
 | `session-holding`, `session-principal` | Holding exceptions require a verified session. A second principal for the subject prevents staff access. |
+| `workspace-runtime`, `workspace-browser`, `workspace-request` | Only a configured local Development origin can exchange a challenge. Navigation requires an approved response. |
+| `workspace-identity`, `workspace-challenge`, `workspace-provider` | The signed Google identity, single-use challenge and verified Supabase identity must agree. |
+| `workspace-credentials`, `workspace-directory` | The reader requires a fresh Development workload identity. One direct matching membership and an active account are required. |
+| `workspace-sign-in`, `session-commit`, `session-oauth` | The browser receives new cookies only after staff approval. Email flows reject OAuth credentials. |
+| `workspace-grant`, `workspace-protocol`, `workspace-principal`, `workspace-sign-out` | Only the approved session can use the private grant. Expiry and logout end that access. |
 
 ## Check and report changes
 

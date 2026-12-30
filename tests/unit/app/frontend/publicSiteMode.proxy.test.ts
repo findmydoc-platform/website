@@ -514,9 +514,14 @@ describe('public site mode proxy', () => {
       expect(await actor()).toBeNull()
       return { mode: 'holding' }
     })
-    const response = await proxy(new NextRequest('https://findmydoc.eu/'))
+    const request = new NextRequest('https://preview.findmydoc.eu/', { headers: { host: 'preview.findmydoc.eu' } })
+    const response = await proxy(request)
     expect(response.headers.get(`x-middleware-request-${HOLDING_VIEW_REQUEST_HEADER}`)).toBe('platform')
-    expect(mocks.approveHoldingStaff).toHaveBeenCalledExactlyOnceWith(user, claims.data?.claims.session_id)
+    expect(mocks.approveHoldingStaff).toHaveBeenCalledExactlyOnceWith(
+      user,
+      claims.data?.claims.session_id,
+      request.headers,
+    )
     expect(mocks.getUser).toHaveBeenCalledOnce()
     expect(mocks.getClaims).toHaveBeenCalledOnce()
   })

@@ -30,8 +30,12 @@ vi.mock('payload', () => ({
 }))
 vi.mock('@/auth/actions/protocol/storage', () => ({
   bindProtocolStorage: (_: unknown, namespace: string) => ({
-    read: async (key: string) => records.get(key),
+    read: async (key: string) => {
+      if (!key.startsWith(namespace)) throw new Error('Out of scope')
+      return records.get(key)
+    },
     append: async (key: string, data: Record<string, unknown>) => {
+      if (!key.startsWith(namespace)) throw new Error('Out of scope')
       if (records.has(key)) throw new Error('Duplicate key')
       records.set(key, { key, data, id: records.size + 1 })
     },
@@ -75,6 +79,28 @@ afterEach(() => {
 })
 
 describe('Private per-session Workspace grant', () => {
+  it('isolates approvals, consumed challenges and logout across environments sharing a store and signing key', async () => {
+    const initial = binding()
+    const nonce = randomUUID()
+    await consumeChallenge(payload, { nonce, expiresAt: Date.now() + 300000, retainUntil: Date.now() + 3300000 })
+    await approveSession(payload, initial, staff, Date.now())
+    const preview = await workspaceProvider(subject, email, 'preview')
+    preview.install()
+    const headers = new Headers({ host: new URL(preview.origin).host })
+    const read = workspaceApproval(payload, headers)!
+    expect(await read(actualUser(), sessionId)).toBeNull()
+    expect(await challengeConsumed(payload, nonce)).toBe(false)
+    await approveSession(payload, { ...initial, config: workspaceConfiguration(headers)! }, staff, Date.now())
+    expect(await read(actualUser(), sessionId)).toMatchObject(staff)
+    expect(
+      await workspaceApproval(payload, new Headers({ host: 'branch.vercel.app' }))!(actualUser(), sessionId),
+    ).toBeNull()
+    await revokeSession(payload, initial)
+    expect(await read(actualUser(), sessionId)).toBeNull()
+    provider.install()
+    expect(await approvedStaff(payload, initial)).toMatchObject(staff)
+    expect(await challengeConsumed(payload, nonce)).toBe(true)
+  })
   it('only serves an authentic approval for the original subject, Google identity, role, client and session', async () => {
     const initial = binding()
     const checkedAt = Date.now()

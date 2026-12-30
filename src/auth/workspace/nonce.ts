@@ -1,11 +1,14 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { workspaceRuntime } from './configuration'
 import { challengeLifetimeMs } from './timing'
 
 export const challengeCookie = 'staff-google-challenge'
 
 function signature(secret: string, clientId: string, value: string) {
+  const runtime = workspaceRuntime()
+  if (!runtime) throw new Error('Workspace sign-in is unavailable')
   return createHmac('sha256', secret)
-    .update(JSON.stringify(['staff-google:v2', clientId, value]))
+    .update(JSON.stringify(['staff-google:v3', runtime.origin, clientId, value]))
     .digest('base64url')
 }
 

@@ -47,8 +47,9 @@ export async function resolveWorkspaceApproval(
   user: User,
   sessionId: string,
   loadPayload: () => Payload | Promise<Payload>,
+  headers?: Headers,
 ) {
-  const config = workspaceConfiguration()
+  const config = workspaceConfiguration(headers)
   const identity = linkedGoogleIdentity(user)
   if (!config || !identity) return null
   const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
@@ -56,8 +57,8 @@ export async function resolveWorkspaceApproval(
   return workspace ? { payload, identity, workspace } : null
 }
 
-export function workspaceApproval(payload?: Payload) {
+export function workspaceApproval(payload?: Payload, headers?: Headers) {
   if (!payload) return undefined
   return async (user: User, sessionId: string) =>
-    (await resolveWorkspaceApproval(user, sessionId, () => payload))?.workspace ?? null
+    (await resolveWorkspaceApproval(user, sessionId, () => payload, headers))?.workspace ?? null
 }

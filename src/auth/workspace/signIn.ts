@@ -22,9 +22,9 @@ export async function signInWithWorkspace(
   config: WorkspaceConfiguration,
   cookie: string | undefined,
   credential: string,
-  requestSignal: AbortSignal,
+  request: Request,
 ) {
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(20000)])
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
   const challenge = readChallenge(cookie, payload.secret, config.clientId)
   if (!challenge) return false
   const identity = await googleIdentity(credential, config.clientId, challenge.nonce)
@@ -51,7 +51,7 @@ export async function signInWithWorkspace(
     if (!linked || linked.id !== identity.id || linked.email !== identity.email) return false
     const staff = await existingStaff(payload, verified.subject, identity.email)
     if (!staff) return false
-    if (!(await checkWorkspaceRole(config, identity, staff.role, signal))) return false
+    if (!(await checkWorkspaceRole(config, identity, staff.role, signal, request.headers))) return false
     const checkedAt = Date.now()
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config }
     await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)

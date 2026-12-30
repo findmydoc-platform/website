@@ -12,36 +12,52 @@ import { PUBLIC_SITE_MODE_REQUEST_HEADER, TEMPORARY_LANDING_MODE_REQUEST_HEADER 
 import { currentCopyAuthor } from '@/features/uiCopy/author/session'
 import type { PlatformStaff } from '@/payload-types'
 import { buildRichText } from '../fixtures/richText'
-import { workspaceClient, workspaceOrigin, workspaceProvider } from '../fixtures/workspaceSignIn'
+import {
+  previewOrigin,
+  workspaceClient,
+  workspaceOrigin as developmentOrigin,
+  workspaceProvider,
+} from '../fixtures/workspaceSignIn'
 
+const requestHeaders = vi.hoisted(() => new Headers())
+vi.mock('@/posthog/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/posthog/api')>()),
+  identifyPostHogActor: vi.fn(),
+}))
 const browser = vi.hoisted(() => new Map<string, string>())
 vi.mock('@/features/temporaryLandingMode/resolver', () => ({ resolveHoldingMode: async () => ({ mode: 'holding' }) }))
 vi.mock('next/headers.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/headers.js')>()),
   draftMode: async () => ({ isEnabled: true }),
-  headers: async () => new Headers(),
+  headers: async () => new Headers(requestHeaders),
   cookies: async () => ({
     getAll: () => Array.from(browser, ([name, value]) => ({ name, value })),
     set: (name: string, value: string) => (value ? browser.set(name, value) : browser.delete(name)),
   }),
 }))
 
-const workspaceEndpoint = workspaceOrigin + '/api/auth/workspace'
-async function request(body: unknown, cookie?: string, origin = workspaceOrigin) {
-  const response = await POST(
-    new NextRequest(workspaceEndpoint, {
-      method: 'POST',
-      headers: { origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
-      body: JSON.stringify(body),
-    }),
-  )
-  expect(response.headers.get('cache-control')).toContain('no-store')
-  return response
-}
+describe.each(['development', 'preview'] as const)('Workspace sign-in and staff access in %s', (target) => {
+  const workspaceOrigin = target === 'preview' ? previewOrigin : developmentOrigin
+  async function request(body: unknown, cookie?: string, origin = workspaceOrigin, host = workspaceOrigin) {
+    const response = await POST(
+      new NextRequest(host + '/api/auth/workspace', {
+        method: 'POST',
+        headers: {
+          ...Object.fromEntries(requestHeaders),
+          origin,
+          'content-type': 'application/json',
+          ...(cookie ? { cookie } : {}),
+        },
+        body: JSON.stringify(body),
+      }),
+    )
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    return response
+  }
 
-const bearer = (value: string) => new Headers({ Authorization: 'Bearer ' + value })
+  const bearer = (value: string) =>
+    new Headers({ ...Object.fromEntries(requestHeaders), Authorization: 'Bearer ' + value })
 
-describe('Workspace approval at the staff sign-in and Payload boundaries', () => {
   let payload: Payload
   let staff: PlatformStaff
   let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -60,11 +76,15 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
 
   beforeEach(async () => {
     browser.clear()
-    provider = await workspaceProvider(subject, email)
+    provider = await workspaceProvider(subject, email, target)
+    requestHeaders.set('host', new URL(workspaceOrigin).host)
+    if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', provider.oidc)
     provider.install()
   })
 
   afterEach(() => {
+    requestHeaders.delete('host')
+    requestHeaders.delete('x-vercel-oidc-token')
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -84,6 +104,7 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     const challenge = start.headers.get('set-cookie')
     expect(challenge).toMatch(/HttpOnly/i)
     expect(challenge).toMatch(/SameSite=Strict/i)
+    expect(challenge?.includes('; Secure')).toBe(target === 'preview')
     const credential = await provider.google(result.nonce, overrides)
     provider.auth.idToken = credential
     return { cookie: challenge!.split(';')[0], body: { action: 'complete', credential } }
@@ -106,11 +127,32 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
   const principal = async (headers: Headers) => (await payload.auth({ headers })).user
   const stored = () => payload.findByID({ collection: 'platformStaff', id: staff.id, depth: 0, overrideAccess: true })
 
+  it('rejects challenges, extensions and live sessions issued in the other environment', async () => {
+    await signIn()
+    const pending = await prepare()
+    const nonce = JSON.parse(Buffer.from(pending.body.credential.split('.')[1]!, 'base64url').toString('utf8')).nonce
+    const other = await workspaceProvider(subject, email, target === 'development' ? 'preview' : 'development')
+    other.install()
+    other.auth.idToken = pending.body.credential
+    requestHeaders.set('host', new URL(other.origin).host)
+    if (target === 'development') requestHeaders.set('x-vercel-oidc-token', other.oidc)
+    else requestHeaders.delete('x-vercel-oidc-token')
+    const replay = (body: unknown) => request(body, pending.cookie, other.origin, other.origin)
+    expect(await principal(bearer(await other.session(provider.sessionId)))).toBeNull()
+    expect((await replay({ action: 'extend', nonce })).status).toBe(403)
+    expect((await replay(pending.body)).status).toBe(403)
+    expect(other.calls).toMatchObject({ login: 0, directory: 0 })
+  })
+
   it('approves only the verified session and preserves the existing staff identity and permissions', async () => {
     const initial = await stored()
     await signIn()
     expect(provider.calls).toMatchObject({ directory: 5, credentials: 2, login: 1, unexpected: 0 })
-    expect(await principal(new Headers())).toMatchObject({ collection: 'platformStaff', id: staff.id, role: 'admin' })
+    expect(await principal(new Headers(requestHeaders))).toMatchObject({
+      collection: 'platformStaff',
+      id: staff.id,
+      role: 'admin',
+    })
     const refreshed = await provider.session()
     expect(refreshed).not.toBe(provider.auth.lastToken)
     const allowed = await readStaff(bearer(refreshed))
@@ -120,7 +162,11 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
       config,
       request: new Request(workspaceOrigin + '/api/platformStaff', {
         method: 'POST',
-        headers: { authorization: 'Bearer ' + refreshed, 'content-type': 'application/json' },
+        headers: {
+          ...Object.fromEntries(requestHeaders),
+          authorization: 'Bearer ' + refreshed,
+          'content-type': 'application/json',
+        },
         body: JSON.stringify({
           firstName: 'New',
           lastName: 'Staff',
@@ -171,7 +217,9 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
 
   function openHoldingPreview(path = '/staff-draft-preview') {
     const cookie = Array.from(browser, ([name, value]) => name + '=' + value).join('; ')
-    return proxy(new NextRequest(workspaceOrigin + path, { headers: { cookie } }))
+    return proxy(
+      new NextRequest(workspaceOrigin + path, { headers: { ...Object.fromEntries(requestHeaders), cookie } }),
+    )
   }
 
   it('uses only the Payload grant lookup for an Admin page in Holding mode', async () => {
@@ -180,7 +228,7 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     const grants = () => reads.mock.calls.filter(([query]) => query.collection === 'payload-kv')
     expect((await openHoldingPreview('/admin/account')).status).toBe(200)
     expect(grants()).toHaveLength(0)
-    expect(await principal(new Headers())).toMatchObject({ collection: 'platformStaff', id: staff.id })
+    expect(await principal(new Headers(requestHeaders))).toMatchObject({ collection: 'platformStaff', id: staff.id })
     expect(grants()).toHaveLength(1)
     expect(provider.calls.directory).toBe(5)
   })
@@ -275,7 +323,11 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
           config,
           request: new Request(workspaceOrigin + '/api/platformStaff/' + staff.id, {
             method: 'PATCH',
-            headers: { authorization: 'Bearer ' + (await provider.session()), 'content-type': 'application/json' },
+            headers: {
+              ...Object.fromEntries(requestHeaders),
+              authorization: 'Bearer ' + (await provider.session()),
+              'content-type': 'application/json',
+            },
             body: JSON.stringify({ role: 'admin' }),
           }),
         })
@@ -325,7 +377,8 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
   it('does not replace an existing browser session when the linked staff email is an alias', async () => {
     const original = await stored()
     const primary = 'primary-' + email
-    provider = await workspaceProvider(subject, primary)
+    provider = await workspaceProvider(subject, primary, target)
+    if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', provider.oidc)
     provider.install()
     browser.set('sb-offline-auth-token', 'previous-session')
     const { body, cookie } = await prepare()
@@ -338,7 +391,8 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
   it('cannot attach an unprovisioned subject to an existing staff email', async () => {
     const original = await stored()
     const unknown = randomUUID()
-    provider = await workspaceProvider(unknown, email)
+    provider = await workspaceProvider(unknown, email, target)
+    if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', provider.oidc)
     provider.install()
     const { body, cookie } = await prepare()
     expect((await request(body, cookie)).ok).toBe(false)
@@ -353,17 +407,17 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     expect(await stored()).toEqual(original)
   })
 
-  it('does not renew the approval with a new access token or transfer it to Preview', async () => {
+  it('does not renew an approval with a new access token or accept mismatched runtime settings', async () => {
     await signIn()
     const headers = bearer(await provider.session())
     expect(await principal(headers)).toMatchObject({ id: staff.id })
-    vi.stubEnv('VERCEL_ENV', 'preview')
+    vi.stubEnv('VERCEL_ENV', target === 'preview' ? 'development' : 'preview')
     expect(await principal(headers)).toBeNull()
     expect((await request({ action: 'start' })).status).toBe(404)
     vi.stubEnv('VERCEL_ENV', 'production')
     expect(await principal(headers)).toBeNull()
     expect((await request({ action: 'start' })).status).toBe(404)
-    vi.stubEnv('VERCEL_ENV', 'development')
+    vi.stubEnv('VERCEL_ENV', target)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.advanceTimersByTime(30 * 60 * 1000)
     expect(await principal(bearer(await provider.session()))).toBeNull()
@@ -377,6 +431,8 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     expect(await signOutAction()).toBe(true)
     expect(await principal(headers)).toBeNull()
     expect(browser.size).toBe(0)
+    expect((await readStaff(bearer(await provider.session(provider.secondSession, 'password')))).status).toBe(200)
+    expect(provider.calls.directory).toBe(5)
   })
 
   it('accepts a signed challenge once, even with simultaneous submissions', async () => {

@@ -71,7 +71,7 @@ export async function validateSupabaseBearerToken({
     const { user, error, workspace } = await readSupabaseSessionUser(
       supabaseClient.auth,
       token,
-      workspaceApproval(payload),
+      workspaceApproval(payload, headers),
     )
 
     if (error) {
@@ -206,7 +206,7 @@ export async function extractSupabaseUserData({
         user: sessionUser,
         error,
         workspace: grant,
-      } = await readSupabaseSessionUser(supabaseClient.auth, undefined, workspaceApproval(payload))
+      } = await readSupabaseSessionUser(supabaseClient.auth, undefined, workspaceApproval(payload, headers))
       workspace = grant
 
       if (error) {

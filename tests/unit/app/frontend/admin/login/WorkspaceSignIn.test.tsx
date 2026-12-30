@@ -94,7 +94,11 @@ describe('Google sign-in inside the staff form', () => {
     async (tag) => {
       const { resize, activeCount } = stubResizeNotifications()
       const button = await ready()
-      Object.defineProperties(button, { offsetWidth: { value: 285 }, offsetHeight: { value: 40 } })
+      let available = true
+      Object.defineProperties(button, {
+        offsetWidth: { get: () => (available ? 285 : 0) },
+        offsetHeight: { get: () => (available ? 40 : 0) },
+      })
       const hiddenByProvider = document.createElement('button')
       hiddenByProvider.setAttribute('inert', '')
       const extra = document.createElement(tag)
@@ -109,6 +113,12 @@ describe('Google sign-in inside the staff form', () => {
       button.after(extra, hiddenByProvider, styles)
       await waitFor(() => expect(extra).toHaveAttribute('inert'))
       expect(button).not.toHaveAttribute('inert')
+      available = false
+      resize(button)
+      expect(extra).not.toHaveAttribute('inert')
+      available = true
+      resize(button)
+      expect(extra).toHaveAttribute('inert')
       const slot = button.parentElement!
       slot.classList.add('fixture-preparing')
       await waitFor(() => expect(extra).not.toHaveAttribute('inert'))

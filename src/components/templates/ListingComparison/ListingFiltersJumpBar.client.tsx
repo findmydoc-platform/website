@@ -66,17 +66,18 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
 
       updatePlacement()
 
+      const distanceFromPageTop = Math.ceil(target.getBoundingClientRect().top + window.scrollY)
       let timer: number | undefined
       const observer = new IntersectionObserver(
         ([entry]) => {
           window.clearTimeout(timer)
           timer = window.setTimeout(
-            () => setIsDelayedVisible(entry ? !entry.isIntersecting : false),
+            () => setIsDelayedVisible(Boolean(entry && !entry.isIntersecting && entry.boundingClientRect.bottom <= 0)),
             VISIBILITY_DELAY_MS,
           )
         },
         {
-          threshold: 0.05,
+          rootMargin: `0px 0px ${distanceFromPageTop}px 0px`,
         },
       )
 
@@ -123,7 +124,7 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
           onBlur={() => setHasFocus(false)}
           variant="primary"
           size="sm"
-          className="w-full justify-center"
+          className="h-auto min-h-8 w-full justify-center wrap-anywhere whitespace-normal"
           hoverEffect="none"
           onClick={() => {
             const target = document.getElementById(targetId)

@@ -48,7 +48,7 @@ const SortSelect = <T extends string>({
     </SelectTrigger>
     <SelectContent className={contentClassName}>
       {options.map((option) => (
-        <SelectItem key={option.value} value={option.value}>
+        <SelectItem key={option.value} value={option.value} className="wrap-anywhere max-lg:min-h-11">
           {option.label}
         </SelectItem>
       ))}
@@ -86,10 +86,10 @@ export function SortControl<T extends string>({
         options={options}
         id={controlId}
         triggerClassName={cn(
-          'h-8 w-36 rounded-md border border-border/60 bg-muted/50 px-2 text-sm shadow-xs',
+          'h-auto min-h-8 w-52 max-w-full gap-2 rounded-md border border-input bg-muted/50 px-2 py-1 text-left text-sm shadow-xs max-lg:min-h-11 [&>span]:line-clamp-none [&>span]:wrap-anywhere [&>svg]:shrink-0 [&>svg]:opacity-100',
           className,
         )}
-        contentClassName="rounded-xl"
+        contentClassName="max-h-[calc(var(--radix-select-content-available-height)-0.5rem)] max-w-[var(--radix-select-content-available-width)] rounded-xl"
       />
     </React.Fragment>
   )

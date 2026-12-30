@@ -158,7 +158,12 @@ const Root = ({
         setSelectedRating,
       }}
     >
-      <aside className={cn('min-w-0 space-y-8 rounded-2xl bg-background p-5 shadow-sm sm:p-6', className)}>
+      <aside
+        className={cn(
+          '@container min-w-0 space-y-8 rounded-2xl bg-background p-5 wrap-anywhere shadow-sm sm:p-6 @max-2xs:px-2 [&_label]:text-left',
+          className,
+        )}
+      >
         <Heading as="h2" align="left" size="content-section" variant="navy">
           {heading}
         </Heading>
@@ -206,6 +211,7 @@ const Price = ({
     <section className={cn('space-y-3', className)}>
       <Label className="text-sm font-semibold">{label}</Label>
       <Slider
+        className="max-lg:min-h-11"
         min={resolvedMin}
         max={resolvedMax}
         step={resolvedStep}
@@ -220,7 +226,7 @@ const Price = ({
         thumbLabels={[minimumLabel, maximumLabel]}
         getThumbValueText={formatValue}
       />
-      <div className="flex items-center justify-between text-sm font-medium text-supporting-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-sm font-medium text-supporting-foreground">
         <span>{formatDisplay(displayedRange[0])}</span>
         <span>{formatDisplay(displayedRange[1])}</span>
       </div>

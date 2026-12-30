@@ -15,6 +15,11 @@ async function waitForMissingSearchParam(page: Page, key: string) {
   await expect.poll(() => new URL(page.url()).searchParams.has(key)).toBe(false)
 }
 
+async function openListingFilters(page: Page, path = '/listing-comparison') {
+  await page.goto(path, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('slider').first()).toBeVisible()
+}
+
 test.beforeEach(async ({ context }) => {
   await context.clearCookies()
   await setCookieConsent(context)
@@ -25,7 +30,7 @@ test('listing filters preserve the selected specialty when rating changes @smoke
     ignoredConsoleErrors: [missingListingMediaError],
   })
 
-  await page.goto('/listing-comparison', { waitUntil: 'domcontentloaded' })
+  await openListingFilters(page)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   const breadcrumb = page.getByRole('navigation', { name: 'Brotkrümelnavigation' })
   await expect(breadcrumb.getByRole('link', { name: 'Startseite' })).toBeVisible()
@@ -92,7 +97,7 @@ test('clearing the specialty chip also clears any selected treatments from the U
     ignoredConsoleErrors: [missingListingMediaError],
   })
 
-  await page.goto('/listing-comparison?specialty=2&treatment=101', { waitUntil: 'domcontentloaded' })
+  await openListingFilters(page, '/listing-comparison?specialty=2&treatment=101')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await waitForSearchParam(page, 'specialty', '2')
   await waitForSearchParam(page, 'treatment', '101')
@@ -111,7 +116,7 @@ test('switching the listing language keeps the treatment search and result filte
   const issues = createBrowserIssueCollector(page, {
     ignoredConsoleErrors: [missingListingMediaError],
   })
-  await page.goto('/listing-comparison', { waitUntil: 'domcontentloaded' })
+  await openListingFilters(page)
 
   const header = page.getByRole('banner')
   const results = (locale: 'de' | 'en') =>
@@ -233,7 +238,18 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
     ['de', '/listing-comparison', 'Medizinisches Fachgebiet'],
     ['en', '/en/listing-comparison', 'Medical Specialty'],
   ] as const) {
-    await page.goto(path)
+    await openListingFilters(page, `${path}?specialty=14&treatment=31`)
+    const filters = page.locator('#listing-comparison-filters')
+    const treatment = filters.getByRole('button', { name: /^(Behandlungen|Treatment)/ })
+    await expect(treatment).toHaveAttribute('aria-expanded', 'false')
+    await page.evaluate(() => document.fonts.ready)
+    expect(await treatment.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
+    await treatment.click()
+    await expect(filters.getByRole('checkbox', { checked: true })).toBeVisible()
+    await treatment.click()
+    const buttons = filters.getByRole('button')
+    const heights = await buttons.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height))
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44)
     const filter = page.getByRole('button', { name: new RegExp(`^${specialty}`) })
     await filter.focus()
     await expect(filter).toBeFocused()
@@ -254,12 +270,16 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
 
 test('the desktop filter jump places keyboard focus before the filter controls @smoke', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 420 })
-  await page.goto('/en/listing-comparison')
+  await openListingFilters(page, '/en/listing-comparison')
   const filters = page.locator('#listing-comparison-filters')
   await expect(filters).toBeVisible()
   await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
   await expect(filters).not.toBeInViewport()
   const jump = page.getByRole('button', { name: 'Jump to Filter' })
+  await expect(jump).toBeVisible()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.getByRole('banner').getByRole('link').first().click({ trial: true, timeout: 3000 })
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
   await expect(jump).toBeVisible()
   await jump.focus()
   await page.keyboard.press('Enter')

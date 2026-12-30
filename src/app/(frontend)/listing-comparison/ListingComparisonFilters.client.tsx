@@ -191,28 +191,24 @@ const CollapsibleFilterSection: React.FC<CollapsibleFilterSectionProps> = ({
       <button
         type="button"
         aria-expanded={isOpen}
-        className="group flex w-full cursor-pointer items-center justify-between gap-2 px-1 py-1 text-left"
+        className="group flex w-full cursor-pointer items-center gap-2 rounded-md p-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
         onClick={onToggle}
       >
-        <span className="text-sm font-semibold text-foreground group-hover:text-primary">{label}</span>
-        <span className="flex items-center gap-2">
-          {!isOpen && summary ? (
-            <span title={summary} aria-label={summary} className="max-w-40 truncate text-xs text-muted-foreground">
-              {summary}
-            </span>
-          ) : null}
-          <span
-            aria-hidden="true"
-            className={cn(
-              'text-base leading-none font-bold text-foreground transition-colors group-hover:text-primary',
-            )}
-          >
-            {isOpen ? '−' : '+'}
-          </span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-sm font-semibold text-foreground group-hover:text-primary">{label}</span>
+          {!isOpen && summary ? <span className="text-xs text-supporting-foreground">{summary}</span> : null}
+        </span>
+        <span
+          aria-hidden="true"
+          className="shrink-0 text-base leading-none font-bold text-foreground transition-colors group-hover:text-primary"
+        >
+          {isOpen ? '−' : '+'}
         </span>
       </button>
 
-      {isOpen ? <div className="rounded-lg border border-border bg-background px-3 py-3">{children}</div> : null}
+      {isOpen ? (
+        <div className="rounded-lg border border-border bg-background p-3 @max-[12rem]:px-1">{children}</div>
+      ) : null}
     </section>
   )
 }
@@ -664,7 +660,7 @@ export function ListingComparisonFilters({
               ))}
 
               {visibleChildSpecialtyOptions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t('chooseSpecialty')}</p>
+                <p className="text-xs text-supporting-foreground">{t('chooseSpecialty')}</p>
               ) : null}
             </div>
           </CollapsibleFilterSection>
@@ -679,14 +675,15 @@ export function ListingComparisonFilters({
           onToggle={() => setOpenSections((current) => ({ ...current, treatment: !treatmentIsOpen }))}
         >
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Label htmlFor={treatmentSearchId} className="sr-only">
+            <div className="flex flex-wrap items-center gap-2">
+              <Label htmlFor={treatmentSearchId} className="basis-full @3xs:sr-only">
                 {t('searchTreatments')}
               </Label>
               <Input
                 ref={treatmentSearchInput}
                 id={treatmentSearchId}
                 type="text"
+                className="min-w-0 flex-1 basis-32 max-lg:min-h-11 @max-3xs:placeholder:text-transparent @max-[12rem]:px-2"
                 value={treatmentSearch}
                 placeholder={t('searchTreatments')}
                 onChange={(event) => setTreatmentSearch(event.currentTarget.value)}
@@ -700,7 +697,7 @@ export function ListingComparisonFilters({
               {treatmentSearch.length > 0 ? (
                 <button
                   type="button"
-                  className="cursor-pointer rounded-md border border-border bg-background px-2 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                  className="cursor-pointer rounded-md border border-input bg-background p-2 text-xs font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
                   onClick={clearTreatmentSearch}
                   aria-label={t('clearSearch')}
                 >
@@ -710,13 +707,13 @@ export function ListingComparisonFilters({
             </div>
 
             {visibleTreatmentGroups.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{treatmentEmptyStateMessage}</p>
+              <p className="text-xs text-supporting-foreground">{treatmentEmptyStateMessage}</p>
             ) : null}
 
             {visibleTreatmentGroups.map((group) => (
               <div key={group.specialty.value} className="space-y-2">
                 {selectedChildSpecialty === null ? (
-                  <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <p className="text-[11px] font-semibold tracking-wide text-supporting-foreground uppercase">
                     {group.specialty.label}
                   </p>
                 ) : null}

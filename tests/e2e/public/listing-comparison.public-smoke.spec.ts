@@ -301,6 +301,26 @@ test('comparison text and keyboard controls fit at 320 CSS pixels @smoke', async
   await expectNoBrowserIssues(issues)
 })
 
+test('returning to the top with the filter jump focused keeps the home link clickable @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 420 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openListingFilters(page, '/en/listing-comparison')
+  const home = page.getByRole('banner').locator('[data-site-home]')
+  const jump = page.getByRole('button', { name: 'Jump to Filter' })
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await jump.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(jump).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(home).toBeInViewport({ ratio: 1 })
+  await expect(jump).toBeFocused()
+  await expect(jump).toBeInViewport({ ratio: 1 })
+  const destination = await home.evaluate((link: HTMLAnchorElement) => link.href)
+  await home.click({ timeout: 3000 })
+  await expect(page).toHaveURL(destination)
+})
+
 test('the desktop filter jump places keyboard focus before the filter controls @smoke', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 420 })
   await openListingFilters(page, '/en/listing-comparison')

@@ -35,6 +35,7 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
   )
   const [isDelayedVisible, setIsDelayedVisible] = React.useState(false)
   const [hasFocus, setHasFocus] = React.useState(false)
+  const [contentInset, setContentInset] = React.useState(0)
   const [placement, setPlacement] = React.useState<BarPlacement>({
     left: VIEWPORT_MARGIN_PX,
     width: 320,
@@ -101,17 +102,33 @@ export function ListingFiltersJumpBar({ targetId, label = 'Jump to Filter' }: Li
   )
 
   const isVisible = placement.width > 0 && (isDelayedVisible || hasFocus)
+  React.useLayoutEffect(() => {
+    if (!isLargeViewport || !isVisible) return
+    const pageContent = document.querySelector('main')
+    if (!pageContent) return
+
+    const updateInset = () => setContentInset(Math.max(0, pageContent.getBoundingClientRect().top))
+    updateInset()
+    window.addEventListener('scroll', updateInset, { passive: true })
+    window.addEventListener('resize', updateInset)
+    return () => {
+      window.removeEventListener('scroll', updateInset)
+      window.removeEventListener('resize', updateInset)
+    }
+  }, [isLargeViewport, isVisible])
+
   if (!isLargeViewport) return null
 
   return (
     <div
       ref={bindTargetGeometry}
       className={cn(
-        'fixed top-4 right-auto z-40 hidden transition-all duration-200 ease-out lg:block',
+        'fixed right-auto z-40 hidden transition-[opacity,translate] duration-200 ease-out lg:block',
         isVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',
       )}
       aria-hidden={!isVisible}
       style={{
+        top: `${contentInset + VIEWPORT_MARGIN_PX}px`,
         left: `${placement.left}px`,
         width: `${placement.width}px`,
       }}

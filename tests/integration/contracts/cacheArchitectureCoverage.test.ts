@@ -45,11 +45,6 @@ type CatalogCoverageEntry = {
 
 type LocalTagFunction = ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression
 
-type LocalTagDefinitions = {
-  readonly expressions: ReadonlyMap<string, ts.Expression>
-  readonly functions: ReadonlyMap<string, LocalTagFunction>
-}
-
 type TagExpressionAnalysis = {
   readonly containsLiteral: boolean
   readonly isPolicyDerived: boolean
@@ -432,31 +427,6 @@ const findNextCacheViolations = (sourceFile: ts.SourceFile): string[] => {
   return sortedUnique(violations)
 }
 
-const collectLocalTagDefinitions = (sourceFile: ts.SourceFile): LocalTagDefinitions => {
-  const expressions = new Map<string, ts.Expression>()
-  const functions = new Map<string, LocalTagFunction>()
-
-  visitNodes(sourceFile, (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name) {
-      functions.set(node.name.text, node)
-      return
-    }
-
-    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) {
-      return
-    }
-
-    if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) {
-      functions.set(node.name.text, node.initializer)
-      return
-    }
-
-    expressions.set(node.name.text, node.initializer)
-  })
-
-  return { expressions, functions }
-}
-
 const getNamedImportLocalNames = (
   sourceFile: ts.SourceFile,
   importedName: string,
@@ -484,6 +454,39 @@ const getNamedImportLocalNames = (
   return localNames
 }
 
+const createSourceChecker = (source: ts.SourceFile): ts.TypeChecker => {
+  const options = { allowJs: true, noLib: true, noResolve: true, types: [] }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = (name) => (name === source.fileName ? source : undefined)
+  return ts.createProgram([source.fileName], options, host).getTypeChecker()
+}
+
+const resolveTagDeclaration = (identifier: ts.Identifier, checker: ts.TypeChecker) => {
+  const symbol = ts.isShorthandPropertyAssignment(identifier.parent)
+    ? checker.getShorthandAssignmentValueSymbol(identifier.parent)
+    : checker.getSymbolAtLocation(identifier)
+  return symbol?.declarations?.length === 1 ? symbol.declarations[0] : undefined
+}
+
+const getPolicyImport = (identifier: ts.Identifier, checker: ts.TypeChecker) => {
+  const declaration = resolveTagDeclaration(identifier, checker)
+  if (!declaration || !ts.isImportSpecifier(declaration) || declaration.isTypeOnly) return
+  const clause = declaration.parent.parent
+  if (clause.isTypeOnly || !ts.isImportDeclaration(clause.parent)) return
+  const specifier = getModuleSpecifierText(clause.parent)
+  if (!specifier || (!specifier.startsWith('.') && !specifier.startsWith('@/'))) return
+  const file = path.posix.dirname(identifier.getSourceFile().fileName)
+  const target = specifier.startsWith('.') ? path.posix.join(file, specifier) : specifier.replace(/^@\//, 'src/')
+  if (target !== 'src/utilities/cachePolicy' && target !== 'src/utilities/cachePolicy/index') return
+  return declaration.propertyName?.text ?? declaration.name.text
+}
+
+const policyTagBuilders = new Set(
+  Object.entries(cachePolicy)
+    .filter(([name, value]) => /^build.+Tag$/.test(name) && typeof value === 'function')
+    .map(([name]) => name),
+)
+
 const taggableCollections = new Set<string>(cachePolicy.CACHE_TAGGABLE_COLLECTIONS)
 const policyCollectionLists = Object.entries(cachePolicy)
   .filter(
@@ -495,7 +498,7 @@ const policyCollectionLists = Object.entries(cachePolicy)
   )
   .map(([name]) => name)
 
-const isPolicyCollectionMapping = (call: ts.CallExpression): boolean => {
+const isPolicyCollectionMapping = (call: ts.CallExpression, checker: ts.TypeChecker): boolean => {
   const method = call.expression
   const [builder] = call.arguments
   if (
@@ -509,60 +512,58 @@ const isPolicyCollectionMapping = (call: ts.CallExpression): boolean => {
     return false
   }
 
-  const source = call.getSourceFile()
-  const options = { noLib: true, noResolve: true }
-  const host = ts.createCompilerHost(options)
-  host.getSourceFile = (name) => (name === source.fileName ? source : undefined)
-  const checker = ts.createProgram([source.fileName], options, host).getTypeChecker()
-  const policyImport = (identifier: ts.Identifier) => {
-    const declaration = checker.getSymbolAtLocation(identifier)?.declarations?.[0]
-    if (!declaration || !ts.isImportSpecifier(declaration) || declaration.isTypeOnly) return
-    const clause = declaration.parent.parent
-    if (clause.isTypeOnly || !ts.isImportDeclaration(clause.parent)) return
-    if (getModuleSpecifierText(clause.parent) !== '@/utilities/cachePolicy') return
-    return declaration.propertyName?.text ?? declaration.name.text
-  }
-  const collectionList = policyImport(method.expression)
+  const list = getPolicyImport(method.expression, checker)
   return Boolean(
-    collectionList && policyCollectionLists.includes(collectionList) && policyImport(builder) === 'buildCollectionTag',
+    list && policyCollectionLists.includes(list) && getPolicyImport(builder, checker) === 'buildCollectionTag',
   )
-}
-
-const getPolicyBuilderLocalNames = (sourceFile: ts.SourceFile): Set<string> => {
-  const localNames = new Set<string>()
-
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement)) continue
-
-    const moduleSpecifier = getModuleSpecifierText(statement)
-    if (!moduleSpecifier || !moduleSpecifier.includes('cachePolicy')) continue
-
-    const bindings = statement.importClause?.namedBindings
-    if (!bindings || !ts.isNamedImports(bindings)) continue
-
-    for (const element of bindings.elements) {
-      const imported = element.propertyName?.text ?? element.name.text
-      if (imported.startsWith('build') && imported.endsWith('Tag')) {
-        localNames.add(element.name.text)
-      }
-    }
-  }
-
-  return localNames
 }
 
 const getFunctionReturnExpressions = (functionLike: LocalTagFunction): ts.Expression[] => {
-  if (ts.isArrowFunction(functionLike) && !ts.isBlock(functionLike.body)) {
-    return [functionLike.body]
-  }
+  if (!functionLike.body) return []
+  if (!ts.isBlock(functionLike.body)) return [functionLike.body]
 
-  if (!functionLike.body || !ts.isBlock(functionLike.body)) {
+  const values: ts.Expression[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) return
+    if (ts.isReturnStatement(node) && node.expression) values.push(node.expression)
+    ts.forEachChild(node, visit)
+  }
+  visit(functionLike.body)
+  return values
+}
+
+const getTagVariableInputs = (variable: ts.VariableDeclaration, checker: ts.TypeChecker): ts.Expression[] => {
+  if (!variable.initializer || !ts.isIdentifier(variable.name) || !(variable.parent.flags & ts.NodeFlags.Const))
     return []
-  }
+  const inputs = [variable.initializer]
+  const name = variable.name.text
+  let unsupported = false
+  visitNodes(variable.getSourceFile(), (node) => {
+    if (!ts.isIdentifier(node) || node.text !== name || node === variable.name) return
+    if (resolveTagDeclaration(node, checker) !== variable) return
 
-  return functionLike.body.statements.flatMap((statement) =>
-    ts.isReturnStatement(statement) && statement.expression ? [statement.expression] : [],
-  )
+    const parent = node.parent
+    if (
+      ts.isShorthandPropertyAssignment(parent) ||
+      (ts.isPropertyAssignment(parent) && getPropertyName(parent.name) === 'tags') ||
+      ts.isReturnStatement(parent) ||
+      ts.isArrayLiteralExpression(parent) ||
+      ts.isSpreadElement(parent)
+    )
+      return
+
+    if (
+      ts.isPropertyAccessExpression(parent) &&
+      parent.name.text === 'push' &&
+      ts.isCallExpression(parent.parent) &&
+      parent.parent.expression === parent
+    ) {
+      inputs.push(...parent.parent.arguments)
+      return
+    }
+    unsupported = true
+  })
+  return unsupported ? [] : inputs
 }
 
 const mergeTagExpressionAnalyses = (analyses: readonly TagExpressionAnalysis[]): TagExpressionAnalysis => ({
@@ -572,75 +573,47 @@ const mergeTagExpressionAnalyses = (analyses: readonly TagExpressionAnalysis[]):
 
 const analyzeTagExpression = (
   expression: ts.Expression,
-  definitions: LocalTagDefinitions,
-  policyBuilderLocalNames: ReadonlySet<string>,
-  visiting: ReadonlySet<string> = new Set(),
+  checker: ts.TypeChecker,
+  visiting: ReadonlySet<ts.Expression> = new Set(),
 ): TagExpressionAnalysis => {
   const unwrapped = unwrapExpression(expression)
+  const unknown = { containsLiteral: false, isPolicyDerived: false }
+  if (visiting.has(unwrapped)) return unknown
+
+  const next = new Set(visiting).add(unwrapped)
+  const analyze = (value: ts.Expression) => analyzeTagExpression(value, checker, next)
+  const analyzeAll = (values: readonly ts.Expression[]) => mergeTagExpressionAnalyses(values.map(analyze))
 
   if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
     return { containsLiteral: true, isPolicyDerived: false }
   }
+  if (ts.isSpreadElement(unwrapped)) return analyze(unwrapped.expression)
+  if (ts.isArrayLiteralExpression(unwrapped)) return analyzeAll(unwrapped.elements)
+  if (ts.isConditionalExpression(unwrapped)) return analyzeAll([unwrapped.whenTrue, unwrapped.whenFalse])
 
-  if (ts.isArrayLiteralExpression(unwrapped)) {
-    if (unwrapped.elements.length === 0) {
-      return { containsLiteral: false, isPolicyDerived: false }
-    }
+  if (ts.isCallExpression(unwrapped)) {
+    if (isPolicyCollectionMapping(unwrapped, checker)) return { containsLiteral: false, isPolicyDerived: true }
+    if (!ts.isIdentifier(unwrapped.expression)) return unknown
 
-    return mergeTagExpressionAnalyses(
-      unwrapped.elements.map((element) =>
-        ts.isSpreadElement(element)
-          ? analyzeTagExpression(element.expression, definitions, policyBuilderLocalNames, visiting)
-          : analyzeTagExpression(element, definitions, policyBuilderLocalNames, visiting),
-      ),
-    )
-  }
+    const builder = getPolicyImport(unwrapped.expression, checker)
+    if (builder && policyTagBuilders.has(builder)) return { containsLiteral: false, isPolicyDerived: true }
 
-  if (ts.isConditionalExpression(unwrapped)) {
-    return mergeTagExpressionAnalyses([
-      analyzeTagExpression(unwrapped.whenTrue, definitions, policyBuilderLocalNames, visiting),
-      analyzeTagExpression(unwrapped.whenFalse, definitions, policyBuilderLocalNames, visiting),
-    ])
-  }
-
-  if (ts.isCallExpression(unwrapped) && isPolicyCollectionMapping(unwrapped)) {
-    return { containsLiteral: false, isPolicyDerived: true }
-  }
-
-  if (ts.isCallExpression(unwrapped) && ts.isIdentifier(unwrapped.expression)) {
-    const name = unwrapped.expression.text
-    if (policyBuilderLocalNames.has(name)) {
-      return { containsLiteral: false, isPolicyDerived: true }
-    }
-
-    const functionLike = definitions.functions.get(name)
-    if (functionLike) {
-      const reference = `function:${name}`
-      if (visiting.has(reference)) return { containsLiteral: false, isPolicyDerived: false }
-
-      const nextVisiting = new Set(visiting)
-      nextVisiting.add(reference)
-      return mergeTagExpressionAnalyses(
-        getFunctionReturnExpressions(functionLike).map((result) =>
-          analyzeTagExpression(result, definitions, policyBuilderLocalNames, nextVisiting),
-        ),
-      )
+    const declaration = resolveTagDeclaration(unwrapped.expression, checker)
+    if (!declaration) return unknown
+    const fn = ts.isVariableDeclaration(declaration) ? declaration.initializer : declaration
+    if (fn && (ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) {
+      return analyzeAll(getFunctionReturnExpressions(fn))
     }
   }
 
   if (ts.isIdentifier(unwrapped)) {
-    const initializer = definitions.expressions.get(unwrapped.text)
-    if (initializer) {
-      const reference = `expression:${unwrapped.text}`
-      if (visiting.has(reference)) return { containsLiteral: false, isPolicyDerived: false }
-
-      const nextVisiting = new Set(visiting)
-      nextVisiting.add(reference)
-      return analyzeTagExpression(initializer, definitions, policyBuilderLocalNames, nextVisiting)
+    const declaration = resolveTagDeclaration(unwrapped, checker)
+    if (declaration && ts.isVariableDeclaration(declaration)) {
+      return analyzeAll(getTagVariableInputs(declaration, checker))
     }
   }
 
-  return { containsLiteral: false, isPolicyDerived: false }
+  return unknown
 }
 
 const findUnstableCacheTagViolations = (sourceFile: ts.SourceFile): string[] => {
@@ -648,8 +621,8 @@ const findUnstableCacheTagViolations = (sourceFile: ts.SourceFile): string[] => 
   const unstableCacheLocalNames = getNamedImportLocalNames(sourceFile, 'unstable_cache', (moduleSpecifier) =>
     NEXT_CACHE_MODULES.has(moduleSpecifier),
   )
-  const policyBuilderLocalNames = getPolicyBuilderLocalNames(sourceFile)
-  const definitions = collectLocalTagDefinitions(sourceFile)
+  if (!unstableCacheLocalNames.size) return []
+  const checker = createSourceChecker(sourceFile)
   const violations: string[] = []
 
   visitNodes(sourceFile, (node) => {
@@ -674,7 +647,7 @@ const findUnstableCacheTagViolations = (sourceFile: ts.SourceFile): string[] => 
       return
     }
 
-    const analysis = analyzeTagExpression(tags, definitions, policyBuilderLocalNames)
+    const analysis = analyzeTagExpression(tags, checker)
     if (analysis.containsLiteral) {
       violations.push(`${relativePath} uses a literal unstable_cache tag. Use cachePolicy builders instead.`)
     }
@@ -897,14 +870,16 @@ describe('Cache architecture coverage gate', () => {
     expect(builderViolations).toEqual([])
   })
 
-  it('accepts cache tags mapped from a policy collection list with aliased imports', () => {
+  it.each(['@/utilities/cachePolicy', './cachePolicy'])('accepts aliased tag mappings from %s', (specifier) => {
     const sourceFile = parseSource({
       relativePath: 'src/utilities/mappedCache.ts',
       source: `
         import { unstable_cache } from 'next/cache'
-        import { LISTING_COMPARISON_COLLECTIONS as collections, buildCollectionTag as tag } from '@/utilities/cachePolicy'
-        const tags = () => [...collections.map(tag)]
-        const cached = unstable_cache(async () => null, [], { tags: tags() })
+        import { LISTING_COMPARISON_COLLECTIONS as collections, buildCollectionTag as tag } from '${specifier}'
+        const mapped = () => [...collections.map(tag)]
+        const tags = mapped()
+        tags.push(tag('pages'))
+        const cached = unstable_cache(async () => null, [], { tags })
       `,
     })
 
@@ -923,7 +898,7 @@ describe('Cache architecture coverage gate', () => {
       source: `
         import { unstable_cache } from 'next/cache'
         import { LISTING_COMPARISON_COLLECTIONS, CACHE_POLICY_COLLECTIONS, buildCollectionTag } from '@/utilities/cachePolicy'
-        import { LISTING_COMPARISON_COLLECTIONS as otherCollections, buildCollectionTag as otherTag } from './cachePolicy'
+        import { LISTING_COMPARISON_COLLECTIONS as otherCollections, buildCollectionTag as otherTag } from './other/cachePolicy'
         const cached = unstable_cache(async () => null, [], { tags: ${tags} })
       `,
     })
@@ -933,20 +908,63 @@ describe('Cache architecture coverage gate', () => {
     )
   })
 
-  it('rejects a shadowed collection tag builder even when the file imports the genuine one', () => {
+  it.each([
+    [
+      'a parameter hiding the policy builder',
+      `
+      function cached(buildCollectionTag) {
+        return unstable_cache(fn, [], { tags: LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag) })
+      }
+    `,
+    ],
+    [
+      'a parameter hiding an outer variable',
+      `
+      const tags = LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag)
+      function cached(tags: string[]) { return unstable_cache(fn, [], { tags }) }
+    `,
+    ],
+    [
+      'a separate function with the same variable name',
+      `
+      function first() { const tags = ['pages']; return unstable_cache(fn, [], { tags }) }
+      function second() {
+        const tags = LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag)
+        return unstable_cache(fn, [], { tags })
+      }
+    `,
+    ],
+    [
+      'an early return',
+      `
+      function tags(legacy: boolean) {
+        if (legacy) return ['pages']
+        return LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag)
+      }
+      const cached = unstable_cache(fn, [], { tags: tags(true) })
+    `,
+    ],
+    [
+      'an appended literal',
+      `
+      const tags = LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag)
+      tags.push('pages')
+      const cached = unstable_cache(fn, [], { tags })
+    `,
+    ],
+  ])('cannot hide invalid tags behind %s', (_, body) => {
     const sourceFile = parseSource({
-      relativePath: 'src/utilities/shadowedCache.ts',
+      relativePath: 'src/utilities/invalidCache.ts',
       source: `
         import { unstable_cache } from 'next/cache'
         import { LISTING_COMPARISON_COLLECTIONS, buildCollectionTag } from '@/utilities/cachePolicy'
-        function createCache(buildCollectionTag) {
-          return unstable_cache(async () => null, [], { tags: LISTING_COMPARISON_COLLECTIONS.map(buildCollectionTag) })
-        }
+        const fn = async () => null
+        ${body}
       `,
     })
 
     expect(findUnstableCacheTagViolations(sourceFile)).toContain(
-      'src/utilities/shadowedCache.ts uses unstable_cache tags that do not derive from cachePolicy builders.',
+      'src/utilities/invalidCache.ts uses unstable_cache tags that do not derive from cachePolicy builders.',
     )
   })
 

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Payload } from 'payload'
 import { upsertByStableId } from '@/endpoints/seed/utils/upsert'
+import { importCollection } from '@/endpoints/seed/utils/import-collection'
+import { createStableIdResolvers } from '@/endpoints/seed/utils/resolvers'
+import { loadSeedFile } from '@/endpoints/seed/utils/load-json'
+
+vi.mock('@/endpoints/seed/utils/load-json', () => ({ loadSeedFile: vi.fn() }))
 
 describe('upsertByStableId S3 NoSuchKey recovery', () => {
   const find = vi.fn()
@@ -8,8 +13,14 @@ describe('upsertByStableId S3 NoSuchKey recovery', () => {
   const remove = vi.fn()
   const update = vi.fn()
   const warn = vi.fn()
+  const db = {
+    beginTransaction: vi.fn(async () => 'media-transaction'),
+    commitTransaction: vi.fn(),
+    rollbackTransaction: vi.fn(),
+  }
 
   const payload = {
+    db,
     find,
     create,
     delete: remove,
@@ -29,6 +40,56 @@ describe('upsertByStableId S3 NoSuchKey recovery', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.clearAllMocks()
+  })
+
+  it.each(['commit', 'rollback'])('keeps restored image translations together on %s', async (outcome) => {
+    const stableId = 'image-1'
+    vi.mocked(loadSeedFile).mockResolvedValueOnce([
+      { stableId, filePath: 'package.json', alt: 'Photo', localizedAlt: { de: 'Bild', en: 'Image' } },
+    ])
+    const localizedAlt = { en: 'Edited image description', de: 'Bearbeitete Bildbeschreibung' }
+    const localizedCaption = { de: { root: { children: [{ text: 'Bildunterschrift' }] } } }
+    const existing = { id: 21, stableId, localizedAlt, localizedCaption }
+    find.mockResolvedValue({ totalDocs: 1, docs: [existing] })
+    update.mockRejectedValueOnce({ name: 'NoSuchKey', Resource: 'findmydoc-test/platform/image.webp' })
+    if (outcome === 'rollback') update.mockRejectedValueOnce(new Error('Translation failed'))
+    create.mockResolvedValueOnce({ id: 22 })
+    const result = await importCollection({
+      collection: 'platformContentMedia',
+      fileName: 'platformContentMedia',
+      kind: 'demo',
+      stableIds: [stableId],
+      payload,
+      resolvers: createStableIdResolvers(payload),
+      localizedFields: ['localizedAlt', 'localizedCaption'],
+    })
+    expect(result.failures).toEqual(
+      outcome === 'commit' ? [] : ['Failed platformContentMedia:image-1: Translation failed'],
+    )
+    const req = expect.objectContaining({ transactionID: 'media-transaction' })
+    expect(remove).toHaveBeenCalledWith(expect.objectContaining({ req }))
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        req,
+        data: expect.objectContaining({ stableId, localizedAlt: localizedAlt.en }),
+      }),
+    )
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 22,
+        req,
+        locale: 'de',
+        data: { localizedAlt: localizedAlt.de, localizedCaption: localizedCaption.de },
+      }),
+    )
+    expect(db.beginTransaction).toHaveBeenCalledTimes(1)
+    if (outcome === 'commit') {
+      expect(db.commitTransaction).toHaveBeenCalledWith('media-transaction')
+      expect(db.rollbackTransaction).not.toHaveBeenCalled()
+    } else {
+      expect(db.rollbackTransaction).toHaveBeenCalledWith('media-transaction')
+      expect(db.commitTransaction).not.toHaveBeenCalled()
+    }
   })
 
   it('replaces the document and re-creates the upload when the previous object key is missing', async () => {

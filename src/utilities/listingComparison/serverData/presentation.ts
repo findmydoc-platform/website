@@ -1,4 +1,5 @@
 import type { VerificationBadgeVariant } from '@/components/atoms/verification-badge'
+import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { Clinic } from '@/payload-types'
@@ -167,7 +168,7 @@ export function mapListingCardResults(
     const tags =
       clinic.tags?.flatMap((tag) => {
         if (typeof tag === 'object' && tag !== null && 'name' in tag && typeof tag.name === 'string') {
-          return [tag.name]
+          return [getTaxonomyDisplayName(tag, locale)]
         }
         return []
       }) ?? []
@@ -186,7 +187,7 @@ export function mapListingCardResults(
       },
       verification: { variant: verification },
       rating: { value: ratingValue, count: ratingCount },
-      tags,
+      tags: [...new Set(tags)],
       priceFrom: priceFrom !== null ? { value: priceFrom, currency: 'EUR' } : undefined,
       actions: { details: { href: clinicProfilePath(slug, locale) } },
     }

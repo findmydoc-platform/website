@@ -2,6 +2,7 @@ import { slugField } from '@/fields/slugField'
 import { CollectionConfig } from 'payload'
 import { anyone } from '@/access/anyone'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
+import { revalidateTagChange, revalidateTagDelete } from '@/hooks/revalidateClinicSurfaces'
 import { stableIdBeforeChangeHook, stableIdField } from './common/stableIdField'
 
 export const Tags: CollectionConfig = {
@@ -24,6 +25,8 @@ export const Tags: CollectionConfig = {
   },
   hooks: {
     beforeChange: [stableIdBeforeChangeHook],
+    afterChange: [revalidateTagChange],
+    afterDelete: [revalidateTagDelete],
   },
   timestamps: true,
   trash: true,
@@ -36,6 +39,12 @@ export const Tags: CollectionConfig = {
       admin: {
         description: 'Tag name',
       },
+    },
+    {
+      name: 'displayName',
+      type: 'text',
+      localized: true,
+      admin: { description: 'Label patients see in the selected language. Leave empty to show the tag name.' },
     },
     slugField({
       fieldToUse: 'name',

@@ -90,8 +90,8 @@ const COLLECTION_FLUSH_SCOPE: Partial<Record<CacheTaggableCollection, ScopeEntry
   countries: { surfaces: ['listing-comparison'] },
   categories: {},
   tags: { surfaces: ['listing-comparison'] },
-  clinicMedia: {},
-  doctorMedia: {},
+  clinicMedia: { surfaces: ['clinic-detail', 'listing-comparison'] },
+  doctorMedia: { surfaces: ['clinic-detail'] },
   platformContentMedia: {
     collections: ['pages', 'posts'],
     globals: ['landingPages', 'aboutLanding', 'partnerLanding'],

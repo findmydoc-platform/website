@@ -55,6 +55,26 @@ describe('demo seed reset handling', () => {
     expect(resetCollections).toHaveBeenCalledWith(payload, 'demo')
   })
 
+  it('only links posts that completed the current demo import', async () => {
+    const payload = makePayload()
+    const resolvers = createStableIdResolvers()
+    const resolveId = vi.fn().mockResolvedValue(34)
+    createStableIdResolvers.mockReturnValueOnce({ ...resolvers, resolveIdByStableId: resolveId })
+    payload.update = vi.fn()
+    importCollection.mockResolvedValueOnce({
+      name: 'demo-one',
+      created: 0,
+      updated: 0,
+      importedPostStableIds: [],
+      warnings: [],
+      failures: [],
+    })
+    const result = await runDemoSeeds(payload)
+    expect(result.failures).toEqual([])
+    expect(payload.update).not.toHaveBeenCalled()
+    expect(resolveId).not.toHaveBeenCalled()
+  })
+
   it('aggregates warnings and failures from collection imports', async () => {
     importCollection
       .mockResolvedValueOnce({ name: 'demo-one', created: 1, updated: 0, warnings: ['w1'], failures: [] })

@@ -194,6 +194,7 @@ export async function findDoctorsByClinicId(
         profileImage: true,
         clinic: true,
         qualifications: true,
+        qualificationTranslations: true,
         experienceYears: true,
         languages: true,
         updatedAt: true,

@@ -664,6 +664,10 @@ export interface Tag {
    */
   name: string;
   /**
+   * Label patients see in the selected language. Leave empty to show the tag name.
+   */
+  displayName?: string | null;
+  /**
    * When enabled, the slug will auto-generate from the title field on save and autosave.
    */
   generateSlug?: boolean | null;
@@ -777,7 +781,7 @@ export interface Clinic {
    */
   thumbnail?: (number | null) | ClinicMedia;
   /**
-   * Public clinic images in display order. The first image is the main image.
+   * Public clinic images in display order. The first image is the main image. Required for approval.
    */
   profileGallery?: (number | ClinicMedia)[] | null;
   /**
@@ -855,7 +859,7 @@ export interface Clinic {
     role?: ('Medical Director' | 'Clinic Management' | 'International Office') | null;
   };
   /**
-   * Local opening hours for each day. Leave the whole week empty until it is configured.
+   * Local opening hours for the complete week. Required for approval.
    */
   openingHours?: {
     monday?: {
@@ -1030,7 +1034,7 @@ export interface Clinic {
    */
   accreditations?: (number | Accreditation)[] | null;
   /**
-   * Public publication status
+   * To approve this clinic, add opening hours and a published gallery image. Link an active doctor to an active treatment offer at this clinic.
    */
   status?: ('draft' | 'pending' | 'approved' | 'rejected') | null;
   /**
@@ -1159,7 +1163,7 @@ export interface Treatment {
    */
   tags?: (number | Tag)[] | null;
   /**
-   * Explain what the treatment is
+   * Original explanation of the treatment, shared across languages.
    */
   description: {
     root: {
@@ -1177,11 +1181,29 @@ export interface Treatment {
     [k: string]: unknown;
   };
   /**
+   * Explain the treatment in the selected language.
+   */
+  localizedDescription?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
    * Specialty this treatment belongs to
    */
   medicalSpecialty: number | MedicalSpecialty;
   /**
-   * Average EUR price across active clinic offerings
+   * Internal average across active offers, including clinics and doctors awaiting publication
    */
   averagePrice?: number | null;
   /**
@@ -1226,9 +1248,13 @@ export interface MedicalSpecialty {
    */
   displayName?: string | null;
   /**
-   * Short explanation of this specialty
+   * Original explanation of the specialty, shared across languages.
    */
   description?: string | null;
+  /**
+   * Explain the specialty in the selected language.
+   */
+  localizedDescription?: string | null;
   /**
    * Icon shown for this specialty in public category cards
    */
@@ -1278,6 +1304,28 @@ export interface PlatformContentMedia {
    * Optional caption for the media
    */
   caption?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Image description for screen readers in the selected language
+   */
+  localizedAlt?: string | null;
+  /**
+   * Optional image caption in the selected language
+   */
+  localizedCaption?: {
     root: {
       type: string;
       children: {
@@ -1774,6 +1822,22 @@ export interface Doctor {
    * Degrees and certifications
    */
   qualifications: string[];
+  /**
+   * Translate descriptive wording only. Keep official degrees and certificate names unchanged.
+   */
+  qualificationTranslations?:
+    | {
+        /**
+         * Copy the exact qualification from the list above.
+         */
+        original: string;
+        /**
+         * Enter the wording patients should see in this language.
+         */
+        label: string;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * How many years the doctor has practiced
    */
@@ -2389,7 +2453,7 @@ export interface Accreditation {
    */
   country: string;
   /**
-   * What this accreditation covers
+   * Original description of the accreditation, shared across languages.
    */
   description: {
     root: {
@@ -2406,6 +2470,24 @@ export interface Accreditation {
     };
     [k: string]: unknown;
   };
+  /**
+   * Explain what the accreditation covers in the selected language.
+   */
+  localizedDescription?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
   /**
    * Logo or symbol for this accreditation
    */
@@ -6301,6 +6383,13 @@ export interface DoctorsSelect<T extends boolean = true> {
   profileImage?: T;
   clinic?: T;
   qualifications?: T;
+  qualificationTranslations?:
+    | T
+    | {
+        original?: T;
+        label?: T;
+        id?: T;
+      };
   experienceYears?: T;
   languages?: T;
   treatments?: T;
@@ -6321,6 +6410,7 @@ export interface AccreditationSelect<T extends boolean = true> {
   abbreviation?: T;
   country?: T;
   description?: T;
+  localizedDescription?: T;
   icon?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -6334,6 +6424,7 @@ export interface MedicalSpecialtiesSelect<T extends boolean = true> {
   name?: T;
   displayName?: T;
   description?: T;
+  localizedDescription?: T;
   iconKey?: T;
   featureImage?: T;
   parentSpecialty?: T;
@@ -6360,6 +6451,7 @@ export interface TreatmentsSelect<T extends boolean = true> {
   displayName?: T;
   tags?: T;
   description?: T;
+  localizedDescription?: T;
   medicalSpecialty?: T;
   averagePrice?: T;
   averageRating?: T;
@@ -6566,6 +6658,7 @@ export interface CitiesSelect<T extends boolean = true> {
 export interface TagsSelect<T extends boolean = true> {
   stableId?: T;
   name?: T;
+  displayName?: T;
   generateSlug?: T;
   slug?: T;
   posts?: T;
@@ -6583,6 +6676,8 @@ export interface PlatformContentMediaSelect<T extends boolean = true> {
   stableId?: T;
   alt?: T;
   caption?: T;
+  localizedAlt?: T;
+  localizedCaption?: T;
   createdBy?: T;
   storagePath?: T;
   aiOriginSuggestion?: T;

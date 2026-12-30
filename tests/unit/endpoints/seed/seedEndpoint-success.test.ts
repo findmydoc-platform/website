@@ -275,6 +275,28 @@ describe('seed endpoints success paths', () => {
       expectedTags: ['collection:posts'],
     },
     {
+      label: 'clinic media',
+      job: {
+        kind: 'collection' as const,
+        stepName: 'clinic-media',
+        title: 'Seed clinic media',
+        collection: 'clinicMedia' as const,
+        fileName: 'clinicMedia',
+      },
+      expectedTags: ['surface:clinic-detail', 'surface:listing-comparison'],
+    },
+    {
+      label: 'doctor media',
+      job: {
+        kind: 'collection' as const,
+        stepName: 'doctor-media',
+        title: 'Seed doctor media',
+        collection: 'doctorMedia' as const,
+        fileName: 'doctorMedia',
+      },
+      expectedTags: ['surface:clinic-detail'],
+    },
+    {
       label: 'globals',
       job: {
         kind: 'globals' as const,

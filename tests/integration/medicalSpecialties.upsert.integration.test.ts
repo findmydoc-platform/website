@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeAll, afterEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
 import { getPayload } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { upsertByStableId } from '@/endpoints/seed/utils/upsert'
+import { importCollection } from '@/endpoints/seed/utils/import-collection'
+import { createStableIdResolvers } from '@/endpoints/seed/utils/resolvers'
+import * as seedFiles from '@/endpoints/seed/utils/load-json'
 import type { MedicalSpecialty } from '@/payload-types'
 
 describe('MedicalSpecialties upsert integration', () => {
@@ -18,6 +21,7 @@ describe('MedicalSpecialties upsert integration', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     while (createdSpecialtyIds.length) {
       const id = createdSpecialtyIds.pop()
       if (!id) continue
@@ -25,6 +29,67 @@ describe('MedicalSpecialties upsert integration', () => {
         await payload.delete({ collection: 'medical-specialties', id, overrideAccess: true })
       } catch {}
     }
+  })
+
+  it('imports both languages into a German-only specialty hierarchy without duplicating breadcrumbs', async () => {
+    const collection = 'medical-specialties'
+    const parent = { stableId: `${slugPrefix}-parent`, name: 'Group', displayName: { de: 'Gruppe', en: 'Group' } }
+    const child = { stableId: `${slugPrefix}-child`, name: 'Topic', displayName: { de: 'Thema', en: 'Topic' } }
+    const root = await payload.create({
+      collection,
+      locale: 'de',
+      data: { ...parent, displayName: 'Redaktionelle Gruppe', iconKey: 'fallback' },
+    })
+    createdSpecialtyIds.push(root.id)
+    const entry = await payload.create({
+      collection,
+      locale: 'de',
+      data: { ...child, displayName: child.displayName.de, iconKey: 'fallback', parentSpecialty: root.id },
+    })
+    createdSpecialtyIds.push(entry.id)
+    vi.spyOn(seedFiles, 'loadSeedFile').mockResolvedValue([
+      { ...parent, description: 'Original', localizedDescription: { de: 'Originaltext', en: 'Original' } },
+      { ...child, parentSpecialtyStableId: parent.stableId },
+    ])
+    const importSpecialties = () =>
+      importCollection({
+        payload,
+        collection,
+        fileName: 'medicalSpecialties',
+        kind: 'baseline',
+        localizedFields: ['displayName', 'localizedDescription'],
+        mapping: [{ sourceField: 'parentSpecialtyStableId', targetField: 'parentSpecialty', collection }],
+        resolvers: createStableIdResolvers(payload),
+      })
+    const result = await importSpecialties()
+    expect(result.failures).toEqual([])
+    expect(result.created).toBe(0)
+    for (const locale of ['de', 'en'] as const) {
+      const saved = await payload.findByID({ collection, id: entry.id, locale, fallbackLocale: false, depth: 0 })
+      expect(saved).toMatchObject({ displayName: child.displayName[locale], parentSpecialty: root.id })
+      expect(saved.breadcrumbs?.map((row) => row.doc)).toEqual([root.id, entry.id])
+      const savedRoot = await payload.findByID({ collection, id: root.id, locale, fallbackLocale: false, depth: 0 })
+      expect(savedRoot.displayName).toBe(locale === 'de' ? 'Redaktionelle Gruppe' : parent.displayName.en)
+    }
+    await payload.update({ collection, id: entry.id, locale: 'en', data: { displayName: 'Edited topic' } })
+    await payload.update({
+      collection,
+      id: root.id,
+      locale: 'de',
+      data: { description: 'Edited source', localizedDescription: null },
+    })
+    expect(await importSpecialties()).toMatchObject({ failures: [], created: 0 })
+    const updatedRoot = await payload.findByID({
+      collection,
+      id: root.id,
+      locale: 'de',
+      fallbackLocale: false,
+      depth: 0,
+    })
+    expect(updatedRoot.description).toBe('Edited source')
+    expect(updatedRoot.localizedDescription).toBeFalsy()
+    const edited = await payload.findByID({ collection, id: entry.id, locale: 'en', fallbackLocale: false, depth: 0 })
+    expect(edited.displayName).toBe('Edited topic')
   })
 
   it('does not create duplicate specialties for repeated upserts with the same stableId and name', async () => {

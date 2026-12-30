@@ -91,7 +91,10 @@ export const Combobox: React.FC<ComboboxProps> = ({
       >
         <Command className={cn(fitViewport && 'min-h-0', className)}>
           <CommandInput aria-label={searchAriaLabel ?? searchPlaceholder} placeholder={searchPlaceholder} />
-          <CommandList className={fitViewport ? 'min-h-0 overscroll-contain' : undefined}>
+          <CommandList
+            label={ariaLabel ?? searchAriaLabel ?? searchPlaceholder}
+            className={fitViewport ? 'min-h-0 overscroll-contain' : undefined}
+          >
             <CommandEmpty>{emptyLabel}</CommandEmpty>
             <CommandGroup>
               {options.map((opt) => (

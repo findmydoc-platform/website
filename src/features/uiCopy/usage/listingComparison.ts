@@ -27,6 +27,7 @@ function comparisonPlacement(
 }
 
 const favoriteAction = { id: 'favorite-clinic-action', label: 'Save clinic action' }
+const comparisonCard = { id: 'comparison-card', label: 'Clinic result card' }
 
 export const listingComparisonUsage = [
   ...comparisonPlacement({ id: 'comparison-intro', label: 'Introduction' }, [
@@ -45,6 +46,7 @@ export const listingComparisonUsage = [
   ...comparisonPlacement({ id: 'comparison-trust', label: 'Trust and price information' }, [
     'trustTitle',
     'trustDescription',
+    'details',
     'verifiedClinics',
     'treatmentTypes',
     'cities',
@@ -80,7 +82,7 @@ export const listingComparisonUsage = [
     'clinics',
   ]),
   ...comparisonPlacement({ id: 'comparison-results', label: 'Results' }, ['noClinics'], []),
-  ...comparisonPlacement({ id: 'comparison-card', label: 'Clinic result card' }, [
+  ...comparisonPlacement(comparisonCard, [
     'badgeUnverified',
     'badgeBronze',
     'badgeSilver',
@@ -92,6 +94,13 @@ export const listingComparisonUsage = [
     'ratingOutOfFive',
     'unknownLocation',
   ]),
+  {
+    key: 'cookieConsent.newTab',
+    page: comparisonPage,
+    component: comparisonCard,
+    states: comparisonStates,
+    editable: false,
+  },
   ...favoriteClinicActionMessageKeys
     .filter((key) => key !== 'remove')
     .map((key) => ({

@@ -48,6 +48,7 @@ export type TrustQualitySectionProps = {
   subtitle?: string
   stats: TrustQualityStat[]
   badges?: string[]
+  detailsLabel?: string
   numberLocale?: string
   className?: string
 }
@@ -57,6 +58,7 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
   subtitle,
   stats,
   badges,
+  detailsLabel,
   numberLocale,
   className,
 }) => {
@@ -83,7 +85,7 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
             'grid grid-cols-1 gap-6 sm:grid-cols-2',
             stats.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
           )}
-          aria-label="Key metrics"
+          aria-labelledby="trust-quality-title"
         >
           {stats.map((stat, index) => (
             <li key={`${stat.label}-${index}`} className="min-h-40 rounded-xl border border-border bg-card shadow-xs">
@@ -109,7 +111,7 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
         </ul>
 
         {badges && badges.length > 0 ? (
-          <ul className="flex flex-wrap justify-center gap-4" aria-label="Comparison details">
+          <ul className="flex flex-wrap justify-center gap-4" aria-label={detailsLabel}>
             {badges.map((badge) => (
               <li key={badge}>
                 <div className="inline-flex items-center gap-2 rounded-md bg-background px-4 py-2">

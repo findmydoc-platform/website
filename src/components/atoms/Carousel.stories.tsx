@@ -62,8 +62,8 @@ export const Default: Story = {
           ))}
         </CarouselContent>
         <div className="mt-6 flex justify-center gap-3">
-          <CarouselPrevious className="static translate-y-0" />
-          <CarouselNext className="static translate-y-0" />
+          <CarouselPrevious aria-label="Previous slide" className="static translate-y-0" />
+          <CarouselNext aria-label="Next slide" className="static translate-y-0" />
         </div>
       </Carousel>
     </div>

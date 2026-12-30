@@ -1,13 +1,15 @@
 import type { CollectionSlug, Payload } from 'payload'
 import fs from 'fs'
 import path from 'path'
+import { isDeepStrictEqual } from 'node:util'
 import { CONTENT_LOCALES, DEFAULT_CONTENT_LOCALE, type ContentLocale } from '@/utilities/contentLocalization'
 import type { SeedKind, SeedRecord } from './load-json'
 import type { StableIdResolvers } from './resolvers'
 import { loadSeedFile } from './load-json'
 import { assertSeedRunPolicy, resolveSeedRuntimeEnv } from './runtime'
-import { upsertByStableId, type SeedUpsertPolicy } from './upsert'
+import { upsertByStableId, type LocalizedSeedUpdates, type SeedUpsertPolicy } from './upsert'
 import { cloneSeedOperationRequest } from './operation-request'
+import { orderSpecialtiesForTranslation } from './specialty-order'
 
 export type RelationMapping = {
   sourceField: string
@@ -24,6 +26,7 @@ export type CollectionImportResult = {
   created: number
   updated: number
   affectedPostSlugs?: string[]
+  importedPostStableIds?: string[]
   warnings: string[]
   failures: string[]
 }
@@ -48,8 +51,6 @@ export type CollectionImportOptions = {
   onPrepared?: (prepared: CollectionImportPrepared) => Promise<void>
 }
 
-type LocalizedSeedUpdates = Partial<Record<ContentLocale, Record<string, unknown>>>
-
 function setValueAtPath(target: Record<string, unknown>, path: string, value: unknown) {
   const parts = path.split('.')
   let current: Record<string, unknown> = target
@@ -61,7 +62,8 @@ function setValueAtPath(target: Record<string, unknown>, path: string, value: un
       return
     }
     if (i === parts.length - 1) {
-      current[key] = value
+      if (value === undefined) delete current[key]
+      else current[key] = value
     } else {
       const next = current[key]
       if (!next || typeof next !== 'object') {
@@ -95,24 +97,32 @@ function isLocalizedSeedValue(value: unknown): value is Partial<Record<ContentLo
   return CONTENT_LOCALES.some((locale) => Object.prototype.hasOwnProperty.call(value, locale))
 }
 
-function extractLocalizedFieldUpdates(draft: Record<string, unknown>, localizedFields: string[]): LocalizedSeedUpdates {
+function hasTranslation(value: unknown, fieldPath: string): boolean {
+  if (Array.isArray(value)) return value.length > 0
+  if (typeof value === 'string') return fieldPath === 'localizedAlt' || value.trim().length > 0
+  return value != null
+}
+
+function extractLocalizedFieldUpdates(
+  draft: Record<string, unknown>,
+  localizedFields: string[],
+  existing: Record<string, unknown> | undefined,
+  retained?: LocalizedSeedUpdates,
+): LocalizedSeedUpdates {
   const updates: LocalizedSeedUpdates = {}
 
   for (const fieldPath of localizedFields) {
     const localizedValue = getValueAtPath(draft, fieldPath)
-    if (!isLocalizedSeedValue(localizedValue)) {
-      continue
-    }
-
-    const defaultValue = localizedValue[DEFAULT_CONTENT_LOCALE]
-    if (typeof defaultValue !== 'undefined') {
-      setValueAtPath(draft, fieldPath, defaultValue)
-    }
-
+    const saved = existing && getValueAtPath(existing, fieldPath)
     for (const locale of CONTENT_LOCALES) {
-      if (locale === DEFAULT_CONTENT_LOCALE) continue
-
-      const localeValue = localizedValue[locale]
+      const keep = isLocalizedSeedValue(saved) && hasTranslation(saved[locale], fieldPath)
+      if (keep && retained) setValueAtPath((retained[locale] ??= {}), fieldPath, saved[locale])
+      if (!isLocalizedSeedValue(localizedValue)) continue
+      const localeValue = keep ? undefined : localizedValue[locale]
+      if (locale === DEFAULT_CONTENT_LOCALE) {
+        setValueAtPath(draft, fieldPath, localeValue)
+        continue
+      }
       if (typeof localeValue === 'undefined') continue
 
       const localeUpdate = updates[locale] ?? {}
@@ -160,6 +170,51 @@ function formatRecordIdentifier(collection: CollectionSlug, record: SeedRecord) 
   return `${collection}:${record.stableId}`
 }
 
+function isMedicalCatalog(collection: CollectionSlug) {
+  return collection === 'treatments' || collection === 'medical-specialties' || collection === 'accreditation'
+}
+
+function preserveMedicalSource(draft: Record<string, unknown>, saved: Record<string, unknown>) {
+  if (hasTranslation(saved.description, 'description')) {
+    if (!isDeepStrictEqual(saved.description, draft.description)) delete draft.localizedDescription
+    delete draft.description
+  }
+  for (const field of ['name', 'abbreviation', 'country', 'iconKey']) delete draft[field]
+}
+
+async function loadExistingTranslations(
+  payload: Payload,
+  collection: CollectionSlug,
+  records: SeedRecord[],
+  localizedFields: string[],
+) {
+  const existing = new Map<string, Record<string, unknown>>()
+  if (!localizedFields.length || !records.length) return existing
+
+  const { docs } = await payload.find({
+    collection,
+    where: { stableId: { in: records.map(({ stableId }) => stableId) } },
+    select: {
+      stableId: true,
+      ...Object.fromEntries(localizedFields.map((field) => [field.split('.')[0], true])),
+      ...(collection === 'posts' && { _status: true, deletedAt: true, slug: true }),
+      ...(isMedicalCatalog(collection) && { description: true }),
+      ...(collection === 'medical-specialties' && { deletedAt: true, featureImage: true }),
+    },
+    ...(collection === 'posts' && { draft: true }),
+    locale: 'all',
+    fallbackLocale: false,
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    trash: true,
+  })
+  for (const doc of docs) {
+    if ('stableId' in doc && typeof doc.stableId === 'string') existing.set(doc.stableId, { ...doc })
+  }
+  return existing
+}
+
 export async function importCollection(options: CollectionImportOptions): Promise<CollectionImportResult> {
   assertSeedRunPolicy({ runtimeEnv: resolveSeedRuntimeEnv(undefined, process.env), type: options.kind, reset: false })
   const {
@@ -179,13 +234,19 @@ export async function importCollection(options: CollectionImportOptions): Promis
   } = options
 
   const allRecords = await loadSeedFile(kind, fileName)
-  const records =
+  const selectedRecords =
     Array.isArray(stableIds) && stableIds.length > 0
       ? allRecords.filter((record) => stableIds.includes(record.stableId))
       : allRecords
+  const existing = await loadExistingTranslations(payload, collection, selectedRecords, localizedFields)
+  const records =
+    collection === 'medical-specialties' && localizedFields.length > 0
+      ? orderSpecialtiesForTranslation(selectedRecords, existing)
+      : selectedRecords
   const warnings: string[] = []
   const failures: string[] = []
   const affectedPostSlugs = new Set<string>()
+  const importedPostStableIds: string[] = []
   let created = 0
   let updated = 0
 
@@ -222,14 +283,27 @@ export async function importCollection(options: CollectionImportOptions): Promis
   }
 
   for (const record of records) {
-    const draft: Record<string, unknown> = { ...(defaults ?? {}), ...record }
+    const saved = existing.get(record.stableId)
+    if (collection === 'posts' && saved) {
+      const status = saved._status
+      if (
+        saved.deletedAt ||
+        !isLocalizedSeedValue(status) ||
+        CONTENT_LOCALES.some((locale) => status[locale] === 'draft')
+      )
+        continue
+    }
+    const draft: Record<string, unknown> = structuredClone({ ...(defaults ?? {}), ...record })
     let skip = false
     let filePath: string | undefined
 
     try {
+      const catalogEntry = isMedicalCatalog(collection) ? saved : undefined
+      if (catalogEntry) preserveMedicalSource(draft, catalogEntry)
       for (const relation of mapping) {
         const rawValue = draft[relation.sourceField]
         delete draft[relation.sourceField]
+        if (catalogEntry && (relation.targetField !== 'featureImage' || catalogEntry.featureImage != null)) continue
 
         if (rawValue == null) {
           if (rawValue === null && relation.nullable) {
@@ -311,14 +385,29 @@ export async function importCollection(options: CollectionImportOptions): Promis
         continue
       }
 
-      const localizedUpdates = extractLocalizedFieldUpdates(draft, localizedFields)
+      const retained: LocalizedSeedUpdates | undefined = filePath ? {} : undefined
+      const localizedUpdates = extractLocalizedFieldUpdates(draft, localizedFields, saved, retained)
       if (collection === 'posts' && kind === 'demo') {
-        for (const data of Object.values(localizedUpdates)) {
+        const fixtureSlug = draft.slug
+        const slugs = isLocalizedSeedValue(saved?.slug) ? saved.slug : {}
+        for (const locale of CONTENT_LOCALES) {
+          const slug = slugs[locale]
+          const keepSlug = typeof slug === 'string' && slug.trim().length > 0
+          if (keepSlug) affectedPostSlugs.add(slug)
+          if (locale === DEFAULT_CONTENT_LOCALE) {
+            if (keepSlug) {
+              draft.slug = slug
+              draft.generateSlug = false
+            }
+            continue
+          }
+          const data = localizedUpdates[locale]
+          if (!data) continue
           if (draft._status === 'published' || draft._status === 'draft') {
             data._status ??= draft._status
           }
-          if (data.slug === undefined && typeof draft.slug === 'string') {
-            data.slug = draft.slug
+          if (keepSlug || typeof fixtureSlug === 'string') {
+            data.slug = keepSlug ? slug : fixtureSlug
             data.generateSlug = false
           }
         }
@@ -326,8 +415,9 @@ export async function importCollection(options: CollectionImportOptions): Promis
 
       const result = await upsertByStableId(payload, collection, draft, {
         filePath,
+        ...(retained && { replacementFields: retained }),
         context,
-        req: collection === 'posts' || collection === 'categories' ? { ...req, locale: DEFAULT_CONTENT_LOCALE } : req,
+        req: localizedFields.length > 0 ? { ...req, locale: DEFAULT_CONTENT_LOCALE } : req,
         policy: upsertPolicy,
       })
       if (result.created) created += 1
@@ -336,7 +426,7 @@ export async function importCollection(options: CollectionImportOptions): Promis
       if (result.nextSlug) affectedPostSlugs.add(result.nextSlug)
 
       if (Object.keys(localizedUpdates).length > 0) {
-        const docId = await resolvers.resolveIdByStableId(collection, record.stableId)
+        const docId = result.replacementId ?? (await resolvers.resolveIdByStableId(collection, record.stableId))
         if (!docId) {
           warnings.push(`Missing ${collection} stableId for localized update: ${record.stableId}`)
           continue
@@ -351,6 +441,7 @@ export async function importCollection(options: CollectionImportOptions): Promis
           req,
         })
       }
+      if (collection === 'posts') importedPostStableIds.push(record.stableId)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       failures.push(`Failed ${formatRecordIdentifier(collection, record)}: ${message}`)
@@ -362,6 +453,7 @@ export async function importCollection(options: CollectionImportOptions): Promis
     created,
     updated,
     affectedPostSlugs: [...affectedPostSlugs].sort(),
+    ...(collection === 'posts' && { importedPostStableIds }),
     warnings,
     failures,
   }

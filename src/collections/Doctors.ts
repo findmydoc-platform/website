@@ -215,6 +215,29 @@ export const Doctors: CollectionConfig<'doctors'> = {
               },
             },
             {
+              name: 'qualificationTranslations',
+              type: 'array',
+              localized: true,
+              admin: {
+                description:
+                  'Translate descriptive wording only. Keep official degrees and certificate names unchanged.',
+              },
+              fields: [
+                {
+                  name: 'original',
+                  type: 'text',
+                  required: true,
+                  admin: { description: 'Copy the exact qualification from the list above.' },
+                },
+                {
+                  name: 'label',
+                  type: 'text',
+                  required: true,
+                  admin: { description: 'Enter the wording patients should see in this language.' },
+                },
+              ],
+            },
+            {
               name: 'experienceYears',
               label: 'Years of Experience',
               type: 'number',

@@ -1,22 +1,37 @@
 [
   {
     "stableId": "88888888-8888-8888-8888-888888888888",
-    "title": "Clinic Insights"
+    "title": {
+      "de": "Einblicke in Kliniken",
+      "en": "Clinic Insights"
+    }
   },
   {
     "stableId": "99999999-9999-9999-9999-999999999999",
-    "title": "Patient Guides"
+    "title": {
+      "de": "Ratgeber für Patienten",
+      "en": "Patient Guides"
+    }
   },
   {
     "stableId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-    "title": "Recovery"
+    "title": {
+      "de": "Genesung",
+      "en": "Recovery"
+    }
   },
   {
     "stableId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-    "title": "Treatment Planning"
+    "title": {
+      "de": "Behandlungsplanung",
+      "en": "Treatment Planning"
+    }
   },
   {
     "stableId": "cccccccc-cccc-cccc-cccc-cccccccccccc",
-    "title": "Travel & Logistics"
+    "title": {
+      "de": "Reise und Organisation",
+      "en": "Travel & Logistics"
+    }
   }
 ]

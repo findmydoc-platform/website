@@ -20,6 +20,20 @@
     "clinicStableId": "seed-clinic-istanbul-bosphorus",
     "profileImageStableId": "seed-doctor-media-2",
     "qualifications": ["MD", "Board Certified Plastic Surgeon"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Board Certified Plastic Surgeon",
+          "label": "Board Certified Plastic Surgeon"
+        }
+      ],
+      "de": [
+        {
+          "original": "Board Certified Plastic Surgeon",
+          "label": "Plastischer Chirurg mit Board-Zertifizierung"
+        }
+      ]
+    },
     "languages": ["english", "turkish", "arabic"],
     "active": true
   },
@@ -32,6 +46,20 @@
     "clinicStableId": "seed-clinic-ankara-harmony",
     "profileImageStableId": "seed-doctor-media-3",
     "qualifications": ["DDS", "Orthodontics Residency"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Orthodontics Residency",
+          "label": "Orthodontics Residency"
+        }
+      ],
+      "de": [
+        {
+          "original": "Orthodontics Residency",
+          "label": "Weiterbildung in Kieferorthopädie"
+        }
+      ]
+    },
     "languages": ["english", "turkish"],
     "active": true
   },
@@ -44,6 +72,20 @@
     "clinicStableId": "seed-clinic-ankara-capital",
     "profileImageStableId": "seed-doctor-media-4",
     "qualifications": ["MD", "Dermatology Fellowship"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Dermatology Fellowship",
+          "label": "Dermatology Fellowship"
+        }
+      ],
+      "de": [
+        {
+          "original": "Dermatology Fellowship",
+          "label": "Fellowship in Dermatologie"
+        }
+      ]
+    },
     "languages": ["english", "turkish", "russian"],
     "active": true
   },
@@ -80,6 +122,20 @@
     "clinicStableId": "seed-clinic-antalya-medvista",
     "profileImageStableId": "seed-doctor-media-7",
     "qualifications": ["MD", "Laser Dermatology Certification"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Laser Dermatology Certification",
+          "label": "Laser Dermatology Certification"
+        }
+      ],
+      "de": [
+        {
+          "original": "Laser Dermatology Certification",
+          "label": "Zertifizierung in Laserdermatologie"
+        }
+      ]
+    },
     "languages": ["english", "turkish", "russian"],
     "active": true
   },
@@ -92,6 +148,20 @@
     "clinicStableId": "seed-clinic-antalya-riviera",
     "profileImageStableId": "seed-doctor-media-8",
     "qualifications": ["MD", "Body Contouring Fellowship"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Body Contouring Fellowship",
+          "label": "Body Contouring Fellowship"
+        }
+      ],
+      "de": [
+        {
+          "original": "Body Contouring Fellowship",
+          "label": "Fellowship in der Körperformung"
+        }
+      ]
+    },
     "languages": ["english", "turkish"],
     "active": true
   },
@@ -104,6 +174,20 @@
     "clinicStableId": "seed-clinic-bursa-nova",
     "profileImageStableId": "seed-doctor-media-9",
     "qualifications": ["DDS", "Implant Prosthodontics"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Implant Prosthodontics",
+          "label": "Implant Prosthodontics"
+        }
+      ],
+      "de": [
+        {
+          "original": "Implant Prosthodontics",
+          "label": "Implantatprothetik"
+        }
+      ]
+    },
     "languages": ["english", "turkish", "german"],
     "active": true
   },
@@ -116,6 +200,20 @@
     "clinicStableId": "seed-clinic-bursa-green",
     "profileImageStableId": "seed-doctor-media-10",
     "qualifications": ["MD", "Aesthetic Reconstruction"],
+    "qualificationTranslations": {
+      "en": [
+        {
+          "original": "Aesthetic Reconstruction",
+          "label": "Aesthetic Reconstruction"
+        }
+      ],
+      "de": [
+        {
+          "original": "Aesthetic Reconstruction",
+          "label": "Ästhetische Rekonstruktion"
+        }
+      ]
+    },
     "languages": ["english", "turkish", "arabic"],
     "active": true
   }

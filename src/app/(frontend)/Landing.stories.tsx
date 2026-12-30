@@ -34,6 +34,7 @@ import {
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const submitContact = fn(async () => undefined)
+const teamControls = { carousel: 'Carousel', slide: 'Slide', previous: 'Previous slide', next: 'Next slide' }
 
 const meta: Meta = {
   title: 'Domain/Landing/Templates/Landing',
@@ -108,6 +109,7 @@ export const FullPage: StoryObj = {
         />
       </section>
       <LandingTeam
+        controls={teamControls}
         team={clinicTeamData}
         title="Our Team"
         description="We are a multidisciplinary team with backgrounds in healthcare, international patient management, medical marketing, and platform technology."
@@ -224,6 +226,7 @@ export const CTA: StoryObj<typeof CallToAction> = {
 export const Team: StoryObj<typeof LandingTeam> = {
   render: () => (
     <LandingTeam
+      controls={teamControls}
       team={clinicTeamData}
       title="Our Team"
       description="We are a multidisciplinary team with backgrounds in healthcare, international patient management, medical marketing, and platform technology."

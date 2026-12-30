@@ -320,6 +320,19 @@ export type CachePolicyCatalogEntry = CachePolicyCatalogEntryBase &
       }
   )
 
+export const LISTING_COMPARISON_COLLECTIONS = [
+  'clinics',
+  'clinictreatments',
+  'doctors',
+  'doctortreatments',
+  'reviews',
+  'treatments',
+  'medical-specialties',
+  'cities',
+  'countries',
+  'tags',
+] as const satisfies readonly CacheTaggableCollection[]
+
 export const CACHE_POLICY_CATALOG = [
   {
     id: 'route:pages',
@@ -440,16 +453,7 @@ export const CACHE_POLICY_CATALOG = [
     tagFamilies: ['collection', 'surface', 'surface:sitemap'],
     pathRelationship: 'tag-first',
     pathFamilies: ['fixed-public-path'],
-    collections: [
-      'clinics',
-      'clinictreatments',
-      'doctors',
-      'doctortreatments',
-      'reviews',
-      'treatments',
-      'medical-specialties',
-      'cities',
-    ],
+    collections: LISTING_COMPARISON_COLLECTIONS,
     surfaces: ['listing-comparison'],
     sitemapSurfaces: ['pages'],
   },

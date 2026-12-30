@@ -95,9 +95,14 @@ a Directory grant. Production uses a separate release path.
    alias only. A real Google sign-in verifies Directory access.
 
 If publication fails, stop new deployments and compare the actual alias, immutable ID and reader policy.
-A rejected alias change triggers restoration of the previous policy only when the alias still points to
-the preceding deployment and the policy version still matches. If the assignment response is lost, the
-publisher checks the live assignment. Review conflicting, interrupted or uncertain outcomes before a retry.
+A definite rejection or an aborted request before assignment allows the publisher to restore the previous
+grant only if it made the change, the alias still points to the preceding deployment and the policy version
+still matches. If the response is lost or ambiguous, the publisher checks the assignment up to three times.
+An unresolved assignment requires manual verification without an automatic grant reversal.
+If the alias serves the login form anonymously after assignment, the publisher checks the target, grant
+and policy version again. If they still match, it revokes only the new runtime grant and verifies removal.
+Restore deployment protection and check existing sessions before a retry. Timeouts and server errors alone
+cannot establish that the login form is public.
 A newer main commit can supersede an in-flight deployment. Use a fresh deployable main push after resolving
 the cause. A metadata-only push may skip deployment.
 

@@ -65,6 +65,13 @@ type Options = {
   status?:
     | 'alias-rejected'
     | 'alias-timeout'
+    | 'delayed'
+    | 'uncertain'
+    | 'server-error'
+    | 'open-after'
+    | 'protection-error'
+    | 'policy-after'
+    | 'moved-after'
     | 'stale-write'
     | 'no-protection'
     | 'invalid-credential'
@@ -85,6 +92,7 @@ function preview(options: Options = {}) {
   let stored = { version: 1, etag: options.badEtag ? '' : 'v1', bindings: options.bindings ?? [publisher, current] }
   const writes: string[] = []
   const reads: string[] = []
+  let pendingReads = 0
   const allowed = new Map([
     ['api.github.com', env.GITHUB_TOKEN],
     ['api.vercel.com', env.VERCEL_TOKEN],
@@ -108,6 +116,15 @@ function preview(options: Options = {}) {
     }
     if (hostname === domain && pathname === '/admin/login') {
       if (options.status === 'no-protection') return new Response('open')
+      if (live === candidate && options.status === 'protection-error')
+        return new Response('unavailable', { status: 503 })
+      if (live === candidate && ['open-after', 'policy-after', 'moved-after'].includes(options.status ?? '')) {
+        if (options.status === 'policy-after') stored.etag = 'concurrent-change'
+        if (options.status === 'moved-after') live = prior
+        return new Response('<form><input type="email" /><input name="password" type="password" /></form>', {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      }
       return Response.redirect(
         'https://vercel.com/sso-api?url=' + encodeURIComponent('https://' + domain + '/admin/login') + '&nonce=test',
       )
@@ -126,6 +143,10 @@ function preview(options: Options = {}) {
       }
       if (pathname === '/v13/deployments/' + url) return Response.json({ ...candidate, ...options.change })
       if (pathname === '/v13/deployments/' + domain) {
+        if (writes.includes('alias')) {
+          pendingReads++
+          if (options.status === 'delayed' && pendingReads === 2) live = candidate
+        }
         if (options.status === 'alias-drift' && writes.length > 0)
           return Response.json({ ...prior, id: 'dpl_Concurrent' })
         return Response.json(live)
@@ -135,6 +156,8 @@ function preview(options: Options = {}) {
         writes.push('alias')
         if (options.status === 'alias-rejected')
           return Response.json({ error: 'sensitive-test-error' }, { status: 403 })
+        if (options.status === 'uncertain' || options.status === 'delayed') throw new Error('sensitive-test-error')
+        if (options.status === 'server-error') return Response.json({}, { status: 502 })
         live = candidate
         if (options.status === 'alias-timeout') throw new Error('sensitive-test-error')
         return Response.json({ alias: domain })
@@ -164,10 +187,15 @@ function preview(options: Options = {}) {
       if (pathname === endpoint + ':setIamPolicy') {
         expect(body.policy.etag).toBe(stored.etag)
         expect(body.updateMask).toBe('bindings,etag')
-        const expected = writes.length === 0 ? [publisher, next] : (options.bindings ?? [publisher, current])
+        const revoke = writes.length > 0 && options.status === 'open-after'
+        const expected = revoke
+          ? [publisher]
+          : writes.length === 0
+            ? [publisher, next]
+            : (options.bindings ?? [publisher, current])
         expect(body.policy.bindings).toEqual(expected)
         if (options.status === 'stale-write') return Response.json({}, { status: 409 })
-        writes.push(writes.length ? 'restore' : 'pin')
+        writes.push(revoke ? 'revoke' : writes.length ? 'restore' : 'pin')
         stored = { ...body.policy, etag: 'v' + (writes.length + 1) }
         return Response.json(stored)
       }
@@ -178,6 +206,7 @@ function preview(options: Options = {}) {
     run: (override: Partial<typeof env> = {}) => publishPreview({ ...env, ...override }, transport),
     reads,
     writes,
+    pendingReads: () => pendingReads,
     state: () => ({ deployment: live.id, bindings: stored.bindings }),
   }
 }
@@ -272,6 +301,32 @@ describe('protected Preview grant and alias handoff', () => {
     expect(unknown.state().deployment).toBe(candidate.id)
   })
 
+  it('keeps the approved grant while reconciling delayed and unresolved assignment results', async () => {
+    const delayed = preview({ status: 'delayed' })
+    await delayed.run()
+    expect(delayed.state()).toEqual({ deployment: candidate.id, bindings: [publisher, next] })
+    expect(delayed.writes).toEqual(['pin', 'alias'])
+    for (const status of ['uncertain', 'server-error'] as const) {
+      const flow = preview({ status })
+      await expect(flow.run()).rejects.toThrow(/unconfirmed/i)
+      expect(flow.pendingReads()).toBeGreaterThan(1)
+      expect(flow.pendingReads()).toBeLessThanOrEqual(4)
+      expect(flow.writes).toEqual(['pin', 'alias'])
+    }
+  })
+
+  it('withdraws just the new runtime grant if the alias starts serving the login without protection', async () => {
+    const exposed = preview({ status: 'open-after' })
+    await expect(exposed.run()).rejects.toThrow(/revoked/i)
+    expect(exposed.writes).toEqual(['pin', 'alias', 'revoke'])
+    expect(exposed.state()).toEqual({ deployment: candidate.id, bindings: [publisher] })
+    for (const status of ['policy-after', 'moved-after', 'protection-error'] as const) {
+      const conflict = preview({ status })
+      await expect(conflict.run()).rejects.toThrow()
+      expect(conflict.writes).toEqual(['pin', 'alias'])
+    }
+  })
+
   it('does not overwrite a concurrent alias change or disclose upstream error details', async () => {
     const flow = preview({ status: 'alias-drift' })
     await expect(flow.run()).rejects.toThrow(/alias/)
@@ -300,9 +355,32 @@ it('grants workflow identity only to an isolated main publisher without package 
   expect(publish.if).toContain("vars.PREVIEW_ALIAS_RESERVATION == ''")
   expect(workflow.concurrency['cancel-in-progress']).toContain("github.event_name == 'pull_request'")
   expect(publish.permissions).toEqual({ contents: 'read', 'id-token': 'write' })
+  expect(publish.steps).toHaveLength(3)
+  expect(publish.steps[0]).toMatchObject({
+    uses: expect.stringMatching(/^actions\/checkout@[a-f0-9]{40}$/),
+    with: {
+      ref: '${{ github.sha }}',
+      'persist-credentials': false,
+      'sparse-checkout': '.github/scripts/deploy/publish-workspace-preview.mjs',
+    },
+  })
+  expect(publish.steps[0].with.repository).toBeUndefined()
+  expect(publish.steps[1]).toMatchObject({
+    uses: expect.stringMatching(/^actions\/setup-node@[a-f0-9]{40}$/),
+    with: { 'node-version': '${{ env.NODE_VERSION }}', 'package-manager-cache': false },
+  })
+  expect(jobs['deploy-preview'].outputs).toMatchObject({
+    publishWorkspace: '${{ steps.vercel_preview.outputs.publishWorkspace }}',
+    deploymentUrl: '${{ steps.vercel_preview.outputs.deploymentUrl }}',
+  })
+  const deploy = jobs['deploy-preview'].steps.find((step: { id?: string }) => step.id === 'vercel_preview')
+  expect(deploy.env.WORKSPACE_PREVIEW_PUBLISH).toBe(
+    "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PREVIEW_ALIAS_RESERVATION == '' && vars.WEBSITE_PREVIEW_FEDERATION != '' }}",
+  )
   const run = publish.steps.filter((step: { run?: string }) => step.run)
   expect(run).toHaveLength(1)
   expect(run[0].run).toBe('node .github/scripts/deploy/publish-workspace-preview.mjs')
+  expect(run[0].env.DEPLOYMENT_URL).toBe('${{ needs.deploy-preview.outputs.deploymentUrl }}')
   expect(run[0].env.WEBSITE_PREVIEW_FEDERATION).toContain('vars.WEBSITE_PREVIEW_FEDERATION')
   const alias = jobs['deploy-preview'].steps.find((step: { id?: string }) => step.id === 'preview_alias')
   expect(alias.if).toContain("steps.vercel_preview.outputs.publishWorkspace == 'false'")

@@ -88,6 +88,7 @@ fi
   })
 
   return {
+    outputs: fs.existsSync(githubOutput) ? fs.readFileSync(githubOutput, 'utf8').trim().split('\n') : [],
     buildEnvironmentFiles: fs.readFileSync(buildEnvironmentLog, 'utf8').trim().split('\n').filter(Boolean),
     restoredEnvironmentContents: rootEnvironmentFiles.map((file) =>
       fs.existsSync(path.join(temporaryDirectory, file))
@@ -143,8 +144,9 @@ describe('Vercel deployment boundary', () => {
   }
 
   it('scopes the Workspace opt-in to a specific main Preview runtime and build run', () => {
-    const { result, commands } = runDeployHelper('preview', approvedMain)
+    const { result, commands, outputs } = runDeployHelper('preview', approvedMain)
     expect(result.status).toBe(0)
+    expect(outputs).toEqual(['deploymentUrl=https://findmydoc-preview-test.vercel.app', 'publishWorkspace=true'])
     expect(commands[0]).not.toContain('GOOGLE_WORKSPACE_PREVIEW_ENABLED')
     expect(commands[1]).toContain('--env GOOGLE_WORKSPACE_PREVIEW_ENABLED=true')
     expect(commands[1]).not.toContain('--build-env GOOGLE_WORKSPACE_PREVIEW_ENABLED')
@@ -154,13 +156,14 @@ describe('Vercel deployment boundary', () => {
   })
 
   it('never activates Workspace through ordinary Preview, PR, dispatch or production deployment', () => {
-    for (const { result, commands } of [
+    for (const { result, commands, outputs } of [
       runDeployHelper('preview', { GITHUB_EVENT_NAME: 'pull_request' }),
       runDeployHelper('preview', { GITHUB_EVENT_NAME: 'workflow_dispatch' }),
       runDeployHelper('preview', { ...approvedMain, WORKSPACE_PREVIEW_PUBLISH: 'false' }),
       runDeployHelper('production'),
     ]) {
       expect(result.status).toBe(0)
+      expect(outputs).toEqual(['deploymentUrl=https://findmydoc-preview-test.vercel.app', 'publishWorkspace=false'])
       expect(commands.join(' ')).not.toContain('GOOGLE_WORKSPACE_PREVIEW_ENABLED')
       expect(commands.join(' ')).not.toContain('workspacePreviewRun')
     }

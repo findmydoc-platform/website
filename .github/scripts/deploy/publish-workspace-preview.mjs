@@ -1,4 +1,5 @@
 import { appendFileSync } from 'node:fs'
+import { setTimeout as pause } from 'node:timers/promises'
 
 const repository = 'findmydoc-platform/website'
 const alias = 'preview.findmydoc.eu'
@@ -6,6 +7,8 @@ const workloadRole = 'roles/iam.workloadIdentityUser'
 const deploymentHost = /^findmydoc-portal-[a-z0-9]{9}-findmydoc\.vercel\.app$/
 
 class PublicationError extends Error {}
+class RejectedRequest extends PublicationError {}
+class UnprotectedLogin extends PublicationError {}
 
 function requireState(ok, message) {
   if (!ok) throw new PublicationError(message)
@@ -69,8 +72,9 @@ function configuration(env) {
 
 function requests(transport) {
   return async (step, url, token, body) => {
+    let response
     try {
-      const response = await transport(url, {
+      response = await transport(url, {
         method: body ? 'POST' : 'GET',
         headers: {
           accept: 'application/json',
@@ -86,7 +90,8 @@ function requests(transport) {
     } catch {
       throw new PublicationError(step + ' failed. Verify remote state before retrying.')
     }
-    throw new PublicationError(step + ' was rejected.')
+    if ([400, 401, 403, 404, 422].includes(response.status)) throw new RejectedRequest(step + ' was rejected.')
+    throw new PublicationError(step + ' returned an unconfirmed result.')
   }
 }
 
@@ -97,7 +102,14 @@ async function verifyProtection(transport) {
     credentials: 'omit',
     signal: AbortSignal.timeout(12000),
   })
-  await response.body?.cancel()
+  if (response.status === 200 && response.headers.get('content-type')?.startsWith('text/html')) {
+    const form = await response.text()
+    if (/<input\b[^>]*\btype=["']email["']/i.test(form) && /<input\b[^>]*\btype=["']password["']/i.test(form)) {
+      throw new UnprotectedLogin('The Preview login is public. Restore Vercel protection.')
+    }
+  } else {
+    await response.body?.cancel()
+  }
   const location = response.headers.get('location')
   const redirect = location && URL.canParse(location) && new URL(location)
   requireState(
@@ -232,6 +244,58 @@ function runtimeMember(config, policy) {
   return runtime?.members[0]
 }
 
+async function moveAlias(deployments, before, target, restore) {
+  requireState(
+    (await deployments.current()) === before,
+    'Concurrent Preview alias change. Inspect the reader before retrying.',
+  )
+  let attempted = false
+  try {
+    await deployments.main()
+    attempted = true
+    await deployments.assign(target)
+  } catch (error) {
+    if (!attempted || error instanceof RejectedRequest) {
+      const current = await deployments.current()
+      if (current === target) return
+      requireState(current === before, 'Unexpected Preview alias after rejection. Check the reader manually.')
+      await restore()
+      throw error
+    }
+  }
+  for (const delay of [0, 250, 1000]) {
+    if (delay) await pause(delay)
+    const current = await deployments.current()
+    if (current === target) return
+    requireState(current === before, 'Unexpected Preview alias. Check the reader manually.')
+  }
+  throw new PublicationError(
+    'Preview alias assignment unconfirmed. Verify live routing and the reader before retrying.',
+  )
+}
+
+async function verifyPublishedAccess({ deployments, reader, config, target, updated, transport }) {
+  const verifyTarget = async () => {
+    const [active, policy] = await Promise.all([deployments.current(), reader.get()])
+    requireState(
+      active === target && policy?.etag === updated.etag && runtimeMember(config, policy) === config.subject(target),
+      'Verify the live alias and matching reader policy before accepting Preview.',
+    )
+  }
+  await verifyTarget()
+  try {
+    await verifyProtection(transport)
+  } catch (error) {
+    if (!(error instanceof UnprotectedLogin)) throw error
+    await verifyTarget()
+    const revoked = await reader.policy(updated, [config.editor])
+    requireState(runtimeMember(config, revoked) === undefined, 'Verify reader revocation manually.')
+    throw new PublicationError(
+      'The exposed Preview runtime grant was revoked. Restore Vercel protection before retrying.',
+    )
+  }
+}
+
 export async function publishPreview(env, transport = fetch) {
   const config = configuration(env)
   const request = requests(transport)
@@ -260,28 +324,14 @@ export async function publishPreview(env, transport = fetch) {
       : await reader.policy(previous, [config.editor, { role: workloadRole, members: [subject] }])
   requireState(runtimeMember(config, updated) === subject, 'Reader grant verification failed.')
   if (before !== target) {
-    requireState(
-      (await deployments.current()) === before,
-      'Concurrent Preview alias change. Inspect the reader before retrying.',
-    )
-    try {
-      await deployments.main()
-      await deployments.assign(target)
-    } catch {
-      const current = await deployments.current()
-      if (current === before && member !== subject) {
-        const restored = await reader.policy(updated, previous.bindings)
-        requireState(runtimeMember(config, restored) === member, 'Reader policy rollback needs verification.')
-        throw new PublicationError('Preview alias unchanged. The previous grant was restored.')
-      }
-      requireState(current === target, 'Unexpected Preview alias after publication. Check the reader manually.')
-    }
+    await moveAlias(deployments, before, target, async () => {
+      if (member === subject) return
+      const restored = await reader.policy(updated, previous.bindings)
+      requireState(runtimeMember(config, restored) === member, 'Reader policy rollback needs verification.')
+      throw new PublicationError('Preview alias unchanged. The previous grant was restored.')
+    })
   }
-  requireState(
-    (await deployments.current()) === target && runtimeMember(config, await reader.get()) === subject,
-    'Verify the live alias and matching reader policy before accepting Preview.',
-  )
-  await verifyProtection(transport)
+  await verifyPublishedAccess({ deployments, reader, config, target, updated, transport })
 }
 
 if (process.argv[1] === import.meta.filename) {

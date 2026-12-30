@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import type { Payload } from 'payload'
 import type { User } from '@supabase/supabase-js'
 import { createEmailCommandStorage } from '../../helpers/emailCommandStorage'
+import { syntheticEmailVerification, syntheticSessionClaims } from '../../fixtures/supabaseSession'
 import { requestPatientVerification } from '@/auth/actions/patientVerificationRequests'
 import { GET, POST } from '@/app/auth/callback/route'
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
@@ -12,6 +13,7 @@ const boundary = vi.hoisted(() => ({
   admin: {} as Record<string, ReturnType<typeof vi.fn>>,
   verify: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   setSession: vi.fn(),
 }))
 vi.mock('payload', async (load) => ({
@@ -27,8 +29,17 @@ vi.mock('payload', async (load) => ({
 }))
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createAdminClient: async () => ({ auth: { admin: boundary.admin } }),
-  createClient: async () => ({ auth: { getUser: boundary.getUser, setSession: boundary.setSession } }),
-  createVerificationClient: () => ({ auth: { verifyOtp: boundary.verify }, commitSession: boundary.setSession }),
+  createClient: async () => ({
+    auth: {
+      getUser: boundary.getUser,
+      getSession: async () => ({ data: { session: { access_token: 'offline-access' } }, error: null }),
+      getClaims: boundary.getClaims,
+    },
+  }),
+  createVerificationClient: () => ({
+    auth: { verifyOtp: boundary.verify, getClaims: boundary.getClaims },
+    commitSession: boundary.setSession,
+  }),
 }))
 
 const key = { version: 'offline-v1', secret: 'offline-only-verification-completion-key' }
@@ -42,6 +53,7 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-03T12:00:00Z'))
     vi.stubEnv('CI', 'false')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.invalid')
     vi.stubEnv('VERCEL_ENV', '')
     vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
     vi.stubEnv('AUTH_VERIFICATION_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [key] }))
@@ -61,13 +73,12 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
       getUserById: vi.fn(async () => ({ data: { user }, error: null })),
     }
     boundary.verify.mockReset().mockImplementation(async () => {
+      if (user.email_confirmed_at) return { data: { user: null, session: null }, error: { status: 400 } }
       user = { ...user, email_confirmed_at: new Date().toISOString() }
-      return {
-        data: { user, session: { user, access_token: 'offline-access', refresh_token: 'offline-refresh' } },
-        error: null,
-      }
+      return syntheticEmailVerification(user, 'magiclink')
     })
     boundary.getUser.mockReset().mockImplementation(async () => ({ data: { user }, error: null }))
+    boundary.getClaims.mockReset().mockResolvedValue(syntheticSessionClaims(subject, 'magiclink'))
     boundary.setSession.mockReset().mockResolvedValue({ error: null })
     await requestPatientVerification(storage.req, { email: user.email!, password: 'OfflinePatient123' })
   })
@@ -178,6 +189,44 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     expect((await submit(context)).status).toBe(400)
     expect(boundary.verify).not.toHaveBeenCalled()
   })
+  test.each(['oauth', 'magiclink'])(
+    'blocks a different %s session from resuming patient provisioning',
+    async (method) => {
+      const context = await staged()
+      const verify = boundary.verify.getMockImplementation()!
+      boundary.verify.mockImplementationOnce(async () => {
+        const result = await verify()
+        boundary.admin.getUserById!.mockResolvedValueOnce({ data: { user: null }, error: { status: 500 } })
+        return result
+      })
+      const first = await submit(context)
+      expect(first.status).toBe(503)
+      const cookie = first.cookies.get('findmydoc_patient_verification')!
+      boundary.getClaims.mockResolvedValue(syntheticSessionClaims(subject, method, crypto.randomUUID()))
+      expect((await submit({ ...context, cookie: `${cookie.name}=${cookie.value}` })).status).toBe(400)
+      expect(storage.rows.patients!.size).toBe(0)
+      expect(boundary.verify).toHaveBeenCalledOnce()
+    },
+  )
+
+  test('confirms the patient with the direct provider response even when a second service call would fail', async () => {
+    boundary.getClaims.mockResolvedValue({ data: null, error: { status: 503 } })
+    expect((await submit(await staged())).status).toBe(200)
+    expect(boundary.setSession).toHaveBeenCalledOnce()
+    expect(storage.rows.patients!.size).toBe(1)
+    expect(boundary.verify).toHaveBeenCalledOnce()
+  })
+
+  test('does not provision or sign in a matching patient when the first response carries OAuth evidence', async () => {
+    boundary.verify.mockImplementationOnce(async () => {
+      user = { ...user, email_confirmed_at: new Date().toISOString() }
+      return syntheticEmailVerification(user, 'oauth')
+    })
+    expect((await submit(await staged())).status).toBe(400)
+    expect(boundary.setSession).not.toHaveBeenCalled()
+    expect(storage.rows.patients!.size).toBe(0)
+  })
+
   test('retains a confirmed receipt when the post-consumption authority recheck is temporarily unavailable', async () => {
     const context = await staged()
     const verify = boundary.verify.getMockImplementation()!
@@ -247,14 +296,12 @@ describe('patient verification at the callback HTTP boundary with offline Auth s
     expect(boundary.verify).not.toHaveBeenCalled()
   })
   test('does not install a session or provision for a token belonging to another subject', async () => {
-    boundary.verify.mockResolvedValue({
-      data: {
-        user: { ...user, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email_confirmed_at: new Date().toISOString() },
-        session: {},
-      },
-      error: null,
+    boundary.verify.mockImplementationOnce(async () => {
+      user = { ...user, email_confirmed_at: new Date().toISOString() }
+      return syntheticEmailVerification({ ...user, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, 'magiclink')
     })
     const response = await submit(await staged())
+    expect(boundary.verify).toHaveBeenCalledOnce()
     expect(response.status).toBe(400)
     expect(boundary.setSession).not.toHaveBeenCalled()
     expect(

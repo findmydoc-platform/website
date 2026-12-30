@@ -266,8 +266,14 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const exp = Math.floor(Date.now() / 1000) + 86400
   const user = { id, email, app_metadata: { user_type: 'platform' }, user_metadata: {} }
   const accessTokens = new Map<string, typeof user>()
-  async function signIn(account = user) {
-    const token = await new SignJWT({ sub: account.id, session_id: randomUUID(), role: 'authenticated' })
+  async function signIn(account = user, method: 'password' | 'oauth' = 'password') {
+    const token = await new SignJWT({
+      sub: account.id,
+      session_id: randomUUID(),
+      role: 'authenticated',
+      aud: 'authenticated',
+      amr: [{ method, timestamp: Math.floor(Date.now() / 1000) }],
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime(exp)
@@ -477,6 +483,8 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       ).toBe(200)
     }
 
+    const unapproved = await editorRequest('active', { cookie: await signIn(user, 'oauth') })
+    expect(unapproved.status).toBe(401)
     const view = await editorRequest('active', { cookie })
     expect(view.status).toBe(200)
     expect(await view.json()).toEqual({ commit: active.commit, label: 'Aktiver Reset-Text' })

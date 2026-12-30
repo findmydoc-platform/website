@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
+import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 import { personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { COPY_EDITOR_SHELL_ROOT, copyEditorBrowserMode, vercelCopyEditor } from '@/features/uiCopy/editorOrigins'
 import {
@@ -73,10 +74,7 @@ const getHoldingRequestUser = async (request: NextRequest): Promise<User | null>
         setAll() {},
       },
     })
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser()
+    const { user, error } = await readSupabaseSessionUser(supabase.auth)
     return error ? null : user
   } catch {
     return null

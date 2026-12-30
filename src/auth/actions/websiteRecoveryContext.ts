@@ -22,6 +22,7 @@ const schema = z
     issuedAt: z.number().int(),
     expiresAt: z.number().int(),
     stage: z.enum(['pending', 'confirmed', 'password-updated', 'completed', 'signed-out']),
+    sessionId: z.uuid().optional(),
     progressReady: z.boolean().optional(),
     progressInitializing: z.boolean().optional(),
     progressAttempt: z.number().int().nonnegative().max(100).optional(),
@@ -107,7 +108,7 @@ export function pendingWebsiteRecovery(
     stage: 'pending',
   })
 }
-export function confirmedWebsiteRecovery(context: WebsiteRecoveryContext): WebsiteRecoveryContext {
+export function confirmedWebsiteRecovery(context: WebsiteRecoveryContext, sessionId: string): WebsiteRecoveryContext {
   const { tokenHash: _token, ...grant } = context
   const issuedAt = Date.now()
   return {
@@ -115,6 +116,7 @@ export function confirmedWebsiteRecovery(context: WebsiteRecoveryContext): Websi
     issuedAt,
     expiresAt: issuedAt + lifetime,
     stage: 'confirmed',
+    sessionId,
     progressReady: false,
     progressInitializing: false,
     progressAttempt: 0,

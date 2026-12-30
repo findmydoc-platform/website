@@ -7,6 +7,14 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `patient-access` | Patients can access their own record. The result limits requests without an ID to the patient's record. |
 | `password-reset` | The recovery flow selects an action for a single eligible patient, clinic staff member, or platform staff member. The selected action determines the Website or Clinic Dashboard callback. |
 | `publication` | Locale-specific publication status controls public read access. |
+| `session-browser`, `session-fragment` | The browser does not sign in automatically from a URL. An invitation fragment needs verified email session evidence. |
+| `session-code`, `session-verifier` | The callback reads only the local verifier and withholds new cookies until the exchange is verified. |
+| `invitation-link`, `invitation-claim`, `invitation-browser`, `invitation-binding` | Each tab must confirm its own invitation and the password change must use that verified session. |
+| `email-otp`, `session-password` | Only an eligible Supabase verification response can establish the email session. A password change uses its checked bearer token and disallows redirects. |
+| `password-rejection`, `protocol-password` | Only a definitive password rejection allows correction. An unknown write outcome must not release the Dashboard's password lock. |
+| `recovery-session`, `recovery-receipt`, `patient-session` | Confirmation and recovery receipts cannot be transferred between sessions. |
+| `session-method`, `session-transport`, `session-bearer` | The token must identify the same user and carry an accepted sign-in method. A malformed bearer request cannot use an unrelated cookie. |
+| `session-holding`, `session-principal` | Holding exceptions require a verified session. A second principal for the subject prevents staff access. |
 
 ## Check and report changes
 

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
 import type { NextRequest, NextResponse } from 'next/server'
 import { tokenHashDestinations as destinations, type TokenHashFlow } from './tokenHashDestinations'
 
@@ -6,6 +8,7 @@ export type { TokenHashFlow } from './tokenHashDestinations'
 export const TOKEN_HASH_CALLBACK_COOKIE = 'findmydoc_auth_token_hash'
 
 export type PendingTokenHashCallback = Readonly<{
+  flowId: string
   next: (typeof destinations)[TokenHashFlow]
   tokenHash: string
   type: TokenHashFlow
@@ -20,7 +23,8 @@ export function validateTokenHashCallback(request: NextRequest): PendingTokenHas
   const expectedNext = destinations[type]
   if (next !== expectedNext) return null
 
-  return { next: expectedNext, tokenHash, type }
+  if (['type', 'token_hash', 'next'].some((key) => request.nextUrl.searchParams.getAll(key).length !== 1)) return null
+  return { flowId: randomUUID(), next: expectedNext, tokenHash, type }
 }
 
 function encodePendingTokenHash(callback: PendingTokenHashCallback): string {
@@ -36,8 +40,10 @@ export function decodePendingTokenHash(value: string | undefined): PendingTokenH
     const candidate = parsed as Record<string, unknown>
     if (candidate.type !== 'invite') return null
     if (candidate.next !== destinations[candidate.type] || typeof candidate.tokenHash !== 'string') return null
-    if (!candidate.tokenHash) return null
+    const flowId = z.uuid().safeParse(candidate.flowId)
+    if (!candidate.tokenHash || !flowId.success) return null
     return {
+      flowId: flowId.data,
       next: destinations[candidate.type],
       tokenHash: candidate.tokenHash,
       type: candidate.type,

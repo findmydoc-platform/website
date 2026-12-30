@@ -5,7 +5,8 @@ import type { User } from '@supabase/supabase-js'
 import { AuthActions } from '@/collections/AuthActions'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
 import { bindAuthActionProtocol } from '@/auth/actions/protocol/http'
-import type { updateProtocolPassword } from '@/auth/actions/protocol/provider'
+import { bindProtocolPasswordCompletion } from '@/auth/actions/protocol/passwordCompletion'
+import type { updateSupabasePassword } from '@/auth/utilities/supabasePassword'
 import { createActionReference, type AuthActionProtocolKeys } from '@/auth/actions/protocol/credentials'
 import type { DashboardActionFlow } from '@/auth/actions/contracts'
 import { protectAuthActionProtocolStorage } from '@/auth/actions/protocol/storage'
@@ -182,7 +183,7 @@ function fixture(flow: DashboardActionFlow = 'clinic-invitation') {
     created_at: new Date(start).toISOString(),
   } as User
   const verifyUser = vi.fn(async () => user)
-  const updatePassword = vi.fn<typeof updateProtocolPassword>(async () => {
+  const updatePassword = vi.fn<typeof updateSupabasePassword>(async () => {
     calls.push('password')
     return { data: { user: { id: user.id } }, error: null }
   })
@@ -713,6 +714,45 @@ describe('Website auth-action HTTP protocol', () => {
     f.staff.email = 'changed@example.invalid'
     expect(await (await f.handle(complete, 'completeAction')).json()).toEqual(safeInvalid)
     expect(f.updatePassword).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    { status: 422, code: 'validation_failed' },
+    { status: 503, code: 'weak_password' },
+  ])('does not release the password lock for an uncertain provider response %j', async (error) => {
+    const f = fixture()
+    await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
+    f.updatePassword.mockResolvedValueOnce({ data: { user: null }, error })
+    expect((await f.handle(f.request('completeAction', f.completeBody), 'completeAction')).status).toBe(503)
+    const corrected = f.request('completeAction', { ...f.completeBody, password: 'corrected-offline-password' })
+    expect((await f.handle(corrected, 'completeAction')).status).toBe(503)
+    expect(f.updatePassword).toHaveBeenCalledOnce()
+    expect(f.action.state).toBe('confirmed')
+  })
+
+  it('reports an uncertain update and blocks a replacement invitation until reconciliation', async () => {
+    const f = fixture()
+    await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
+    const action = await f.actions.inspectDashboardAction({
+      id: f.action.id,
+      flow: 'clinic-invitation',
+      subject,
+      email,
+      state: 'confirmed',
+    })
+    const completion = bindProtocolPasswordCompletion(f.req, keys.environment)
+    expect(await completion.invitationRenewalBlocked(action)).toBe(false)
+    f.updatePassword.mockResolvedValueOnce({ data: { user: null }, error: { status: 503, code: undefined } })
+    const outcome = await completion.execute({
+      action,
+      subject,
+      requestId: randomUUID(),
+      verifyCurrentAuthority: async () => {},
+      updatePassword: () => f.updatePassword(token, password),
+    })
+    expect(f.updatePassword).toHaveBeenCalledOnce()
+    expect(outcome).toBe('unavailable')
+    expect(await completion.invitationRenewalBlocked(action)).toBe(true)
   })
 
   it('permits a corrected password only after a definitive pre-persistence rejection', async () => {

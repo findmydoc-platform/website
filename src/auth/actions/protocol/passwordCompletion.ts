@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { z } from 'zod'
 import type { AuthAction } from '@/payload-types'
 import { bindProtocolStorage } from './storage'
+import { isSupabasePasswordRejection } from '@/auth/utilities/supabaseAuthPolicy'
 
 const successSchema = z
   .object({
@@ -98,7 +99,7 @@ export function bindProtocolPasswordCompletion(req: PayloadRequest, environment:
       }
       const result = await input.updatePassword()
       if (result.error) {
-        if (result.error.status === 422 && ['weak_password', 'same_password'].includes(result.error.code ?? '')) {
+        if (isSupabasePasswordRejection(result.error)) {
           await remove(lock.id)
           return 'rejected'
         }

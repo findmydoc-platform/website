@@ -29,6 +29,94 @@
     "vitest.mutation.config.ts"
   ],
   "targets": {
+    "session-method": {
+      "mutate": "src/auth/utilities/sessionAuthentication.ts:23-44",
+      "tests": [
+        "tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts",
+        "tests/unit/auth/utilities/hydrateSessionFromHash.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/jwtValidation.ts",
+        "src/auth/utilities/hydrateSessionFromHash.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/invitationSession.ts"
+      ]
+    },
+    "session-transport": {
+      "mutate": "src/auth/utilities/jwtValidation.ts:182-184",
+      "tests": ["tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts"],
+      "dependencies": ["src/auth/utilities/supabaseAuthPolicy.ts", "src/auth/utilities/sessionAuthentication.ts"]
+    },
+    "session-holding": {
+      "decisions": "tests/unit/app/frontend/publicSiteMode.mutation-decisions.json",
+      "mutate": "src/proxy.ts:70-82",
+      "tests": [
+        "tests/unit/app/frontend/publicSiteMode.proxy.test.ts",
+        "tests/unit/posthog/holding-local-evaluation.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "session-principal": {
+      "mutate": "src/auth/utilities/userLookup.ts:33-36",
+      "tests": ["tests/unit/auth/utilities/userLookup.test.ts"],
+      "dependencies": ["src/auth/config/authConfig.ts", "tests/unit/helpers/testHelpers.ts"]
+    },
+    "session-code": {
+      "decisions": "tests/unit/app/auth/callback/route.mutation-decisions.json",
+      "mutate": "src/app/auth/callback/route.ts:95-103",
+      "tests": ["tests/unit/app/auth/callback/route.test.ts", "tests/unit/app/auth/callback/route.supabase.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/supaBaseServer.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/invitationSession.ts",
+        "src/app/api/auth/callback/route.ts",
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/utilities/tokenHashCallback.ts"
+      ]
+    },
+    "session-browser": {
+      "mutate": "src/auth/utilities/supaBaseClient.ts",
+      "tests": ["tests/unit/auth/utilities/supaBaseClient.test.ts"],
+      "dependencies": []
+    },
+    "session-verifier": {
+      "mutate": "src/auth/utilities/supaBaseServer.ts:76-83",
+      "tests": [
+        "tests/unit/auth/utilities/supaBaseServer.test.ts",
+        "tests/unit/app/auth/callback/route.supabase.test.ts"
+      ],
+      "dependencies": [
+        "src/app/auth/callback/route.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/app/api/auth/callback/route.ts",
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/utilities/tokenHashCallback.ts",
+        "src/auth/utilities/invitationSession.ts"
+      ]
+    },
+    "session-fragment": {
+      "mutate": "src/auth/utilities/hydrateSessionFromHash.ts:94-121",
+      "tests": [
+        "tests/unit/auth/utilities/hydrateSessionFromHash.test.ts",
+        "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx"
+      ],
+      "dependencies": [
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/invitationSession.ts",
+        "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
+        "src/auth/utilities/supabasePassword.ts"
+      ]
+    },
     "patient-access": {
       "mutate": "src/access/isPatient.ts",
       "tests": ["tests/unit/access/isPatient.test.ts"],
@@ -66,7 +154,160 @@
         "tests/unit/helpers/testHelpers.ts"
       ],
       "decisions": "tests/unit/collections/localizedPublicationAccess.mutation-decisions.json"
+    },
+    "session-bearer": {
+      "decisions": "tests/unit/auth/utilities/supabaseAuthPolicy.mutation-decisions.json",
+      "mutate": "src/auth/utilities/supabaseAuthPolicy.ts:37-41",
+      "tests": [
+        "tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts",
+        "tests/unit/endpoints/uiCopyAuthorEditor.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/jwtValidation.ts",
+        "src/features/uiCopy/author/session.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "invitation-link": {
+      "mutate": "src/auth/utilities/tokenHashCallback.ts:41-47",
+      "tests": ["tests/unit/app/api/auth/callback.test.ts", "tests/unit/app/auth/callback/route.test.ts"],
+      "dependencies": [
+        "src/app/api/auth/callback/route.ts",
+        "src/app/auth/callback/route.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/invitationSession.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "invitation-claim": {
+      "mutate": "src/app/api/auth/callback/route.ts:31-57",
+      "tests": ["tests/unit/app/api/auth/callback.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/tokenHashCallback.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/invitationSession.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/utilities/supaBaseServer.ts"
+      ]
+    },
+    "invitation-browser": {
+      "mutate": "src/auth/browser/confirmTokenHash.ts:17-23",
+      "tests": ["tests/unit/app/frontend/auth/confirm/ConfirmTokenHashForm.test.tsx"],
+      "dependencies": [
+        "src/auth/utilities/invitationSession.ts",
+        "src/app/(frontend)/auth/confirm/ConfirmTokenHashForm.tsx",
+        "src/auth/utilities/tokenHashDestinations.ts"
+      ]
+    },
+    "invitation-binding": {
+      "mutate": "src/auth/utilities/invitationSession.ts",
+      "tests": [
+        "tests/unit/auth/utilities/hydrateSessionFromHash.test.ts",
+        "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx",
+        "tests/unit/app/frontend/auth/confirm/ConfirmTokenHashForm.test.tsx"
+      ],
+      "dependencies": [
+        "src/auth/utilities/hydrateSessionFromHash.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
+        "src/auth/browser/confirmTokenHash.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/supabasePassword.ts"
+      ]
+    },
+    "recovery-session": {
+      "mutate": "src/auth/actions/websiteRecoveryCompletion.ts:136-141",
+      "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
+      "dependencies": [
+        "src/auth/actions/websiteRecoveryContext.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/utilities/supaBaseServer.ts"
+      ]
+    },
+    "recovery-receipt": {
+      "mutate": "src/auth/actions/websiteRecoveryContext.ts:114-124",
+      "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
+      "dependencies": [
+        "src/auth/actions/websiteRecoveryCompletion.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts"
+      ]
+    },
+    "patient-session": {
+      "mutate": "src/auth/actions/patientVerificationCompletion.ts:110-119",
+      "tests": ["tests/unit/auth/patientVerificationCompletion.test.ts"],
+      "dependencies": [
+        "src/auth/actions/patientVerificationContext.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/utilities/supaBaseServer.ts"
+      ]
+    },
+    "email-otp": {
+      "mutate": "src/auth/utilities/serverEmailOtp.ts:18-33",
+      "tests": ["tests/unit/app/api/auth/callback.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/supaBaseServer.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/app/api/auth/callback/route.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "session-password": {
+      "mutate": "src/auth/utilities/supabasePassword.ts:29-55",
+      "tests": [
+        "tests/unit/auth/authActionProtocolProvider.test.ts",
+        "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx"
+      ],
+      "dependencies": [
+        "src/auth/actions/protocol/http.ts",
+        "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
+        "src/auth/utilities/hydrateSessionFromHash.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/invitationSession.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "password-rejection": {
+      "mutate": "src/auth/utilities/supabaseAuthPolicy.ts:57-58",
+      "tests": [
+        "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx",
+        "tests/unit/auth/authActionProtocolHttp.test.ts",
+        "tests/unit/auth/websiteRecoveryCompletion.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/utilities/supabasePassword.ts",
+        "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
+        "src/auth/actions/protocol/http.ts",
+        "src/auth/actions/protocol/passwordCompletion.ts",
+        "src/auth/actions/websiteRecoveryCompletion.ts",
+        "tests/fixtures/supabaseSession.ts"
+      ]
+    },
+    "protocol-password": {
+      "mutate": "src/auth/actions/protocol/passwordCompletion.ts:101-107",
+      "tests": ["tests/unit/auth/authActionProtocolHttp.test.ts"],
+      "dependencies": [
+        "src/auth/actions/protocol/http.ts",
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/utilities/supabasePassword.ts"
+      ]
     }
   },
-  "exclusions": {}
+  "exclusions": {
+    "src/auth/actions/patientVerificationContext.ts": "The only change adds the optional session identifier to the encrypted receipt schema. The patient-session target checks the identifier on a retry after the full cookie round trip.",
+    "src/auth/actions/protocol/http.ts": "Only the import and local names of the provider functions changed. The session-password target covers the shared transport and runs again if this adapter changes."
+  }
 }

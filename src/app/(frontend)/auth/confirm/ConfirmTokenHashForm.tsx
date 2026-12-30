@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from '@/components/molecules/Link/NavigationLink'
 import { confirmTokenHash } from '@/auth/browser/confirmTokenHash'
-import { tokenHashDestinations, type TokenHashFlow } from '@/auth/utilities/tokenHashDestinations'
+import type { TokenHashFlow } from '@/auth/utilities/tokenHashDestinations'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/atoms/card'
@@ -17,11 +17,11 @@ export function ConfirmTokenHashForm({ type }: Readonly<{ type: TokenHashFlow }>
     setError(false)
     try {
       const result = await confirmTokenHash(type)
-      if (result !== 'confirmed') {
+      if (!result) {
         setError(true)
         return
       }
-      window.location.assign(tokenHashDestinations[type])
+      window.location.assign(result)
     } catch {
       setError(true)
     } finally {

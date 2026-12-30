@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { NextRequest } from 'next/server'
+import { syntheticSessionClaims } from '../../../fixtures/supabaseSession'
 import { UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
 import nextConfig from '../../../../next.config.js'
 
@@ -18,6 +19,7 @@ import {
 const mocks = vi.hoisted(() => ({
   createServerClient: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   logCrawlerRequest: vi.fn(),
   resolveHoldingMode: vi.fn(),
 }))
@@ -64,12 +66,15 @@ describe('public site mode proxy', () => {
     mocks.createServerClient.mockReturnValue({
       auth: {
         getUser: mocks.getUser,
+        getSession: async () => ({ data: { session: { access_token: 'cookie-token' } }, error: null }),
+        getClaims: mocks.getClaims,
       },
     })
     mocks.getUser.mockResolvedValue({
       data: { user: null },
       error: null,
     })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'password'))
   })
 
   afterEach(() => {
@@ -439,6 +444,18 @@ describe('public site mode proxy', () => {
     },
   )
 
+  it('keeps holding mode for an unapproved OAuth session of an existing staff user', async () => {
+    mockHoldingMode('holding')
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
+      error: null,
+    })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'oauth'))
+    const response = await proxy(new NextRequest('https://findmydoc.eu/clinics/example'))
+    expect(response.status).toBe(404)
+    expect(mocks.getClaims).toHaveBeenCalledWith('cookie-token')
+  })
+
   it('allows platform users to bypass temporary landing mode', async () => {
     mockHoldingMode('holding')
     mocks.getUser.mockResolvedValue({
@@ -446,10 +463,11 @@ describe('public site mode proxy', () => {
       error: null,
     })
 
-    const request = new NextRequest('https://findmydoc.eu/posts/example')
+    const request = new NextRequest('https://findmydoc.eu/clinics/example')
     const response = await proxy(request)
 
     expect(response.status).toBe(200)
+    expect(mocks.getClaims).toHaveBeenCalledWith('cookie-token')
     expect(response.headers.get(SEARCH_ROBOTS_HEADER)).toBe(SEARCH_ROBOTS_HEADER_VALUE)
   })
 

@@ -38,6 +38,30 @@ requests are server-to-server.
 
 ## Authorization and Integrity
 
+For both cookies and bearer requests, the website passes the same access token to Supabase `getUser` and
+`getClaims`. The subject must match the current user. The signed claims must identify an authenticated session
+with a valid `session_id` and an accepted password or email authentication method in `amr`. Refresh and second
+factor entries alone cannot establish the sign-in method. OAuth, mixed OAuth and password evidence, and unknown
+methods fail closed. Linking a Google identity to an account leaves its password sessions unchanged. An invalid
+bearer credential cannot fall back to a cookie.
+
+The generic code callback reads only the local PKCE verifier. Both the code exchange and the invitation TokenHash
+confirmation stage cookies until the session passes these checks. Each pending invitation has a random identifier.
+The confirmation tab must present the identifier that matches the current cookie before the server consumes the link.
+
+For one-time email links, a fresh server client with no incoming session sends the token hash to the configured
+Supabase project over HTTPS. It refuses redirects. The Website checks the returned user, session, issuer, expiry
+and email sign-in evidence directly in that response. This avoids a second provider call between consuming the link
+and saving the receipt. Only the server's verification adapter can supply that response. Browser tokens and all
+subsequent requests still require independent verification with Supabase.
+
+The browser client disables automatic URL sign-in. The invitation page removes the fragment before analytics starts.
+Native links verify the access token before installing it. Server callbacks pass a fingerprint of the verified subject
+and session in the fragment. The fingerprint alone grants no access. The form checks the signed session against the
+original fingerprint when it opens and again when it submits. It writes the password with that exact token. A token
+refresh within the same session works. A second tab that switches sessions cannot redirect the password change.
+A temporary verification failure keeps the form available for a manual retry in the original tab.
+
 `app_metadata.user_type` selects only `platform`, `clinic`, or `patient`. It never grants role, clinic, or approval. Payload reads those facts from the resolved principal for every request and rejects missing, duplicate, conflicting, or ineligible staff principals.
 
 Platform roles are `admin`, `support`, and `content-manager`; new platform principals default to `support`. Only the trusted operations path or an existing administrator can assign a platform role. Personal Dashboard access requires approved staff, synchronized identity and matching [activation evidence](clinic-participation.md). The [bootstrap](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) can return an empty clinic list. Each clinic operation checks the current assignment and participation. Rejected and deleted clinics remain inaccessible. Public publication is independent. A requested clinic ID never grants authority.
@@ -115,6 +139,8 @@ Patient provisioning remains the established ensure-on-auth flow. Staff deletion
 Invite and recovery email templates use `TokenHash`, not browser hash tokens. The callback `GET` validates the fixed
 flow and internal destination but does not consume the token. A same-origin confirmation `POST` performs `verifyOtp`.
 Website patient and platform recovery require the matching private AuthAction and a signed ten-minute context.
+Patient verification and recovery bind confirmed receipts to the verified session ID. A retry or password change
+requires the same session, even for the same account. Local cleanup can still finish after a confirmed sign-out.
 Password completion updates Supabase before completing the action, then revokes all refresh-token sessions and clears
 the Website session. It returns the fixed patient or platform sign-in route. Already-issued access JWTs can remain
 valid until expiry. [The completion contract](auth-actions.md#website-recovery-completion) describes technical retries.

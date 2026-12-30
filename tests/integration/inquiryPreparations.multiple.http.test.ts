@@ -11,6 +11,7 @@ import { GET as openConfirmation, POST as confirm } from '@/app/auth/callback/ro
 import { readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 import config from '@payload-config'
+import { syntheticEmailVerification, syntheticSessionClaims } from '../fixtures/supabaseSession'
 import { createActiveClinicPair, createClinicPair } from '../fixtures/clinicPair'
 import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
@@ -33,6 +34,12 @@ vi.mock('next/server.js', async (importOriginal) => ({
 vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
+      getSession: async () => ({
+        data: { session: provider.session ? { access_token: 'synthetic-patient' } : null },
+        error: null,
+      }),
+      getClaims: async (token: string) =>
+        syntheticSessionClaims(token === 'synthetic-patient' ? provider.user?.id : undefined, 'magiclink'),
       getUser: async (token?: string) => ({
         data: { user: token === 'synthetic-patient' || provider.session ? provider.user : null },
         error: null,
@@ -70,13 +77,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
     auth: {
       verifyOtp: async () => {
         provider.user = { ...provider.user!, email_confirmed_at: new Date().toISOString() }
-        return {
-          data: {
-            user: provider.user,
-            session: { user: provider.user, access_token: 'synthetic-patient', refresh_token: 'synthetic-refresh' },
-          },
-          error: null,
-        }
+        return syntheticEmailVerification(provider.user, 'magiclink')
       },
     },
     commitSession: async () => {
@@ -107,6 +108,7 @@ describe('multiple individually authorized inquiry HTTP journey', () => {
   const doctors = new Map<number, number | string>()
   beforeEach(() => {
     vi.stubEnv('CI', 'false')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://auth.example.invalid')
     vi.stubEnv('AUTH_VERIFICATION_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys: [key] }))
   })
   afterEach(() => {

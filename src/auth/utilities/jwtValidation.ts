@@ -1,8 +1,9 @@
 import { createClient } from '@/auth/utilities/supaBaseServer'
 import type { AuthData } from '@/auth/types/authTypes'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
+import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 import {
-  extractTokenFromHeader,
+  readBearerCredential,
   isTemporarySupabaseAuthError,
   type SupabaseAuthErrorLike,
   validateSupabaseUser,
@@ -63,10 +64,7 @@ export async function validateSupabaseBearerToken({
 
   try {
     const supabaseClient = await createClient()
-    const {
-      data: { user },
-      error,
-    } = await supabaseClient.auth.getUser(token)
+    const { user, error } = await readSupabaseSessionUser(supabaseClient.auth, token)
 
     if (error) {
       const unavailable = isTemporarySupabaseAuthError(error)
@@ -181,7 +179,8 @@ export async function extractSupabaseUserData({
   headers?: Headers
   logger?: ServerLogger
 } = {}): Promise<AuthData | null> {
-  const token = extractTokenFromHeader(headers)
+  const { status, token } = readBearerCredential(headers)
+  if (status === 'invalid') return null
   const activeLogger = await getSupabaseLogger({ headers, logger })
 
   try {
@@ -192,10 +191,7 @@ export async function extractSupabaseUserData({
       return result.status === 'authenticated' ? result.authData : null
     } else {
       const supabaseClient = await createClient()
-      const {
-        data: { user: sessionUser },
-        error,
-      } = await supabaseClient.auth.getUser()
+      const { user: sessionUser, error } = await readSupabaseSessionUser(supabaseClient.auth)
 
       if (error) {
         const logPayload = {

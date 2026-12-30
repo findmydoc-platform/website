@@ -2,7 +2,8 @@ import { completeInquiryPreparationAccount } from '@/features/inquiryCommunicati
 import type { User } from '@supabase/supabase-js'
 import { APIError, createLocalReq, getPayload } from 'payload'
 import configPromise from '@/payload.config'
-import { createAdminClient, createClient, createVerificationClient } from '@/auth/utilities/supaBaseServer'
+import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
+import { createAdminClient, createClient } from '@/auth/utilities/supaBaseServer'
 import { ensurePatientOnAuth } from '@/hooks/ensurePatientOnAuth'
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 import { authActionPolicies } from './contracts'
@@ -10,6 +11,7 @@ import { bindAuthActions } from './lifecycle'
 import { resolveVerificationKeys } from './verificationConfiguration'
 import { verificationCorrelations } from './verificationCorrelation'
 import type { PatientVerificationContext } from './patientVerificationContext'
+import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 
 const policy = authActionPolicies['patient-verification']
 export class InvalidPatientVerification extends Error {}
@@ -106,22 +108,23 @@ export async function patientVerificationAuthority() {
       let commitConfirmation: (() => Promise<void>) | undefined
       if (context.stage === 'confirmed') {
         const supabase = await createClient()
-        const result = await supabase.auth.getUser()
+        const result = await readSupabaseSessionUser(supabase.auth)
         if (result.error) providerFailure(result.error)
-        user = result.data.user
+        if (!context.sessionId || result.sessionId !== context.sessionId) invalid()
+        user = result.user
       } else {
-        const verification = createVerificationClient()
-        const result = await verification.auth.verifyOtp({
-          token_hash: context.tokenHash!,
-          type: 'magiclink',
-        })
-        if (result.error) providerFailure(result.error)
-        if (!result.data.session || !verified(result.data.user, expected)) invalid()
-        user = result.data.user
+        const verification = await verifyServerEmailOtp(context.tokenHash!, 'magiclink')
+        if (verification.error) providerFailure(verification.error)
+        user = verification.user
         const { tokenHash: _token, ...receipt } = context
         commitConfirmation = async () => {
           await verification.commitSession()
-          saveConfirmation({ ...receipt, expiresAt: Date.parse(action.expiresAt), stage: 'confirmed' })
+          saveConfirmation({
+            ...receipt,
+            sessionId: verification.proof.sessionId,
+            expiresAt: Date.parse(action.expiresAt),
+            stage: 'confirmed',
+          })
         }
       }
       if (!verified(user, expected)) invalid()

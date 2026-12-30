@@ -129,6 +129,27 @@ describe('Admin LoginPage', () => {
     return pageModule.default
   }
 
+  it.each([
+    ['auth_callback_failed', 'warning'],
+    ['untrusted', undefined],
+  ])('only shows a safe warning for a recognized callback outcome (%s)', async (message, variant) => {
+    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
+    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
+    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({ status: 'no_platform_staff' })
+    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
+    const LoginPage = await getPageModule()
+    const result = await LoginPage({ searchParams: Promise.resolve({ message }) })
+    const root = getLoginRootElement(result as LoginPageElement)
+    const children = React.Children.toArray(root.props.children) as React.ReactElement<{
+      message?: string
+      variant?: string
+    }>[]
+    const status = children[1]?.props
+    expect(status?.variant).toBe(variant)
+    if (variant) expect(status?.message).toBeTruthy()
+    expect(status?.message).not.toBe(message)
+  })
+
   it('keeps login visible and logs a warning when no local platform staff exists', async () => {
     const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
     const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')

@@ -10,10 +10,22 @@ import { Input } from '@/components/atoms/input'
 import { Label } from '@/components/atoms/label'
 import { Button } from '@/components/atoms/button'
 import { Alert } from '@/components/atoms/alert'
+import { updateSupabasePassword } from '@/auth/utilities/supabasePassword'
+import { invitationBinding } from '@/auth/utilities/invitationSession'
+import { isSupabasePasswordRejection, isTemporarySupabaseAuthError } from '@/auth/utilities/supabaseAuthPolicy'
 import { createClient } from '@/auth/utilities/supaBaseClient'
-import { hydrateSessionFromHash } from '@/auth/utilities/hydrateSessionFromHash'
+import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
+import { prepareInvitationSession, InvitationVerificationUnavailable } from '@/auth/utilities/hydrateSessionFromHash'
 import { resolvePasswordResetLoginTarget, type PasswordResetLoginTarget } from '@/auth/utilities/loginRedirects'
 import { usePublicFormValidation } from '@/components/molecules/PublicFormValidation'
+
+function focusPassword(input: HTMLInputElement | null) {
+  input?.focus()
+}
+
+function focusAfterRetry(input: HTMLInputElement | null) {
+  if (input && document.activeElement === document.body) input.focus()
+}
 
 const expiredRecoveryHref = '/auth/password/reset?reason=expired'
 
@@ -29,10 +41,34 @@ const passwordSchema = z
 
 type PasswordState = z.infer<typeof passwordSchema>
 
+async function currentInviteSession(supabase: ReturnType<typeof createClient>, expected: string | undefined) {
+  try {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession()
+    if (isTemporarySupabaseAuthError(error)) return { status: 'unavailable' } as const
+    if (error || !session?.user?.id || !expected) return { status: 'invalid' } as const
+    const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
+    if (proof.status !== 'verified') return proof
+    if ((await invitationBinding(proof)) !== expected) return { status: 'invalid' } as const
+    return {
+      status: 'verified',
+      subject: proof.subject,
+      accessToken: session.access_token,
+      userType: session.user.app_metadata?.user_type,
+    } as const
+  } catch {
+    return { status: 'unavailable' } as const
+  }
+}
+
 function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: string; error?: string }) {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
-  const sessionFromLink = useRef<ReturnType<typeof hydrateSessionFromHash> | undefined>(undefined)
+  const sessionFromLink = useRef<ReturnType<typeof prepareInvitationSession> | undefined>(undefined)
+  const [retrySession, setRetrySession] = useState<(() => Promise<void>) | null>(null)
+  const [retryStarted, setRetryStarted] = useState(false)
   const [isSessionReady, setSessionReady] = useState(false)
   const [loginTarget, setLoginTarget] = useState<PasswordResetLoginTarget>(() =>
     resolvePasswordResetLoginTarget(undefined, clinicLoginHref),
@@ -59,32 +95,36 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
       let active = true
 
       const checkSession = async () => {
+        if (!active) return
+        setRetrySession(null)
         if (error) {
           router.replace(expiredRecoveryHref)
           return
         }
 
+        let expected: string | undefined
         try {
-          sessionFromLink.current ??= hydrateSessionFromHash(supabase)
-          await sessionFromLink.current
-        } catch (_setSessionError) {
-          if (active) {
-            router.replace(expiredRecoveryHref)
-          }
+          sessionFromLink.current ??= prepareInvitationSession(supabase)
+          expected = await sessionFromLink.current()
+        } catch (failure) {
+          if (!active) return
+          if (failure instanceof InvitationVerificationUnavailable) setRetrySession(() => checkSession)
+          else router.replace(expiredRecoveryHref)
           return
         }
 
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
+        const session = await currentInviteSession(supabase, expected)
         if (!active) return
-
-        if (!session) {
+        if (session.status === 'unavailable') {
+          setRetrySession(() => checkSession)
+          return
+        }
+        if (session.status !== 'verified') {
           router.replace(expiredRecoveryHref)
           return
         }
 
-        setLoginTarget(resolvePasswordResetLoginTarget(session.user.app_metadata?.user_type, clinicLoginHref))
+        setLoginTarget(resolvePasswordResetLoginTarget(session.userType, clinicLoginHref))
         setSessionReady(true)
       }
 
@@ -103,6 +143,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
     event.preventDefault()
     if (!isSessionReady) return
 
+    setRetryStarted(false)
     setFormState((prev) => ({ ...prev, error: null, success: false }))
 
     const form = event.currentTarget
@@ -131,10 +172,30 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
 
     setFormState({ status: 'saving', error: null, success: false })
 
-    const { error } = await supabase.auth.updateUser({ password: validation.data.password })
+    const current = await currentInviteSession(supabase, await sessionFromLink.current?.())
+    if (current.status === 'unavailable') {
+      setFormState({ status: 'idle', error: 'We could not verify your session. Please try again.', success: false })
+      return
+    }
+    if (current.status !== 'verified') {
+      setSessionReady(false)
+      router.replace(expiredRecoveryHref)
+      return
+    }
 
-    if (error) {
-      setFormState({ status: 'idle', error: error.message || 'Unable to set your password.', success: false })
+    const result = await updateSupabasePassword(current.accessToken, validation.data.password).catch(() => null)
+    if (isSupabasePasswordRejection(result?.error)) {
+      setFormState({ status: 'idle', error: null, success: false })
+      formValidation.setCustomFieldError(
+        'password',
+        result.error.code === 'weak_password'
+          ? 'Choose a stronger password.'
+          : 'Choose a password you have not used for this account.',
+      )
+      return
+    }
+    if (result?.data.user?.id !== current.subject) {
+      setFormState({ status: 'idle', error: 'Unable to set your password. Please try again.', success: false })
       return
     }
 
@@ -143,6 +204,13 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
   }
 
   const isSaving = formState.status === 'saving'
+  const isRetrying = retryStarted && !isSessionReady && !retrySession
+  const passwordRef =
+    formValidation.getFieldError('password') && !isSaving
+      ? focusPassword
+      : retryStarted && isSessionReady
+        ? focusAfterRetry
+        : undefined
 
   return (
     <div className="flex items-start justify-center px-4 py-12">
@@ -159,7 +227,36 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
             onInvalid={formValidation.handleInvalid}
             noValidate
           >
-            {formState.error && <Alert variant="error">{formState.error}</Alert>}
+            {(retrySession || isRetrying) && (
+              <div className="space-y-3">
+                {isRetrying ? (
+                  <Alert variant="info" role="status">
+                    Checking your invitation…
+                  </Alert>
+                ) : (
+                  <Alert variant="error" role="alert">
+                    We could not verify your invitation. Check your connection and try again.
+                  </Alert>
+                )}
+                <Button
+                  type="button"
+                  className="w-full aria-disabled:cursor-wait aria-disabled:opacity-60"
+                  aria-disabled={isRetrying}
+                  onClick={() => {
+                    if (!retrySession) return
+                    setRetryStarted(true)
+                    void retrySession()
+                  }}
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
+            {formState.error && (
+              <Alert variant="error" role="alert">
+                {formState.error}
+              </Alert>
+            )}
             {formState.success && (
               <Alert className="space-y-2" variant="success" role="status">
                 <p>Password set successfully.</p>
@@ -175,8 +272,10 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
               <Label htmlFor="password">New password</Label>
               <Input
                 id="password"
+                ref={passwordRef}
                 name="password"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={8}
                 disabled={!isSessionReady || isSaving}
@@ -193,6 +292,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
                 id="confirmPassword"
                 name="confirmPassword"
                 type="password"
+                autoComplete="new-password"
                 required
                 disabled={!isSessionReady || isSaving}
                 onChange={formValidation.handleFieldChange}

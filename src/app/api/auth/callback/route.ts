@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/auth/utilities/supaBaseServer'
+import { z } from 'zod'
+import { invitationBinding } from '@/auth/utilities/invitationSession'
+import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
 import {
   applyPrivateAuthHeaders,
   clearPendingTokenHashCookie,
@@ -29,25 +31,31 @@ export async function POST(request: NextRequest) {
   const callback = decodePendingTokenHash(request.cookies.get(TOKEN_HASH_CALLBACK_COOKIE)?.value)
   if (!callback) return jsonResponse({ code: 'INVALID_OR_EXPIRED_LINK' }, 400)
 
-  let verificationError: unknown
+  const confirmation = z.strictObject({ flowId: z.literal(callback.flowId) })
   try {
-    const supabase = await createClient()
-    const { error } = await supabase.auth.verifyOtp({
-      token_hash: callback.tokenHash,
-      type: callback.type,
-    })
-    verificationError = error
+    if (!confirmation.safeParse(await request.json()).success)
+      return jsonResponse({ code: 'INVALID_OR_EXPIRED_LINK' }, 400)
   } catch {
-    return jsonResponse({ code: 'VERIFICATION_TEMPORARILY_UNAVAILABLE' }, 503)
+    return jsonResponse({ code: 'INVALID_OR_EXPIRED_LINK' }, 400)
   }
 
-  if (verificationError && !isDefinitiveVerificationRejection(verificationError)) {
-    return jsonResponse({ code: 'VERIFICATION_TEMPORARILY_UNAVAILABLE' }, 503)
+  const unavailable = () => jsonResponse({ code: 'VERIFICATION_TEMPORARILY_UNAVAILABLE' }, 503)
+  const rejected = () => {
+    const response = jsonResponse({ code: 'INVALID_OR_EXPIRED_LINK' }, 400)
+    clearPendingTokenHashCookie(response)
+    return response
   }
-
-  const response = verificationError
-    ? jsonResponse({ code: 'INVALID_OR_EXPIRED_LINK' }, 400)
-    : jsonResponse({ redirectTo: callback.next }, 200)
-  clearPendingTokenHashCookie(response)
-  return response
+  try {
+    const verification = await verifyServerEmailOtp(callback.tokenHash, callback.type)
+    if (verification.error) return isDefinitiveVerificationRejection(verification.error) ? rejected() : unavailable()
+    const response = jsonResponse(
+      { redirectTo: callback.next, invitation: await invitationBinding(verification.proof) },
+      200,
+    )
+    await verification.commitSession()
+    clearPendingTokenHashCookie(response)
+    return response
+  } catch {
+    return unavailable()
+  }
 }

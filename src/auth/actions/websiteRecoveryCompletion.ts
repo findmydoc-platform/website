@@ -4,7 +4,6 @@ import configPromise from '@/payload.config'
 import {
   createAdminClient,
   createClient,
-  createVerificationClient,
   clearLocalAuthSession,
   signOutRecoverySession,
 } from '@/auth/utilities/supaBaseServer'
@@ -19,6 +18,9 @@ import { confirmedWebsiteRecovery, type WebsiteRecoveryContext } from './website
 import { withWebsiteRecoveryExecution, type RecoveryExecution } from './websiteRecoveryExecution'
 import { websiteRecoveryProgress } from './websiteRecoveryProgress'
 import { completeInquiryPreparationAccount } from '@/features/inquiryCommunication/service'
+import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
+import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
+import { isSupabasePasswordRejection } from '@/auth/utilities/supabaseAuthPolicy'
 
 export class InvalidWebsiteRecovery extends Error {}
 export class RecoveryPasswordRejected extends Error {}
@@ -131,16 +133,11 @@ export async function websiteRecoveryAuthority() {
           if (context.progressReady && !initial?.own) invalid()
           let grant = context
           if (context.stage === 'pending') {
-            const verification = createVerificationClient(execution.signal)
-            const result = await verification.auth.verifyOtp({ token_hash: context.tokenHash!, type: 'recovery' })
+            const verification = await verifyServerEmailOtp(context.tokenHash!, 'recovery', execution.signal)
             execution.assertActive()
-            if (result.error) providerFailure(result.error)
-            if (
-              !result.data.session ||
-              !matches(result.data.user, source.user.id, source.user.email!, source.principal.userType)
-            )
-              invalid()
-            grant = confirmedWebsiteRecovery(context)
+            if (verification.error) providerFailure(verification.error)
+            if (!matches(verification.user, source.user.id, source.user.email!, source.principal.userType)) invalid()
+            grant = confirmedWebsiteRecovery(context, verification.proof.sessionId)
             try {
               await load(context.actionId, grant, execution)
             } catch (error) {
@@ -158,10 +155,15 @@ export async function websiteRecoveryAuthority() {
           } else {
             const client = await createClient(execution.signal)
             execution.assertActive()
-            const result = await client.auth.getUser()
+            const result = await readSupabaseSessionUser(client.auth)
             execution.assertActive()
             if (result.error) providerFailure(result.error)
-            if (!matches(result.data.user, source.user.id, source.user.email!, source.principal.userType)) invalid()
+            if (
+              !context.sessionId ||
+              result.sessionId !== context.sessionId ||
+              !matches(result.user, source.user.id, source.user.email!, source.principal.userType)
+            )
+              invalid()
           }
           const { action, user } = await load(context.actionId, grant, execution)
           const progress = websiteRecoveryProgress(action, environment, keys)
@@ -221,10 +223,15 @@ export async function websiteRecoveryAuthority() {
           }
           const client = await createClient(execution.signal)
           execution.assertActive()
-          const identity = await client.auth.getUser()
+          const identity = await readSupabaseSessionUser(client.auth)
           execution.assertActive()
           if (identity.error) providerFailure(identity.error)
-          if (!matches(identity.data.user, source.user.id, source.user.email!, source.principal.userType)) invalid()
+          if (
+            !context.sessionId ||
+            identity.sessionId !== context.sessionId ||
+            !matches(identity.user, source.user.id, source.user.email!, source.principal.userType)
+          )
+            invalid()
           let grant = context
           const progress = websiteRecoveryProgress(source.action, environment, keys)
           const current = progress.read(source.user)
@@ -252,7 +259,7 @@ export async function websiteRecoveryAuthority() {
             const result = await client.auth.updateUser({ password })
             execution.assertActive()
             if (result.error) {
-              if (result.error.status === 422 && ['weak_password', 'same_password'].includes(result.error.code ?? '')) {
+              if (isSupabasePasswordRejection(result.error)) {
                 const nextAttempt = grant.progressAttempt! + 1
                 await progress.write('ready', nextAttempt, execution)
                 const fresh = await load(context.actionId, grant, execution)

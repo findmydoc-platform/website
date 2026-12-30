@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { googleIdentity } from '@/auth/workspace/identity'
 import { createChallenge, extendChallenge, readChallenge } from '@/auth/workspace/nonce'
-import { previewOrigin, workspaceClient, workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { previewOrigin, workspaceClient, workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 
 const email = 'offline@findmydoc.eu'
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -19,10 +19,16 @@ afterEach(() => {
 })
 
 describe('Workspace sign-in availability', () => {
+  const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
+  it('requires the actual Development host without trusting forwarding headers', () => {
+    expect(workspaceConfiguration()).toBeNull()
+    expect(workspaceConfiguration(new Headers({ 'x-forwarded-host': new URL(workspaceOrigin).host }))).toBeNull()
+    expect(workspaceConfiguration(new Headers({ host: 'localhost:3001' }))).toBeNull()
+  })
   it('enables an explicitly configured local development client', () => {
     vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', undefined)
     vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', undefined)
-    expect(workspaceConfiguration()?.clientId).toBe(workspaceClient)
+    expect(workspaceConfiguration(localHeaders)?.clientId).toBe(workspaceClient)
   })
   it.each(['production', 'staging', undefined])(
     'rejects an unsupported environment %s even with consistent deployment metadata',
@@ -37,7 +43,7 @@ describe('Workspace sign-in availability', () => {
         vi.stubEnv(key, target)
       }
       vi.stubEnv('NEXT_PUBLIC_SERVER_URL', undefined)
-      expect(workspaceConfiguration()).toBeNull()
+      expect(workspaceConfiguration(localHeaders)).toBeNull()
     },
   )
   it('enables Google only on the shared Preview host without requiring a build token', async () => {
@@ -90,7 +96,7 @@ describe('Workspace sign-in availability', () => {
     ['NEXT_PUBLIC_SUPABASE_URL', 'https://outside.invalid'],
   ])('stays disabled with incomplete or conflicting %s', (key, value) => {
     vi.stubEnv(key, value)
-    expect(workspaceConfiguration()).toBeNull()
+    expect(workspaceConfiguration(localHeaders)).toBeNull()
   })
 })
 

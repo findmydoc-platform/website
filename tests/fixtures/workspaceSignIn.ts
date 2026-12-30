@@ -42,10 +42,10 @@ export async function workspaceProvider(
   }
   const signingKey = crypto.getRandomValues(new Uint8Array(32))
   let tokenVersion = 0
-  const accessToken = async (id = sessionId, method = 'oauth') =>
+  const accessToken = async (id = sessionId, method = 'oauth', userId = subject) =>
     new SignJWT({
       aud: 'authenticated',
-      sub: subject,
+      sub: userId,
       role: 'authenticated',
       session_id: id,
       jti: String(++tokenVersion),
@@ -93,11 +93,40 @@ export async function workspaceProvider(
     return token
   }
   const auth = { idToken: '', user, method: 'oauth', lastToken: '' }
+  const aliases = new Map<string, { id: string; password: string; kind: 'platform' | 'patient' }>()
+  const passwordSessions = new Map<string, typeof user>()
+  function registerAlias(address: string, id: string, kind: 'platform' | 'patient') {
+    const password = randomUUID()
+    aliases.set(address, { id, password, kind })
+    return { email: address, password, allowedUserTypes: [kind] }
+  }
   const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init)
     const url = new URL(req.url)
     if (url.href === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [publicKey] })
     if (url.origin === authOrigin) {
+      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+        const request = await req.json()
+        const alias = aliases.get(request.email)
+        if (!alias || alias.password !== request.password)
+          return Response.json({ code: 'invalid_credentials', message: 'Rejected' }, { status: 400 })
+        const token = await accessToken(randomUUID(), 'password', alias.id)
+        const current = {
+          ...user,
+          id: alias.id,
+          email: request.email,
+          identities: [],
+          app_metadata: { user_type: alias.kind, provider: 'email', providers: ['email'] },
+        }
+        passwordSessions.set(token, current)
+        return Response.json({
+          access_token: token,
+          refresh_token: randomUUID(),
+          token_type: 'bearer',
+          expires_in: 3600,
+          user: current,
+        })
+      }
       if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'id_token') {
         const request = await req.json()
         calls.login++
@@ -118,6 +147,7 @@ export async function workspaceProvider(
       if (url.pathname === '/auth/v1/user' && req.method === 'GET') {
         calls.users++
         const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
+        if (token && passwordSessions.has(token)) return Response.json(passwordSessions.get(token))
         return token && allowedTokens.has(token)
           ? Response.json(auth.user)
           : Response.json({ code: 'bad_jwt' }, { status: 401 })
@@ -125,6 +155,8 @@ export async function workspaceProvider(
       if (url.pathname === '/auth/v1/logout' && req.method === 'POST') {
         req.signal.throwIfAborted()
         const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
+        if (token && url.searchParams.get('scope') === 'global' && passwordSessions.delete(token))
+          return new Response(null, { status: 204 })
         if (!token || !allowedTokens.has(token) || url.searchParams.get('scope') !== 'local')
           return new Response(null, { status: 403 })
         calls.revocations++
@@ -190,6 +222,7 @@ export async function workspaceProvider(
     sessionId,
     secondSession,
     auth,
+    registerAlias,
     google,
     install,
     calls,

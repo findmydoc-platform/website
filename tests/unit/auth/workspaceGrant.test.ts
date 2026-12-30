@@ -18,7 +18,7 @@ import {
 } from '@/auth/workspace/access'
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
-import { workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 
 const records = vi.hoisted(() => new Map<string, { key: string; id: number; data: Record<string, unknown> }>())
 const holding = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn() }))
@@ -49,6 +49,7 @@ vi.mock('@/auth/actions/protocol/storage', () => ({
   }),
 }))
 
+const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
 const subject = randomUUID()
 const email = 'offline@findmydoc.eu'
 const staff = { staffId: 12, role: 'admin' as const }
@@ -56,7 +57,12 @@ const payload = { secret: randomUUID() } as Payload
 const sessionId = randomUUID()
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
 function binding() {
-  return { subject, sessionId, config: workspaceConfiguration()!, identity: { id: provider.googleId, email } }
+  return {
+    subject,
+    sessionId,
+    config: workspaceConfiguration(localHeaders)!,
+    identity: { id: provider.googleId, email },
+  }
 }
 function actualUser(): User {
   return { ...provider.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
@@ -104,7 +110,7 @@ describe('Private per-session Workspace grant', () => {
   it('only serves an authentic approval for the original subject, Google identity, role, client and session', async () => {
     const initial = binding()
     const checkedAt = Date.now()
-    const read = workspaceApproval(payload)!
+    const read = workspaceApproval(payload, localHeaders)!
     expect(await read(actualUser(), sessionId)).toBeNull()
     await approveSession(payload, initial, staff, checkedAt)
     const result = await read(actualUser(), sessionId)
@@ -181,11 +187,11 @@ describe('Holding access with a verified Google session', () => {
   it('only exempts staff who still hold the approved role for this exact subject and session', async () => {
     const user = actualUser()
     await approveSession(payload, binding(), staff, Date.now())
-    expect(await approveHoldingStaff(user, randomUUID())).toBeNull()
+    expect(await approveHoldingStaff(user, randomUUID(), localHeaders)).toBeNull()
     expect(holding.lookup).not.toHaveBeenCalled()
     holding.lookup.mockResolvedValueOnce(null).mockResolvedValueOnce(staff)
-    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
-    const grant = await approveHoldingStaff(user, sessionId)
+    expect(await approveHoldingStaff(user, sessionId, localHeaders)).toBeNull()
+    const grant = await approveHoldingStaff(user, sessionId, localHeaders)
     expect(grant).toMatchObject({ staffId: staff.staffId, role: staff.role, sessionId })
     expect(holding.lookup).toHaveBeenLastCalledWith(payload, {
       userType: 'platform',
@@ -194,15 +200,15 @@ describe('Holding access with a verified Google session', () => {
       workspace: grant,
     })
     await revokeSession(payload, binding())
-    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
+    expect(await approveHoldingStaff(user, sessionId, localHeaders)).toBeNull()
     expect(holding.lookup).toHaveBeenCalledTimes(2)
   })
 
   it('keeps invalid provider identities and other environments out of private storage', async () => {
     const user = actualUser()
-    expect(await approveHoldingStaff({ ...user, identities: [] }, sessionId)).toBeNull()
+    expect(await approveHoldingStaff({ ...user, identities: [] }, sessionId, localHeaders)).toBeNull()
     vi.stubEnv('VERCEL_ENV', 'preview')
-    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
+    expect(await approveHoldingStaff(user, sessionId, localHeaders)).toBeNull()
     expect(holding.getPayload).not.toHaveBeenCalled()
     expect(holding.lookup).not.toHaveBeenCalled()
   })

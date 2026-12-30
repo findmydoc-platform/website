@@ -483,7 +483,7 @@
       ]
     },
     "workspace-credentials": {
-      "mutate": "src/auth/workspace/credentials.ts:39-49",
+      "mutate": "src/auth/workspace/credentials.ts:43-53",
       "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
       "dependencies": [
         "src/auth/workspace/directory.ts",
@@ -522,7 +522,7 @@
       ]
     },
     "workspace-sign-in": {
-      "mutate": "src/auth/workspace/signIn.ts:47-54",
+      "mutate": "src/auth/workspace/signIn.ts:48-55",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",

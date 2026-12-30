@@ -31,7 +31,7 @@ const post = (body: string, headers: Record<string, string> = {}, url = endpoint
     new NextRequest(url, {
       method: 'POST',
       signal,
-      headers: { origin: workspaceOrigin, 'content-type': 'application/json', ...headers },
+      headers: { origin: workspaceOrigin, host: new URL(url).host, 'content-type': 'application/json', ...headers },
       body,
     }),
   )

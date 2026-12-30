@@ -91,7 +91,14 @@ export async function POST(request: NextRequest) {
       if (!extension || (await challengeConsumed(payload, body.nonce))) return deny()
       return challengeResponse(respond({ ok: true, canExtend: extension.canExtend }), extension.cookie)
     }
-    const accepted = await signInWithWorkspace(payload, settings, cookie, body.credential, request)
+    const accepted = await signInWithWorkspace(
+      payload,
+      settings,
+      cookie,
+      body.credential,
+      request.signal,
+      request.headers.get('x-vercel-oidc-token'),
+    )
     return challengeResponse(accepted ? respond({ ok: true }) : deny(), '')
   } catch {
     return deny(503)

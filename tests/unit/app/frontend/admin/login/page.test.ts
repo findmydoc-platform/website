@@ -2,7 +2,6 @@ import React, { createElement, Fragment } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOLDING_VIEW_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import type { PlatformStaff } from '@/payload-types'
-import { workspaceProvider } from '../../../../../fixtures/workspaceSignIn'
 
 type StaffUserOverrides = Partial<PlatformStaff>
 const jsxRuntime = { createElement, Fragment }
@@ -121,8 +120,6 @@ describe('Admin LoginPage', () => {
   })
 
   afterEach(() => {
-    vi.unstubAllEnvs()
-    vi.unstubAllGlobals()
     process.env = originalEnv
     vi.resetModules()
   })
@@ -131,40 +128,6 @@ describe('Admin LoginPage', () => {
     const pageModule = await import('@/app/(frontend)/admin/login/page')
     return pageModule.default
   }
-
-  it.each([
-    ['development', 'localhost:3000', true],
-    ['preview', 'preview.findmydoc.eu', true],
-    ['preview', 'branch.vercel.app', false],
-  ] as const)(
-    'keeps the password form and offers Google only at the configured %s host %s',
-    async (target, host, enabled) => {
-      const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-      const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-      vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({ status: 'no_platform_staff' })
-      vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-      mockHeaders.headers.mockResolvedValue(new Headers({ host }))
-      const provider = await workspaceProvider('offline', 'staff@findmydoc.eu', target)
-      provider.install()
-      const LoginPage = await getPageModule()
-      const { WorkspaceSignIn } = await import('@/app/(frontend)/admin/login/WorkspaceSignIn')
-      const form = await import('@/components/organisms/Auth/LoginForm')
-      const root = getLoginRootElement((await LoginPage()) as LoginPageElement)
-      const components = (children: React.ReactNode) =>
-        React.Children.toArray(children).filter((child): child is React.ReactElement<{ children: React.ReactNode }> =>
-          React.isValidElement(child),
-        )
-      const children = components(root.props.children)
-      const google = children.find((child) => child.type === WorkspaceSignIn)
-      expect(Boolean(google)).toBe(enabled)
-      const password = (google ? components(google.props.children) : children).find((child) => child.type === form.Form)
-      expect(components(password?.props.children).map((child) => child.type)).toEqual([
-        form.EmailField,
-        form.PasswordField,
-        form.SubmitButton,
-      ])
-    },
-  )
 
   it.each([
     ['auth_callback_failed', 'warning'],

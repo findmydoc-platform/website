@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import config from '@payload-config'
 import { POST } from '@/app/api/auth/workspace/route'
+import { POST as loginWithPassword } from '@/app/api/auth/login/route'
 import { signOutAction } from '@/app/(frontend)/logout/signOutAction'
 import { loadPageRoute } from '@/app/(frontend)/_data/loadPageRoute'
 import { proxy } from '@/proxy'
@@ -38,9 +39,14 @@ vi.mock('next/headers.js', async (importOriginal) => ({
 
 describe.each(['development', 'preview'] as const)('Workspace sign-in and staff access in %s', (target) => {
   const workspaceOrigin = target === 'preview' ? previewOrigin : developmentOrigin
-  async function request(body: unknown, cookie?: string, origin = workspaceOrigin, host = workspaceOrigin) {
+  async function request(
+    body: unknown,
+    cookie?: string,
+    origin = workspaceOrigin,
+    destinationOrigin = workspaceOrigin,
+  ) {
     const response = await POST(
-      new NextRequest(host + '/api/auth/workspace', {
+      new NextRequest(destinationOrigin + '/api/auth/workspace', {
         method: 'POST',
         headers: {
           ...Object.fromEntries(requestHeaders),
@@ -74,16 +80,22 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     })
   })
 
+  function useProvider(next: typeof provider) {
+    requestHeaders.set('host', new URL(next.origin).host)
+    if (next.origin === previewOrigin) requestHeaders.set('x-vercel-oidc-token', next.oidc)
+    else requestHeaders.delete('x-vercel-oidc-token')
+    next.install()
+    return next
+  }
+
   beforeEach(async () => {
     browser.clear()
-    provider = await workspaceProvider(subject, email, target)
-    requestHeaders.set('host', new URL(workspaceOrigin).host)
-    if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', provider.oidc)
-    provider.install()
+    provider = useProvider(await workspaceProvider(subject, email, target))
   })
 
   afterEach(() => {
     requestHeaders.delete('host')
+    requestHeaders.delete('x-forwarded-host')
     requestHeaders.delete('x-vercel-oidc-token')
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -132,16 +144,29 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     const pending = await prepare()
     const nonce = JSON.parse(Buffer.from(pending.body.credential.split('.')[1]!, 'base64url').toString('utf8')).nonce
     const other = await workspaceProvider(subject, email, target === 'development' ? 'preview' : 'development')
-    other.install()
+    useProvider(other)
     other.auth.idToken = pending.body.credential
-    requestHeaders.set('host', new URL(other.origin).host)
-    if (target === 'development') requestHeaders.set('x-vercel-oidc-token', other.oidc)
-    else requestHeaders.delete('x-vercel-oidc-token')
     const replay = (body: unknown) => request(body, pending.cookie, other.origin, other.origin)
     expect(await principal(bearer(await other.session(provider.sessionId)))).toBeNull()
     expect((await replay({ action: 'extend', nonce })).status).toBe(403)
     expect((await replay(pending.body)).status).toBe(403)
     expect(other.calls).toMatchObject({ login: 0, directory: 0 })
+  })
+
+  it('requires the original host on Google login and every cookie or bearer request', async () => {
+    await signIn()
+    const token = await provider.session()
+    for (const host of ['other.invalid', undefined]) {
+      if (host) requestHeaders.set('host', host)
+      else requestHeaders.delete('host')
+      requestHeaders.set('x-forwarded-host', new URL(workspaceOrigin).host)
+      expect(await principal(new Headers(requestHeaders))).toBeNull()
+      expect(await principal(bearer(token))).toBeNull()
+      expect((await request({ action: 'start' })).ok).toBe(false)
+    }
+    requestHeaders.delete('x-forwarded-host')
+    requestHeaders.set('host', new URL(workspaceOrigin).host)
+    expect(await principal(bearer(token))).toMatchObject({ id: staff.id })
   })
 
   it('approves only the verified session and preserves the existing staff identity and permissions', async () => {
@@ -374,12 +399,76 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     }
   })
 
+  it('switches between staff and patient aliases in one browser without carrying Google access over', async () => {
+    const staffId = randomUUID()
+    const patientId = randomUUID()
+    const support = provider.registerAlias('support-' + email, staffId, 'platform')
+    const patient = provider.registerAlias('patient-' + email, patientId, 'patient')
+    const passwordLogin = (credentials: typeof support) =>
+      loginWithPassword(
+        new NextRequest(workspaceOrigin + '/api/auth/login', {
+          method: 'POST',
+          headers: {
+            ...Object.fromEntries(requestHeaders),
+            origin: workspaceOrigin,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(credentials),
+        }),
+      )
+    const active = () => principal(new Headers(requestHeaders))
+    const logout = async () => {
+      expect(await signOutAction()).toBe(true)
+      expect(await active()).toBeNull()
+      expect(browser.size).toBe(0)
+    }
+    try {
+      const alias = await payload.create({
+        collection: 'platformStaff',
+        overrideAccess: true,
+        context: { trustedPlatformStaffOps: true },
+        data: { firstName: 'Alias', lastName: 'Staff', email: support.email, role: 'support', supabaseUserId: staffId },
+      })
+      const person = await payload.create({
+        collection: 'patients',
+        overrideAccess: true,
+        data: { firstName: 'Alias', lastName: 'Patient', email: patient.email, supabaseUserId: patientId },
+      })
+      await signIn()
+      expect(await active()).toMatchObject({ id: staff.id, role: 'admin' })
+      await logout()
+      expect((await passwordLogin({ ...support, password: patient.password })).status).toBe(401)
+      expect(await active()).toBeNull()
+      expect((await passwordLogin(support)).status).toBe(200)
+      expect(await active()).toMatchObject({ collection: 'platformStaff', id: alias.id, role: 'support' })
+      expect((await readStaff(new Headers(requestHeaders))).status).toBe(200)
+      await logout()
+      expect((await passwordLogin(patient)).status).toBe(200)
+      expect(await active()).toMatchObject({ collection: 'patients', id: person.id })
+      expect([401, 403, 404]).toContain((await readStaff(new Headers(requestHeaders))).status)
+      await logout()
+      expect((await passwordLogin(support)).status).toBe(200)
+      expect(await active()).toMatchObject({ collection: 'platformStaff', id: alias.id, role: 'support' })
+      await logout()
+      expect(provider.calls).toMatchObject({ login: 1, directory: 5, unexpected: 0 })
+    } finally {
+      await payload.delete({
+        collection: 'patients',
+        overrideAccess: true,
+        where: { supabaseUserId: { equals: patientId } },
+      })
+      await payload.delete({
+        collection: 'platformStaff',
+        overrideAccess: true,
+        where: { supabaseUserId: { equals: staffId } },
+      })
+    }
+  })
+
   it('does not replace an existing browser session when the linked staff email is an alias', async () => {
     const original = await stored()
     const primary = 'primary-' + email
-    provider = await workspaceProvider(subject, primary, target)
-    if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', provider.oidc)
-    provider.install()
+    provider = useProvider(await workspaceProvider(subject, primary, target))
     browser.set('sb-offline-auth-token', 'previous-session')
     const { body, cookie } = await prepare()
     expect((await request(body, cookie)).status).toBe(403)
@@ -391,9 +480,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
   it('cannot attach an unprovisioned subject to an existing staff email', async () => {
     const original = await stored()
     const unknown = randomUUID()
-    provider = await workspaceProvider(unknown, email, target)
-    if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', provider.oidc)
-    provider.install()
+    provider = useProvider(await workspaceProvider(unknown, email, target))
     const { body, cookie } = await prepare()
     expect((await request(body, cookie)).ok).toBe(false)
     expect(browser.size).toBe(0)

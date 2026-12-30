@@ -89,8 +89,8 @@ available and disables Workspace access. Production and individual deployment UR
 | Preview | `https://preview.findmydoc.eu` | The deployed function reads `x-vercel-oidc-token` for the current deployment. |
 
 `VERCEL_ENV` and `DEPLOYMENT_ENVIRONMENT` must select the same environment. Public deployment flags and
-`VERCEL_TARGET_ENV` must agree when present. `NEXT_PUBLIC_SERVER_URL` must be the exact origin. Preview also
-requires the shared host, a Vercel deployment ID and `GOOGLE_WORKSPACE_PREVIEW_ENABLED=true`. The latter
+`VERCEL_TARGET_ENV` must agree when present. `NEXT_PUBLIC_SERVER_URL` and the request host must match the configured origin.
+Preview also requires a Vercel deployment ID and `GOOGLE_WORKSPACE_PREVIEW_ENABLED=true`. The latter
 selects the UI and sign-in route. Google must independently authorize the deployment to use the Preview
 reader. A hostname check or a firewall rule alone cannot restrict outbound Directory access.
 
@@ -99,8 +99,8 @@ URL and publishable key. Register both exact JavaScript origins with Google Iden
 reads the same three groups from `GOOGLE_WORKSPACE_ADMIN_GROUP`, `GOOGLE_WORKSPACE_SUPPORT_GROUP` and
 `GOOGLE_WORKSPACE_CONTENT_MANAGER_GROUP`. Use a separate `GOOGLE_WORKSPACE_SERVICE_ACCOUNT` and
 `GOOGLE_WORKLOAD_IDENTITY_AUDIENCE` for each environment. Keep short-lived tokens out of files and logs.
-The Website needs neither a Google client secret nor a service account key. Preserve the shared Staging provider
-and reject unapproved sessions on every deployment that can reach it.
+The Website needs neither a Google client secret nor a service account key. Any change to the shared Staging provider requires separate Ops approval.
+Before activation, verify that every reachable deployment rejects unapproved sessions.
 
 ### Sign-in and role check
 

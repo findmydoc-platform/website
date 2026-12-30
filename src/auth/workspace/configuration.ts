@@ -47,7 +47,7 @@ export function workspaceConfiguration(headers?: Headers): WorkspaceConfiguratio
   const target = workspaceRuntime()
   if (!target || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null
   if (target.environment === 'development' && !process.env.VERCEL_OIDC_TOKEN) return null
-  if (target.environment === 'preview' && headers?.get('host') !== new URL(target.origin).host) return null
+  if (headers?.get('host') !== new URL(target.origin).host) return null
   const result = config.safeParse({
     clientId: process.env.GOOGLE_WORKSPACE_CLIENT_ID,
     groups: {

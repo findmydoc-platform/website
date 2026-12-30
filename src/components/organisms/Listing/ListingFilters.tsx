@@ -160,7 +160,7 @@ const Root = ({
     >
       <aside
         className={cn(
-          '@container min-w-0 space-y-8 rounded-2xl bg-background p-5 wrap-anywhere shadow-sm sm:p-6 @max-2xs:px-2 [&_label]:text-left',
+          '@container min-w-0 space-y-8 rounded-xl bg-background p-5 wrap-anywhere shadow-sm sm:p-6 @max-2xs:px-2 [&_label]:text-left',
           className,
         )}
       >

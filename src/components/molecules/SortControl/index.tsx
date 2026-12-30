@@ -44,7 +44,9 @@ const SortSelect = <T extends string>({
 }: SortSelectProps<T>) => (
   <Select value={value} onValueChange={onValueChange}>
     <SelectTrigger id={id} className={cn('w-48', triggerClassName)}>
-      <SelectValue className={valueClassName} placeholder={placeholder} />
+      <SelectValue className={valueClassName} placeholder={placeholder}>
+        {options.find((option) => option.value === value)?.label}
+      </SelectValue>
     </SelectTrigger>
     <SelectContent className={contentClassName}>
       {options.map((option) => (

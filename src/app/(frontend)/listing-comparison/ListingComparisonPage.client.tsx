@@ -168,6 +168,7 @@ export function ListingComparisonPageClient({
     filterResetSignature,
     resultViewSignature,
     buildPageHref,
+    clearedSpecialtyParams,
     clearSpecialtySelection,
     buildLanguageSwitchHref,
     cancelPendingFilterUpdate,
@@ -267,19 +268,29 @@ export function ListingComparisonPageClient({
       }
       activeFilter={
         copy.specialty ? (
-          <button
-            type="button"
-            onClick={() => {
+          <form
+            method="get"
+            noValidate
+            className="flex max-w-full min-w-0"
+            onSubmit={(event) => {
+              event.preventDefault()
               setTreatmentSearch('')
               clearSpecialtySelection()
             }}
-            className="inline-flex max-w-full items-center gap-1 rounded-full border border-input bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
-            title={copy.specialty.removeLabel}
           >
-            <span className="wrap-anywhere">{copy.specialty.chip}</span>
-            <span className="sr-only">{copy.specialty.removeTitle}</span>
-            <span aria-hidden="true">×</span>
-          </button>
+            {Array.from(clearedSpecialtyParams, ([name, value]) => (
+              <input key={name} type="hidden" name={name} value={value} />
+            ))}
+            <button
+              type="submit"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-input bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
+              title={copy.specialty.removeLabel}
+            >
+              <span className="wrap-anywhere">{copy.specialty.chip}</span>
+              <span className="sr-only">{copy.specialty.removeTitle}</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </form>
         ) : null
       }
       sortControl={

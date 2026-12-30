@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { setCookieConsent } from '../helpers/cookieConsent'
+import { runPublicClinicFixture } from '../helpers/publicClinicFixture'
 
 const getSearchParam = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
 const missingListingMediaError =
@@ -23,6 +24,51 @@ async function openListingFilters(page: Page, path = '/listing-comparison') {
 test.beforeEach(async ({ context }) => {
   await context.clearCookies()
   await setCookieConsent(context)
+})
+
+test('keyboard focus stays on the active filter when results update @smoke', async ({ page }) => {
+  const issues = createBrowserIssueCollector(page, { ignoredConsoleErrors: [missingListingMediaError] })
+  const prefix = `e2e-clinic-listing-${Date.now()}`
+  try {
+    runPublicClinicFixture(['create', '--prefix', prefix])
+    await page.setExtraHTTPHeaders({ 'Cache-Control': 'no-cache' })
+    await openListingFilters(page, '/listing-comparison?sort=price-desc')
+    const filters = page.locator('#listing-comparison-filters')
+    const minimum = filters.getByRole('slider').first()
+    await minimum.press('ArrowRight')
+    await waitForSearchParam(page, 'priceMin', '500')
+    await expect(minimum).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await waitForMissingSearchParam(page, 'priceMin')
+
+    const city = filters.getByRole('checkbox', { name: `${prefix}-city` })
+    await expect(city).toBeEnabled()
+    await filters.getByText(`${prefix}-city (1)`, { exact: true }).click()
+    await expect.poll(() => getSearchParam(page, 'city')).toBeTruthy()
+    await expect(city).toBeChecked()
+    await city.click()
+    await waitForMissingSearchParam(page, 'city')
+    await expect(city).not.toBeChecked()
+    await city.press('Space')
+    await expect.poll(() => getSearchParam(page, 'city')).toBeTruthy()
+    await expect(city).toBeFocused()
+    await expect(city).toBeChecked()
+    await page.keyboard.press('Space')
+    await waitForMissingSearchParam(page, 'city')
+
+    const rating = filters.getByRole('button', { name: '4+ ★', exact: true })
+    await rating.press('Space')
+    await waitForSearchParam(page, 'ratingMin', '4')
+    await expect(rating).toBeFocused()
+    await filters.getByRole('button', { name: /^Medizinisches Fachgebiet/ }).press('Enter')
+    const group = filters.getByRole('radiogroup', { name: 'Medizinisches Fachgebiet' })
+    await group.getByRole('radio', { checked: true }).press('ArrowDown')
+    await expect.poll(() => getSearchParam(page, 'specialty')).toBeTruthy()
+    await expect(group.getByRole('radio', { checked: true })).toBeFocused()
+    await expectNoBrowserIssues(issues)
+  } finally {
+    runPublicClinicFixture(['cleanup', '--prefix', prefix])
+  }
 })
 
 test('listing filters preserve the selected specialty when rating changes @smoke', async ({ page }) => {
@@ -60,33 +106,6 @@ test('listing filters preserve the selected specialty when rating changes @smoke
   await waitForMissingSearchParam(page, 'ratingMin')
   await waitForSearchParam(page, 'specialty', '1')
   await expect(allRatingsButton).toHaveAttribute('aria-pressed', 'true')
-  await expectNoBrowserIssues(issues)
-})
-
-test('keyboard focus stays on the active filter when results update @smoke', async ({ page }) => {
-  const issues = createBrowserIssueCollector(page, { ignoredConsoleErrors: [missingListingMediaError] })
-  await openListingFilters(page)
-  const filters = page.locator('#listing-comparison-filters')
-  const minimum = filters.getByRole('slider').first()
-  await minimum.press('ArrowRight')
-  await waitForSearchParam(page, 'priceMin', '500')
-  await expect(minimum).toBeFocused()
-  await page.keyboard.press('ArrowLeft')
-  await waitForMissingSearchParam(page, 'priceMin')
-
-  const city = filters.getByRole('checkbox', { disabled: false }).first()
-  await city.press('Space')
-  await expect.poll(() => getSearchParam(page, 'city')).toBeTruthy()
-  await expect(city).toBeFocused()
-  await expect(city).toBeChecked()
-  await page.keyboard.press('Space')
-  await waitForMissingSearchParam(page, 'city')
-
-  await filters.getByRole('button', { name: /^Medizinisches Fachgebiet/ }).press('Enter')
-  const group = filters.getByRole('radiogroup', { name: 'Medizinisches Fachgebiet' })
-  await group.getByRole('radio', { checked: true }).press('ArrowDown')
-  await expect.poll(() => getSearchParam(page, 'specialty')).toBeTruthy()
-  await expect(group.getByRole('radio', { checked: true })).toBeFocused()
   await expectNoBrowserIssues(issues)
 })
 
@@ -316,6 +335,24 @@ test('returning to the top with the filter jump focused keeps the home link clic
   await expect(home).toBeInViewport({ ratio: 1 })
   await expect(jump).toBeFocused()
   await expect(jump).toBeInViewport({ ratio: 1 })
+  const maximum = page.getByRole('slider').last()
+  await maximum.evaluate((slider) =>
+    window.scrollBy({ top: slider.getBoundingClientRect().top - 32, behavior: 'instant' }),
+  )
+  await expect(jump).toBeFocused()
+  await expect(jump).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(() =>
+      maximum.evaluate((slider) => {
+        const rect = slider.getBoundingClientRect()
+        return slider.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      }),
+    )
+    .toBe(true)
+  await page.keyboard.press('Home')
+  await expect(home).toBeInViewport({ ratio: 1 })
+  await expect(jump).toBeFocused()
+  await expect(jump).toBeInViewport({ ratio: 1 })
   const destination = await home.evaluate((link: HTMLAnchorElement) => link.href)
   await home.click({ timeout: 3000 })
   await expect(page).toHaveURL(destination)
@@ -334,8 +371,21 @@ test('the desktop filter jump places keyboard focus before the filter controls @
   await page.getByRole('banner').getByRole('link').first().click({ trial: true, timeout: 3000 })
   await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
   await expect(jump).toBeVisible()
+  const visibleOnFocus = await filters.evaluateHandle((target) => {
+    const observation = { visible: false }
+    target.addEventListener(
+      'focus',
+      () => {
+        const bounds = target.getBoundingClientRect()
+        observation.visible = bounds.top >= 0 && bounds.top < window.innerHeight
+      },
+      { once: true },
+    )
+    return observation
+  })
   await jump.focus()
   await page.keyboard.press('Enter')
+  expect(await visibleOnFocus.jsonValue()).toEqual({ visible: true })
   await expect(filters).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(filters.getByRole('slider').first()).toBeFocused()
@@ -344,5 +394,70 @@ test('the desktop filter jump places keyboard focus before the filter controls @
     path: testInfo.outputPath('comparison-filter-focus-1280x420.png'),
     animations: 'disabled',
     style: 'nextjs-portal { display: none; }',
+  })
+})
+
+test('large text keeps the home specialty list and selection readable at 320px @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.addStyleTag({ content: 'html {font-size:200%!important}' })
+  const specialty = page.getByRole('combobox', { name: 'Fachgebiet', exact: true })
+  await specialty.press('Enter')
+  const choices = page.getByRole('listbox')
+  await expect(choices).toBeVisible()
+  await expect
+    .poll(() =>
+      choices.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.left >= 0 && rect.right <= window.innerWidth && el.scrollWidth <= el.clientWidth
+      }),
+    )
+    .toBe(true)
+  const value = 'Gesichtshaartransplantation'
+  await choices.getByRole('option', { name: value }).click()
+  const selected = specialty.getByText(value)
+  await expect(selected).toBeVisible()
+  expect(await selected.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+})
+
+test('End reveals the final sort option at double text size @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await openListingFilters(page)
+  await page.addStyleTag({ content: 'html {font-size:200%!important}' })
+  const sort = page.getByRole('combobox', { name: 'Sortieren' })
+  await sort.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await sort.press('Enter')
+  const last = page.getByRole('option').last()
+  await page.keyboard.press('End')
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(sort).toBeFocused()
+})
+
+test('cookie settings follow the listing and return focus when closed @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await openListingFilters(page)
+  const settings = page.getByRole('button', { name: 'Cookie-Einstellungen' })
+  await settings.scrollIntoViewIfNeeded()
+  const filters = page.locator('#listing-comparison-filters')
+  const [panel, button] = await Promise.all([filters.boundingBox(), settings.boundingBox()])
+  expect(button!.y).toBeGreaterThan(panel!.y + panel!.height)
+  await settings.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(settings).toBeFocused()
+})
+
+test.describe('server-rendered listing controls', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('the initial sort label and specialty removal work before hydration @smoke', async ({ page }) => {
+    await page.goto('/en/listing-comparison?specialty=14&treatment=31&sort=price-desc')
+    const results = page.getByRole('region', { name: 'Clinic results' })
+    await expect(results.getByRole('combobox', { name: 'Sort' })).toHaveText('Price: High to Low')
+    await results.getByRole('button', { name: /remove/i }).click()
+    await expect(page).toHaveURL('/en/listing-comparison?sort=price-desc')
   })
 })

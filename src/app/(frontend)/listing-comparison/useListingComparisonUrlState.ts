@@ -5,7 +5,11 @@ import { useRouter } from 'next/navigation'
 
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-import { buildListingComparisonHref, type ListingComparisonQueryState } from '@/utilities/listingComparison/queryState'
+import {
+  buildListingComparisonHref,
+  buildListingComparisonSearchParams,
+  type ListingComparisonQueryState,
+} from '@/utilities/listingComparison/queryState'
 import { clampPriceRange, type PriceBounds } from '@/utilities/listingComparison/priceRange'
 import type { SortOption } from '@/utilities/listingComparison/sort'
 
@@ -33,6 +37,7 @@ type UseListingComparisonUrlStateResult = {
   filterResetSignature: string
   resultViewSignature: string
   buildPageHref: (targetPage: number) => string
+  clearedSpecialtyParams: URLSearchParams
   clearSpecialtySelection: () => void
   buildLanguageSwitchHref: (targetLocale: UiCopyLocale) => string
   cancelPendingFilterUpdate: () => void
@@ -223,10 +228,14 @@ export function useListingComparisonUrlState({
   const buildPageHref = (targetPage: number) =>
     previewRoot + buildListingComparisonHref({ ...queryState, page: targetPage }, { locale, priceMax: max })
 
+  const withoutSpecialty = React.useMemo(
+    () => ({ ...queryState, page: 1, specialties: [], treatments: [] }),
+    [queryState],
+  )
   const clearSpecialtySelection = React.useCallback(() => {
     draft.cancel()
-    navigateToQueryState({ ...queryState, page: 1, specialties: [], treatments: [] })
-  }, [draft, navigateToQueryState, queryState])
+    navigateToQueryState(withoutSpecialty)
+  }, [draft, navigateToQueryState, withoutSpecialty])
 
   return {
     sortSelection,
@@ -235,6 +244,7 @@ export function useListingComparisonUrlState({
     filterResetSignature: buildFilterResetSignature(queryState, priceBounds),
     resultViewSignature: buildQueryStateSignature(queryState),
     buildPageHref,
+    clearedSpecialtyParams: buildListingComparisonSearchParams(withoutSpecialty, { priceMax: max }),
     clearSpecialtySelection,
     buildLanguageSwitchHref,
     cancelPendingFilterUpdate: draft.cancel,

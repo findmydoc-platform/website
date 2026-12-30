@@ -143,6 +143,31 @@ describe('InviteCompleteForm', () => {
       )
     },
   )
+  it('reports a pending retry and focuses the password when verification succeeds', async () => {
+    let release!: () => void
+    const pending = new Promise<ReturnType<typeof syntheticSessionClaims>>((resolve) => {
+      release = () => resolve(syntheticSessionClaims(account, 'invite'))
+    })
+    supabaseAuthMock.getClaims
+      .mockResolvedValueOnce({ data: null, error: { status: 503 } })
+      .mockReturnValueOnce(pending)
+    render(<InviteCompleteForm />)
+    const button = await screen.findByRole('button', { name: 'Try again' })
+    const input = screen.getByLabelText('New password')
+    button.focus()
+    fireEvent.click(button)
+    expect(await screen.findByRole('status')).toBeVisible()
+    expect(button).toHaveFocus()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(input).toBeDisabled()
+    fireEvent.click(button)
+    expect(supabaseAuthMock.getClaims).toHaveBeenCalledTimes(2)
+    release()
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(input).toBeEnabled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('does not reinstall the link over a different session during a manual retry', async () => {
     supabaseAuthMock.getSession.mockResolvedValueOnce({ error: { status: 503 }, data: { session: null } })
     render(<InviteCompleteForm />)

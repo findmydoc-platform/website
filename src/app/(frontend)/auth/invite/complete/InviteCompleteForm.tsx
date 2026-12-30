@@ -23,6 +23,10 @@ function focusPassword(input: HTMLInputElement | null) {
   input?.focus()
 }
 
+function focusAfterRetry(input: HTMLInputElement | null) {
+  if (input && document.activeElement === document.body) input.focus()
+}
+
 const expiredRecoveryHref = '/auth/password/reset?reason=expired'
 
 const passwordSchema = z
@@ -64,6 +68,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
   const router = useRouter()
   const sessionFromLink = useRef<ReturnType<typeof prepareInvitationSession> | undefined>(undefined)
   const [retrySession, setRetrySession] = useState<(() => Promise<void>) | null>(null)
+  const [retryStarted, setRetryStarted] = useState(false)
   const [isSessionReady, setSessionReady] = useState(false)
   const [loginTarget, setLoginTarget] = useState<PasswordResetLoginTarget>(() =>
     resolvePasswordResetLoginTarget(undefined, clinicLoginHref),
@@ -138,6 +143,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
     event.preventDefault()
     if (!isSessionReady) return
 
+    setRetryStarted(false)
     setFormState((prev) => ({ ...prev, error: null, success: false }))
 
     const form = event.currentTarget
@@ -198,6 +204,13 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
   }
 
   const isSaving = formState.status === 'saving'
+  const isRetrying = retryStarted && !isSessionReady && !retrySession
+  const passwordRef =
+    formValidation.getFieldError('password') && !isSaving
+      ? focusPassword
+      : retryStarted && isSessionReady
+        ? focusAfterRetry
+        : undefined
 
   return (
     <div className="flex items-start justify-center px-4 py-12">
@@ -214,12 +227,27 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
             onInvalid={formValidation.handleInvalid}
             noValidate
           >
-            {retrySession && (
+            {(retrySession || isRetrying) && (
               <div className="space-y-3">
-                <Alert variant="error" role="alert">
-                  We could not verify your invitation. Check your connection and try again.
-                </Alert>
-                <Button type="button" className="w-full" onClick={() => void retrySession()}>
+                {isRetrying ? (
+                  <Alert variant="info" role="status">
+                    Checking your invitation…
+                  </Alert>
+                ) : (
+                  <Alert variant="error" role="alert">
+                    We could not verify your invitation. Check your connection and try again.
+                  </Alert>
+                )}
+                <Button
+                  type="button"
+                  className="w-full aria-disabled:cursor-wait aria-disabled:opacity-60"
+                  aria-disabled={isRetrying}
+                  onClick={() => {
+                    if (!retrySession) return
+                    setRetryStarted(true)
+                    void retrySession()
+                  }}
+                >
                   Try again
                 </Button>
               </div>
@@ -244,7 +272,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
               <Label htmlFor="password">New password</Label>
               <Input
                 id="password"
-                ref={formValidation.getFieldError('password') && !isSaving ? focusPassword : undefined}
+                ref={passwordRef}
                 name="password"
                 type="password"
                 autoComplete="new-password"

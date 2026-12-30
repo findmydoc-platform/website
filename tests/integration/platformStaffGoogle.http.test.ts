@@ -11,6 +11,7 @@ import { proxy } from '@/proxy'
 import { PUBLIC_SITE_MODE_REQUEST_HEADER, TEMPORARY_LANDING_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import { currentCopyAuthor } from '@/features/uiCopy/author/session'
 import type { PlatformStaff } from '@/payload-types'
+import { buildRichText } from '../fixtures/richText'
 import { workspaceClient, workspaceOrigin, workspaceProvider } from '../fixtures/workspaceSignIn'
 
 const browser = vi.hoisted(() => new Map<string, string>())
@@ -135,6 +136,37 @@ describe('Workspace approval at the staff sign-in and Payload boundaries', () =>
     expect([401, 403, 404]).toContain((await readStaff(unapproved)).status)
     expect(await stored()).toEqual(initial)
     expect(provider.calls.directory).toBe(5)
+  })
+
+  it('keeps the existing staff member as the author of a draft after Google sign-in', async () => {
+    const post = await payload.create({
+      collection: 'posts',
+      context: { disableRevalidate: true },
+      draft: true,
+      depth: 0,
+      data: {
+        _status: 'draft',
+        authors: [staff.id],
+        content: buildRichText('Draft body'),
+        excerpt: 'Draft summary',
+        slug: 'workspace-' + subject,
+        title: 'Staff draft',
+      },
+    })
+    try {
+      expect(post.authors).toEqual([staff.id])
+      await signIn()
+      const response = await handleEndpoints({
+        config,
+        request: new Request(workspaceOrigin + '/api/posts/' + post.id + '?draft=true&depth=0', {
+          headers: bearer(await provider.session()),
+        }),
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ id: post.id, authors: [staff.id] })
+    } finally {
+      await payload.delete({ collection: 'posts', id: post.id, context: { disableRevalidate: true } })
+    }
   })
 
   function openHoldingPreview(path = '/staff-draft-preview') {

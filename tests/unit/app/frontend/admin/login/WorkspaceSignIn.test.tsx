@@ -8,10 +8,11 @@ import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import { mockAbortTimeout } from '../../../../helpers/abortTimeout'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
-const script = vi.hoisted(() => ({ ready: vi.fn(), fail: vi.fn() }))
+const script = vi.hoisted(() => ({ load: vi.fn(), ready: vi.fn(), fail: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/script', () => ({
-  default: ({ onReady, onError }: { onReady: () => void; onError: () => void }) => {
+  default: ({ src, onReady, onError }: { src: string; onReady: () => void; onError: () => void }) => {
+    script.load(src)
     script.ready.mockImplementation(onReady)
     script.fail.mockImplementation(onError)
     return null
@@ -80,6 +81,12 @@ describe('Google sign-in inside the staff form', () => {
     })
     return screen.findByRole('button', { name: 'Fixture identity' })
   }
+
+  it('requests English from both the Google script and the button renderer for the staff form', async () => {
+    const button = await ready()
+    expect(script.load).toHaveBeenCalledWith('https://accounts.google.com/gsi/client?hl=en')
+    expect(renderButton).toHaveBeenCalledWith(button.parentElement, expect.objectContaining({ locale: 'en' }))
+  })
 
   it('uses the server challenge once and navigates only after the server approves this session', async () => {
     const approve = deferNextResponse()

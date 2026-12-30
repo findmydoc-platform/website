@@ -130,7 +130,7 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
   return (
     <>
       <Script
-        src="https://accounts.google.com/gsi/client"
+        src="https://accounts.google.com/gsi/client?hl=en"
         strategy="afterInteractive"
         onReady={() => setReady(true)}
         onError={() => setStage('unavailable')}

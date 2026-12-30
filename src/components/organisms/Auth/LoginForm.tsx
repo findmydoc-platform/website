@@ -25,10 +25,12 @@ import {
   LoginRequest,
 } from '@/components/organisms/Auth/types/loginTypes'
 import { cn } from '@/utilities/ui'
+import { useAuthFormDisabled } from './useAuthFormDisabled'
 
 type StatusVariant = 'success' | 'info' | 'warning'
 
 type LoginFormContextType = {
+  controlsDisabled: boolean
   state: LoginState
   clearFieldError: (fieldName: string) => void
   formValidation: PublicFormValidation
@@ -72,6 +74,7 @@ export const Root = ({
     error: null,
     fieldErrors: {},
   })
+  const controlsDisabled = useAuthFormDisabled(state.isLoading)
   const formValidation = usePublicFormValidation({ messages: validationMessages })
   const router = useRouter()
   const allowedUserTypes = Array.isArray(userTypes) ? userTypes : [userTypes]
@@ -137,7 +140,9 @@ export const Root = ({
   }
 
   return (
-    <LoginFormContext.Provider value={{ state, clearFieldError, formRef, formValidation, handleSubmit }}>
+    <LoginFormContext.Provider
+      value={{ state, controlsDisabled, clearFieldError, formRef, formValidation, handleSubmit }}
+    >
       <div className={cn('flex items-start justify-center px-0 py-8 sm:px-4 sm:py-12', className)}>
         <Card className="w-full max-w-md">
           <CardContent className="p-5 pt-5 sm:p-6 sm:pt-6">{children}</CardContent>
@@ -205,6 +210,7 @@ export const Form = ({ children, className }: { children: React.ReactNode; class
   return (
     <form
       ref={formRef}
+      method="post"
       onSubmit={handleSubmit}
       onInvalid={formValidation.handleInvalid}
       className={cn('space-y-4', className)}
@@ -228,7 +234,7 @@ export const EmailField = ({
   className?: string
   defaultValue?: string
 }) => {
-  const { clearFieldError, formValidation, state } = useLoginFormContext()
+  const { clearFieldError, controlsDisabled, formValidation, state } = useLoginFormContext()
   const fieldError = formValidation.getFieldError('email') ?? state.fieldErrors.email
   const fieldErrorId = formValidation.getFieldErrorId('email')
 
@@ -243,7 +249,7 @@ export const EmailField = ({
         autoComplete={autoComplete}
         defaultValue={defaultValue}
         required
-        disabled={state.isLoading}
+        disabled={controlsDisabled}
         aria-describedby={fieldError ? fieldErrorId : undefined}
         aria-invalid={fieldError ? true : undefined}
         onChange={() => clearFieldError('email')}
@@ -266,7 +272,7 @@ export const PasswordField = ({
   autoComplete?: React.ComponentProps<typeof Input>['autoComplete']
   className?: string
 }) => {
-  const { clearFieldError, formValidation, state } = useLoginFormContext()
+  const { clearFieldError, controlsDisabled, formValidation, state } = useLoginFormContext()
   const fieldError = formValidation.getFieldError('password') ?? state.fieldErrors.password
   const fieldErrorId = formValidation.getFieldErrorId('password')
 
@@ -286,7 +292,7 @@ export const PasswordField = ({
         type="password"
         autoComplete={autoComplete}
         required
-        disabled={state.isLoading}
+        disabled={controlsDisabled}
         aria-describedby={fieldError ? fieldErrorId : undefined}
         aria-invalid={fieldError ? true : undefined}
         onChange={() => clearFieldError('password')}
@@ -307,7 +313,7 @@ export const SubmitButton = ({
   className?: string
   variant?: ButtonProps['variant']
 }) => {
-  const { state } = useLoginFormContext()
+  const { controlsDisabled, state } = useLoginFormContext()
   return (
     <>
       <p className="sr-only" role="status">
@@ -321,7 +327,7 @@ export const SubmitButton = ({
           variant === 'outline' && 'border-primary text-primary hover:bg-muted hover:text-primary-hover',
           className,
         )}
-        disabled={state.isLoading}
+        disabled={controlsDisabled}
       >
         {state.isLoading ? loadingText : children}
       </Button>

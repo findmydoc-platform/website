@@ -21,6 +21,11 @@ All three are direct Payload auth collections. Payload local passwords and Paylo
 | Patient portal | The website owns patient login, public clinic registration, patient invitation completion, password reset, callback, and logout routes. | Website-owned API paths authenticate the current patient principal. |
 | Clinic Dashboard | The standalone Dashboard owns server-side password login, explicitly confirmed TokenHash invite/recovery callbacks, refresh, and logout in secure, host-bound, `HttpOnly` cookies. The portal may link to it but transfers no session. | Browser application code calls only the Dashboard origin. The Dashboard BFF sends the current access token to Payload server-side. |
 
+The [password sign-in form](../../src/components/organisms/Auth/LoginForm.tsx) for patients and staff and the
+[patient registration form](../../src/components/organisms/Auth/RegistrationForm.tsx) keep inputs and submit
+buttons disabled until the browser can run their validation and submission handlers. Both forms use `POST`
+for native submission to keep credentials out of URLs.
+
 The website contains no clinic role choice, clinic login form, or clinic access to Payload Admin. Server-generated
 clinic invitation and password-reset links target the Clinic Dashboard origin configured through
 `CLINIC_DASHBOARD_URL`; the website does not expose that value to browser code.

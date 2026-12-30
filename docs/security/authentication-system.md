@@ -82,6 +82,7 @@ Development and on the protected shared Preview. Each manual test alias keeps it
 access, even when several aliases deliver mail to the same inbox. The primary Workspace account signs in to its
 own staff record. A missing [configuration](../../src/auth/workspace/configuration.ts) leaves the password form
 available and disables Workspace access. Production and individual deployment URLs reject Google sessions.
+See [Test staff sign-in in Development](../setup.md#test-staff-sign-in-in-development) for the local server command.
 
 | Environment | Admin origin | Directory reader identity |
 | --- | --- | --- |

@@ -453,38 +453,65 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
   })
 
   describe.each(['recheck', 'sign-in'])('Concurrent Directory decisions on %s', (source) => {
+    async function denyBoth(first: 'suspension' | 'removal', beforeLateResult?: () => Promise<void>) {
+      const { sessionId, secondSession, groups, roleGroups } = provider
+      if (source === 'recheck') {
+        await signIn()
+        await signIn(secondSession)
+        await advance(1_800_000)
+      }
+      const check = source === 'recheck' ? readStaff : attemptSignIn
+      const denied = source === 'recheck' ? [401, 403, 404] : [403]
+      provider.account.suspended = true
+      groups.set(roleGroups.admin, first === 'suspension' ? { members: [] } : {})
+      const lookup = delayAccountRead()
+      const pending = check(sessionId)
+      try {
+        await lookup.reached()
+        groups.set(roleGroups.admin, first === 'suspension' ? {} : { members: [] })
+        expect(denied).toContain((await check(secondSession)).status)
+        expect((await stored()).capabilities).toEqual(first === 'suspension' ? staff.capabilities : [])
+        await beforeLateResult?.()
+      } finally {
+        lookup.release()
+      }
+      expect(denied).toContain((await pending).status)
+      return [sessionId, secondSession]
+    }
+
     it.each(['suspension', 'removal'] as const)(
       'clears capabilities after confirmed group loss when %s commits first',
       async (first) => {
-        const { sessionId, secondSession, groups, roleGroups } = provider
-        if (source === 'recheck') {
-          await signIn()
-          await signIn(secondSession)
-          await advance(1_800_000)
-        }
-        const check = source === 'recheck' ? readStaff : attemptSignIn
-        const denied = source === 'recheck' ? [401, 403, 404] : [403]
-        provider.account.suspended = true
-        groups.set(roleGroups.admin, first === 'suspension' ? { members: [] } : {})
-        const lookup = delayAccountRead()
-        const pending = check(sessionId)
-        try {
-          await lookup.reached()
-          groups.set(roleGroups.admin, first === 'suspension' ? {} : { members: [] })
-          expect(denied).toContain((await check(secondSession)).status)
-          expect((await stored()).capabilities).toEqual(first === 'suspension' ? staff.capabilities : [])
-        } finally {
-          lookup.release()
-        }
-        expect(denied).toContain((await pending).status)
+        const revoked = await denyBoth(first)
         expect((await stored()).capabilities).toEqual([])
         await nextSession()
         await signIn()
         expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
-        for (const prior of [sessionId, secondSession])
-          expect([401, 403, 404]).toContain((await readStaff(prior)).status)
+        for (const prior of revoked) expect([401, 403, 404]).toContain((await readStaff(prior)).status)
       },
     )
+
+    it('protects a fresh sign-in and new capabilities from late removal after suspension', async () => {
+      const setCapabilities = (capabilities: PlatformStaff['capabilities']) =>
+        payload.update({
+          collection: 'platformStaff',
+          id: staff.id,
+          data: { capabilities },
+          context: { trustedPlatformStaffOps: true },
+          overrideAccess: true,
+        })
+      const granted: PlatformStaff['capabilities'] = ['conversation-moderation']
+      const revoked = await denyBoth('suspension', async () => {
+        await setCapabilities([])
+        provider.account.suspended = false
+        provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
+        await signIn(randomUUID())
+        await setCapabilities(granted)
+      })
+      expect((await stored()).capabilities).toEqual(granted)
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities: granted })
+      for (const prior of revoked) expect([401, 403, 404]).toContain((await readStaff(prior)).status)
+    })
   })
 
   it('rejects a late recheck after a newer sign-in revokes all access at the same timestamp', async () => {

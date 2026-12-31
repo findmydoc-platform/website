@@ -22,7 +22,7 @@ import {
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
-import { mockAbortTimeout } from '../helpers/abortTimeout'
+import { mockAbortTimeout, stallMembershipCheck } from '../helpers/abortTimeout'
 
 type Stored = { key: string; id: number; data: Record<string, unknown> }
 const records = new Map<string, Stored>()
@@ -539,13 +539,10 @@ describe('Private per-session Workspace grant', () => {
     staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
     provider.account.archived = true
     provider.groups.set(provider.roleGroups.admin, { members: [] })
-    const network = globalThis.fetch
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init)
-      if (!request.url.includes('/hasMember/')) return network(request)
-      return new Promise<Response>((_, reject) => {
-        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
-      })
+    const unrelated = { ...active, subject: randomUUID(), sessionId: randomUUID() }
+    stallMembershipCheck(async () => {
+      vi.setSystemTime(Date.now() + 1)
+      await approveSession(payload, unrelated, { ...staff, staffId: 31 }, Date.now())
     })
     const result = vi.fn()
     void approvedStaff(payload, active).then(result)
@@ -553,6 +550,7 @@ describe('Private per-session Workspace grant', () => {
     expect(result).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(result).toHaveBeenCalledExactlyOnceWith(null)
+    expect(await approvedStaff(payload, unrelated)).toMatchObject({ staffId: 31 })
     expect(await approvedStaff(payload, younger)).toBeNull()
     expect(payload.update).not.toHaveBeenCalled()
     expect(provider.calls.credentials).toBe(2)

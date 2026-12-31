@@ -6,7 +6,7 @@ import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { directoryCredentials } from '@/auth/workspace/credentials'
 import { readWorkspaceEligibility } from '@/auth/workspace/directory'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
-import { mockAbortTimeout } from '../helpers/abortTimeout'
+import { mockAbortTimeout, stallMembershipCheck } from '../helpers/abortTimeout'
 
 describe('Workspace Directory evidence', () => {
   let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -316,14 +316,7 @@ describe('Workspace Directory evidence', () => {
     await vi.advanceTimersByTimeAsync(9_000)
     expect(await recheck()).toEqual({ status: 'active', roles: ['admin'] })
     provider.account.suspended = true
-    const network = globalThis.fetch
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init)
-      if (!request.url.includes('/hasMember/')) return network(request)
-      return new Promise<Response>((_, reject) => {
-        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
-      })
-    })
+    stallMembershipCheck()
     const result = vi.fn()
     void recheck().then(result)
     await vi.advanceTimersByTimeAsync(999)

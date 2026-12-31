@@ -713,20 +713,55 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
   })
 
   it('keeps a copied draft cookie and a Holding URL subject to the live session deadline', async () => {
-    await signIn()
-    const preview = () => loadPageRoute(['staff-draft-preview'], 'en')
-    expect(await preview()).toMatchObject({ draft: true })
-    const reads = vi.spyOn(payload, 'find')
-    const response = await openHoldingPreview()
-    expect(reads.mock.calls.filter(([query]) => query.collection === 'payload-kv')).toHaveLength(1)
-    expect(response.status).toBe(200)
-    expect(response.headers.get('x-middleware-request-' + PUBLIC_SITE_MODE_REQUEST_HEADER)).toBe('holding')
-    expect(response.headers.get('x-middleware-request-' + TEMPORARY_LANDING_MODE_REQUEST_HEADER)).toBeNull()
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.advanceTimersByTime(30 * 60 * 1000)
-    expect(await preview()).toMatchObject({ draft: false })
-    expect((await openHoldingPreview()).status).toBe(404)
-    expect(provider.calls.directory).toBe(5)
+    const slug = 'staff-draft-' + randomUUID()
+    const page = await payload.create({
+      collection: 'pages',
+      locale: 'en',
+      draft: true,
+      overrideAccess: true,
+      context: { disableRevalidate: true },
+      data: {
+        title: slug,
+        slug,
+        generateSlug: false,
+        layout: [{ blockType: 'content', columns: [{ size: 'full', richText: buildRichText(slug) }] }],
+        _status: 'draft',
+      },
+    })
+    const preview = () => loadPageRoute(['en', slug], 'en')
+    const holding = async () => {
+      const response = await openHoldingPreview('/en/' + slug)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('x-middleware-request-' + PUBLIC_SITE_MODE_REQUEST_HEADER)).toBe('holding')
+      expect(response.headers.get('x-middleware-request-' + TEMPORARY_LANDING_MODE_REQUEST_HEADER)).toBeNull()
+    }
+    try {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      await signIn()
+      const visible = { draft: true, route: { page: { id: page.id } } }
+      expect(await preview()).toMatchObject(visible)
+      const reads = vi.spyOn(payload, 'find')
+      await holding()
+      expect(reads.mock.calls.filter(([query]) => query.collection === 'payload-kv')).toHaveLength(1)
+      vi.advanceTimersByTime(1_800_000)
+      expect(await preview()).toMatchObject({ draft: false, route: null })
+      expect((await openHoldingPreview('/en/' + slug)).status).toBe(404)
+      expect(provider.calls).toMatchObject({ directory: 5, credentials: 2 })
+      const workload = await provider.rotateWorkloadIdentity()
+      if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', workload)
+      await holding()
+      expect(provider.calls).toMatchObject({ directory: 10, credentials: 4, login: 1 })
+      expect(await preview()).toMatchObject(visible)
+      expect(provider.calls).toMatchObject({ directory: 10, credentials: 4, login: 1 })
+    } finally {
+      await payload.delete({
+        collection: 'pages',
+        id: page.id,
+        locale: 'en',
+        overrideAccess: true,
+        context: { disableRevalidate: true },
+      })
+    }
   })
 
   it('uses one keyed lookup per protected request without repeating Directory or penalizing password sessions', async () => {

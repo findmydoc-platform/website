@@ -293,11 +293,33 @@ describe('Private per-session Workspace grant', () => {
     expect(await approveSession(payload, pending, staff, Date.now())).toBe(false)
     expect(await approvedStaff(payload, active)).toBeNull()
     expect(await approvedStaff(payload, pending)).toBeNull()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['conversation-moderation'] })
     const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
     expect(await approveSession(payload, next, staff, Date.now())).toBe(true)
     await revokeWorkspaceAccess(payload, pending, staff, 'removed')
     expect(await approvedStaff(payload, next)).toMatchObject(staff)
     expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('applies confirmed removal from the same check generation only once, including after a prior revocation', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const restored = { ...active, revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, restored, staff, Date.now())).toBe(true)
+    const check = { ...active, revision: await workspaceRevision(payload, subject) }
+    const parallel = { ...check, sessionId: randomUUID() }
+    await revokeWorkspaceAccess(payload, check, staff, 'suspended')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+    await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['conversation-moderation'] })
+    await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledTimes(1)
   })
 
   it('does not repeat updates if capabilities disappeared before the revoked staff record can be cleared', async () => {

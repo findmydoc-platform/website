@@ -25,10 +25,21 @@ converting it to lowercase. Aliases that deliver to the same inbox keep their ow
 | A patient or clinic staff record matches either value | The server denies sign-in without converting the account. A clinic reservation for the address counts even before it has a Supabase ID. |
 | Only one value matches a platform staff record, multiple records match or the role differs | The server denies sign-in and leaves the records unchanged. |
 
-The server repeats the lookup in the Payload transaction before creation. If another sign-in has already
-created a matching record, the server reuses it. For an eligible unclassified identity, the server sets
-`app_metadata.user_type` to `platform` in Supabase and verifies the change before creating the Payload record.
-The server [approves the session](authentication-system.md#session-lifetime) only after it confirms the stored record.
+If the staff record or Supabase classification is missing, the [provisioning handler](../../src/auth/workspace/provisioning.ts)
+starts a Payload transaction. It [reserves two unique keys](../../src/auth/actions/protocol/storage.ts) in
+`payload-kv` using keyed digests of the Supabase user ID and normalized address. The
+[identity hook](../../src/auth/hooks/enforceSupabaseIdentityInvariant.ts) uses the same keys when a principal
+claims either value. A competing write waits for the transaction to finish.
+
+The handler [checks all three collections again](../../src/auth/utilities/principalBinding.ts) after it acquires
+the reservations. It reuses a matching record if another sign-in created it. For an eligible unclassified
+account, it sets `app_metadata.user_type` to `platform` in Supabase and verifies the change before creating
+any missing staff record. The write must use the reserved identity and the original transaction.
+The handler verifies the reservations and deletes the temporary rows before commit.
+
+Before it [approves the session](authentication-system.md#session-lifetime), the server rereads the Supabase
+identity and confirms that the stored staff ID and role still match. This check also applies when an existing
+platform account and staff record required no write.
 
 If Supabase accepts a classification change but the response is lost, the classification can persist without
 a Payload record. A staff record can also persist if session approval fails. A new sign-in repeats the identity

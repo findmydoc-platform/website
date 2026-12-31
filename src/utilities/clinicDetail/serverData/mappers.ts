@@ -77,6 +77,7 @@ function isOfficialQualification(value: string) {
   const title = value.trim().replaceAll('.', '')
   return (
     /^(?:[A-Z]{2,}|[A-Z][a-z]+[A-Z]+|Dr med)$/.test(title) ||
+    title === 'MSc' ||
     title === 'MSc Implant Dentistry' ||
     title === 'European Board of Plastic Surgery'
   )

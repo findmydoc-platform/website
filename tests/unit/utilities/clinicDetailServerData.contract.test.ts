@@ -923,13 +923,25 @@ describe('getClinicDetailServerData (contract)', () => {
       doctors: [
         {
           ...mockData.doctors[0],
-          qualifications: ['MD', 'Special training', 'FAAP', 'MSc Implant Dentistry', 'MD, PhD', 'Dr. med.', 'MBBS'],
+          qualifications: [
+            'MD',
+            'Special training',
+            'FAAP',
+            'MSc Implant Dentistry',
+            'MD, PhD',
+            'Dr. med.',
+            'MBBS',
+            'MSc',
+            'M.Sc.',
+          ],
           qualificationTranslations: [
             { original: 'MD', label: 'Doktor' },
             { original: 'MD, PhD', label: 'Doktortitel' },
             { original: 'Dr. med.', label: 'Arzt' },
             { original: 'MBBS', label: 'Medizinstudium' },
             { original: 'MSc Implant Dentistry', label: 'Master' },
+            { original: 'MSc', label: 'Master' },
+            { original: 'M.Sc.', label: 'Master' },
             { original: 'Previous qualification', label: 'Alte Erklärung' },
             { original: 'Special training', label: 'Zusatzweiterbildung' },
           ],
@@ -953,6 +965,8 @@ describe('getClinicDetailServerData (contract)', () => {
       'MD, PhD',
       'Dr. med.',
       'MBBS',
+      'MSc',
+      'M.Sc.',
     ])
   })
 

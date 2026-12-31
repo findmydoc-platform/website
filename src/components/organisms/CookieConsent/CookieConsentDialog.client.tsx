@@ -15,6 +15,7 @@ import {
 import { UiLink } from '@/components/molecules/Link'
 import { Label } from '@/components/atoms/label'
 import type { CookieConsentCategoryKey, CookieConsentCategoryMap, CookieConsentConfig } from '@/features/cookieConsent'
+import { revealConsentControl } from './revealConsentControl'
 
 type CookieConsentDialogProps = {
   onClose?: () => void
@@ -49,7 +50,8 @@ export function CookieConsentDialog({
         lang={config.locale}
         closeLabel={config.closeLabel}
         aria-modal="true"
-        className="@container max-h-[calc(100dvh-2rem)] w-[calc(100%-min(10vw,2rem))] overflow-y-auto overscroll-contain rounded-2xl p-[min(5vw,1.25rem)] wrap-anywhere hyphens-auto sm:max-w-2xl sm:p-6"
+        className="@container max-h-[calc(100dvh-2rem)] w-[calc(100%-min(10vw,2rem))] scroll-p-2 overflow-y-auto overscroll-contain rounded-2xl p-[min(5vw,1.25rem)] wrap-anywhere hyphens-auto sm:max-w-2xl sm:p-6"
+        onFocusCapture={revealConsentControl}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           titleRef.current?.focus()

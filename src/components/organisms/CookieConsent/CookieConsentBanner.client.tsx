@@ -7,6 +7,7 @@ import { Button } from '@/components/atoms/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/atoms/dialog'
 import { UiLink } from '@/components/molecules/Link'
 import type { CookieConsentConfig } from '@/features/cookieConsent'
+import { revealConsentControl } from './revealConsentControl'
 
 type CookieConsentBannerProps = {
   onClose?: () => void
@@ -43,7 +44,8 @@ export function CookieConsentBanner({
         closeLabel={config.closeLabel}
         aria-modal="true"
         overlayClassName="bg-black/50 backdrop-blur-xs"
-        className="@container max-h-[calc(100dvh-2rem)] w-[calc(100%-min(10vw,2rem))] max-w-[62.5rem] gap-0 overflow-y-auto overscroll-contain rounded-3xl p-[min(5vw,1rem)] wrap-anywhere hyphens-auto sm:p-6 md:p-8 lg:p-10"
+        className="@container max-h-[calc(100dvh-2rem)] w-[calc(100%-min(10vw,2rem))] max-w-[62.5rem] scroll-p-2 gap-0 overflow-y-auto overscroll-contain rounded-3xl p-[min(5vw,1rem)] wrap-anywhere hyphens-auto sm:p-6 md:p-8 lg:p-10"
+        onFocusCapture={revealConsentControl}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           titleRef.current?.focus()

@@ -1,12 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import http, { type Server } from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { SignJWT } from 'jose'
 
-import { syntheticSessionClaims } from '../tests/fixtures/supabaseSession'
+import { createCrossAppTokens, subjects } from './inquiry-cross-app-sessions'
 import { loadLocalAndTestEnv } from './test-env.mjs'
 import { setupTestDatabase, teardownTestDatabase } from './test-database-harness.mjs'
 import { createReviewNotificationControl } from './review-notification-cross-app-control'
@@ -33,35 +31,8 @@ if (dashboardPackage.name !== 'clinic-dashboard') {
   throw new Error('INQUIRY_ACCEPTANCE_DASHBOARD_DIR must point to the Clinic Dashboard checkout')
 }
 
-const subjects = {
-  clinic: '00000000-0000-4000-8000-000000000001',
-  secondClinic: '00000000-0000-4000-8000-000000000004',
-  foreignClinic: '00000000-0000-4000-8000-000000000002',
-  patient: '00000000-0000-4000-8000-000000000003',
-} as const
 const controlToken = 'cross-app-control-token-0001'
-
-const signingKey = crypto.getRandomValues(new Uint8Array(32))
-function syntheticJwt(subject: string, email: string, type: 'clinic' | 'patient') {
-  return new SignJWT({
-    ...syntheticSessionClaims(subject, 'password', randomUUID()).data?.claims,
-    app_metadata: { provider: 'email', providers: ['email'], user_type: type },
-    email,
-    user_metadata: {},
-  })
-    .setIssuer(authOrigin + '/auth/v1')
-    .setIssuedAt()
-    .setExpirationTime(4_102_444_800)
-    .setProtectedHeader({ alg: 'HS256' })
-    .sign(signingKey)
-}
-
-const tokens = {
-  clinic: await syntheticJwt(subjects.clinic, 'clinic-staff@example.com', 'clinic'),
-  secondClinic: await syntheticJwt(subjects.secondClinic, 'second-clinic-staff@example.com', 'clinic'),
-  foreignClinic: await syntheticJwt(subjects.foreignClinic, 'foreign-clinic@example.com', 'clinic'),
-  patient: await syntheticJwt(subjects.patient, 'cross-app-ada@example.com', 'patient'),
-} as const
+const tokens = await createCrossAppTokens(authOrigin, crypto.getRandomValues(new Uint8Array(32)))
 
 type SyntheticUser = {
   email: string

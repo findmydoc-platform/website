@@ -452,6 +452,41 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     })
   })
 
+  describe.each(['recheck', 'sign-in'])('Concurrent Directory decisions on %s', (source) => {
+    it.each(['suspension', 'removal'] as const)(
+      'clears capabilities after confirmed group loss when %s commits first',
+      async (first) => {
+        const { sessionId, secondSession, groups, roleGroups } = provider
+        if (source === 'recheck') {
+          await signIn()
+          await signIn(secondSession)
+          await advance(1_800_000)
+        }
+        const check = source === 'recheck' ? readStaff : attemptSignIn
+        const denied = source === 'recheck' ? [401, 403, 404] : [403]
+        provider.account.suspended = true
+        groups.set(roleGroups.admin, first === 'suspension' ? { members: [] } : {})
+        const lookup = delayAccountRead()
+        const pending = check(sessionId)
+        try {
+          await lookup.reached()
+          groups.set(roleGroups.admin, first === 'suspension' ? {} : { members: [] })
+          expect(denied).toContain((await check(secondSession)).status)
+          expect((await stored()).capabilities).toEqual(first === 'suspension' ? staff.capabilities : [])
+        } finally {
+          lookup.release()
+        }
+        expect(denied).toContain((await pending).status)
+        expect((await stored()).capabilities).toEqual([])
+        await nextSession()
+        await signIn()
+        expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
+        for (const prior of [sessionId, secondSession])
+          expect([401, 403, 404]).toContain((await readStaff(prior)).status)
+      },
+    )
+  })
+
   it('rejects a late recheck after a newer sign-in revokes all access at the same timestamp', async () => {
     await signIn()
     const previous = provider.sessionId

@@ -101,8 +101,17 @@ test('prepares, registers, confirms on another device and deliberately retries t
       ignoredConsoleErrors: [/Failed to load resource.*40[034]/, /net::ERR_FAILED/],
     })
     await other.goto(link!)
+    const held = other.waitForResponse((response) =>
+      response.url().endsWith('/api/patient/inquiry-preparations/submit'),
+    )
     await confirmInquiryPreparationEmail(other)
     await expect(other).toHaveURL(/\/patient\/inquiries$/)
+    const receipt = await (await held).json()
+    expect(receipt).toMatchObject({ status: 'selection-invalid', field: 'doctor', expiresAt })
+    await expect(other.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
+    expect(((await fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(0)
+    await fixtureCommand('approved', clinic.id)
+    await other.reload()
     await expect(other.getByRole('region', { name: 'Versandstatus der Anfragen' }).locator('time')).toHaveAttribute(
       'datetime',
       expiresAt,
@@ -120,9 +129,19 @@ test('prepares, registers, confirms on another device and deliberately retries t
     await other.setViewportSize({ width: 1024, height: 900 })
     await other.reload()
     await expect(other.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
+    await other.route(
+      '**/api/patient/inquiry-preparations/submit',
+      (route) => {
+        const { attemptKey } = route.request().postDataJSON()
+        const { reference, firstAttemptAt, authorizedAt, clinicName } = receipt
+        return route.fulfill({
+          json: { reference, firstAttemptAt, authorizedAt, clinicName, expiresAt, attemptKey, status: 'try-again' },
+        })
+      },
+      { times: 1 },
+    )
     await other.getByRole('button', { name: 'Erneut versuchen', exact: true }).click()
     await expect(other.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toBeVisible()
-    await fixtureCommand('approved', clinic.id)
     let readsUnavailable = true
     await other.route('**/api/patient/inquiry-preparations', async (route) => {
       if (readsUnavailable) await route.abort('failed')

@@ -2,12 +2,24 @@ import '@testing-library/jest-dom'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import LoginPage from '@/app/(frontend)/admin/login/page'
+import { workspaceProvider } from '../../../../../fixtures/workspaceSignIn'
 import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
 import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import { mockAbortTimeout } from '../../../../helpers/abortTimeout'
 import { stubResizeNotifications } from '../../../../helpers/resizeObserver'
 
+const requestHeaders = vi.hoisted(() => vi.fn())
+vi.mock('next/headers', () => ({ headers: requestHeaders }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', () => ({ getPayload: async () => ({ logger: {} }) }))
+vi.mock('@/auth/utilities/firstAdminCheck', () => ({
+  getLocalPlatformStaffUserState: async () => ({ status: 'has_platform_staff', hasPlatformAdmin: true }),
+}))
+vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: async () => null }))
+vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: vi.fn() }))
+vi.mock('@/app/(frontend)/_components/AuthFlashStatus', () => ({ AuthFlashStatus: () => null }))
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 const script = vi.hoisted(() => ({ load: vi.fn(), ready: vi.fn(), fail: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -72,6 +84,7 @@ describe('Google sign-in inside the staff form', () => {
     cleanup()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     vi.useRealTimers()
   })
 
@@ -83,6 +96,30 @@ describe('Google sign-in inside the staff form', () => {
     return screen.findByRole('button', { name: 'Fixture identity' })
   }
 
+  it.each([
+    ['development', 'localhost:3000', true],
+    ['development', 'localhost:3001', false],
+    ['preview', 'preview.findmydoc.eu', true],
+    ['preview', 'branch.vercel.app', false],
+  ] as const)('offers staff sign-in on %s at %s', async (target, host, enabled) => {
+    const provider = await workspaceProvider('offline', 'staff@findmydoc.eu', target)
+    provider.install()
+    vi.stubGlobal('fetch', transport)
+    requestHeaders.mockResolvedValue(new Headers({ host }))
+    render(await LoginPage())
+    if (enabled) {
+      await act(async () => {
+        script.ready()
+      })
+      expect(await screen.findByRole('button', { name: 'Fixture identity' })).toBeVisible()
+    } else {
+      expect(script.load).not.toHaveBeenCalled()
+      expect(screen.queryByText(/Google sign-in/)).not.toBeInTheDocument()
+    }
+    expect(screen.getByLabelText('Email')).toBeVisible()
+    expect(screen.getByLabelText('Password')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+  })
   it('requests English from both the Google script and the button renderer for the staff form', async () => {
     const button = await ready()
     expect(script.load).toHaveBeenCalledWith('https://accounts.google.com/gsi/client?hl=en')

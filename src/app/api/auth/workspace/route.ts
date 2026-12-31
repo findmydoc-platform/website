@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { z } from 'zod'
 import config from '@payload-config'
 import { applyPrivateAuthHeaders } from '@/auth/utilities/tokenHashCallback'
-import { workspaceConfiguration, workspaceOrigin, workspaceRuntime } from '@/auth/workspace/configuration'
+import { workspaceConfiguration, workspaceRuntime } from '@/auth/workspace/configuration'
 import { challengeCookie, createChallenge, extendChallenge } from '@/auth/workspace/nonce'
 import { challengeLifetimeSeconds } from '@/auth/workspace/timing'
 import { challengeConsumed } from '@/auth/workspace/approvals'
@@ -55,6 +55,7 @@ function deny(status = 403) {
 function challengeResponse(response: NextResponse, value: string) {
   response.cookies.set(challengeCookie, value, {
     httpOnly: true,
+    secure: workspaceRuntime()?.environment === 'preview',
     sameSite: 'strict',
     path: '/api/auth/workspace',
     maxAge: value ? challengeLifetimeSeconds : 0,
@@ -63,11 +64,12 @@ function challengeResponse(response: NextResponse, value: string) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!workspaceRuntime()) return deny(404)
+  const target = workspaceRuntime()
+  if (!target) return deny(404)
   const site = request.headers.get('sec-fetch-site')
   if (
-    request.nextUrl.origin !== workspaceOrigin ||
-    request.headers.get('origin') !== workspaceOrigin ||
+    request.nextUrl.origin !== target.origin ||
+    request.headers.get('origin') !== target.origin ||
     (site !== null && site !== 'same-origin') ||
     request.headers.has('authorization') ||
     request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
@@ -76,7 +78,7 @@ export async function POST(request: NextRequest) {
   const body = await readAction(request)
   if (typeof body === 'number') return deny(body)
   try {
-    const settings = workspaceConfiguration()
+    const settings = workspaceConfiguration(request.headers)
     if (!settings) return deny(404)
     const payload = await getPayload({ config })
     if (body.action === 'start') {
@@ -89,7 +91,14 @@ export async function POST(request: NextRequest) {
       if (!extension || (await challengeConsumed(payload, body.nonce))) return deny()
       return challengeResponse(respond({ ok: true, canExtend: extension.canExtend }), extension.cookie)
     }
-    const accepted = await signInWithWorkspace(payload, settings, cookie, body.credential, request.signal)
+    const accepted = await signInWithWorkspace(
+      payload,
+      settings,
+      cookie,
+      body.credential,
+      request.signal,
+      request.headers.get('x-vercel-oidc-token'),
+    )
     return challengeResponse(accepted ? respond({ ok: true }) : deny(), '')
   } catch {
     return deny(503)

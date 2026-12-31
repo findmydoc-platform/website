@@ -95,11 +95,12 @@ export async function checkWorkspaceRole(
   identity: GoogleIdentity,
   role: WorkspaceRole,
   requestSignal: AbortSignal,
+  workloadToken?: string | null,
 ) {
   const controller = new AbortController()
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(10000), controller.signal])
   try {
-    const token = await directoryCredentials(config, signal)
+    const token = await directoryCredentials(config, signal, workloadToken)
     const read = reader(token, signal)
     const [active, ...groups] = await Promise.all([
       activeAccount(read, identity),

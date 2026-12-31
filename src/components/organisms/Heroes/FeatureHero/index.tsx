@@ -22,7 +22,7 @@ export type FeatureHeroProps = {
 export const FeatureHero: React.FC<FeatureHeroProps> = ({ title, subtitle, features, media, bulletStyle = 'both' }) => {
   return (
     <SectionBackground
-      className="flex min-h-(--min-height-hero) items-center justify-center bg-slate-900 text-white"
+      className="@container flex min-h-(--min-height-hero) items-center justify-center bg-slate-900 text-white"
       media={
         media
           ? {
@@ -40,8 +40,14 @@ export const FeatureHero: React.FC<FeatureHeroProps> = ({ title, subtitle, featu
         className: 'bg-linear-to-t from-slate-900 via-(--color-slate-900-40) to-transparent',
       }}
     >
-      <Container className="flex flex-col items-center py-20 text-center">
-        <Heading as="h1" align="center" size="h1" variant="white" className="mb-6 tracking-tight">
+      <Container className="flex flex-col items-center py-20 text-center @max-2xs:px-3">
+        <Heading
+          as="h1"
+          align="center"
+          size="h1"
+          variant="white"
+          className="mb-6 tracking-tight wrap-anywhere hyphens-auto"
+        >
           {title}
         </Heading>
 

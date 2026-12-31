@@ -63,8 +63,8 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
   className,
 }) => {
   return (
-    <section className={cn('bg-accent py-16', className)} aria-labelledby="trust-quality-title">
-      <Container className="flex flex-col gap-12">
+    <section className={cn('@container bg-accent py-16', className)} aria-labelledby="trust-quality-title">
+      <Container className="flex flex-col gap-12 wrap-anywhere hyphens-auto @max-2xs:px-3">
         <header className="flex flex-col items-center gap-4 text-center">
           <Heading
             id="trust-quality-title"

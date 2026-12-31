@@ -128,6 +128,28 @@ for (const locale of ['de', 'en'] as const) {
     await expect(page.getByRole('dialog').locator(`a[href="${legalPrefix}/privacy-policy"]`)).toBeVisible()
   })
 
+  test(`${locale} consent choices fit at twice the text size without horizontal scrolling @consent`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 400 })
+    await page.goto(ordinary)
+    await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toHaveAttribute('lang', locale)
+    await page.evaluate(() => document.fonts.ready)
+    const overflow = () => dialog.evaluate((element) => element.scrollWidth - element.clientWidth)
+    await expect.poll(overflow).toBe(0)
+    const settings = dialog.getByRole('button', { name: copy.settings, exact: true })
+    for (const link of await dialog.getByRole('link').all()) {
+      await link.click({ trial: true })
+    }
+    await settings.click()
+    await expect(dialog.getByRole('checkbox', { name: copy.functional })).toBeVisible()
+    await expect.poll(overflow).toBe(0)
+    await dialog.getByRole('button', { name: copy.save, exact: true }).click()
+    await expect(dialog).toBeHidden()
+  })
+
   test(`${locale} prompt and settings controls stay reachable at narrow and short sizes @consent`, async ({
     page,
     context,

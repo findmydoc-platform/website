@@ -422,6 +422,29 @@ test('large text keeps the home specialty list and selection readable at 320px @
   expect(await selected.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 })
 
+test('comparison headings and details fit at 320px with double text size @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await openListingFilters(page)
+  await page.addStyleTag({ content: 'html {font-size:200%!important}' })
+  const title = page.getByRole('heading', { level: 1 })
+  const details = page.locator('section[aria-labelledby="trust-quality-title"]')
+  const sectionHeading = details.getByRole('heading', { level: 2 })
+  const items = details.getByRole('listitem')
+  await page.evaluate(() => document.fonts.ready)
+  await expect(title).toBeVisible()
+  await expect(sectionHeading).toBeVisible()
+  await expect(items.first()).toBeVisible()
+  const content = title.or(sectionHeading).or(items)
+  const overflow = await content.evaluateAll((elements) =>
+    elements.map((element) => {
+      const bounds = element.getBoundingClientRect()
+      return Math.max(-bounds.left, bounds.right - window.innerWidth, element.scrollWidth - element.clientWidth)
+    }),
+  )
+  expect(Math.max(...overflow)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('End reveals the final sort option at double text size @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 })
   await openListingFilters(page)

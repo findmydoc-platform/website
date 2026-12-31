@@ -5,6 +5,7 @@ import { workspaceRoles, type WorkspaceConfiguration } from './configuration'
 import { directoryCredentials } from './credentials'
 import type { WorkspaceEvidence } from './eligibility'
 import type { GoogleIdentity } from './identity'
+import { directoryTimeoutMs } from './timing'
 
 const directory = 'https://admin.googleapis.com/admin/directory/v1'
 const present = z.string().regex(/^\S+$/)
@@ -102,7 +103,7 @@ type DirectoryCheck = { workloadToken?: string | null } & (
 export async function readWorkspaceEligibility(
   config: WorkspaceConfiguration,
   identity: GoogleIdentity,
-  { requestSignal, deadline = AbortSignal.timeout(10000), workloadToken }: DirectoryCheck,
+  { requestSignal, deadline = AbortSignal.timeout(directoryTimeoutMs), workloadToken }: DirectoryCheck,
 ): Promise<WorkspaceEvidence | null> {
   const controller = new AbortController()
   const signal = AbortSignal.any([deadline, controller.signal, ...(requestSignal ? [requestSignal] : [])])

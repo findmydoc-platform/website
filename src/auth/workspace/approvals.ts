@@ -11,10 +11,13 @@ import { readWorkspaceEligibility } from './directory'
 import { workspaceDecision } from './eligibility'
 import type { GoogleIdentity } from './identity'
 import { workspaceStorageScope } from './storageScope'
+import { directoryTimeoutMs } from './timing'
 
 const lifetime = 30 * 60 * 1000
+const takeoverLeaseMs = directoryTimeoutMs
 const inactivity = z.number().int().positive().parse(DEFAULT_COOKIE_OPTIONS.maxAge) * 1000
 const expiry = z.object({ expiresAt: z.number().int().positive() })
+const check = expiry.extend({ takeoverAt: z.number().int().positive().optional() })
 const signature = z.string().regex(/^[a-f0-9]{64}$/)
 const revocation = z.strictObject({
   removal: signature.optional(),
@@ -298,15 +301,17 @@ async function recheck(
 ) {
   const { grant } = previous
   if (!(await boundStaff(payload, binding, grant))) return
-  const deadline = AbortSignal.timeout(10000)
+  const deadline = AbortSignal.timeout(directoryTimeoutMs)
   const claim = await changeSession(payload, binding, async (store) => {
     if ((await readApproval(store, payload, binding))?.id !== previous.id) return null
     const pending = await store.read(checkKey)
     if (pending) {
-      if (expiry.parse(pending.data).expiresAt > Date.now()) return 'waiting' as const
+      const { takeoverAt, expiresAt } = check.parse(pending.data)
+      if ((takeoverAt ?? expiresAt) > Date.now()) return 'waiting' as const
       await store.remove(pending.id)
     }
-    return store.append(checkKey, { expiresAt: Date.now() + 10000 })
+    const acquiredAt = Date.now()
+    return store.append(checkKey, { takeoverAt: acquiredAt + takeoverLeaseMs, expiresAt: acquiredAt + inactivity })
   })
   if (!claim) return
   const approvals = await storage(payload, workspaceStorageScope().session)
@@ -325,7 +330,8 @@ async function recheck(
     const decision = workspaceDecision(evidence, grant.role)
     if (decision === 'denied') return
     const pending = await changeSession(payload, binding, async (store, req) => {
-      if ((await store.read(checkKey))?.id !== claim.id) return
+      const owner = await store.read(checkKey)
+      if (owner?.id !== claim.id || expiry.parse(owner.data).expiresAt <= Date.now()) return
       if (typeof decision === 'string') {
         return revokeStaff(store, req, binding, grant, previous.revision, decision)
       }

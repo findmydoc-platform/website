@@ -63,7 +63,11 @@ function parseArgs(argv: string[]) {
     throw new Error(`Unknown argument: ${arg}`)
   }
 
-  if (!/^e2e-clinic-(?:map-\d{13}|overview-\d{13}(?:-(?:complete|sparse|unpublished|shortlist))?)$/.test(prefix)) {
+  if (
+    !/^e2e-clinic-(?:(?:map|listing)-\d{13}|overview-\d{13}(?:-(?:complete|sparse|unpublished|shortlist))?)$/.test(
+      prefix,
+    )
+  ) {
     throw new Error('Expected an isolated clinic E2E fixture prefix.')
   }
 
@@ -151,6 +155,7 @@ async function createFixture(prefix: string, overview?: OverviewFixture) {
         clinicId: clinic.id,
         doctorId: doctor.id,
         treatmentId: treatment.id,
+        price: prefix.startsWith('e2e-clinic-listing-') ? 1500 : undefined,
         active: 'both',
       })
     }

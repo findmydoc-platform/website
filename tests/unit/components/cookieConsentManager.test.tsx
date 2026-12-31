@@ -14,6 +14,10 @@ import { serializeCookieConsentState } from '@/features/cookieConsent/cookie'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 
+import {
+  CookieConsentLauncherSlot,
+  CookieConsentLauncherSlotProvider,
+} from '@/features/cookieConsent/CookieConsentLauncherSlot.client'
 import { CookieConsentClientAdapter } from '@/features/cookieConsent/CookieConsentClientAdapter.client'
 import { CmsDocumentLanguage, DocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 
@@ -55,6 +59,32 @@ describe('CookieConsentManager', () => {
     navigation.search = new URLSearchParams()
     document.documentElement.lang = ''
     vi.clearAllMocks()
+  })
+
+  it('preserves a search entered before the page registers its cookie settings slot', async () => {
+    const content = (
+      <main>
+        <input aria-label="Treatment" />
+        <CookieConsentLauncherSlot />
+      </main>
+    )
+    const host = document.createElement('div')
+    host.innerHTML = renderToString(content)
+    const input = host.querySelector('input')!
+    input.value = 'implant'
+    const onRecoverableError = vi.fn()
+    let root: ReturnType<typeof hydrateRoot> | undefined
+    try {
+      await act(async () => {
+        root = hydrateRoot(host, <CookieConsentLauncherSlotProvider>{content}</CookieConsentLauncherSlotProvider>, {
+          onRecoverableError,
+        })
+      })
+      expect(host.querySelector('input')).toHaveValue('implant')
+      expect(onRecoverableError).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => root?.unmount())
+    }
   })
 
   it('uses the rendered article language on legacy URLs and keeps consent across navigations', async () => {

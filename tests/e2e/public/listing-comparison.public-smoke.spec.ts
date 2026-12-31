@@ -422,6 +422,21 @@ test('large text keeps the home specialty list and selection readable at 320px @
   expect(await selected.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 })
 
+test('the comparison page fits at 320px with double text size @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await page.goto('/listing-comparison')
+  await page.addStyleTag({ content: 'html {font-size:200%!important}' })
+  const title = page.getByRole('heading', { level: 1 })
+  await page.evaluate(() => document.fonts.ready)
+  await expect(title).toBeVisible()
+  const overflow = await title.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return Math.max(-bounds.left, bounds.right - window.innerWidth, element.scrollWidth - element.clientWidth)
+  })
+  expect(overflow).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('End reveals the final sort option at double text size @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 })
   await openListingFilters(page)

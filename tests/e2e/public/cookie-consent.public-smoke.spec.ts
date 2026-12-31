@@ -128,6 +128,44 @@ for (const locale of ['de', 'en'] as const) {
     await expect(page.getByRole('dialog').locator(`a[href="${legalPrefix}/privacy-policy"]`)).toBeVisible()
   })
 
+  test(`${locale} consent choices fit at twice the text size without horizontal scrolling @consent`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 400 })
+    await page.goto(ordinary)
+    await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toHaveAttribute('lang', locale)
+    await page.evaluate(() => document.fonts.ready)
+    const overflow = () => dialog.evaluate((element) => element.scrollWidth - element.clientWidth)
+    const checkFocusLoop = async () => {
+      const focused = dialog.locator(':focus')
+      await dialog.getByRole('heading').press('Tab')
+      await expect(focused).toBeInViewport()
+      const firstControl = await page.evaluateHandle(() => document.activeElement)
+      await page.keyboard.press('Shift+Tab')
+      await expect(focused).toBeInViewport()
+      expect(await focused.evaluate((element, first) => element === first, firstControl)).toBe(false)
+      await page.keyboard.press('Tab')
+      await expect(focused).toBeInViewport()
+      expect(await focused.evaluate((element, first) => element === first, firstControl)).toBe(true)
+    }
+    await expect.poll(overflow).toBe(0)
+    await checkFocusLoop()
+    const settings = dialog.getByRole('button', { name: copy.settings, exact: true })
+    const links = dialog.getByRole('link')
+    if (modes.legal) await expect(links).toHaveCount(2)
+    for (const link of await links.all()) {
+      await link.click({ trial: true })
+    }
+    await settings.click()
+    await expect(dialog.getByRole('checkbox', { name: copy.functional })).toBeVisible()
+    await expect.poll(overflow).toBe(0)
+    await checkFocusLoop()
+    await dialog.getByRole('button', { name: copy.save, exact: true }).click()
+    await expect(dialog).toBeHidden()
+  })
+
   test(`${locale} prompt and settings controls stay reachable at narrow and short sizes @consent`, async ({
     page,
     context,

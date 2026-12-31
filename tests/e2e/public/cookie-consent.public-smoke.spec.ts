@@ -140,7 +140,9 @@ for (const locale of ['de', 'en'] as const) {
     const overflow = () => dialog.evaluate((element) => element.scrollWidth - element.clientWidth)
     await expect.poll(overflow).toBe(0)
     const settings = dialog.getByRole('button', { name: copy.settings, exact: true })
-    for (const link of await dialog.getByRole('link').all()) {
+    const links = dialog.getByRole('link')
+    if (modes.legal) await expect(links).toHaveCount(2)
+    for (const link of await links.all()) {
       await link.click({ trial: true })
     }
     await settings.click()

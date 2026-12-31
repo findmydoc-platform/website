@@ -54,6 +54,13 @@ For review outputs:
 - For local Playwright checks requiring admin access, prefer `output/playwright/sessions/admin.local.json`. Use an existing local/test platform admin to refresh via `pnpm playwright:session:record -- --persona admin` and validate via `pnpm playwright:session:check -- --persona admin`.
 - Embed chat screenshots as inline Markdown images with absolute paths. Use plain links only on request.
 
+## PR Preview selection
+
+- Default to no PR Preview for documentation, tests, refactoring, dependency updates, adequately tested backend changes, and UI changes that can be verified locally. Decide based on the concrete verification needs of the change.
+- Request a PR Preview for Vercel-specific runtime behavior, hosting-dependent authentication, cookies or redirects, cross-app integration that cannot be verified locally, or an explicit user request.
+- When a Preview is needed, briefly explain the verification need, set the `deploy-preview` label without additional confirmation, and verify the Preview for the current PR revision. Remove the label after successful acceptance to avoid further automatic deployments.
+- Respect existing trust and path filters and required checks.
+
 ## External services
 
 - Use `gh`, `vercel` and `supabase` first for their services. If CLI access or authentication is unavailable, stop and report required setup. Never bypass via Playwright, browser login or MCP.

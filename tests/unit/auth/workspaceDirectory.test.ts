@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { directoryCredentials } from '@/auth/workspace/credentials'
-import { readWorkspaceRoles } from '@/auth/workspace/directory'
+import { readWorkspaceEligibility } from '@/auth/workspace/directory'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 import { mockAbortTimeout } from '../helpers/abortTimeout'
 
@@ -13,7 +13,11 @@ describe('Workspace Directory evidence', () => {
   const email = 'offline@findmydoc.eu'
   const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
   const check = (signal = new AbortController().signal) =>
-    readWorkspaceRoles(workspaceConfiguration(localHeaders)!, { id: provider.googleId, email }, signal)
+    readWorkspaceEligibility(
+      workspaceConfiguration(localHeaders)!,
+      { id: provider.googleId, email },
+      { requestSignal: signal },
+    )
   beforeEach(async () => {
     provider = await workspaceProvider(randomUUID(), email)
     provider.install()
@@ -65,7 +69,7 @@ describe('Workspace Directory evidence', () => {
     } finally {
       resolve()
     }
-    expect(await pending).toEqual(['admin'])
+    expect(await pending).toEqual({ status: 'active', roles: ['admin'] })
     expect(provider.calls).toMatchObject({ credentials: 2, directory: 6, unexpected: 0 })
   })
   it('never sends an expired, malformed or non-development workload identity to Google', async () => {
@@ -117,36 +121,59 @@ describe('Workspace Directory evidence', () => {
 
   it('reports the complete direct role set only after confirming every omitted list', async () => {
     provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })
-    expect(await check()).toEqual(['admin', 'content-manager'])
+    expect(await check()).toEqual({ status: 'active', roles: ['admin', 'content-manager'] })
     expect(provider.calls.directory).toBe(5)
     provider.groups.set(provider.roleGroups.admin, { members: [] })
-    expect(await check()).toEqual(['content-manager'])
+    expect(await check()).toEqual({ status: 'active', roles: ['content-manager'] })
     expect(provider.calls.directory).toBe(10)
     provider.groups.set(provider.roleGroups['content-manager'], { members: [] })
-    expect(await check()).toEqual([])
+    expect(await check()).toEqual({ status: 'active', roles: [] })
     expect(provider.calls.directory).toBe(15)
   })
 
-  it('distinguishes confirmed absence from an incomplete result even without any reported direct role', async () => {
+  it('distinguishes confirmed group loss and suspension from unavailable or mismatched accounts', async () => {
+    const config = workspaceConfiguration(localHeaders)!
+    const identity = { id: provider.googleId, email }
+    const signal = new AbortController().signal
+    const check = () => readWorkspaceEligibility(config, identity, { requestSignal: signal })
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    expect(await check()).toEqual({ status: 'active', roles: [] })
+    provider.account.suspended = true
+    expect(await check()).toEqual({ status: 'suspended', roles: [] })
+    provider.account.suspended = false
+    provider.account.archived = true
+    expect(await check()).toEqual({ status: 'suspended', roles: [] })
+    provider.account.primaryEmail = 'other-' + email
+    expect(await check()).toBeNull()
+    provider.account.primaryEmail = email
+    provider.account.id = 'other'
+    expect(await check()).toBeNull()
+    provider.account.id = identity.id
+    provider.account.archived = false
+    provider.groups.set(provider.roleGroups.support, {})
+    expect(await check()).toEqual({ status: 'active', roles: null })
+  })
+
+  it('does not infer loss from partial pages, contradictory member types or unconfirmed metadata', async () => {
+    const config = workspaceConfiguration(localHeaders)!
+    const identity = { id: provider.googleId, email }
+    const check = () => readWorkspaceEligibility(config, identity, { requestSignal: new AbortController().signal })
+    for (const page of [
+      { members: [], error: { code: 503 } },
+      { members: [{ id: provider.googleId, type: 'GROUP' }] },
+      { members: [{ ...provider.direct, status: 'SUSPENDED' }] },
+      { members: [], nextPageToken: 'repeated' },
+    ]) {
+      provider.groups.set(provider.roleGroups.admin, page)
+      expect(await check()).toEqual({ status: 'active', roles: null })
+    }
     provider.groups.set(provider.roleGroups.admin, { members: [] })
     const network = globalThis.fetch
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       if (new Request(input, init).url.includes('/hasMember/')) return Response.json({ isMember: true })
       return network(input, init)
     })
-    expect(await check()).toBeNull()
-  })
-
-  it('discards a complete response if the request was canceled at the final membership check', async () => {
-    const controller = new AbortController()
-    const network = globalThis.fetch
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init)
-      const response = await network(input, init)
-      if (request.url.includes('/hasMember/')) controller.abort()
-      return response
-    })
-    expect(await check(controller.signal)).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
   })
 
   it('accepts a user found on a later page only after completing all groups', async () => {
@@ -159,7 +186,7 @@ describe('Workspace Directory evidence', () => {
       }
       return network(input, init)
     })
-    expect(await check()).toEqual(['admin'])
+    expect(await check()).toEqual({ status: 'active', roles: ['admin'] })
     expect(provider.calls.directory).toBe(6)
   })
   it.each([
@@ -172,7 +199,7 @@ describe('Workspace Directory evidence', () => {
     { members: [{ type: 'UNKNOWN', id: 'x' }] },
   ])('fails closed on malformed data or looping pages, case %#', async (page) => {
     provider.groups.set(provider.roleGroups.support, page)
-    expect(await check()).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
     expect(provider.calls.directory).toBeLessThanOrEqual(5)
   })
   it.each([true, null, 'false'])('never treats an indirect lookup with %s as proof of absence', async (isMember) => {
@@ -181,7 +208,7 @@ describe('Workspace Directory evidence', () => {
       if (new Request(input, init).url.includes('/hasMember/')) return Response.json({ isMember })
       return network(input, init)
     })
-    expect(await check()).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
   })
   it('requires explicit non-membership for both omitted lists even if one confirms absence', async () => {
     provider.groups.set(provider.roleGroups['content-manager'], { kind: 'admin#directory#members', etag: 'second' })
@@ -192,23 +219,119 @@ describe('Workspace Directory evidence', () => {
         return Response.json({ isMember: true })
       return network(input, init)
     })
-    expect(await check()).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
   })
 
   it('denies a second direct role even if the second membership is inactive', async () => {
     provider.groups.set(provider.roleGroups.support, { members: [{ ...provider.direct, status: 'SUSPENDED' }] })
-    expect(await check()).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
   })
 
   it('rejects duplicate users, inactive direct members and different Google accounts', async () => {
     provider.groups.set(provider.roleGroups.admin, { members: [provider.direct, provider.direct] })
-    expect(await check()).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
     provider.groups.set(provider.roleGroups.admin, { members: [{ ...provider.direct, status: 'SUSPENDED' }] })
-    expect(await check()).toBeNull()
+    expect(await check()).toEqual({ status: 'active', roles: null })
     provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
     provider.account.id = 'unrelated'
     expect(await check()).toBeNull()
   })
+
+  it.each(['direct list', 'confirmation'])('preserves verified suspension when a %s request fails', async (step) => {
+    provider.account.suspended = true
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const path = new URL(request.url).pathname
+      if (step === 'direct list' ? path.endsWith('/members') : path.includes('/hasMember/'))
+        return new Response(null, { status: 503 })
+      return network(request)
+    })
+    expect(await check()).toEqual({ status: 'suspended', roles: null })
+    provider.account.id = 'unrelated'
+    expect(await check()).toBeNull()
+  })
+
+  it('requires a complete account before interpreting a suspension or group loss', async () => {
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (request.url.includes('/users/'))
+        return Response.json({ id: provider.googleId, primaryEmail: email, suspended: true })
+      return network(request)
+    })
+    expect(await check()).toBeNull()
+    expect(provider.calls.directory).toBeLessThanOrEqual(3)
+  })
+
+  it.each([
+    ['direct list', 'deadline'],
+    ['confirmation', 'deadline'],
+    ['account', 'deadline'],
+    ['direct list', 'request'],
+    ['confirmation', 'request'],
+  ])('uses only timely account evidence after a stalled %s reaches the %s limit', async (step, limit) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mockAbortTimeout()
+    provider.account.suspended = true
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const caller = new AbortController()
+    const network = globalThis.fetch
+    const canceled = vi.fn()
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(request)
+      const path = decodeURIComponent(new URL(request.url).pathname)
+      const target =
+        step === 'account'
+          ? '/users/'
+          : step === 'confirmation'
+            ? '/hasMember/'
+            : provider.roleGroups.admin + '/members'
+      if (path.includes(target)) {
+        await new Promise<void>((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
+        canceled()
+      }
+      return response
+    })
+    const result = vi.fn()
+    void check(caller.signal).then(result)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(result).not.toHaveBeenCalled()
+    if (limit === 'request') caller.abort()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(canceled).toHaveBeenCalledOnce()
+    const timelySuspension = limit === 'deadline' && step !== 'account'
+    expect(result).toHaveBeenCalledExactlyOnceWith(timelySuspension ? { status: 'suspended', roles: null } : null)
+  })
+
+  it('honors an existing recheck deadline without starting another ten-second window', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mockAbortTimeout()
+    const deadline = AbortSignal.timeout(10_000)
+    const recheck = () =>
+      readWorkspaceEligibility(workspaceConfiguration(localHeaders)!, { id: provider.googleId, email }, { deadline })
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(await recheck()).toEqual({ status: 'active', roles: ['admin'] })
+    provider.account.suspended = true
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (!request.url.includes('/hasMember/')) return network(request)
+      return new Promise<Response>((_, reject) => {
+        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
+      })
+    })
+    const result = vi.fn()
+    void recheck().then(result)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(result).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toHaveBeenCalledExactlyOnceWith({ status: 'suspended', roles: null })
+  })
+
   it('cancels a stalled second page ten seconds after starting the entire Directory check', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     mockAbortTimeout()
@@ -249,6 +372,8 @@ describe('Workspace Directory evidence', () => {
   })
 
   it('rejects a Directory check when the calling request is canceled', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mockAbortTimeout()
     const controller = new AbortController()
     const network = globalThis.fetch
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -262,7 +387,30 @@ describe('Workspace Directory evidence', () => {
       }
       return network(input, init)
     })
-    expect(await check(controller.signal)).toBeNull()
+    const result = vi.fn()
+    void check(controller.signal).then(result)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(controller.signal.aborted).toBe(true)
+    expect(result).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
+  it.each(['account', 'confirmation'])('rejects late %s evidence returned after the request deadline', async (step) => {
+    const controller = new AbortController()
+    const network = globalThis.fetch
+    if (step === 'account') provider.account.suspended = true
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(request)
+      if (request.url.includes(step === 'account' ? '/users/' : '/hasMember/')) controller.abort()
+      return response
+    })
+    const result = await readWorkspaceEligibility(
+      workspaceConfiguration(localHeaders)!,
+      { id: provider.googleId, email },
+      { requestSignal: controller.signal },
+    )
+    expect(controller.signal.aborted).toBe(true)
+    expect(result).toBeNull()
   })
   it('does not trust a partial response or an unavailable federation endpoint', async () => {
     const network = globalThis.fetch

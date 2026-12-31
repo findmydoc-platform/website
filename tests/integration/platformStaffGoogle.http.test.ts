@@ -284,6 +284,56 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     },
   )
 
+  it('rechecks a newly provisioned principal and reuses it without cleared capabilities on return', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    const advance = async () => {
+      vi.advanceTimersByTime(1_800_000)
+      const workload = await provider.rotateWorkloadIdentity()
+      if (target === 'preview') requestHeaders.set('x-vercel-oidc-token', workload)
+    }
+    try {
+      await signIn()
+      const { docs } = await staffFor(id)
+      expect(docs).toHaveLength(1)
+      const account = { collection: 'platformStaff', id: docs[0]!.id, role: 'admin' }
+      expect(await principal(new Headers(requestHeaders))).toMatchObject({ ...account, capabilities: [] })
+      await payload.update({
+        collection: 'platformStaff',
+        id: account.id,
+        context: { trustedPlatformStaffOps: true },
+        data: { capabilities: ['conversation-moderation'] },
+      })
+      await advance()
+      expect(await principal(new Headers(requestHeaders))).toMatchObject({
+        ...account,
+        capabilities: ['conversation-moderation'],
+      })
+      expect(provider.calls.credentials).toBe(4)
+      browser.clear()
+      await advance()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      expect(await principal(bearer(await provider.session()))).toBeNull()
+      expect((await staffFor(id)).docs).toMatchObject([{ id: account.id, capabilities: [] }])
+      provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
+      expect(await principal(bearer(await provider.session()))).toBeNull()
+      const next = await prepare()
+      provider.auth.sessions.set(next.body.credential, provider.secondSession)
+      expect((await request(next.body, next.cookie)).status).toBe(200)
+      expect(await principal(new Headers(requestHeaders))).toMatchObject({ ...account, capabilities: [] })
+      expect(await principal(bearer(await provider.session()))).toBeNull()
+      expect((await staffFor(id)).docs).toMatchObject([{ id: account.id, capabilities: [] }])
+      expect(provider.calls).toMatchObject({ updates: 1, login: 2, credentials: 8, unexpected: 0 })
+    } finally {
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { equals: id } },
+        overrideAccess: true,
+      })
+    }
+  })
+
   const reserveClinic = (address: string, subject?: string, req?: PayloadRequest) =>
     payload.create({
       collection: 'clinicStaff',
@@ -690,7 +740,11 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     expect(responses.map((r) => r.status)).toEqual(Array(20).fill(200))
     expect(approvals()).toHaveLength(20)
     for (const query of approvals()) {
-      expect(query).toMatchObject({ limit: 1, pagination: false, where: { key: { equals: expect.any(String) } } })
+      expect(query).toMatchObject({
+        limit: 2,
+        pagination: false,
+        where: { key: { in: [expect.any(String), expect.any(String)] } },
+      })
       expect(JSON.stringify(query.where)).not.toContain(subject)
       expect(JSON.stringify(query.where)).not.toContain(provider.sessionId)
     }

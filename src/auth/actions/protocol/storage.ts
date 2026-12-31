@@ -1,11 +1,15 @@
 import {
   APIError,
+  commitTransaction,
   createLocalReq,
+  initTransaction,
+  killTransaction,
   type CollectionBeforeChangeHook,
   type CollectionBeforeDeleteHook,
   type Payload,
   type PayloadRequest,
 } from 'payload'
+import { workspaceStorageScope } from '@/auth/workspace/storageScope'
 
 type Write = BindingLocks | { kind: 'append'; key: string; data: unknown } | { kind: 'delete'; id: number }
 const brokerKey = Symbol.for('findmydoc.auth-action-protocol.kv-writes.v1')
@@ -56,10 +60,14 @@ export function protectAuthActionProtocolStorage(payload: Payload) {
 }
 
 export function bindProtocolStorage(req: PayloadRequest, namespace: string) {
+  return protocolStorage(req, namespace)
+}
+
+function protocolStorage(req: PayloadRequest, namespace: string, owned?: number | string) {
   if (!protectedKey(namespace) || !namespace.endsWith(':')) throw new Error('Auth-action protocol storage unavailable.')
   function scoped() {
-    if (req.transactionID !== undefined) throw new Error('Auth-action protocol storage unavailable.')
-    return createLocalReq({}, req.payload)
+    if (req.transactionID !== owned) throw new Error('Auth-action protocol storage unavailable.')
+    return createLocalReq(owned === undefined ? {} : { req: { transactionID: Promise.resolve(owned) } }, req.payload)
   }
   async function write<Result>(grant: Write, work: (internalReq: PayloadRequest) => Promise<Result>) {
     const internalReq = await scoped()
@@ -75,20 +83,23 @@ export function bindProtocolStorage(req: PayloadRequest, namespace: string) {
   function keyInScope(key: string) {
     if (!key.startsWith(namespace)) throw new Error('Auth-action protocol storage unavailable.')
   }
+  async function readKeys(keys: [string, ...string[]]) {
+    keys.forEach(keyInScope)
+    const result = await req.payload.find({
+      collection: 'payload-kv',
+      req: await scoped(),
+      overrideAccess: true,
+      depth: 0,
+      pagination: false,
+      limit: keys.length,
+      where: { key: keys.length === 1 ? { equals: keys[0] } : { in: keys } },
+    })
+    return result.docs
+  }
   return {
+    readKeys,
     async read(key: string) {
-      keyInScope(key)
-      const internalReq = await scoped()
-      const result = await req.payload.find({
-        collection: 'payload-kv',
-        req: internalReq,
-        overrideAccess: true,
-        depth: 0,
-        pagination: false,
-        limit: 1,
-        where: { key: { equals: key } },
-      })
-      return result.docs[0] ?? null
+      return (await readKeys([key]))[0] ?? null
     },
     async append(key: string, data: Record<string, unknown>) {
       keyInScope(key)
@@ -118,7 +129,7 @@ export function bindProtocolStorage(req: PayloadRequest, namespace: string) {
         req.payload.delete({ collection: 'payload-kv', req: internalReq, overrideAccess: true, id }),
       )
     },
-    async oldest(limit: number) {
+    async oldest(limit: number, afterId?: number) {
       const internalReq = await scoped()
       const result = await req.payload.find({
         collection: 'payload-kv',
@@ -128,7 +139,7 @@ export function bindProtocolStorage(req: PayloadRequest, namespace: string) {
         pagination: false,
         limit,
         sort: 'id',
-        where: { key: { like: namespace } },
+        where: { key: { like: namespace }, ...(afterId !== undefined && { id: { greater_than: afterId } }) },
       })
       return result.docs.filter((record) => record.key.startsWith(namespace))
     },
@@ -198,5 +209,31 @@ export async function withBindingLocks<T>(
   } finally {
     if (work) req.context = context
     writes.delete(identity)
+  }
+}
+
+export async function changeWorkspaceSession<Result>(
+  payload: Payload,
+  subjectDigest: string,
+  work: (store: ReturnType<typeof bindProtocolStorage>, req: PayloadRequest) => Promise<Result>,
+) {
+  if (!/^[a-f0-9]{64}$/.test(subjectDigest)) throw new Error('Invalid Workspace storage scope.')
+  const scope = workspaceStorageScope()
+  const req = await createLocalReq({}, payload)
+  if (!(await initTransaction(req))) throw new Error('Workspace transaction unavailable.')
+  try {
+    const owner = await req.transactionID
+    if (owner == null) throw new Error('Workspace transaction unavailable.')
+    const locks = protocolStorage(req, scope.writer, owner)
+    const lockKey = scope.writer + subjectDigest
+    const lock = await locks.append(lockKey, {})
+    const result = await work(protocolStorage(req, scope.session, owner), req)
+    if ((await locks.read(lockKey))?.id !== lock.id) throw new Error('Lost Workspace transaction.')
+    await locks.remove(lock.id)
+    await commitTransaction(req)
+    return result
+  } catch (error) {
+    await killTransaction(req)
+    throw error
   }
 }

@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import type { User } from '@supabase/supabase-js'
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { changeWorkspaceSession } from '@/auth/actions/protocol/storage'
 import {
   approvedStaff,
   approveSession,
   challengeConsumed,
   consumeChallenge,
   revokeSession,
+  revokeWorkspaceAccess,
+  workspaceRevision,
 } from '@/auth/workspace/approvals'
 import {
   bindWorkspacePrincipal,
@@ -19,41 +22,79 @@ import {
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { mockAbortTimeout } from '../helpers/abortTimeout'
 
-const records = vi.hoisted(() => new Map<string, { key: string; id: number; data: Record<string, unknown> }>())
+type Stored = { key: string; id: number; data: Record<string, unknown> }
+const records = new Map<string, Stored>()
+const snapshots = new WeakMap<PayloadRequest, Map<string, Stored>>()
+let sequence = 0
 const holding = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn() }))
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: holding.lookup }))
 vi.mock('payload', () => ({
   getPayload: holding.getPayload,
-  createLocalReq: async (_: unknown, payload: Payload) => ({ payload }),
-}))
-vi.mock('@/auth/actions/protocol/storage', () => ({
-  bindProtocolStorage: (_: unknown, namespace: string) => ({
-    read: async (key: string) => {
-      if (!key.startsWith(namespace)) throw new Error('Out of scope')
-      return records.get(key)
-    },
-    append: async (key: string, data: Record<string, unknown>) => {
-      if (!key.startsWith(namespace)) throw new Error('Out of scope')
-      if (records.has(key)) throw new Error('Duplicate key')
-      records.set(key, { key, data, id: records.size + 1 })
-    },
-    oldest: async (limit: number) =>
-      Array.from(records.values())
-        .filter((r) => r.key.startsWith(namespace))
-        .slice(0, limit),
-    remove: async (id: number) => {
-      for (const [key, r] of records) if (r.id === id) records.delete(key)
-    },
-  }),
+  createLocalReq: async ({ req }: { req?: PayloadRequest }, payload: Payload) => ({ ...req, payload }),
+  initTransaction: async (req: PayloadRequest) => {
+    req.transactionID = randomUUID()
+    snapshots.set(req, new Map(records))
+    return true
+  },
+  commitTransaction: (req: PayloadRequest) => snapshots.delete(req),
+  killTransaction: (req: PayloadRequest) => {
+    records.clear()
+    for (const [key, record] of snapshots.get(req)!) records.set(key, record)
+    snapshots.delete(req)
+  },
 }))
 
 const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
 const subject = randomUUID()
 const email = 'offline@findmydoc.eu'
 const staff = { staffId: 12, role: 'admin' as const }
-const payload = { secret: randomUUID() } as Payload
+const principal = { id: staff.staffId, role: staff.role, supabaseUserId: subject, email }
+const staffLookup = vi.fn()
+const patientLookup = vi.fn()
+const payload = {
+  secret: randomUUID(),
+  update: vi.fn(),
+  find: async ({
+    collection,
+    req,
+    where,
+    limit,
+  }: {
+    collection: string
+    req?: PayloadRequest
+    where: { key: { equals?: string; like?: string; in?: string[] }; id?: { greater_than: number } }
+    limit: number
+  }) => {
+    if (collection !== 'payload-kv') {
+      const current =
+        collection === 'platformStaff'
+          ? await staffLookup(req)
+          : collection === 'patients'
+            ? await patientLookup(req)
+            : null
+      return { docs: current ? [current] : [] }
+    }
+    const filter = where.key
+    const docs = Array.from(records.values()).filter(({ key, id }) => {
+      if (where.id && id <= where.id.greater_than) return false
+      return filter.like ? key.startsWith(filter.like) : filter.in ? filter.in.includes(key) : filter.equals === key
+    })
+    return { docs: docs.slice(0, limit) }
+  },
+  findByID: async ({ id }: { id: number }) => Array.from(records.values()).find((record) => record.id === id),
+  create: async ({ data }: { data: Omit<Stored, 'id'> }) => {
+    if (records.has(data.key)) throw new Error('Duplicate key')
+    const saved = { ...data, id: ++sequence }
+    records.set(data.key, saved)
+    return saved
+  },
+  delete: async ({ id }: { id: number }) => {
+    for (const [key, record] of records) if (record.id === id) records.delete(key)
+  },
+} as unknown as Payload
 const sessionId = randomUUID()
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
 function binding() {
@@ -69,6 +110,9 @@ function actualUser(): User {
 }
 beforeEach(async () => {
   vi.clearAllMocks()
+  holding.lookup.mockReset()
+  staffLookup.mockReset()
+  patientLookup.mockReset()
   holding.getPayload.mockImplementation(async ({ config }) => {
     if (!config) throw new Error('Missing Payload configuration')
     return payload
@@ -79,12 +123,47 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
 describe('Private per-session Workspace grant', () => {
+  it.each(['development', 'preview'] as const)(
+    'limits %s session writers to the current runtime',
+    async (environment) => {
+      const target = await workspaceProvider(subject, email, environment)
+      target.install()
+      const prefix = 'auth-workspace:v1:' + environment + ':'
+      const other = environment === 'development' ? 'preview' : 'development'
+      const digest = '3a'.repeat(32)
+      const lock = prefix + 'writer:' + digest
+      const key = prefix + 'session:' + digest
+      await changeWorkspaceSession(payload, digest, async (store) => {
+        expect(records.has(lock)).toBe(true)
+        await store.append(key, {})
+        await expect(store.read(lock)).rejects.toThrow()
+        await expect(store.append('auth-workspace:v1:' + other + ':session:' + digest, {})).rejects.toThrow()
+      })
+      expect(records.has(lock)).toBe(false)
+      expect(records.has(key)).toBe(true)
+      await consumeChallenge(payload, { nonce: randomUUID(), expiresAt: Date.now() + 1, retainUntil: Date.now() + 10 })
+      expect([...records.keys()].filter((name) => name.startsWith(prefix + 'challenge:'))).toHaveLength(1)
+    },
+  )
+
+  it('rejects invalid writer digests and disabled runtimes before starting a session write', async () => {
+    const write = vi.fn()
+    const digest = 'a'.repeat(64)
+    for (const invalid of ['', digest.slice(1), digest + 'a', 'g'.repeat(64), digest.toUpperCase(), ':' + digest])
+      await expect(changeWorkspaceSession(payload, invalid, write)).rejects.toThrow('Invalid Workspace storage scope.')
+    vi.stubEnv('VERCEL_ENV', 'production')
+    await expect(changeWorkspaceSession(payload, digest, write)).rejects.toThrow('Workspace storage unavailable')
+    expect(write).not.toHaveBeenCalled()
+    expect(records.size).toBe(0)
+  })
+
   it('isolates approvals, consumed challenges and logout across environments sharing a store and signing key', async () => {
     const initial = binding()
     const nonce = randomUUID()
@@ -143,7 +222,25 @@ describe('Private per-session Workspace grant', () => {
     await revokeSession(payload, initial)
     expect(await read(actualUser(), sessionId)).toBeNull()
   })
-  it('expires a grant after exactly thirty minutes even if the session is refreshed', async () => {
+  it('serves a valid approval from one indexed read without contacting Directory', async () => {
+    const active = binding()
+    const start = Date.now()
+    await approveSession(payload, active, staff, start)
+    vi.advanceTimersByTime(1_799_999)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue(principal)
+    const find = vi.spyOn(payload, 'find')
+    expect(await approvedStaff(payload, active)).toEqual({ ...staff, sessionId, expiresAt: start + 1_800_000 })
+    expect(find).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        collection: 'payload-kv',
+        where: { key: { in: [expect.any(String), expect.any(String)] } },
+        limit: 2,
+      }),
+    )
+    expect(provider.calls).toMatchObject({ directory: 0, credentials: 0 })
+  })
+  it('requires a new check at thirty minutes and retains the signed session through other sign-ins', async () => {
     const initial = binding()
     const start = Date.now()
     await approveSession(payload, initial, staff, start)
@@ -154,7 +251,342 @@ describe('Private per-session Workspace grant', () => {
     vi.setSystemTime(start + 1800000)
     expect(await approvedStaff(payload, initial)).toBeNull()
     await approveSession(payload, { ...initial, sessionId: randomUUID() }, staff, Date.now())
-    expect(records.size).toBe(1)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue(principal)
+    expect(await approvedStaff(payload, initial)).toEqual({ ...staff, sessionId, expiresAt: start + 3_600_000 })
+  })
+  it('uses the subject bound to the verified Google identity before loading Payload', async () => {
+    await approveSession(payload, binding(), staff, Date.now())
+    const user = actualUser()
+    user.id = randomUUID()
+    user.identities = [{ ...user.identities![0]!, user_id: user.id }]
+    const pending = workspaceApproval(payload, localHeaders)!(user, sessionId)
+    user.id = subject
+    expect(await pending).toBeNull()
+  })
+  it('rejects a delayed sign-in after a newer revocation at the same instant', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    const pending = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    staffLookup.mockResolvedValue({ id: staff.staffId, role: staff.role, supabaseUserId: subject, email })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    expect(await approveSession(payload, pending, staff, Date.now())).toBe(false)
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(await approvedStaff(payload, pending)).toBeNull()
+    const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, next, staff, Date.now())).toBe(true)
+    await revokeWorkspaceAccess(payload, pending, staff, 'removed')
+    expect(await approvedStaff(payload, next)).toMatchObject(staff)
+    expect(await approvedStaff(payload, active)).toBeNull()
+  })
+
+  it('does not repeat updates if capabilities disappeared before the revoked staff record can be cleared', async () => {
+    const active = binding()
+    const current = { id: staff.staffId, role: staff.role, supabaseUserId: subject, email }
+    staffLookup.mockResolvedValueOnce({ ...current, capabilities: ['inquiry-retention'] }).mockResolvedValue(current)
+    await approveSession(payload, active, staff, Date.now())
+    await revokeWorkspaceAccess(payload, active, staff, 'removed')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+    const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    await approveSession(payload, next, staff, Date.now())
+    expect(await approvedStaff(payload, next)).toMatchObject(staff)
+    await revokeWorkspaceAccess(payload, next, staff, 'removed')
+    expect(await approvedStaff(payload, next)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('only clears current capabilities on confirmed removal and rotates the revocation after repeated loss', async () => {
+    const active = binding()
+    const current = { id: staff.staffId, role: staff.role, supabaseUserId: subject, email }
+    staffLookup.mockResolvedValue({ ...current, capabilities: ['conversation-moderation'] })
+    await approveSession(payload, active, staff, Date.now())
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    expect(payload.update).not.toHaveBeenCalled()
+    const first = await workspaceRevision(payload, subject)
+    const restored = { ...active, sessionId: randomUUID(), revision: first }
+    await approveSession(payload, restored, staff, Date.now())
+    await revokeWorkspaceAccess(payload, restored, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith({
+      collection: 'platformStaff',
+      id: staff.staffId,
+      data: { capabilities: [] },
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+      depth: 0,
+      req: expect.objectContaining({ payload }),
+    })
+    const next = await workspaceRevision(payload, subject)
+    expect(next).toBeDefined()
+    expect(next).not.toBe(first)
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(await approvedStaff(payload, restored)).toBeNull()
+    staffLookup.mockResolvedValue({ ...current, capabilities: [] })
+    await revokeWorkspaceAccess(payload, { ...active, revision: next }, staff, 'removed')
+    expect(await workspaceRevision(payload, subject)).not.toBe(next)
+    expect(payload.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves other staff and incompatible bindings untouched during revocation', async () => {
+    const active = binding()
+    const current = {
+      id: staff.staffId,
+      role: staff.role,
+      supabaseUserId: subject,
+      email,
+      capabilities: ['inquiry-retention'],
+    }
+    await approveSession(payload, active, staff, Date.now())
+    for (const other of [
+      null,
+      { id: staff.staffId, supabaseUserId: subject, email },
+      { ...current, id: 21 },
+      { ...current, role: 'support' },
+      { ...current, supabaseUserId: randomUUID() },
+      { ...current, email: 'another-' + email },
+    ]) {
+      staffLookup.mockResolvedValue(other)
+      await revokeWorkspaceAccess(payload, active, staff, 'removed')
+      expect(await workspaceRevision(payload, subject)).toBeUndefined()
+    }
+    expect(payload.update).not.toHaveBeenCalled()
+    expect(await approvedStaff(payload, active)).toMatchObject(staff)
+  })
+
+  it('keeps a failed removal bound to its original account until a trusted update succeeds', async () => {
+    const active = binding()
+    const current = {
+      id: staff.staffId,
+      role: staff.role,
+      supabaseUserId: subject,
+      email,
+      capabilities: ['inquiry-retention'],
+    }
+    staffLookup.mockResolvedValue(current)
+    await approveSession(payload, active, staff, Date.now())
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Update unavailable'))
+    await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow('Update unavailable')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    const revision = await workspaceRevision(payload, subject)
+    const pending = { ...active, sessionId: randomUUID(), revision }
+    const encoded = JSON.stringify(Array.from(records.values()))
+    for (const value of [email, subject, provider.googleId, payload.secret]) expect(encoded).not.toContain(value)
+    for (const other of [
+      { ...pending, identity: { ...pending.identity, id: 'foreign' } },
+      { ...pending, identity: { ...pending.identity, email: 'other-' + email } },
+    ]) {
+      await expect(approveSession(payload, other, staff, Date.now())).rejects.toThrow(
+        'Pending Workspace removal mismatch',
+      )
+    }
+    await expect(approveSession(payload, pending, { ...staff, staffId: 13 }, Date.now())).rejects.toThrow(
+      'Pending Workspace removal mismatch',
+    )
+    staffLookup.mockResolvedValueOnce(null)
+    await expect(approveSession(payload, pending, staff, Date.now())).rejects.toThrow('Workspace staff unavailable')
+    expect(payload.update).toHaveBeenCalledTimes(1)
+    expect(await approvedStaff(payload, pending)).toBeNull()
+    expect(await approveSession(payload, pending, staff, Date.now())).toBe(true)
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    expect(await approvedStaff(payload, pending)).toMatchObject(staff)
+    expect(await approvedStaff(payload, active)).toBeNull()
+  })
+
+  it.each(['renewal', 'removal', 'suspension'])(
+    'rejects a conflicting address before %s in the active transaction',
+    async (decision) => {
+      const active = binding()
+      await approveSession(payload, active, staff, Date.now())
+      vi.advanceTimersByTime(1_800_000)
+      await provider.rotateWorkloadIdentity()
+      staffLookup.mockResolvedValue({ ...principal, capabilities: ['conversation-moderation'] })
+      if (decision === 'removal') provider.groups.set(provider.roleGroups.admin, { members: [] })
+      if (decision === 'suspension') provider.account.suspended = true
+      patientLookup.mockImplementation(async (req?: PayloadRequest) =>
+        req?.transactionID ? { id: 32, supabaseUserId: randomUUID(), email: email.toUpperCase() } : null,
+      )
+      expect(await approvedStaff(payload, active)).toBeNull()
+      expect(await workspaceRevision(payload, subject)).toBeUndefined()
+      expect(payload.update).not.toHaveBeenCalled()
+      expect(provider.calls.credentials).toBe(2)
+      patientLookup.mockResolvedValue(null)
+      provider.account.suspended = false
+      provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
+      expect(await approvedStaff(payload, active)).toMatchObject(staff)
+      expect(provider.calls.credentials).toBe(4)
+    },
+  )
+
+  it('requires the current principal at both ends of a delayed verification', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValueOnce(principal).mockResolvedValueOnce(null)
+    expect(await approvedStaff(payload, active)).toBeNull()
+    staffLookup.mockResolvedValue(principal)
+    expect(await approvedStaff(payload, active)).toMatchObject(staff)
+    expect(provider.calls.directory).toBe(10)
+  })
+
+  it.each(['active', 'suspended', 'removed'])(
+    'keeps the %s result scoped correctly when the initiating session signs out',
+    async (status) => {
+      const active = binding()
+      const younger = { ...active, sessionId: randomUUID() }
+      await approveSession(payload, active, staff, Date.now())
+      vi.advanceTimersByTime(60_000)
+      await approveSession(payload, younger, staff, Date.now())
+      vi.advanceTimersByTime(1_740_000)
+      await provider.rotateWorkloadIdentity()
+      staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
+      if (status === 'suspended') provider.account.suspended = true
+      if (status === 'removed') provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const network = globalThis.fetch
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init)
+        const response = await network(request)
+        if (request.url.includes('/users/')) await revokeSession(payload, active)
+        return response
+      })
+      expect(await approvedStaff(payload, active)).toBeNull()
+      if (status === 'active') expect(await approvedStaff(payload, younger)).toMatchObject(staff)
+      else expect(await approvedStaff(payload, younger)).toBeNull()
+      expect(payload.update).toHaveBeenCalledTimes(status === 'removed' ? 1 : 0)
+      expect(provider.calls.credentials).toBe(2)
+    },
+  )
+
+  it('ignores a delayed suspension after a second owner has renewed the session', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue(principal)
+    provider.account.suspended = true
+    const network = globalThis.fetch
+    let renewal
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(request)
+      if (request.url.includes('/users/') && provider.account.suspended) {
+        provider.account.suspended = false
+        vi.advanceTimersByTime(10_000)
+        renewal = await approvedStaff(Object.create(payload) as Payload, active)
+      }
+      return response
+    })
+    const result = await approvedStaff(payload, active)
+    expect(renewal).toMatchObject(staff)
+    expect(result).toEqual(renewal)
+    expect(await approvedStaff(payload, active)).toEqual(renewal)
+    expect(await workspaceRevision(payload, subject)).toBeUndefined()
+    expect(provider.calls.credentials).toBe(4)
+  })
+
+  it('revokes other approvals after a timely suspension when a group stalls until the recheck deadline', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    mockAbortTimeout()
+    const active = binding()
+    const younger = { ...active, sessionId: randomUUID() }
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(60_000)
+    await approveSession(payload, younger, staff, Date.now())
+    vi.advanceTimersByTime(1_740_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
+    provider.account.archived = true
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (!request.url.includes('/hasMember/')) return network(request)
+      return new Promise<Response>((_, reject) => {
+        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
+      })
+    })
+    const result = vi.fn()
+    void approvedStaff(payload, active).then(result)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(result).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toHaveBeenCalledExactlyOnceWith(null)
+    expect(await approvedStaff(payload, younger)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+    expect(provider.calls.credentials).toBe(2)
+  })
+
+  it('requires the fresh Preview request identity on renewal and ends the session on confirmed suspension', async () => {
+    provider = await workspaceProvider(subject, email, 'preview')
+    provider.install()
+    const headers = new Headers({ host: new URL(provider.origin).host })
+    const current = { id: staff.staffId, role: staff.role, supabaseUserId: subject, email }
+    const active = {
+      subject,
+      sessionId,
+      identity: { id: provider.googleId, email },
+      config: workspaceConfiguration(headers)!,
+    }
+    staffLookup.mockResolvedValue(current)
+    await approveSession(payload, active, staff, Date.now())
+    const user = actualUser()
+    const read = workspaceApproval(payload, headers)!
+    vi.advanceTimersByTime(1_800_000)
+    const workload = await provider.rotateWorkloadIdentity()
+    vi.stubEnv('VERCEL_OIDC_TOKEN', workload)
+    const requestWithoutIdentity = read(user, sessionId)
+    headers.set('x-vercel-oidc-token', workload)
+    expect(await requestWithoutIdentity).toBeNull()
+    expect(provider.calls.credentials).toBe(0)
+    expect(await read(user, sessionId)).toMatchObject(staff)
+    vi.advanceTimersByTime(1_800_001)
+    headers.set('x-vercel-oidc-token', await provider.rotateWorkloadIdentity())
+    provider.account.suspended = true
+    expect(await read(user, sessionId)).toBeNull()
+    provider.account.suspended = false
+    expect(await read(user, sessionId)).toBeNull()
+    expect(provider.calls.credentials).toBe(4)
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('keeps waiting work bounded to two private reads per concurrent request plus one shared check', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue(principal)
+    const find = vi.spyOn(payload, 'find')
+    const results = await Promise.all(Array.from({ length: 20 }, () => approvedStaff(payload, active)))
+    expect(results).toHaveLength(20)
+    for (const result of results) expect(result).toMatchObject({ ...staff, sessionId })
+    expect(provider.calls).toMatchObject({ directory: 5, credentials: 2 })
+    expect(find.mock.calls.filter(([input]) => input.collection === 'payload-kv').length).toBeLessThanOrEqual(50)
+  })
+  it('discards inactive proof after the cookie lifetime without dropping an active older record or a revocation', async () => {
+    const now = Date.now()
+    const initial = binding()
+    const retained = { ...initial, subject: randomUUID() }
+    const other = { ...initial, subject: randomUUID() }
+    staffLookup.mockResolvedValueOnce({ id: staff.staffId, role: staff.role, supabaseUserId: subject, email })
+    await revokeWorkspaceAccess(payload, initial, staff, 'suspended')
+    const revision = await workspaceRevision(payload, subject)
+    expect(revision).toBeDefined()
+    for (let index = 0; index < 9; index++) {
+      await approveSession(payload, { ...retained, sessionId: randomUUID() }, staff, now)
+    }
+    await approveSession(payload, retained, staff, now)
+    await approveSession(payload, other, staff, now - 1_799_999)
+    vi.advanceTimersByTime(400 * 86_400_000 - 1_799_999)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue({ ...principal, supabaseUserId: other.subject })
+    expect(await approvedStaff(payload, other)).toBeNull()
+    expect(provider.calls.directory).toBe(0)
+    expect(staffLookup).toHaveBeenCalledTimes(1)
+    staffLookup.mockResolvedValue({ ...principal, supabaseUserId: retained.subject })
+    await approveSession(payload, { ...retained, sessionId: randomUUID() }, staff, Date.now())
+    expect(await approvedStaff(payload, retained)).toMatchObject(staff)
+    expect(await workspaceRevision(payload, subject)).toBe(revision)
+    expect(records.size).toBe(12)
   })
   it('never renews a consumed challenge, even at expiry', async () => {
     const challenge = { nonce: randomUUID(), expiresAt: Date.now() + 300000, retainUntil: Date.now() + 3300000 }
@@ -184,6 +616,27 @@ describe('Private per-session Workspace grant', () => {
 })
 
 describe('Holding access with a verified Google session', () => {
+  it('propagates a safe service failure when the recheck cannot read the principal', async () => {
+    await approveSession(payload, binding(), staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    const sensitive = Object.assign(new Error(email), { parameters: [subject], cause: new Error(provider.googleId) })
+    staffLookup.mockRejectedValue(sensitive)
+    const user = actualUser()
+    for (const approve of [
+      workspaceApproval(payload, localHeaders)!,
+      (user: User, id: string) => approveHoldingStaff(user, id, localHeaders),
+    ]) {
+      const error = await approve(user, sessionId).catch((failure: unknown) => failure)
+      expect(error).toBeInstanceOf(Error)
+      expect(error).not.toBe(sensitive)
+      expect(error).not.toHaveProperty('cause')
+      expect(error).not.toHaveProperty('parameters')
+      expect(error).toMatchObject({ message: 'Workspace approval unavailable' })
+    }
+    expect(holding.lookup).not.toHaveBeenCalled()
+    expect(provider.calls.credentials).toBe(0)
+  })
+
   it('only exempts staff who still hold the approved role for this exact subject and session', async () => {
     const user = actualUser()
     await approveSession(payload, binding(), staff, Date.now())
@@ -206,6 +659,7 @@ describe('Holding access with a verified Google session', () => {
 
   it('keeps invalid provider identities and other environments out of private storage', async () => {
     const user = actualUser()
+    expect(await approveHoldingStaff(user, sessionId)).toBeNull()
     expect(await approveHoldingStaff({ ...user, identities: [] }, sessionId, localHeaders)).toBeNull()
     vi.stubEnv('VERCEL_ENV', 'preview')
     expect(await approveHoldingStaff(user, sessionId, localHeaders)).toBeNull()

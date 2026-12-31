@@ -1,18 +1,26 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { createLocalReq, type Payload } from 'payload'
+import { once } from 'node:events'
+import { DEFAULT_COOKIE_OPTIONS } from '@supabase/ssr'
+import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { bindProtocolStorage } from '@/auth/actions/protocol/storage'
-import { workspaceRuntime, workspaceRoles, type WorkspaceConfiguration } from './configuration'
+import { bindProtocolStorage, changeWorkspaceSession } from '@/auth/actions/protocol/storage'
+import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
+import { workspaceRoles, type WorkspaceConfiguration } from './configuration'
+import { readWorkspaceEligibility } from './directory'
+import { workspaceDecision } from './eligibility'
 import type { GoogleIdentity } from './identity'
+import { workspaceStorageScope } from './storageScope'
 
 const lifetime = 30 * 60 * 1000
-function namespace(kind: 'session' | 'challenge') {
-  const target = workspaceRuntime()
-  if (!target) throw new Error('Workspace storage unavailable')
-  return 'auth-workspace:v1:' + target.environment + ':' + kind + ':'
-}
+const inactivity = z.number().int().positive().parse(DEFAULT_COOKIE_OPTIONS.maxAge) * 1000
 const expiry = z.object({ expiresAt: z.number().int().positive() })
+const revocation = z.strictObject({
+  removal: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+})
 const record = expiry
   .extend({
     staffId: z.number().int().positive(),
@@ -24,6 +32,9 @@ export type WorkspaceStaff = Pick<z.infer<typeof record>, 'staffId' | 'role'>
 export type WorkspaceGrant = WorkspaceStaff & { sessionId: string; expiresAt: number }
 export type WorkspaceSession = { subject: string; sessionId: string }
 type Binding = WorkspaceSession & { identity: GoogleIdentity; config: WorkspaceConfiguration }
+type PendingBinding = Binding & { revision?: number }
+type Approval = { id: number; grant: WorkspaceGrant; revision?: number }
+const pendingChecks = new WeakMap<Payload, Map<string, Promise<void>>>()
 
 function digest(payload: Payload, ...input: unknown[]) {
   if (!payload.secret) throw new Error('Workspace storage unavailable')
@@ -31,11 +42,16 @@ function digest(payload: Payload, ...input: unknown[]) {
 }
 
 function key(payload: Payload, session: WorkspaceSession) {
-  const sessions = namespace('session')
+  const sessions = workspaceStorageScope().session
   return sessions + digest(payload, sessions, session.subject, session.sessionId)
 }
 
-function proof(payload: Payload, binding: Binding, staff: WorkspaceStaff, expiresAt: number) {
+function revocationKey(payload: Payload, subject: string) {
+  const sessions = workspaceStorageScope().session
+  return sessions + 'revoked:' + digest(payload, sessions, subject)
+}
+
+function proof(payload: Payload, binding: Binding, staff: WorkspaceStaff, expiresAt: number, revision?: number) {
   return digest(
     payload,
     'staff-workspace:v1',
@@ -46,11 +62,23 @@ function proof(payload: Payload, binding: Binding, staff: WorkspaceStaff, expire
     staff.staffId,
     staff.role,
     expiresAt,
+    ...(revision === undefined ? [] : [revision]),
   )
 }
 
 async function storage(payload: Payload, namespace: string) {
   return bindProtocolStorage(await createLocalReq({}, payload), namespace)
+}
+
+type Store = ReturnType<typeof bindProtocolStorage>
+type Marker = Awaited<ReturnType<Store['read']>>
+
+function changeSession<Result>(
+  payload: Payload,
+  session: WorkspaceSession,
+  operation: (store: Store, req: PayloadRequest) => Promise<Result>,
+) {
+  return changeWorkspaceSession(payload, digest(payload, 'writer', session.subject), operation)
 }
 
 async function sweep(store: ReturnType<typeof bindProtocolStorage>) {
@@ -60,13 +88,35 @@ async function sweep(store: ReturnType<typeof bindProtocolStorage>) {
   }
 }
 
+async function discardInactiveSessions(payload: Payload) {
+  const sessions = workspaceStorageScope().session
+  await sweep(await storage(payload, sessions + 'check:'))
+  const approvals = await storage(payload, sessions)
+  const cutoff = Date.now() - inactivity + lifetime
+  let removed = 0
+  let afterId: number | undefined
+  for (;;) {
+    const entries = await approvals.oldest(8, afterId)
+    for (const entry of entries) {
+      afterId = entry.id
+      const state = record.safeParse(entry.data)
+      if (!state.success) continue
+      if (state.data.expiresAt > cutoff + lifetime) return
+      if (state.data.expiresAt > cutoff) continue
+      await approvals.remove(entry.id)
+      if (++removed === 8) return
+    }
+    if (entries.length < 8) return
+  }
+}
+
 function challengeKey(payload: Payload, nonce: string) {
-  const challenges = namespace('challenge')
+  const challenges = workspaceStorageScope().challenge
   return challenges + digest(payload, challenges, nonce)
 }
 
 export async function challengeConsumed(payload: Payload, nonce: string) {
-  const nonces = await storage(payload, namespace('challenge'))
+  const nonces = await storage(payload, workspaceStorageScope().challenge)
   return Boolean(await nonces.read(challengeKey(payload, nonce)))
 }
 
@@ -74,40 +124,239 @@ export async function consumeChallenge(
   payload: Payload,
   challenge: { nonce: string; expiresAt: number; retainUntil: number },
 ) {
-  const nonces = await storage(payload, namespace('challenge'))
+  const nonces = await storage(payload, workspaceStorageScope().challenge)
   await sweep(nonces)
   if (challenge.expiresAt <= Date.now()) throw new Error('Workspace challenge expired')
   await nonces.append(challengeKey(payload, challenge.nonce), { expiresAt: challenge.retainUntil })
 }
 
-export async function approveSession(payload: Payload, binding: Binding, staff: WorkspaceStaff, checkedAt: number) {
-  const approvals = await storage(payload, namespace('session'))
-  await sweep(approvals)
+export async function workspaceRevision(payload: Payload, subject: string) {
+  const approvals = await storage(payload, workspaceStorageScope().session)
+  return (await approvals.read(revocationKey(payload, subject)))?.id
+}
+
+export async function approveSession(
+  payload: Payload,
+  binding: PendingBinding,
+  staff: WorkspaceStaff,
+  checkedAt: number,
+) {
+  await discardInactiveSessions(payload)
+  return changeSession(payload, binding, async (store, req) => {
+    const marker = await store.read(revocationKey(payload, binding.subject))
+    if (marker?.id !== binding.revision) return false
+    const revision = await settleRevocation(store, req, binding, staff, marker)
+    await saveApproval(store, payload, binding, staff, checkedAt, revision)
+    return true
+  })
+}
+
+async function saveApproval(
+  approvals: Store,
+  payload: Payload,
+  binding: Binding,
+  staff: WorkspaceStaff,
+  checkedAt: number,
+  revision?: number,
+) {
   const expiresAt = checkedAt + lifetime
   if (checkedAt > Date.now() || expiresAt <= Date.now()) throw new Error('Workspace approval expired')
   await approvals.append(key(payload, binding), {
     staffId: staff.staffId,
     role: staff.role,
     expiresAt,
-    proof: proof(payload, binding, staff, expiresAt),
+    proof: proof(payload, binding, staff, expiresAt, revision),
   })
 }
 
-export async function approvedStaff(payload: Payload, binding: Binding): Promise<WorkspaceGrant | null> {
-  const approvals = await storage(payload, namespace('session'))
-  const entry = await approvals.read(key(payload, binding))
-  const parsed = record.safeParse(entry?.data)
+async function readApproval(approvals: Store, payload: Payload, binding: Binding) {
+  const sessionKey = key(payload, binding)
+  const revoked = revocationKey(payload, binding.subject)
+  const entries = await approvals.readKeys([sessionKey, revoked])
+  const entry = entries.find((candidate) => candidate.key === sessionKey)
+  if (!entry) return null
+  const revision = entries.find((candidate) => candidate.key === revoked)?.id
+  const parsed = record.safeParse(entry.data)
   if (!parsed.success) return null
   const value = parsed.data
   const remaining = value.expiresAt - Date.now()
-  if (remaining <= 0 || remaining > lifetime) return null
-  const expected = proof(payload, binding, value, value.expiresAt)
+  if (remaining > lifetime || remaining <= lifetime - inactivity) return null
+  const expected = proof(payload, binding, value, value.expiresAt, revision)
   if (!timingSafeEqual(Buffer.from(value.proof), Buffer.from(expected))) return null
-  return { staffId: value.staffId, role: value.role, sessionId: binding.sessionId, expiresAt: value.expiresAt }
+  const grant = { staffId: value.staffId, role: value.role, sessionId: binding.sessionId, expiresAt: value.expiresAt }
+  return { id: entry.id, grant, revision }
+}
+
+async function boundStaff(payload: Payload, binding: Binding, grant: WorkspaceStaff, req?: PayloadRequest) {
+  const staff = await resolvePrincipalBinding(payload, binding.subject, binding.identity.email, req)
+  return staff?.kind === 'existing' && staff.id === grant.staffId && staff.role === grant.role ? staff : null
+}
+
+function removalProof(payload: Payload, binding: Binding, grant: WorkspaceStaff) {
+  return digest(
+    payload,
+    revocationKey(payload, binding.subject),
+    binding.identity.id,
+    binding.identity.email,
+    grant.staffId,
+  )
+}
+
+async function settleRevocation(
+  store: Store,
+  req: PayloadRequest,
+  binding: Binding,
+  grant: WorkspaceStaff,
+  marker: Marker,
+) {
+  if (!marker) return
+  const { removal } = revocation.parse(marker.data)
+  if (!removal) return marker.id
+  if (removal !== removalProof(req.payload, binding, grant)) throw new Error('Pending Workspace removal mismatch')
+  const staff = await boundStaff(req.payload, binding, grant, req)
+  if (!staff) throw new Error('Workspace staff unavailable')
+  if (staff.capabilities?.length) {
+    await req.payload.update({
+      collection: 'platformStaff',
+      id: grant.staffId,
+      data: { capabilities: [] },
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+      depth: 0,
+      req,
+    })
+  }
+  await store.remove(marker.id)
+  return (await store.append(marker.key, {})).id
+}
+
+async function revokeStaff(
+  store: Store,
+  req: PayloadRequest,
+  binding: Binding,
+  grant: WorkspaceStaff,
+  revision: number | undefined,
+  reason: 'suspended' | 'removed',
+) {
+  const key = revocationKey(req.payload, binding.subject)
+  const marker = await store.read(key)
+  if (marker?.id !== revision) return
+  const staff = await boundStaff(req.payload, binding, grant, req)
+  if (!staff) return
+  const clear = reason === 'removed' && staff.capabilities?.length
+  const pending = clear ? { removal: removalProof(req.payload, binding, grant) } : revocation.parse(marker?.data ?? {})
+  if (marker) await store.remove(marker.id)
+  const current = await store.append(key, pending)
+  return clear ? current.id : undefined
+}
+
+async function clearRevokedCapabilities(
+  payload: Payload,
+  binding: Binding,
+  grant: WorkspaceStaff,
+  pending: number | undefined,
+) {
+  if (pending === undefined) return
+  await changeSession(payload, binding, async (store, req) => {
+    const marker = await store.read(revocationKey(payload, binding.subject))
+    if (marker?.id === pending) await settleRevocation(store, req, binding, grant, marker)
+  })
+}
+
+export async function revokeWorkspaceAccess(
+  payload: Payload,
+  binding: PendingBinding,
+  staff: WorkspaceStaff,
+  reason: 'suspended' | 'removed',
+) {
+  const pending = await changeSession(payload, binding, (store, req) =>
+    revokeStaff(store, req, binding, staff, binding.revision, reason),
+  )
+  await clearRevokedCapabilities(payload, binding, staff, pending)
+}
+
+async function recheck(
+  payload: Payload,
+  binding: Binding,
+  previous: Approval,
+  checkKey: string,
+  workloadToken?: string | null,
+) {
+  const { grant } = previous
+  if (!(await boundStaff(payload, binding, grant))) return
+  const deadline = AbortSignal.timeout(10000)
+  const claim = await changeSession(payload, binding, async (store) => {
+    if ((await readApproval(store, payload, binding))?.id !== previous.id) return null
+    const pending = await store.read(checkKey)
+    if (pending) {
+      if (expiry.parse(pending.data).expiresAt > Date.now()) return 'waiting' as const
+      await store.remove(pending.id)
+    }
+    return store.append(checkKey, { expiresAt: Date.now() + 10000 })
+  })
+  if (!claim) return
+  const approvals = await storage(payload, workspaceStorageScope().session)
+  if (claim === 'waiting') {
+    let interval = 50
+    while (await approvals.read(checkKey)) {
+      if (deadline.aborted) return
+      await once(AbortSignal.any([deadline, AbortSignal.timeout(interval)]), 'abort')
+      interval = Math.min(500, interval * 2)
+    }
+    return
+  }
+  try {
+    const evidence = await readWorkspaceEligibility(binding.config, binding.identity, { deadline, workloadToken })
+    const checkedAt = Date.now()
+    const decision = workspaceDecision(evidence, grant.role)
+    if (decision === 'denied') return
+    const pending = await changeSession(payload, binding, async (store, req) => {
+      if ((await store.read(checkKey))?.id !== claim.id) return
+      if (typeof decision === 'string') {
+        return revokeStaff(store, req, binding, grant, previous.revision, decision)
+      }
+      if ((await readApproval(store, payload, binding))?.id !== previous.id) return
+      if (!(await boundStaff(payload, binding, grant, req))) return
+      await store.remove(previous.id)
+      await saveApproval(store, payload, binding, grant, checkedAt, previous.revision)
+    })
+    await clearRevokedCapabilities(payload, binding, grant, pending)
+  } finally {
+    await approvals.remove(claim.id)
+  }
+}
+
+function shareRecheck(payload: Payload, binding: Binding, previous: Approval, workloadToken?: string | null) {
+  const checkKey = workspaceStorageScope().session + 'check:' + digest(payload, key(payload, binding), previous.id)
+  let checks = pendingChecks.get(payload)
+  if (!checks) {
+    checks = new Map()
+    pendingChecks.set(payload, checks)
+  }
+  const pending = checks.get(checkKey)
+  if (pending) return pending
+  const result = recheck(payload, binding, previous, checkKey, workloadToken).finally(() => checks.delete(checkKey))
+  checks.set(checkKey, result)
+  return result
+}
+
+export async function approvedStaff(
+  payload: Payload,
+  binding: Binding,
+  workloadToken?: string | null,
+): Promise<WorkspaceGrant | null> {
+  const approvals = await storage(payload, workspaceStorageScope().session)
+  const current = await readApproval(approvals, payload, binding)
+  if (!current) return null
+  if (current.grant.expiresAt > Date.now()) return current.grant
+  await shareRecheck(payload, binding, current, workloadToken)
+  const latest = await readApproval(approvals, payload, binding)
+  return latest && latest.grant.expiresAt > Date.now() ? latest.grant : null
 }
 
 export async function revokeSession(payload: Payload, session: WorkspaceSession) {
-  const approvals = await storage(payload, namespace('session'))
-  const entry = await approvals.read(key(payload, session))
-  if (entry) await approvals.remove(entry.id)
+  await changeSession(payload, session, async (approvals) => {
+    const entry = await approvals.read(key(payload, session))
+    if (entry) await approvals.remove(entry.id)
+  })
 }

@@ -60,10 +60,17 @@ export async function workspaceProvider(
   const deployment = 'dpl_offlinepreview'
   const preview = target === 'preview'
   const origin = preview ? previewOrigin : workspaceOrigin
-  const oidc = await new SignJWT({ environment: target, ...(preview ? { deployment_id: deployment } : {}) })
-    .setExpirationTime('10m')
-    .setProtectedHeader({ alg: 'HS256' })
-    .sign(signingKey)
+  const workloadIdentity = () =>
+    new SignJWT({ environment: target, ...(preview ? { deployment_id: deployment } : {}) })
+      .setExpirationTime('10m')
+      .setProtectedHeader({ alg: 'HS256' })
+      .sign(signingKey)
+  let oidc = await workloadIdentity()
+  async function rotateWorkloadIdentity() {
+    oidc = await workloadIdentity()
+    if (!preview) vi.stubEnv('VERCEL_OIDC_TOKEN', oidc)
+    return oidc
+  }
   const google = async (nonce: string, overrides: Record<string, unknown> = {}) =>
     new SignJWT({
       sub: googleId,
@@ -235,7 +242,10 @@ export async function workspaceProvider(
   }
   return {
     origin,
-    oidc,
+    get oidc() {
+      return oidc
+    },
+    rotateWorkloadIdentity,
     googleId,
     sessionId,
     secondSession,

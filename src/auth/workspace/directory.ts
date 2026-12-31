@@ -1,24 +1,25 @@
 import { z } from 'zod'
 
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
-import { workspaceRoles, type WorkspaceRole, type WorkspaceConfiguration } from './configuration'
+import { workspaceRoles, type WorkspaceConfiguration } from './configuration'
 import { directoryCredentials } from './credentials'
+import type { WorkspaceEvidence } from './eligibility'
 import type { GoogleIdentity } from './identity'
 
 const directory = 'https://admin.googleapis.com/admin/directory/v1'
 const present = z.string().regex(/^\S+$/)
-const account = z.object({
+const account = z.strictObject({
   id: present,
   primaryEmail: z.email(),
-  suspended: z.literal(false),
-  archived: z.literal(false),
+  suspended: z.boolean(),
+  archived: z.boolean(),
 })
-const member = z.object({
+const member = z.strictObject({
   id: present,
   type: z.enum(['USER', 'CUSTOMER', 'EXTERNAL', 'GROUP']),
   status: present.optional(),
 })
-const members = z.object({
+const members = z.strictObject({
   members: z.array(member),
   nextPageToken: present.optional(),
   kind: z.literal('admin#directory#members').optional(),
@@ -45,11 +46,12 @@ function reader(token: string, signal: AbortSignal): Reader {
   }
 }
 
-async function activeAccount(read: Reader, identity: GoogleIdentity) {
+async function accountStatus(read: Reader, identity: GoogleIdentity) {
   const url = new URL(directory + '/users/' + encodeURIComponent(identity.id))
   url.searchParams.set('fields', 'id,primaryEmail,suspended,archived')
   const user = account.parse(await read(url))
-  return user.id === identity.id && normalizeEmail(user.primaryEmail) === identity.email
+  if (user.id !== identity.id || normalizeEmail(user.primaryEmail) !== identity.email) return null
+  return user.suspended || user.archived ? 'suspended' : 'active'
 }
 
 function groupRoot(group: string) {
@@ -71,7 +73,10 @@ async function directMembership(read: Reader, group: string, id: string): Promis
     if (!pages.size && metadata.safeParse(data).success) return 'omitted'
     const page = members.parse(data)
     for (const entry of page.members) {
-      if (entry.type !== 'USER') continue
+      if (entry.type !== 'USER') {
+        if (entry.id === id) throw new Error('Contradictory directory identity')
+        continue
+      }
       if (!entry.status || users.has(entry.id)) throw new Error('Ambiguous directory member')
       users.add(entry.id)
       if (entry.id === id) membership = entry.status === 'ACTIVE' ? 'active' : 'inactive'
@@ -90,28 +95,39 @@ async function confirmAbsence(read: Reader, group: string, id: string) {
   return absent.safeParse(await read(url)).success
 }
 
-export async function readWorkspaceRoles(
+type DirectoryCheck = { workloadToken?: string | null } & (
+  { requestSignal: AbortSignal; deadline?: never } | { requestSignal?: never; deadline: AbortSignal }
+)
+
+export async function readWorkspaceEligibility(
   config: WorkspaceConfiguration,
   identity: GoogleIdentity,
-  requestSignal: AbortSignal,
-  workloadToken?: string | null,
-): Promise<WorkspaceRole[] | null> {
+  { requestSignal, deadline = AbortSignal.timeout(10000), workloadToken }: DirectoryCheck,
+): Promise<WorkspaceEvidence | null> {
   const controller = new AbortController()
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(10000), controller.signal])
+  const signal = AbortSignal.any([deadline, controller.signal, ...(requestSignal ? [requestSignal] : [])])
   try {
     const token = await directoryCredentials(config, signal, workloadToken)
     const read = reader(token, signal)
-    const [active, ...groups] = await Promise.all([
-      activeAccount(read, identity),
-      ...workspaceRoles.map((candidate) => directMembership(read, config.groups[candidate], identity.id)),
-    ])
-    if (!active || groups.includes('inactive')) return null
-    const omitted = workspaceRoles.filter((_, index) => groups[index] === 'omitted')
-    const confirmed = await Promise.all(
-      omitted.map((candidate) => confirmAbsence(read, config.groups[candidate], identity.id)),
-    )
-    if (signal.aborted || !confirmed.every(Boolean)) return null
-    return workspaceRoles.filter((_, index) => groups[index] === 'active')
+    const account = accountStatus(read, identity)
+    const lists = Promise.all(
+      workspaceRoles.map((role) => directMembership(read, config.groups[role], identity.id)),
+    ).catch(() => null)
+    const status = await account
+    if (!status || signal.aborted) return null
+    const groups = await lists
+    let roles = null
+    if (groups !== null && !groups.includes('inactive')) {
+      const omitted = workspaceRoles.filter((_, index) => groups[index] === 'omitted')
+      const confirmed = await Promise.all(
+        omitted.map((candidate) => confirmAbsence(read, config.groups[candidate], identity.id)),
+      ).catch(() => null)
+      if (confirmed !== null && confirmed.every(Boolean))
+        roles = workspaceRoles.filter((_, index) => groups[index] === 'active')
+    }
+    if (requestSignal?.aborted) return null
+    if (deadline.aborted) return status === 'suspended' ? { status, roles: null } : null
+    return { status, roles }
   } catch {
     return null
   } finally {

@@ -82,6 +82,7 @@ test('platform staff can create a tag from the admin UI @smoke', async ({ page }
     request: page.request,
   })
 
-  await expect(page.getByLabel('Name')).toHaveValue(result.state.tagName)
+  await expect(page.getByLabel(CANONICAL_NAME_FIELD_LABEL)).toHaveValue(result.state.tagName)
+  await expect(page.getByRole('textbox', { name: 'Display Name', exact: true })).toHaveValue('')
   await expectNoBrowserIssues(issues)
 })

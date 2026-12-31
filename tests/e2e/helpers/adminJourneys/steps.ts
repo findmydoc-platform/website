@@ -800,7 +800,7 @@ export const createFillTagStep = <TState extends { tagName: string }>(options: {
     run: async ({ page, state }) => {
       const tagName = state.tagName || `e2e-tag-${Date.now()}`
       state.tagName = tagName
-      await page.getByLabel('Name').fill(tagName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(tagName)
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>

@@ -1,0 +1,13 @@
+{
+  "admin-errors-short-circuit-before-user-access": {
+    "kind": "equivalent",
+    "reason": "Supabase updateUserById returns a null user only with an AuthError, which the first operand rejects. Its success response wraps the returned user or response body in data.user, so the subsequent id comparison always has a user value.",
+    "sourceSha256": "91f90235bd7ad08af7959484156d0d129852582ac39740291bc607051ae2310c",
+    "mutant": {
+      "line": 32,
+      "column": 16,
+      "mutatorName": "OptionalChaining",
+      "replacement": "data.user.id"
+    }
+  }
+}

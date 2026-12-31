@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { withPrincipalBinding } from '@/auth/actions/protocol/storage'
 import { enforceSupabaseIdentityInvariant } from '@/auth/hooks/enforceSupabaseIdentityInvariant'
 
 vi.mock('payload', () => ({
@@ -18,6 +19,41 @@ function request(find: ReturnType<typeof vi.fn>) {
 }
 
 describe('enforceSupabaseIdentityInvariant', () => {
+  it.each(['unchanged', 'subject', 'email', 'transaction'] as const)(
+    'accepts a reserved write only for the same identity and transaction, change %s',
+    async (change) => {
+      const email = 'reserved@findmydoc.eu'
+      const subject = crypto.randomUUID()
+      const reservations = new Map<string, { id: number }>()
+      const req = request(
+        vi.fn(async ({ collection }) => ({
+          docs: collection === 'payload-kv' ? [...reservations.values()] : [],
+        })),
+      )
+      req.payload.create.mockImplementation(async ({ data }) => {
+        if (reservations.has(data.key)) throw new Error('Already reserved.')
+        const row = { id: reservations.size + 1 }
+        reservations.set(data.key, row)
+        return row
+      })
+      const data = {
+        email: change === 'email' ? 'different-' + email : email.toUpperCase(),
+        supabaseUserId: change === 'subject' ? crypto.randomUUID() : subject,
+      }
+      const result = withPrincipalBinding(req as never, subject, email, () =>
+        enforceSupabaseIdentityInvariant({
+          collection: { slug: 'platformStaff' },
+          operation: 'create',
+          data,
+          req: change === 'transaction' ? { ...req, transactionID: 'another' } : req,
+        } as never),
+      )
+      if (change === 'unchanged') await expect(result).resolves.toEqual(data)
+      else if (change === 'transaction') await expect(result).rejects.toThrow('Principal transaction changed.')
+      else await expect(result).rejects.toThrow('Principal identity changed.')
+    },
+  )
+
   it.each([{ supabaseUserId: 'subject' }, { email: 'reserved@findmydoc.eu' }])(
     'requires a transaction before accepting a new binding, case %#',
     async (data) => {
@@ -72,6 +108,31 @@ describe('enforceSupabaseIdentityInvariant', () => {
         }),
       ),
     )
+  })
+
+  it('allows unbound clinic addresses outside the Workspace without a provider reservation', async () => {
+    const data = { email: 'unbound@example.org' }
+    const result = await enforceSupabaseIdentityInvariant({
+      collection: { slug: 'clinicStaff' },
+      context: {},
+      data,
+      operation: 'create',
+      req: { payload: { find: vi.fn() } },
+    } as never)
+    expect(result).toBe(data)
+  })
+
+  it('preserves a non-identity update without requiring another binding reservation', async () => {
+    const data = { firstName: 'Renamed' }
+    const req = { payload: { find: vi.fn().mockResolvedValue({ docs: [] }) } }
+    const result = await enforceSupabaseIdentityInvariant({
+      collection: { slug: 'platformStaff' },
+      data,
+      operation: 'update',
+      originalDoc: { id: 7, email: 'existing@findmydoc.eu', supabaseUserId: 'subject' },
+      req,
+    } as never)
+    expect(result).toBe(data)
   })
 
   it('fails closed at the first conflicting principal', async () => {

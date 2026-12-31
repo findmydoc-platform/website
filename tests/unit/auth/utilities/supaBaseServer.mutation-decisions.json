@@ -2,7 +2,7 @@
   "default-cookie-root": {
     "kind": "equivalent",
     "reason": "The locked @supabase/ssr implementation of clearAuthCookiesAtScopes applies DEFAULT_COOKIE_OPTIONS before each scope. Its default path is already the root. Both scopes clear exactly the same cookies. The chunked cookie test asserts the effective root path on every deletion.",
-    "sourceSha256": "05d007c0e20d95381eb8040092c69c5ddda879f48af7aca20323d3d38460ff08",
+    "sourceSha256": "621cba1e5ee4165d4ff5eadfa316b0733772369e63d02c3acacdbd1a8e0a91e1",
     "mutant": {
       "line": 102,
       "column": 18,

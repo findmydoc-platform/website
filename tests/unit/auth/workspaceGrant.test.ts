@@ -227,6 +227,8 @@ describe('Supabase identity association', () => {
     for (const other of [
       { ...user, id: '' },
       { ...user, app_metadata: { user_type: 'patient' } },
+      { ...user, app_metadata: { provider: 'google', providers: ['google'] } },
+      { ...user, app_metadata: { user_type: 'platform', onboarding_key: 'reserved' } },
       { ...user, email_confirmed_at: undefined },
       { ...user, identities: undefined },
       { ...user, identities: [] },

@@ -210,6 +210,12 @@ describe('Staff Google sign-in request', () => {
   })
 
   it('publishes the matching session only after both the role check and private grant', async () => {
+    lookup.mockResolvedValueOnce({
+      docs: [
+        { id: 8, supabaseUserId: randomUUID(), email: 'alias-' + email, role: 'support' },
+        { id: 9, supabaseUserId: subject, email: email.toUpperCase(), role: 'admin' },
+      ],
+    })
     storage.approveSession.mockImplementationOnce(async () => {
       expect(provider.calls.directory).toBe(5)
       expect(cookie).not.toHaveBeenCalled()
@@ -265,6 +271,7 @@ describe('Staff Google sign-in request', () => {
     { user_type: '' },
     { user_type: null },
     { providers: ['email', 'google'] },
+    { providers: ['google', 'email'] },
     { providers: null },
     { providers: { 0: 'google', length: 1 } },
     { providers: ['email'] },
@@ -286,6 +293,53 @@ describe('Staff Google sign-in request', () => {
     provider.auth.user.identities.push({ ...provider.auth.user.identities[0]!, provider: 'email' })
     expect((await complete()).status).toBe(403)
     expect(provider.calls).toMatchObject({ directory: 0, updates: 0, revocations: 1 })
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it.each(['app_metadata', 'identities'] as const)(
+    'rejects a missing %s before attempting enrollment',
+    async (field) => {
+      newAccount()
+      Reflect.deleteProperty(provider.auth.user, field)
+      expect((await complete()).status).toBe(403)
+      expect(provider.calls).toMatchObject({ directory: 0, updates: 0, revocations: 1 })
+      expect(cookie).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['role', 'principal', 'removed', 'duplicate', 'earlier mismatch'] as const)(
+    'rejects a changed staff binding when the second check reports %s',
+    async (change) => {
+      const current = { id: 9, supabaseUserId: subject, email, role: 'admin' }
+      let first = true
+      lookup.mockImplementation(async ({ collection }) => {
+        if (collection !== 'platformStaff') return { docs: [] }
+        if (first) {
+          first = false
+          return { docs: [change === 'earlier mismatch' ? { ...current, role: 'support' } : current] }
+        }
+        if (change === 'removed') return { docs: [] }
+        if (change === 'duplicate') return { docs: [current, { ...current, id: 12 }] }
+        if (change === 'role') return { docs: [{ ...current, role: 'support' }] }
+        if (change === 'principal') return { docs: [{ ...current, id: 12 }] }
+        return { docs: [current] }
+      })
+      expect((await complete()).status).toBe(403)
+      expect(cookie).not.toHaveBeenCalled()
+      expect(storage.approveSession).not.toHaveBeenCalled()
+    },
+  )
+
+  it('withholds the grant when the browser cancels during the final principal check', async () => {
+    const stop = new AbortController()
+    lookup.mockImplementation(async ({ collection }) => {
+      if (collection !== 'platformStaff') return { docs: [] }
+      if (provider.calls.directory) stop.abort()
+      return { docs: [{ id: 9, supabaseUserId: subject, email, role: 'admin' }] }
+    })
+    expect((await complete({}, stop.signal)).status).toBe(503)
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(provider.calls.revocations).toBe(1)
     expect(cookie).not.toHaveBeenCalled()
   })
 
@@ -368,7 +422,14 @@ describe('Staff Google sign-in request', () => {
         user.app_metadata.user_type = 'clinic'
       if (request.method === 'PUT') {
         if (conflict === 'rejected response') return Response.json({ code: 'rejected' }, { status: 403 })
-        if (conflict === 'different subject') return Response.json({ ...user, id: randomUUID() })
+        if (conflict === 'different subject') {
+          const id = randomUUID()
+          return Response.json({
+            ...user,
+            id,
+            identities: user.identities.map((identity) => ({ ...identity, user_id: id })),
+          })
+        }
         if (conflict === 'onboarding in response')
           return Response.json({ ...user, app_metadata: { ...user.app_metadata, onboarding_key: 'pending' } })
         if (conflict === 'patient in response')

@@ -493,7 +493,7 @@
       ]
     },
     "workspace-directory": {
-      "mutate": "src/auth/workspace/directory.ts:109-116",
+      "mutate": "src/auth/workspace/directory.ts:108-115",
       "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
       "dependencies": [
         "src/auth/workspace/credentials.ts",
@@ -512,7 +512,8 @@
       ]
     },
     "workspace-provider": {
-      "mutate": "src/auth/workspace/access.ts:34-57",
+      "decisions": "tests/unit/auth/workspaceProvider.mutation-decisions.json",
+      "mutate": "src/auth/workspace/access.ts:51-79",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "src/auth/workspace/approvals.ts",
@@ -521,8 +522,77 @@
         "src/auth/utilities/emailNormalization.ts"
       ]
     },
+    "workspace-candidate": {
+      "mutate": "src/auth/workspace/access.ts:33-50",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts", "tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/signIn.ts",
+        "src/auth/workspace/provisioning.ts",
+        "src/auth/utilities/emailNormalization.ts",
+        "src/auth/utilities/platformStaffEmailPolicy.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-binding": {
+      "decisions": "tests/unit/auth/workspaceBinding.mutation-decisions.json",
+      "mutate": "src/auth/utilities/principalBinding.ts:40-45",
+      "tests": [
+        "tests/unit/auth/workspaceRequest.test.ts",
+        "tests/unit/auth/hooks/enforceSupabaseIdentityInvariant.test.ts"
+      ],
+      "dependencies": [
+        "src/auth/hooks/enforceSupabaseIdentityInvariant.ts",
+        "src/auth/utilities/emailNormalization.ts",
+        "src/auth/workspace/signIn.ts",
+        "src/auth/workspace/provisioning.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-invariant": {
+      "mutate": "src/auth/hooks/enforceSupabaseIdentityInvariant.ts:28-31",
+      "tests": ["tests/unit/auth/hooks/enforceSupabaseIdentityInvariant.test.ts"],
+      "dependencies": [
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/utilities/emailNormalization.ts",
+        "src/auth/utilities/platformStaffEmailPolicy.ts"
+      ]
+    },
+    "workspace-provision": {
+      "decisions": "tests/unit/auth/workspaceProvision.mutation-decisions.json",
+      "mutate": "src/auth/workspace/provisioning.ts:31-34",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "dependencies": [
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/access.ts",
+        "src/auth/workspace/signIn.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/utilities/supaBaseServer.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "workspace-reservation": {
+      "mutate": "src/auth/actions/protocol/storage.ts:147-150",
+      "tests": ["tests/unit/auth/hooks/enforceSupabaseIdentityInvariant.test.ts"],
+      "dependencies": [
+        "src/auth/hooks/enforceSupabaseIdentityInvariant.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/provisioning.ts"
+      ]
+    },
+    "workspace-confirmation": {
+      "mutate": "src/auth/workspace/signIn.ts:68-71",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/access.ts",
+        "src/auth/workspace/provisioning.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
     "workspace-sign-in": {
-      "mutate": "src/auth/workspace/signIn.ts:48-55",
+      "mutate": "src/auth/workspace/signIn.ts:41-56",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",
@@ -530,7 +600,9 @@
         "src/auth/workspace/nonce.ts",
         "src/auth/workspace/identity.ts",
         "src/auth/workspace/directory.ts",
-        "src/auth/utilities/userLookup.ts",
+        "src/auth/workspace/provisioning.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/actions/protocol/storage.ts",
         "src/auth/utilities/sessionAuthentication.ts",
         "src/auth/utilities/supaBaseServer.ts",
         "tests/fixtures/workspaceSignIn.ts",

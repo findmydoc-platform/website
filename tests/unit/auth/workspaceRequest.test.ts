@@ -231,15 +231,16 @@ describe('Staff Google sign-in request', () => {
     expect(provider.calls.revocations).toBe(0)
   })
 
-  function newAccount() {
+  function newAccount(initial: object | null = null, reserved = initial) {
     provider.auth.user.app_metadata = { provider: 'google', providers: ['google'] }
-    let staff: object | undefined
+    let staff = initial
     const keys: object[] = []
     lookup.mockImplementation(async ({ collection }) => ({
       docs: collection === 'payload-kv' ? keys : collection === 'platformStaff' && staff ? [staff] : [],
     }))
     server.create.mockImplementation(async ({ collection, data }) => {
       if (collection === 'payload-kv') {
+        staff = reserved
         const key = { id: keys.length + 1, ...data }
         keys.push(key)
         return key
@@ -329,6 +330,51 @@ describe('Staff Google sign-in request', () => {
       expect(storage.approveSession).not.toHaveBeenCalled()
     },
   )
+
+  it.each(['removed', 'replaced'] as const)(
+    'rejects first classification if the matched staff record was %s before reservation',
+    async (change) => {
+      const current = { id: 9, supabaseUserId: subject, email, role: 'admin' }
+      newAccount(current, change === 'removed' ? null : { ...current, id: 12 })
+      expect((await complete()).status).toBe(403)
+      expect(provider.calls).toMatchObject({ login: 1, updates: 0, revocations: 1 })
+      expect(server.create).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'platformStaff' }))
+      expect(storage.approveSession).not.toHaveBeenCalled()
+      expect(cookie).not.toHaveBeenCalled()
+    },
+  )
+
+  it('classifies a Google-only account once when the same staff record remains reserved', async () => {
+    newAccount({ id: 17, supabaseUserId: subject, email, role: 'admin' })
+    expect((await complete()).status).toBe(200)
+    expect(provider.calls).toMatchObject({ login: 1, updates: 1, revocations: 0 })
+    expect(server.create).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'platformStaff' }))
+    expect(storage.approveSession).toHaveBeenCalledWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+      { staffId: 17, role: 'admin' },
+      expect.any(Number),
+    )
+    expect(cookie).toHaveBeenCalled()
+  })
+
+  it('withholds a first Google session when the server cannot classify the account', async () => {
+    newAccount()
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', undefined)
+    expect((await complete()).status).toBe(503)
+    expect(provider.calls).toMatchObject({ login: 1, updates: 0, revocations: 1 })
+    expect(server.create).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'platformStaff' }))
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('reuses an existing platform identity without requiring a classification write', async () => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', undefined)
+    expect((await complete()).status).toBe(200)
+    expect(provider.calls).toMatchObject({ login: 1, updates: 0, revocations: 0 })
+    expect(storage.approveSession).toHaveBeenCalledOnce()
+    expect(cookie).toHaveBeenCalled()
+  })
 
   it('withholds the grant when the browser cancels during the final principal check', async () => {
     const stop = new AbortController()

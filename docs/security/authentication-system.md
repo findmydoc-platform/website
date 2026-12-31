@@ -112,6 +112,12 @@ reads the same three groups from `GOOGLE_WORKSPACE_ADMIN_GROUP`, `GOOGLE_WORKSPA
 The Website needs neither a Google client secret nor a service account key. Any change to the shared Staging provider requires separate Ops approval.
 Before activation, verify that every reachable deployment rejects unapproved sessions.
 
+In both Development and protected Preview, the [provisioning handler](../../src/auth/workspace/provisioning.ts)
+needs the shared Supabase Staging project's `SUPABASE_SERVICE_ROLE_KEY` on the server for first classification.
+For an eligible, unclassified Google account, it sets `app_metadata.user_type` to `platform` in that project
+and reads the user again. A missing key, failed write or failed verification blocks sign-in and session approval.
+Accounts already classified as `platform` skip the metadata write and still require the same identity and role checks.
+
 ### Sign-in and role check
 
 1. The [same-origin endpoint](../../src/app/api/auth/workspace/route.ts) starts an attempt with a five-minute

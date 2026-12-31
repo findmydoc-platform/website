@@ -7,7 +7,7 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-type Write = PrincipalBinding | { kind: 'append'; key: string; data: unknown } | { kind: 'delete'; id: number }
+type Write = BindingLocks | { kind: 'append'; key: string; data: unknown } | { kind: 'delete'; id: number }
 const brokerKey = Symbol.for('findmydoc.auth-action-protocol.kv-writes.v1')
 const existing: unknown = Reflect.get(globalThis, brokerKey)
 const writes = (existing ?? new WeakMap<object, Write>()) as WeakMap<object, Write>
@@ -135,31 +135,26 @@ export function bindProtocolStorage(req: PayloadRequest, namespace: string) {
   }
 }
 
-type PrincipalBinding = {
+type BindingLocks = {
   kind: 'binding'
-  subject: string | null
-  email: string
+  digests: Readonly<{ subject: string | null; email: string | null }>
   check: (req: PayloadRequest) => Promise<void>
 }
 
-export async function serializePrincipalBinding(req: PayloadRequest, subject: string | null, email: string) {
+export function currentBindingLocks(req: PayloadRequest) {
   const grant = permission(req)
-  if (grant?.kind === 'binding') {
-    if (subject !== grant.subject || email !== grant.email) throw new Error('Principal identity changed.')
-    return grant.check(req)
-  }
-  await withPrincipalBinding(req, subject, email)
+  return grant?.kind === 'binding' ? { digests: grant.digests, check: grant.check } : undefined
 }
 
-export async function withPrincipalBinding<T>(
+export async function withBindingLocks<T>(
   req: PayloadRequest,
-  subject: string | null,
-  email: string,
+  requested: BindingLocks['digests'],
   work?: (check: () => Promise<void>) => Promise<T>,
 ) {
   const transactionID = await req.transactionID
   if (!transactionID || !req.payload.secret) throw new Error('Missing principal transaction.')
-  const { createHmac } = await import('node:crypto')
+  const digests = Object.freeze({ subject: requested.subject, email: requested.email })
+  if (currentBindingLocks(req) || (!digests.subject && !digests.email)) throw new Error('Invalid binding locks.')
   const identity = Object.freeze({})
   const internal = await createLocalReq(
     { context: { authActionProtocolKV: identity }, req: { transactionID: Promise.resolve(transactionID) } },
@@ -179,12 +174,10 @@ export async function withPrincipalBinding<T>(
   }
   const context = req.context
   try {
-    for (const [kind, value] of [
-      ['subject', subject],
-      ['email', email],
-    ] as const) {
-      if (!value) continue
-      const digest = createHmac('sha256', req.payload.secret).update(value).digest('hex')
+    for (const kind of ['subject', 'email'] as const) {
+      const digest = digests[kind]
+      if (digest === null) continue
+      if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest)) throw new Error('Invalid binding digest.')
       const key = 'auth-workspace:v1:binding:' + kind + ':' + digest
       writes.set(identity, { kind: 'append', key, data: {} })
       const lock = await req.payload.create({ ...options, data: { key, data: {} } })
@@ -193,7 +186,7 @@ export async function withPrincipalBinding<T>(
     let result: T | undefined
     if (work) {
       req.context = { ...context, authActionProtocolKV: identity }
-      writes.set(identity, { kind: 'binding', subject, email, check })
+      writes.set(identity, { kind: 'binding', digests, check })
       result = await work(() => check(req))
       await check(req)
     }

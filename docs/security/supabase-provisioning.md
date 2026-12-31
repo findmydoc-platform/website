@@ -26,8 +26,9 @@ converting it to lowercase. Aliases that deliver to the same inbox keep their ow
 | Only one value matches a platform staff record, multiple records match or the role differs | The server denies sign-in and leaves the records unchanged. |
 
 If the staff record or Supabase classification is missing, the [provisioning handler](../../src/auth/workspace/provisioning.ts)
-starts a Payload transaction. It [reserves two unique keys](../../src/auth/actions/protocol/storage.ts) in
-`payload-kv` using keyed digests of the Supabase user ID and normalized address. The
+starts a Payload transaction. It [reserves two unique keys](../../src/auth/utilities/principalReservation.ts) in
+[private Payload storage](../../src/auth/actions/protocol/storage.ts) using keyed digests of the Supabase user ID
+and normalized address, in that order. The
 [identity hook](../../src/auth/hooks/enforceSupabaseIdentityInvariant.ts) uses the same keys when a principal
 claims either value. A competing write waits for the transaction to finish.
 

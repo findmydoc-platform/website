@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { withPrincipalBinding } from '@/auth/actions/protocol/storage'
+import { withPrincipalBinding } from '@/auth/utilities/principalReservation'
 import { enforceSupabaseIdentityInvariant } from '@/auth/hooks/enforceSupabaseIdentityInvariant'
 
 vi.mock('payload', () => ({
@@ -8,6 +8,7 @@ vi.mock('payload', () => ({
 
 function request(find: ReturnType<typeof vi.fn>) {
   return {
+    context: {},
     transactionID: 'transaction',
     payload: {
       secret: crypto.randomUUID(),
@@ -40,6 +41,7 @@ describe('enforceSupabaseIdentityInvariant', () => {
         email: change === 'email' ? 'different-' + email : email.toUpperCase(),
         supabaseUserId: change === 'subject' ? crypto.randomUUID() : subject,
       }
+      const context = req.context
       const result = withPrincipalBinding(req as never, subject, email, () =>
         enforceSupabaseIdentityInvariant({
           collection: { slug: 'platformStaff' },
@@ -51,6 +53,7 @@ describe('enforceSupabaseIdentityInvariant', () => {
       if (change === 'unchanged') await expect(result).resolves.toEqual(data)
       else if (change === 'transaction') await expect(result).rejects.toThrow('Principal transaction changed.')
       else await expect(result).rejects.toThrow('Principal identity changed.')
+      expect(req.context).toBe(context)
     },
   )
 

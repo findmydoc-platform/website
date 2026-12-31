@@ -7,8 +7,8 @@ import {
   type Payload,
   type PayloadRequest,
 } from 'payload'
-import { withPrincipalBinding } from '@/auth/actions/protocol/storage'
 import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
+import { withPrincipalBinding } from '@/auth/utilities/principalReservation'
 import { createAdminClient } from '@/auth/utilities/supaBaseServer'
 import { candidateGoogleIdentity, confirmsWorkspaceIdentity } from './access'
 import type { WorkspaceRole } from './configuration'

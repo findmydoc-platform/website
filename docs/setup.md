@@ -227,6 +227,11 @@ For Google, use an active primary Workspace account with direct membership in ex
 The [first eligible sign-in](./security/supabase-provisioning.md#first-workspace-sign-in) can create the local
 record. An existing record must match the Supabase user ID, primary email address and group role.
 
+Development and protected Preview both need the matching Staging `SUPABASE_SERVICE_ROLE_KEY` on the server
+to classify an eligible Google account for the first time. Even with local Postgres, this writes
+`app_metadata.user_type` as `platform` in the shared Supabase Staging project. If the key is missing or the
+server cannot confirm the update, sign-in fails. Accounts already classified as `platform` skip this write.
+
 If your development environment lacks any of the six public
 [Workspace settings](./security/authentication-system.md#google-workspace-for-staff-sign-in), export the five
 entries in `values.developmentVariables` from the approved

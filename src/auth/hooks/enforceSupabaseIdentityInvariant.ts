@@ -1,8 +1,8 @@
 import type { CollectionBeforeChangeHook } from 'payload'
-import { serializePrincipalBinding } from '@/auth/actions/protocol/storage'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { isFindmydocPlatformEmail } from '@/auth/utilities/platformStaffEmailPolicy'
 import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
+import { serializePrincipalBinding } from '@/auth/utilities/principalReservation'
 
 const normalizeSupabaseUserId = (value: unknown): string | null => {
   if (typeof value !== 'string') return null

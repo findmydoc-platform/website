@@ -29,13 +29,15 @@ and role before it asks Payload to create a record. It can also withhold the ses
 
 ## Decision with rationale
 
-This draft would supersede only the requirement in ADR 025 that platform staff already have a record before
-their first eligible Workspace sign-in. The exception applies in Development and protected Preview.
+This draft would narrow two rules in ADR 025 for the first eligible Workspace sign-in in Development and
+protected Preview. The Website may create the staff record during sign-in. The initial role may exceed the
+least-privileged default when verified direct group membership authorizes it.
 
 The Website server verifies the Google identity, the corresponding Supabase OAuth session and the active Workspace
 account's primary `@findmydoc.eu` address. It requires direct membership in exactly one configured role group.
-The server uses trusted provisioning to create the `platformStaff` record with that group's role and no additional
-capabilities. The caller cannot choose a role or create a staff record directly.
+The server uses trusted provisioning to create the `platformStaff` record as Support, Content Manager or Admin
+according to that group. It grants no additional capabilities. The caller cannot choose a role or create a staff
+record directly. Other provisioning paths keep their existing initial role defaults.
 
 The server checks the Supabase subject and the complete normalized email address across all three collections.
 It serializes competing writes so that concurrent sign-ins produce at most one principal. It reuses a single

@@ -15,17 +15,17 @@ import { workspaceStorageScope } from './storageScope'
 const lifetime = 30 * 60 * 1000
 const inactivity = z.number().int().positive().parse(DEFAULT_COOKIE_OPTIONS.maxAge) * 1000
 const expiry = z.object({ expiresAt: z.number().int().positive() })
+const signature = z.string().regex(/^[a-f0-9]{64}$/)
 const revocation = z.strictObject({
-  removal: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .optional(),
+  removal: signature.optional(),
+  suspension: signature.optional(),
+  revision: z.number().int().positive().optional(),
 })
 const record = expiry
   .extend({
     staffId: z.number().int().positive(),
     role: z.enum(workspaceRoles),
-    proof: z.string().regex(/^[a-f0-9]{64}$/),
+    proof: signature,
   })
   .strict()
 export type WorkspaceStaff = Pick<z.infer<typeof record>, 'staffId' | 'role'>
@@ -132,7 +132,11 @@ export async function consumeChallenge(
 
 export async function workspaceRevision(payload: Payload, subject: string) {
   const approvals = await storage(payload, workspaceStorageScope().session)
-  return (await approvals.read(revocationKey(payload, subject)))?.id
+  return markerRevision(await approvals.read(revocationKey(payload, subject)))
+}
+
+function markerRevision(marker: Marker | undefined) {
+  if (marker) return revocation.parse(marker.data).revision ?? marker.id
 }
 
 export async function approveSession(
@@ -144,7 +148,7 @@ export async function approveSession(
   await discardInactiveSessions(payload)
   return changeSession(payload, binding, async (store, req) => {
     const marker = await store.read(revocationKey(payload, binding.subject))
-    if (marker?.id !== binding.revision) return false
+    if (markerRevision(marker) !== binding.revision) return false
     const revision = await settleRevocation(store, req, binding, staff, marker)
     await saveApproval(store, payload, binding, staff, checkedAt, revision)
     return true
@@ -175,7 +179,7 @@ async function readApproval(approvals: Store, payload: Payload, binding: Binding
   const entries = await approvals.readKeys([sessionKey, revoked])
   const entry = entries.find((candidate) => candidate.key === sessionKey)
   if (!entry) return null
-  const revision = entries.find((candidate) => candidate.key === revoked)?.id
+  const revision = markerRevision(entries.find((candidate) => candidate.key === revoked))
   const parsed = record.safeParse(entry.data)
   if (!parsed.success) return null
   const value = parsed.data
@@ -210,8 +214,14 @@ async function settleRevocation(
   marker: Marker,
 ) {
   if (!marker) return
-  const { removal } = revocation.parse(marker.data)
-  if (!removal) return marker.id
+  const { removal, suspension, revision } = revocation.parse(marker.data)
+  if (!removal) {
+    if (suspension) {
+      await store.remove(marker.id)
+      await store.append(marker.key, { revision: marker.id })
+    }
+    return revision ?? marker.id
+  }
   if (removal !== removalProof(req.payload, binding, grant)) throw new Error('Pending Workspace removal mismatch')
   const staff = await boundStaff(req.payload, binding, grant, req)
   if (!staff) throw new Error('Workspace staff unavailable')
@@ -240,11 +250,15 @@ async function revokeStaff(
 ) {
   const key = revocationKey(req.payload, binding.subject)
   const marker = await store.read(key)
-  if (marker?.id !== revision) return
+  const state = revocation.parse(marker?.data ?? {})
+  const proof = removalProof(req.payload, binding, grant)
+  const suspension = digest(req.payload, 'suspended', proof, binding.config, grant.role, revision)
+  if (markerRevision(marker) !== revision && (reason !== 'removed' || state.suspension !== suspension)) return
   const staff = await boundStaff(req.payload, binding, grant, req)
   if (!staff) return
   const clear = reason === 'removed' && staff.capabilities?.length
-  const pending = clear ? { removal: removalProof(req.payload, binding, grant) } : revocation.parse(marker?.data ?? {})
+  const removal = clear ? proof : state.removal
+  const pending = removal ? { removal } : reason === 'suspended' ? { suspension } : {}
   if (marker) await store.remove(marker.id)
   const current = await store.append(key, pending)
   return clear ? current.id : undefined

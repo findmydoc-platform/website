@@ -7,6 +7,7 @@ import NavigationLink, { type NavigationLinkProps } from './NavigationLink'
 export type UiLinkProps = {
   href: string
   ariaLabel?: string
+  ariaCurrent?: NavigationLinkProps['aria-current']
   hrefLang?: string
   appearance?: 'inline' | ButtonProps['variant']
   children?: React.ReactNode
@@ -25,6 +26,7 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
   const {
     href,
     ariaLabel,
+    ariaCurrent,
     hrefLang,
     appearance = 'inline',
     children,
@@ -53,6 +55,7 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
         className={cn(className, inlineClasses)}
         href={href}
         aria-label={ariaLabel}
+        aria-current={ariaCurrent}
         hrefLang={hrefLang}
         prefetchApproval={prefetchApproval}
         ref={ref}
@@ -70,6 +73,7 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
         className={cn(className, variantClasses)}
         href={href}
         aria-label={ariaLabel}
+        aria-current={ariaCurrent}
         hrefLang={hrefLang}
         prefetchApproval={prefetchApproval}
         ref={ref}

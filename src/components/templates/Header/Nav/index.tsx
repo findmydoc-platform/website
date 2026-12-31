@@ -13,6 +13,17 @@ import { closeAfterHover } from './close-after-hover'
 const getNavItemKey = (item: HeaderNavItem, index: number): string =>
   item.href ?? `group-${index}-${item.label ?? 'item'}`
 const mobileMenuId = 'header-mobile-navigation'
+const currentPageClass = 'underline decoration-primary decoration-2 underline-offset-4'
+
+function restoreHiddenFocus(event: React.FocusEvent<HTMLElement>, target: HTMLElement | null, onHidden?: () => void) {
+  if (getComputedStyle(event.currentTarget).display !== 'none') return
+  onHidden?.()
+  if (!target || event.relatedTarget) return
+  const document = event.currentTarget.ownerDocument
+  queueMicrotask(() => {
+    if (document.activeElement === document.body) target.focus()
+  })
+}
 
 export type HeaderNavCopy = { main: string; mobile: string; open: string; close: string }
 
@@ -53,9 +64,13 @@ const DesktopDropdown: React.FC<{
 
   return (
     <div
-      className="relative"
-      onMouseEnter={onOpen}
-      onMouseLeave={onCloseWithDelay}
+      className="relative max-w-full min-w-0"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') onOpen()
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') onCloseWithDelay()
+      }}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
     >
@@ -63,8 +78,8 @@ const DesktopDropdown: React.FC<{
         ref={triggerRef}
         type="button"
         className={cn(
-          'flex items-center gap-1 rounded-sm px-1.5 py-1 font-bold text-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden',
-          open && 'text-foreground',
+          'flex max-w-full items-center gap-1 rounded-sm px-1.5 py-1 text-left font-bold text-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden',
+          item.current && currentPageClass,
         )}
         aria-expanded={open}
         onClick={() => (open ? onClose() : onOpen())}
@@ -77,7 +92,7 @@ const DesktopDropdown: React.FC<{
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 z-50 mt-2 min-w-52 rounded-md border border-site-divider bg-card p-2 shadow-sm">
+        <div className="absolute top-full left-0 z-50 mt-2 max-h-[60dvh] min-w-52 overflow-y-auto overscroll-contain rounded-md border border-site-divider bg-card p-2 shadow-sm">
           <ul className="space-y-1">
             {item.subItems?.map((sub) => {
               const newTabProps = sub.newTab ? { rel: 'noopener noreferrer' as const, target: '_blank' as const } : {}
@@ -86,7 +101,11 @@ const DesktopDropdown: React.FC<{
                   <Link
                     href={sub.href}
                     hrefLang={sub.hrefLang}
-                    className="block rounded-sm px-3 py-2 text-foreground transition-colors hover:bg-site-section hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                    aria-current={sub.current ? 'page' : undefined}
+                    className={cn(
+                      'block rounded-sm px-3 py-2 text-foreground transition-colors hover:bg-site-section hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
+                      sub.current && currentPageClass,
+                    )}
                     onClick={onClose}
                     {...newTabProps}
                   >
@@ -107,15 +126,17 @@ const MobileMenu: React.FC<{
   open: boolean
   onClose: () => void
   menuRef: React.Ref<HTMLElement>
+  onBlurCapture: React.FocusEventHandler<HTMLElement>
   label: string
-}> = ({ navItems, open, onClose, menuRef, label }) => {
+}> = ({ navItems, open, onClose, menuRef, onBlurCapture, label }) => {
   if (!open) return null
 
   return (
     <nav
       id={mobileMenuId}
       ref={menuRef}
-      className="fixed inset-x-0 top-[var(--site-header-height)] bottom-0 z-[60] border-t border-site-divider/70 bg-site-chrome/98 shadow-lg backdrop-blur lg:hidden"
+      onBlurCapture={onBlurCapture}
+      className="fixed inset-x-0 top-[var(--site-header-height,4.25rem)] bottom-0 z-[60] border-t border-site-divider/70 bg-site-chrome/98 wrap-anywhere shadow-lg backdrop-blur lg:hidden lg:@max-[64rem]/site-header:block"
       aria-label={label}
     >
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
@@ -126,7 +147,13 @@ const MobileMenu: React.FC<{
             return (
               <Accordion key={itemKey} type="single" collapsible>
                 <AccordionItem value={`mobile-${itemKey}`} className="border-site-divider/70">
-                  <AccordionTrigger className="min-h-11 py-3 text-base font-semibold text-foreground hover:text-foreground hover:no-underline">
+                  <AccordionTrigger
+                    className={cn(
+                      'min-h-11 gap-2 py-3 text-base font-semibold text-foreground hover:text-foreground',
+                      item.current ? currentPageClass : 'hover:no-underline',
+                    )}
+                    iconClassName="text-supporting-foreground"
+                  >
                     {item.label}
                   </AccordionTrigger>
                   <AccordionContent className="border-t-0 pt-0 pb-3">
@@ -140,7 +167,11 @@ const MobileMenu: React.FC<{
                             key={sub.href}
                             href={sub.href}
                             hrefLang={sub.hrefLang}
-                            className="min-h-11 rounded-sm px-3 py-3 text-sm text-foreground transition-colors hover:bg-site-section hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                            aria-current={sub.current ? 'page' : undefined}
+                            className={cn(
+                              'min-h-11 rounded-sm px-3 py-3 text-sm text-foreground transition-colors hover:bg-site-section hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
+                              sub.current && currentPageClass,
+                            )}
                             onClick={onClose}
                             {...newTabProps}
                           >
@@ -169,8 +200,12 @@ const MobileMenu: React.FC<{
               key={itemKey}
               href={item.href}
               hrefLang={item.hrefLang}
+              aria-current={item.current ? 'page' : undefined}
               onClick={onClose}
-              className="block min-h-11 py-3 text-base font-semibold text-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              className={cn(
+                'block min-h-11 py-3 text-base font-semibold text-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
+                item.current && currentPageClass,
+              )}
               {...newTabProps}
             >
               {item.label}
@@ -201,6 +236,9 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
     getFallbackFocusTarget: getHeaderLogoLink,
     menuButtonRef: mobileMenuButtonRef,
   })
+  const restoreMobileFocus = (event: React.FocusEvent<HTMLElement>) => {
+    restoreHiddenFocus(event, getHeaderLogoLink(), closeMobileMenu)
+  }
 
   const clearCloseDelay = useCallback(() => {
     closeDelayRef.current?.()
@@ -249,7 +287,12 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
 
   return (
     <>
-      <nav ref={attachDesktopNavigation} className="hidden items-center gap-4 lg:flex lg:gap-6" aria-label={copy.main}>
+      <nav
+        ref={attachDesktopNavigation}
+        onBlurCapture={(event) => restoreHiddenFocus(event, mobileMenuButtonRef.current)}
+        className="hidden min-w-0 flex-wrap items-center gap-x-6 gap-y-2 wrap-anywhere lg:flex lg:@max-[64rem]/site-header:hidden"
+        aria-label={copy.main}
+      >
         {items.map((item, i) => {
           const itemKey = getNavItemKey(item, i)
 
@@ -279,10 +322,14 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
               key={itemKey}
               href={item.href}
               hrefLang={item.hrefLang}
+              ariaCurrent={item.current ? 'page' : undefined}
               label={item.label}
               newTab={item.newTab}
               appearance="inline"
-              className="rounded-sm px-1.5 py-1 font-bold text-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              className={cn(
+                'rounded-sm px-1.5 py-1 font-bold text-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
+                item.current && currentPageClass,
+              )}
             />
           )
         })}
@@ -291,20 +338,22 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
       {hasMobileMenuItems ? (
         <button
           ref={mobileMenuButtonRef}
+          onBlurCapture={restoreMobileFocus}
           type="button"
-          className="inline-flex size-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-site-section hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:hidden"
+          className="inline-flex size-[44px] items-center justify-center rounded-md text-foreground transition-colors hover:bg-site-section hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:hidden lg:@max-[64rem]/site-header:inline-flex"
           aria-label={isMobileMenuOpen ? copy.close : copy.open}
           aria-controls={mobileMenuId}
           aria-expanded={isMobileMenuOpen}
           onClick={toggleMobileMenu}
         >
-          {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          {isMobileMenuOpen ? <X className="size-[24px]" /> : <Menu className="size-[24px]" />}
         </button>
       ) : null}
 
       {hasMobileMenuItems ? (
         <MobileMenu
           menuRef={attachMobileNavigation}
+          onBlurCapture={restoreMobileFocus}
           navItems={items}
           open={isMobileMenuOpen}
           onClose={closeMobileMenu}

@@ -176,6 +176,25 @@ describe('Staff Google sign-in request', () => {
     expect((await post(body)).status).toBe(400)
     expect(getPayload).not.toHaveBeenCalled()
   })
+  it('keeps the latest sign-in usable when an older tab submits its Google credential', async () => {
+    const first = await post(start)
+    const latest = await post(start)
+    const headers = { cookie: latest.headers.get('set-cookie')!.split(';')[0]! }
+    const staleCredential = await provider.google((await first.json()).nonce)
+    const rejected = await post(JSON.stringify({ action: 'complete', credential: staleCredential }), headers)
+    expect(rejected.status).toBe(403)
+    expect(rejected.headers.get('set-cookie')).toBeNull()
+    expect(storage.consumeChallenge).not.toHaveBeenCalled()
+    expect(provider.calls.login).toBe(0)
+
+    const credential = await provider.google((await latest.json()).nonce)
+    provider.auth.idToken = credential
+    const accepted = await post(JSON.stringify({ action: 'complete', credential }), headers)
+    expect(accepted.status).toBe(200)
+    expect(accepted.headers.get('set-cookie')).toMatch(/Max-Age=0/i)
+    expect(storage.consumeChallenge).toHaveBeenCalledTimes(1)
+  })
+
   it('publishes the matching session only after both the role check and private grant', async () => {
     storage.approveSession.mockImplementationOnce(async () => {
       expect(provider.calls.directory).toBe(5)

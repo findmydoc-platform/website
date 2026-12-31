@@ -3,12 +3,13 @@ import { expect, test } from '@playwright/test'
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { confirmInquiryPreparationEmail } from '../helpers/confirmInquiryPreparationEmail'
+import { expectInquiryCorrection, simulateRecoverableRetry } from '../helpers/inquiryPreparationNotices'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 
 const origin = resolvePlaywrightBaseURL({ E2E_PORT: '3000', ...process.env })
 const artifacts = 'output/playwright/inquiry-preparation'
-const runtime = registerInquiryPreparationRuntime({ origin, artifacts, clinicCount: 1 })
+const runtime = registerInquiryPreparationRuntime({ origin, artifacts, clinicCount: 2 })
 const { fixtureCommand, confirmationLinks, providerRequests } = runtime
 
 test('offers inquiry preparation on the clinic profile with a stale session cookie', async ({ page, context }) => {
@@ -108,17 +109,7 @@ test('prepares, registers, confirms on another device and deliberately retries t
     await expect(other).toHaveURL(/\/patient\/inquiries$/)
     const receipt = await (await held).json()
     expect(receipt).toMatchObject({ status: 'selection-invalid', field: 'doctor', expiresAt })
-    const heldInquiry = other
-      .getByRole('region', { name: 'Versandstatus der Anfragen' })
-      .getByRole('listitem')
-      .filter({ hasText: clinic.name })
-    const statuses = heldInquiry.getByRole('status')
-    await expect(statuses).toHaveCount(2)
-    await expect(statuses.last()).toBeVisible()
-    await expect(statuses.last()).toHaveText(/\S/)
-    await expect(heldInquiry.locator('time')).toBeVisible()
-    await expect(heldInquiry.locator('time')).toHaveAttribute('datetime', expiresAt)
-    await expect(heldInquiry.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0)
+    await expectInquiryCorrection(other, clinic.name, expiresAt)
     expect(((await fixtureCommand('count', clinic.id)) as { totalDocs: number }).totalDocs).toBe(0)
     await fixtureCommand('approved', clinic.id)
     await other.reload()
@@ -139,17 +130,7 @@ test('prepares, registers, confirms on another device and deliberately retries t
     await other.setViewportSize({ width: 1024, height: 900 })
     await other.reload()
     await expect(other.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
-    await other.route(
-      '**/api/patient/inquiry-preparations/submit',
-      (route) => {
-        const { attemptKey } = route.request().postDataJSON()
-        const { reference, firstAttemptAt, authorizedAt, clinicName } = receipt
-        return route.fulfill({
-          json: { reference, firstAttemptAt, authorizedAt, clinicName, expiresAt, attemptKey, status: 'try-again' },
-        })
-      },
-      { times: 1 },
-    )
+    await simulateRecoverableRetry(other, receipt)
     await other.getByRole('button', { name: 'Erneut versuchen', exact: true }).click()
     await expect(other.getByRole('region', { name: 'Versandstatus der Anfragen' }).getByRole('alert')).toBeVisible()
     let readsUnavailable = true
@@ -198,7 +179,7 @@ test('keeps an English saved inquiry through sign-in and submits directly as a p
   browser,
   context,
 }) => {
-  const clinic = runtime.clinics[0]!
+  const clinic = runtime.clinics[1]!
   const email = `english-preparation-browser-${randomUUID()}@example.test`
   const treatment = (await fixtureCommand('treatment', clinic.id)) as {
     id: number

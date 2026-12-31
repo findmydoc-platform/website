@@ -3,6 +3,7 @@ import type { PreparationReceipt } from '../../../src/features/inquiryPreparatio
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { confirmInquiryPreparationEmail } from '../helpers/confirmInquiryPreparationEmail'
+import { expectInquiryCorrection } from '../helpers/inquiryPreparationNotices'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 
@@ -75,8 +76,10 @@ for (const retry of [true, false]) {
       await page.goto(runtime.confirmationLinks.get(email)!)
       await confirmInquiryPreparationEmail(page)
       await expect(page).toHaveURL(/\/patient\/inquiries$/)
-      await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
+      await expectInquiryCorrection(page, clinic.name)
       await runtime.fixtureCommand('approved', clinic.id)
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
       await expect.poll(() => lastReceipt?.status).toBe('try-again')
       await expect.poll(() => initialListRead).toBe(true)
       previousAttemptKey = lastReceipt!.attemptKey

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { confirmInquiryPreparationEmail } from '../helpers/confirmInquiryPreparationEmail'
+import { expectInquiryCorrection } from '../helpers/inquiryPreparationNotices'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 
 const origin = `http://localhost:${process.env.INQUIRY_BROWSER_PORT ?? '3000'}`
@@ -18,11 +19,15 @@ async function prepare(page: import('@playwright/test').Page, email: string) {
   await form.getByRole('textbox', { name: 'Nachname' }).fill('Details')
   await form.getByRole('textbox', { name: 'Telefonnummer' }).fill('+493000000090')
   await form.getByRole('textbox', { name: 'E-Mail' }).fill(email)
-  await form.getByRole('combobox', { name: 'Arzt', exact: true }).selectOption({ index: 1 })
+  await form.getByRole('combobox', { name: 'Arzt', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Nach einer Ärztin oder einem Arzt suchen' })
+    .getByRole('option')
+    .first()
+    .click()
   await form.getByRole('textbox', { name: 'Nachricht' }).fill('Synthetic existing-account browser inquiry.')
   await form.getByRole('checkbox', { name: /Kontaktdaten/ }).check()
-  await form.getByRole('checkbox', { name: /Ich erlaube/ }).check()
-  await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+  await form.getByRole('button', { name: 'Mit der Anfrage fortfahren' }).click()
   await expect(form.getByRole('status').getByRole('link', { name: 'Kontoerstellung fortsetzen' })).toBeVisible()
   await form.getByRole('link', { name: 'Kontoerstellung fortsetzen' }).click()
 }
@@ -44,7 +49,7 @@ test('existing patient keeps inquiry details through sign-in and recovery naviga
   await page.getByRole('link', { name: 'Passwort vergessen?' }).click()
   await expect(page).toHaveURL(/\/auth\/password\/reset/)
   await expect(page.getByLabel('E-Mail-Adresse', { exact: true })).toHaveValue('existing-browser@example.test')
-  await expect(page.getByRole('status')).toBeVisible()
+  await expect(savedInquiryNotice).toBeVisible()
   for (const width of [320, 375, 640, 768, 1024]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -73,9 +78,11 @@ test('existing patient keeps inquiry details through sign-in and recovery naviga
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/patient\/inquiries$/)
   await expect(page.getByRole('region', { name: 'Versandstatus der Anfragen' })).toContainText(clinics[0]!.name)
+  await expectInquiryCorrection(page, clinics[0]!.name)
+  await fixtureCommand('approved', clinics[0]!.id)
+  await page.reload()
   await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
   await page.screenshot({ path: `${artifacts}/retry-mobile.png`, fullPage: true })
-  await fixtureCommand('approved', clinics[0]!.id)
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect(
@@ -128,8 +135,14 @@ test('existing unverified patient confirms on another device and proves their un
     await other.getByLabel('Passwort', { exact: true }).fill('SyntheticPatient123')
     await other.getByRole('button', { name: 'Anmelden', exact: true }).click()
     await expect(other).toHaveURL(/\/patient\/inquiries$/)
-    await expect(other.getByRole('region', { name: 'Versandstatus der Anfragen' })).toHaveCount(0)
-    await expect(other.getByText(clinics[0]!.name, { exact: true }).first()).toBeVisible()
+    const sentInquiry = other
+      .getByRole('region', { name: 'Liste der Patientenanfragen' })
+      .getByRole('link')
+      .filter({ hasText: clinics[0]!.name })
+    await expect(sentInquiry).toBeVisible()
+    await expect(sentInquiry).toHaveAttribute('href', /^\/patient\/inquiries\//)
+    await expect(other.getByRole('link', { name: 'Anmelden und Anfrage senden' })).toHaveCount(0)
+    await expect(other.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0)
     expect(((await fixtureCommand('count', clinics[0]!.id)) as { totalDocs: number }).totalDocs).toBe(before + 1)
     await expectNoBrowserIssues(issues)
   } finally {

@@ -14,14 +14,26 @@ const storage = vi.hoisted(() => ({
   revokeSession: vi.fn(),
 }))
 const { getPayload, lookup, cookie } = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn(), cookie: vi.fn() }))
-vi.mock('payload', () => ({ getPayload }))
+vi.mock('payload', () => ({
+  getPayload,
+  createLocalReq: async ({ req, context }: { req?: object; context?: object }, payload: unknown) => ({
+    ...req,
+    context,
+    payload,
+  }),
+  initTransaction: async (req: { transactionID: string }) => {
+    req.transactionID = crypto.randomUUID()
+    return true
+  },
+  commitTransaction: vi.fn(),
+  killTransaction: vi.fn(),
+}))
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('next/headers.js', () => ({ cookies: async () => ({ getAll: () => [], set: cookie }) }))
 vi.mock('@/auth/workspace/approvals', () => storage)
-vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: lookup }))
 
 const endpoint = workspaceOrigin + '/api/auth/workspace'
-const server = { secret: randomUUID() }
+const server = { secret: randomUUID(), find: lookup, create: vi.fn(), delete: vi.fn() }
 const subject = randomUUID()
 const email = 'workspace@findmydoc.eu'
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -57,7 +69,9 @@ describe('Staff Google sign-in request', () => {
     provider = await workspaceProvider(subject, email)
     provider.install()
     getPayload.mockResolvedValue(server)
-    lookup.mockResolvedValue({ id: 9, supabaseUserId: subject, email, role: 'admin' })
+    lookup.mockImplementation(async ({ collection }) => ({
+      docs: collection === 'platformStaff' ? [{ id: 9, supabaseUserId: subject, email, role: 'admin' }] : [],
+    }))
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -211,11 +225,171 @@ describe('Staff Google sign-in request', () => {
     expect(provider.calls.revocations).toBe(0)
   })
 
+  function newAccount() {
+    provider.auth.user.app_metadata = { provider: 'google', providers: ['google'] }
+    let staff: object | undefined
+    const keys: object[] = []
+    lookup.mockImplementation(async ({ collection }) => ({
+      docs: collection === 'payload-kv' ? keys : collection === 'platformStaff' && staff ? [staff] : [],
+    }))
+    server.create.mockImplementation(async ({ collection, data }) => {
+      if (collection === 'payload-kv') {
+        const key = { id: keys.length + 1, ...data }
+        keys.push(key)
+        return key
+      }
+      staff = { id: 9, ...data }
+      return staff
+    })
+  }
+
+  it('provisions an eligible new Google identity without taking role or permissions from user metadata', async () => {
+    newAccount()
+    provider.auth.user.user_metadata = { role: 'admin', capabilities: ['conversation-moderation'] }
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+    expect((await complete()).status).toBe(200)
+    expect(provider.calls.updates).toBe(1)
+    expect(storage.approveSession).toHaveBeenCalledWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+      { staffId: 9, role: 'support' },
+      expect.any(Number),
+    )
+    expect(cookie).toHaveBeenCalled()
+  })
+
+  it.each([
+    { user_type: 'patient' },
+    { user_type: 'clinic' },
+    { user_type: '' },
+    { user_type: null },
+    { providers: ['email', 'google'] },
+    { providers: null },
+    { providers: { 0: 'google', length: 1 } },
+    { providers: ['email'] },
+    { provider: 'email' },
+    { onboarding_key: 'pending' },
+    { user_type: 'platform', onboarding_key: 'reserved' },
+  ])('refuses ambiguous or conflicting provider classifications, case %#', async (metadata) => {
+    newAccount()
+    Object.assign(provider.auth.user.app_metadata, metadata)
+    provider.auth.user.user_metadata = { user_type: 'platform', role: 'admin' }
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls).toMatchObject({ directory: 0, updates: 0, revocations: 1 })
+    expect(cookie).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+  })
+
+  it('refuses an unclassified account linked to a second identity', async () => {
+    newAccount()
+    provider.auth.user.identities.push({ ...provider.auth.user.identities[0]!, provider: 'email' })
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls).toMatchObject({ directory: 0, updates: 0, revocations: 1 })
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('does not release an existing staff session if classification changes during eligibility checks', async () => {
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(input, init)
+      if (request.url.includes('/users/' + provider.googleId)) provider.auth.user.app_metadata.user_type = 'clinic'
+      return response
+    })
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls).toMatchObject({ updates: 0, revocations: 1 })
+    expect(cookie).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'same subject with a different address',
+    'same address with no subject',
+    'duplicate staff',
+    'duplicate staff after a full page of similar addresses',
+    'patient binding',
+    'clinic reservation',
+  ] as const)('refuses %s without granting or rewriting a principal', async (conflict) => {
+    const staff = { id: 9, supabaseUserId: subject, email, role: 'admin' }
+    const competing = { id: 12, supabaseUserId: randomUUID(), email: email.toUpperCase(), role: 'support' }
+    lookup.mockImplementation(async ({ collection }) => {
+      if (collection === 'patients' && conflict === 'patient binding')
+        return { docs: [{ supabaseUserId: subject, email: 'different-' + email }] }
+      if (collection === 'clinicStaff' && conflict === 'clinic reservation')
+        return { docs: [{ supabaseUserId: null, email: email.toUpperCase() }] }
+      if (collection !== 'platformStaff') return { docs: [] }
+      if (conflict === 'same subject with a different address') return { docs: [{ ...staff, email: 'other-' + email }] }
+      if (conflict === 'same address with no subject') return { docs: [{ ...staff, supabaseUserId: null }] }
+      if (conflict === 'duplicate staff') return { docs: [staff, { ...staff, id: 10 }] }
+      if (conflict === 'duplicate staff after a full page of similar addresses')
+        return { docs: [staff, ...Array.from({ length: 32 }, (_, id) => ({ email: id + '-' + email })), competing] }
+      return { docs: [staff] }
+    })
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls).toMatchObject({ directory: 0, updates: 0, revocations: 1 })
+    expect(server.create).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['missing group', 'multiple groups', 'different group', 'incomplete list'] as const)(
+    'does not create or change a principal when Directory returns %s',
+    async (reason) => {
+      if (reason !== 'different group') newAccount()
+      const { groups, roleGroups, direct } = provider
+      if (reason === 'missing group' || reason === 'different group') groups.set(roleGroups.admin, { members: [] })
+      if (reason === 'multiple groups' || reason === 'different group')
+        groups.set(roleGroups.support, { members: [direct] })
+      if (reason === 'incomplete list') groups.set(roleGroups.support, {})
+      expect((await complete()).status).toBe(403)
+      expect(provider.calls).toMatchObject({ updates: 0, revocations: 1 })
+      expect(server.create).not.toHaveBeenCalled()
+      expect(cookie).not.toHaveBeenCalled()
+      expect(storage.approveSession).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    'changed before update',
+    'rejected response',
+    'different subject',
+    'onboarding in response',
+    'patient in response',
+    'changed after update',
+  ] as const)('withholds the new session for conflicting trusted metadata, %s', async (conflict) => {
+    newAccount()
+    const { user } = provider.auth
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(input, init)
+      if (conflict === 'changed before update' && request.url.includes('/users/' + provider.googleId))
+        user.app_metadata.user_type = 'clinic'
+      if (request.method === 'PUT') {
+        if (conflict === 'rejected response') return Response.json({ code: 'rejected' }, { status: 403 })
+        if (conflict === 'different subject') return Response.json({ ...user, id: randomUUID() })
+        if (conflict === 'onboarding in response')
+          return Response.json({ ...user, app_metadata: { ...user.app_metadata, onboarding_key: 'pending' } })
+        if (conflict === 'patient in response')
+          return Response.json({ ...user, app_metadata: { ...user.app_metadata, user_type: 'patient' } })
+        if (conflict === 'changed after update') user.app_metadata.user_type = 'patient'
+      }
+      return response
+    })
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls.updates).toBe(conflict === 'changed before update' ? 0 : 1)
+    expect(server.create.mock.calls.some(([input]) => input.collection === 'platformStaff')).toBe(false)
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+    expect(provider.calls.revocations).toBe(1)
+  })
+
   it.each([
     'other google',
     'other email',
     'other subject',
-    'no principal',
+    'conflicting principal',
     'password',
     'directory',
     'unknown identity',
@@ -224,7 +398,8 @@ describe('Staff Google sign-in request', () => {
     if (reason === 'other google') overrides.sub = 'other-account'
     if (reason === 'other email') overrides.email = 'other@findmydoc.eu'
     if (reason === 'other subject') provider.auth.user.id = randomUUID()
-    if (reason === 'no principal') lookup.mockResolvedValueOnce(null)
+    if (reason === 'conflicting principal')
+      lookup.mockResolvedValueOnce({ docs: [{ id: 9, supabaseUserId: randomUUID(), email, role: 'admin' }] })
     if (reason === 'password') provider.auth.method = 'password'
     if (reason === 'directory') provider.account.suspended = true
     if (reason === 'unknown identity') provider.auth.user.identities = []
@@ -234,7 +409,7 @@ describe('Staff Google sign-in request', () => {
     expect(cookie).not.toHaveBeenCalled()
     expect(provider.calls.revocations).toBe(1)
     if (reason !== 'directory') expect(provider.calls.directory).toBe(0)
-    if (reason !== 'directory' && reason !== 'no principal') expect(lookup).not.toHaveBeenCalled()
+    if (reason !== 'directory' && reason !== 'conflicting principal') expect(lookup).not.toHaveBeenCalled()
   })
   it.each(['missing', 'malformed', 'unavailable', 'changed'] as const)(
     'rejects a %s user when checking the current Auth identity after token verification',

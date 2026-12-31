@@ -19,9 +19,31 @@ export function matchesPrincipalSession(user: object, sessionId: string, oauth: 
 }
 
 export function linkedGoogleIdentity(user: User): GoogleIdentity | null {
+  return user.app_metadata?.user_type === 'platform' ? candidateGoogleIdentity(user) : null
+}
+
+export function confirmsWorkspaceIdentity(user: User | null, identity: GoogleIdentity) {
+  const linked = user && linkedGoogleIdentity(user)
+  return linked?.id === identity.id && linked.email === identity.email
+}
+
+function isUnclassifiedGoogleAccount(user: User) {
+  const metadata = user.app_metadata
+  return (
+    metadata?.provider === 'google' &&
+    Array.isArray(metadata.providers) &&
+    metadata.providers.length === 1 &&
+    metadata.providers[0] === 'google' &&
+    user.identities?.length === 1 &&
+    !Object.hasOwn(metadata, 'user_type')
+  )
+}
+
+export function candidateGoogleIdentity(user: User): GoogleIdentity | null {
   const email = normalizeEmail(user.email)
   if (
-    user.app_metadata?.user_type !== 'platform' ||
+    (user.app_metadata?.user_type !== 'platform' && !isUnclassifiedGoogleAccount(user)) ||
+    Object.hasOwn(user.app_metadata, 'onboarding_key') ||
     !user.id ||
     !user.email_confirmed_at ||
     !isValidEmail(email) ||

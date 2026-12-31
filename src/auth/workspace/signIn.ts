@@ -1,21 +1,14 @@
 import type { Payload } from 'payload'
-import { normalizeEmail } from '@/auth/utilities/emailNormalization'
+import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
 import { verifySession } from '@/auth/utilities/sessionAuthentication'
 import { createVerificationClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
-import { findUserBySupabaseId } from '@/auth/utilities/userLookup'
-import { linkedGoogleIdentity } from './access'
+import { candidateGoogleIdentity, confirmsWorkspaceIdentity } from './access'
 import { approveSession, consumeChallenge, revokeSession, type WorkspaceSession } from './approvals'
 import type { WorkspaceConfiguration } from './configuration'
-import { checkWorkspaceRole } from './directory'
+import { readWorkspaceRoles } from './directory'
 import { googleIdentity } from './identity'
 import { readChallenge } from './nonce'
-
-async function existingStaff(payload: Payload, subject: string, email: string) {
-  const staff = await findUserBySupabaseId(payload, { userType: 'platform', supabaseUserId: subject, userEmail: email })
-  if (!staff || staff.supabaseUserId !== subject || normalizeEmail(staff.email) !== email || !('role' in staff))
-    return null
-  return staff
-}
+import { provisionStaff } from './provisioning'
 
 export async function signInWithWorkspace(
   payload: Payload,
@@ -46,14 +39,36 @@ export async function signInWithWorkspace(
     if (error || !data.user?.id) return false
     const verified = await verifySession(pending.auth, token, data.user.id)
     if (verified.status !== 'verified' || !verified.oauth) return false
-    const current = await pending.auth.getUser(token)
-    if (current.error || current.data.user.id !== verified.subject) return false
-    const linked = linkedGoogleIdentity(current.data.user)
+    const readUser = async () => {
+      const current = await pending.auth.getUser(token)
+      return current.error || current.data.user.id !== verified.subject ? null : current.data.user
+    }
+    const current = await readUser()
+    if (!current) return false
+    const linked = candidateGoogleIdentity(current)
     if (!linked || linked.id !== identity.id || linked.email !== identity.email) return false
-    const staff = await existingStaff(payload, verified.subject, identity.email)
-    if (!staff) return false
-    if (!(await checkWorkspaceRole(config, identity, staff.role, signal, workloadToken))) return false
+    const principal = await resolvePrincipalBinding(payload, verified.subject, identity.email)
+    if (!principal) return false
+    const roles = await readWorkspaceRoles(config, identity, signal, workloadToken)
+    if (roles?.length !== 1) return false
+    const role = roles[0]!
+    if (principal.kind === 'existing' && principal.role !== role) return false
     const checkedAt = Date.now()
+    const staff =
+      principal.kind === 'existing' && current.app_metadata.user_type === 'platform'
+        ? principal
+        : await provisionStaff(payload, {
+            subject: verified.subject,
+            identity,
+            role,
+            expectedStaffId: principal.kind === 'existing' ? principal.id : undefined,
+            readUser,
+            signal,
+          })
+    if (!staff || !confirmsWorkspaceIdentity(await readUser(), identity)) return false
+    const confirmed = await resolvePrincipalBinding(payload, verified.subject, identity.email)
+    if (confirmed?.kind !== 'existing' || confirmed.id !== staff.id || confirmed.role !== role) return false
+    signal.throwIfAborted()
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config }
     session = binding
     await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)

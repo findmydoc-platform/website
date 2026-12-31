@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest } from 'next/server'
-import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
+import {
+  commitTransaction,
+  createLocalReq,
+  getPayload,
+  handleEndpoints,
+  initTransaction,
+  killTransaction,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import config from '@payload-config'
@@ -12,6 +21,10 @@ import { proxy } from '@/proxy'
 import { PUBLIC_SITE_MODE_REQUEST_HEADER, TEMPORARY_LANDING_MODE_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import { currentCopyAuthor } from '@/features/uiCopy/author/session'
 import type { PlatformStaff } from '@/payload-types'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
+import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { asClinicScopedPayloadUser } from '../fixtures/testUsers'
 import { buildRichText } from '../fixtures/richText'
 import {
   previewOrigin,
@@ -20,6 +33,10 @@ import {
   workspaceProvider,
 } from '../fixtures/workspaceSignIn'
 
+vi.mock('payload', async (importOriginal) => {
+  const payload = await importOriginal<typeof import('payload')>()
+  return { ...payload, commitTransaction: vi.fn(payload.commitTransaction) }
+})
 const requestHeaders = vi.hoisted(() => new Headers())
 vi.mock('@/posthog/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/posthog/api')>()),
@@ -80,7 +97,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     })
   })
 
-  function useProvider(next: typeof provider) {
+  function installProvider(next: typeof provider) {
     requestHeaders.set('host', new URL(next.origin).host)
     if (next.origin === previewOrigin) requestHeaders.set('x-vercel-oidc-token', next.oidc)
     else requestHeaders.delete('x-vercel-oidc-token')
@@ -90,7 +107,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
 
   beforeEach(async () => {
     browser.clear()
-    provider = useProvider(await workspaceProvider(subject, email, target))
+    provider = installProvider(await workspaceProvider(subject, email, target))
   })
 
   afterEach(() => {
@@ -139,12 +156,391 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
   const principal = async (headers: Headers) => (await payload.auth({ headers })).user
   const stored = () => payload.findByID({ collection: 'platformStaff', id: staff.id, depth: 0, overrideAccess: true })
 
+  const staffFor = (id: string) =>
+    payload.find({
+      collection: 'platformStaff',
+      where: { supabaseUserId: { equals: id } },
+      depth: 0,
+      overrideAccess: true,
+    })
+
+  async function firstGoogleSignIn(id: string, primary = 'new-' + id + '@findmydoc.eu') {
+    provider = installProvider(await workspaceProvider(id, primary, target))
+    provider.auth.user.app_metadata = { provider: 'google', providers: ['google'] }
+  }
+
+  async function whileStaffWritePending<T>(compete: () => Promise<T>, key = 'subject') {
+    let release!: () => void
+    const proceed = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const create = payload.create.bind(payload)
+    let writing = false
+    let competing = false
+    const writes = vi.spyOn(payload, 'create').mockImplementation(async (input) => {
+      if (
+        writing &&
+        input.collection === 'payload-kv' &&
+        'key' in input.data &&
+        input.data.key?.includes(':binding:' + key + ':')
+      )
+        competing = true
+      const saved = await create(input)
+      if (input.collection === 'platformStaff' && !writing) {
+        writing = true
+        await proceed
+      }
+      return saved
+    })
+    const first = await prepare()
+    const pending = request(first.body, first.cookie)
+    try {
+      await vi.waitFor(() => expect(writing).toBe(true), { timeout: 3000 })
+      const other = compete()
+        .then(
+          (result) => ({ result }),
+          (error: unknown) => ({ error }),
+        )
+        .finally(() => {
+          competing = true
+        })
+      await vi.waitFor(() => expect(competing).toBe(true), { timeout: 3000 })
+      release()
+      return { initial: await pending, other: await other }
+    } finally {
+      release()
+      await pending
+      writes.mockRestore()
+    }
+  }
+
+  it('converges on one principal when a second session arrives during the first write', async () => {
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    try {
+      const { initial, other } = await whileStaffWritePending(async () => {
+        const second = await prepare()
+        provider.auth.sessions.set(second.body.credential, provider.secondSession)
+        return request(second.body, second.cookie)
+      })
+      expect(initial.status).toBe(200)
+      expect(other).toMatchObject({ result: { status: 200 } })
+      const { docs } = await staffFor(id)
+      expect(docs).toHaveLength(1)
+      expect(provider.calls.updates).toBe(1)
+      for (const session of [provider.sessionId, provider.secondSession])
+        expect(await principal(bearer(await provider.session(session)))).toMatchObject({
+          id: docs[0]!.id,
+          role: 'admin',
+        })
+    } finally {
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { equals: id } },
+        overrideAccess: true,
+      })
+    }
+  })
+
+  it.each(['support', 'content-manager', 'admin'] as const)(
+    'provisions one %s principal on first eligible sign-in and reuses it with a new session',
+    async (role) => {
+      const id = randomUUID()
+      await firstGoogleSignIn(id)
+      try {
+        const { groups, roleGroups, direct, auth } = provider
+        groups.set(roleGroups.admin, { members: [] })
+        groups.set(roleGroups[role], { members: [direct] })
+        const unapproved = bearer(await provider.session(randomUUID()))
+        expect(await principal(unapproved)).toBeNull()
+        await signIn()
+        const { docs } = await staffFor(id)
+        expect(docs).toHaveLength(1)
+        expect(docs[0]).toMatchObject({ email: auth.user.email, role, capabilities: [], supabaseUserId: id })
+        const account = { collection: 'platformStaff', id: docs[0]!.id, role }
+        expect((await openHoldingPreview('/admin/account')).status).toBe(200)
+        expect(await principal(new Headers(requestHeaders))).toMatchObject(account)
+        expect((await readStaff(bearer(auth.lastToken))).status).toBe(200)
+        expect(await principal(unapproved)).toBeNull()
+        const next = await prepare()
+        auth.sessions.set(next.body.credential, provider.secondSession)
+        expect((await request(next.body, next.cookie)).status).toBe(200)
+        expect(await principal(bearer(await provider.session(provider.secondSession)))).toMatchObject(account)
+        expect((await staffFor(id)).docs).toEqual(docs)
+        expect(provider.calls).toMatchObject({ updates: 1, login: 2, unexpected: 0 })
+      } finally {
+        await payload.delete({
+          collection: 'platformStaff',
+          where: { supabaseUserId: { equals: id } },
+          overrideAccess: true,
+        })
+      }
+    },
+  )
+
+  const reserveClinic = (address: string, subject?: string, req?: PayloadRequest) =>
+    payload.create({
+      collection: 'clinicStaff',
+      context: { skipClinicStaffAuthSync: true },
+      data: { firstName: 'Clinic', lastName: 'Staff', email: address, supabaseUserId: subject, status: 'pending' },
+      overrideAccess: true,
+      req,
+    })
+
+  it.each([
+    'lost classification reply',
+    'rolled back write',
+    'replaced transaction',
+    'failed commit',
+    'lost commit reply',
+    'failed approval',
+    'lost approval reply',
+    'cookie write',
+  ] as const)('recovers securely on a new session after a %s', async (failure) => {
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    const foreign = await createLocalReq({}, payload)
+    const otherAddress = 'reserved-' + id + '@findmydoc.eu'
+    const committed = ['lost commit reply', 'failed approval', 'lost approval reply', 'cookie write'].includes(failure)
+    let fault = false
+    const fail = (): never => {
+      fault = true
+      throw new Error('Synthetic first sign-in failure')
+    }
+    const network = globalThis.fetch
+    if (failure === 'lost classification reply') {
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await network(input, init)
+        if (new Request(input, init).method !== 'PUT') return response
+        fault = true
+        return new Response(null, { status: 503 })
+      })
+    }
+    if (failure === 'cookie write') vi.spyOn(browser, 'set').mockImplementationOnce(fail)
+    if (failure === 'failed commit' || failure === 'lost commit reply') {
+      const actual = await vi.importActual<typeof import('payload')>('payload')
+      vi.mocked(commitTransaction).mockImplementationOnce(async (req) => {
+        if (failure === 'lost commit reply') await actual.commitTransaction(req)
+        fail()
+      })
+    }
+    if (failure === 'replaced transaction') {
+      expect(await initTransaction(foreign)).toBe(true)
+      await reserveClinic(otherAddress, undefined, foreign)
+    }
+    const create = payload.create.bind(payload)
+    const writes = vi.spyOn(payload, 'create').mockImplementation(async (input) => {
+      const approval = input.collection === 'payload-kv' && 'key' in input.data && input.data.key?.includes(':session:')
+      if (approval && failure === 'failed approval') fail()
+      const saved = await create(input)
+      if (input.collection === 'platformStaff') {
+        if (failure === 'rolled back write') fail()
+        if (failure === 'replaced transaction' && input.req) {
+          input.req.transactionID = foreign.transactionID
+          fault = true
+        }
+      }
+      if (approval && failure === 'lost approval reply') fail()
+      return saved
+    })
+    try {
+      const first = await prepare()
+      expect((await request(first.body, first.cookie)).ok).toBe(false)
+      expect(fault).toBe(true)
+      expect(browser.size).toBe(0)
+      writes.mockRestore()
+      vi.stubGlobal('fetch', network)
+      if (failure === 'replaced transaction') {
+        await commitTransaction(foreign)
+        expect(
+          (await payload.find({ collection: 'clinicStaff', where: { email: { equals: otherAddress } } })).docs,
+        ).toHaveLength(1)
+      }
+      const rejected = bearer(provider.auth.lastToken)
+      expect(await principal(rejected)).toBeNull()
+      const previous = (await staffFor(id)).docs
+      expect(previous).toHaveLength(committed ? 1 : 0)
+      const next = await prepare()
+      provider.auth.sessions.set(next.body.credential, provider.secondSession)
+      expect((await request(next.body, next.cookie)).status).toBe(200)
+      const { docs } = await staffFor(id)
+      expect(docs).toHaveLength(1)
+      if (committed) expect(docs).toEqual(previous)
+      expect(docs[0]).toMatchObject({ role: 'admin', capabilities: [], supabaseUserId: id })
+      expect(await principal(new Headers(requestHeaders))).toMatchObject({ id: docs[0]!.id, role: 'admin' })
+      expect(await principal(rejected)).toBeNull()
+      expect(provider.calls).toMatchObject({ updates: 1, revocations: 1, login: 2 })
+    } finally {
+      if (foreign.transactionID) await killTransaction(foreign)
+      if (failure === 'replaced transaction')
+        await payload.delete({
+          collection: 'clinicStaff',
+          where: { email: { equals: otherAddress } },
+          overrideAccess: true,
+        })
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { equals: id } },
+        overrideAccess: true,
+      })
+    }
+  })
+
+  it.each([
+    'patient',
+    'clinic',
+    'empty',
+    'email link',
+    'invitation',
+    'multiple',
+    'no role',
+    'archived',
+    'incomplete',
+  ] as const)('makes no staff binding for a new Google account with %s evidence', async (reason) => {
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    const { auth, groups, roleGroups, direct, account } = provider
+    if (reason === 'patient' || reason === 'clinic') auth.user.app_metadata.user_type = reason
+    if (reason === 'empty') auth.user.app_metadata.user_type = ''
+    if (reason === 'email link') auth.user.app_metadata.providers = ['email', 'google']
+    if (reason === 'invitation') auth.user.app_metadata.onboarding_key = 'pending'
+    if (reason === 'multiple') groups.set(roleGroups.support, { members: [direct] })
+    if (reason === 'no role') groups.set(roleGroups.admin, { members: [] })
+    if (reason === 'archived') account.archived = true
+    if (reason === 'incomplete') groups.set(roleGroups.support, {})
+    const { body, cookie } = await prepare()
+    expect((await request(body, cookie)).status).toBe(403)
+    expect(provider.calls).toMatchObject({ updates: 0, revocations: 1 })
+    expect((await staffFor(id)).docs).toHaveLength(0)
+    expect(await principal(bearer(auth.lastToken))).toBeNull()
+    expect(browser.size).toBe(0)
+  })
+
+  it('refuses to create staff after the underlying transaction has been rolled back', async () => {
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    const create = payload.create.bind(payload)
+    let aborted = false
+    vi.spyOn(payload, 'create').mockImplementation(async (input) => {
+      if (input.collection === 'platformStaff') {
+        const transactionID = await input.req?.transactionID
+        if (!transactionID) throw new Error('Expected the new staff transaction')
+        await killTransaction(await createLocalReq({ req: { transactionID } }, payload))
+        aborted = true
+      }
+      return create(input)
+    })
+    try {
+      const { body, cookie } = await prepare()
+      expect((await request(body, cookie)).ok).toBe(false)
+      expect(aborted).toBe(true)
+      expect(browser.size).toBe(0)
+      expect((await staffFor(id)).docs).toHaveLength(0)
+      expect(await principal(bearer(provider.auth.lastToken))).toBeNull()
+    } finally {
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { equals: id } },
+        overrideAccess: true,
+      })
+    }
+  })
+
+  describe.each(['reserved address', 'different subject', 'same subject'] as const)(
+    'clinic conflict with %s',
+    (conflict) => {
+      const key = conflict === 'same subject' ? 'subject' : 'email'
+      function reservation(id: string) {
+        const email = provider.auth.user.email
+        return {
+          address: key === 'email' ? email.toUpperCase() : 'other-' + email,
+          subject: conflict === 'reserved address' ? undefined : conflict === 'different subject' ? randomUUID() : id,
+        }
+      }
+
+      it('refuses the competing clinic write while the staff binding is uncommitted', async () => {
+        const id = randomUUID()
+        await firstGoogleSignIn(id)
+        const { address, subject } = reservation(id)
+        try {
+          const { initial, other } = await whileStaffWritePending(() => reserveClinic(address, subject), key)
+          expect(initial.status).toBe(200)
+          expect(other).toHaveProperty('error')
+          expect(
+            (await payload.find({ collection: 'clinicStaff', where: { email: { equals: address } } })).docs,
+          ).toHaveLength(0)
+          const { docs } = await staffFor(id)
+          expect(docs).toHaveLength(1)
+          expect(await principal(bearer(provider.auth.lastToken))).toMatchObject({ id: docs[0]!.id })
+        } finally {
+          await payload.delete({
+            collection: 'clinicStaff',
+            where: { email: { equals: address } },
+            overrideAccess: true,
+          })
+          await payload.delete({
+            collection: 'platformStaff',
+            where: { supabaseUserId: { equals: id } },
+            overrideAccess: true,
+          })
+        }
+      })
+
+      it('preserves the uncommitted clinic reservation and withholds staff access', async () => {
+        const id = randomUUID()
+        await firstGoogleSignIn(id)
+        const { address, subject } = reservation(id)
+        const req = await createLocalReq({}, payload)
+        expect(await initTransaction(req)).toBe(true)
+        try {
+          const clinic = await reserveClinic(address, subject, req)
+          const { body, cookie } = await prepare()
+          const writes = vi.spyOn(payload, 'create')
+          const signIn = request(body, cookie)
+          await vi.waitFor(
+            () => {
+              expect(
+                writes.mock.calls.some(
+                  ([input]) =>
+                    input.collection === 'payload-kv' &&
+                    'key' in input.data &&
+                    input.data.key?.includes(':binding:' + key + ':'),
+                ),
+              ).toBe(true)
+            },
+            { timeout: 3000 },
+          )
+          await commitTransaction(req)
+          expect((await signIn).status).toBe(403)
+          expect(provider.calls).toMatchObject({ updates: 0, revocations: 1 })
+          expect((await staffFor(id)).docs).toHaveLength(0)
+          expect(await principal(bearer(provider.auth.lastToken))).toBeNull()
+          expect((await payload.findByID({ collection: 'clinicStaff', id: clinic.id })).supabaseUserId).toBe(
+            subject ?? null,
+          )
+        } finally {
+          if (req.transactionID) await killTransaction(req)
+          await payload.delete({
+            collection: 'clinicStaff',
+            where: { email: { equals: address } },
+            overrideAccess: true,
+          })
+          await payload.delete({
+            collection: 'platformStaff',
+            where: { supabaseUserId: { equals: id } },
+            overrideAccess: true,
+          })
+        }
+      })
+    },
+  )
+
   it('rejects challenges, extensions and live sessions issued in the other environment', async () => {
     await signIn()
     const pending = await prepare()
     const nonce = JSON.parse(Buffer.from(pending.body.credential.split('.')[1]!, 'base64url').toString('utf8')).nonce
     const other = await workspaceProvider(subject, email, target === 'development' ? 'preview' : 'development')
-    useProvider(other)
+    installProvider(other)
     other.auth.idToken = pending.body.credential
     const replay = (body: unknown) => request(body, pending.cookie, other.origin, other.origin)
     expect(await principal(bearer(await other.session(provider.sessionId)))).toBeNull()
@@ -399,76 +795,221 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     }
   })
 
-  it('switches between staff and patient aliases in one browser without carrying Google access over', async () => {
-    const staffId = randomUUID()
-    const patientId = randomUUID()
-    const support = provider.registerAlias('support-' + email, staffId, 'platform')
-    const patient = provider.registerAlias('patient-' + email, patientId, 'patient')
-    const passwordLogin = (credentials: typeof support) =>
-      loginWithPassword(
-        new NextRequest(workspaceOrigin + '/api/auth/login', {
-          method: 'POST',
-          headers: {
-            ...Object.fromEntries(requestHeaders),
-            origin: workspaceOrigin,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify(credentials),
-        }),
-      )
-    const active = () => principal(new Headers(requestHeaders))
-    const logout = async () => {
-      expect(await signOutAction()).toBe(true)
-      expect(await active()).toBeNull()
-      expect(browser.size).toBe(0)
+  type Credentials = ReturnType<typeof provider.registerAlias>
+  const passwordLogin = (credentials: Credentials) =>
+    loginWithPassword(
+      new NextRequest(workspaceOrigin + '/api/auth/login', {
+        method: 'POST',
+        headers: {
+          ...Object.fromEntries(requestHeaders),
+          origin: workspaceOrigin,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(credentials),
+      }),
+    )
+  const active = () => principal(new Headers(requestHeaders))
+  const logout = async () => {
+    expect(await signOutAction()).toBe(true)
+    expect(await active()).toBeNull()
+    expect(browser.size).toBe(0)
+  }
+
+  it('finds exact primary addresses after a full page of similar aliases without treating underscores as wildcards', async () => {
+    const id = randomUUID()
+    const primary = 'team_' + id + '@findmydoc.eu'
+    const ids = Array.from({ length: 33 }, () => randomUUID())
+    const aliases = [...ids.map((_, index) => index + '-' + primary)]
+    aliases[0] = primary.replace('_', 'x')
+    const trusted = {
+      collection: 'platformStaff',
+      overrideAccess: true,
+      context: { trustedPlatformStaffOps: true },
+    } as const
+    try {
+      for (const [index, address] of aliases.entries())
+        await payload.create({ ...trusted, data: { email: address, supabaseUserId: ids[index], role: 'support' } })
+      await firstGoogleSignIn(id, primary)
+      await signIn()
+      const current = (await staffFor(id)).docs[0]!
+      expect(current).toMatchObject({ email: primary, role: 'admin' })
+      await logout()
+      await payload.update({
+        ...trusted,
+        id: current.id,
+        data: { email: primary.toUpperCase(), capabilities: ['conversation-moderation'] },
+      })
+      const before = (await staffFor(id)).docs[0]!
+      provider = installProvider(await workspaceProvider(id, primary, target))
+      await signIn()
+      expect(await active()).toMatchObject({ id: current.id, role: 'admin', capabilities: ['conversation-moderation'] })
+      await logout()
+      const other = randomUUID()
+      await firstGoogleSignIn(other, primary)
+      const { body, cookie } = await prepare()
+      expect((await request(body, cookie)).status).toBe(403)
+      expect(provider.calls).toMatchObject({ directory: 0, updates: 0 })
+      expect((await staffFor(other)).docs).toHaveLength(0)
+      expect((await staffFor(id)).docs).toEqual([before])
+    } finally {
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { in: [id, ...ids] } },
+        overrideAccess: true,
+      })
     }
+  }, 60000)
+
+  it.each(['patients', 'clinicStaff'] as const)(
+    'leaves a conflicting %s account and its classification untouched',
+    async (collection) => {
+      const id = randomUUID()
+      const primary = 'conflict-' + id + '@findmydoc.eu'
+      const data = { firstName: 'Existing', lastName: 'User', email: primary.toUpperCase(), supabaseUserId: id }
+      const account =
+        collection === 'patients'
+          ? await payload.create({ collection, data, overrideAccess: true })
+          : await reserveClinic(data.email, id)
+      const original = await payload.findByID({ collection, id: account.id, depth: 0, overrideAccess: true })
+      try {
+        for (const [subject, address] of [
+          [id, 'other-' + primary],
+          [randomUUID(), primary],
+        ] as const) {
+          await firstGoogleSignIn(subject, address)
+          const { body, cookie } = await prepare()
+          expect((await request(body, cookie)).status).toBe(403)
+          expect(provider.calls).toMatchObject({ directory: 0, updates: 0, revocations: 1 })
+          expect((await staffFor(subject)).docs).toHaveLength(0)
+          expect(browser.size).toBe(0)
+        }
+        expect(await payload.findByID({ collection, id: account.id, depth: 0, overrideAccess: true })).toEqual(original)
+      } finally {
+        await payload.delete({ collection, id: account.id, overrideAccess: true })
+      }
+    },
+  )
+
+  it('does not provision or authorize a password session without a matching Payload account', async () => {
+    const id = randomUUID()
+    const credentials = provider.registerAlias('password-' + email, id, 'platform')
+    expect((await passwordLogin(credentials)).ok).toBe(true)
+    expect(await active()).toBeNull()
+    expect([401, 403, 404]).toContain((await readStaff(new Headers(requestHeaders))).status)
+    expect((await staffFor(id)).docs).toHaveLength(0)
+    expect(provider.calls).toMatchObject({ login: 0, directory: 0, updates: 0 })
+    await logout()
+  })
+
+  it('keeps the password, role and permissions of each mailbox alias across the first Google sign-in', async () => {
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    const address = (alias: string) => 'new-' + id + '+' + alias + '@findmydoc.eu'
+    const staffId = randomUUID()
+    const support = provider.registerAlias(address('admin'), staffId, 'platform')
+    const patients = ['first', 'second'].map((name) => {
+      const subject = randomUUID()
+      return { subject, credentials: provider.registerAlias(address(name), subject, 'patient') }
+    })
+    await ensureBaseline(payload)
+    const cities = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true, depth: 0 })
+    const { clinic } = await createPublicClinicFixture(payload, cities.docs[0]!.id, {
+      slugPrefix: 'workspace-' + id.slice(0, 8),
+    })
+    const access = ['conversation-moderation'] as const
+    const clinics = ['assigned', 'pending'].map((name) => ({ email: address(name), subject: randomUUID() }))
     try {
       const alias = await payload.create({
         collection: 'platformStaff',
         overrideAccess: true,
         context: { trustedPlatformStaffOps: true },
-        data: { firstName: 'Alias', lastName: 'Staff', email: support.email, role: 'support', supabaseUserId: staffId },
+        data: { email: support.email, role: 'support', supabaseUserId: staffId, capabilities: [...access] },
       })
-      const person = await payload.create({
-        collection: 'patients',
-        overrideAccess: true,
-        data: { firstName: 'Alias', lastName: 'Patient', email: patient.email, supabaseUserId: patientId },
-      })
+      const persons: Array<{ credentials: Credentials; id: number }> = []
+      for (const { subject, credentials } of patients) {
+        const patient = await payload.create({
+          collection: 'patients',
+          overrideAccess: true,
+          data: { firstName: 'Alias', lastName: 'Patient', email: credentials.email, supabaseUserId: subject },
+        })
+        persons.push({ credentials, id: patient.id })
+      }
+      const accounts: Array<{ password: typeof provider; id: number; assigned: boolean }> = []
+      for (const [index, account] of clinics.entries()) {
+        const member = await reserveClinic(account.email, account.subject)
+        if (!index) await asClinicScopedPayloadUser(payload, member, clinic.id)
+        const password = await workspaceProvider(account.subject, account.email, target)
+        password.auth.user.app_metadata = { user_type: 'clinic', provider: 'email', providers: ['email'] }
+        password.auth.user.identities = []
+        accounts.push({ password, id: member.id, assigned: !index })
+      }
+
+      async function aliases() {
+        expect((await passwordLogin({ ...support, password: patients[0]!.credentials.password })).status).toBe(401)
+        expect(await active()).toBeNull()
+        expect((await passwordLogin(support)).status).toBe(200)
+        expect(await active()).toMatchObject({
+          collection: 'platformStaff',
+          id: alias.id,
+          role: 'support',
+          capabilities: access,
+        })
+        expect((await readStaff(new Headers(requestHeaders))).status).toBe(200)
+        await logout()
+        for (const person of persons) {
+          expect((await passwordLogin(person.credentials)).status).toBe(200)
+          expect(await active()).toMatchObject({ collection: 'patients', id: person.id })
+          expect([401, 403, 404]).toContain((await readStaff(new Headers(requestHeaders))).status)
+          await logout()
+        }
+        for (const account of accounts) {
+          installProvider(account.password)
+          const headers = bearer(await account.password.session(undefined, 'password'))
+          if (account.assigned)
+            expect(await principal(headers)).toMatchObject({ collection: 'clinicStaff', id: account.id })
+          else expect(await principal(headers)).toBeNull()
+          expect([401, 403, 404]).toContain((await readStaff(headers)).status)
+          expect(account.password.calls.directory).toBe(0)
+        }
+        installProvider(provider)
+        return Promise.all([
+          payload.findByID({ collection: 'platformStaff', id: alias.id, depth: 0 }),
+          ...persons.map(({ id }) => payload.findByID({ collection: 'patients', id, depth: 0 })),
+          ...accounts.map(({ id }) => payload.findByID({ collection: 'clinicStaff', id, depth: 0 })),
+        ])
+      }
+      const original = await aliases()
       await signIn()
-      expect(await active()).toMatchObject({ id: staff.id, role: 'admin' })
+      const primary = (await staffFor(id)).docs[0]!
+      expect(primary.id).not.toBe(alias.id)
+      expect(await active()).toMatchObject({ id: primary.id, role: 'admin', capabilities: [] })
       await logout()
-      expect((await passwordLogin({ ...support, password: patient.password })).status).toBe(401)
-      expect(await active()).toBeNull()
-      expect((await passwordLogin(support)).status).toBe(200)
-      expect(await active()).toMatchObject({ collection: 'platformStaff', id: alias.id, role: 'support' })
-      expect((await readStaff(new Headers(requestHeaders))).status).toBe(200)
-      await logout()
-      expect((await passwordLogin(patient)).status).toBe(200)
-      expect(await active()).toMatchObject({ collection: 'patients', id: person.id })
-      expect([401, 403, 404]).toContain((await readStaff(new Headers(requestHeaders))).status)
-      await logout()
-      expect((await passwordLogin(support)).status).toBe(200)
-      expect(await active()).toMatchObject({ collection: 'platformStaff', id: alias.id, role: 'support' })
-      await logout()
-      expect(provider.calls).toMatchObject({ login: 1, directory: 5, unexpected: 0 })
+      expect(await aliases()).toEqual(original)
+      expect(provider.calls).toMatchObject({ login: 1, directory: 5, updates: 1, unexpected: 0 })
     } finally {
       await payload.delete({
         collection: 'patients',
+        where: { supabaseUserId: { in: patients.map(({ subject }) => subject) } },
         overrideAccess: true,
-        where: { supabaseUserId: { equals: patientId } },
+      })
+      await payload.delete({
+        collection: 'clinicStaff',
+        where: { supabaseUserId: { in: clinics.map(({ subject }) => subject) } },
+        overrideAccess: true,
       })
       await payload.delete({
         collection: 'platformStaff',
+        where: { supabaseUserId: { in: [staffId, id] } },
         overrideAccess: true,
-        where: { supabaseUserId: { equals: staffId } },
       })
+      await cleanupClinicFixture(payload, clinic.id)
     }
-  })
+  }, 60000)
 
   it('does not replace an existing browser session when the linked staff email is an alias', async () => {
     const original = await stored()
     const primary = 'primary-' + email
-    provider = useProvider(await workspaceProvider(subject, primary, target))
+    provider = installProvider(await workspaceProvider(subject, primary, target))
     browser.set('sb-offline-auth-token', 'previous-session')
     const { body, cookie } = await prepare()
     expect((await request(body, cookie)).status).toBe(403)
@@ -480,7 +1021,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
   it('cannot attach an unprovisioned subject to an existing staff email', async () => {
     const original = await stored()
     const unknown = randomUUID()
-    provider = useProvider(await workspaceProvider(unknown, email, target))
+    provider = installProvider(await workspaceProvider(unknown, email, target))
     const { body, cookie } = await prepare()
     expect((await request(body, cookie)).ok).toBe(false)
     expect(browser.size).toBe(0)
@@ -515,7 +1056,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     await signIn()
     const active = provider
     browser.clear()
-    provider = useProvider(await workspaceProvider(subject, email, target))
+    provider = installProvider(await workspaceProvider(subject, email, target))
     const { body, cookie } = await prepare()
     const create = payload.create.bind(payload)
     let lostApprovalReplies = 0
@@ -542,7 +1083,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     expect(browser.size).toBe(0)
     expect(provider.calls.revocations).toBe(1)
     expect([401, 403, 404]).toContain((await readStaff(bearer(provider.auth.lastToken))).status)
-    useProvider(active)
+    installProvider(active)
     expect((await readStaff(bearer(active.auth.lastToken))).status).toBe(200)
   })
 

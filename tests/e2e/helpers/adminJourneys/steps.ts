@@ -382,6 +382,7 @@ export const createAssertFieldValueStep = <TState extends Record<string, unknown
   }) satisfies AdminJourneyStep<TState>
 
 export const CANONICAL_NAME_FIELD_LABEL = /^Name(?:\s*\*)?$/
+export const MEDICAL_SPECIALTY_DESCRIPTION_LABEL = /^Description$/
 
 export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: string }>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
@@ -402,7 +403,7 @@ export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: s
       await expect(seedingGuide).toBeVisible()
 
       await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(specialtyName)
-      await page.getByLabel('Description').fill('Created during Playwright admin journey')
+      await page.getByLabel(MEDICAL_SPECIALTY_DESCRIPTION_LABEL).fill('Created during Playwright admin journey')
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -799,7 +800,7 @@ export const createFillTagStep = <TState extends { tagName: string }>(options: {
     run: async ({ page, state }) => {
       const tagName = state.tagName || `e2e-tag-${Date.now()}`
       state.tagName = tagName
-      await page.getByLabel('Name').fill(tagName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(tagName)
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>

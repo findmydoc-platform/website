@@ -23,6 +23,7 @@ export async function signInWithWorkspace(
   cookie: string | undefined,
   credential: string,
   requestSignal: AbortSignal,
+  workloadToken: string | null,
 ) {
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(20000)])
   const challenge = readChallenge(cookie, payload.secret, config.clientId)
@@ -51,11 +52,11 @@ export async function signInWithWorkspace(
     if (!linked || linked.id !== identity.id || linked.email !== identity.email) return false
     const staff = await existingStaff(payload, verified.subject, identity.email)
     if (!staff) return false
-    if (!(await checkWorkspaceRole(config, identity, staff.role, signal))) return false
+    if (!(await checkWorkspaceRole(config, identity, staff.role, signal, workloadToken))) return false
     const checkedAt = Date.now()
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config }
-    await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)
     session = binding
+    await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)
     signal.throwIfAborted()
     published = await pending.commitSession()
     return published

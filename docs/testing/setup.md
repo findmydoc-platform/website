@@ -128,6 +128,7 @@ Set `TEST_DB_REBUILD_TEMPLATES=1` when you need a manual repair run that discard
 ## Playwright E2E Setup
 
 - The Playwright config lives in `playwright.config.ts`.
+- Browser tests that use the isolated inquiry provider need `openssl` with `req -addext` support. The fixture creates a temporary localhost certificate. Only the test server and its fixture commands trust that certificate. The system trust store stays unchanged.
 - Artifacts are written to `output/playwright/**`.
 - The admin smoke suite logs in with fixed environment credentials, records session state in `output/playwright/sessions/admin.e2e.json`, and expects the Supabase admin account to exist already.
 - Current smoke coverage includes admin login, dashboard reachability, clinics create flow, and additional medical-network/content flows (medical specialties, treatments, doctor specialty relation, tags).

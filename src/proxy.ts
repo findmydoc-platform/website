@@ -76,7 +76,9 @@ const getHoldingSession = async (request: NextRequest) => {
         setAll() {},
       },
     })
-    return await prepareSupabaseSessionUser(supabase.auth, undefined, approveHoldingStaff)
+    return await prepareSupabaseSessionUser(supabase.auth, undefined, (user, sessionId) =>
+      approveHoldingStaff(user, sessionId, request.headers),
+    )
   } catch {
     return null
   }

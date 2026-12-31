@@ -101,7 +101,11 @@ const storyTreatmentGroups = [
   },
   {
     specialty: findStorySpecialty('implants'),
-    options: createStoryTreatmentOptions(['Dental implant', 'All-on-4 dental implants']),
+    options: createStoryTreatmentOptions([
+      'Dental implant',
+      'All-on-4 dental implants',
+      'Full-arch dental implant restoration',
+    ]),
   },
   {
     specialty: findStorySpecialty('cataract-surgery'),
@@ -478,7 +482,35 @@ export const SortByRating: Story = {
   },
 }
 
-export const Default320: Story = withViewportStory(Default, 'public320', 'Default / 320')
+export const Default320: Story = {
+  ...withViewportStory(Default, 'public320', 'Default / 320'),
+  play: async (context) => {
+    await Default.play?.(context)
+    const canvas = within(context.canvasElement)
+    const treatment = 'Full-arch dental implant restoration'
+    const toggle = canvas.getByRole('button', { name: /^Treatment/ })
+
+    await userEvent.click(toggle)
+    await userEvent.click(canvas.getByRole('checkbox', { name: treatment }))
+    await userEvent.click(toggle)
+
+    const summary = within(toggle).getByText(treatment)
+    const expand = within(toggle).getByText('+')
+    expect(summary).toBeVisible()
+    expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth)
+    expect(expand).toBeVisible()
+    const expandBounds = expand.getBoundingClientRect()
+    expect(summary.getBoundingClientRect().right).toBeLessThanOrEqual(expandBounds.left)
+    expect(expandBounds.right).toBeLessThanOrEqual(toggle.getBoundingClientRect().right)
+
+    await userEvent.click(toggle)
+    const selected = canvas.getByRole('checkbox', { name: treatment })
+    expect(selected).toBeChecked()
+    await userEvent.click(selected)
+    await userEvent.click(toggle)
+    expect(toggle).not.toHaveTextContent(treatment)
+  },
+}
 export const Default375: Story = withViewportStory(Default, 'public375', 'Default / 375')
 export const Default640: Story = withViewportStory(Default, 'public640', 'Default / 640')
 export const Default768: Story = withViewportStory(Default, 'public768', 'Default / 768')

@@ -5,14 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { directoryCredentials } from '@/auth/workspace/credentials'
 import { checkWorkspaceRole } from '@/auth/workspace/directory'
-import { workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 import { mockAbortTimeout } from '../helpers/abortTimeout'
 
 describe('Workspace Directory evidence', () => {
   let provider: Awaited<ReturnType<typeof workspaceProvider>>
   const email = 'offline@findmydoc.eu'
+  const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
   const check = (signal = new AbortController().signal) =>
-    checkWorkspaceRole(workspaceConfiguration()!, { id: provider.googleId, email }, 'admin', signal)
+    checkWorkspaceRole(workspaceConfiguration(localHeaders)!, { id: provider.googleId, email }, 'admin', signal)
   beforeEach(async () => {
     provider = await workspaceProvider(randomUUID(), email)
     provider.install()
@@ -79,13 +80,39 @@ describe('Workspace Directory evidence', () => {
       { environment: 'development' },
     ]) {
       vi.stubEnv('VERCEL_OIDC_TOKEN', await new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).sign(key))
-      await expect(directoryCredentials(workspaceConfiguration()!, new AbortController().signal)).rejects.toThrow(
-        'Workload identity unavailable',
-      )
+      await expect(
+        directoryCredentials(workspaceConfiguration(localHeaders)!, new AbortController().signal),
+      ).rejects.toThrow('Workload identity unavailable')
     }
     vi.stubEnv('VERCEL_OIDC_TOKEN', 'malformed')
     expect(await check()).toBe(false)
     expect(provider.calls).toMatchObject({ credentials: 0, directory: 0, unexpected: 0 })
+  })
+
+  it('uses only the Preview request identity for the running deployment', async () => {
+    const preview = await workspaceProvider(randomUUID(), email, 'preview')
+    preview.install()
+    const headers = new Headers({ host: new URL(preview.origin).host })
+    const config = workspaceConfiguration(headers)!
+    const signal = new AbortController().signal
+    vi.stubEnv('VERCEL_OIDC_TOKEN', preview.oidc)
+    await expect(directoryCredentials(config, signal, null)).rejects.toThrow('Workload identity unavailable')
+    await expect(directoryCredentials(config, signal)).rejects.toThrow('Workload identity unavailable')
+    const key = crypto.getRandomValues(new Uint8Array(32))
+    const deployment = process.env.VERCEL_DEPLOYMENT_ID
+    for (const claims of [
+      { environment: 'preview', deployment_id: 'dpl_elsewhere' },
+      { environment: 'preview' },
+      { environment: 'development', deployment_id: deployment },
+      { environment: 'production', deployment_id: deployment },
+    ]) {
+      const invalid = await new SignJWT(claims).setExpirationTime('1m').setProtectedHeader({ alg: 'HS256' }).sign(key)
+      await expect(directoryCredentials(config, signal, invalid)).rejects.toThrow('Workload identity unavailable')
+    }
+    expect(preview.calls.credentials).toBe(0)
+    vi.stubEnv('VERCEL_OIDC_TOKEN', provider.oidc)
+    await expect(directoryCredentials(config, signal, preview.oidc)).resolves.toBe('reader')
+    expect(preview.calls.credentials).toBe(2)
   })
 
   it('requires exactly one matching direct role before looking up any omitted lists', async () => {

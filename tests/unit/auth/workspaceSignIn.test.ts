@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { googleIdentity } from '@/auth/workspace/identity'
 import { createChallenge, extendChallenge, readChallenge } from '@/auth/workspace/nonce'
-import { workspaceClient, workspaceProvider } from '../../fixtures/workspaceSignIn'
+import { previewOrigin, workspaceClient, workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 
 const email = 'offline@findmydoc.eu'
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -19,10 +19,61 @@ afterEach(() => {
 })
 
 describe('Workspace sign-in availability', () => {
-  it('only enables an explicitly configured local development client', () => {
+  const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
+  it('requires the actual Development host without trusting forwarding headers', () => {
+    expect(workspaceConfiguration()).toBeNull()
+    expect(workspaceConfiguration(new Headers({ 'x-forwarded-host': new URL(workspaceOrigin).host }))).toBeNull()
+    expect(workspaceConfiguration(new Headers({ host: 'localhost:3001' }))).toBeNull()
+  })
+  it('enables an explicitly configured local development client', () => {
     vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', undefined)
     vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', undefined)
-    expect(workspaceConfiguration()?.clientId).toBe(workspaceClient)
+    expect(workspaceConfiguration(localHeaders)?.clientId).toBe(workspaceClient)
+  })
+  it.each(['production', 'staging', undefined])(
+    'rejects an unsupported environment %s even with consistent deployment metadata',
+    (target) => {
+      for (const key of [
+        'VERCEL_ENV',
+        'VERCEL_TARGET_ENV',
+        'DEPLOYMENT_ENVIRONMENT',
+        'NEXT_PUBLIC_DEPLOYMENT_ENV',
+        'NEXT_PUBLIC_VERCEL_ENV',
+      ]) {
+        vi.stubEnv(key, target)
+      }
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', undefined)
+      expect(workspaceConfiguration(localHeaders)).toBeNull()
+    },
+  )
+  it('enables Google only on the shared Preview host without requiring a build token', async () => {
+    const preview = await workspaceProvider(randomUUID(), email, 'preview')
+    preview.install()
+    const host = new URL(previewOrigin).host
+    expect(workspaceConfiguration(new Headers({ host }))).toMatchObject({
+      environment: 'preview',
+      origin: previewOrigin,
+      clientId: workspaceClient,
+    })
+    expect(workspaceConfiguration()).toBeNull()
+    for (const other of ['branch.vercel.app', 'preview.findmydoc.eu.invalid', 'findmydoc.eu', host + ':8080']) {
+      expect(workspaceConfiguration(new Headers({ host: other, 'x-forwarded-host': host }))).toBeNull()
+    }
+  })
+  it.each([
+    ['VERCEL', undefined],
+    ['VERCEL', '0'],
+    ['VERCEL_TARGET_ENV', 'production'],
+    ['VERCEL_DEPLOYMENT_ID', ''],
+    ['NEXT_PUBLIC_SERVER_URL', 'https://branch.vercel.app'],
+    ['GOOGLE_WORKSPACE_PREVIEW_ENABLED', undefined],
+    ['GOOGLE_WORKSPACE_PREVIEW_ENABLED', 'false'],
+    ['GOOGLE_WORKSPACE_PREVIEW_ENABLED', '1'],
+  ] as const)('rejects a Preview deployment with an invalid %s (%s)', async (key, value) => {
+    const preview = await workspaceProvider(randomUUID(), email, 'preview')
+    preview.install()
+    vi.stubEnv(key, value)
+    expect(workspaceConfiguration(new Headers({ host: new URL(previewOrigin).host }))).toBeNull()
   })
   it.each([
     ['VERCEL_ENV', 'preview'],
@@ -45,7 +96,7 @@ describe('Workspace sign-in availability', () => {
     ['NEXT_PUBLIC_SUPABASE_URL', 'https://outside.invalid'],
   ])('stays disabled with incomplete or conflicting %s', (key, value) => {
     vi.stubEnv(key, value)
-    expect(workspaceConfiguration()).toBeNull()
+    expect(workspaceConfiguration(localHeaders)).toBeNull()
   })
 })
 

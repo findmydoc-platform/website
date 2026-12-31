@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { confirmInquiryPreparationEmail } from '../helpers/confirmInquiryPreparationEmail'
+import { expectInquiryCorrection } from '../helpers/inquiryPreparationNotices'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 
@@ -89,8 +90,7 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         await expect(heading).toBeVisible()
         const before = (await heading.boundingBox())!.y + (await page.evaluate(() => window.scrollY))
         await expect.poll(() => posts).toBe(count)
-        if (failingClinic)
-          await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
+        if (failingClinic) await expectInquiryCorrection(page, failingClinic.name)
         else await expect(page.getByText(destinations[0]!.name, { exact: true }).last()).toBeVisible()
         await page.waitForTimeout(1800)
         const after = (await heading.boundingBox())!.y + (await page.evaluate(() => window.scrollY))

@@ -121,7 +121,10 @@ export function PatientInquiriesPage({
         </div>
 
         <div
-          className={cn(splitView ? 'lg:grid lg:grid-cols-[28rem_minmax(0,1fr)] lg:items-start lg:gap-7' : 'max-w-2xl')}
+          className={cn(
+            splitView ? 'lg:grid lg:grid-cols-[28rem_minmax(0,1fr)] lg:items-start lg:gap-7' : 'max-w-2xl',
+            !splitView && Boolean(preparations?.items.length) && 'lg:min-h-[34rem] lg:max-w-md',
+          )}
         >
           <div ref={queueRef} className={cn(mode === 'detail' && 'hidden lg:block')}>
             <PatientInquiryQueue

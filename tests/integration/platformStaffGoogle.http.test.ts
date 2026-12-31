@@ -259,9 +259,15 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
         expect(docs[0]).toMatchObject({ email: auth.user.email, role, capabilities: [], supabaseUserId: id })
         const account = { collection: 'platformStaff', id: docs[0]!.id, role }
         expect((await openHoldingPreview('/admin/account')).status).toBe(200)
-        expect(await principal(new Headers(requestHeaders))).toMatchObject(account)
+        const signedIn = await payload.auth({ headers: browserHeaders() })
+        expect(signedIn.user).toMatchObject(account)
+        expect(signedIn.permissions.canAccessAdmin).toBe(true)
         expect((await readStaff(bearer(auth.lastToken))).status).toBe(200)
         expect(await principal(unapproved)).toBeNull()
+        await logout()
+        const signedOut = await payload.auth({ headers: browserHeaders() })
+        expect(signedOut.user).toBeNull()
+        expect(signedOut.permissions.canAccessAdmin).not.toBe(true)
         const next = await prepare()
         auth.sessions.set(next.body.credential, provider.secondSession)
         expect((await request(next.body, next.cookie)).status).toBe(200)
@@ -636,11 +642,13 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     }
   })
 
-  function openHoldingPreview(path = '/staff-draft-preview') {
+  function browserHeaders() {
     const cookie = Array.from(browser, ([name, value]) => name + '=' + value).join('; ')
-    return proxy(
-      new NextRequest(workspaceOrigin + path, { headers: { ...Object.fromEntries(requestHeaders), cookie } }),
-    )
+    return new Headers({ ...Object.fromEntries(requestHeaders), cookie })
+  }
+
+  function openHoldingPreview(path = '/staff-draft-preview') {
+    return proxy(new NextRequest(workspaceOrigin + path, { headers: browserHeaders() }))
   }
 
   it('uses only the Payload grant lookup for an Admin page in Holding mode', async () => {
@@ -859,6 +867,46 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
       })
     }
   }, 60000)
+
+  it('lets patients edit their profile without claiming a future Workspace identity', async () => {
+    const id = randomUUID()
+    const primary = 'staff-' + id + '@findmydoc.eu'
+    await firstGoogleSignIn(id, primary)
+    const patientId = randomUUID()
+    const credentials = provider.registerAlias('patient-' + patientId + '@example.com', patientId, 'patient')
+    const patient = await payload.create({
+      collection: 'patients',
+      data: { firstName: 'Test', lastName: 'Patient', email: credentials.email, supabaseUserId: patientId },
+      overrideAccess: true,
+    })
+    try {
+      expect((await passwordLogin(credentials)).status).toBe(200)
+      expect(await active()).toMatchObject({ collection: 'patients', id: patient.id })
+      const headers = browserHeaders()
+      headers.set('content-type', 'application/json')
+      const response = await handleEndpoints({
+        config,
+        request: new Request(workspaceOrigin + '/api/patients/' + patient.id, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ lastName: 'Updated', email: primary, supabaseUserId: id }),
+        }),
+      })
+      expect(response.status).toBe(200)
+      const saved = await payload.findByID({ collection: 'patients', id: patient.id, depth: 0, overrideAccess: true })
+      expect(saved).toMatchObject({ lastName: 'Updated', email: credentials.email, supabaseUserId: patientId })
+      await logout()
+      await signIn()
+      expect((await staffFor(id)).docs).toMatchObject([{ email: primary, supabaseUserId: id, role: 'admin' }])
+    } finally {
+      await payload.delete({ collection: 'patients', id: patient.id, overrideAccess: true })
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { equals: id } },
+        overrideAccess: true,
+      })
+    }
+  })
 
   it.each(['patients', 'clinicStaff'] as const)(
     'leaves a conflicting %s account and its classification untouched',

@@ -2,7 +2,7 @@
   "declared-media-type-always-has-a-first-part": {
     "kind": "equivalent",
     "reason": "An absent header short-circuits the whole chain at the first optional access. Splitting any present header on a nonempty semicolon separator always returns a first string, even for an empty header. Both forms call trim on that string.",
-    "sourceSha256": "6157b0563082b6dadf08fe792018a5615a3e29ae9e33ca8924b70b3c8d97f750",
+    "sourceSha256": "1ddd113726bae75188430f12423a9999c6c7ee657ed5664a325fac922f364cbe",
     "mutant": {
       "line": 75,
       "column": 5,

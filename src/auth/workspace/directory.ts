@@ -90,13 +90,12 @@ async function confirmAbsence(read: Reader, group: string, id: string) {
   return absent.safeParse(await read(url)).success
 }
 
-export async function checkWorkspaceRole(
+export async function readWorkspaceRoles(
   config: WorkspaceConfiguration,
   identity: GoogleIdentity,
-  role: WorkspaceRole,
   requestSignal: AbortSignal,
   workloadToken?: string | null,
-) {
+): Promise<WorkspaceRole[] | null> {
   const controller = new AbortController()
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(10000), controller.signal])
   try {
@@ -106,15 +105,15 @@ export async function checkWorkspaceRole(
       activeAccount(read, identity),
       ...workspaceRoles.map((candidate) => directMembership(read, config.groups[candidate], identity.id)),
     ])
-    if (!active || groups[workspaceRoles.indexOf(role)] !== 'active') return false
-    if (groups.includes('inactive') || groups.filter((group) => group === 'active').length !== 1) return false
+    if (!active || groups.includes('inactive')) return null
     const omitted = workspaceRoles.filter((_, index) => groups[index] === 'omitted')
     const confirmed = await Promise.all(
       omitted.map((candidate) => confirmAbsence(read, config.groups[candidate], identity.id)),
     )
-    return !signal.aborted && confirmed.every(Boolean)
+    if (signal.aborted || !confirmed.every(Boolean)) return null
+    return workspaceRoles.filter((_, index) => groups[index] === 'active')
   } catch {
-    return false
+    return null
   } finally {
     controller.abort()
   }

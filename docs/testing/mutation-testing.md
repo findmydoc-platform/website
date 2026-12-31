@@ -5,6 +5,7 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | Target | Rule |
 | --- | --- |
 | `patient-access` | Patients can access their own record. The result limits requests without an ID to the patient's record. |
+| `patient-identity` | A patient profile edit cannot reassign the email address or Supabase user ID. Platform staff retain access to both fields. |
 | `password-reset` | The recovery flow selects an action for a single eligible patient, clinic staff member, or platform staff member. The selected action determines the Website or Clinic Dashboard callback. |
 | `publication` | Locale-specific publication status controls public read access. |
 | `session-browser`, `session-fragment` | The browser does not sign in automatically from a URL. An invitation fragment needs verified email session evidence. |
@@ -20,6 +21,10 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `workspace-timing`, `workspace-extend`, `workspace-renewal`, `workspace-spent` | Only an unexpired, unspent challenge in the same browser can receive more time. The original upper bound covers all versions of that challenge. |
 | `workspace-staff`, `workspace-holding`, `workspace-drafts` | A Google session must be approved for the current staff role in Holding. Draft reads also require a live staff session. |
 | `workspace-credentials`, `workspace-directory` | The reader requires a fresh workload identity for its environment and, on Preview, its deployment. One direct matching membership and an active account are required. |
+| `workspace-candidate`, `workspace-provision` | An unclassified account must have Google as its only provider and no clinic onboarding marker. After setting `user_type` to `platform`, the server checks the Supabase response and rereads the account. |
+| `workspace-expected-staff` | A staff record matched before the Directory check must still have the same ID after reservation. A missing or replaced record blocks classification. |
+| `workspace-binding`, `workspace-invariant`, `workspace-reservation` | A new binding reserves the Supabase ID and Workspace address when present. A write can reuse a reservation only for the same identity and transaction. A returning staff member must match one record by both ID and address. |
+| `workspace-confirmation` | Before session approval, the server rechecks the linked Google identity in Supabase and confirms the stored staff ID and role in Payload. |
 | `workspace-sign-in`, `workspace-cancel`, `session-commit`, `session-oauth` | The browser receives new cookies only after staff approval. A canceled sign-in revokes only the pending session. Email flows reject OAuth credentials. |
 | `workspace-grant`, `workspace-protocol`, `workspace-principal`, `workspace-sign-out` | Only the approved session can use the private grant. Expiry and logout end that access. |
 

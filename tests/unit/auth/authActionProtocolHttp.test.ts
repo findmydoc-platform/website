@@ -948,22 +948,22 @@ describe('Website auth-action HTTP protocol', () => {
 
   it('protects protocol KV claims from a caller-supplied capability and preserves other KV namespaces', async () => {
     const f = fixture()
-    await expect(
-      f.req.payload.create({
-        collection: 'payload-kv',
-        req: { ...f.req, context: { authActionProtocolKV: {} } },
-        overrideAccess: true,
-        data: { key: 'auth-action-protocol:v1:test:request:forged', data: {} },
-      }),
-    ).rejects.toThrow('Protocol storage is private.')
-    await expect(
-      f.req.payload.create({
-        collection: 'payload-kv',
-        req: { ...f.req, context: { authActionProtocolKV: {} } },
-        overrideAccess: true,
-        data: { key: 'auth-workspace:v1:development:session:forged', data: {} },
-      }),
-    ).rejects.toThrow('Protocol storage is private.')
+    for (const key of [
+      'auth-action-protocol:v1:test:request:forged',
+      'auth-action-password:v1:test:subject:forged',
+      'auth-workspace:v1:development:session:forged',
+      'auth-workspace:v1:binding:subject:' + randomBytes(32).toString('hex'),
+      'auth-workspace:v1:binding:email:' + randomBytes(32).toString('hex'),
+    ]) {
+      await expect(
+        f.req.payload.create({
+          collection: 'payload-kv',
+          req: { ...f.req, context: { authActionProtocolKV: {} } },
+          overrideAccess: true,
+          data: { key, data: {} },
+        }),
+      ).rejects.toThrow('Protocol storage is private.')
+    }
     await expect(
       f.req.payload.create({
         collection: 'payload-kv',

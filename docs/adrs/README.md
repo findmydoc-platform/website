@@ -87,7 +87,7 @@ When adding a new ADR:
 - [022 — Public localization routing, SEO, and domain strategy](./022-adr-public-localization-routing-seo-and-domain-strategy.md) _(aggregate readiness condition superseded by ADR 038; other decisions remain in force)_
 - [023 — Public website cache and revalidation strategy](./023-adr-public-website-cache-and-revalidation-strategy.md) _(see also [047 — Public Payload cache compatibility across releases](./047-adr-public-payload-cache-compatibility.md))_
 - [024 — Production build webpack fallback](./024-adr-production-build-webpack-fallback.md)
-- [025 — Direct staff authentication collections](./025-adr-direct-staff-auth-collections.md)
+- [025 — Direct staff authentication collections](./025-adr-direct-staff-auth-collections.md) _([Draft ADR 048](./048-adr-workspace-first-sign-in.md) proposes an exception for first Workspace sign-in.)_
 - [026 — Standalone Clinic Dashboard BFF architecture](https://github.com/findmydoc-platform/platform-architecture/blob/main/decisions/026-adr-standalone-clinic-dashboard-bff-architecture.md) _(migrated to the shared platform catalog; [former path](./026-adr-standalone-clinic-dashboard-bff-architecture.md) redirects; GitHub access required)_
 - [027 — Database runtime connection modes](./027-adr-database-runtime-connection-modes.md)
 - [028 — Lettermint for transactional email](./028-adr-lettermint-for-transactional-email.md) _(superseded by ADR 031)_
@@ -109,3 +109,4 @@ When adding a new ADR:
 - [044 — Website runtime delivery of Product UI Copy](./044-adr-website-runtime-product-ui-copy.md)
 - [045 — Optional German in Payload Admin](./045-adr-optional-german-payload-admin.md) _(Approved on 22.12.2026)_
 - [046 — Serializable transactions for MCP Post draft changes](./046-adr-mcp-post-draft-transactions.md)
+- [048 — Platform staff provisioning at first Workspace sign-in](./048-adr-workspace-first-sign-in.md) _(Draft)_

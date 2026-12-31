@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { directoryCredentials } from '@/auth/workspace/credentials'
-import { checkWorkspaceRole } from '@/auth/workspace/directory'
+import { readWorkspaceRoles } from '@/auth/workspace/directory'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 import { mockAbortTimeout } from '../helpers/abortTimeout'
 
@@ -13,7 +13,7 @@ describe('Workspace Directory evidence', () => {
   const email = 'offline@findmydoc.eu'
   const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
   const check = (signal = new AbortController().signal) =>
-    checkWorkspaceRole(workspaceConfiguration(localHeaders)!, { id: provider.googleId, email }, 'admin', signal)
+    readWorkspaceRoles(workspaceConfiguration(localHeaders)!, { id: provider.googleId, email }, signal)
   beforeEach(async () => {
     provider = await workspaceProvider(randomUUID(), email)
     provider.install()
@@ -65,7 +65,7 @@ describe('Workspace Directory evidence', () => {
     } finally {
       resolve()
     }
-    expect(await pending).toBe(true)
+    expect(await pending).toEqual(['admin'])
     expect(provider.calls).toMatchObject({ credentials: 2, directory: 6, unexpected: 0 })
   })
   it('never sends an expired, malformed or non-development workload identity to Google', async () => {
@@ -85,7 +85,7 @@ describe('Workspace Directory evidence', () => {
       ).rejects.toThrow('Workload identity unavailable')
     }
     vi.stubEnv('VERCEL_OIDC_TOKEN', 'malformed')
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
     expect(provider.calls).toMatchObject({ credentials: 0, directory: 0, unexpected: 0 })
   })
 
@@ -115,16 +115,38 @@ describe('Workspace Directory evidence', () => {
     expect(preview.calls.credentials).toBe(2)
   })
 
-  it('requires exactly one matching direct role before looking up any omitted lists', async () => {
+  it('reports the complete direct role set only after confirming every omitted list', async () => {
     provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })
-    expect(await check()).toBe(false)
-    expect(provider.calls.directory).toBe(4)
+    expect(await check()).toEqual(['admin', 'content-manager'])
+    expect(provider.calls.directory).toBe(5)
     provider.groups.set(provider.roleGroups.admin, { members: [] })
-    expect(await check()).toBe(false)
-    expect(provider.calls.directory).toBe(8)
+    expect(await check()).toEqual(['content-manager'])
+    expect(provider.calls.directory).toBe(10)
     provider.groups.set(provider.roleGroups['content-manager'], { members: [] })
-    expect(await check()).toBe(false)
-    expect(provider.calls.directory).toBe(12)
+    expect(await check()).toEqual([])
+    expect(provider.calls.directory).toBe(15)
+  })
+
+  it('distinguishes confirmed absence from an incomplete result even without any reported direct role', async () => {
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new Request(input, init).url.includes('/hasMember/')) return Response.json({ isMember: true })
+      return network(input, init)
+    })
+    expect(await check()).toBeNull()
+  })
+
+  it('discards a complete response if the request was canceled at the final membership check', async () => {
+    const controller = new AbortController()
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(input, init)
+      if (request.url.includes('/hasMember/')) controller.abort()
+      return response
+    })
+    expect(await check(controller.signal)).toBeNull()
   })
 
   it('accepts a user found on a later page only after completing all groups', async () => {
@@ -137,7 +159,7 @@ describe('Workspace Directory evidence', () => {
       }
       return network(input, init)
     })
-    expect(await check()).toBe(true)
+    expect(await check()).toEqual(['admin'])
     expect(provider.calls.directory).toBe(6)
   })
   it.each([
@@ -150,7 +172,7 @@ describe('Workspace Directory evidence', () => {
     { members: [{ type: 'UNKNOWN', id: 'x' }] },
   ])('fails closed on malformed data or looping pages, case %#', async (page) => {
     provider.groups.set(provider.roleGroups.support, page)
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
     expect(provider.calls.directory).toBeLessThanOrEqual(5)
   })
   it.each([true, null, 'false'])('never treats an indirect lookup with %s as proof of absence', async (isMember) => {
@@ -159,7 +181,7 @@ describe('Workspace Directory evidence', () => {
       if (new Request(input, init).url.includes('/hasMember/')) return Response.json({ isMember })
       return network(input, init)
     })
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
   })
   it('requires explicit non-membership for both omitted lists even if one confirms absence', async () => {
     provider.groups.set(provider.roleGroups['content-manager'], { kind: 'admin#directory#members', etag: 'second' })
@@ -170,22 +192,22 @@ describe('Workspace Directory evidence', () => {
         return Response.json({ isMember: true })
       return network(input, init)
     })
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
   })
 
   it('denies a second direct role even if the second membership is inactive', async () => {
     provider.groups.set(provider.roleGroups.support, { members: [{ ...provider.direct, status: 'SUSPENDED' }] })
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
   })
 
   it('rejects duplicate users, inactive direct members and different Google accounts', async () => {
     provider.groups.set(provider.roleGroups.admin, { members: [provider.direct, provider.direct] })
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
     provider.groups.set(provider.roleGroups.admin, { members: [{ ...provider.direct, status: 'SUSPENDED' }] })
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
     provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
     provider.account.id = 'unrelated'
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
   })
   it('cancels a stalled second page ten seconds after starting the entire Directory check', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -223,7 +245,7 @@ describe('Workspace Directory evidence', () => {
     expect(result).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(canceled).toHaveBeenCalledOnce()
-    expect(result).toHaveBeenCalledExactlyOnceWith(false)
+    expect(result).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it('rejects a Directory check when the calling request is canceled', async () => {
@@ -240,7 +262,7 @@ describe('Workspace Directory evidence', () => {
       }
       return network(input, init)
     })
-    expect(await check(controller.signal)).toBe(false)
+    expect(await check(controller.signal)).toBeNull()
   })
   it('does not trust a partial response or an unavailable federation endpoint', async () => {
     const network = globalThis.fetch
@@ -250,9 +272,9 @@ describe('Workspace Directory evidence', () => {
         if (req.url.includes('/users/')) return Response.json(provider.account, { status })
         return network(input, init)
       })
-      expect(await check()).toBe(false)
+      expect(await check()).toBeNull()
     }
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
-    expect(await check()).toBe(false)
+    expect(await check()).toBeNull()
   })
 })

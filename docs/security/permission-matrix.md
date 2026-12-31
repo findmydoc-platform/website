@@ -11,6 +11,9 @@ An Admin entry describes expected administrative access or authority. It does no
 - Platform staff roles and clinic staff eligibility come from the current Payload principal. An operator or user's
   role, clinic, account state, field access, and record ownership can narrow an operation shown in the matrix.
   [Authentication and integrity](./authentication-system.md#authorization-and-integrity)
+- Patients can edit their own profile. The [patient field rules](../../src/collections/Patients/index.ts)
+  reserve updates to `email` and `supabaseUserId` for platform staff. Trusted server-side
+  [patient provisioning](./supabase-provisioning.md#patient-provisioning) can still bind the verified identity.
 - A staff member's active local or group assignment limits current clinic scope. Invitation and participation evidence
   can enable private Dashboard access independently of public clinic publication.
   [Staff assignments](./clinic-staff-assignments.md) · [Clinic participation](./clinic-participation.md)

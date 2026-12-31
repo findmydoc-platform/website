@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 import { isPatient, isOwnPatient } from '@/access/isPatient'
 import { enforceSupabaseIdentityInvariant } from '@/auth/hooks/enforceSupabaseIdentityInvariant'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -7,6 +8,8 @@ import { anonymizePatientReviewAuthorsBeforeDeleteHook } from './hooks/anonymize
 import { patientSupabaseCreateHook } from './hooks/patientSupabaseCreate'
 import { patientSupabaseDeleteHook } from './hooks/patientSupabaseDelete'
 import { requireInquiryIdentityScrubBeforePatientDeleteHook } from './hooks/requireInquiryIdentityScrub'
+
+const patientIdentityFieldAccess = { update: platformOnlyFieldAccess }
 
 export const Patients: CollectionConfig = {
   slug: 'patients',
@@ -56,6 +59,7 @@ export const Patients: CollectionConfig = {
     {
       name: 'email',
       type: 'email',
+      access: patientIdentityFieldAccess,
       label: 'Email',
       required: true,
       unique: true,
@@ -64,6 +68,7 @@ export const Patients: CollectionConfig = {
       name: 'supabaseUserId',
       label: 'Supabase User ID',
       type: 'text',
+      access: patientIdentityFieldAccess,
       required: false,
       unique: true,
       admin: {

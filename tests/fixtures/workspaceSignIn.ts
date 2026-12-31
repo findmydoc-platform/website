@@ -24,11 +24,12 @@ export async function workspaceProvider(
   const googleId = '104801111222233334444'
   const sessionId = randomUUID()
   const secondSession = randomUUID()
+  const metadata: Record<string, unknown> = { user_type: 'platform', provider: 'email', providers: ['email', 'google'] }
   const user = {
     id: subject,
     email,
     email_confirmed_at: new Date().toISOString(),
-    app_metadata: { user_type: 'platform', provider: 'email', providers: ['email', 'google'] },
+    app_metadata: metadata,
     user_metadata: {},
     identities: [
       {
@@ -85,14 +86,14 @@ export async function workspaceProvider(
     [roleGroups['content-manager'], { kind: 'admin#directory#members', etag: 'empty-array', members: [] }],
   ])
   const account = { id: googleId, primaryEmail: email, suspended: false, archived: false }
-  const calls = { users: 0, directory: 0, credentials: 0, login: 0, revocations: 0, unexpected: 0 }
+  const calls = { users: 0, directory: 0, credentials: 0, login: 0, revocations: 0, updates: 0, unexpected: 0 }
   const allowedTokens = new Set<string>()
   const session = async (id = sessionId, method = 'oauth') => {
     const token = await accessToken(id, method)
     allowedTokens.add(token)
     return token
   }
-  const auth = { idToken: '', user, method: 'oauth', lastToken: '' }
+  const auth = { idToken: '', user, method: 'oauth', lastToken: '', sessions: new Map<string, typeof sessionId>() }
   const aliases = new Map<string, { id: string; password: string; kind: 'platform' | 'patient' }>()
   const passwordSessions = new Map<string, typeof user>()
   function registerAlias(address: string, id: string, kind: 'platform' | 'patient') {
@@ -105,6 +106,17 @@ export async function workspaceProvider(
     const url = new URL(req.url)
     if (url.href === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [publicKey] })
     if (url.origin === authOrigin) {
+      if (url.pathname === '/auth/v1/admin/users/' + subject && req.method === 'PUT') {
+        calls.updates++
+        const changes = await req.json()
+        if (
+          req.headers.get('authorization') !== 'Bearer offline-admin-only' ||
+          JSON.stringify(changes) !== JSON.stringify({ app_metadata: { user_type: 'platform' } })
+        )
+          return new Response(null, { status: 403 })
+        Object.assign(auth.user.app_metadata, changes.app_metadata)
+        return Response.json(auth.user)
+      }
       if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
         const request = await req.json()
         const alias = aliases.get(request.email)
@@ -130,12 +142,17 @@ export async function workspaceProvider(
       if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'id_token') {
         const request = await req.json()
         calls.login++
-        if (request.provider !== 'google' || request.id_token !== auth.idToken || typeof request.nonce !== 'string')
+        const requestedSession = auth.sessions.get(request.id_token)
+        if (
+          request.provider !== 'google' ||
+          (!requestedSession && request.id_token !== auth.idToken) ||
+          typeof request.nonce !== 'string'
+        )
           return new Response(null, { status: 400 })
         const claims = JSON.parse(Buffer.from(request.id_token.split('.')[1], 'base64url').toString('utf8'))
         if (createHash('sha256').update(request.nonce).digest('hex') !== claims.nonce)
           return new Response(null, { status: 400 })
-        auth.lastToken = await session(sessionId, auth.method)
+        auth.lastToken = await session(requestedSession ?? sessionId, auth.method)
         return Response.json({
           access_token: auth.lastToken,
           refresh_token: 'offline-refresh',
@@ -203,6 +220,7 @@ export async function workspaceProvider(
       NEXT_PUBLIC_SERVER_URL: origin,
       NEXT_PUBLIC_SUPABASE_URL: authOrigin,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline-only',
+      SUPABASE_SERVICE_ROLE_KEY: 'offline-admin-only',
       VERCEL_OIDC_TOKEN: preview ? undefined : oidc,
       GOOGLE_WORKSPACE_CLIENT_ID: workspaceClient,
       GOOGLE_WORKSPACE_ADMIN_GROUP: roleGroups.admin,

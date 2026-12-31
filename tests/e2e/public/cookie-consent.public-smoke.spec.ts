@@ -142,10 +142,13 @@ for (const locale of ['de', 'en'] as const) {
       const focused = dialog.locator(':focus')
       await dialog.getByRole('heading').press('Tab')
       await expect(focused).toBeInViewport()
+      const firstControl = await page.evaluateHandle(() => document.activeElement)
       await page.keyboard.press('Shift+Tab')
       await expect(focused).toBeInViewport()
+      expect(await focused.evaluate((element, first) => element === first, firstControl)).toBe(false)
       await page.keyboard.press('Tab')
       await expect(focused).toBeInViewport()
+      expect(await focused.evaluate((element, first) => element === first, firstControl)).toBe(true)
     }
     await expect.poll(overflow).toBe(0)
     await checkFocusLoop()

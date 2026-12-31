@@ -48,7 +48,7 @@ export function RatingFilter({
             size="xs"
             variant={option === current ? 'filter' : 'outline'}
             aria-pressed={option === current}
-            className="rounded-lg px-4"
+            className="h-auto min-h-6 rounded-lg px-4 aria-[pressed=false]:border-primary aria-[pressed=false]:text-primary max-lg:min-h-11 @max-[12rem]:px-2"
             onClick={() => handleSelect(option)}
           >
             {option === null ? allLabel : `${option.toLocaleString(locale)}+ ★`}

@@ -13,6 +13,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
 } from '../../../scripts/test-database-harness.mjs'
+import { syntheticEmailVerification } from '../../fixtures/supabaseSession'
 
 type SyntheticUser = {
   id: string
@@ -312,7 +313,13 @@ export function registerInquiryPreparationRuntime({
         created_at: new Date().toISOString(),
         email_confirmed_at: new Date().toISOString(),
       }
-      const token = tokenFor(user)
+      const { data } = syntheticEmailVerification(user, 'password', {
+        session_id: randomUUID(),
+        email,
+        app_metadata: user.app_metadata,
+        user_metadata: user.user_metadata,
+      })
+      const token = data.session.access_token
       users.set(id, user)
       sessions.set(token, user)
       return { Authorization: `Bearer ${token}` }

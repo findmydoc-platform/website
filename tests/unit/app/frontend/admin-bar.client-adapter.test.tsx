@@ -20,6 +20,14 @@ vi.mock('next/navigation', () => ({
 
 import { AdminBarClientAdapter } from '@/app/(frontend)/AdminBarClientAdapter.client'
 
+function deferredResponse() {
+  let respond!: (response: Response) => void
+  const request = new Promise<Response>((resolve) => {
+    respond = resolve
+  })
+  return { request, respond }
+}
+
 async function renderPreview() {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ user: { id: 'user-1' } }))
   vi.stubGlobal('fetch', fetchMock)
@@ -67,10 +75,7 @@ describe('AdminBarClientAdapter', () => {
   })
 
   it('ignores a late profile response after leaving preview for staff sign-in', async () => {
-    let respond!: (response: Response) => void
-    const request = new Promise<Response>((resolve) => {
-      respond = resolve
-    })
+    const { request, respond } = deferredResponse()
     const fetchProfile = vi
       .fn<typeof fetch>()
       .mockReturnValueOnce(request)
@@ -85,6 +90,7 @@ describe('AdminBarClientAdapter', () => {
       respond(Response.json({ user: { id: 1, email: previous } }))
     })
     expect(screen.queryByText(previous)).not.toBeInTheDocument()
+    expect(fetchProfile).toHaveBeenCalledOnce()
 
     mocks.pathname = '/posts'
     await act(async () => rerender(<AdminBarClientAdapter preview={false} />))
@@ -93,10 +99,7 @@ describe('AdminBarClientAdapter', () => {
   })
 
   it('returns home and refreshes only after the preview endpoint succeeds', async () => {
-    let respond!: (response: Response) => void
-    const request = new Promise<Response>((resolve) => {
-      respond = resolve
-    })
+    const { request, respond } = deferredResponse()
     const { button, fetchMock } = await renderPreview()
     fetchMock.mockReturnValueOnce(request)
 

@@ -15,8 +15,10 @@ const getNavItemKey = (item: HeaderNavItem, index: number): string =>
 const mobileMenuId = 'header-mobile-navigation'
 const currentPageClass = 'underline decoration-primary decoration-2 underline-offset-4'
 
-function restoreHiddenFocus(event: React.FocusEvent<HTMLElement>, target: HTMLElement | null) {
-  if (!target || event.relatedTarget || getComputedStyle(event.currentTarget).display !== 'none') return
+function restoreHiddenFocus(event: React.FocusEvent<HTMLElement>, target: HTMLElement | null, onHidden?: () => void) {
+  if (getComputedStyle(event.currentTarget).display !== 'none') return
+  onHidden?.()
+  if (!target || event.relatedTarget) return
   const document = event.currentTarget.ownerDocument
   queueMicrotask(() => {
     if (document.activeElement === document.body) target.focus()
@@ -225,9 +227,6 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
   const closeDelayRef = useRef<(() => void) | null>(null)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const getHeaderLogoLink = useCallback(() => document.querySelector<HTMLAnchorElement>('header a[data-site-home]'), [])
-  const restoreMobileFocus = (event: React.FocusEvent<HTMLElement>) => {
-    restoreHiddenFocus(event, getHeaderLogoLink())
-  }
   const {
     attachMobileNavigation,
     close: closeMobileMenu,
@@ -237,6 +236,9 @@ export const HeaderNav: React.FC<{ navItems: HeaderNavItem[]; copy?: HeaderNavCo
     getFallbackFocusTarget: getHeaderLogoLink,
     menuButtonRef: mobileMenuButtonRef,
   })
+  const restoreMobileFocus = (event: React.FocusEvent<HTMLElement>) => {
+    restoreHiddenFocus(event, getHeaderLogoLink(), closeMobileMenu)
+  }
 
   const clearCloseDelay = useCallback(() => {
     closeDelayRef.current?.()

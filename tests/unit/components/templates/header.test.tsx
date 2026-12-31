@@ -37,6 +37,30 @@ describe('Header template', () => {
     expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument()
   })
 
+  it('keeps the menu closed when the mobile layout returns immediately after a focused link is hidden', async () => {
+    const previousOverflow = document.body.style.overflow
+    render(<Header navItems={navItems} />)
+    const trigger = screen.getByRole('button', { name: 'Open menu' })
+    const home = screen.getByRole('link', { name: 'findmydoc' })
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('navigation', { name: 'Mobile navigation' })
+    const link = within(menu).getByRole('link', { name: 'About' })
+    link.focus()
+    expect(link).toHaveFocus()
+    expect(document.body.style.overflow).toBe('hidden')
+
+    trigger.style.display = 'none'
+    menu.style.display = 'none'
+    fireEvent.blur(link, { relatedTarget: null })
+    trigger.style.removeProperty('display')
+    menu.style.removeProperty('display')
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).not.toBeInTheDocument()
+    expect(document.body.style.overflow).toBe(previousOverflow)
+    await waitFor(() => expect(home).toHaveFocus())
+  })
+
   it('clears mobile scroll lock and moves focus to the logo when nav items become unavailable', async () => {
     document.body.style.overflow = ''
     const { rerender } = render(<Header navItems={navItems} />)

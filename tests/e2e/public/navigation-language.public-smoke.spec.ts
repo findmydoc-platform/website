@@ -102,6 +102,12 @@ for (const copy of languages) {
     await expect(language).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(menuButton).toBeFocused()
+    await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Shift+Tab')
+    await expect(language).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(menuButton).toBeFocused()
+    await page.screenshot({ path: info.outputPath(`navigation-return-${copy.locale}-375.png`) })
     await page.setViewportSize({ width: 1024, height: 720 })
     await expect(home).toBeFocused()
 

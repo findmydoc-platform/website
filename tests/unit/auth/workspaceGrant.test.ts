@@ -300,6 +300,10 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, next)).toMatchObject(staff)
     expect(await approvedStaff(payload, active)).toBeNull()
     expect(payload.update).not.toHaveBeenCalled()
+    const parallel = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, parallel, staff, Date.now())).toBe(true)
+    expect(await approvedStaff(payload, next)).toMatchObject(staff)
+    expect(await approvedStaff(payload, parallel)).toMatchObject(staff)
   })
 
   it('applies confirmed removal from the same check generation only once, including after a prior revocation', async () => {
@@ -313,6 +317,17 @@ describe('Private per-session Workspace grant', () => {
     await revokeWorkspaceAccess(payload, check, staff, 'suspended')
     expect(await approvedStaff(payload, active)).toBeNull()
     expect(payload.update).not.toHaveBeenCalled()
+    const revision = await workspaceRevision(payload, subject)
+    await revokeWorkspaceAccess(payload, { ...parallel, revision: undefined }, staff, 'removed')
+    await revokeWorkspaceAccess(payload, parallel, staff, 'suspended')
+    await revokeWorkspaceAccess(
+      payload,
+      { ...parallel, identity: { ...parallel.identity, id: 'foreign' } },
+      staff,
+      'removed',
+    )
+    expect(await workspaceRevision(payload, subject)).toBe(revision)
+    expect(payload.update).not.toHaveBeenCalled()
     await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
     expect(payload.update).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
@@ -320,6 +335,22 @@ describe('Private per-session Workspace grant', () => {
     staffLookup.mockResolvedValue({ ...principal, capabilities: ['conversation-moderation'] })
     await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
     expect(payload.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('honors pending group loss after a different server stored the v1 suspension', async () => {
+    const active = { ...binding(), subject: '7c9a7780-526e-49ed-8a17-13bb9c78b238' }
+    const peer = Object.create(payload) as Payload
+    peer.secret = 'offline'
+    staffLookup.mockResolvedValue({ ...principal, supabaseUserId: active.subject, capabilities: ['inquiry-retention'] })
+    const key =
+      'auth-workspace:v1:development:session:revoked:56c8b467aa8b991984402f576905a5a582f5ab82861c9e5e98a0ad588e39710e'
+    const data = { suspension: '58e32b793df9b0ae5e61fad35ead986238fa7d8c651fd3b6061eba982b0c2b7a' }
+    records.set(key, { key, id: ++sequence, data })
+    expect(await workspaceRevision(peer, active.subject)).toBe(sequence)
+    await revokeWorkspaceAccess(peer, active, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
   })
 
   it('does not repeat updates if capabilities disappeared before the revoked staff record can be cleared', async () => {
@@ -335,6 +366,10 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, next)).toMatchObject(staff)
     await revokeWorkspaceAccess(payload, next, staff, 'removed')
     expect(await approvedStaff(payload, next)).toBeNull()
+    const revision = await workspaceRevision(payload, subject)
+    staffLookup.mockResolvedValue({ ...current, capabilities: ['conversation-moderation'] })
+    await revokeWorkspaceAccess(payload, next, staff, 'removed')
+    expect(await workspaceRevision(payload, subject)).toBe(revision)
     expect(payload.update).not.toHaveBeenCalled()
   })
 
@@ -499,7 +534,21 @@ describe('Private per-session Workspace grant', () => {
     },
   )
 
+  it('skips Directory if logout removed the approval before the server could claim the check', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockImplementationOnce(async () => {
+      await revokeSession(payload, active)
+      return principal
+    })
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(provider.calls).toMatchObject({ directory: 0, credentials: 0 })
+  })
+
   it('ignores a delayed suspension after a second owner has renewed the session', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const active = binding()
     await approveSession(payload, active, staff, Date.now())
     vi.advanceTimersByTime(1_800_000)
@@ -514,7 +563,10 @@ describe('Private per-session Workspace grant', () => {
       if (request.url.includes('/users/') && provider.account.suspended) {
         provider.account.suspended = false
         vi.advanceTimersByTime(10_000)
-        renewal = await approvedStaff(Object.create(payload) as Payload, active)
+        mockAbortTimeout()
+        const takeover = approvedStaff(Object.create(payload) as Payload, active)
+        await vi.advanceTimersByTimeAsync(10_000)
+        renewal = await takeover
       }
       return response
     })
@@ -524,6 +576,53 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, active)).toEqual(renewal)
     expect(await workspaceRevision(payload, subject)).toBeUndefined()
     expect(provider.calls.credentials).toBe(4)
+  })
+
+  it('lets a peer reuse the same decision just before the takeover deadline', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    mockAbortTimeout()
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue(principal)
+    const network = globalThis.fetch
+    let remote: ReturnType<typeof approvedStaff> | undefined
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (!remote && request.url.includes('/users/')) {
+        vi.advanceTimersByTime(9_999)
+        remote = approvedStaff(Object.create(payload) as Payload, active)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      return network(request)
+    })
+    const grant = await approvedStaff(payload, active)
+    expect(grant).toMatchObject(staff)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await remote).toEqual(grant)
+    expect(provider.calls.credentials).toBe(2)
+  })
+
+  it('rejects a suspended result when the owner has been inactive for the full cookie lifetime', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
+    provider.account.suspended = true
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(request)
+      if (request.url.includes('/users/')) vi.advanceTimersByTime(400 * 86_400_000)
+      return response
+    })
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(await workspaceRevision(payload, subject)).toBeUndefined()
+    expect(payload.update).not.toHaveBeenCalled()
+    expect(provider.calls.credentials).toBe(2)
   })
 
   it('revokes other approvals after a timely suspension when a group stalls until the recheck deadline', async () => {

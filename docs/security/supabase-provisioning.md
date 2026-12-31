@@ -21,7 +21,7 @@ converting it to lowercase. Aliases that deliver to the same inbox keep their ow
 | Match | Result |
 | --- | --- |
 | Neither the ID nor the address is in use | The trusted server creates one staff record with the role from the group and no additional capabilities. |
-| One platform staff record matches both values and the role | The server reuses the record with its ID, capabilities and content associations intact. |
+| One platform staff record matches both values and the role | Provisioning reuses the record and preserves its ID and content associations. |
 | A patient or clinic staff record matches either value | The server denies sign-in without converting the account. A clinic reservation for the address counts even before it has a Supabase ID. |
 | Only one value matches a platform staff record, multiple records match or the role differs | The server denies sign-in and leaves the records unchanged. |
 
@@ -40,7 +40,9 @@ The handler verifies the reservations and deletes the temporary rows before comm
 
 Before it [approves the session](authentication-system.md#session-lifetime), the server rereads the Supabase
 identity and confirms that the stored staff ID and role still match. This check also applies when an existing
-platform account and staff record required no write.
+platform account and staff record required no write. Provisioning leaves existing capabilities unchanged.
+If a previous check confirmed the loss of every role group and [capability removal](authentication-system.md#revocation-and-capability-removal)
+is still pending, Payload must finish that removal in the transaction that approves the session.
 
 If Supabase accepts a classification change but the response is lost, the classification can persist without
 a Payload record. A staff record can also persist if session approval fails. A new sign-in repeats the identity

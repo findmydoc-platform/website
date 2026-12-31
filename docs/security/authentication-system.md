@@ -137,7 +137,7 @@ Accounts already classified as `platform` skip the metadata write and still requ
    platform identity or an unclassified account with Google as its only identity provider. A clinic onboarding
    marker or a conflicting classification blocks sign-in. The server checks the Supabase user ID and email
    address across all three principal collections. It reads the account's [revocation marker](#revocation-and-capability-removal)
-   before it contacts Directory. A newer revocation invalidates the pending result.
+   before it contacts Directory. A newer revocation prevents the pending sign-in from granting access.
 3. [Workload Identity Federation](../../src/auth/workspace/credentials.ts) supplies a short-lived Directory reader
    independently of the staff login. The [Directory check](../../src/auth/workspace/directory.ts) reads the
    account by Google ID and all three direct group lists in parallel. It verifies the primary address and follows
@@ -179,7 +179,9 @@ The 30-minute window starts when the Website receives the last positive Director
 Ordinary requests and Supabase token refreshes leave the deadline unchanged. At or after that deadline,
 the first protected request must pass a fresh [Directory check](../../src/auth/workspace/directory.ts)
 before access resumes. Concurrent requests for the same session share the check. Another server can take
-over an unfinished check after ten seconds. Only the current owner can renew or revoke access.
+over an unfinished check ten seconds after the first server acquired it. The original owner can still
+commit a timely suspension until a successor takes over or the ownership record expires. A takeover
+invalidates the original owner's result, even if the successor has already finished.
 The Website [matches the Supabase user ID and primary address](../../src/auth/utilities/principalBinding.ts)
 across all three principal collections before the Directory request. It repeats that check in the transaction
 that renews or revokes the approval. A recheck cannot create a staff record.
@@ -190,8 +192,10 @@ The Website keeps only the latest signed proof per session. After 30 minutes it 
 start a recheck, but the proof grants no access. The [approval reader](../../src/auth/workspace/approvals.ts)
 requires a new sign-in once the proof reaches the default cookie lifetime in `@supabase/ssr`, currently
 400 days after the last successful check. Missing, invalid or revoked proof also requires a new sign-in.
-Physical deletion can happen later. Before approving a new sign-in, the Website deletes up to eight
-inactive session records in that environment.
+Physical deletion can happen later. A server releases its ownership record when it finishes the check.
+An abandoned record expires one cookie lifetime after acquisition. Before approving a new sign-in, the
+Website deletes up to eight inactive sessions and eight expired ownership records in that environment.
+Reaching the takeover deadline alone never removes an ownership record.
 
 | Directory result at sign-in or recheck | Effect on existing staff |
 | --- | --- |
@@ -208,7 +212,8 @@ the entire result.
 [Signing out](../../src/auth/workspace/signOut.ts) revokes only the current session's approval. A delayed
 positive result cannot restore it. If a check already in progress confirms suspension or group loss, the
 Website still revokes the user's other Google approvals in that environment. It first verifies that the check
-still owns the claim, the marker revision is unchanged and the staff identity still matches.
+still owns the claim, the [revocation marker](#revocation-and-capability-removal) permits the decision
+and the staff identity still matches.
 If Supabase cannot confirm sign-out, the Website still clears the local cookies and reports the error.
 
 The [Workspace SSO standard](https://app.notion.com/p/3a0283c73e6181fcb477d2349d88b9e2) requires a current
@@ -220,6 +225,13 @@ confirm whether the standard permits the 30-minute window and record any require
 The Website keeps one private revocation marker per affected Supabase user and environment. An HMAC
 identifies the marker without storing the raw user ID. Session cleanup leaves the marker in place.
 Each approval binds to the marker revision in effect when the Website saves the approval.
+
+Concurrent sign-ins and rechecks can read the same revision. If one confirms suspension while another
+confirms loss of every role group, the Website clears capabilities in either order. When suspension commits
+first, the marker keeps a keyed digest of the prior revision, user, Google identity, staff record, role and
+configuration. Only a matching removal can supersede that suspension. The first successful sign-in after
+the suspension clears the digest in the approval transaction. A late result from before the suspension
+can no longer revoke the new session or remove newly granted capabilities.
 
 1. The Website verifies that the Google account, Supabase user and current Payload staff record still
    match. It then commits a new marker revision in a [Payload transaction](../../src/auth/actions/protocol/storage.ts).

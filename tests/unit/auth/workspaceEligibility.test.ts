@@ -13,15 +13,17 @@ describe('Workspace eligibility decision', () => {
     expect(workspaceDecision({ status: 'suspended', roles: ['admin'] }, 'admin')).toBe('suspended')
   })
 
-  it('accepts a single direct role for an active account when the current staff role matches or is unassigned', () => {
-    expect(workspaceDecision({ status: 'active', roles: ['support'] }, 'support')).toEqual({ role: 'support' })
-    expect(workspaceDecision({ status: 'active', roles: ['admin'] }, null)).toEqual({ role: 'admin' })
+  it.each([
+    { name: 'the current support role', roles: ['support'], current: 'support', expected: { role: 'support' } },
+    { name: 'a first admin assignment', roles: ['admin'], current: null, expected: { role: 'admin' } },
+    { name: 'overlapping groups on first sign-in', roles: ['admin', 'support'], current: null, expected: 'denied' },
+    { name: 'overlapping groups on recheck', roles: ['admin', 'support'], current: 'admin', expected: 'denied' },
+    { name: 'a role mismatch', roles: ['support'], current: 'admin', expected: 'denied' },
+  ] as const)('checks direct membership for $name', ({ roles, current, expected }) => {
+    expect(workspaceDecision({ status: 'active', roles: [...roles] }, current)).toEqual(expected)
   })
 
-  it('denies access without revocation on overlap, role drift or incomplete evidence', () => {
-    expect(workspaceDecision({ status: 'active', roles: ['admin', 'support'] }, null)).toBe('denied')
-    expect(workspaceDecision({ status: 'active', roles: ['admin', 'support'] }, 'admin')).toBe('denied')
-    expect(workspaceDecision({ status: 'active', roles: ['support'] }, 'admin')).toBe('denied')
+  it('denies access without revocation on incomplete evidence', () => {
     expect(workspaceDecision({ status: 'active', roles: null }, 'admin')).toBe('denied')
     expect(workspaceDecision(null, 'admin')).toBe('denied')
   })

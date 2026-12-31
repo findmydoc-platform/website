@@ -132,10 +132,6 @@ describe('Workspace Directory evidence', () => {
   })
 
   it('distinguishes confirmed group loss and suspension from unavailable or mismatched accounts', async () => {
-    const config = workspaceConfiguration(localHeaders)!
-    const identity = { id: provider.googleId, email }
-    const signal = new AbortController().signal
-    const check = () => readWorkspaceEligibility(config, identity, { requestSignal: signal })
     provider.groups.set(provider.roleGroups.admin, { members: [] })
     expect(await check()).toEqual({ status: 'active', roles: [] })
     provider.account.suspended = true
@@ -148,16 +144,13 @@ describe('Workspace Directory evidence', () => {
     provider.account.primaryEmail = email
     provider.account.id = 'other'
     expect(await check()).toBeNull()
-    provider.account.id = identity.id
+    provider.account.id = provider.googleId
     provider.account.archived = false
     provider.groups.set(provider.roleGroups.support, {})
     expect(await check()).toEqual({ status: 'active', roles: null })
   })
 
   it('does not infer loss from partial pages, contradictory member types or unconfirmed metadata', async () => {
-    const config = workspaceConfiguration(localHeaders)!
-    const identity = { id: provider.googleId, email }
-    const check = () => readWorkspaceEligibility(config, identity, { requestSignal: new AbortController().signal })
     for (const page of [
       { members: [], error: { code: 503 } },
       { members: [{ id: provider.googleId, type: 'GROUP' }] },

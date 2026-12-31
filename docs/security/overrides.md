@@ -40,13 +40,13 @@ JSON does not support comments, so we keep the rationale and evidence here for r
 
 ### Storybook and glob
 
-The Storybook documentation plugin `@joshwooding/vite-plugin-react-docgen-typescript@0.7.0` requests `glob@^13.0.1`. Its scoped override selects `14.0.6` for the [ignore pattern limit](https://github.com/advisories/GHSA-qxr8-q827-836c) and [absolute path fix](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). Remove the override when the plugin accepts a patched version.
+The Storybook documentation plugin `@joshwooding/vite-plugin-react-docgen-typescript@0.7.0` requests `glob@^13.0.1`. Its scoped override selects `15.0.20` for [directory matching](https://github.com/advisories/GHSA-ph72-6qx5-m2gq), [literal path prefixes](https://github.com/advisories/GHSA-w4g8-mp59-hhc3), the [ignore pattern limit](https://github.com/advisories/GHSA-qxr8-q827-836c) and [absolute path fix](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). Remove the override when the plugin accepts a patched version.
 
-The ranges declared by glob 14, TypeScript ESLint and ts-morph accept `minimatch@11.0.22` directly. The old pins forced [an affected version](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+The ranges declared by glob 15, TypeScript ESLint and ts-morph accept `minimatch@11.0.31` directly. The old pins forced [an affected version](https://github.com/advisories/GHSA-3924-r96c-gp9w).
 
 ### Stryker file selection
 
-Stryker core 10.1.1 requests minimatch `~10.2.4`. The scoped override selects `11.0.22` to cover [pattern expansion](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). Remove it when Stryker accepts a patched version. Verify file selection and the registered mutation tests after upgrades.
+Stryker core 10.1.1 requests minimatch `~10.2.4`. The scoped override selects `11.0.31` to cover [compile time](https://github.com/advisories/GHSA-p9q2-3w37-w9wr), [pattern expansion](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). Remove it when Stryker accepts a patched version. Verify file selection and the registered mutation tests after upgrades.
 
 ### Preview toolbar
 

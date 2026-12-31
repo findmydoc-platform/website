@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { ListingFiltersJumpBar } from '@/components/templates/ListingComparison/ListingFiltersJumpBar.client'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
@@ -12,7 +12,7 @@ const JumpBarDemoPage: React.FC = () => {
     <div className="bg-muted/30 py-12">
       <div className="mx-auto max-w-6xl px-4">
         <div className="grid gap-8 lg:grid-cols-[320px_1fr] lg:items-start">
-          <aside id={FILTER_TARGET_ID} className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <aside id={FILTER_TARGET_ID} tabIndex={-1} className="space-y-3 rounded-2xl border border-border bg-card p-4">
             <p className="text-sm font-semibold text-foreground">Filters</p>
             {Array.from({ length: 18 }, (_, index) => (
               <div
@@ -71,10 +71,6 @@ const demoBase: Story = {
 
     if (!target) throw new Error('Missing filter target')
 
-    const originalScrollIntoView = target.scrollIntoView
-    const scrollIntoView = fn()
-    target.scrollIntoView = scrollIntoView
-
     try {
       window.scrollTo(0, 1200)
       window.dispatchEvent(new Event('scroll'))
@@ -86,9 +82,10 @@ const demoBase: Story = {
       })
 
       await userEvent.click(jumpButton)
-      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+      expect(target).toHaveFocus()
+      expect(target.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+      expect(target.getBoundingClientRect().top).toBeLessThan(window.innerHeight)
     } finally {
-      target.scrollIntoView = originalScrollIntoView
       window.scrollTo(0, 0)
       window.dispatchEvent(new Event('scroll'))
     }

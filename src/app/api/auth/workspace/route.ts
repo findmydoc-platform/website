@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
       request.signal,
       request.headers.get('x-vercel-oidc-token'),
     )
-    return challengeResponse(accepted ? respond({ ok: true }) : deny(), '')
+    return accepted ? challengeResponse(respond({ ok: true }), '') : deny()
   } catch {
     return deny(503)
   }

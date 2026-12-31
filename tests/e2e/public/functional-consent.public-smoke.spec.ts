@@ -49,7 +49,10 @@ test('keeps analytics transport off for functional consent and after withdrawal 
                 : undefined,
         load: (id) =>
           id === '\0test-navigation'
-            ? "export const usePathname = () => '/'"
+            ? `
+                export const usePathname = () => location.pathname
+                export const useSearchParams = () => new URLSearchParams(location.search)
+              `
             : id === '\0test-link'
               ? "import React from 'react'; export default function Link({children, href, ...props}) { return React.createElement('a', {href, ...props}, children) }"
               : id === path.resolve('functional-consent-entry.tsx')

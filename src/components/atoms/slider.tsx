@@ -53,7 +53,7 @@ export const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.R
         onValueChange={handleValueChange}
         {...props}
       >
-        <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-muted">
+        <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-input">
           <SliderPrimitive.Range className="absolute h-full rounded-full bg-primary" />
         </SliderPrimitive.Track>
         {resolvedValues.map((_, index) => (
@@ -69,7 +69,7 @@ export const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.R
             onKeyDown={() => {
               activeThumbIndexRef.current = index
             }}
-            className="block h-4 w-4 rounded-full border-2 border-primary bg-background shadow"
+            className="block h-4 w-4 rounded-full border-2 border-primary bg-background shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
           />
         ))}
       </SliderPrimitive.Root>

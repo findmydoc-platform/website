@@ -95,7 +95,7 @@
     },
     "session-holding": {
       "decisions": "tests/unit/app/frontend/publicSiteMode.mutation-decisions.json",
-      "mutate": "src/proxy.ts:72-83",
+      "mutate": "src/proxy.ts:72-85",
       "tests": [
         "tests/unit/app/frontend/publicSiteMode.proxy.test.ts",
         "tests/unit/posthog/holding-local-evaluation.test.ts"
@@ -385,7 +385,7 @@
       "dependencies": ["src/auth/workspace/approvals.ts"]
     },
     "workspace-runtime": {
-      "mutate": "src/auth/workspace/configuration.ts:24-35",
+      "mutate": "src/auth/workspace/configuration.ts:24-50",
       "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
       "dependencies": ["tests/fixtures/workspaceSignIn.ts"]
     },
@@ -404,7 +404,8 @@
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",
         "src/auth/workspace/nonce.ts",
-        "tests/fixtures/workspaceSignIn.ts"
+        "tests/fixtures/workspaceSignIn.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "workspace-identity": {
@@ -424,32 +425,35 @@
       ]
     },
     "workspace-extend": {
-      "mutate": "src/auth/workspace/nonce.ts:44-50",
+      "mutate": "src/auth/workspace/nonce.ts:47-53",
       "tests": ["tests/unit/auth/workspaceSignIn.test.ts", "tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/workspace/timing.ts"
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "workspace-spent": {
-      "mutate": "src/auth/workspace/approvals.ts:63-76",
+      "mutate": "src/auth/workspace/approvals.ts:68-81",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "src/auth/actions/protocol/storage.ts",
         "src/auth/workspace/nonce.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/workspace/timing.ts"
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "workspace-renewal": {
-      "mutate": "src/app/api/auth/workspace/route.ts:86-91",
+      "mutate": "src/app/api/auth/workspace/route.ts:88-93",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/auth/workspace/approvals.ts",
         "src/auth/workspace/nonce.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/workspace/timing.ts"
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "workspace-cancel": {
@@ -470,12 +474,16 @@
       ]
     },
     "workspace-challenge": {
-      "mutate": "src/auth/workspace/nonce.ts:30-40",
+      "mutate": "src/auth/workspace/nonce.ts:33-43",
       "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
-      "dependencies": ["tests/fixtures/workspaceSignIn.ts", "src/auth/workspace/timing.ts"]
+      "dependencies": [
+        "tests/fixtures/workspaceSignIn.ts",
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/configuration.ts"
+      ]
     },
     "workspace-credentials": {
-      "mutate": "src/auth/workspace/credentials.ts:41-43",
+      "mutate": "src/auth/workspace/credentials.ts:43-53",
       "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
       "dependencies": [
         "src/auth/workspace/directory.ts",
@@ -485,7 +493,7 @@
       ]
     },
     "workspace-directory": {
-      "mutate": "src/auth/workspace/directory.ts:108-115",
+      "mutate": "src/auth/workspace/directory.ts:109-116",
       "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
       "dependencies": [
         "src/auth/workspace/credentials.ts",
@@ -495,7 +503,7 @@
       ]
     },
     "workspace-grant": {
-      "mutate": "src/auth/workspace/approvals.ts:94-101",
+      "mutate": "src/auth/workspace/approvals.ts:99-106",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "src/auth/actions/protocol/storage.ts",
@@ -504,7 +512,7 @@
       ]
     },
     "workspace-provider": {
-      "mutate": "src/auth/workspace/access.ts:34-56",
+      "mutate": "src/auth/workspace/access.ts:34-57",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "src/auth/workspace/approvals.ts",
@@ -514,7 +522,7 @@
       ]
     },
     "workspace-sign-in": {
-      "mutate": "src/auth/workspace/signIn.ts:47-54",
+      "mutate": "src/auth/workspace/signIn.ts:48-55",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",
@@ -526,7 +534,8 @@
         "src/auth/utilities/sessionAuthentication.ts",
         "src/auth/utilities/supaBaseServer.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/workspace/timing.ts"
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/configuration.ts"
       ],
       "decisions": "tests/unit/auth/workspaceSignIn.mutation-decisions.json"
     },
@@ -536,11 +545,12 @@
       "dependencies": [
         "src/auth/workspace/approvals.ts",
         "src/auth/utilities/sessionAuthentication.ts",
-        "src/auth/utilities/supaBaseServer.ts"
+        "src/auth/utilities/supaBaseServer.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "workspace-request": {
-      "mutate": "src/app/api/auth/workspace/route.ts:66-75",
+      "mutate": "src/app/api/auth/workspace/route.ts:67-77",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/auth/workspace/signIn.ts",

@@ -214,6 +214,57 @@ Public first-admin registration is disabled. Provision platform admins through t
 
 The website runtime returns `404` for public first-admin bootstrap routes.
 
+### Test staff sign-in in Development
+
+For ordinary offline work, keep using `pnpm dev`. To test Google sign-in, use a reviewed checkout with local
+Postgres. Use the shared Supabase Staging URL and publishable key for `NEXT_PUBLIC_SUPABASE_URL` and
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+Set `DEPLOYMENT_ENVIRONMENT=development` and `NEXT_PUBLIC_SERVER_URL=http://localhost:3000`.
+If set, `NEXT_PUBLIC_DEPLOYMENT_ENV`, `NEXT_PUBLIC_VERCEL_ENV` and `VERCEL_TARGET_ENV` must also be `development`.
+
+Each Google or password account you test in Admin needs one existing local `platformStaff` record with that
+account's Supabase user ID. For Google, the record must also use the primary Workspace email address.
+The Google account must be an active, direct member of exactly one Workspace role group.
+That group must match the local role.
+
+If your development environment lacks any of the six public
+[Workspace settings](./security/authentication-system.md#google-workspace-for-staff-sign-in), export the five
+entries in `values.developmentVariables` from the approved
+[Ops Development plan](https://github.com/findmydoc-platform/ops/blob/main/docs/website-workspace-access.md#prepare-the-development-identity)
+and export `GOOGLE_WORKSPACE_CLIENT_ID` with the value of `values.oauthClientId`. You do not need to rerun the plan.
+
+With [Vercel access](#connect-to-vercel) and `jq` installed, run this in zsh. It passes a fresh
+[project OIDC token](https://vercel.com/docs/rest-api/projects/generate-a-project-oidc-token) to the dev server only.
+Never print the token or save it in a file.
+
+```zsh
+(
+  set +x
+  set -eo pipefail
+  unset VERCEL_TOKEN VERCEL_OIDC_TOKEN development_oidc
+  source "$HOME/automations/vercel/profiles.zsh" || exit 1
+  (( $+functions[vercel-findmydoc] )) || exit 1
+  development_oidc=$(
+    vercel-findmydoc api /v1/projects/findmydoc-portal/token \
+      --method POST --field source=website-development --team findmydoc --raw </dev/null 2>/dev/null |
+      jq -ers 'select(length == 1) | .[0].token | strings | select(test("^\\S+$"))' 2>/dev/null
+  ) || {
+    print -u2 "Could not obtain a Development token. Check Vercel access and jq."
+    exit 1
+  }
+  VERCEL_ENV=development VERCEL_OIDC_TOKEN="$development_oidc" \
+    pnpm dev --hostname 127.0.0.1 --port 3000
+)
+```
+
+At [Admin login](http://localhost:3000/admin/login), test Google with the primary staff account and password
+sign-in with each platform staff alias. Verify the expected role or a role-specific permission for each account.
+Sign out before switching accounts or use separate browser sessions. Test patient aliases at the patient login
+and clinic staff aliases in the Clinic Dashboard.
+
+When the token expires, restart with the same command. Password sign-in remains available
+without the token. Test Preview separately on the protected deployment with its own reader identity.
+
 ### Reusable Local Playwright Sessions
 
 For local screenshots, manual QA, and ad-hoc browser automation, reuse a stored Playwright session instead of signing in from scratch every time.

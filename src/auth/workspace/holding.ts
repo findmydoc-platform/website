@@ -6,8 +6,8 @@ async function loadPayload() {
   return getPayload({ config })
 }
 
-export async function approveHoldingStaff(user: User, sessionId: string) {
-  const approval = await resolveWorkspaceApproval(user, sessionId, loadPayload)
+export async function approveHoldingStaff(user: User, sessionId: string, headers?: Headers) {
+  const approval = await resolveWorkspaceApproval(user, sessionId, loadPayload, headers)
   if (!approval) return null
   const { payload, identity, workspace } = approval
   const { findUserBySupabaseId } = await import('@/auth/utilities/userLookup')

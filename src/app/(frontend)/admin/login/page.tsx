@@ -130,7 +130,7 @@ export default async function LoginPage({
         <LoginForm.Header title="Platform Login" description="Sign in to the platform administration area" />
         <LoginForm.Status message={statusMessage} variant={statusVariant} />
         <AuthFlashStatus />
-        {workspaceConfiguration() ? (
+        {workspaceConfiguration(requestHeaders) ? (
           <WorkspaceSignIn redirectPath={postLoginRedirectPath}>{passwordForm}</WorkspaceSignIn>
         ) : (
           passwordForm

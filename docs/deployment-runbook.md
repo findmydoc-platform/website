@@ -62,6 +62,55 @@ Keep schema changes safe and repeatable across local development, preview, and p
    calling Vercel. Its controlled Vercel-stub test verifies the build and runtime values actually passed to the CLI;
    it is not a replacement for validating a real Preview deployment.
 
+## Publish a protected Workspace Preview
+
+The [staff sign-in contract](security/authentication-system.md) requires the same Google checks and
+password access in Development and on the shared Preview. PR deployments and manual runs cannot publish
+a Directory grant. Production uses a separate release path.
+
+1. Verify the approved [Preview reader and client](https://github.com/findmydoc-platform/ops/blob/main/.codex/skills/provision-internal-tool-google-auth/references/website-preview.md),
+   the six public Preview settings, deployment protection and the firewall. The registered client keeps its
+   exact local and shared Preview origins. Preserve the shared Staging provider. Check the existing alias,
+   reader policy and signed-in team access before enabling publication.
+2. After separate approval, set the GitHub **Preview environment** variable `WEBSITE_PREVIEW_FEDERATION`
+   to the approved Google project ID and number separated by a slash. Do not define it at repository or
+   organization scope. Never store a Google access token, service-account key, runtime identity token or
+   `GOOGLE_WORKSPACE_PREVIEW_ENABLED` in the project configuration.
+3. Use a reviewed deployable push to `main` with no alias reservation. The [Preview workflow](../.github/workflows/deploy-preview.yml)
+   passes the opt-in to that deployment's runtime and records the originating run. A separate job checks the
+   immutable deployment URL, repository, commit, run, active branch tip, team, project and anonymous login
+   challenge. It runs only the pinned checkout and Node setup actions and the [publisher](../.github/scripts/deploy/publish-workspace-preview.mjs)
+   from that commit. It never installs project packages. Only this job can request the
+   [workflow identity](https://docs.github.com/en/actions/reference/security/oidc) for the publisher.
+4. Verify the grant and the alias together. The publisher exchanges its identity for a short-lived Google
+   credential. It can read and set policy on the dedicated Preview service account, which gives it control
+   over who may use that reader. The job preserves its own binding and replaces the previous runtime binding
+   with one [Vercel deployment ID](https://vercel.com/docs/oidc/reference). It uses the
+   [IAM policy version tag](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts/setIamPolicy)
+   to stop concurrent changes. It verifies the new policy before
+   [assigning the alias](https://vercel.com/docs/rest-api/aliases/assign-an-alias).
+5. Check the delivered version and both sign-in methods, including role restrictions, logout and denied
+   access after logout. Check that the preceding and unrelated deployments lack a usable grant. Allow for
+   IAM propagation and the lifetime of already issued tokens. A successful job verifies the policy and
+   alias only. A real Google sign-in verifies Directory access.
+
+If publication fails, stop new deployments and compare the actual alias, immutable ID and reader policy.
+A definite rejection or an aborted request before assignment allows the publisher to restore the previous
+grant only if it made the change, the alias still points to the preceding deployment and the policy version
+still matches. If the response is lost or ambiguous, the publisher checks the assignment up to three times.
+An unresolved assignment requires manual verification without an automatic grant reversal.
+If the alias serves the login form anonymously after assignment, the publisher checks the target, grant
+and policy version again. If they still match, it revokes only the new runtime grant and verifies removal.
+Restore deployment protection and check existing sessions before a retry. Timeouts and server errors alone
+cannot establish that the login form is public.
+A newer main commit can supersede an in-flight deployment. Use a fresh deployable main push after resolving
+the cause. A metadata-only push may skip deployment.
+
+For an approved rollback, disable the publisher opt-in, check queued runs and follow the
+[Preview recovery procedure](https://github.com/findmydoc-platform/ops/blob/main/.codex/skills/provision-internal-tool-google-auth/references/website-preview.md#handoff-and-recovery).
+Removing a workflow variable alone leaves an existing deployment and its IAM binding in place.
+Verify password access and keep Development, the Staging provider and Production unchanged.
+
 ## Reserve the shared Preview alias
 
 A trusted deploy-relevant change creates an immutable Website Preview. Only an actual `main` deployment moves
@@ -76,11 +125,13 @@ For acceptance that requires a fixed Website/Dashboard pair:
    `gh variable set PREVIEW_ALIAS_RESERVATION --repo findmydoc-platform/website --body 'acceptance dpl_example'`.
 2. Wait for already queued/running Preview workflows to finish. Repository variables are captured by workflow runs;
    setting a reservation does not retroactively stop an older run from assigning the alias.
-3. Assign the approved Website deployment with the named account profile:
+3. With Workspace publication enabled, reserve the verified live pair in place. A manual switch would detach
+   the alias from its approved reader. Use the reviewed publisher for any change of the active pair.
+   When Workspace publication is off, assign the approved Website deployment with the named account profile:
    `vercel-findmydoc alias set <qualified-deployment-url> preview.findmydoc.eu --scope findmydoc`.
    Verify the alias target and runtime revision alongside the Dashboard target before collecting acceptance evidence.
 4. Leave the reservation in place during acceptance. New immutable deployments continue normally, including those on
-   `main`; their summaries report that the shared alias is reserved. Assign replacement qualified deployments explicitly.
+   `main`. Their summaries report that the shared alias is reserved.
 5. After acceptance, delete the reservation with
    `gh variable delete PREVIEW_ALIAS_RESERVATION --repo findmydoc-platform/website`.
    The next successful push deployment from `main` resumes automatic alias assignment. Deletion alone does not move it.

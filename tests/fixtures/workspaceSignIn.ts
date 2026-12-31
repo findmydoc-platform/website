@@ -3,6 +3,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { vi } from 'vitest'
 
 export const workspaceOrigin = 'http://localhost:3000'
+export const previewOrigin = 'https://preview.findmydoc.eu'
 export const workspaceClient = '555555555555-offline.apps.googleusercontent.com'
 const roleGroups = {
   admin: 'offline-admin@findmydoc.eu',
@@ -13,7 +14,11 @@ const authOrigin = 'https://offline.supabase.co'
 const issuer = 'https://accounts.google.com'
 const keyPair = generateKeyPair('RS256')
 
-export async function workspaceProvider(subject: string, email: string) {
+export async function workspaceProvider(
+  subject: string,
+  email: string,
+  target: 'development' | 'preview' = 'development',
+) {
   const keys = await keyPair
   const publicKey = { ...(await exportJWK(keys.publicKey)), alg: 'RS256', use: 'sig', kid: 'offline-google' }
   const googleId = '104801111222233334444'
@@ -37,10 +42,10 @@ export async function workspaceProvider(subject: string, email: string) {
   }
   const signingKey = crypto.getRandomValues(new Uint8Array(32))
   let tokenVersion = 0
-  const accessToken = async (id = sessionId, method = 'oauth') =>
+  const accessToken = async (id = sessionId, method = 'oauth', userId = subject) =>
     new SignJWT({
       aud: 'authenticated',
-      sub: subject,
+      sub: userId,
       role: 'authenticated',
       session_id: id,
       jti: String(++tokenVersion),
@@ -51,7 +56,10 @@ export async function workspaceProvider(subject: string, email: string) {
       .setExpirationTime('1h')
       .setProtectedHeader({ alg: 'HS256' })
       .sign(signingKey)
-  const oidc = await new SignJWT({ environment: 'development' })
+  const deployment = 'dpl_offlinepreview'
+  const preview = target === 'preview'
+  const origin = preview ? previewOrigin : workspaceOrigin
+  const oidc = await new SignJWT({ environment: target, ...(preview ? { deployment_id: deployment } : {}) })
     .setExpirationTime('10m')
     .setProtectedHeader({ alg: 'HS256' })
     .sign(signingKey)
@@ -85,11 +93,40 @@ export async function workspaceProvider(subject: string, email: string) {
     return token
   }
   const auth = { idToken: '', user, method: 'oauth', lastToken: '' }
+  const aliases = new Map<string, { id: string; password: string; kind: 'platform' | 'patient' }>()
+  const passwordSessions = new Map<string, typeof user>()
+  function registerAlias(address: string, id: string, kind: 'platform' | 'patient') {
+    const password = randomUUID()
+    aliases.set(address, { id, password, kind })
+    return { email: address, password, allowedUserTypes: [kind] }
+  }
   const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init)
     const url = new URL(req.url)
     if (url.href === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [publicKey] })
     if (url.origin === authOrigin) {
+      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+        const request = await req.json()
+        const alias = aliases.get(request.email)
+        if (!alias || alias.password !== request.password)
+          return Response.json({ code: 'invalid_credentials', message: 'Rejected' }, { status: 400 })
+        const token = await accessToken(randomUUID(), 'password', alias.id)
+        const current = {
+          ...user,
+          id: alias.id,
+          email: request.email,
+          identities: [],
+          app_metadata: { user_type: alias.kind, provider: 'email', providers: ['email'] },
+        }
+        passwordSessions.set(token, current)
+        return Response.json({
+          access_token: token,
+          refresh_token: randomUUID(),
+          token_type: 'bearer',
+          expires_in: 3600,
+          user: current,
+        })
+      }
       if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'id_token') {
         const request = await req.json()
         calls.login++
@@ -110,6 +147,7 @@ export async function workspaceProvider(subject: string, email: string) {
       if (url.pathname === '/auth/v1/user' && req.method === 'GET') {
         calls.users++
         const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
+        if (token && passwordSessions.has(token)) return Response.json(passwordSessions.get(token))
         return token && allowedTokens.has(token)
           ? Response.json(auth.user)
           : Response.json({ code: 'bad_jwt' }, { status: 401 })
@@ -117,6 +155,8 @@ export async function workspaceProvider(subject: string, email: string) {
       if (url.pathname === '/auth/v1/logout' && req.method === 'POST') {
         req.signal.throwIfAborted()
         const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
+        if (token && url.searchParams.get('scope') === 'global' && passwordSessions.delete(token))
+          return new Response(null, { status: 204 })
         if (!token || !allowedTokens.has(token) || url.searchParams.get('scope') !== 'local')
           return new Response(null, { status: 403 })
         calls.revocations++
@@ -152,14 +192,18 @@ export async function workspaceProvider(subject: string, email: string) {
   }
   function install() {
     for (const [name, value] of Object.entries({
-      VERCEL_ENV: 'development',
-      NEXT_PUBLIC_DEPLOYMENT_ENV: 'development',
-      NEXT_PUBLIC_VERCEL_ENV: 'development',
-      DEPLOYMENT_ENVIRONMENT: 'development',
-      NEXT_PUBLIC_SERVER_URL: workspaceOrigin,
+      VERCEL: preview ? '1' : undefined,
+      VERCEL_ENV: target,
+      VERCEL_TARGET_ENV: target,
+      VERCEL_DEPLOYMENT_ID: preview ? deployment : undefined,
+      GOOGLE_WORKSPACE_PREVIEW_ENABLED: preview ? 'true' : undefined,
+      NEXT_PUBLIC_DEPLOYMENT_ENV: target,
+      NEXT_PUBLIC_VERCEL_ENV: target,
+      DEPLOYMENT_ENVIRONMENT: target,
+      NEXT_PUBLIC_SERVER_URL: origin,
       NEXT_PUBLIC_SUPABASE_URL: authOrigin,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline-only',
-      VERCEL_OIDC_TOKEN: oidc,
+      VERCEL_OIDC_TOKEN: preview ? undefined : oidc,
       GOOGLE_WORKSPACE_CLIENT_ID: workspaceClient,
       GOOGLE_WORKSPACE_ADMIN_GROUP: roleGroups.admin,
       GOOGLE_WORKSPACE_SUPPORT_GROUP: roleGroups.support,
@@ -172,10 +216,13 @@ export async function workspaceProvider(subject: string, email: string) {
     vi.stubGlobal('fetch', transport)
   }
   return {
+    origin,
+    oidc,
     googleId,
     sessionId,
     secondSession,
     auth,
+    registerAlias,
     google,
     install,
     calls,

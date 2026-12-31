@@ -72,6 +72,43 @@ export const Default: Story = {
   },
 }
 
+export const NarrowComparison: Story = {
+  args: {
+    title: 'Behandlungsmöglichkeiten vergleichen',
+    stats: clinicTrust.stats.map((stat, index) => ({
+      ...stat,
+      label: ['Verifizierte Kliniken', 'Behandlungsarten', 'Standorte', 'Preisangaben'][index] ?? stat.label,
+    })),
+    badges: ['Behandlungsarten', 'Standortinformationen'],
+  },
+  render: (args) => (
+    <div lang="de" className="w-[320px]">
+      <TrustQualitySection {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvasElement.ownerDocument.fonts.ready
+    const section = canvas.getByRole('region')
+    const root = canvasElement.ownerDocument.documentElement
+    const originalSize = root.style.fontSize
+    try {
+      for (const size of ['100%', '200%']) {
+        root.style.fontSize = size
+        const bounds = section.getBoundingClientRect()
+        for (const element of [canvas.getByRole('heading', { level: 2 }), ...canvas.getAllByRole('listitem')]) {
+          const rect = element.getBoundingClientRect()
+          expect(rect.left).toBeGreaterThanOrEqual(bounds.left - 1)
+          expect(rect.right).toBeLessThanOrEqual(bounds.right + 1)
+          expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1)
+        }
+      }
+    } finally {
+      root.style.fontSize = originalSize
+    }
+  },
+}
+
 export const UpdatesMetricValues: Story = {
   args: {
     title: 'A clearer way to compare clinics',

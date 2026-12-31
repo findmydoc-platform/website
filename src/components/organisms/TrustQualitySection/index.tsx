@@ -82,8 +82,8 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
 
         <ul
           className={cn(
-            'grid grid-cols-1 gap-6 sm:grid-cols-2',
-            stats.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
+            'grid grid-cols-1 gap-6 @min-[40rem]:grid-cols-2',
+            stats.length === 3 ? '@min-[64rem]:grid-cols-3' : '@min-[64rem]:grid-cols-4',
           )}
           aria-labelledby="trust-quality-title"
         >

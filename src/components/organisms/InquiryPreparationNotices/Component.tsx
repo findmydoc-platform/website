@@ -45,7 +45,7 @@ export function InquiryPreparationNotices({
           {error}
         </p>
       ) : null}
-      <ul>
+      <ul className="*:min-h-48 lg:*:min-h-40">
         {items.map((item) => {
           const busy = loading.includes(item.reference)
           const unresolved = item.status === 'outcome-unknown' || unknown.includes(item.reference)
@@ -69,7 +69,7 @@ export function InquiryPreparationNotices({
           return (
             <li
               key={item.reference}
-              className="grid min-h-48 grid-cols-[3.75rem_minmax(0,1fr)] gap-3 border-b border-border/70 px-4 py-5 sm:grid-cols-[4.25rem_minmax(0,1fr)] lg:min-h-40"
+              className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-3 border-b border-border/70 px-4 py-5 sm:grid-cols-[4.25rem_minmax(0,1fr)]"
             >
               <span
                 aria-hidden="true"

@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import type { Payload, PayloadRequest } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { changeWorkspaceSession } from '@/auth/actions/protocol/storage'
+import { bindProtocolStorage, changeWorkspaceSession } from '@/auth/actions/protocol/storage'
 import {
   approvedStaff,
   approveSession,
@@ -144,6 +144,7 @@ describe('Private per-session Workspace grant', () => {
         expect(records.has(lock)).toBe(true)
         await store.append(key, {})
         await expect(store.read(lock)).rejects.toThrow()
+        await expect(store.readKeys([key, lock])).rejects.toThrow()
         await expect(store.append('auth-workspace:v1:' + other + ':session:' + digest, {})).rejects.toThrow()
       })
       expect(records.has(lock)).toBe(false)
@@ -152,6 +153,25 @@ describe('Private per-session Workspace grant', () => {
       expect([...records.keys()].filter((name) => name.startsWith(prefix + 'challenge:'))).toHaveLength(1)
     },
   )
+
+  it('rejects session reads with a borrowed, missing or replaced transaction before querying Payload', async () => {
+    const digest = '3a'.repeat(32)
+    const namespace = 'auth-workspace:v1:development:session:'
+    const key = namespace + digest
+    await changeWorkspaceSession(payload, digest, async (store, req) => {
+      await store.append(key, {})
+      const owner = req.transactionID
+      const find = vi.spyOn(payload, 'find')
+      await expect(bindProtocolStorage(req, namespace).read(key)).rejects.toThrow()
+      delete req.transactionID
+      await expect(store.read(key)).rejects.toThrow()
+      req.transactionID = randomUUID()
+      await expect(store.read(key)).rejects.toThrow()
+      expect(find).not.toHaveBeenCalled()
+      req.transactionID = owner
+      await expect(store.read(key)).resolves.toMatchObject({ key })
+    })
+  })
 
   it('rejects invalid writer digests and disabled runtimes before starting a session write', async () => {
     const write = vi.fn()

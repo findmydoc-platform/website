@@ -93,22 +93,33 @@ CORS origins.
 
 ## Payload Admin
 
+In Development and protected Preview, the [Workspace sign-in handler](supabase-provisioning.md#first-workspace-sign-in)
+can create the platform staff record before it releases the Google session. Password sign-in requires an existing
+record. Payload checks subsequent Admin requests for both sign-in methods.
+
 ```mermaid
 sequenceDiagram
     actor Staff as Platform Staff
     participant Admin as Payload Admin Surface
-    participant Supabase as Supabase Auth
     participant Payload as Payload Auth Strategy
+    participant Supabase as Supabase Auth
     participant DB as Payload Database
 
-    Staff->>Admin: Submit platform login
-    Admin->>Supabase: Authenticate platform identity
-    Admin->>Payload: Present authenticated identity
-    Payload->>DB: Resolve platformStaff and current role
-    alt Eligible platform principal
-        DB-->>Payload: Current role
-        Payload-->>Admin: Allow Admin capabilities
-    else Missing or forbidden principal
+    Staff->>Admin: Request Admin access
+    Admin->>Payload: Present the session
+    Payload->>Supabase: Verify the user and session
+    Supabase-->>Payload: Return identity and sign-in method
+    opt Google session
+        Payload->>DB: Check approval for this session and origin
+    end
+    alt Valid session with any required approval
+        Payload->>DB: Resolve platformStaff and current role
+        alt Matching staff record and role
+            Payload-->>Admin: Allow permitted operations
+        else Missing or conflicting principal
+            Payload-->>Admin: Deny Admin access
+        end
+    else Invalid session or missing approval
         Payload-->>Admin: Deny Admin access
     end
 ```
@@ -137,5 +148,5 @@ sequenceDiagram
 
 The Supabase claim chooses a principal collection only. Payload reads the current platform role, staff lifecycle and
 auth synchronization state, clinic relation, and clinic approval/deletion state from the resolved principal for every
-request. Staff principals are provisioned before login; patients retain ensure-on-auth. Missing, duplicate,
-conflicting, or unsynchronized principals fail closed.
+request. The shared strategy can create a patient record during authentication. It never creates staff.
+Missing, duplicate, conflicting or unsynchronized principals fail closed.

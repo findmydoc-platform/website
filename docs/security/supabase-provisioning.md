@@ -4,7 +4,37 @@ Supabase creates and manages external identities. Payload stores the direct appl
 
 ## Staff Provisioning
 
-The trusted operations workflow creates, repairs, and deletes platform staff. It first verifies that the Supabase id is not assigned to a patient or clinic staff principal, ensures Supabase metadata identifies the account as `platform`, then creates or updates the matching `platformStaff` document. New platform staff default to `support`; an elevated role is always explicit.
+The trusted operations workflow creates, repairs and deletes platform staff. It checks that no patient or clinic
+staff principal uses the Supabase ID, sets the Supabase classification to `platform` and creates or updates
+the matching `platformStaff` document. The default role for this workflow is `support`.
+
+### First Workspace sign-in
+
+In Development and protected Preview, the [Google sign-in handler](authentication-system.md#sign-in-and-role-check)
+can provision platform staff after the server verifies the identity and one direct role assignment.
+Password sign-in, ordinary API requests and the shared authentication strategy cannot create platform staff.
+
+The server checks the Supabase user ID and the [normalized email address](../../src/auth/utilities/emailNormalization.ts)
+across `platformStaff`, `clinicStaff` and `patients`. It compares the full address after trimming whitespace and
+converting it to lowercase. Aliases that deliver to the same inbox keep their own IDs, roles and passwords.
+
+| Match | Result |
+| --- | --- |
+| Neither the ID nor the address is in use | The trusted server creates one staff record with the role from the group and no additional capabilities. |
+| One platform staff record matches both values and the role | The server reuses the record with its ID, capabilities and content associations intact. |
+| A patient or clinic staff record matches either value | The server denies sign-in without converting the account. A clinic reservation for the address counts even before it has a Supabase ID. |
+| Only one value matches a platform staff record, multiple records match or the role differs | The server denies sign-in and leaves the records unchanged. |
+
+The server repeats the lookup in the Payload transaction before creation. If another sign-in has already
+created a matching record, the server reuses it. For an eligible unclassified identity, the server sets
+`app_metadata.user_type` to `platform` in Supabase and verifies the change before creating the Payload record.
+The server [approves the session](authentication-system.md#session-lifetime) only after it confirms the stored record.
+
+If Supabase accepts a classification change but the response is lost, the classification can persist without
+a Payload record. A staff record can also persist if session approval fails. A new sign-in repeats the identity
+and Directory checks and reuses a matching record. Neither partial result authorizes a Google session.
+
+### Clinic onboarding
 
 An approved `clinicApplications` record authorizes Dashboard participation for the resulting clinic and its named
 initial `clinicStaff` principal. The reusable provisioning service creates the clinic with `status: pending` and
@@ -25,7 +55,7 @@ excludes automatic reinvitation.
 
 Personal access requires current staff approval, synchronized identity and [activation evidence](clinic-participation.md)
 bound to the person and subject. Delivery cannot establish readiness. Local or group assignments determine which
-participating clinics the person can access. Authentication never creates staff or grants another assignment.
+participating clinics the person can access. Authentication never creates clinic staff or grants another assignment.
 
 ## Clinic Staff Lifecycle
 

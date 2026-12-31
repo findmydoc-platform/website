@@ -222,10 +222,10 @@ Postgres. Use the shared Supabase Staging URL and publishable key for `NEXT_PUBL
 Set `DEPLOYMENT_ENVIRONMENT=development` and `NEXT_PUBLIC_SERVER_URL=http://localhost:3000`.
 If set, `NEXT_PUBLIC_DEPLOYMENT_ENV`, `NEXT_PUBLIC_VERCEL_ENV` and `VERCEL_TARGET_ENV` must also be `development`.
 
-Each Google or password account you test in Admin needs one existing local `platformStaff` record with that
-account's Supabase user ID. For Google, the record must also use the primary Workspace email address.
-The Google account must be an active, direct member of exactly one Workspace role group.
-That group must match the local role.
+To sign in to Admin with a password, you need an existing local `platformStaff` record for your Supabase user ID.
+For Google, use an active primary Workspace account with direct membership in exactly one role group.
+The [first eligible sign-in](./security/supabase-provisioning.md#first-workspace-sign-in) can create the local
+record. An existing record must match the Supabase user ID, primary email address and group role.
 
 If your development environment lacks any of the six public
 [Workspace settings](./security/authentication-system.md#google-workspace-for-staff-sign-in), export the five

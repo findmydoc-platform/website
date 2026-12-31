@@ -7,7 +7,7 @@ application surface establishes its own session boundary and then relies on Payl
 
 | Principal | Payload collection | Payload Admin | Runtime behavior |
 | --- | --- | --- | --- |
-| Platform staff | `platformStaff` | Allowed | Existing principal required; role is read from Payload on every request. |
+| Platform staff | `platformStaff` | Allowed | The first eligible Workspace sign-in can create the principal. Password sign-in requires an existing record. Payload checks the current role on every request. |
 | Clinic staff | `clinicStaff` | Denied | A verified, eligible person can open the Dashboard through its BFF. Clinic data requires current local or group access. |
 | Patient | `patients` | Denied | The strategy may idempotently ensure the patient principal after authentication. |
 
@@ -69,9 +69,16 @@ A temporary verification failure keeps the form available for a manual retry in 
 
 `app_metadata.user_type` selects only `platform`, `clinic`, or `patient`. It never grants role, clinic, or approval. Payload reads those facts from the resolved principal for every request and rejects missing, duplicate, conflicting, or ineligible staff principals.
 
-Platform roles are `admin`, `support`, and `content-manager`; new platform principals default to `support`. Only the trusted operations path or an existing administrator can assign a platform role. Personal Dashboard access requires approved staff, synchronized identity and matching [activation evidence](clinic-participation.md). The [bootstrap](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) can return an empty clinic list. Each clinic operation checks the current assignment and participation. Rejected and deleted clinics remain inaccessible. Public publication is independent. A requested clinic ID never grants authority.
+Platform roles are `admin`, `support` and `content-manager`. Trusted provisioning assigns the initial role.
+The [Workspace sign-in handler](#sign-in-and-role-check) requires an explicit group match even though the
+collection defaults to `support`. Only trusted operations or another platform administrator can change an
+existing role.
 
-An identity invariant checks all three auth collections through the Payload Local API for every non-empty Supabase user id. Collection-local unique constraints remain the final backstop inside each collection. Staff principals are never created by login. A Supabase identity without its matching Payload principal is unauthorized.
+Personal Dashboard access requires approved staff, synchronized identity and matching [activation evidence](clinic-participation.md). The [bootstrap](../integrations/clinic-dashboard-api.md#payload-bootstrap-contract) can return an empty clinic list. Each clinic operation checks the current assignment and participation. Rejected and deleted clinics remain inaccessible. Public publication is independent. A requested clinic ID never grants authority.
+
+An identity invariant checks all three auth collections through the Payload Local API for every non-empty
+Supabase user ID. Each collection also enforces uniqueness. The shared [authentication strategy](../../src/auth/strategies/supabaseStrategy.ts)
+requires an existing staff principal. A Supabase identity alone grants no staff access.
 
 Supabase refresh-token revocation does not invalidate already-issued access tokens immediately. A token remains usable only while it resolves to a currently eligible Payload principal; changed metadata appears only after the browser refreshes its session.
 
@@ -120,16 +127,24 @@ Before activation, verify that every reachable deployment rejects unapproved ses
    55-minute limit. Concurrent attempts cannot consume the same challenge twice.
 2. The [sign-in handler](../../src/auth/workspace/signIn.ts) sends the original ID token and raw nonce to
    `signInWithIdToken`. It holds back the cookies. The verified session must use OAuth. The current Supabase user
-   must have one matching Google identity, a confirmed platform email and one existing, unambiguous platform staff
-   record with the same subject and email. The Website never creates or reassigns staff through this route.
+   must have one matching Google identity and the same confirmed `@findmydoc.eu` address. The server accepts a
+   platform identity or an unclassified account with Google as its only identity provider. A clinic onboarding
+   marker or a conflicting classification blocks sign-in. The server checks the Supabase user ID and email
+   address across all three principal collections before it contacts Directory.
 3. [Workload Identity Federation](../../src/auth/workspace/credentials.ts) supplies a short-lived Directory reader
    independently of the staff login. The [Directory check](../../src/auth/workspace/directory.ts) reads the active,
    unarchived account by Google ID and all three direct group lists in parallel. It verifies the primary address,
-   follows pagination and requires exactly one direct active membership matching the current Payload role.
+   follows pagination and requires active direct membership in exactly one configured role group.
    A metadata-only first page for another group requires an explicit negative membership check for that account.
    An indirect membership cannot authorize access. All Directory reads share one ten-second deadline.
-   An incomplete result or a timeout denies sign-in. If a pending Supabase session exists when sign-in fails
-   or the request is canceled, the server attempts to revoke only that session with a separate six-second timeout.
+   An incomplete result or a timeout denies sign-in.
+4. The server [creates or reuses the staff record](supabase-provisioning.md#first-workspace-sign-in)
+   before it approves the session. A new record gets the group's role and no additional capabilities.
+   An existing role must match the group. The server denies access on any conflict and leaves existing
+   records unchanged.
+
+If a pending Supabase session exists when sign-in fails or the request is canceled, the server attempts to
+revoke only that session with a separate six-second timeout.
 
 ### Session lifetime
 
@@ -158,7 +173,7 @@ time. Both checks use the stored approval. Neither repeats the Directory calls.
 
 ## Provisioning and Recovery
 
-The trusted operations workflow provisions platform staff, including the first administrator. Payload rejects
+The trusted operations workflow can provision platform staff, including the first administrator. Payload rejects
 platform staff writes outside `@findmydoc.eu`, and platform sign-in rejects other domains before looking up the
 Payload principal. Public first-admin bootstrap returns `404`. Staff category changes require explicit
 reprovisioning.
@@ -237,8 +252,10 @@ Website sends links through Lettermint with [native Supabase mail suppressed](su
 
 ## Related References
 
-The detailed request sequences are documented in `auth-flow-diagram.md`. ADR 025 records the direct principal
-collections. ADR 026 records the standalone Clinic Dashboard BFF, session, callback, API, error, and cache boundaries.
+The [authentication flows](auth-flow-diagram.md) show how each application checks requests.
+[ADR 025](../adrs/025-adr-direct-staff-auth-collections.md) records the direct principal collections.
+[Draft ADR 048](../adrs/048-adr-workspace-first-sign-in.md) covers the exception for first Workspace sign-in.
+ADR 026 records the standalone Clinic Dashboard BFF, session, callback, API, error, and cache boundaries.
 
 Password recovery delivery uses the Website-owned `auth.password-recovery` command described in
 [Auth actions](auth-actions.md#recovery-email-command). The Website reset route acknowledges every valid address neutrally

@@ -16,7 +16,7 @@ export function CookieConsentLauncherSlotProvider({ children }: { children: Reac
 
 export function CookieConsentLauncherSlot() {
   const register = useContext(RegisterSlot)
-  return register ? <div ref={register} className="flex justify-end px-3 pt-7 pb-4 sm:px-6" /> : null
+  return <div ref={register} className="flex justify-end px-3 pt-7 pb-4 sm:px-6" />
 }
 
 export function useCookieConsentLauncherSlot() {

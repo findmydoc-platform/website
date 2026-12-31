@@ -7,6 +7,7 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 
+import { CookieConsentLauncherSlot } from '@/features/cookieConsent/CookieConsentLauncherSlot.client'
 import { favoriteClinicActionMessageKeys, pickSavedClinicsMessages } from '@/features/favorites/copy'
 import { formatListingComparisonResults, getListingComparisonPageCopy } from '@/features/listingComparison/copy'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
@@ -168,6 +169,7 @@ async function renderComparison({
           },
         }}
       />
+      <CookieConsentLauncherSlot />
     </>
   )
 }

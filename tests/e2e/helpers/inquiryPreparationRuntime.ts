@@ -1,11 +1,15 @@
-import { spawn } from 'node:child_process'
-import { createServer, type Server } from 'node:http'
-import { mkdirSync, createWriteStream, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { createServer, type Server } from 'node:https'
+import { mkdirSync, createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Transform } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from '@playwright/test'
+import { SignJWT } from 'jose'
+import { syntheticSessionClaims } from '../../fixtures/supabaseSession'
 import { loadLocalAndTestEnv } from '../../../scripts/test-env.mjs'
 import {
   deriveDatabaseConfig,
@@ -13,7 +17,6 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
 } from '../../../scripts/test-database-harness.mjs'
-import { syntheticEmailVerification } from '../../fixtures/supabaseSession'
 
 type SyntheticUser = {
   id: string
@@ -45,6 +48,8 @@ export function registerInquiryPreparationRuntime({
   const confirmationLinks = new Map<string, string>()
   const providerRequests: string[] = []
   let auth: Server
+  let certificateDirectory: string | undefined
+  let certificate: string | undefined
   let stopNext: (() => Promise<void>) | undefined
   const clinics: Array<{ id: number; slug: string; name: string; doctorId: number | string }> = []
   let identityPause: { entered: () => void; released: Promise<void> } | undefined
@@ -55,9 +60,19 @@ export function registerInquiryPreparationRuntime({
         callback(null, String(chunk).replace(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+/g, 'http://localhost:3000'))
       },
     })
-  function tokenFor(user: SyntheticUser) {
-    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
-    return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, app_metadata: user.app_metadata, user_metadata: user.user_metadata })}.synthetic`
+  const signingKey = crypto.getRandomValues(new Uint8Array(32))
+  function tokenFor(user: SyntheticUser, method = 'password') {
+    return new SignJWT({
+      ...syntheticSessionClaims(user.id, method, randomUUID()).data?.claims,
+      email: user.email,
+      app_metadata: user.app_metadata,
+      user_metadata: user.user_metadata,
+    })
+      .setIssuer(process.env.NEXT_PUBLIC_SUPABASE_URL + '/auth/v1')
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .setProtectedHeader({ alg: 'HS256' })
+      .sign(signingKey)
   }
 
   async function fixtureCommand(command: string, id?: number | string): Promise<unknown> {
@@ -65,7 +80,10 @@ export function registerInquiryPreparationRuntime({
       const child = spawn(
         'pnpm',
         ['exec', 'tsx', 'scripts/inquiry-preparation-browser-fixture.ts', command, ...(id ? [String(id)] : [])],
-        { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] },
+        {
+          env: certificate ? { ...process.env, NODE_EXTRA_CA_CERTS: certificate } : process.env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
       )
       child.stderr.pipe(sanitizedLog()).pipe(createWriteStream(`${artifacts}/fixture-runtime.log`, { flags: 'a' }))
       let output = ''
@@ -119,7 +137,31 @@ export function registerInquiryPreparationRuntime({
     }
     for (let index = 0; index < clinicCount; index++)
       clinics.push((await fixtureCommand('create', index + 1)) as (typeof clinics)[number])
-    auth = createServer((request, response) => {
+    certificateDirectory = mkdtempSync(join(tmpdir(), 'inquiry-auth-'))
+    certificate = join(certificateDirectory, 'localhost.pem')
+    const keyFile = join(certificateDirectory, 'key.pem')
+    execFileSync('openssl', [
+      'req',
+      '-x509',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:prime256v1',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=localhost',
+      '-addext',
+      'subjectAltName=DNS:localhost',
+      '-keyout',
+      keyFile,
+      '-out',
+      certificate,
+    ])
+    const key = readFileSync(keyFile)
+    rmSync(keyFile)
+    auth = createServer({ key, cert: readFileSync(certificate) }, (request, response) => {
       void (async () => {
         const url = new URL(request.url!, origin)
         providerRequests.push(`${request.method} ${url.pathname}`)
@@ -134,7 +176,7 @@ export function registerInquiryPreparationRuntime({
             response.end(JSON.stringify({ msg: 'Invalid login credentials' }))
             return
           }
-          const userToken = tokenFor(user)
+          const userToken = await tokenFor(user)
           sessions.set(userToken, user)
           result = {
             access_token: userToken,
@@ -180,7 +222,7 @@ export function registerInquiryPreparationRuntime({
         } else if (request.method === 'POST' && url.pathname === '/auth/v1/verify') {
           const user = [...users.values()].find((item) => !item.email_confirmed_at)!
           user.email_confirmed_at = new Date().toISOString()
-          const userToken = tokenFor(user)
+          const userToken = await tokenFor(user, 'magiclink')
           sessions.set(userToken, user)
           result = {
             access_token: userToken,
@@ -216,7 +258,7 @@ export function registerInquiryPreparationRuntime({
     })
     const address = auth.address()
     if (!address || typeof address === 'string') throw new Error('Synthetic provider did not bind.')
-    process.env.NEXT_PUBLIC_SUPABASE_URL = `http://localhost:${address.port}`
+    process.env.NEXT_PUBLIC_SUPABASE_URL = `https://localhost:${address.port}`
     mkdirSync(artifacts, { recursive: true })
     const log = createWriteStream(`${artifacts}/runtime.log`)
     const nextCli = createRequire(import.meta.url).resolve('next/dist/bin/next')
@@ -226,6 +268,7 @@ export function registerInquiryPreparationRuntime({
       env: {
         ...process.env,
         NODE_ENV: 'development',
+        NODE_EXTRA_CA_CERTS: certificate,
         NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --no-deprecation`.trim(),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -275,9 +318,13 @@ export function registerInquiryPreparationRuntime({
   })
 
   test.afterAll(async () => {
-    await stopNext?.()
-    if (auth) await new Promise<void>((resolve) => auth.close(() => resolve()))
-    await teardownTestDatabase()
+    try {
+      await stopNext?.()
+      if (auth) await new Promise<void>((resolve) => auth.close(() => resolve()))
+      await teardownTestDatabase()
+    } finally {
+      if (certificateDirectory) rmSync(certificateDirectory, { recursive: true, force: true })
+    }
   })
 
   return {
@@ -313,13 +360,7 @@ export function registerInquiryPreparationRuntime({
         created_at: new Date().toISOString(),
         email_confirmed_at: new Date().toISOString(),
       }
-      const { data } = syntheticEmailVerification(user, 'password', {
-        session_id: randomUUID(),
-        email,
-        app_metadata: user.app_metadata,
-        user_metadata: user.user_metadata,
-      })
-      const token = data.session.access_token
+      const token = await tokenFor(user)
       users.set(id, user)
       sessions.set(token, user)
       return { Authorization: `Bearer ${token}` }

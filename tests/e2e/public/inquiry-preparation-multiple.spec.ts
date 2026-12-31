@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { confirmInquiryPreparationEmail } from '../helpers/confirmInquiryPreparationEmail'
+import { expectInquiryCorrection, simulateRecoverableRetry } from '../helpers/inquiryPreparationNotices'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 type Clinic = { id: number; slug: string; name: string; doctorId: number | string }
@@ -15,13 +16,17 @@ const { fixtureCommand, confirmationLinks, providerRequests } = runtime
 async function fillPreparation(page: Page, clinic: Clinic, email: string, message: string) {
   await page.goto(`/clinics/${clinic.slug}`)
   const form = page.getByRole('form', { name: 'Klinikanfrage' })
+  await form.getByRole('combobox', { name: 'Arzt', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Nach einer Ärztin oder einem Arzt suchen' })
+    .getByRole('option')
+    .first()
+    .click()
   await form.getByRole('textbox', { name: 'Vorname' }).fill('Synthetic')
   await form.getByRole('textbox', { name: 'Nachname' }).fill('Patient')
   await form.getByRole('textbox', { name: 'Telefonnummer' }).fill('+493000000081')
   await form.getByRole('textbox', { name: 'E-Mail' }).fill(email)
-  await form.getByRole('combobox', { name: 'Arzt', exact: true }).selectOption({ index: 1 })
   await form.getByRole('textbox', { name: 'Nachricht' }).fill(message)
-  await form.getByRole('checkbox', { name: /Kontaktdaten/ }).check()
   return form
 }
 
@@ -35,7 +40,7 @@ test('retains both first inquiries saved concurrently from separate tabs', async
     fillPreparation(page, clinic, email, 'Synthetic first-tab inquiry.'),
     fillPreparation(other, clinicB, email, 'Synthetic second-tab inquiry.'),
   ])
-  for (const form of forms) await form.getByRole('checkbox', { name: /Ich erlaube/ }).check()
+  for (const form of forms) await form.getByRole('checkbox', { name: /Kontaktdaten/ }).check()
   let reached!: () => void
   let release!: () => void
   let secondReached!: () => void
@@ -58,10 +63,10 @@ test('retains both first inquiries saved concurrently from separate tabs', async
     const response = await route.fetch({ headers: { ...headers, cookie: headers.cookie ?? '' } })
     await route.fulfill({ response })
   })
-  await forms[0]!.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+  await forms[0]!.getByRole('button', { name: 'Mit der Anfrage fortfahren' }).click()
   await firstRequest
   try {
-    await forms[1]!.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+    await forms[1]!.getByRole('button', { name: 'Mit der Anfrage fortfahren' }).click()
     await Promise.race([secondRequest, delay(1500)])
   } finally {
     release()
@@ -98,12 +103,12 @@ test('keeps the form available without sending when safe browser coordination is
     'unsupported-browser@example.test',
     'Synthetic unsaved inquiry.',
   )
-  await form.getByRole('checkbox', { name: /Ich erlaube/ }).check()
+  await form.getByRole('checkbox', { name: /Kontaktdaten/ }).check()
   let requests = 0
   context.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/patient/inquiry-preparations') requests++
   })
-  await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+  await form.getByRole('button', { name: 'Mit der Anfrage fortfahren' }).click()
   const error = form.getByRole('alert')
   await expect(error).toBeVisible()
   expect(requests).toBe(0)
@@ -134,11 +139,11 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
   const email = 'multiple-browser@example.test'
   async function prepare(destination: typeof clinic, message: string) {
     const form = await fillPreparation(page, destination, email, message)
-    await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
-    await expect(form.getByRole('checkbox', { name: /Ich erlaube/ })).toHaveAttribute('aria-invalid', 'true')
-    await form.getByRole('checkbox', { name: /Ich erlaube/ }).focus()
+    await form.getByRole('button', { name: 'Mit der Anfrage fortfahren' }).click()
+    await expect(form.getByRole('checkbox', { name: /Kontaktdaten/ })).toHaveAttribute('aria-invalid', 'true')
+    await form.getByRole('checkbox', { name: /Kontaktdaten/ }).focus()
     await page.keyboard.press('Space')
-    await form.getByRole('button', { name: 'Anfrage speichern und Konto erstellen' }).click()
+    await form.getByRole('button', { name: 'Mit der Anfrage fortfahren' }).click()
     await expect(form.getByRole('status').getByRole('link', { name: 'Kontoerstellung fortsetzen' })).toBeVisible()
   }
   await prepare(clinic, 'Synthetic separately authorized inquiry for clinic A.')
@@ -162,12 +167,25 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
       ignoredConsoleErrors: [/Failed to load resource.*40[034]/],
     })
     await other.goto(link!)
+    const held = other.waitForResponse(
+      async (response) =>
+        response.url().endsWith('/api/patient/inquiry-preparations/submit') &&
+        (await response.json()).clinicName === clinicB.name,
+    )
     await confirmInquiryPreparationEmail(other)
     await expect(other).toHaveURL(/\/patient\/inquiries$/)
     const notices = other.getByRole('region', { name: 'Versandstatus der Anfragen' })
     const noticeB = notices.getByRole('listitem').filter({ hasText: clinicB.name })
     const noticeC = notices.getByRole('listitem').filter({ hasText: clinicC.name })
+    const receipt = await (await held).json()
+    expect(receipt).toMatchObject({ status: 'selection-invalid', field: 'doctor' })
+    await expectInquiryCorrection(other, clinicB.name, receipt.expiresAt)
+    await expectInquiryCorrection(other, clinicC.name)
+    await fixtureCommand('approved', clinicB.id)
+    await fixtureCommand('approved', clinicC.id)
+    await other.reload()
     await expect(notices.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(2)
+    await simulateRecoverableRetry(other, receipt)
     await expect(other.getByText(clinic.name, { exact: true }).first()).toBeVisible()
     await noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true }).focus()
     await other.keyboard.press('Enter')
@@ -184,7 +202,6 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
     await noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true }).scrollIntoViewIfNeeded()
     await expect(noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
     await other.screenshot({ path: `${artifacts}/mixed-short-height.png`, fullPage: true })
-    await fixtureCommand('approved', clinicB.id)
     await noticeB.getByRole('button', { name: 'Erneut versuchen', exact: true }).focus()
     await other.keyboard.press('Enter')
     await expect(other.getByRole('status').filter({ hasText: clinicB.name })).toBeVisible()
@@ -211,17 +228,13 @@ test('keeps multiple clinic outcomes separate and retries only the selected fail
       await queueLinkFor('Klinik nicht verfügbar').and(inquiryLink(affectedPath)).click()
       await expect(other).toHaveURL(new URL(affectedPath, origin).href)
       await expect(other.locator('[data-messaging-unavailable]')).toHaveAttribute('role', 'status')
-      await other.getByText('Ursprüngliche Anfrage', { exact: true }).click()
+      const conversation = other.getByRole('region', { name: 'Klinik nicht verfügbar' })
+      await conversation.getByText('Ursprüngliche Anfrage', { exact: true }).click()
       await expect(
-        other
-          .locator('details[data-content-state]')
-          .getByText('Synthetic separately authorized inquiry for clinic A.', {
-            exact: true,
-          }),
+        conversation.getByText('Synthetic separately authorized inquiry for clinic A.', { exact: true }),
       ).toBeVisible()
       await other.screenshot({ path: `${artifacts}/retained-inquiry-375.png`, fullPage: true })
 
-      const conversation = other.getByRole('region', { name: 'Klinik nicht verfügbar' })
       const report = conversation.getByRole('button', { name: 'Konversation melden' })
       for (const [width, height] of [
         [320, 568],

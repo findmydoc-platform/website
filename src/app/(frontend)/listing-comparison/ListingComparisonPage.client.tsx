@@ -168,6 +168,7 @@ export function ListingComparisonPageClient({
     filterResetSignature,
     resultViewSignature,
     buildPageHref,
+    clearedSpecialtyParams,
     clearSpecialtySelection,
     buildLanguageSwitchHref,
     cancelPendingFilterUpdate,
@@ -210,7 +211,7 @@ export function ListingComparisonPageClient({
       copy={copy.results}
       filters={
         <ListingComparisonFilters
-          key={filterResetSignature}
+          selectionKey={filterResetSignature}
           messages={copy.filters}
           locale={locale}
           treatmentSearchValue={treatmentSearch}
@@ -262,35 +263,49 @@ export function ListingComparisonPageClient({
       }}
       resultsContext={
         specialtyContext.breadcrumbs.length > 0 ? (
-          <Breadcrumb label={copy.breadcrumb} items={specialtyContext.breadcrumbs} />
+          <Breadcrumb label={copy.breadcrumb} items={specialtyContext.breadcrumbs} className="[&_a]:min-w-0" />
+        ) : null
+      }
+      activeFilter={
+        copy.specialty ? (
+          <form
+            method="get"
+            noValidate
+            className="flex max-w-full min-w-0"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setTreatmentSearch('')
+              clearSpecialtySelection()
+            }}
+          >
+            {Array.from(clearedSpecialtyParams, ([name, value]) => (
+              <input key={name} type="hidden" name={name} value={value} />
+            ))}
+            <button
+              type="submit"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-input bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
+              title={copy.specialty.removeLabel}
+            >
+              <span className="wrap-anywhere">{copy.specialty.chip}</span>
+              <span className="sr-only">{copy.specialty.removeTitle}</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </form>
         ) : null
       }
       sortControl={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {copy.specialty ? (
-            <button
-              type="button"
-              onClick={() => {
-                setTreatmentSearch('')
-                clearSpecialtySelection()
-              }}
-              className="inline-flex items-center rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              title={copy.specialty.removeTitle}
-              aria-label={copy.specialty.removeLabel}
-            >
-              {copy.specialty.chip} ×
-            </button>
-          ) : null}
-          <SortControl
-            label={copy.sort.title}
-            value={sortSelection}
-            onValueChange={setSortSelection}
-            options={copy.sort.options}
-          />
-        </div>
+        <SortControl
+          label={copy.sort.title}
+          value={sortSelection}
+          onValueChange={setSortSelection}
+          options={copy.sort.options}
+        />
       }
       emptyState={
-        <div data-empty-results className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <div
+          data-empty-results
+          className="rounded-2xl border border-border bg-card p-6 text-sm wrap-anywhere text-supporting-foreground @max-2xs:px-3"
+        >
           {copy.empty}
         </div>
       }

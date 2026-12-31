@@ -26,13 +26,15 @@ The route is private-live with `no-public-impact`: it has no public read, render
 event. Hosted processing remains closed before Payload initialization until the environment-specific real delivery
 capability is available; the existing worker refuses hosted fake delivery. No command is activated by this route.
 
-Production and Preview each own an independent one-minute scheduler, authentication, credentials, runtime
+Production and Preview each own an independent scheduler, authentication, credentials, runtime
 configuration, scheduling authority, and failure domain. Production never calls Preview. Neither environment can
 access or store the other's credentials. Shared source code does not grant runtime authority across environments.
 
 The root [Vercel configuration](../../vercel.json) schedules the Production email worker every minute alongside
 separate five-minute jobs for Payload and notification retention. The Preview email worker uses a separate
-scheduler in `apps/preview-email-scheduler`. Its `/api/tick` function authenticates the
+scheduler in `apps/preview-email-scheduler`. It runs every 15 minutes at minutes 2, 17, 32 and 47 UTC to avoid
+starting alongside notification retention. Preview delivery and retries can wait up to 15 minutes for the next tick.
+Its `/api/tick` function authenticates the
 Vercel Cron request, then invokes only the fixed Preview worker URL with the Preview scheduler credential. It refuses
 redirects, any other target, and any logical environment other than Preview. One Preview failure produces a 503 in
 that application; it cannot affect Production scheduling or invoke the Production worker. The relay has a 250-second
@@ -69,7 +71,7 @@ Deploy this transport preparation before enabling native protection.
 | --- | --- | --- | --- |
 | Production Website | `findmydoc-portal`, Production | Root cron, once per minute | Production-only `CRON_SECRET` |
 | Preview Website | `findmydoc-portal`, Preview | Receives only the Preview scheduler's requests | Preview-only `CRON_SECRET` |
-| Preview scheduler | `findmydoc-preview-email-scheduler`, Production | Its own cron, once per minute | Preview `CRON_SECRET`, `SCHEDULER_ENVIRONMENT=preview`, `PREVIEW_WORKER_URL=https://preview.findmydoc.eu/api/internal/transactional-email/worker` |
+| Preview scheduler | `findmydoc-preview-email-scheduler`, Production | Its own cron, every 15 minutes | Preview `CRON_SECRET`, `SCHEDULER_ENVIRONMENT=preview`, `PREVIEW_WORKER_URL=https://preview.findmydoc.eu/api/internal/transactional-email/worker` |
 
 The Preview scheduler's Vercel Production scope is the platform slot required to run Cron. The application belongs
 exclusively to Preview. Its project has no Production Website credential, database credential, provider credential,
@@ -95,7 +97,7 @@ Do not deploy the repository root to the Preview scheduler project. The applicat
 need the Website environment or an environment pull. Production Website rollout remains part of the joint platform
 release. Scheduling does not activate product commands or bypass the existing hosted-delivery capability gate.
 
-After deployment, verify each project's own one-minute cron separately, confirm the Preview target and environment
+After deployment, verify each project's configured cron separately, confirm the Preview target and environment
 metadata, and confirm that unauthenticated requests return 401 without worker activity. Deployment protection must
 allow the Preview scheduler to reach the private application-authenticated endpoint. If protection blocks that path,
 stop for an explicit platform configuration decision; do not reuse another environment's bypass credential.

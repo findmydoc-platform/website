@@ -9,7 +9,7 @@ describe('independent five-minute notification schedules', () => {
   })
   it('schedules a separate Preview relay independently of email ticks', () => {
     expect(scheduler.crons).toEqual([
-      { path: '/api/tick', schedule: '* * * * *' },
+      { path: '/api/tick', schedule: '2,17,32,47 * * * *' },
       { path: '/api/notifications', schedule: '*/5 * * * *' },
     ])
     expect(scheduler.functions['api/notifications.js'].maxDuration).toBe(300)

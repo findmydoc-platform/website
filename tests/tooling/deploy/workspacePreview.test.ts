@@ -385,3 +385,17 @@ it('grants workflow identity only to an isolated main publisher without package 
   const alias = jobs['deploy-preview'].steps.find((step: { id?: string }) => step.id === 'preview_alias')
   expect(alias.if).toContain("steps.vercel_preview.outputs.publishWorkspace == 'false'")
 })
+
+it('requests trusted PR previews only with the deploy-preview label', () => {
+  const workflow = parse(
+    readFileSync(new URL('../../../.github/workflows/deploy-preview.yml', import.meta.url), 'utf8'),
+  )
+  expect(workflow.on.pull_request.types).toContain('labeled')
+  const condition = workflow.jobs['deploy-preview'].if
+  expect(condition).toContain("contains(github.event.pull_request.labels.*.name, 'deploy-preview')")
+  expect(condition).toContain("github.event.action != 'labeled' || github.event.label.name == 'deploy-preview'")
+  expect(condition).toContain('github.event.pull_request.head.repo.full_name == github.repository')
+  expect(condition).toContain("github.event.pull_request.user.login != 'dependabot[bot]'")
+  expect(condition).toContain("github.event_name == 'push' && github.ref_name == 'main'")
+  expect(condition).toContain('needs.paths.outputs.deployable')
+})

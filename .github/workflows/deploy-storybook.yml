@@ -2,14 +2,6 @@ name: Deploy Storybook to Vercel
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - '.storybook/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
 
 permissions:
   contents: read

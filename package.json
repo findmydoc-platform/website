@@ -218,13 +218,13 @@
       "@payloadcms/plugin-mcp>zod": "4.6.7",
       "@tailwindcss/typography@0.5.20>postcss-selector-parser": "7.2.1",
       "esbuild@<0.28.1": "0.28.1",
-      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "14.0.6",
+      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "15.0.20",
       "happy-dom": "21.0.4",
       "html-to-text>htmlparser2": "12.0.0",
       "@payloadcms/graphql@^3.97.0>graphql-scalars": "2.0.1",
       "@payloadcms/storage-s3@^3.97.0>@aws-sdk/lib-storage": "3.1152.0",
       "typed-rest-client@2.3.1>qs": "6.16.1",
-      "@stryker-mutator/core>minimatch": "11.0.22",
+      "@stryker-mutator/core>minimatch": "11.0.31",
       "@tinyhttp/res@1.3.0>@tinyhttp/send": "2.2.6"
     },
     "patchedDependencies": {

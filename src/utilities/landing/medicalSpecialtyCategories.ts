@@ -124,30 +124,29 @@ function buildRoundRobinFeaturedIds(
   return featuredIds
 }
 
-export function mapMedicalSpecialtiesToLandingCategories(
-  specialties: MedicalSpecialtyRecord[],
+function getLandingHierarchy(specialties: MedicalSpecialtyRecord[]) {
+  const filtered = specialties.filter((specialty) => !isExcludedLevel3Name(specialty.name))
+  const parents = filtered.filter((specialty) => extractRelationId(specialty.parentSpecialty) === null).sort(byName)
+  const parentIds = new Set(parents.map(({ id }) => id))
+  const cards = filtered.flatMap((specialty) => {
+    const parentId = extractRelationId(specialty.parentSpecialty)
+    if (parentId === null || !parentIds.has(parentId)) return []
+    return [{ ...specialty, parentId }]
+  })
+
+  return { parents, cards }
+}
+
+function buildLandingCategories(
+  { parents, cards }: ReturnType<typeof getLandingHierarchy>,
   locale?: ContentLocale,
 ): LandingMedicalSpecialtyCategoriesData {
   const displayName = (specialty: MedicalSpecialtyRecord) =>
     locale ? getTaxonomyDisplayName(specialty, locale) : specialty.name
   const comparisonPath = LISTING_COMPARISON_PATHS[locale ?? 'de']
   const sortLocale = locale ?? 'en'
-  const filtered = specialties.filter((specialty) => !isExcludedLevel3Name(specialty.name))
-  const specialtiesById = new Map(filtered.map((specialty) => [specialty.id, specialty]))
-
-  const level1Specialties = filtered
-    .filter((specialty) => extractRelationId(specialty.parentSpecialty) === null)
-    .sort(byName)
-
-  const items: LandingMedicalSpecialtyItem[] = filtered
-    .flatMap((specialty) => {
-      const parentId = extractRelationId(specialty.parentSpecialty)
-      if (parentId === null) return []
-
-      const parent = specialtiesById.get(parentId)
-      if (!parent) return []
-      if (extractRelationId(parent.parentSpecialty) !== null) return []
-
+  const items: LandingMedicalSpecialtyItem[] = cards
+    .map((specialty) => {
       const mediaAlt = locale ? '' : `${specialty.name} category image`
       const media =
         specialty.featureImage && typeof specialty.featureImage === 'object'
@@ -163,20 +162,18 @@ export function mapMedicalSpecialtiesToLandingCategories(
         quality: 85,
       }
 
-      return [
-        {
-          id: String(specialty.id),
-          title: displayName(specialty),
-          subtitle: locale ? null : (specialty.description ?? null),
-          categories: [String(parent.id)],
-          href: `${comparisonPath}?specialty=${encodeURIComponent(String(specialty.id))}`,
-          image: locale ? { ...image, alt: '' } : image,
-        },
-      ]
+      return {
+        id: String(specialty.id),
+        title: displayName(specialty),
+        subtitle: locale ? null : (specialty.description ?? null),
+        categories: [String(specialty.parentId)],
+        href: `${comparisonPath}?specialty=${encodeURIComponent(String(specialty.id))}`,
+        image: locale ? { ...image, alt: '' } : image,
+      }
     })
     .sort((left, right) => left.title.localeCompare(right.title, sortLocale, { sensitivity: 'base' }))
 
-  const categories = level1Specialties
+  const categories = parents
     .filter((specialty) => items.some((item) => item.categories.includes(String(specialty.id))))
     .map((specialty) => ({
       label: displayName(specialty),
@@ -201,6 +198,13 @@ export function mapMedicalSpecialtiesToLandingCategories(
   }
 }
 
+export function mapMedicalSpecialtiesToLandingCategories(
+  specialties: MedicalSpecialtyRecord[],
+  locale?: ContentLocale,
+): LandingMedicalSpecialtyCategoriesData {
+  return buildLandingCategories(getLandingHierarchy(specialties), locale)
+}
+
 export async function getLandingMedicalSpecialtyCategories(
   payload: Payload,
   locale?: ContentLocale,
@@ -208,7 +212,8 @@ export async function getLandingMedicalSpecialtyCategories(
   const specialtiesResult = await payload.find({
     collection: 'medical-specialties',
     ...(locale ? { locale, fallbackLocale: false } : {}),
-    depth: 1,
+    depth: 0,
+    joins: false,
     limit: 1000,
     pagination: false,
     overrideAccess: false,
@@ -216,12 +221,46 @@ export async function getLandingMedicalSpecialtyCategories(
     select: {
       id: true,
       name: true,
-      ...(locale ? { displayName: true } : {}),
-      description: true,
+      ...(locale ? { displayName: true } : { description: true }),
       featureImage: true,
       parentSpecialty: true,
     },
   })
 
-  return mapMedicalSpecialtiesToLandingCategories(specialtiesResult.docs as MedicalSpecialtyRecord[], locale)
+  const hierarchy = getLandingHierarchy(specialtiesResult.docs)
+  const imageIds = [
+    ...new Set(hierarchy.cards.map((card) => extractRelationId(card.featureImage)).filter((id) => id !== null)),
+  ]
+  if (imageIds.length) {
+    const images = await payload.find({
+      collection: 'platformContentMedia',
+      ...(locale ? { locale, fallbackLocale: false } : {}),
+      depth: 0,
+      disableErrors: true,
+      limit: imageIds.length,
+      pagination: false,
+      overrideAccess: false,
+      where: { id: { in: imageIds } },
+      select: {
+        alt: true,
+        localizedAlt: true,
+        filename: true,
+        prefix: true,
+        url: true,
+        updatedAt: true,
+        width: true,
+        height: true,
+        focalX: true,
+        focalY: true,
+        sizes: true,
+      },
+    })
+    const imagesById = new Map(images.docs.map((image) => [image.id, image]))
+    for (const card of hierarchy.cards) {
+      const id = extractRelationId(card.featureImage)
+      if (id !== null) card.featureImage = imagesById.get(id)
+    }
+  }
+
+  return buildLandingCategories(hierarchy, locale)
 }

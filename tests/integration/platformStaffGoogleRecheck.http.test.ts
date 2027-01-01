@@ -456,6 +456,24 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     expect(await principal()).toMatchObject({ id: staff.id, capabilities: staff.capabilities })
   })
 
+  async function readClinicGroups() {
+    const headers = new Headers(requestHeaders)
+    headers.set('authorization', 'Bearer ' + (await provider.session()))
+    return handleEndpoints({
+      config,
+      request: new Request(provider.origin + '/api/clinicGroups', { headers }),
+    })
+  }
+
+  it('applies the Support role on the first clinic group request after the Admin approval expires', async () => {
+    await signIn()
+    provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+    await advance(1_800_000)
+    expect((await readClinicGroups()).status).toBe(200)
+    expect(await principal()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
+    expect(await stored()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
+  })
+
   it.each(['outage', 'unconfirmed', 'partial', 'overlap', 'inactive', 'mismatch', 'foreign', 'role-change'])(
     'denies an uncertain recheck (%s) and retries without losing the account or capabilities',
     async (problem) => {

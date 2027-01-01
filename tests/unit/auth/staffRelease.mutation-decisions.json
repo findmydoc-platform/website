@@ -1,0 +1,13 @@
+{
+  "baseline-has-no-workspace": {
+    "kind": "equivalent",
+    "reason": "A first cutover requires a previous decision and the same Workspace settings. A password baseline cannot contain workspace under the strict schema, so its missing settings always differ from those required for Google-only. The earlier guard handles an existing Google-only decision separately.",
+    "sourceSha256": "420b1331ce32fea33287d25e3d835ecb88d441164834519aaab26ff0a440e19c",
+    "mutant": {
+      "line": 45,
+      "column": 5,
+      "mutatorName": "ConditionalExpression",
+      "replacement": "false"
+    }
+  }
+}

@@ -935,6 +935,7 @@
       "dependencies": ["src/collections/PlatformStaff/hooks/guardRoleChange.ts", "src/auth/actions/protocol/storage.ts"]
     },
     "staff-release": {
+      "decisions": "tests/unit/auth/staffRelease.mutation-decisions.json",
       "mutate": "src/auth/workspace/staffRelease.ts:29-50",
       "tests": ["tests/unit/auth/staffRelease.test.ts"],
       "dependencies": [

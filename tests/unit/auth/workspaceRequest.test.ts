@@ -354,6 +354,27 @@ describe('Staff Google sign-in request', () => {
     },
   )
 
+  it.each([undefined, 17] as const)(
+    'checks a concurrent role change against the original revision %s',
+    async (version) => {
+      const current = { id: 9, supabaseUserId: subject, email }
+      lookup.mockImplementation(async ({ collection }) => ({
+        docs:
+          collection === 'platformStaff' ? [{ ...current, role: provider.calls.directory ? 'admin' : 'support' }] : [],
+      }))
+      const revision = version ? { version, generation: 11 } : undefined
+      storage.workspaceRevision.mockResolvedValueOnce(revision).mockResolvedValueOnce({ version: 18 })
+      provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+      expect((await complete()).status).toBe(200)
+      expect(storage.approveSession).toHaveBeenCalledExactlyOnceWith(
+        server,
+        expect.objectContaining({ subject, revision }),
+        { staffId: 9, role: 'support' },
+        { role: 'support', checkedAt: expect.any(Number), id: 101 },
+      )
+    },
+  )
+
   it.each(['removed', 'replaced'] as const)(
     'rejects first classification if the matched staff record was %s before reservation',
     async (change) => {

@@ -615,6 +615,88 @@ describe('Private per-session Workspace grant', () => {
     )
   })
 
+  it('uses the verified role and identity across overlapping checks in a reactivated period', async () => {
+    const active = binding()
+    const support = { ...staff, role: 'support' as const }
+    const member = { ...principal, role: support.role, capabilities: [retention] }
+    staffLookup.mockResolvedValue(member)
+    await revokeWorkspaceAccess(payload, active, support, 'suspended')
+    const returning = { ...active, revision: await workspaceRevision(payload, subject) }
+    const check = { id: nextId(), role: 'admin' as const, checkedAt: Date.now() }
+    vi.mocked(payload.update).mockResolvedValueOnce({ ...principal, capabilities: [retention] } as never)
+    expect(await approveVerifiedSession(payload, returning, support, check)).toBe(true)
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    await revokeWorkspaceAccess(payload, returning, support, 'removed')
+    expect(await approvedStaff(payload, active)).toMatchObject(staff)
+    const renewed = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    const delayed = { ...renewed, sessionId: randomUUID() }
+    expect(await approveVerifiedSession(payload, renewed, staff, { ...check, id: nextId(), role: support.role })).toBe(
+      true,
+    )
+    staffLookup.mockResolvedValue(member)
+    await revokeWorkspaceAccess(payload, active, support, 'removed')
+    const foreign = { ...delayed, identity: { ...active.identity, id: 'foreign' } }
+    expect(await approveVerifiedSession(payload, foreign, staff, { ...check, id: nextId() })).toBe(false)
+    await revokeWorkspaceAccess(payload, foreign, staff, 'removed')
+    expect(await approvedStaff(payload, renewed)).toMatchObject(support)
+    const revision = await workspaceRevision(payload, subject)
+    expect(revision?.generation).toBe(renewed.revision?.generation)
+    expect(revision?.version).not.toBe(renewed.revision?.version)
+    await revokeWorkspaceAccess(payload, delayed, staff, 'suspended')
+    expect(await approvedStaff(payload, renewed)).toBeNull()
+    expect(await approveVerifiedSession(payload, delayed, staff, { ...check, id: nextId() })).toBe(false)
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    vi.mocked(payload.update).mockResolvedValueOnce({ ...member, capabilities: [] } as never)
+    await revokeWorkspaceAccess(payload, delayed, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledTimes(3)
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
+  it.each(['intact', 'signed out', 'invalid proof'] as const)(
+    'requires the original renewal to apply a later role without reopening its session (%s)',
+    async (state) => {
+      const active = binding()
+      const observed = { ...staff, role: 'support' as const }
+      const promoted = { ...active, sessionId: randomUUID() }
+      const member = { ...principal, role: observed.role, capabilities: [retention] }
+      staffLookup.mockResolvedValue(member)
+      await approveSession(payload, active, observed, Date.now())
+      vi.advanceTimersByTime(1_800_000)
+      await provider.rotateWorkloadIdentity()
+      provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+      const promotion = { id: nextId(), role: 'admin' as const, checkedAt: Date.now() }
+      const network = globalThis.fetch
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init)
+        const response = await network(request)
+        if (request.url.includes('/users/')) {
+          const admin = { ...principal, capabilities: [retention] }
+          vi.mocked(payload.update).mockResolvedValueOnce(admin as never)
+          await approveVerifiedSession(payload, promoted, observed, promotion)
+          staffLookup.mockResolvedValue(admin)
+          if (state === 'signed out') await revokeSession(payload, active)
+          if (state === 'invalid proof') {
+            const original = Array.from(records.values()).find(({ data }) => data.role === 'support')!
+            original.data.proof = 'a'.repeat(64)
+          }
+        }
+        return response
+      })
+      expect(await approvedStaff(payload, active)).toBeNull()
+      if (state === 'intact') {
+        expect(payload.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({ id: staff.staffId, data: { role: 'support', capabilities: [] } }),
+        )
+        expect(await approvedStaff(payload, promoted)).toBeNull()
+      } else {
+        expect(payload.update).toHaveBeenCalledTimes(1)
+        expect(await approvedStaff(payload, promoted)).toMatchObject(staff)
+      }
+    },
+  )
+
   it.each([
     ['admin', 'content-manager', true],
     ['support', 'content-manager', true],

@@ -456,7 +456,7 @@
       ]
     },
     "workspace-spent": {
-      "mutate": "src/auth/workspace/approvals.ts:135-148",
+      "mutate": "src/auth/workspace/approvals.ts:137-150",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -534,7 +534,7 @@
       "dependencies": ["src/auth/workspace/configuration.ts"]
     },
     "workspace-grant": {
-      "mutate": "src/auth/workspace/approvals.ts:226-236",
+      "mutate": "src/auth/workspace/approvals.ts:243-255",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -549,7 +549,7 @@
       ]
     },
     "workspace-recheck": {
-      "mutate": "src/auth/workspace/approvals.ts:451-458",
+      "mutate": "src/auth/workspace/approvals.ts:484-491",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -566,7 +566,7 @@
       ]
     },
     "workspace-lease": {
-      "mutate": "src/auth/workspace/approvals.ts:382-392",
+      "mutate": "src/auth/workspace/approvals.ts:415-425",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -583,7 +583,7 @@
       ]
     },
     "workspace-claim": {
-      "mutate": "src/auth/workspace/approvals.ts:406-424",
+      "mutate": "src/auth/workspace/approvals.ts:439-457",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -627,7 +627,7 @@
       ]
     },
     "workspace-revision": {
-      "mutate": "src/auth/workspace/approvals.ts:150-219",
+      "mutate": "src/auth/workspace/approvals.ts:152-236",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -644,7 +644,7 @@
       ]
     },
     "workspace-revocation": {
-      "mutate": "src/auth/workspace/approvals.ts:310-360",
+      "mutate": "src/auth/workspace/approvals.ts:342-393",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -661,7 +661,7 @@
       ]
     },
     "workspace-cleanup": {
-      "mutate": "src/auth/workspace/approvals.ts:244-301",
+      "mutate": "src/auth/workspace/approvals.ts:263-333",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -771,7 +771,7 @@
       ]
     },
     "workspace-confirmation": {
-      "mutate": "src/auth/workspace/signIn.ts:79-98",
+      "mutate": "src/auth/workspace/signIn.ts:79-103",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/auth/workspace/access.ts",

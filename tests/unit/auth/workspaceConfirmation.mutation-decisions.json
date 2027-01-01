@@ -2,7 +2,7 @@
   "new-principal-has-no-expected-id": {
     "kind": "equivalent",
     "reason": "resolvePrincipalBinding returns only kind for a new identity. Reading its absent id yields the same undefined expectedStaffId as the explicit branch. An existing principal supplies its id in either expression.",
-    "sourceSha256": "7729ebfa0d1155642780adbea5bce6516857fcb7778efd8d20a8c72a0fdc5d44",
+    "sourceSha256": "f9eceabdd48c3fc182de4c2adc6d12bd069d739a5f3f4b02b3a36e3eb2aebe58",
     "mutant": {
       "line": 87,
       "column": 30,

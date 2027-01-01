@@ -21,6 +21,8 @@ An Admin entry describes expected administrative access or authority. It does no
   for Dashboard writes, review history, and private AuthAction commands.
   [Clinic Dashboard API](../integrations/clinic-dashboard-api.md) · [Review access and audit](../review-modification-process.md) ·
   [Auth actions](./auth-actions.md)
+- Only current platform administrators can [reconcile historical review ratings](../review-modification-process.md#reconcile-historical-ratings).
+  The command calculates values from public reviews. Ordinary users and staff cannot edit a computed rating directly.
 - MCP onboarding applications keep their intake, decision, and links under the onboarding workflow. Hooks reject
   direct changes to those fields and prevent deletion of the application. Hooks also protect the pending first staff
   account and the clinic's first contact. While an application is submitted, the linked clinic cannot be trashed or

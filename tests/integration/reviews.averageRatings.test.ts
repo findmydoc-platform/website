@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { getPayload } from 'payload'
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
+import { createLocalReq, getPayload } from 'payload'
+import { revalidateTag } from 'next/cache'
 import type { Payload } from 'payload'
 import config from '@payload-config'
+import { reconcileRatings } from '@/collections/reviews/reconcileRatings'
+import { getServerSideURL } from '@/utilities/getURL'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
@@ -18,16 +21,37 @@ const createdPatientIds: Array<string | number> = []
 const createdStaffIds: Array<string | number> = []
 type PayloadCreateArgs = Parameters<Payload['create']>[0]
 
-async function createReviewPatient(payload: Payload) {
+async function createReviewPatient(payload: Payload, suffix = 'single') {
   const patient = await createPatientTestUser(payload, {
-    emailPrefix: 'ratings.tester',
+    emailPrefix: 'ratings.tester-' + suffix,
     firstName: 'Ratings',
     lastName: 'Tester',
-    supabaseUserId: 'sb-ratings-single',
+    supabaseUserId: 'sb-ratings-' + suffix,
     createdPatientIds,
   })
 
   return patient.id
+}
+
+async function adminRequests(payload: Payload, emailPrefix: string) {
+  const operator = await createPlatformTestUser(payload, { emailPrefix, createdStaffIds })
+  const user = asPayloadStaffUser(
+    await payload.update({
+      collection: 'platformStaff',
+      id: operator.id,
+      data: { role: 'admin' },
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+    }),
+  )
+  const origin = new URL(payload.config.serverURL || getServerSideURL()).origin
+  return async (input: unknown) =>
+    Object.assign(await createLocalReq({ user }, payload), {
+      method: 'POST',
+      url: origin + '/api/reviews/reconcile-ratings',
+      headers: new Headers({ origin, 'content-type': 'application/json' }),
+      body: new Response(JSON.stringify(input)).body,
+    })
 }
 
 describe('Review average ratings hooks', () => {
@@ -264,5 +288,251 @@ describe('Review average ratings hooks', () => {
     expect(clinicAfterDelete.averageRating ?? null).toBeNull()
     expect(doctorAfterDelete.averageRating ?? null).toBeNull()
     expect(treatmentAfterDelete.averageRating ?? null).toBeNull()
+  }, 60000)
+
+  it('updates ratings when projected responses omit all rating inputs', async () => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: slugPrefix + '-projected' })
+    const treatment = (await payload.find({ collection: 'treatments', limit: 1, depth: 0 })).docs[0]!
+    const patient = await createReviewPatient(payload)
+    const review = await payload.create({
+      collection: 'reviews',
+      data: {
+        patient,
+        clinic: clinic.id,
+        doctor: doctor.id,
+        treatment: treatment.id,
+        starRating: 4.25,
+        comment: 'Test',
+        status: 'approved',
+        reviewDate: new Date().toISOString(),
+        authorVisibility: 'anonymous',
+        publicMeasure: 'none',
+        withdrawalState: 'active',
+      },
+      depth: 0,
+      select: { reviewDate: true },
+      overrideAccess: true,
+    })
+    const average = async () =>
+      (await payload.findByID({ collection: 'clinics', id: clinic.id, depth: 0 })).averageRating
+    expect(review).not.toHaveProperty('starRating')
+    expect(await average()).toBe(4.25)
+    await payload.update({
+      collection: 'reviews',
+      id: review.id,
+      data: { starRating: 3.75 },
+      select: { reviewDate: true },
+      depth: 0,
+    })
+    expect(await average()).toBe(3.75)
+    await payload.delete({ collection: 'reviews', id: review.id, select: { reviewDate: true }, depth: 0 })
+    expect(await average()).toBeNull()
+  })
+
+  async function historicalReview(suffix: string) {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: slugPrefix + suffix })
+    const template = (await payload.find({ collection: 'treatments', limit: 1, depth: 0 })).docs[0]!
+    const treatment = await payload.create({
+      collection: 'treatments',
+      depth: 0,
+      data: {
+        name: slugPrefix + suffix,
+        description: template.description,
+        medicalSpecialty: template.medicalSpecialty,
+      },
+    })
+    const patient = await createReviewPatient(payload, suffix)
+    const data = {
+      patient,
+      clinic: clinic.id,
+      doctor: doctor.id,
+      treatment: treatment.id,
+      starRating: 3.75,
+      comment: 'Test',
+      status: 'approved',
+      reviewDate: new Date().toISOString(),
+      authorVisibility: 'anonymous',
+      publicMeasure: 'none',
+      withdrawalState: 'active',
+    } as const
+    const review = await payload.create({
+      collection: 'reviews',
+      data,
+      depth: 0,
+      context: { skipHooks: true, disableRevalidate: true },
+    })
+    return { clinic, doctor, treatment, review, data }
+  }
+
+  it('repairs historical differences in restartable batches, including targets with no public reviews', async () => {
+    const { clinic, doctor, treatment, review } = await historicalReview('-history')
+    try {
+      const empty = await payload.create({
+        collection: 'treatments',
+        depth: 0,
+        data: {
+          name: slugPrefix + '-empty',
+          description: treatment.description,
+          medicalSpecialty: treatment.medicalSpecialty,
+          averageRating: 4,
+        },
+        context: { skipHooks: true, disableRevalidate: true },
+      })
+      const request = await adminRequests(payload, slugPrefix + '-history-admin')
+      const run = async (input: unknown) => {
+        const response = await reconcileRatings(await request(input))
+        expect(response.status).toBe(200)
+        return response.json()
+      }
+      for (const [collection, id] of [
+        ['clinics', clinic.id],
+        ['doctors', doctor.id],
+        ['treatments', treatment.id],
+      ] as const) {
+        const batch = { collection, afterId: id - 1, batchSize: 1 }
+        const average = async () => (await payload.findByID({ collection, id, depth: 0 })).averageRating ?? null
+        const preview = await run(batch)
+        expect(preview).toMatchObject({
+          mode: 'dry-run',
+          checked: 1,
+          written: 0,
+          differences: [{ id, before: null, after: 3.75 }],
+        })
+        expect(await average()).toBeNull()
+        const applied = await run({ ...batch, mode: 'apply' })
+        expect(applied).toMatchObject({ checked: 1, written: 1, differences: preview.differences })
+        expect(await average()).toBe(3.75)
+        expect(await run({ ...batch, mode: 'apply' })).toMatchObject({ checked: 1, written: 0, differences: [] })
+        if (collection === 'treatments') {
+          expect(applied.nextAfterId).toBe(treatment.id)
+          const next = { ...batch, mode: 'apply', afterId: applied.nextAfterId }
+          expect(await run({ ...next, mode: 'dry-run' })).toMatchObject({
+            checked: 1,
+            written: 0,
+            differences: [{ id: empty.id, before: 4, after: null }],
+          })
+          vi.mocked(revalidateTag).mockImplementationOnce(() => {
+            throw new Error('simulated invalidation failure')
+          })
+          expect((await reconcileRatings(await request(next))).status).toBe(503)
+          expect((await payload.findByID({ collection, id: empty.id, depth: 0 })).averageRating).toBeNull()
+          vi.mocked(revalidateTag).mockClear()
+          expect(await run(next)).toMatchObject({ checked: 1, written: 0, differences: [] })
+          expect(revalidateTag).toHaveBeenCalledWith('surface:listing-comparison', { expire: 0 })
+          vi.mocked(revalidateTag).mockClear()
+          expect(await run(next)).toMatchObject({ written: 0 })
+          expect(revalidateTag).not.toHaveBeenCalled()
+        }
+      }
+    } finally {
+      await payload.delete({ collection: 'reviews', id: review.id })
+    }
+  }, 60000)
+
+  it('restarts from a fresh snapshot after a concurrent rating edit', async () => {
+    const { clinic, review } = await historicalReview('-concurrent')
+    const request = await adminRequests(payload, slugPrefix + '-concurrent-admin')
+    const req = await request({ collection: 'clinics', afterId: clinic.id - 1, batchSize: 1, mode: 'apply' })
+    const find = payload.find.bind(payload)
+    let scans = 0
+    const reads = vi.spyOn(payload, 'find').mockImplementation(async (args) => {
+      const result = await find(args)
+      if (args.collection === 'reviews' && args.req === req && ++scans === 1) {
+        await payload.update({
+          collection: 'reviews',
+          id: review.id,
+          data: { starRating: 4.75 },
+          depth: 0,
+          context: { disableRevalidate: true },
+        })
+      }
+      return result
+    })
+    try {
+      const response = await reconcileRatings(req)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ written: 0, differences: [] })
+      expect(scans).toBe(2)
+      expect((await payload.findByID({ collection: 'clinics', id: clinic.id, depth: 0 })).averageRating).toBe(4.75)
+    } finally {
+      reads.mockRestore()
+      await payload.delete({ collection: 'reviews', id: review.id })
+    }
+  }, 60000)
+
+  it('rolls back the review and earlier target updates when a later write fails', async () => {
+    const { clinic, doctor, treatment, review } = await historicalReview('-rollback')
+    const edit = (starRating: number) =>
+      payload.update({ collection: 'reviews', id: review.id, data: { starRating }, depth: 0 })
+    await edit(4.5)
+    const update = payload.update.bind(payload)
+    const writes = vi.spyOn(payload, 'update').mockImplementation(async (args) => {
+      if (args.collection === 'treatments') throw new Error('failed treatment write')
+      return update(args)
+    })
+    try {
+      await expect(edit(1)).rejects.toThrow('failed treatment write')
+      expect((await payload.findByID({ collection: 'reviews', id: review.id, depth: 0 })).starRating).toBe(4.5)
+      for (const [collection, id] of [
+        ['clinics', clinic.id],
+        ['doctors', doctor.id],
+        ['treatments', treatment.id],
+      ] as const) {
+        expect((await payload.findByID({ collection, id, depth: 0 })).averageRating).toBe(4.5)
+      }
+    } finally {
+      writes.mockRestore()
+      await payload.delete({ collection: 'reviews', id: review.id })
+    }
+  }, 60000)
+
+  it('updates all 27 linked records across a bulk operation larger than one batch', async () => {
+    const fixtures = []
+    for (let index = 0; index < 9; index++) fixtures.push(await historicalReview('-batch-' + index))
+    const where = { id: { in: fixtures.map(({ review }) => review.id) } }
+    try {
+      const result = await payload.update({ collection: 'reviews', where, data: { starRating: 4.25 }, depth: 0 })
+      expect(result.errors).toEqual([])
+      for (const [collection, ids] of [
+        ['clinics', fixtures.map(({ clinic }) => clinic.id)],
+        ['doctors', fixtures.map(({ doctor }) => doctor.id)],
+        ['treatments', fixtures.map(({ treatment }) => treatment.id)],
+      ] as const) {
+        const records = await payload.find({
+          collection,
+          where: { id: { in: ids } },
+          depth: 0,
+          select: { averageRating: true },
+        })
+        expect(records.docs.map(({ averageRating }) => averageRating)).toEqual(ids.map(() => 4.25))
+      }
+    } finally {
+      await payload.delete({ collection: 'reviews', where })
+    }
+  }, 60000)
+
+  it('settles projected bulk updates and deletions using all successful changes', async () => {
+    const { clinic, review, data } = await historicalReview('-bulk')
+    const second = await payload.create({
+      collection: 'reviews',
+      data: { ...data, patient: await createReviewPatient(payload, 'second'), starRating: 2.25 },
+      depth: 0,
+    })
+    const average = async () =>
+      (await payload.findByID({ collection: 'clinics', id: clinic.id, depth: 0 })).averageRating
+    expect(await average()).toBe(3)
+    const where = { id: { in: [review.id, second.id] } }
+    const result = await payload.update({
+      collection: 'reviews',
+      where,
+      data: { starRating: 4.5 },
+      depth: 0,
+      select: { reviewDate: true },
+    })
+    expect(result.errors).toEqual([])
+    expect(await average()).toBe(4.5)
+    const removal = await payload.delete({ collection: 'reviews', where, depth: 0, select: { reviewDate: true } })
+    expect(removal.errors).toEqual([])
+    expect(await average()).toBeNull()
   }, 60000)
 })

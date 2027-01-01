@@ -259,7 +259,7 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
       {
         reasonCategory: 'regulatory-review',
         responsibleFunction: 'data-protection',
-        reviewAt: '2027-01-01T00:00:00.000Z',
+        reviewAt: new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString(),
         targetId: String(operationalInquiryId),
         targetType: 'inquiry',
       },

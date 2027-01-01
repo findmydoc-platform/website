@@ -183,7 +183,7 @@ describe('inquiry moderation lifecycle', () => {
     const hold = await placeInquiryLegalHold(moderatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt: '2027-08-24T00:00:00.000Z',
+      reviewAt: new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString(),
       targetId: receipt.reportId,
       targetType: 'moderation-case',
     })
@@ -1135,7 +1135,7 @@ describe('inquiry moderation lifecycle', () => {
     const conversationHold = await placeInquiryLegalHold(moderatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt: '2027-08-24T00:00:00.000Z',
+      reviewAt: new Date(reconciledAt.getTime() + 24 * 60 * 60 * 1_000).toISOString(),
       targetId: report.reportId,
       targetType: 'moderation-case',
     })

@@ -40,9 +40,11 @@ any missing staff record. The write must use the reserved identity and the origi
 The handler verifies the reservations and deletes the temporary rows before commit.
 
 Before it [approves the session](authentication-system.md#session-lifetime), the server rereads the Supabase
-identity. It checks that the original staff ID and role still match the record it found or created.
-This check also applies when provisioning required no write. If the selected role differs, the approval
-transaction updates it and [clears both capabilities on a downgrade or a switch between specialist roles](authentication-system.md#workspace-role-changes).
+identity. The original staff ID must still match. If the role changed during the check, the server
+verifies the [concurrent Workspace decision](authentication-system.md#workspace-role-changes) against
+the current record. These checks also apply when provisioning required no write. If the selected role
+differs, the approval transaction updates it and
+[clears both capabilities on a downgrade or a switch between specialist roles](authentication-system.md#workspace-role-changes).
 A promotion or unchanged role preserves existing grants unless a previous removal is pending.
 
 If a previous check confirmed the loss of every role group and [capability removal](authentication-system.md#revocation-and-capability-removal)

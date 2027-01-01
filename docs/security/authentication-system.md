@@ -136,9 +136,9 @@ Accounts already classified as `platform` skip the metadata write and still requ
    `signInWithIdToken`. It holds back the cookies. The verified session must use OAuth. The current Supabase user
    must have one matching Google identity and the same confirmed `@findmydoc.eu` address. The server accepts a
    platform identity or an unclassified account with Google as its only identity provider. A clinic onboarding
-   marker or a conflicting classification blocks sign-in. The server checks the Supabase user ID and email
-   address across all three principal collections. It reads the account's [revocation marker](#revocation-and-capability-removal)
-   before it contacts Directory. A newer revocation prevents the pending sign-in from granting access.
+   marker or a conflicting classification blocks sign-in. Before contacting Directory, the server reads the
+   account's [revocation marker](#revocation-and-capability-removal) and checks the Supabase user ID and email
+   address across all three principal collections. A newer revocation blocks the pending sign-in.
 3. [Workload Identity Federation](../../src/auth/workspace/credentials.ts) supplies a short-lived Directory reader
    independently of the staff login. The [Directory check](../../src/auth/workspace/directory.ts) reads the
    account by Google ID and all three direct group lists in parallel. It verifies the primary address and follows
@@ -173,18 +173,23 @@ Payload keeps the additional capabilities on an unchanged role or a promotion to
 A downgrade from Admin or a switch between Support and Content Manager in either direction clears both
 `conversation-moderation` and `inquiry-retention`. A later promotion never restores cleared grants.
 
-The [approval transaction](../../src/auth/workspace/approvals.ts) checks the original staff ID, role,
-Supabase user and primary address again. A role change takes the same lock as a grant update. Payload
-writes the role and any capability changes together, checks the saved values and approves the session
-in that transaction. A failure rolls back the changes. A different role advances the revocation revision,
-so older Google sessions stay invalid even if the original role returns.
+The [approval transaction](../../src/auth/workspace/approvals.ts) checks the original staff ID,
+Supabase user and primary address again. If the role changed during the check, the server requires
+proof that another Workspace check set the current role for the same identity in the same
+[eligibility period](#revocation-and-capability-removal). A manual role edit supplies no such proof.
+Payload takes the same lock as a grant update, writes the role and any capability changes together
+and verifies the saved values. A failure rolls back the changes.
 
 Before contacting Directory, the server obtains a sequence ID for the consumed challenge or renewal claim
 from private Payload storage. It stores the latest confirmed ID per user and environment separately from
-session validity. An older response cannot change a role after a newer
-confirmation, even when both checks share a timestamp. Concurrent confirmations of the same role can
-keep their own sessions. Normal requests within the [30-minute window](#workspace-eligibility-during-a-session)
-need no extra lookup for this ordering.
+session validity. The higher sequence ID decides between conflicting role confirmations, even when
+both checks share a timestamp. Concurrent confirmations of the same role can keep their own sessions.
+Normal requests within the [30-minute window](#workspace-eligibility-during-a-session) need no extra lookup.
+
+A role change advances the revision and invalidates earlier Google sessions even if the original role
+returns. A concurrent renewal can still apply a newer role decision if it owns the check and verifies
+the original signed approval. It cannot reopen the invalidated session. The staff member must sign in
+again. A fresh sign-in can receive its own approval in the transaction that applies the new role.
 
 ### Session lifetime
 
@@ -232,7 +237,7 @@ Reaching the takeover deadline alone never removes an ownership record.
 
 | Directory result at sign-in or recheck | Effect on existing staff |
 | --- | --- |
-| Active account with a unique [role decision](#workspace-role-changes) | Payload applies the selected role and a new 30-minute window starts for this session. |
+| Active account with a unique [role decision](#workspace-role-changes) | Payload applies the latest confirmed role. A successful sign-in or renewal starts a new 30-minute window for that session. |
 | Verified account with confirmed absence from all three direct role groups | The Website starts [revocation and capability removal](#revocation-and-capability-removal). This also applies to suspended and archived accounts. |
 | Confirmed suspension or archival without confirmed loss of every group | The Website revokes existing Google approvals and keeps additional capabilities. A failed or timed-out group lookup does not invalidate a suspension verified before the deadline. |
 | Active account in both specialist groups | The Website revokes earlier Google approvals for this account in this environment and leaves the role and additional capabilities unchanged. |
@@ -264,11 +269,13 @@ revision and blocks older positive checks, including sign-ins still awaiting con
 even when the staff member has no additional capabilities or all grants are newer than the removal evidence.
 The marker also identifies the period since the last reactivation. A keyed digest binds that
 period to the environment, Supabase user, Google identity, staff record, role and configuration.
-Overlapping checks for the same binding can still prove group loss during this period, even after
-repeated suspensions or a completed capability removal.
+A role change keeps the same period. For example, a suspension confirmed during a promotion
+revokes the new Admin approval even if the promotion commits first. Overlapping checks can still
+prove group loss after a role change, repeated suspensions or a completed capability removal.
 
 When Payload commits the first session approval after revocation, a new period and a new revision
-begin. Other valid sign-ins that read the same last revocation can complete if the role stayed the same.
+begin, even if the role changes at the same time. Other valid sign-ins that read the same last
+revocation can complete if the role stayed the same.
 A delayed denial from before reactivation cannot revoke these sessions or clear new grants.
 
 After the privilege guard accepts an update, the [staff change hook](../../src/collections/PlatformStaff/hooks/guardRoleChange.ts)

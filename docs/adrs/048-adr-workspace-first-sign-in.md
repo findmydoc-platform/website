@@ -5,7 +5,7 @@
 | Name | Content |
 | --- | --- |
 | Author | Codex |
-| Version | 0.2 |
+| Version | 0.3 |
 | Date | 01.01.2027 |
 | Status | Draft |
 
@@ -53,9 +53,11 @@ blocks sign-in. The server never converts accounts or reassigns identities.
 
 The same trusted server applies a changed role when it approves a new Google session or
 [renews an existing approval](../security/authentication-system.md#workspace-eligibility-during-a-session).
-Payload verifies the original identity, staff ID and role again. It writes the selected role, any capability
-changes and the approval in one transaction. A role change invalidates earlier Google approvals in that
-environment. A delayed result cannot reverse a later confirmation.
+Payload verifies the original identity, staff ID and current role. It applies the latest confirmed role
+and any capability changes in the same transaction as the approval decision. A role change invalidates
+earlier Google approvals in that environment. Concurrent checks for the same identity can still revoke
+access or apply a newer role without reopening those sessions. Only a successful sign-in after revocation
+starts a new [eligibility period](../security/authentication-system.md#revocation-and-capability-removal).
 
 Password sign-in still requires an existing staff record. Ordinary protected requests cannot provision staff.
 Payload continues to authorize each operation. The other rules in ADR 025 remain in force. The

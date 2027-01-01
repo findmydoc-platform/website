@@ -214,6 +214,66 @@ describe('Private per-session Workspace grant', () => {
     )
   })
 
+  it('applies a second loss covering a newer grant after the first cleanup completed', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    await recordRights([], [retention])
+    const earlier = { ...active, grants: await readGrantVersions(payload, staff.staffId) }
+    await recordRights([retention], [retention, moderation])
+    const later = { ...active, grants: await readGrantVersions(payload, staff.staffId) }
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention, moderation] })
+    await revokeWorkspaceAccess(payload, earlier, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [moderation] } }),
+    )
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [moderation] })
+    await revokeWorkspaceAccess(payload, later, staff, 'removed')
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+    expect(await approvedStaff(payload, active)).toBeNull()
+  })
+
+  it('keeps a pending loss covering both rights when an older loss covers only one', async () => {
+    const active = binding()
+    await recordRights([], [retention])
+    const earlier = { ...active, grants: await readGrantVersions(payload, staff.staffId) }
+    await recordRights([retention], [retention, moderation])
+    const later = { ...active, grants: await readGrantVersions(payload, staff.staffId) }
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention, moderation] })
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+    await expect(revokeWorkspaceAccess(payload, later, staff, 'removed')).rejects.toThrow()
+    await revokeWorkspaceAccess(payload, earlier, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
+  it('binds a pending removal to the same staff role and configuration across a suspension', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+    await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow()
+    const pending = { ...active, revision: await workspaceRevision(payload, subject) }
+    const other = { ...pending, config: { ...pending.config, clientId: 'other' } }
+    await expect(approveSession(payload, other, staff, Date.now())).rejects.toThrow(
+      'Pending Workspace removal mismatch',
+    )
+    staffLookup.mockResolvedValue({ ...principal, role: 'support', capabilities: [retention] })
+    await expect(approveSession(payload, pending, { ...staff, role: 'support' }, Date.now())).rejects.toThrow(
+      'Pending Workspace removal mismatch',
+    )
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    await expect(revokeWorkspaceAccess(payload, other, staff, 'suspended')).rejects.toThrow(
+      'Pending Workspace removal mismatch',
+    )
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).toHaveBeenCalledTimes(1)
+    expect(await approveSession(payload, pending, staff, Date.now())).toBe(true)
+    expect(payload.update).toHaveBeenCalledTimes(2)
+  })
+
   it('does not drop the earlier grant snapshot if a suspension follows failed removal', async () => {
     const active = binding()
     await recordRights([], [retention])
@@ -419,7 +479,7 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, parallel)).toMatchObject(staff)
   })
 
-  it('applies confirmed removal from the same check generation only once, including after a prior revocation', async () => {
+  it('ignores a repeated loss after a new grant even when the staff member was previously suspended', async () => {
     const active = binding()
     staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
     await revokeWorkspaceAccess(payload, active, staff, 'suspended')
@@ -445,7 +505,8 @@ describe('Private per-session Workspace grant', () => {
     expect(payload.update).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
     )
-    staffLookup.mockResolvedValue({ ...principal, capabilities: ['conversation-moderation'] })
+    await recordRights([], [moderation])
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [moderation] })
     await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
     expect(payload.update).toHaveBeenCalledTimes(1)
   })
@@ -574,11 +635,13 @@ describe('Private per-session Workspace grant', () => {
     const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
     await approveSession(payload, next, staff, Date.now())
     expect(await approvedStaff(payload, next)).toMatchObject(staff)
-    await revokeWorkspaceAccess(payload, next, staff, 'removed')
+    const removal = { ...next, revision: await workspaceRevision(payload, subject) }
+    await revokeWorkspaceAccess(payload, removal, staff, 'removed')
     expect(await approvedStaff(payload, next)).toBeNull()
     const revision = await workspaceRevision(payload, subject)
-    staffLookup.mockResolvedValue({ ...current, capabilities: ['conversation-moderation'] })
-    await revokeWorkspaceAccess(payload, next, staff, 'removed')
+    await recordRights([], [moderation])
+    staffLookup.mockResolvedValue({ ...current, capabilities: [moderation] })
+    await revokeWorkspaceAccess(payload, removal, staff, 'removed')
     expect(await workspaceRevision(payload, subject)).toEqual(revision)
     expect(payload.update).not.toHaveBeenCalled()
   })

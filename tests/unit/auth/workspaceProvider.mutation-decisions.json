@@ -2,7 +2,7 @@
   "linked-identity-requires-an-array": {
     "kind": "equivalent",
     "reason": "The first operand rejects a missing Google identity. Since that identity is read from identities?.[0], the second operand can read identities.length only when identities exists.",
-    "sourceSha256": "9b409379341c7b96df2ba3c786fa843584127552056101e4b5c947993a368060",
+    "sourceSha256": "257b16a4205620406ec03beb5a26f055cfce649d422ed31a06a6644fab2e15f8",
     "mutant": {
       "line": 55,
       "column": 18,

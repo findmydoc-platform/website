@@ -344,8 +344,9 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     expect(provider.calls).toMatchObject({ directory: 10, credentials: 4, login: 1, unexpected: 0 })
   })
 
-  it('coalesces requests across separate Payload instances sharing the approval store', async () => {
+  it('shares a renewed role across separate Payload instances waiting on the same check', async () => {
     await signIn()
+    provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })
     await advance(1_800_000)
     const lookup = delayAccountRead()
     const first = principal()
@@ -370,10 +371,10 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     } finally {
       lookup.release()
     }
-    expect(await first).toMatchObject({ id: staff.id, role: staff.role })
+    expect(await first).toMatchObject({ id: staff.id, role: 'content-manager' })
     expect(await remote).toMatchObject({
       status: 'authenticated',
-      authData: { workspace: { staffId: staff.id, role: staff.role } },
+      authData: { workspace: { staffId: staff.id, role: 'content-manager' } },
     })
     expect(provider.calls).toMatchObject({ directory: 10, credentials: 4, login: 1 })
   })
@@ -456,25 +457,136 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     expect(await principal()).toMatchObject({ id: staff.id, capabilities: staff.capabilities })
   })
 
-  async function readClinicGroups() {
+  function directGroups(...roles: PlatformStaff['role'][]) {
+    for (const address of Object.values(provider.roleGroups)) provider.groups.set(address, { members: [] })
+    for (const role of roles) provider.groups.set(provider.roleGroups[role], { members: [provider.direct] })
+  }
+
+  async function readOperation(path: string, sessionId = provider.sessionId) {
     const headers = new Headers(requestHeaders)
-    headers.set('authorization', 'Bearer ' + (await provider.session()))
-    return handleEndpoints({
-      config,
-      request: new Request(provider.origin + '/api/clinicGroups', { headers }),
-    })
+    headers.set('authorization', 'Bearer ' + (await provider.session(sessionId)))
+    if (path === 'ui-copy/editor/drafts') headers.set('origin', 'https://editor.example.invalid')
+    return handleEndpoints({ config, request: new Request(provider.origin + '/api/' + path, { headers }) })
   }
 
   it('applies the Support role on the first clinic group request after the Admin approval expires', async () => {
     await signIn()
     provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
     await advance(1_800_000)
-    expect((await readClinicGroups()).status).toBe(200)
+    expect((await readOperation('clinicGroups')).status).toBe(200)
     expect(await principal()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
     expect(await stored()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
   })
 
-  it.each(['outage', 'unconfirmed', 'partial', 'overlap', 'inactive', 'mismatch', 'foreign', 'role-change'])(
+  it('applies the narrower Content Manager role to Holding before serving the first expired session', async () => {
+    await signIn()
+    directGroups('admin', 'content-manager')
+    await advance(1_800_000)
+    const user = { ...provider.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
+    const grant = await approveHoldingStaff(user, provider.sessionId, new Headers(requestHeaders))
+    expect(grant).toMatchObject({ staffId: staff.id, role: 'content-manager' })
+    expect((await readOperation('clinicGroups')).status).toBe(403)
+    expect(await principal()).toMatchObject({ id: staff.id, role: 'content-manager', capabilities: [] })
+    expect(provider.calls.credentials).toBe(4)
+  })
+
+  describe.each(['sign-in', 'recheck'] as const)('Role changes at %s', (source) => {
+    it.each([
+      ['support', 'content-manager'],
+      ['content-manager', 'support'],
+      ['support', 'admin'],
+      ['content-manager', 'admin'],
+    ] as const)('applies %s to %s to the same staff member and protected operations', async (from, role) => {
+      vi.stubEnv('UI_COPY_RUNTIME_PREVIEW', 'true')
+      vi.stubEnv('UI_COPY_EDITOR_SERVICE_ORIGIN', undefined)
+      vi.stubEnv('UI_COPY_EDITOR_ORIGIN', 'https://editor.example.invalid')
+      directGroups(from)
+      await signIn()
+      await setCapabilities(staff.capabilities)
+      expect(await principal()).toMatchObject({ id: staff.id, role: from, capabilities: staff.capabilities })
+      const session = source === 'sign-in' ? provider.secondSession : provider.sessionId
+      directGroups(role)
+      if (source === 'sign-in') await signIn(session)
+      else await advance(1_800_000)
+      expect((await readOperation('clinicGroups', session)).status).toBe(role === 'content-manager' ? 403 : 200)
+      if (target === 'preview') {
+        const drafts = await readOperation('ui-copy/editor/drafts', session)
+        expect(drafts.status).toBe(role === 'support' ? 403 : 200)
+        if (role !== 'support') expect(await drafts.json()).toEqual({ drafts: [] })
+      }
+      const access = { id: staff.id, role, capabilities: role === 'admin' ? staff.capabilities : [] }
+      const admin = await payload.auth({ headers: new Headers(requestHeaders) })
+      expect(admin.permissions.canAccessAdmin).toBe(true)
+      expect(admin.user).toMatchObject(access)
+      expect(await stored()).toMatchObject({ ...access, supabaseUserId: subject, email })
+      if (source === 'sign-in') expect([401, 403, 404]).toContain((await readStaff()).status)
+      expect(provider.calls).toMatchObject({ credentials: 4, unexpected: 0 })
+    })
+
+    it.each([{ roles: ['support', 'content-manager'] }, { roles: ['admin', 'support', 'content-manager'] }] as const)(
+      'revokes earlier approvals for $roles without changing the principal',
+      async ({ roles }) => {
+        await expireFirstSession()
+        const previous = await stored()
+        directGroups(...roles)
+        const warnings = vi.spyOn(payload.logger, 'warn')
+        const denied = source === 'sign-in' ? await attemptSignIn(randomUUID()) : await readStaff()
+        expect([401, 403, 404]).toContain(denied.status)
+        expect(warnings).toHaveBeenCalledWith({ event: 'auth.workspace.role_overlap', roles })
+        expect(await stored()).toEqual(previous)
+        directGroups('admin')
+        for (const id of [provider.sessionId, provider.secondSession])
+          expect([401, 403, 404]).toContain((await readStaff(id)).status)
+        expect(await principal()).toBeNull()
+        await signIn(randomUUID())
+        expect(await principal()).toMatchObject({ id: staff.id, role: staff.role, capabilities: staff.capabilities })
+        expect(provider.calls.credentials).toBe(8)
+      },
+    )
+
+    it('does not apply an older promotion after a newer Support confirmation at the same time', async () => {
+      directGroups('support')
+      await signIn()
+      if (source === 'recheck') await advance(1_800_000)
+      directGroups('admin')
+      const gate = delayAccountRead()
+      const promotion = source === 'sign-in' ? attemptSignIn(randomUUID()) : readStaff()
+      try {
+        await gate.reached()
+        directGroups('support')
+        await signIn(provider.secondSession)
+      } finally {
+        gate.release()
+      }
+      expect([401, 403, 404]).toContain((await promotion).status)
+      expect(await stored()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
+      expect(await principal()).toMatchObject({ id: staff.id, role: 'support' })
+      expect((await readStaff(provider.secondSession)).status).toBe(200)
+    })
+  })
+
+  it('keeps copied Admin cookies and bearer tokens invalid after a role round trip', async () => {
+    await signIn()
+    const copied = new Map(browser)
+    const headers = new Headers(requestHeaders)
+    headers.set('authorization', 'Bearer ' + provider.auth.lastToken)
+    await signIn(provider.secondSession)
+    expect((await readStaff()).status).toBe(200)
+    directGroups('support')
+    await signIn(randomUUID())
+    expect(await principal()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
+    directGroups('admin')
+    await signIn(randomUUID())
+    expect(await principal()).toMatchObject({ id: staff.id, role: 'admin', capabilities: [] })
+    browser.clear()
+    for (const [name, value] of copied) browser.set(name, value)
+    expect(await principal()).toBeNull()
+    expect((await payload.auth({ headers })).user).toBeNull()
+    expect([401, 403, 404]).toContain((await readStaff(provider.secondSession)).status)
+    expect(provider.calls.credentials).toBe(8)
+  })
+
+  it.each(['outage', 'unconfirmed', 'partial', 'inactive', 'mismatch', 'foreign'])(
     'denies an uncertain recheck (%s) and retries without losing the account or capabilities',
     async (problem) => {
       await signIn()
@@ -492,11 +604,6 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       }
       if (problem === 'partial') groups.set(roleGroups.support, {})
       if (problem === 'inactive') groups.set(roleGroups.admin, { members: [{ ...direct, status: 'SUSPENDED' }] })
-      if (problem === 'overlap') {
-        groups.set(roleGroups.admin, { members: [direct] })
-        groups.set(roleGroups.support, { members: [direct] })
-      }
-      if (problem === 'role-change') groups.set(roleGroups.support, { members: [direct] })
       if (problem === 'mismatch') account.primaryEmail = 'other-' + email
       if (problem === 'foreign') account.id = randomUUID()
       expect(await principal()).toBeNull()
@@ -1086,10 +1193,11 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       expect(await principal()).toBeNull()
       expect(provider.calls.directory).toBe(10)
       await nextSession()
+      directGroups('content-manager')
       await signIn()
-      expect(await principal()).toMatchObject({ id: staff.id, role: staff.role, capabilities: [] })
+      expect(await principal()).toMatchObject({ id: staff.id, role: 'content-manager', capabilities: [] })
       for (const prior of [first, second]) expect([401, 403, 404]).toContain((await readStaff(prior)).status)
-      expect(provider.calls.directory).toBe(5)
+      expect(provider.calls.directory).toBe(4)
       expect(await payload.findByID({ collection: 'posts', id: post.id, draft: true, depth: 0 })).toMatchObject({
         authors: [staff.id],
       })
@@ -1160,28 +1268,33 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     for (const prior of [sessionId, secondSession]) expect([401, 403, 404]).toContain((await readStaff(prior)).status)
   })
 
-  it('rolls back pending cleanup with a failed new approval and keeps prior sessions revoked on retry', async () => {
+  it('rolls back a role change and pending cleanup with a failed approval and keeps prior sessions revoked on retry', async () => {
     await expireFirstSession()
     const { sessionId, secondSession } = provider
     provider.groups.set(provider.roleGroups.admin, { members: [] })
     await withFailedCapabilityRemoval(async () => {
       expect([401, 403, 404]).toContain((await readStaff()).status)
       expect([401, 403, 404]).toContain((await readStaff(secondSession)).status)
-      expect((await stored()).capabilities).toEqual(staff.capabilities)
+      expect(await stored()).toMatchObject({ role: staff.role, capabilities: staff.capabilities })
     })
     browser.clear()
     await nextSession()
+    directGroups('support')
     const failed = provider.sessionId
     const hooks = payload.collections['payload-kv'].config.hooks
     const beforeChange = hooks.beforeChange
-    let cleaned: PlatformStaff['capabilities']
+    let cleaned: PlatformStaff | undefined
     hooks.beforeChange = [
       ...beforeChange,
       async ({ data, req }) => {
         if (data.data?.staffId === staff.id) {
-          cleaned = (
-            await payload.findByID({ collection: 'platformStaff', id: staff.id, overrideAccess: true, req, depth: 0 })
-          ).capabilities
+          cleaned = await payload.findByID({
+            collection: 'platformStaff',
+            id: staff.id,
+            overrideAccess: true,
+            req,
+            depth: 0,
+          })
           throw new Error('Synthetic approval write failed')
         }
         return data
@@ -1189,18 +1302,19 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     ]
     try {
       expect((await attemptSignIn()).status).toBe(503)
-      expect(cleaned).toEqual([])
+      expect(cleaned).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
       expect(browser.size).toBe(0)
       expect(provider.calls.revocations).toBe(1)
-      expect((await stored()).capabilities).toEqual(staff.capabilities)
+      expect(await stored()).toMatchObject({ role: staff.role, capabilities: staff.capabilities })
       for (const prior of [sessionId, secondSession, failed])
         expect([401, 403, 404]).toContain((await readStaff(prior)).status)
     } finally {
       hooks.beforeChange = beforeChange
     }
     await nextSession()
+    directGroups('support')
     await signIn()
-    expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
+    expect(await principal()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
     expect((await stored()).capabilities).toEqual([])
     for (const prior of [sessionId, secondSession, failed])
       expect([401, 403, 404]).toContain((await readStaff(prior)).status)

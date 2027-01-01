@@ -106,6 +106,22 @@ function fixture(afterRead?: (collection: string, rows: Record<string, Row[]>, d
 }
 
 describe('current personal notification feed', () => {
+  it('keeps decimal reviews in the feed without rounding their score to whole stars', async () => {
+    const { req, rows } = fixture()
+    rows.reviews = [
+      { id: 1, clinic: 8, status: 'approved', starRating: 4.25, publicAuthorName: 'First author' },
+      { id: 2, clinic: 9, status: 'approved', starRating: 5, publicAuthorName: 'Second author' },
+    ]
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    if (page.mode !== 'page') throw new Error('Expected personal page')
+    expect(page.items).toMatchObject([
+      { destination: { reviewId: '1' }, display: { displayName: 'First author' } },
+      { destination: { reviewId: '2' }, display: { displayName: 'Second author', rating: 5 } },
+    ])
+    expect(page.items[0]?.display).not.toHaveProperty('rating')
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: page.items.length })
+  })
+
   it('projects the union of current eligible clinics with current clinic attribution and no foreign entries', async () => {
     const { req } = fixture()
     expect(await readClinicNotifications(req, { mode: 'page', view: 'unread' })).toMatchObject({

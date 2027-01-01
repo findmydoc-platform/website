@@ -486,6 +486,7 @@ describe('clinic related collection revalidation hooks', () => {
 
   it.each([
     { label: 'approval', before: { status: 'pending', clinic: 13, doctor: 52 }, after: {} },
+    { label: 'approval with omitted private text', before: { status: 'pending', comment: undefined }, after: {} },
     { label: 'withdrawal', before: {}, after: { withdrawalState: 'withdrawn', clinic: 13, doctor: 52 } },
     { label: 'removal', before: {}, after: { publicMeasure: 'removed', clinic: 13, doctor: 52 } },
     { label: 'text edit', before: { doctor: 52 }, after: { doctor: 52, comment: 'Edited review' } },

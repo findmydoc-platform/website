@@ -46,6 +46,8 @@ vi.mock('@payloadcms/storage-s3', () => ({
   s3Storage: () => (incomingConfig: unknown) => incomingConfig,
 }))
 
+const futureReviewAt = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1_000).toISOString()
+
 describe('inquiry moderation lifecycle', () => {
   let payload: Payload
   let patientReq: PayloadRequest
@@ -183,7 +185,7 @@ describe('inquiry moderation lifecycle', () => {
     const hold = await placeInquiryLegalHold(moderatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt: new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString(),
+      reviewAt: futureReviewAt(),
       targetId: receipt.reportId,
       targetType: 'moderation-case',
     })
@@ -1135,7 +1137,7 @@ describe('inquiry moderation lifecycle', () => {
     const conversationHold = await placeInquiryLegalHold(moderatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt: new Date(reconciledAt.getTime() + 24 * 60 * 60 * 1_000).toISOString(),
+      reviewAt: futureReviewAt(),
       targetId: report.reportId,
       targetType: 'moderation-case',
     })

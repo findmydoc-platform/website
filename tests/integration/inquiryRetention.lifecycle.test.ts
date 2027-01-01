@@ -39,8 +39,9 @@ import {
   createPatientTestUser,
 } from '../fixtures/testUsers'
 
+const futureReviewAt = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1_000).toISOString()
+
 describe('inquiry retention lifecycle', () => {
-  const reviewAt = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString()
   let payload: Payload
   let operatorReq: PayloadRequest
   let operatorId: number | string
@@ -223,7 +224,7 @@ describe('inquiry retention lifecycle', () => {
     const placed = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt,
+      reviewAt: futureReviewAt(),
       targetId: String(inquiryId),
       targetType: 'inquiry',
     })
@@ -295,14 +296,14 @@ describe('inquiry retention lifecycle', () => {
       placeInquiryLegalHold(operatorReq, {
         reasonCategory: 'litigation',
         responsibleFunction: 'legal',
-        reviewAt,
+        reviewAt: futureReviewAt(),
         targetId: String(inquiryId),
         targetType: 'inquiry',
       }),
       placeInquiryLegalHold(parallelOperatorReq, {
         reasonCategory: 'litigation',
         responsibleFunction: 'legal',
-        reviewAt,
+        reviewAt: futureReviewAt(),
         targetId: String(inquiryId),
         targetType: 'inquiry',
       }),
@@ -329,7 +330,7 @@ describe('inquiry retention lifecycle', () => {
     const replacement = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt,
+      reviewAt: futureReviewAt(),
       targetId: String(inquiryId),
       targetType: 'inquiry',
     })
@@ -499,7 +500,7 @@ describe('inquiry retention lifecycle', () => {
     const hold = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'legal-request',
       responsibleFunction: 'legal',
-      reviewAt,
+      reviewAt: futureReviewAt(),
       targetId: String(created.inquiry.id),
       targetType: 'inquiry',
     })
@@ -973,7 +974,7 @@ describe('inquiry retention lifecycle', () => {
     const packageHold = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'legal-request',
       responsibleFunction: 'legal',
-      reviewAt,
+      reviewAt: futureReviewAt(),
       targetId: String(created.inquiry.id),
       targetType: 'inquiry',
     })
@@ -997,7 +998,7 @@ describe('inquiry retention lifecycle', () => {
         placeInquiryLegalHold(parallelOperatorReq, {
           reasonCategory: 'legal-request',
           responsibleFunction: 'legal',
-          reviewAt,
+          reviewAt: futureReviewAt(),
           targetId: String(created.inquiry.id),
           targetType: 'inquiry',
         }),

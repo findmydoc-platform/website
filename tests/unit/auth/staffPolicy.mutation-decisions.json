@@ -1,0 +1,13 @@
+{
+  "only-continuity-has-expiry": {
+    "kind": "equivalent",
+    "reason": "The strict release schema accepts expiresAt only in the continuity phase. The preceding password branch returns immediately. For Google-only the extra comparison of undefined with the current time is always false, so it leaves the password decision unchanged.",
+    "sourceSha256": "420b1331ce32fea33287d25e3d835ecb88d441164834519aaab26ff0a440e19c",
+    "mutant": {
+      "line": 72,
+      "column": 41,
+      "mutatorName": "ConditionalExpression",
+      "replacement": "true"
+    }
+  }
+}

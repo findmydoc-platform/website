@@ -400,6 +400,29 @@ describe('recovery from Auth request through the real static catalog and shared 
     expect(deliver).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the recovery batch available for a patient behind a full page of blocked staff requests', async () => {
+    const store = fixture('patients')
+    const patient = await store.actions.reserveRecovery({ email, context: store.context })
+    for (let index = 0; index < 25; index++) {
+      const target = `staff-${index}@example.test`
+      store.rows.platformStaff!.set(100 + index, {
+        ...store.principal,
+        id: 100 + index,
+        email: target,
+        supabaseUserId: randomUUID(),
+      })
+      const staff = await store.actions.reserveRecovery({
+        email: target,
+        context: signedContext(target, 'test', `198.51.100.${index + 20}`, store.now()),
+      })
+      expect(staff).toMatchObject({ actionType: 'platform-recovery', state: 'pending' })
+    }
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    await prepareCommittedRecoveries(store.req, { deadline: store.now() + 30000, now: store.now })
+    expect(store.rows.authActions!.get(patient!.id)?.state).toBe('active')
+    expect(store.rows.transactionalEmailOutbox!.size).toBe(1)
+  })
+
   it.each(['queued', 'prepared'])(
     'suppresses an earlier %s staff recovery before delivery and during retries',
     async (state) => {

@@ -946,6 +946,7 @@
       ]
     },
     "staff-policy": {
+      "decisions": "tests/unit/auth/staffPolicy.mutation-decisions.json",
       "mutate": "src/auth/workspace/staffPolicy.ts:59-76",
       "tests": ["tests/unit/auth/staffRelease.test.ts"],
       "dependencies": [

@@ -18,6 +18,7 @@ import { workspaceDecision } from './eligibility'
 import { googleIdentity } from './identity'
 import { readChallenge } from './nonce'
 import { provisionStaff } from './provisioning'
+import type { StaffTrial } from './staffRelease'
 
 export async function signInWithWorkspace(
   payload: Payload,
@@ -26,6 +27,7 @@ export async function signInWithWorkspace(
   credential: string,
   requestSignal: AbortSignal,
   workloadToken: string | null,
+  trial?: StaffTrial,
 ) {
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(20000)])
   const challenge = readChallenge(cookie, payload.secret, config.clientId)
@@ -59,10 +61,21 @@ export async function signInWithWorkspace(
     const revision = await workspaceRevision(payload, verified.subject)
     const principal = await resolvePrincipalBinding(payload, verified.subject, identity.email)
     if (!principal) return false
+    if (
+      trial &&
+      (trial.subject !== verified.subject ||
+        current.app_metadata.user_type !== 'platform' ||
+        principal.kind !== 'existing' ||
+        principal.id !== trial.id ||
+        principal.role !== 'admin')
+    )
+      return false
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config, revision }
     const evidence = await readWorkspaceEligibility(config, identity, { requestSignal: signal, workloadToken })
     const checkedAt = Date.now()
     const decision = workspaceDecision(evidence, payload.logger)
+    if (trial && (typeof decision === 'string' || decision.role !== 'admin' || checkedAt >= trial.expiresAt))
+      return false
     if (decision === 'denied') return false
     if (typeof decision === 'string') {
       if (principal.kind !== 'existing') return false
@@ -100,6 +113,7 @@ export async function signInWithWorkspace(
     const observed = { staffId: staff.id, role: observedRole }
     session = binding
     if (!(await approveSession(payload, binding, observed, { id, checkedAt, ...decision }))) return false
+    if (trial && Date.now() >= trial.expiresAt) return false
     signal.throwIfAborted()
     published = await pending.commitSession()
     return published

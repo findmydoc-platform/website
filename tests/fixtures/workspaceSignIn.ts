@@ -4,6 +4,14 @@ import { vi } from 'vitest'
 
 export const workspaceOrigin = 'http://localhost:3000'
 export const previewOrigin = 'https://preview.findmydoc.eu'
+export const productionOrigin = 'https://findmydoc.eu'
+export const productionRelease = {
+  origin: productionOrigin,
+  deployment: 'dpl_offlineproduction',
+  commit: 'a'.repeat(40),
+  version: 'v1.0.0',
+  authOrigin: 'https://offline.supabase.co',
+} as const
 export const workspaceClient = '555555555555-offline.apps.googleusercontent.com'
 const roleGroups = {
   admin: 'offline-admin@findmydoc.eu',
@@ -11,13 +19,21 @@ const roleGroups = {
   'content-manager': 'offline-content@findmydoc.eu',
 }
 const authOrigin = 'https://offline.supabase.co'
+export const productionWorkspace = {
+  authOrigin,
+  clientId: workspaceClient,
+  groups: roleGroups,
+  serviceAccount: 'reader@offline-project.iam.gserviceaccount.com',
+  audience:
+    '//iam.googleapis.com/projects/555555555555/locations/global/workloadIdentityPools/offline/providers/offline',
+}
 const issuer = 'https://accounts.google.com'
 const keyPair = generateKeyPair('RS256')
 
 export async function workspaceProvider(
   subject: string,
   email: string,
-  target: 'development' | 'preview' = 'development',
+  target: 'development' | 'preview' | 'production' = 'development',
 ) {
   const keys = await keyPair
   const publicKey = { ...(await exportJWK(keys.publicKey)), alg: 'RS256', use: 'sig', kid: 'offline-google' }
@@ -57,18 +73,19 @@ export async function workspaceProvider(
       .setExpirationTime('1h')
       .setProtectedHeader({ alg: 'HS256' })
       .sign(signingKey)
-  const deployment = 'dpl_offlinepreview'
+  const deployment = target === 'production' ? productionRelease.deployment : 'dpl_offlinepreview'
   const preview = target === 'preview'
-  const origin = preview ? previewOrigin : workspaceOrigin
+  const hosted = target !== 'development'
+  const origin = preview ? previewOrigin : hosted ? productionOrigin : workspaceOrigin
   const workloadIdentity = () =>
-    new SignJWT({ environment: target, ...(preview ? { deployment_id: deployment } : {}) })
+    new SignJWT({ environment: target, ...(hosted ? { deployment_id: deployment } : {}) })
       .setExpirationTime('10m')
       .setProtectedHeader({ alg: 'HS256' })
       .sign(signingKey)
   let oidc = await workloadIdentity()
   async function rotateWorkloadIdentity() {
     oidc = await workloadIdentity()
-    if (!preview) vi.stubEnv('VERCEL_OIDC_TOKEN', oidc)
+    if (!hosted) vi.stubEnv('VERCEL_OIDC_TOKEN', oidc)
     return oidc
   }
   const google = async (nonce: string, overrides: Record<string, unknown> = {}) =>
@@ -216,10 +233,12 @@ export async function workspaceProvider(
   }
   function install() {
     for (const [name, value] of Object.entries({
-      VERCEL: preview ? '1' : undefined,
+      VERCEL: hosted ? '1' : undefined,
       VERCEL_ENV: target,
       VERCEL_TARGET_ENV: target,
-      VERCEL_DEPLOYMENT_ID: preview ? deployment : undefined,
+      VERCEL_DEPLOYMENT_ID: hosted ? deployment : undefined,
+      DEPLOYMENT_COMMIT_SHA: target === 'production' ? productionRelease.commit : undefined,
+      RELEASE_VERSION: target === 'production' ? productionRelease.version : undefined,
       GOOGLE_WORKSPACE_PREVIEW_ENABLED: preview ? 'true' : undefined,
       NEXT_PUBLIC_DEPLOYMENT_ENV: target,
       NEXT_PUBLIC_VERCEL_ENV: target,
@@ -228,7 +247,7 @@ export async function workspaceProvider(
       NEXT_PUBLIC_SUPABASE_URL: authOrigin,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline-only',
       SUPABASE_SERVICE_ROLE_KEY: 'offline-admin-only',
-      VERCEL_OIDC_TOKEN: preview ? undefined : oidc,
+      VERCEL_OIDC_TOKEN: hosted ? undefined : oidc,
       GOOGLE_WORKSPACE_CLIENT_ID: workspaceClient,
       GOOGLE_WORKSPACE_ADMIN_GROUP: roleGroups.admin,
       GOOGLE_WORKSPACE_SUPPORT_GROUP: roleGroups.support,

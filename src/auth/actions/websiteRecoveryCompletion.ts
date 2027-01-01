@@ -20,6 +20,7 @@ import { websiteRecoveryProgress } from './websiteRecoveryProgress'
 import { completeInquiryPreparationAccount } from '@/features/inquiryCommunication/service'
 import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
 import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 import { isSupabasePasswordRejection } from '@/auth/utilities/supabaseAuthPolicy'
 
 export class InvalidWebsiteRecovery extends Error {}
@@ -155,7 +156,9 @@ export async function websiteRecoveryAuthority() {
           } else {
             const client = await createClient(execution.signal)
             execution.assertActive()
-            const result = await readSupabaseSessionUser(client.auth)
+            const result = await readSupabaseSessionUser(client.auth, undefined, undefined, () =>
+              staffPasswordAllowed(payload),
+            )
             execution.assertActive()
             if (result.error) providerFailure(result.error)
             if (
@@ -223,7 +226,9 @@ export async function websiteRecoveryAuthority() {
           }
           const client = await createClient(execution.signal)
           execution.assertActive()
-          const identity = await readSupabaseSessionUser(client.auth)
+          const identity = await readSupabaseSessionUser(client.auth, undefined, undefined, () =>
+            staffPasswordAllowed(payload),
+          )
           execution.assertActive()
           if (identity.error) providerFailure(identity.error)
           if (

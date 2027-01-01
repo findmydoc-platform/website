@@ -70,6 +70,24 @@ describe('jwtValidation edge cases', () => {
   })
 
   describe('sign-in evidence', () => {
+    it('never promotes a refreshed password session to staff access under conflicting release settings', async () => {
+      try {
+        vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
+        vi.stubEnv('VERCEL_ENV', 'preview')
+        const { auth } = mockSupabaseClient
+        const user = makeSupabaseUser({ app_metadata: { user_type: 'platform', providers: ['google', 'email'] } })
+        auth.getUser.mockResolvedValue({ data: { user }, error: null })
+        auth.getClaims.mockResolvedValue({
+          data: { claims: { ...claims, amr: [...claims.amr, { method: 'token_refresh', timestamp: 1800000001 }] } },
+          error: null,
+        })
+        expect(await extractSupabaseUserData({ logger })).toBeNull()
+        expect(await validateSupabaseBearerToken({ token: 'refreshed', logger })).toEqual({ status: 'invalid' })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
     it('never promotes an OAuth session to an email session and never accepts a mixed first factor', async () => {
       const { auth } = mockSupabaseClient
       const user = makeSupabaseUser({ id: claims.sub, app_metadata: { user_type: 'platform' } })

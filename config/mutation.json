@@ -71,7 +71,7 @@
       ]
     },
     "clinic-queue-retention": {
-      "mutate": "src/features/inquiryCommunication/service.ts:1571-1573",
+      "mutate": "src/features/inquiryCommunication/service.ts:1594-1596",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/features/inquiryAggregate/tombstones.ts",
@@ -83,12 +83,27 @@
       ]
     },
     "clinic-queue-attachment": {
-      "mutate": "src/features/inquiryCommunication/queue.ts:197-199",
+      "mutate": "src/features/inquiryCommunication/queue.ts:238-240",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/features/inquiryAggregate/tombstones.ts",
         "src/features/inquiryCommunication/contracts.ts",
         "src/features/inquiryCommunication/service.ts",
+        "src/features/inquiryModeration/service.ts",
+        "tests/unit/helpers/mockUsers.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "patient-queue-reply": {
+      "mutate": "src/features/inquiryCommunication/service.ts:1148-1153",
+      "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/clinicAccountCompletionState.ts",
+        "src/auth/utilities/clinicParticipation.ts",
+        "src/auth/utilities/clinicStaffAssignment.ts",
+        "src/features/inquiryAggregate/tombstones.ts",
+        "src/features/inquiryCommunication/contracts.ts",
+        "src/features/inquiryCommunication/queue.ts",
         "src/features/inquiryModeration/service.ts",
         "tests/unit/helpers/mockUsers.ts",
         "tests/unit/helpers/testHelpers.ts"

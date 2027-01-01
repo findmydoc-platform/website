@@ -890,6 +890,7 @@
     "src/collections/PlatformContentMedia/index.ts": "Adds optional localized alt and caption fields. The media resolver tests cover language selection and preservation of original text.",
     "src/collections/Treatments.ts": "Adds an optional localized rich text field. The medical description integration tests cover both translations and the shared source.",
     "src/collections/common/mediaCollection.ts": "The two new field builders only return static Payload field definitions. The generated schema and media resolver tests cover the storage and read contracts.",
+    "src/app/api/auth/register/clinic/route.ts": "The specialty lookup reads only public top-level IDs and their parent field without doctor joins. Validation rules are unchanged. registerClinic.route.test.ts covers accepted and rejected selections. publicMedicalSpecialtyCategories.test.ts checks oversized IDs and the public read scope.",
     "src/auth/actions/patientVerificationContext.ts": "The only change adds the optional session identifier to the encrypted receipt schema. The patient-session target checks the identifier on a retry after the full cookie round trip.",
     "src/auth/actions/protocol/http.ts": "Only the import and local names of the provider functions changed. The session-password target covers the shared transport and runs again if this adapter changes."
   }

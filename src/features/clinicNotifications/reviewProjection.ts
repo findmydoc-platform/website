@@ -1,5 +1,17 @@
 import type { PayloadRequest } from 'payload'
 import { isReviewPubliclyVisible } from '@/collections/reviews/publicProjection'
+import type { Review } from '@/payload-types'
+
+const displayFields = {
+  status: true,
+  publicMeasure: true,
+  withdrawalState: true,
+  deletedAt: true,
+  starRating: true,
+  publicAuthorName: true,
+} as const
+
+type ReviewSource = Pick<Review, 'clinic'> & Partial<Pick<Review, keyof typeof displayFields>>
 
 export async function readClinicReviewNotificationProjections(
   req: PayloadRequest,
@@ -15,22 +27,10 @@ export async function readClinicReviewNotificationProjections(
     limit: ids.length,
     pagination: false,
     trash: true,
-    select: {
-      clinic: true,
-      ...(includeDisplay
-        ? ({
-            status: true,
-            publicMeasure: true,
-            withdrawalState: true,
-            deletedAt: true,
-            starRating: true,
-            publicAuthorName: true,
-          } as const)
-        : {}),
-    },
+    select: { clinic: true, ...(includeDisplay ? displayFields : {}) },
     where: { id: { in: ids } },
   })
-  const reviews = new Map(result.docs.map((review) => [String(review.id), review]))
+  const reviews = new Map<string, ReviewSource>(result.docs.map((review) => [String(review.id), review]))
   return (reviewId: string, clinicId: string) => {
     const source = reviews.get(reviewId)
     if (!source) return { visible: true } as const

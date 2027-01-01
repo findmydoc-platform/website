@@ -14,6 +14,8 @@ const mayShowInquiryNotificationName = (
   return inquiryRetentionStateFromEvidence(inquiry, barrier, anonymized) === 'available'
 }
 
+type InquirySource = Pick<PatientClinicInquiry, 'id' | 'clinic' | 'fullName' | 'retentionState'>
+
 export async function readClinicInquiryNotificationProjections(
   req: PayloadRequest,
   inquiryIds: string[],
@@ -34,7 +36,7 @@ export async function readClinicInquiryNotificationProjections(
     },
     where: { id: { in: ids } },
   })
-  const inquiries = new Map(docs.map((inquiry) => [String(inquiry.id), inquiry]))
+  const inquiries = new Map<string, InquirySource>(docs.map((inquiry) => [String(inquiry.id), inquiry]))
   let operations: ReadonlyMap<string, string> | undefined
   if (
     includeDisplay &&

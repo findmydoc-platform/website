@@ -47,7 +47,7 @@ async function readOccurrences(req: PayloadRequest, where: Where) {
   if (upperId === undefined) return occurrences
   let lastId: number | undefined
   for (;;) {
-    const { docs } = await req.payload.find({
+    const { docs }: { docs: ClinicNotificationOccurrence[] } = await req.payload.find({
       collection: 'clinicNotificationOccurrences',
       where: {
         and: [

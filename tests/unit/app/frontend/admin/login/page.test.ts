@@ -126,7 +126,12 @@ describe('Admin LoginPage', () => {
 
   const getPageModule = async () => {
     const pageModule = await import('@/app/(frontend)/admin/login/page')
-    return pageModule.default
+    const { StaffLoginView } = await import('@/app/(frontend)/admin/login/StaffLoginView')
+    return async (...args: Parameters<typeof pageModule.default>) => {
+      const result = await pageModule.default(...args)
+      const view = StaffLoginView(result.props)
+      return React.Children.toArray(view.props.children)[0] as LoginPageElement
+    }
   }
 
   it.each([

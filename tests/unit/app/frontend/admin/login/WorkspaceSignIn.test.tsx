@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import LoginPage from '@/app/(frontend)/admin/login/page'
-import { workspaceProvider } from '../../../../../fixtures/workspaceSignIn'
+import { productionRelease, productionWorkspace, workspaceProvider } from '../../../../../fixtures/workspaceSignIn'
 import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
 import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
@@ -13,7 +13,8 @@ import { stubResizeNotifications } from '../../../../helpers/resizeObserver'
 const requestHeaders = vi.hoisted(() => vi.fn())
 vi.mock('next/headers', () => ({ headers: requestHeaders }))
 vi.mock('@payload-config', () => ({ default: {} }))
-vi.mock('payload', () => ({ getPayload: async () => ({ logger: {} }) }))
+const find = vi.hoisted(() => vi.fn())
+vi.mock('payload', () => ({ getPayload: async () => ({ logger: {}, find }) }))
 vi.mock('@/auth/utilities/firstAdminCheck', () => ({
   getLocalPlatformStaffUserState: async () => ({ status: 'has_platform_staff', hasPlatformAdmin: true }),
 }))
@@ -120,6 +121,51 @@ describe('Google sign-in inside the staff form', () => {
     expect(screen.getByLabelText('Password')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
+  it.each(['ready', 'script failure', 'missing configuration', 'unreadable policy'] as const)(
+    'omits staff passwords and recovery throughout production Google sign-in with %s',
+    async (state) => {
+      const provider = await workspaceProvider('offline', 'staff@findmydoc.eu', 'production')
+      provider.install()
+      vi.stubGlobal('fetch', transport)
+      requestHeaders.mockResolvedValue(new Headers({ host: 'findmydoc.eu' }))
+      const scope = 'auth-workspace:v1:production:policy:'
+      const decision = { phase: 'google-only', release: productionRelease, workspace: productionWorkspace }
+      find.mockResolvedValueOnce({
+        docs:
+          state === 'unreadable policy'
+            ? []
+            : [
+                { key: scope + 'current', id: 3, data: decision },
+                { key: scope + 'cutover', id: 4, data: { revision: 3, authOrigin: productionRelease.authOrigin } },
+              ],
+      })
+      if (state === 'missing configuration') vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_ID', undefined)
+      const { container } = render(await LoginPage())
+      function expectNoPassword() {
+        expect(container.querySelector('input, form, fieldset, a[href="/auth/password/reset"]')).toBeNull()
+        expect(screen.queryByText(/password/i)).not.toBeInTheDocument()
+      }
+      expectNoPassword()
+      if (state === 'ready') {
+        await act(async () => {
+          script.ready()
+        })
+        expect(await screen.findByRole('button', { name: 'Fixture identity' })).toBeVisible()
+        transport.mockResolvedValueOnce(new Response(null, { status: 403 }))
+        fireEvent.click(screen.getByRole('button', { name: 'Fixture identity' }))
+        expect(await screen.findByRole('alert')).toHaveFocus()
+      } else {
+        if (state === 'script failure')
+          await act(async () => {
+            script.fail()
+          })
+        else expect(script.load).not.toHaveBeenCalled()
+        expect(await screen.findByRole('alert')).toBeVisible()
+      }
+      expectNoPassword()
+    },
+  )
+
   it('requests English from both the Google script and the button renderer for the staff form', async () => {
     const button = await ready()
     expect(script.load).toHaveBeenCalledWith('https://accounts.google.com/gsi/client?hl=en')

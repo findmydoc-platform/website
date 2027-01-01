@@ -17,7 +17,8 @@ export function workspaceGrantStore(staffId: number) {
   const patientLookup = vi.fn()
   const payload = {
     secret: randomUUID(),
-    update: vi.fn(),
+    logger: { warn: vi.fn() },
+    update: vi.fn(async ({ id, data }) => ({ id, role: 'admin', ...data })),
     find: async ({
       collection,
       req,

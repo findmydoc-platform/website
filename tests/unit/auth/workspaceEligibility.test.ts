@@ -1,30 +1,42 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { workspaceDecision } from '@/auth/workspace/eligibility'
 
 describe('Workspace eligibility decision', () => {
-  it('treats confirmed absence from every group as removal even for a suspended account', () => {
-    expect(workspaceDecision({ status: 'active', roles: [] }, 'admin')).toBe('removed')
-    expect(workspaceDecision({ status: 'suspended', roles: [] }, 'admin')).toBe('removed')
-  })
-
-  it('keeps suspension distinct from group loss when membership is unknown or present', () => {
-    expect(workspaceDecision({ status: 'suspended', roles: null }, 'admin')).toBe('suspended')
-    expect(workspaceDecision({ status: 'suspended', roles: ['admin'] }, 'admin')).toBe('suspended')
-  })
-
   it.each([
-    { name: 'the current support role', roles: ['support'], current: 'support', expected: { role: 'support' } },
-    { name: 'a first admin assignment', roles: ['admin'], current: null, expected: { role: 'admin' } },
-    { name: 'overlapping groups on first sign-in', roles: ['admin', 'support'], current: null, expected: 'denied' },
-    { name: 'overlapping groups on recheck', roles: ['admin', 'support'], current: 'admin', expected: 'denied' },
-    { name: 'a role mismatch', roles: ['support'], current: 'admin', expected: 'denied' },
-  ] as const)('checks direct membership for $name', ({ roles, current, expected }) => {
-    expect(workspaceDecision({ status: 'active', roles: [...roles] }, current)).toEqual(expected)
+    { roles: [], expected: 'removed' },
+    { roles: ['admin'], expected: { role: 'admin' } },
+    { roles: ['support'], expected: { role: 'support' } },
+    { roles: ['content-manager'], expected: { role: 'content-manager' } },
+    { roles: ['admin', 'support'], expected: { role: 'support' } },
+    { roles: ['admin', 'content-manager'], expected: { role: 'content-manager' } },
+    { roles: ['support', 'content-manager'], expected: 'ambiguous' },
+    { roles: ['admin', 'support', 'content-manager'], expected: 'ambiguous' },
+  ] as const)('checks the permissions shared by $roles and warns only about overlap', ({ roles, expected }) => {
+    const logger = { warn: vi.fn() }
+    const evidence = { status: 'active' as const, roles: [...roles], email: 'private@example.invalid' }
+    expect(workspaceDecision(evidence, logger)).toEqual(expected)
+    if (roles.length > 1)
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith({ event: 'auth.workspace.role_overlap', roles })
+    else expect(logger.warn).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes confirmed group loss from suspension even when the account is inactive', () => {
+    const logger = { warn: vi.fn() }
+    expect(workspaceDecision({ status: 'suspended', roles: [] }, logger)).toBe('removed')
+    expect(workspaceDecision({ status: 'suspended', roles: null }, logger)).toBe('suspended')
+    expect(workspaceDecision({ status: 'suspended', roles: ['admin'] }, logger)).toBe('suspended')
+    expect(workspaceDecision({ status: 'suspended', roles: ['admin', 'support'] }, logger)).toBe('suspended')
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith({
+      event: 'auth.workspace.role_overlap',
+      roles: ['admin', 'support'],
+    })
   })
 
   it('denies access without revocation on incomplete evidence', () => {
-    expect(workspaceDecision({ status: 'active', roles: null }, 'admin')).toBe('denied')
-    expect(workspaceDecision(null, 'admin')).toBe('denied')
+    const logger = { warn: vi.fn() }
+    expect(workspaceDecision({ status: 'active', roles: null }, logger)).toBe('denied')
+    expect(workspaceDecision(null, logger)).toBe('denied')
+    expect(logger.warn).not.toHaveBeenCalled()
   })
 })

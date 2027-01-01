@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
+import { isDeepStrictEqual } from 'node:util'
 import { DEFAULT_COOKIE_OPTIONS } from '@supabase/ssr'
 import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { z } from 'zod'
@@ -26,6 +27,7 @@ const expiry = z.object({ expiresAt: z.number().int().positive() })
 const check = expiry.extend({ takeoverAt: z.number().int().positive().optional() })
 const signature = z.string().regex(/^[a-f0-9]{64}$/)
 const version = z.number().int().positive()
+const confirmation = z.strictObject({ id: version })
 const revocation = z.strictObject({
   removal: signature.optional(),
   grants: grantVersions.optional(),
@@ -47,6 +49,7 @@ export type WorkspaceSession = { subject: string; sessionId: string }
 type Binding = WorkspaceSession & { identity: GoogleIdentity; config: WorkspaceConfiguration }
 type Revision = { version: number; generation?: number }
 type PendingBinding = Binding & { revision?: Revision; grants?: z.infer<typeof grantVersions> }
+type Confirmation = { id: number; role: WorkspaceStaff['role']; checkedAt: number }
 type Approval = { id: number; grant: WorkspaceGrant; revision?: Revision }
 const pendingChecks = new WeakMap<Payload, Map<string, Promise<void>>>()
 
@@ -141,7 +144,7 @@ export async function consumeChallenge(
   const nonces = await storage(payload, workspaceStorageScope().challenge)
   await sweep(nonces)
   if (challenge.expiresAt <= Date.now()) throw new Error('Workspace challenge expired')
-  await nonces.append(challengeKey(payload, challenge.nonce), { expiresAt: challenge.retainUntil })
+  return (await nonces.append(challengeKey(payload, challenge.nonce), { expiresAt: challenge.retainUntil })).id
 }
 
 export async function workspaceRevision(payload: Payload, subject: string) {
@@ -167,41 +170,52 @@ function decodeMarker(entry: Awaited<ReturnType<Store['read']>> | undefined) {
 export async function approveSession(
   payload: Payload,
   binding: PendingBinding,
-  staff: WorkspaceStaff,
-  checkedAt: number,
+  observed: WorkspaceStaff,
+  check: Confirmation,
 ) {
   await discardInactiveSessions(payload)
-  return changeSession(payload, binding, async (store, req) => {
-    const marker = decodeMarker(await store.read(revocationKey(payload, binding.subject)))
-    const expected = binding.revision?.version
-    if (marker?.revision.version !== expected && (!marker?.resumedFrom || marker.resumedFrom !== expected)) return false
-    let revision = marker?.revision.version
-    if (marker?.removal || marker?.suspension) {
-      if (marker.removal) await applyRemoval(req, binding, staff, marker)
-      await store.remove(marker.id)
-      revision = (await store.append(marker.key, { resumedFrom: revision })).id
-    }
-    await saveApproval(store, payload, binding, staff, checkedAt, revision)
-    return true
-  })
+  return changeSession(payload, binding, (store, req) => confirmAccess(store, req, binding, observed, check))
 }
 
-async function saveApproval(
-  approvals: Store,
-  payload: Payload,
-  binding: Binding,
-  staff: WorkspaceStaff,
-  checkedAt: number,
-  revision?: number,
+async function confirmAccess(
+  store: Store,
+  req: PayloadRequest,
+  binding: PendingBinding,
+  observed: WorkspaceStaff,
+  { id, role, checkedAt }: Confirmation,
+  previousId?: number,
 ) {
+  const { payload } = req
   const expiresAt = checkedAt + lifetime
   if (checkedAt > Date.now() || expiresAt <= Date.now()) throw new Error('Workspace approval expired')
-  await approvals.append(key(payload, binding), {
-    staffId: staff.staffId,
-    role: staff.role,
+  const revoked = revocationKey(payload, binding.subject)
+  const confirmed = workspaceStorageScope().session + 'confirmed:' + digest(payload, binding.subject)
+  const entries = await store.readKeys([revoked, confirmed])
+  const marker = decodeMarker(entries.find((entry) => entry.key === revoked))
+  const last = entries.find((entry) => entry.key === confirmed)
+  const stale = last && confirmation.parse(last.data).id >= id
+  const changing = observed.role !== role
+  if (changing && stale) return false
+  const expected = binding.revision?.version
+  if (marker?.revision.version !== expected && (!marker?.resumedFrom || marker.resumedFrom !== expected)) return false
+  if (!(await applyStaffAccess(req, binding, observed, marker, role))) return false
+  let revision = marker?.revision.version
+  if (changing || marker?.removal || marker?.suspension) {
+    if (marker) await store.remove(marker.id)
+    revision = (await store.append(revoked, changing ? {} : { resumedFrom: revision })).id
+  }
+  if (previousId) await store.remove(previousId)
+  const staff = { staffId: observed.staffId, role }
+  await store.append(key(payload, binding), {
+    ...staff,
     expiresAt,
     proof: proof(payload, binding, staff, expiresAt, revision),
   })
+  if (!stale) {
+    if (last) await store.remove(last.id)
+    await store.append(confirmed, { id })
+  }
+  return true
 }
 
 async function readApproval(approvals: Store, payload: Payload, binding: Binding) {
@@ -244,24 +258,46 @@ function requirePendingMatch(marker: Marker, proof: ReturnType<typeof denialProo
     throw new Error('Pending Workspace removal mismatch')
 }
 
-async function applyRemoval(req: PayloadRequest, binding: Binding, grant: WorkspaceStaff, marker: Marker) {
-  requirePendingMatch(marker, denialProof(req.payload, binding, grant, marker.revision.generation))
-  const latest = await lockStaffGrants(req, grant.staffId)
-  const staff = await boundStaff(req.payload, binding, grant, req)
-  if (!staff) throw new Error('Workspace staff unavailable')
-  const held = staff.capabilities ?? []
-  const capabilities = held.filter((right) => latest[right] !== marker.grants?.[right])
-  if (capabilities.length !== held.length) {
-    await req.payload.update({
-      collection: 'platformStaff',
-      id: grant.staffId,
-      data: { capabilities },
-      context: { trustedPlatformStaffOps: true },
-      overrideAccess: true,
-      depth: 0,
-      req,
-    })
+async function applyStaffAccess(
+  req: PayloadRequest,
+  binding: Binding,
+  observed: WorkspaceStaff,
+  marker: Marker | undefined,
+  role = observed.role,
+) {
+  if (marker?.removal)
+    requirePendingMatch(marker, denialProof(req.payload, binding, observed, marker.revision.generation))
+  const changed = role !== observed.role
+  if (!changed && !marker?.removal) return Boolean(await boundStaff(req.payload, binding, observed, req))
+  const versions = await lockStaffGrants(req, observed.staffId)
+  const staff = await boundStaff(req.payload, binding, observed, req)
+  if (!staff) {
+    if (marker?.removal) throw new Error('Workspace staff unavailable')
+    return false
   }
+  const held = staff.capabilities ?? []
+  const clear = changed && role !== 'admin'
+  const capabilities = clear
+    ? []
+    : held.filter((right) => !marker?.removal || versions[right] !== marker.grants?.[right])
+  const updateGrants = clear || capabilities.length !== held.length
+  if (!changed && !updateGrants) return true
+  const saved = await req.payload.update({
+    collection: 'platformStaff',
+    id: observed.staffId,
+    data: { ...(changed && { role }), ...(updateGrants && { capabilities }) },
+    context: { trustedPlatformStaffOps: true },
+    overrideAccess: true,
+    depth: 0,
+    req,
+  })
+  if (
+    saved.id !== observed.staffId ||
+    saved.role !== role ||
+    !isDeepStrictEqual(saved.capabilities ?? [], capabilities)
+  )
+    throw new Error('Workspace staff update failed')
+  return true
 }
 
 async function revokeStaff(
@@ -269,7 +305,7 @@ async function revokeStaff(
   req: PayloadRequest,
   binding: PendingBinding,
   grant: WorkspaceStaff,
-  reason: 'suspended' | 'removed',
+  reason: 'suspended' | 'removed' | 'ambiguous',
 ) {
   const { revision } = binding
   const key = revocationKey(req.payload, binding.subject)
@@ -313,7 +349,7 @@ async function clearRevokedCapabilities(
   await changeSession(payload, binding, async (store, req) => {
     const marker = decodeMarker(await store.read(revocationKey(payload, binding.subject)))
     if (!marker?.removal || marker.suspension !== pending) return
-    await applyRemoval(req, binding, grant, marker)
+    await applyStaffAccess(req, binding, grant, marker)
     await store.remove(marker.id)
     await store.append(marker.key, {
       suspension: marker.suspension,
@@ -327,7 +363,7 @@ export async function revokeWorkspaceAccess(
   payload: Payload,
   binding: PendingBinding,
   staff: WorkspaceStaff,
-  reason: 'suspended' | 'removed',
+  reason: 'suspended' | 'removed' | 'ambiguous',
 ) {
   const pending = await changeSession(payload, binding, (store, req) => revokeStaff(store, req, binding, staff, reason))
   await clearRevokedCapabilities(payload, binding, staff, pending)
@@ -368,7 +404,7 @@ async function recheck(
   try {
     const evidence = await readWorkspaceEligibility(binding.config, binding.identity, { deadline, workloadToken })
     const checkedAt = Date.now()
-    const decision = workspaceDecision(evidence, grant.role)
+    const decision = workspaceDecision(evidence, payload.logger)
     if (decision === 'denied') return
     const grants = decision === 'removed' ? await readGrantVersions(payload, grant.staffId) : undefined
     const pending = await changeSession(payload, binding, async (store, req) => {
@@ -378,9 +414,14 @@ async function recheck(
         return revokeStaff(store, req, { ...binding, revision: previous.revision, grants }, grant, decision)
       }
       if ((await readApproval(store, payload, binding))?.id !== previous.id) return
-      if (!(await boundStaff(payload, binding, grant, req))) return
-      await store.remove(previous.id)
-      await saveApproval(store, payload, binding, grant, checkedAt, previous.revision?.version)
+      await confirmAccess(
+        store,
+        req,
+        { ...binding, revision: previous.revision },
+        grant,
+        { ...decision, checkedAt, id: claim.id },
+        previous.id,
+      )
     })
     await clearRevokedCapabilities(payload, binding, grant, pending)
   } finally {

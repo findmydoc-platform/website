@@ -49,7 +49,9 @@ erDiagram
 - Only platform staff can read a treatment's `averagePrice`. It includes every active offer with a valid EUR
   price, including zero and offers from clinics awaiting publication. The mean can include fractions of a cent.
   It is `null` when no offer qualifies. The [offer hooks](../../src/collections/ClinicTreatments/hooks/updateAveragePrices.ts)
-  recalculate each affected treatment once per write operation in the same transaction. An unchanged contribution
+  lock the affected [catalogue entries](../../src/features/clinicPairs/catalogue.ts) in a consistent order before
+  reading prices. They recalculate each mean once per write in the same transaction. Prices follow the
+  [field normalization rules](../../src/collections/ClinicTreatments/priceValidation.ts). An unchanged contribution
   skips the calculation. An unchanged mean leaves the treatment record untouched.
 
 ## Patient interactions and reviews

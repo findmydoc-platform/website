@@ -10,8 +10,12 @@ import { guardClinicAuthorizationKeys } from '@/features/clinicNotifications/aut
 
 const catalogueKey = (id: number | string) => `notification-authorization:treatment:${id}`
 
-export async function protectCatalogueOffer(req: PayloadRequest, id: number) {
-  await guardClinicAuthorizationKeys(req, [catalogueKey(id)])
+export function lockCatalogueTreatments(req: PayloadRequest, ids: readonly (number | string)[]) {
+  return guardClinicAuthorizationKeys(req, ids.map(catalogueKey))
+}
+
+export async function protectCatalogueOffer(req: PayloadRequest, id: number, previousId: number | null) {
+  await lockCatalogueTreatments(req, previousId ? [previousId, id] : [id])
   const current = await req.payload.find({
     collection: 'treatments',
     where: { id: { equals: id } },
@@ -25,7 +29,7 @@ export async function protectCatalogueOffer(req: PayloadRequest, id: number) {
 }
 
 async function protectReferencedTreatment(req: PayloadRequest, id: number | string) {
-  await guardClinicAuthorizationKeys(req, [catalogueKey(id)])
+  await lockCatalogueTreatments(req, [id])
   const offers = await req.payload.find({
     collection: 'clinictreatments',
     where: { treatment: { equals: id } },
@@ -67,7 +71,7 @@ export const scopeCatalogueRemoval: CollectionBeforeOperationHook<'treatments'> 
   })
   const ids = result.docs.map(({ id }) => id)
   if (ids.length > 1) {
-    await guardClinicAuthorizationKeys(req, ids.map(catalogueKey))
+    await lockCatalogueTreatments(req, ids)
     const offers = await req.payload.find({
       collection: 'clinictreatments',
       where: { treatment: { in: ids } },

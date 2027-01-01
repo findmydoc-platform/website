@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import messages from '@findmydoc-platform/ui-copy/en.json'
 import { getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { createClinicProfileTranslator } from '@/features/clinicDetail/overviewCopy'
 import { getClinicDetailServerData } from '@/utilities/clinicDetail/serverData'
 import config from '@payload-config'
 import type { PayloadMcpApiKey } from '@/payload-types'
+import { overlapTreatmentPriceChanges } from '../fixtures/concurrentTreatmentPrices'
 import { createClinicPair } from '../fixtures/clinicPair'
 import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
@@ -262,62 +263,15 @@ describe('MCP clinic treatment offerings', () => {
         priceEUR,
       })
 
-    function signal() {
-      let release!: () => void
-      const promise = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      return { promise, resolve: release }
-    }
-    const firstRead = { reached: signal(), finish: signal() }
-    const secondRead = { reached: signal(), finish: signal() }
-    const remaining = [firstRead, secondRead]
-    const read = payload.find.bind(payload)
-    const probe = vi.spyOn(payload, 'find').mockImplementation((async (options: Parameters<typeof payload.find>[0]) => {
-      const result = await read(options)
-      const conditions = options.where?.and
-      if (
-        options.collection === 'clinictreatments' &&
-        options.req?.payloadAPI === 'MCP' &&
-        Array.isArray(conditions) &&
-        conditions.some(
-          ({ treatment: filter }) => filter && !Array.isArray(filter) && filter.equals === treatment.id,
-        ) &&
-        conditions.some(({ active }) => active && !Array.isArray(active) && active.equals === true)
-      ) {
-        const gate = remaining.shift()
-        gate?.reached.resolve()
-        if (gate) await gate.finish.promise
-      }
-      return result
-    }) as typeof payload.find)
-    const firstWrite = change(first.id, firstId, firstPreview.revision, 140)
-    let secondResult: Awaited<ReturnType<typeof change>>
-    try {
-      await Promise.race([
-        firstRead.reached.promise,
-        firstWrite.then(() => {
-          throw new Error('Expected the first average read')
-        }),
-      ])
-      const secondWrite = change(second.id, secondId, secondPreview.revision, 260)
-      await Promise.race([
-        secondRead.reached.promise,
-        secondWrite.then(() => {
-          throw new Error('Expected the second average read')
-        }),
-      ])
-      firstRead.finish.resolve()
-      expect(await firstWrite).toMatchObject({
-        result: { structuredContent: { offeringId: firstId, active: true, priceEUR: 140 } },
-      })
-      secondRead.finish.resolve()
-      secondResult = await secondWrite
-    } finally {
-      firstRead.finish.resolve()
-      secondRead.finish.resolve()
-      probe.mockRestore()
-    }
+    const [firstResult, secondResult] = await overlapTreatmentPriceChanges(
+      payload,
+      treatment.id,
+      () => change(first.id, firstId, firstPreview.revision, 140),
+      () => change(second.id, secondId, secondPreview.revision, 260),
+    )
+    expect(firstResult).toMatchObject({
+      result: { structuredContent: { offeringId: firstId, active: true, priceEUR: 140 } },
+    })
 
     if (secondResult.result?.isError) {
       expect(secondResult.result.structuredContent?.code).toBeOneOf(['conflict', 'write_indeterminate'])

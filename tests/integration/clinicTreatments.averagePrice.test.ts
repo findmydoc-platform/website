@@ -4,6 +4,7 @@ import type { Payload } from 'payload'
 import config from '@payload-config'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { prepareClinicGalleryAndHours } from '../fixtures/createPublicClinicFixture'
+import { overlapTreatmentPriceChanges } from '../fixtures/concurrentTreatmentPrices'
 import { createClinicPair } from '../fixtures/clinicPair'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
@@ -31,6 +32,7 @@ describe('Clinic treatment average price hooks', () => {
     const isolated = await payload.create({
       collection: 'treatments',
       depth: 0,
+      overrideAccess: true,
       data: {
         name: slugPrefix,
         medicalSpecialty: treatmentDoc.medicalSpecialty,
@@ -41,6 +43,7 @@ describe('Clinic treatment average price hooks', () => {
     const replacement = await payload.create({
       collection: 'treatments',
       depth: 0,
+      overrideAccess: true,
       data: {
         name: slugPrefix + '-replacement',
         medicalSpecialty: treatmentDoc.medicalSpecialty,
@@ -51,8 +54,8 @@ describe('Clinic treatment average price hooks', () => {
   }, 60000)
 
   afterAll(async () => {
-    if (treatmentId) await payload.delete({ collection: 'treatments', id: treatmentId })
-    if (replacementId) await payload.delete({ collection: 'treatments', id: replacementId })
+    if (treatmentId) await payload.delete({ collection: 'treatments', id: treatmentId, overrideAccess: true })
+    if (replacementId) await payload.delete({ collection: 'treatments', id: replacementId, overrideAccess: true })
   })
   afterEach(async () => {
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
@@ -209,6 +212,43 @@ describe('Clinic treatment average price hooks', () => {
     ).resolves.toMatchObject({ averagePrice: 300 })
   }, 60000)
 
+  it('stores the mean after concurrent native price changes in two clinics', async () => {
+    const createOffer = async (index: number) => {
+      const { clinic, doctor } = await createClinicFixture(payload, cityId, {
+        slugPrefix: slugPrefix + '-concurrent-' + index,
+        clinicIndex: index,
+        doctorIndex: index,
+      })
+      const { offer } = await createClinicPair(payload, {
+        clinicId: clinic.id,
+        doctorId: doctor.id,
+        treatmentId,
+        price: 100,
+        active: 'offer',
+      })
+      return offer.id
+    }
+    const first = await createOffer(0)
+    const second = await createOffer(1)
+    const target = { collection: 'clinictreatments', depth: 0, overrideAccess: true } as const
+    const read = () => payload.findByID({ collection: 'treatments', id: treatmentId, depth: 0, overrideAccess: true })
+    expect((await read()).averagePrice).toBe(100)
+    const results = await overlapTreatmentPriceChanges(
+      payload,
+      treatmentId,
+      () => payload.update({ ...target, id: first, data: { price: 140 } }),
+      () => payload.update({ ...target, id: second, data: { price: 260 } }),
+    )
+    const expected = [
+      { id: first, active: true, price: 140 },
+      { id: second, active: true, price: 260 },
+    ]
+    expect(results).toMatchObject(expected)
+    const stored = await payload.find({ ...target, where: { treatment: { equals: treatmentId } }, sort: 'id' })
+    expect(stored.docs).toMatchObject(expected)
+    expect((await read()).averagePrice).toBe(200)
+  }, 60_000)
+
   it('keeps both averages correct when an offer moves to a different treatment', async () => {
     const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: slugPrefix + '-move' })
     const { offer } = await createClinicPair(payload, {
@@ -278,9 +318,9 @@ describe('Clinic treatment average price hooks', () => {
 
     await payload.update({ ...projection, id: ids[0]!, data: { offerDetails: { summary: 'Updated offer' } } })
     expect(await read()).toEqual(free)
-    await payload.delete({ ...projection, id: ids[0]! })
+    await payload.delete({ ...projection, id: ids[0]!, overrideAccess: true })
     expect(await read()).toEqual(free)
-    const deleted = await payload.delete({ ...projection, id: ids[1]! })
+    const deleted = await payload.delete({ ...projection, id: ids[1]!, overrideAccess: true })
     expect(deleted).not.toHaveProperty('treatment')
     expect((await read()).averagePrice).toBeNull()
   }, 60000)

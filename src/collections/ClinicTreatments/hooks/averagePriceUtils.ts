@@ -1,20 +1,20 @@
 import type { PayloadRequest } from 'payload'
 import type { Clinictreatment } from '@/payload-types'
-import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
+import { normalizeClinicTreatmentPrice } from '../priceValidation'
 
 const centsPerEuro = 100
 
 function priceInCents(price: number) {
   if (!Number.isFinite(price) || price < 0) return null
   const cents = Math.round(price * centsPerEuro)
-  return cents / centsPerEuro === price ? cents : null
+  return cents / centsPerEuro === normalizeClinicTreatmentPrice(price) ? cents : null
 }
 
 type Offer = Pick<Clinictreatment, 'active' | 'price' | 'treatment'> & { deletedAt?: unknown }
 
 export function priceContribution(offer: Offer) {
-  const id = relationId(offer.treatment)
-  if (!id || !offer.active || offer.deletedAt) return null
+  const id = Number(typeof offer.treatment === 'object' ? offer.treatment?.id : offer.treatment)
+  if (!Number.isSafeInteger(id) || id <= 0 || !offer.active || offer.deletedAt) return null
   const price = priceInCents(offer.price)
   return price === null ? null : { id, price }
 }

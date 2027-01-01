@@ -121,7 +121,8 @@ export const guardClinicTreatmentChange: CollectionBeforeChangeHook = async ({ d
   const draft = { ...originalDoc, ...data }
   if (originalDoc && previous) await guardPairLoss(req, 'clinictreatments', previous, originalDoc, draft)
   const treatment = relationId(draft.treatment)
-  if (treatment && treatment !== relationId(originalDoc?.treatment)) await protectCatalogueOffer(req, treatment)
+  const previousTreatment = relationId(originalDoc?.treatment)
+  if (treatment && treatment !== previousTreatment) await protectCatalogueOffer(req, treatment, previousTreatment)
   await guardPairChange(req, 'clinictreatments', target, originalDoc, draft)
   return { ...data, clinic: target }
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import type { SanitizedCollectionConfig, PayloadRequest } from 'payload'
 import type { Clinictreatment } from '@/payload-types'
 import {
@@ -8,6 +8,13 @@ import {
   updateAveragePrices,
 } from '@/collections/ClinicTreatments/hooks/updateAveragePrices'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
+
+const lock = vi.hoisted(() => vi.fn())
+vi.mock('@/features/clinicNotifications/authorizationBarrier', () => ({ guardClinicAuthorizationKeys: lock }))
+
+beforeEach(() => {
+  lock.mockReset()
+})
 
 const collection = { slug: 'clinictreatments' } as SanitizedCollectionConfig
 const offer: Clinictreatment = {
@@ -78,6 +85,7 @@ describe('Clinic treatment average price hooks', () => {
     const { payload, req } = fixture()
     await change(req, offer, { ...offer, offerDetails: { summary: 'Updated offer' } })
 
+    expect(lock).not.toHaveBeenCalled()
     expect(payload.find).not.toHaveBeenCalled()
     expect(payload.findByID).not.toHaveBeenCalled()
     expect(payload.update).not.toHaveBeenCalled()
@@ -99,6 +107,8 @@ describe('Clinic treatment average price hooks', () => {
     await change(req, { ...offer, price: 100 }, offer)
 
     expect(req.context.skipHooks).toBeUndefined()
+    expect(lock).toHaveBeenCalledWith(req, ['notification-authorization:treatment:10'])
+    expect(lock).toHaveBeenCalledBefore(payload.find)
     expect(payload.find).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: 'clinictreatments',
@@ -141,6 +151,19 @@ describe('Clinic treatment average price hooks', () => {
     expect(payload.update).toHaveBeenCalledWith(expect.objectContaining({ data: { averagePrice: 200 } }))
   })
 
+  it('includes legacy floating-point noise but excludes sub-cent prices from the mean', async () => {
+    const { req, payload } = fixture([0.1 + 0.2, 0.5, 0.005])
+    await change(req, offer, { ...offer, price: 0.5 })
+    expect(payload.update).toHaveBeenCalledWith(expect.objectContaining({ data: { averagePrice: 0.4 } }))
+  })
+
+  it('leaves the mean untouched when an old price is normalized to the same cents', async () => {
+    const { req, payload } = fixture()
+    await change(req, { ...offer, price: 0.1 + 0.2 }, { ...offer, price: 0.3 })
+    expect(payload.find).not.toHaveBeenCalled()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
   it('counts zero prices left after deletion', async () => {
     const { req, payload } = fixture([0, 100])
     await remove(req, offer)
@@ -156,6 +179,16 @@ describe('Clinic treatment average price hooks', () => {
   it('leaves the stored average untouched when a new offer matches it', async () => {
     const { req, payload } = fixture([0, 100, 200])
     await change(req, { ...offer, active: false, price: 100 }, { ...offer, price: 100 })
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('aborts before reading offers if the treatment lock fails', async () => {
+    const { req, payload } = fixture()
+    const failure = new Error('Treatment lock failed')
+    lock.mockRejectedValueOnce(failure)
+
+    await expect(remove(req, offer)).rejects.toBe(failure)
+    expect(payload.find).not.toHaveBeenCalled()
     expect(payload.update).not.toHaveBeenCalled()
   })
 
@@ -268,6 +301,11 @@ describe('Clinic treatment average price hooks', () => {
       .mockResolvedValueOnce({ id: 11, averagePrice: 50 })
     await change(req, offer, { ...offer, treatment: { id: 11 } as Clinictreatment['treatment'] })
 
+    expect(lock).toHaveBeenCalledWith(req, [
+      'notification-authorization:treatment:10',
+      'notification-authorization:treatment:11',
+    ])
+    expect(lock).toHaveBeenCalledBefore(payload.find)
     expect(payload.update).toHaveBeenCalledTimes(2)
     expect(payload.update).toHaveBeenCalledWith(expect.objectContaining({ id: 10, data: { averagePrice: null } }))
     expect(payload.update).toHaveBeenCalledWith(expect.objectContaining({ id: 11, data: { averagePrice: 25 } }))
@@ -279,6 +317,8 @@ describe('Clinic treatment average price hooks', () => {
     await change(req, { ...offer, price: -1 }, { ...offer, price: NaN })
     await remove(req, { ...offer, price: -1 })
     await change(req, { ...offer, treatment: 0 }, removed)
+    await remove(req, { ...offer, treatment: null } as unknown as Clinictreatment)
+    await remove(req, { ...offer, treatment: 1.5 })
     expect(payload.find).not.toHaveBeenCalled()
 
     await change(req, removed, { ...offer, deletedAt: null } as Clinictreatment)

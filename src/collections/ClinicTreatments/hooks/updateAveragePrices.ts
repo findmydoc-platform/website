@@ -7,6 +7,7 @@ import type {
 } from 'payload'
 import type { Clinictreatment } from '@/payload-types'
 import { normalizeNativeFinalWriteOperation } from '@/access/nativeFinalOperation'
+import { lockCatalogueTreatments } from '@/features/clinicPairs/catalogue'
 import { priceContribution, updateTreatmentAveragePrice } from './averagePriceUtils'
 
 type PriceChanges = { ids: Set<number>; deletions: Map<number, number> }
@@ -59,7 +60,8 @@ export const updateAveragePrices: CollectionAfterOperationHook = async ({ req, o
   if (!normalizeNativeFinalWriteOperation(operation)) return result
   const ids = pending.get(req)?.ids
   pending.delete(req)
-  if (!ids) return result
+  if (!ids?.size) return result
+  await lockCatalogueTreatments(req, [...ids])
   for (const id of ids) await updateTreatmentAveragePrice(req, id)
   return result
 }

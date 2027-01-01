@@ -5,6 +5,9 @@ import { computedOnlyFieldAccess, platformOnlyFieldAccess } from '@/access/field
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { platformOrApprovedReviewsByClinic } from '@/access/scopeFilters'
 import {
+  finalizeRatingOperation,
+  prepareRatingOperation,
+  saveProjectedDeletion,
   updateAverageRatingsAfterChange,
   updateAverageRatingsAfterDelete,
 } from '@/hooks/calculations/updateAverageRatings'
@@ -21,6 +24,7 @@ import {
   reviewCreationRequirementSet,
 } from '@/collections/reviews/creationRequirements'
 import { preventReviewVersionRestore } from '@/collections/reviews/versioning'
+import { reconcileRatings } from '@/collections/reviews/reconcileRatings'
 import { reviewPublicationEndpoints } from '@/collections/reviews/endpoints'
 import {
   prepareReviewNotificationOperation,
@@ -205,7 +209,7 @@ export const Reviews: CollectionConfig = {
   versions: {
     maxPerDoc: 0,
   },
-  endpoints: reviewPublicationEndpoints,
+  endpoints: [...reviewPublicationEndpoints, { path: '/reconcile-ratings', method: 'post', handler: reconcileRatings }],
   fields: [
     stableIdField(),
     {
@@ -680,9 +684,9 @@ export const Reviews: CollectionConfig = {
         return data
       },
     ],
-    beforeOperation: [preventReviewVersionRestore, prepareReviewNotificationOperation],
-    beforeDelete: [captureReviewNotificationDeletion],
-    afterOperation: [finalizeReviewNotificationOperation],
+    beforeOperation: [preventReviewVersionRestore, prepareReviewNotificationOperation, prepareRatingOperation],
+    beforeDelete: [captureReviewNotificationDeletion, saveProjectedDeletion],
+    afterOperation: [finalizeReviewNotificationOperation, finalizeRatingOperation],
     afterChange: [captureReviewNotificationTransitions, updateAverageRatingsAfterChange, revalidateReviewChange],
     afterDelete: [updateAverageRatingsAfterDelete, revalidateReviewDelete],
   },

@@ -104,6 +104,7 @@ const resolveClinicDependency = async (req: PayloadRequest, value: unknown): Pro
       id,
       depth: 0,
       overrideAccess: true,
+      disableErrors: true,
       req,
       select: {
         id: true,
@@ -141,6 +142,7 @@ const findDoctorForRevalidation = async (req: PayloadRequest, value: unknown) =>
       id: doctorId,
       depth: 0,
       overrideAccess: true,
+      disableErrors: true,
       req,
       select: { clinic: true, active: true },
     })

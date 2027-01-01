@@ -3,8 +3,35 @@ import { authCopySentences } from '@/features/uiCopy/patientAuthPresentation'
 import de from '@findmydoc-platform/ui-copy/de.json'
 import en from '@findmydoc-platform/ui-copy/en.json'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { randomUUID } from 'node:crypto'
+import { NextResponse } from 'next/server'
 import { afterEach, expect, test, vi } from 'vitest'
 import { RecoveryConfirmationForm } from '@/app/(frontend)/auth/confirm/RecoveryConfirmationForm'
+import { ConfirmAuthLinkPage } from '@/app/(frontend)/auth/confirm/ConfirmAuthLinkPage'
+import CompleteResetPage from '@/app/(frontend)/auth/password/reset/complete/page'
+import {
+  confirmedWebsiteRecovery,
+  pendingWebsiteRecovery,
+  setWebsiteRecoveryContext,
+} from '@/auth/actions/websiteRecoveryContext'
+
+const cookies = vi.hoisted(() => vi.fn())
+vi.mock('next/headers', () => ({ cookies, headers: async () => new Headers() }))
+vi.mock('@/auth/actions/patientVerificationCompletion', () => ({ patientVerificationAuthority: vi.fn() }))
+vi.mock('@/features/transactionalEmail/environment', () => ({ resolveTransactionalEmailEnvironment: () => 'test' }))
+vi.mock('@/features/languageSwitch/LanguageSwitchRouteProvider.client', () => ({
+  LanguageSwitchRoute: () => null,
+  useLanguageSwitchRoute: () => undefined,
+}))
+vi.mock('@/features/uiCopy/passwordRecovery', () => ({
+  recoveryConfirmationCopy: async () => confirmationCopy('en'),
+  recoveryCompletionCopy: async () => ({
+    ...en.auth.passwordRecovery.completion,
+    shared: confirmationCopy('en').shared,
+  }),
+}))
+vi.mock('@/features/uiCopy/patientVerification', () => ({}))
+vi.mock('@/utilities/generateMeta', () => ({}))
 
 function confirmationCopy(locale: 'de' | 'en') {
   const catalog = (locale === 'en' ? en : de).auth.passwordRecovery
@@ -25,6 +52,7 @@ function confirmationCopy(locale: 'de' | 'en') {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 test.each([
@@ -79,3 +107,31 @@ test('shares safe error and request entry for invalid recovery', () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
   expect(screen.getByRole('link')).toHaveAttribute('href', '/auth/password/reset')
 })
+
+test.each(['platform-recovery', 'patient-recovery'] as const)(
+  'checks the current policy before showing confirmation and password entry for an older %s cookie',
+  async (flow) => {
+    const keys = [{ version: 'offline', secret: randomUUID() }]
+    vi.stubEnv('AUTH_RECOVERY_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys }))
+    const context = pendingWebsiteRecovery(18, randomUUID(), flow, 'test', 'a'.repeat(56))
+    const response = new NextResponse(null)
+    cookies.mockResolvedValue(response.cookies)
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    setWebsiteRecoveryContext(response, context, keys)
+    const confirmation = render(
+      await ConfirmAuthLinkPage({ locale: 'en', searchParams: Promise.resolve({ type: 'recovery' }) }),
+    )
+    if (flow === 'platform-recovery') {
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toBeVisible()
+    } else expect(screen.getByRole('button')).toBeEnabled()
+    confirmation.unmount()
+    setWebsiteRecoveryContext(response, confirmedWebsiteRecovery(context, randomUUID()), keys)
+    const completion = render(await CompleteResetPage({ searchParams: Promise.resolve({}) }))
+    const passwords = completion.container.querySelectorAll('input[type="password"]')
+    if (flow === 'platform-recovery') {
+      expect(passwords).toHaveLength(0)
+      expect(screen.getByRole('alert')).toBeVisible()
+    } else expect(passwords).toHaveLength(2)
+  },
+)

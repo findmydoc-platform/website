@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { matchesRelease, type StaffTrial } from './staffRelease'
 import { workspaceConfiguration, workspaceRuntime, type WorkspaceConfiguration } from './configuration'
 
-function nonProductionPasswords() {
+function nonProductionPasswords(headers?: Headers) {
+  if (/^findmydoc\.eu\.?(?::\d+)?$/i.test(headers?.get('host') ?? '')) return false
   const { DEPLOYMENT_ENVIRONMENT, VERCEL_ENV, NEXT_PUBLIC_SERVER_URL } = process.env
   const targets = [
     VERCEL_ENV,
@@ -56,7 +57,7 @@ async function productionPolicy(payload?: Payload, headers?: Headers) {
 }
 
 export async function staffPasswordAllowed(payload?: Payload, headers?: Headers) {
-  if (nonProductionPasswords()) return true
+  if (nonProductionPasswords(headers)) return true
   const decision = await productionPolicy(payload, headers)
   return decision?.phase === 'password' || decision?.phase === 'continuity'
 }
@@ -65,7 +66,7 @@ type Methods = { password: boolean; google: WorkspaceConfiguration | null; trial
 
 export async function staffLoginMethods(payload: Payload, headers: Headers): Promise<Methods> {
   const google = workspaceConfiguration(headers)
-  if (nonProductionPasswords()) return { password: true, google }
+  if (nonProductionPasswords(headers)) return { password: true, google }
   const decision = await productionPolicy(payload, headers)
   if (!decision) return { password: false, google: null }
   if (decision.phase === 'password' || (decision.phase === 'continuity' && decision.expiresAt <= Date.now()))

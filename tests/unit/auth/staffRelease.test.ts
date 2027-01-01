@@ -234,6 +234,17 @@ it('refuses a forwarded production alias or an unreadable decision', async () =>
   failure.mockRestore()
 })
 
+it.each(['development', 'preview'] as const)(
+  'never offers %s staff passwords on the production host',
+  async (target) => {
+    const provider = await workspaceProvider(randomUUID(), 'staff@findmydoc.eu', target)
+    provider.install()
+    expect(await staffPasswordAllowed(payload, new Headers({ host: new URL(provider.origin).host }))).toBe(true)
+    expect(await staffPasswordAllowed(payload, headers)).toBe(false)
+    expect(await staffLoginMethods(payload, headers)).toEqual({ password: false, google: null })
+  },
+)
+
 function workspaceRequest(body: object, challenge?: string) {
   const requestHeaders = new Headers(headers)
   requestHeaders.set('origin', production.origin)

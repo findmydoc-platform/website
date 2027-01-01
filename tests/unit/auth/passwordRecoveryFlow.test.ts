@@ -365,8 +365,10 @@ describe('recovery from Auth request through the real static catalog and shared 
         actionType: 'platform-recovery',
         principal: { relationTo: 'platformStaff', value: 61 },
       }),
-    ).rejects.toThrow()
-    await expect(store.actions.transition({ id: previous!.id, to: 'active' })).rejects.toThrow()
+    ).rejects.toMatchObject({ code: 'invalid-command' })
+    await expect(store.actions.transition({ id: previous!.id, to: 'active' })).rejects.toMatchObject({
+      code: 'invalid-command',
+    })
     expect((await store.actions.transition({ id: previous!.id, to: 'revoked' })).state).toBe('revoked')
   })
 

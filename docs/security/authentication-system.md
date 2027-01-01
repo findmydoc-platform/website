@@ -136,14 +136,15 @@ Accounts already classified as `platform` skip the metadata write and still requ
    must have one matching Google identity and the same confirmed `@findmydoc.eu` address. The server accepts a
    platform identity or an unclassified account with Google as its only identity provider. A clinic onboarding
    marker or a conflicting classification blocks sign-in. The server checks the Supabase user ID and email
-   address across all three principal collections before it contacts Directory.
+   address across all three principal collections. It reads the account's [revocation marker](#revocation-and-capability-removal)
+   before it contacts Directory. A newer revocation prevents the pending sign-in from granting access.
 3. [Workload Identity Federation](../../src/auth/workspace/credentials.ts) supplies a short-lived Directory reader
-   independently of the staff login. The [Directory check](../../src/auth/workspace/directory.ts) reads the active,
-   unarchived account by Google ID and all three direct group lists in parallel. It verifies the primary address,
-   follows pagination and requires active direct membership in exactly one configured role group.
-   A metadata-only first page for another group requires an explicit negative membership check for that account.
-   An indirect membership cannot authorize access. All Directory reads share one ten-second deadline.
-   An incomplete result or a timeout denies sign-in.
+   independently of the staff login. The [Directory check](../../src/auth/workspace/directory.ts) reads the
+   account by Google ID and all three direct group lists in parallel. It verifies the primary address and follows
+   pagination. A metadata-only first page requires an explicit negative membership check for that account.
+   The [eligibility rule](../../src/auth/workspace/eligibility.ts) requires an active, unarchived account and
+   active direct membership in exactly one configured role group. An indirect membership cannot grant access.
+   All Directory reads share one ten-second deadline. An incomplete result or a timeout denies sign-in.
 4. The server [creates or reuses the staff record](supabase-provisioning.md#first-workspace-sign-in)
    before it approves the session. A new record gets the group's role and no additional capabilities.
    An existing role must match the group. The server denies access on any conflict and leaves existing
@@ -154,16 +155,127 @@ revoke only that session with a separate six-second timeout.
 
 ### Session lifetime
 
-Only a successful check can release session cookies. The server stores a [private approval](../../src/auth/workspace/approvals.ts)
-in `payload-kv`. Development and Preview use separate key prefixes for challenges and approvals. A keyed digest binds it to the environment, configuration, Google identity, Supabase subject,
-session ID, staff ID, role and expiry. The record contains no email, tokens or raw provider identifiers.
-Each protected Google API request uses an indexed key lookup and checks the current Payload staff record.
-Password sessions use no approval lookup. Neither path calls Directory during ordinary requests.
-The approval expires after 30 minutes. Token refresh preserves the original deadline. Signing out revokes the
-approval for that session before clearing local cookies. A Supabase sign-out error leaves the approval revoked
-and clears the local cookies. The form reports that sign-out could not be confirmed.
-A session without a valid approval needs a fresh sign-in.
-Responses from the sign-in endpoint are private and cannot be cached.
+The server stores a [private approval](../../src/auth/workspace/approvals.ts) in `payload-kv` before it releases
+Google session cookies. Sign-in responses are private and cannot be cached. Development and Preview use separate
+keys for challenges, approvals and per-user write locks. The [storage scope](../../src/auth/workspace/storageScope.ts)
+derives all three prefixes from the validated runtime. A keyed digest binds each approval to the environment,
+origin, configuration, Google identity, Supabase user and session, staff record, role and expiry.
+The record contains no email address, tokens or raw provider identifiers. Two sessions for the same
+account need separate approvals.
+
+On every protected staff request, Payload checks the [current staff record](../../src/auth/utilities/userLookup.ts)
+and applies its role and additional capabilities. Admin pages and direct API calls use the same
+[Google session check](../../src/auth/workspace/access.ts) for cookies and bearer tokens. A valid Supabase
+OAuth session still requires a matching approval. The Website reads that approval and the account's
+revocation marker in one indexed lookup. If the approval check fails because Payload is unavailable, the
+Website denies access. It reports the service failure without exposing the underlying query or parameters.
+
+Password sessions skip both the approval lookup and Directory. Each test alias keeps its assigned access
+while its password session is valid, even after 30 minutes.
+
+### Workspace eligibility during a session
+
+The 30-minute window starts when the Website receives the last positive Directory result.
+Ordinary requests and Supabase token refreshes leave the deadline unchanged. At or after that deadline,
+the first protected request must pass a fresh [Directory check](../../src/auth/workspace/directory.ts)
+before access resumes. Concurrent requests for the same session share the check. Another server can take
+over an unfinished check ten seconds after the first server acquired it. The original owner can still
+commit a timely suspension until a successor takes over or the ownership record expires. A takeover
+invalidates the original owner's result, even if the successor has already finished.
+The Website [matches the Supabase user ID and primary address](../../src/auth/utilities/principalBinding.ts)
+across all three principal collections before the Directory request. It repeats that check in the transaction
+that renews or revokes the approval. A recheck cannot create a staff record.
+The Website does not poll idle sessions. Google can take time to publish a change, and a change reversed
+between checks can go undetected.
+
+The Website keeps only the latest signed proof per session. After 30 minutes it can use that proof to
+start a recheck, but the proof grants no access. The [approval reader](../../src/auth/workspace/approvals.ts)
+requires a new sign-in once the proof reaches the default cookie lifetime in `@supabase/ssr`, currently
+400 days after the last successful check. Missing, invalid or revoked proof also requires a new sign-in.
+Physical deletion can happen later. A server releases its ownership record when it finishes the check.
+An abandoned record expires one cookie lifetime after acquisition. Before approving a new sign-in, the
+Website deletes up to eight inactive sessions and eight expired ownership records in that environment.
+Reaching the takeover deadline alone never removes an ownership record.
+
+| Directory result at sign-in or recheck | Effect on existing staff |
+| --- | --- |
+| Active account with exactly one direct role group matching the current Payload role | A new 30-minute window starts for this session. |
+| Verified account with confirmed absence from all three direct role groups | The Website starts [revocation and capability removal](#revocation-and-capability-removal). This also applies to suspended and archived accounts. |
+| Confirmed suspension or archival without confirmed loss of every group | The Website revokes existing Google approvals and keeps additional capabilities. A failed or timed-out group lookup does not invalidate a suspension verified before the deadline. |
+| Active account with multiple groups or a role mismatch | The Website denies access and leaves the role and additional capabilities unchanged. |
+| Ambiguous or late account response, unavailable reader or incomplete group evidence for an active account | The Website denies access without extending the approval or clearing capabilities. An existing session can retry the check on a later request. |
+
+The ten-second limit for a recheck includes the time it takes to acquire the claim. The Website discards
+late membership evidence. If the caller cancels a sign-in during the Directory check, the Website discards
+the entire result.
+
+[Signing out](../../src/auth/workspace/signOut.ts) revokes only the current session's approval. A delayed
+positive result cannot restore it. If a check already in progress confirms suspension or group loss, the
+Website still revokes the user's other Google approvals in that environment. It first verifies that the check
+still owns the claim, the [revocation marker](#revocation-and-capability-removal) permits the decision
+and the staff identity still matches.
+If Supabase cannot confirm sign-out, the Website still clears the local cookies and reports the error.
+
+The [Workspace SSO standard](https://app.notion.com/p/3a0283c73e6181fcb477d2349d88b9e2) requires a current
+group decision on every protected request. It specifies no reuse interval. Before production rollout,
+confirm whether the standard permits the 30-minute window and record any required exception in the standard.
+
+### Revocation and capability removal
+
+The Website keeps one private revocation marker per affected Supabase user and environment. An HMAC
+identifies the marker without storing the raw user ID. Session cleanup leaves the marker in place.
+Each approval binds to the marker revision in effect when the Website saves the approval.
+
+A confirmed suspension or loss of all role groups advances the revision and blocks older positive
+checks, including sign-ins still awaiting confirmation. This applies even when the staff member has
+no additional capabilities or all grants are newer than the removal evidence.
+The marker also identifies the period since the last reactivation. A keyed digest binds that
+period to the environment, Supabase user, Google identity, staff record, role and configuration.
+Overlapping checks for the same binding can still prove group loss during this period, even after
+repeated suspensions or a completed capability removal.
+
+When Payload commits the first session approval after revocation, a new period and a new revision
+begin. Other valid sign-ins that read the same last revocation can complete. A delayed denial from
+before reactivation cannot revoke these sessions or clear new grants.
+
+After the privilege guard accepts an update, the [staff change hook](../../src/collections/PlatformStaff/hooks/guardRoleChange.ts)
+locks the staff record's grants and reads the current role and capabilities in the same transaction.
+If either differs from the original record Payload loaded for this update, the request fails with
+HTTP 409. Reload the record before retrying. This check also applies to profile edits because Payload
+can save previously loaded capabilities even when the request omitted them.
+
+The hook records a new version for each added capability in the grant transaction. One private entry
+per staff record holds the latest versions. Development and Preview share those versions when they share
+the Payload database. Each environment still checks its own Google session approvals. The hook covers
+administrators signed in with a password and trusted Ops updates even when Google sign-in is disabled.
+
+1. Immediately after Directory confirms loss of all direct role groups, the Website reads the committed
+   capability versions. This database read determines which grants the loss covers. A grant committed
+   before the read is in scope. A grant committed after the read survives, even if the caller is still
+   waiting for the result. Server clocks and the order in which requests finish play no part in this
+   decision. A sign-in requires a final Supabase identity check after the read. Suspension alone
+   supplies no evidence for removing capabilities.
+2. The Website verifies that the Google account, Supabase user and current Payload staff record still
+   match. It then commits a new marker revision in a [Payload transaction](../../src/auth/actions/protocol/storage.ts).
+   The commit invalidates all earlier Google approvals for that user in this environment. When the staff
+   member holds capabilities, the Website records the grant versions observed at group loss. Only merging
+   two pending removals requires the grant lock at this step. The Website then keeps a current grant
+   version covered by either check. An uncertain Directory result cannot cancel or extend a pending removal.
+3. A second transaction checks that removal is still pending for the same identity and period. An
+   intervening suspension advances the revision without cancelling that work. The transaction takes
+   the same staff lock as a grant, verifies the identity again and removes each capability whose
+   current version matches the recorded version. The revocation stays in force. If an administrator
+   grants the same capability again, only a new confirmed loss that covers that version can remove it.
+
+If the database cannot save the marker, the Website denies the triggering request. It cannot record a
+pending removal or clear capabilities. A younger session can still use its approval until it expires or
+the Website commits a later revocation.
+
+If the second transaction fails, the revocation and pending removal remain in force. At the next eligible
+Google sign-in, Payload must complete the pending removal and save the new approval in one transaction.
+If either step fails, Payload rolls back both changes and keeps the pending removal. The Website withholds
+the new session cookies. The staff member keeps the original record and content associations.
+Regaining eligibility does not restore cleared capabilities.
 
 ### Drafts and Holding mode
 
@@ -175,7 +287,7 @@ The [Holding check](../../src/auth/workspace/holding.ts) verifies an OAuth sessi
 before allowing platform navigation. Site-mode evaluation never requests a Workspace approval. The proxy
 leaves the Admin access check to Payload. It removes any incoming view header. The header it sets controls
 navigation only. A draft request in Holding passes both the proxy and the independent Payload check at render
-time. Both checks use the stored approval. Neither repeats the Directory calls.
+time. Both checks follow the same [eligibility rules](#workspace-eligibility-during-a-session).
 
 ## Provisioning and Recovery
 

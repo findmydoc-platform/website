@@ -20,13 +20,20 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `workspace-identity`, `workspace-challenge`, `workspace-provider` | The signed Google identity, single-use challenge and verified Supabase identity must agree. |
 | `workspace-timing`, `workspace-extend`, `workspace-renewal`, `workspace-spent` | Only an unexpired, unspent challenge in the same browser can receive more time. The original upper bound covers all versions of that challenge. |
 | `workspace-staff`, `workspace-holding`, `workspace-drafts` | A Google session must be approved for the current staff role in Holding. Draft reads also require a live staff session. |
-| `workspace-credentials`, `workspace-directory` | The reader requires a fresh workload identity for its environment and, on Preview, its deployment. One direct matching membership and an active account are required. |
+| `workspace-credentials`, `workspace-directory` | The reader requires a fresh workload identity for its environment and, on Preview, its deployment. If a group lookup times out, a suspension confirmed before the deadline still applies. Caller cancellation invalidates the whole check. |
 | `workspace-candidate`, `workspace-provision` | An unclassified account must have Google as its only provider and no clinic onboarding marker. After setting `user_type` to `platform`, the server checks the Supabase response and rereads the account. |
 | `workspace-expected-staff` | A staff record matched before the Directory check must still have the same ID after reservation. A missing or replaced record blocks classification. |
 | `workspace-binding`, `workspace-invariant`, `workspace-reservation` | A new binding reserves the Supabase ID and Workspace address when present. A write can reuse a reservation only for the same identity and transaction. A returning staff member must match one record by both ID and address. |
 | `workspace-confirmation` | Before session approval, the server rechecks the linked Google identity in Supabase and confirms the stored staff ID and role in Payload. |
 | `workspace-sign-in`, `workspace-cancel`, `session-commit`, `session-oauth` | The browser receives new cookies only after staff approval. A canceled sign-in revokes only the pending session. Email flows reject OAuth credentials. |
-| `workspace-grant`, `workspace-protocol`, `workspace-principal`, `workspace-sign-out` | Only the approved session can use the private grant. Expiry and logout end that access. |
+| `workspace-grant`, `workspace-protocol`, `workspace-principal`, `workspace-sign-out` | Only the matching session can use a valid signed approval. Expiry blocks access until a fresh check succeeds. Sign-out revokes that session's approval. |
+| `workspace-storage`, `workspace-writer` | The trusted runtime determines the challenge, approval and write lock prefixes. A writer needs the subject digest and can change sessions only in that environment. |
+| `workspace-decision` | One matching direct role group can authorize an active account. Confirmed absence from every group triggers removal even for suspended accounts. Incomplete membership evidence cannot establish removal. |
+| `workspace-recheck` | The first protected request at or after the 30-minute deadline needs a fresh approval. Ordinary requests leave the deadline unchanged. |
+| `workspace-lease`, `workspace-claim` | A peer can take over after ten seconds. An unrelated sign-in leaves the current owner's check intact. Only that owner can renew or revoke access. Signing out blocks renewal while the check can still revoke other sessions after verified suspension or group loss. |
+| `workspace-revision`, `workspace-revocation` | A revocation blocks older positive checks. Compatible checks can still prove group loss after a suspension or a pending or completed removal. After reactivation, parallel positive sign-ins can complete and older denials cannot revoke their approvals. |
+| `workspace-grant-hook`, `workspace-new-grants`, `workspace-capabilities` | After the privilege guard, the grant hook checks the current role and capabilities under the staff lock. It rejects stale edits and versions each new grant in the same transaction, even when Google sign-in is disabled. |
+| `workspace-cleanup` | Pending capability removal must succeed for the same staff record before Payload can save a new approval. Cleanup clears each grant covered by a confirmed loss and preserves later grants. |
 
 ## Check and report changes
 

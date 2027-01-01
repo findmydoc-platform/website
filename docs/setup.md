@@ -267,8 +267,12 @@ sign-in with each platform staff alias. Verify the expected role or a role-speci
 Sign out before switching accounts or use separate browser sessions. Test patient aliases at the patient login
 and clinic staff aliases in the Clinic Dashboard.
 
-When the token expires, restart with the same command. Password sign-in remains available
-without the token. Test Preview separately on the protected deployment with its own reader identity.
+The server needs a valid project OIDC token at Google sign-in and for each
+[Workspace eligibility recheck](./security/authentication-system.md#workspace-eligibility-during-a-session).
+If the token expires, restart the server with the same command. Keep the browser session open to retry
+the protected request. Refreshing a Supabase session cannot renew the server's OIDC token.
+Password sign-in remains available without it. Test Preview separately on the protected deployment
+with its own reader identity.
 
 ### Reusable Local Playwright Sessions
 

@@ -4,7 +4,7 @@ import { normalizeEmail } from './emailNormalization'
 
 const principals = ['platformStaff', 'clinicStaff', 'patients'] as const
 type Writer = { collection: string; id?: number }
-type Existing = { kind: 'existing'; id: number; role: PlatformStaff['role'] }
+type Existing = Pick<PlatformStaff, 'id' | 'role' | 'capabilities'> & { kind: 'existing' }
 
 export async function resolvePrincipalBinding(
   payload: Payload,
@@ -34,7 +34,7 @@ export async function resolvePrincipalBinding(
       pagination: false,
       limit: compareEmail ? 0 : 1,
       where,
-      select: collection === 'platformStaff' ? { ...select, role: true } : select,
+      select: collection === 'platformStaff' ? { ...select, role: true, capabilities: true } : select,
     })
     for (const doc of result.docs) {
       const sameSubject = Boolean(subject) && doc.supabaseUserId === subject
@@ -42,7 +42,7 @@ export async function resolvePrincipalBinding(
       if (compareEmail && !sameSubject && !sameEmail) continue
       if (writer || existing || !sameSubject || !sameEmail || collection !== 'platformStaff' || !('role' in doc))
         return null
-      existing = { kind: 'existing', id: doc.id, role: doc.role }
+      existing = { kind: 'existing', id: doc.id, role: doc.role, capabilities: doc.capabilities }
     }
   }
   return existing ?? ({ kind: 'new' } as const)

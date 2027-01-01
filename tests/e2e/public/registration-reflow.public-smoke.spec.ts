@@ -46,6 +46,7 @@ for (const locale of locales) {
     for (const submit of await submits.all()) {
       await expect(submit).toBeVisible()
       await expect.poll(() => submit.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+      await expect.poll(() => submit.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
     }
 
     const settings = page.getByRole('button', { name: locale.settings, exact: true })

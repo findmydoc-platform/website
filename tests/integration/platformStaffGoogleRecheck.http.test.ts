@@ -170,7 +170,16 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
   }
 
-  async function grantAsAdmin() {
+  const setCapabilities = (capabilities: PlatformStaff['capabilities']) =>
+    payload.update({
+      collection: 'platformStaff',
+      id: staff.id,
+      data: { capabilities },
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+    })
+
+  async function grantAsAdmin(capabilities: PlatformStaff['capabilities'] = ['conversation-moderation']) {
     const prior = new Map(browser)
     browser.clear()
     const id = randomUUID()
@@ -203,11 +212,11 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
         request: new Request(provider.origin + '/api/platformStaff/' + staff.id, {
           method: 'PATCH',
           headers,
-          body: JSON.stringify({ capabilities: ['conversation-moderation'] }),
+          body: JSON.stringify({ capabilities }),
         }),
       })
       expect(change.status).toBe(200)
-      expect(await stored()).toMatchObject({ id: staff.id, capabilities: ['conversation-moderation'] })
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
     } finally {
       browser.clear()
       for (const [name, value] of prior) browser.set(name, value)
@@ -563,14 +572,6 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     })
 
     it('protects a fresh sign-in and new capabilities from late removal after suspension', async () => {
-      const setCapabilities = (capabilities: PlatformStaff['capabilities']) =>
-        payload.update({
-          collection: 'platformStaff',
-          id: staff.id,
-          data: { capabilities },
-          context: { trustedPlatformStaffOps: true },
-          overrideAccess: true,
-        })
       const granted: PlatformStaff['capabilities'] = ['conversation-moderation']
       const revoked = await denyBoth('suspension', async () => {
         await setCapabilities([])
@@ -614,13 +615,7 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
   it.each(['reactivation', 'suspension', 'grant alone'])(
     'preserves an administrator grant after older removal evidence and %s',
     async (intervening) => {
-      await payload.update({
-        collection: 'platformStaff',
-        id: staff.id,
-        data: { capabilities: [] },
-        context: { trustedPlatformStaffOps: true },
-        overrideAccess: true,
-      })
+      await setCapabilities([])
       await signIn()
       if (intervening === 'reactivation') await confirmSuspension()
       provider.groups.set(provider.roleGroups.admin, { members: [] })
@@ -646,6 +641,59 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       expect(await stored()).toMatchObject({ id: staff.id, capabilities: [] })
     },
   )
+
+  it.each(['before confirmation', 'after confirmation', 'regranted after confirmation'])(
+    'clears only capabilities held when group loss was proved, including a right %s',
+    async (timing) => {
+      if (timing !== 'regranted after confirmation') await setCapabilities(['inquiry-retention'])
+      await signIn()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const lookup = timing === 'before confirmation' ? delayAccountRead() : delaySignInConfirmation()
+      const pending = attemptSignIn(randomUUID())
+      try {
+        await lookup.reached()
+        if (timing === 'regranted after confirmation') await setCapabilities(['inquiry-retention'])
+        await grantAsAdmin(staff.capabilities)
+      } finally {
+        lookup.release()
+      }
+      expect((await pending).status).toBe(403)
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      const capabilities = timing === 'before confirmation' ? [] : ['conversation-moderation']
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
+      await nextSession()
+      await signIn()
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities })
+    },
+  )
+
+  it('preserves a grant made while a failed group removal is pending after recheck', async () => {
+    await expireFirstSession()
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const hooks = payload.collections.platformStaff.config.hooks
+    const before = hooks.beforeChange
+    hooks.beforeChange = [
+      ...before,
+      ({ data, originalDoc }) => {
+        if (originalDoc?.id === staff.id && data.capabilities?.length === 0)
+          throw new Error('Synthetic staff update failed')
+        return data
+      },
+    ]
+    try {
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      expect([401, 403, 404]).toContain((await readStaff(provider.secondSession)).status)
+      expect((await stored()).capabilities).toEqual(staff.capabilities)
+    } finally {
+      hooks.beforeChange = before
+    }
+    await setCapabilities(['inquiry-retention'])
+    await grantAsAdmin(staff.capabilities)
+    await nextSession()
+    await signIn()
+    expect(await principal()).toMatchObject({ id: staff.id, capabilities: ['conversation-moderation'] })
+    expect(await stored()).toMatchObject({ id: staff.id, capabilities: ['conversation-moderation'] })
+  })
 
   it('rejects a late recheck after a newer sign-in revokes all access at the same timestamp', async () => {
     await signIn()

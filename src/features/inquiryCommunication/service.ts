@@ -73,6 +73,7 @@ import {
   readPatientQueueClinics,
   readQueueBatches,
   readQueueRows,
+  readQueueTrashByInquiry,
 } from './queue'
 import { legacyInquiryConsentText, readInquiryConsentEvidence } from './consent'
 import {
@@ -1380,7 +1381,18 @@ const compareQueueItems = (left: QueueCursor, right: QueueCursor): number => {
 
 const queueChangeCursor = (
   items: readonly Pick<PatientInquiryListItemDTO, 'id' | 'revision' | 'lastActivityAt' | 'unread' | 'clinic'>[],
-): string => requestHash(items.map((item) => [item.id, item.revision, item.lastActivityAt, item.unread, item.clinic]))
+  trashedMessages: ReadonlyMap<string, number[]>,
+): string =>
+  requestHash(
+    items.map((item) => [
+      item.id,
+      item.revision,
+      item.lastActivityAt,
+      item.unread,
+      item.clinic,
+      trashedMessages.get(item.id) ?? [],
+    ]),
+  )
 
 const queueRelationIds = (inquiries: readonly StoredRecord[], key: 'clinic' | 'doctor' | 'treatment') => [
   ...new Set(inquiries.map((inquiry) => relationId(inquiry[key])).filter((id): id is RelationId => id !== null)),
@@ -1858,7 +1870,7 @@ const readPatientQueueCandidates = async (req: PayloadRequest, actor: PatientQue
       'This legacy inquiry is awaiting the communication cutover.',
     )
   }
-  const [clinics, positions] = await Promise.all([
+  const [clinics, positions, trashedMessages] = await Promise.all([
     readPatientQueueClinics(
       req,
       queueRelationIds(
@@ -1875,6 +1887,12 @@ const readPatientQueueCandidates = async (req: PayloadRequest, actor: PatientQue
           { and: [{ inquiry: { in: ids } }, { readerKey: { equals: actor.key } }] },
           { inquiry: true, lastReadActivityId: true, lastReadSequence: true },
         ),
+    ),
+    readQueueTrashByInquiry(
+      req,
+      'inquiryMessages',
+      projectable.flatMap(({ inquiry }) => (numberValue(inquiry.externalSequence) > 0 ? [inquiry.id] : [])),
+      { patient: { equals: actor.id } },
     ),
   ])
   const positionsByInquiry = new Map(positions.map((position) => [String(relationId(position.inquiry)), position]))
@@ -1896,7 +1914,7 @@ const readPatientQueueCandidates = async (req: PayloadRequest, actor: PatientQue
       }
     })
     .sort(compareQueueItems)
-  return { candidates, hardDeleteTombstones: evidence.hardDeleteTombstones }
+  return { candidates, hardDeleteTombstones: evidence.hardDeleteTombstones, trashedMessages }
 }
 
 const readPatientQueuePage = async (
@@ -1963,7 +1981,7 @@ export const readPatientInquiryQueue = async (
   const cursor = decodeQueueCursor(input.cursor)
   if (input.cursor && !cursor)
     throw new InquiryCommunicationServiceError('invalid-input', 'The queue cursor is invalid.')
-  const { candidates: allItems, hardDeleteTombstones } = await readPatientQueueCandidates(req, actor)
+  const { candidates: allItems, hardDeleteTombstones, trashedMessages } = await readPatientQueueCandidates(req, actor)
   const counts = {
     all: allItems.length,
     closed: allItems.filter((item) => item.lifecycle === 'closed').length,
@@ -1976,7 +1994,7 @@ export const readPatientInquiryQueue = async (
   const page = items.slice(0, input.limit)
   const last = page.at(-1)
   return {
-    changeCursor: queueChangeCursor(allItems),
+    changeCursor: queueChangeCursor(allItems, trashedMessages),
     counts,
     items: await readPatientQueuePage(req, actor, page, hardDeleteTombstones),
     ...(last && items.length > page.length

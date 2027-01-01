@@ -1,11 +1,6 @@
 import type { PayloadRequest, SelectType, TransformCollectionWithSelect, TypedCollectionSelect, Where } from 'payload'
 
-import { isClinicParticipationApproved } from '@/auth/utilities/clinicParticipation'
-import {
-  clinicAssignmentRelationId,
-  isClinicPersonalIdentityReady,
-  readClinicStaffAssignment,
-} from '@/auth/utilities/clinicStaffAssignment'
+import { readStaffedClinicIds } from '@/auth/utilities/clinicPrincipalAccess'
 import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
 import { readInquiryQueueModeration } from '@/features/inquiryModeration/service'
 import type { InquiryClinicDTO } from './contracts'
@@ -14,8 +9,6 @@ type Id = number | string
 type QueueCollection =
   | 'patientClinicInquiries'
   | 'clinics'
-  | 'clinicGroups'
-  | 'clinicStaff'
   | 'doctors'
   | 'treatments'
   | 'inquiryAttachments'
@@ -36,7 +29,7 @@ export const readQueueRows = async <
   collection: Slug,
   where: Where,
   select: Select,
-  options?: { localization?: { locale: 'all'; fallbackLocale: false }; sort?: string[] },
+  options?: { localization?: { locale: 'all'; fallbackLocale: false }; sort?: string[]; trash?: boolean },
 ) => {
   const rows: TransformCollectionWithSelect<Slug, Select>[] = []
   for (let page = 1; ; page++) {
@@ -49,6 +42,7 @@ export const readQueueRows = async <
       req: options?.localization ? { ...req, query: { ...req.query } } : req,
       select,
       sort: options?.sort ?? 'id',
+      trash: options?.trash,
       where,
       ...options?.localization,
     })
@@ -63,6 +57,31 @@ export const readQueueBatches = async <Row>(ids: Id[], read: (batch: Id[]) => Pr
     for (const row of await read(ids.slice(offset, offset + QUEUE_BATCH_SIZE))) rows.push(row)
   }
   return rows
+}
+
+export const readQueueTrashByInquiry = async (
+  req: PayloadRequest,
+  collection: 'inquiryMessages' | 'inquiryInternalNotes',
+  ids: Id[],
+  scope: Where,
+): Promise<Map<string, number[]>> => {
+  const rows = await readQueueBatches(ids, (batch) =>
+    readQueueRows(
+      req,
+      collection,
+      { and: [scope, { inquiry: { in: batch } }, { deletedAt: { exists: true } }] },
+      { inquiry: true },
+      { trash: true },
+    ),
+  )
+  const idsByInquiry = new Map<string, number[]>()
+  for (const row of rows) {
+    const inquiry = byInquiry(row)
+    const deleted = idsByInquiry.get(inquiry)
+    if (deleted) deleted.push(row.id)
+    else idsByInquiry.set(inquiry, [row.id])
+  }
+  return idsByInquiry
 }
 
 export const loadInquiryQueueEvidence = async (req: PayloadRequest, ids: Id[], patientId?: Id) => {
@@ -243,73 +262,20 @@ const readQueueAttachments = async (
 }
 
 export const readPatientQueueClinics = async (req: PayloadRequest, clinicIds: Id[]) => {
-  const clinics = await readQueueBatches(clinicIds, (ids) =>
-    readQueueRows(
+  const clinics = await readQueueBatches(clinicIds, async (ids) => {
+    const targets = await readQueueRows(
       req,
       'clinics',
       { id: { in: ids } },
-      {
-        deletedAt: true,
-        group: true,
-        name: true,
-        participationStatus: true,
-        status: true,
-      },
-    ),
-  )
-  const approved = clinics.filter(isClinicParticipationApproved)
-  const groupIds = [...new Set(approved.flatMap((clinic) => (clinic.group ? [queueId(clinic.group)] : [])))]
-  const authorityReq = { ...req, user: null, headers: new Headers() }
-  const groups = await readQueueBatches(groupIds, (ids) =>
-    readQueueRows(authorityReq, 'clinicGroups', { id: { in: ids } }, { name: true }),
-  )
-  const readStaff = (scope: Where) =>
-    readQueueRows(
-      authorityReq,
-      'clinicStaff',
-      { and: [scope, { status: { equals: 'approved' } }, { 'authSync.status': { equals: 'synced' } }] },
-      {
-        activationReadiness: true,
-        assignmentScope: true,
-        authSync: { status: true },
-        clinic: true,
-        createdAt: true,
-        group: true,
-        status: true,
-        supabaseUserId: true,
-        updatedAt: true,
-      },
+      { deletedAt: true, group: true, name: true, participationStatus: true, status: true },
     )
-  const [localStaff, groupStaff] = await Promise.all([
-    readQueueBatches(
-      approved.map((clinic) => clinic.id),
-      (ids) => readStaff({ and: [{ assignmentScope: { equals: 'local' } }, { clinic: { in: ids } }] }),
-    ),
-    readQueueBatches(
-      groups.map((group) => group.id),
-      (ids) => readStaff({ and: [{ assignmentScope: { equals: 'group' } }, { group: { in: ids } }] }),
-    ),
-  ])
-  const readyClinics = new Set<number>()
-  const readyGroups = new Set<number>()
-  for (const row of [...localStaff, ...groupStaff]) {
-    const staff = { ...row, collection: 'clinicStaff' as const }
-    if (!isClinicPersonalIdentityReady(staff)) continue
-    const assignment = readClinicStaffAssignment(staff)
-    if (assignment?.scope === 'local') readyClinics.add(assignment.clinicId)
-    if (assignment?.scope === 'group') readyGroups.add(assignment.groupId)
-  }
-  const descriptors = new Map<string, InquiryClinicDTO>()
-  for (const clinic of clinics) {
-    const displayName = clinic.name?.trim()
-    if (!displayName) continue
-    const group = clinicAssignmentRelationId(clinic.group)
-    const messagingAvailable =
-      isClinicParticipationApproved(clinic) &&
-      (readyClinics.has(clinic.id) || (group !== null && readyGroups.has(group)))
-    descriptors.set(String(clinic.id), { displayName, id: String(clinic.id), messagingAvailable })
-  }
-  return descriptors
+    const staffed = await readStaffedClinicIds(req, targets)
+    return targets.flatMap((clinic): InquiryClinicDTO[] => {
+      const displayName = clinic.name?.trim()
+      return displayName ? [{ displayName, id: String(clinic.id), messagingAvailable: staffed.has(clinic.id) }] : []
+    })
+  })
+  return new Map(clinics.map((clinic) => [clinic.id, clinic]))
 }
 
 type PatientQueueCandidate = { id: string; externalSequence: number }

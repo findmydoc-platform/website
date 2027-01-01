@@ -157,7 +157,8 @@ describe('inquiry communication lifecycle', () => {
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
     await cleanupClinicFixture(payload, clinicId)
     await cleanupClinicFixture(payload, foreignClinicId)
-    if (localizedTreatmentId) await payload.delete({ collection: 'treatments', id: localizedTreatmentId })
+    if (localizedTreatmentId)
+      await payload.delete({ collection: 'treatments', id: localizedTreatmentId, overrideAccess: true })
   })
 
   const createInquiry = async (suffix: string) => {
@@ -1117,6 +1118,7 @@ describe('inquiry communication lifecycle', () => {
       expectedRevision: newer.revision,
       inquiryId: newer.id,
     })
+    const beforeNote = await readPatientInquiryQueue(patientReq, { limit: 1 })
     await addClinicInquiryNote(clinicReqB, {
       idempotencyKey: `${slugPrefix}-patient-page-private`,
       inquiryId: older.id,
@@ -1126,6 +1128,7 @@ describe('inquiry communication lifecycle', () => {
     try {
       const recent = await readPatientInquiryQueue(patientReq, { limit: 1 })
       expect(recent).toMatchObject({
+        changeCursor: beforeNote.changeCursor,
         counts: { all: baseline.counts.all + 2, closed: baseline.counts.closed + 1, open: baseline.counts.open + 1 },
         items: [{ id: newer.id, binding: { canReply: false }, latestActivityKind: 'inquiry' }],
         nextCursor: expect.any(String),
@@ -1167,6 +1170,7 @@ describe('inquiry communication lifecycle', () => {
     if (!existing) throw new Error('Expected a baseline treatment.')
     const treatment = await payload.create({
       collection: 'treatments',
+      overrideAccess: true,
       data: {
         description: existing.description,
         displayName: 'Testbehandlung',
@@ -1178,6 +1182,7 @@ describe('inquiry communication lifecycle', () => {
     localizedTreatmentId = treatment.id
     await payload.update({
       collection: 'treatments',
+      overrideAccess: true,
       id: treatment.id,
       locale: 'en',
       data: { displayName: 'Test treatment' },
@@ -1224,13 +1229,41 @@ describe('inquiry communication lifecycle', () => {
     )
     if (!activity) throw new Error('Expected the second reply.')
     const id = activity.id.replace(/^message:/u, '')
-    await payload.update({ collection: 'inquiryMessages', id, data: { deletedAt: new Date().toISOString() } })
+    const newer = await createInquiry('patient-message-newer')
+    const firstPage = () => readPatientInquiryQueue(patientReq, { limit: 1 })
+    const before = await firstPage()
+    expect(before.items).toMatchObject([{ id: newer.id }])
+    const replyPage = () => readPatientInquiryQueue(patientReq, { limit: 1, cursor: before.nextCursor })
+    expect(await replyPage()).toMatchObject({
+      changeCursor: before.changeCursor,
+      items: [{ id: inquiry.id, preview: 'Reply moved to trash.' }],
+    })
+    await payload.update({
+      collection: 'inquiryMessages',
+      id,
+      overrideAccess: true,
+      data: { deletedAt: new Date().toISOString() },
+    })
+    let trashCursor: string
     try {
-      const queue = await readPatientInquiryQueue(patientReq, { limit: 1 })
+      const queue = await replyPage()
       expect(queue.items).toMatchObject([{ id: inquiry.id, preview: 'Reply still available.' }])
+      trashCursor = queue.changeCursor
+      expect(trashCursor).not.toBe(before.changeCursor)
+      expect((await firstPage()).changeCursor).toBe(trashCursor)
     } finally {
-      await payload.update({ collection: 'inquiryMessages', id, data: { deletedAt: null }, trash: true })
+      await payload.update({
+        collection: 'inquiryMessages',
+        id,
+        data: { deletedAt: null },
+        overrideAccess: true,
+        trash: true,
+      })
     }
+    const restored = await replyPage()
+    expect(restored.changeCursor).not.toBe(trashCursor)
+    expect(restored.items).toMatchObject([{ id: inquiry.id, preview: 'Reply moved to trash.' }])
+    expect((await firstPage()).changeCursor).toBe(restored.changeCursor)
   })
 
   it('bounds clinic queue reads and finds an older internal note beyond the requested page', async () => {

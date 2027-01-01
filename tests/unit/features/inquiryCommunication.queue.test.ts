@@ -1,3 +1,4 @@
+import type { Where } from 'payload'
 import { describe, expect, it } from 'vitest'
 
 import { inquiryContentTombstoneKey, inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
@@ -6,6 +7,7 @@ import { mockUsers } from '../helpers/mockUsers'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 
 const input = { lifecycle: 'all', limit: 25, unreadOnly: false } as const
+const decisionAt = '2026-08-25T10:00:00.000Z'
 const inquiry = {
   activitySequence: 2,
   clinic: 8,
@@ -33,11 +35,32 @@ const file = {
   verifiedMimeType: 'application/pdf',
 }
 
-function queueRequest(rows: Record<string, readonly unknown[]>, audience: 'clinic' | 'patient') {
+type QueueRow = Record<string, unknown>
+type QueueRecords = Record<string, readonly QueueRow[] | (() => readonly QueueRow[])>
+
+const matchesWhere = (row: QueueRow, where: Where): boolean =>
+  Object.entries(where).every(([field, condition]) => {
+    if (Array.isArray(condition)) {
+      if (field === 'and') return condition.every((clause) => matchesWhere(row, clause))
+      if (field === 'or') return condition.some((clause) => matchesWhere(row, clause))
+    }
+    const value = field
+      .split('.')
+      .reduce<unknown>((item, key) => (item && typeof item === 'object' ? Reflect.get(item, key) : undefined), row)
+    return Object.entries(condition).every(([operator, expected]) => {
+      if (operator === 'exists') return (value != null) === expected
+      if (operator === 'equals') return String(value) === String(expected)
+      if (operator === 'not_equals') return String(value) !== String(expected)
+      if (operator === 'in' && Array.isArray(expected)) return expected.map(String).includes(String(value))
+      throw new Error(`Unsupported queue predicate: ${operator}`)
+    })
+  })
+
+function queueRequest(rows: QueueRecords, audience: 'clinic' | 'patient') {
   const staff = mockUsers.clinic(5, 8)
   const patient = mockUsers.patient(inquiry.patient)
   const payload = createMockPayload()
-  const records: Record<string, readonly unknown[]> = {
+  const records: QueueRecords = {
     clinicStaff: [staff],
     clinics: [{ id: 8, name: 'Synthetic Clinic', status: 'approved' }],
     patients: [{ ...patient, firstName: 'Ada', lastName: 'Test' }],
@@ -45,15 +68,20 @@ function queueRequest(rows: Record<string, readonly unknown[]>, audience: 'clini
     inquiryConversations: [{ inquiry: inquiry.id, id: 51 }],
     ...rows,
   }
-  payload.find.mockImplementation(async ({ collection }: { collection: string }) => ({
-    docs: records[collection] ?? [],
-    hasNextPage: false,
-  }))
+  payload.find.mockImplementation(
+    async ({ collection, where, trash }: { collection: string; where: Where; trash?: boolean }) => {
+      const source = records[collection] ?? []
+      const rows = typeof source === 'function' ? source() : source
+      const filter = trash || ['clinics', 'clinicGroups', 'clinicStaff', 'inquiryModerationCases'].includes(collection)
+      const docs = rows.filter((row) => (trash || !row.deletedAt) && (!filter || matchesWhere(row, where)))
+      return { docs, hasNextPage: false }
+    },
+  )
   return createMockReq(audience === 'clinic' ? staff : patient, payload)
 }
 
-const clinicRequest = (rows: Record<string, readonly unknown[]>) => queueRequest(rows, 'clinic')
-const patientRequest = (rows: Record<string, readonly unknown[]>) => queueRequest(rows, 'patient')
+const clinicRequest = (rows: QueueRecords) => queueRequest(rows, 'clinic')
+const patientRequest = (rows: QueueRecords) => queueRequest(rows, 'patient')
 
 describe('clinic inquiry queue visibility', () => {
   it.each(['hard-delete-pending', 'hard-deleted'])('keeps restored package data hidden after %s', async (operation) => {
@@ -107,6 +135,7 @@ describe('clinic inquiry queue visibility', () => {
     const req = clinicRequest({
       inquiryModerationCases: [
         {
+          decisionAt,
           decisionOutcome: 'identity-messaging-suspended',
           inquiry: 54,
           affectedActorKind: 'clinic',
@@ -124,7 +153,13 @@ describe('clinic inquiry queue visibility', () => {
       inquiryMessages: [{ attachment: file.id, id: 33, inquiry: 42, sequence: 2 }],
       inquiryAttachments: [file],
       inquiryModerationCases: [
-        { decisionOutcome: 'content-restricted', inquiry: 42, targetAttachment: file.id, targetType: 'attachment' },
+        {
+          decisionAt,
+          decisionOutcome: 'content-restricted',
+          inquiry: 42,
+          targetAttachment: file.id,
+          targetType: 'attachment',
+        },
       ],
     })
     expect((await readClinicInquiryQueue(req, input)).items[0]?.preview).not.toBe(file.fileName)
@@ -153,6 +188,26 @@ describe('clinic inquiry queue visibility', () => {
 })
 
 describe('patient inquiry queue visibility', () => {
+  it.each([
+    ['remains in the group', { group: 11 }, true],
+    ['leaves the group', { group: null }, false],
+    ['moves to a different group', { group: 12 }, false],
+    ['loses participation', { group: 11, participationStatus: 'disabled' }, false],
+  ] as const)('checks current access when the clinic %s while loading staff', async (_state, next, canReply) => {
+    let current: QueueRow = { group: 11 }
+    const req = patientRequest({
+      clinics: () => [{ id: 8, name: 'Group clinic', status: 'approved', ...current }],
+      clinicGroups: [{ id: 11 }],
+      clinicStaff: () => {
+        current = next
+        return [{ ...mockUsers.clinic(5, 8), assignmentScope: 'group', clinic: null, group: 11 }]
+      },
+    })
+    expect((await readPatientInquiryQueue(req)).items).toMatchObject([
+      { id: '42', binding: { canReply }, clinic: { messagingAvailable: canReply } },
+    ])
+  })
+
   it('counts only projectable own inquiries after a stale restore', async () => {
     const req = patientRequest({
       patientClinicInquiries: [
@@ -215,7 +270,10 @@ describe('patient inquiry queue visibility', () => {
     ['spam', { patientClinicInquiries: [{ ...inquiry, handlingStatus: 'spam', previousHandlingStatus: 'contacted' }] }],
     ['without ready staff', { clinicStaff: [] }],
     ['without a clinic', { clinics: [] }],
-    ['restricted', { inquiryModerationCases: [{ decisionOutcome: 'conversation-restricted', inquiry: inquiry.id }] }],
+    [
+      'restricted',
+      { inquiryModerationCases: [{ decisionAt, decisionOutcome: 'conversation-restricted', inquiry: inquiry.id }] },
+    ],
     [
       'subject to suspension on another inquiry',
       {
@@ -223,6 +281,7 @@ describe('patient inquiry queue visibility', () => {
           {
             affectedActorKind: 'patient',
             affectedPatient: inquiry.patient,
+            decisionAt,
             decisionOutcome: 'identity-messaging-suspended',
             inquiry: 85,
           },
@@ -254,7 +313,13 @@ describe('patient inquiry queue visibility', () => {
         },
       ],
       inquiryModerationCases: [
-        { decisionOutcome: 'content-restricted', inquiry: 42, targetAttachment: file.id, targetType: 'attachment' },
+        {
+          decisionAt,
+          decisionOutcome: 'content-restricted',
+          inquiry: 42,
+          targetAttachment: file.id,
+          targetType: 'attachment',
+        },
       ],
     })
     const queue = await readPatientInquiryQueue(req)

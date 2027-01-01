@@ -71,7 +71,7 @@
       ]
     },
     "clinic-queue-retention": {
-      "mutate": "src/features/inquiryCommunication/service.ts:1594-1596",
+      "mutate": "src/features/inquiryCommunication/service.ts:1606-1608",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/features/inquiryAggregate/tombstones.ts",
@@ -83,7 +83,7 @@
       ]
     },
     "clinic-queue-attachment": {
-      "mutate": "src/features/inquiryCommunication/queue.ts:238-240",
+      "mutate": "src/features/inquiryCommunication/queue.ts:257-259",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/features/inquiryAggregate/tombstones.ts",
@@ -94,12 +94,27 @@
         "tests/unit/helpers/testHelpers.ts"
       ]
     },
+    "clinic-target-eligibility": {
+      "mutate": "src/auth/utilities/clinicPrincipalAccess.ts:24-29",
+      "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/clinicAccessState.ts",
+        "src/auth/utilities/clinicAccountCompletionState.ts",
+        "src/auth/utilities/clinicParticipation.ts",
+        "src/auth/utilities/clinicStaffAssignment.ts",
+        "src/features/inquiryCommunication/queue.ts",
+        "src/features/inquiryCommunication/service.ts",
+        "tests/unit/helpers/mockUsers.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "patient-queue-reply": {
-      "mutate": "src/features/inquiryCommunication/service.ts:1148-1153",
+      "mutate": "src/features/inquiryCommunication/service.ts:1149-1154",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/auth/utilities/clinicAccountCompletionState.ts",
         "src/auth/utilities/clinicParticipation.ts",
+        "src/auth/utilities/clinicPrincipalAccess.ts",
         "src/auth/utilities/clinicStaffAssignment.ts",
         "src/features/inquiryAggregate/tombstones.ts",
         "src/features/inquiryCommunication/contracts.ts",

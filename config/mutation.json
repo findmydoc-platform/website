@@ -109,6 +109,7 @@
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "tests/fixtures/supabaseSession.ts",
         "src/features/temporaryLandingMode/index.ts",
+        "src/features/temporaryLandingMode/resolver.ts",
         "src/i18n/requestLocale.ts",
         "src/auth/workspace/staffPolicy.ts",
         "src/auth/workspace/staffRelease.ts",

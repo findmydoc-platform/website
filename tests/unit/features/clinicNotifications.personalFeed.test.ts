@@ -44,6 +44,7 @@ function matches(row: Row, where: Row = {}): boolean {
       if (operator === 'in') return (expected as unknown[]).some((item) => String(item) === String(actual))
       if (operator === 'exists') return (actual != null) === expected
       if (operator === 'greater_than') return (actual as string) > (expected as string)
+      if (operator === 'less_than') return (actual as number) < (expected as number)
       if (operator === 'less_than_equal') return (actual as string) <= (expected as string)
       throw new Error(`Unsupported test database predicate ${operator}`)
     })
@@ -150,7 +151,7 @@ describe('current personal notification feed', () => {
       unreadCount: 1,
       nextUnreadCountChangeAt: rows.clinicNotificationOccurrences![1]!.expiresAt,
     })
-    expect(receiptRows).toBeLessThanOrEqual(2)
+    expect(receiptRows).toBe(1)
 
     payload.find.mockClear()
     expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({
@@ -162,6 +163,64 @@ describe('current personal notification feed', () => {
       unreadCount: 0,
       items: [{ members: [{ readAt }] }, { members: [{ readAt }] }],
     })
+  })
+
+  it('keeps new arrivals out of a bounded feed read across sparse occurrence IDs', async () => {
+    let append = true
+    const { req, rows, payload } = fixture((collection, data) => {
+      if (collection !== 'clinicNotificationOccurrences' || !append) return
+      append = false
+      data.clinicNotificationOccurrences!.push({
+        ...data.clinicNotificationOccurrences![0]!,
+        id: 501,
+        notificationId: 'new-arrival',
+        sourceRecordId: '501',
+        sourceOccurrenceId: '501',
+      })
+    })
+    const original = rows.clinicNotificationOccurrences![0]!
+    rows.clinicNotificationOccurrences = Array.from({ length: 101 }, (_, index) => {
+      const id = index * 2 + 5
+      return {
+        ...original,
+        id,
+        notificationId: `review-${id}`,
+        sourceRecordId: String(id),
+        sourceOccurrenceId: String(id),
+      }
+    })
+
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    expect(page).toMatchObject({
+      unreadCount: 101,
+      items: expect.arrayContaining([expect.objectContaining({ destination: { kind: 'review', reviewId: '205' } })]),
+    })
+    expect(
+      payload.find.mock.calls.filter(([args]) => args.collection === 'clinicNotificationOccurrences'),
+    ).toHaveLength(2)
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 102 })
+  })
+
+  it('applies a receipt written during a multi-batch read on the next poll', async () => {
+    const readAt = new Date().toISOString()
+    const { req, rows } = fixture((collection, data) => {
+      const receipts = data.clinicNotificationReadReceipts!
+      if (collection === 'clinicNotificationReadReceipts' && receipts.length === 1) {
+        receipts.push({ id: 2, occurrence: 101, clinicStaff: 22, readAt })
+      }
+    })
+    const original = rows.clinicNotificationOccurrences![0]!
+    rows.clinicNotificationOccurrences = Array.from({ length: 101 }, (_, index) => ({
+      ...original,
+      id: index + 1,
+      notificationId: `review-${index + 1}`,
+      sourceRecordId: String(index + 1),
+      sourceOccurrenceId: String(index + 1),
+    }))
+    rows.clinicNotificationReadReceipts = [{ id: 1, occurrence: 1, clinicStaff: 22, readAt }]
+
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 100 })
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 99 })
   })
 
   it('batches distinct reviews across the personal scope and hides nonpublic details or moved sources', async () => {

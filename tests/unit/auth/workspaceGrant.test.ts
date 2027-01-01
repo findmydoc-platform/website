@@ -221,14 +221,18 @@ describe('Private per-session Workspace grant', () => {
     )
   })
 
-  it('honors an unversioned pending removal only for its original account', async () => {
+  async function unversionedRemoval() {
     const active = binding()
     staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
     vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
     await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow()
     const marker = Array.from(records.values())[0]!
     marker.data = { removal: marker.data.removal }
-    const pending = { ...active, revision: await workspaceRevision(payload, subject) }
+    return { ...active, revision: await workspaceRevision(payload, subject) }
+  }
+
+  it('honors an unversioned pending removal only for its original account', async () => {
+    const pending = await unversionedRemoval()
     const foreign = { ...pending, identity: { ...pending.identity, id: 'foreign' } }
     await expect(approveSession(payload, foreign, staff, Date.now())).rejects.toThrow(
       'Pending Workspace removal mismatch',
@@ -237,6 +241,17 @@ describe('Private per-session Workspace grant', () => {
     expect(payload.update).toHaveBeenCalledTimes(2)
     expect(payload.update).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
+  it('merges a fresh loss with an unversioned pending removal without dropping a later grant', async () => {
+    const pending = await unversionedRemoval()
+    await recordRights([retention], [retention, moderation])
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention, moderation] })
+    await revokeWorkspaceAccess(payload, pending, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [moderation] } }),
     )
   })
 

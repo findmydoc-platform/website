@@ -134,6 +134,8 @@ function protocolStorage(req: PayloadRequest, namespace: string, owned?: number 
       )
     },
     async oldest(limit: number, afterId?: number) {
+      if (!owned && (policyScope.startsWith(namespace) || namespace.startsWith(policyScope)))
+        throw new Error('Auth-action protocol storage unavailable.')
       const internalReq = await scoped()
       const result = await req.payload.find({
         collection: 'payload-kv',

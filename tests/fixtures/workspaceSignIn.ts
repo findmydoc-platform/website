@@ -34,10 +34,10 @@ export async function workspaceProvider(
   subject: string,
   email: string,
   target: 'development' | 'preview' | 'production' = 'development',
+  googleId = '104801111222233334444',
 ) {
   const keys = await keyPair
   const publicKey = { ...(await exportJWK(keys.publicKey)), alg: 'RS256', use: 'sig', kid: 'offline-google' }
-  const googleId = '104801111222233334444'
   const sessionId = randomUUID()
   const secondSession = randomUUID()
   const metadata: Record<string, unknown> = { user_type: 'platform', provider: 'email', providers: ['email', 'google'] }

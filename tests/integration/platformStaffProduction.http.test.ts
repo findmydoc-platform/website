@@ -8,7 +8,7 @@ import { POST as login } from '@/app/api/auth/login/route'
 import { POST as workspace } from '@/app/api/auth/workspace/route'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
 import { websiteRecoveryContext } from '@/auth/actions/recoveryContext'
-import { publishStaffRelease, readStaffRelease } from '@/auth/actions/protocol/storage'
+import { bindProtocolStorage, publishStaffRelease, readStaffRelease } from '@/auth/actions/protocol/storage'
 import { proxy } from '@/proxy'
 import { buildRichText } from '../fixtures/richText'
 import { productionRelease, productionWorkspace, workspaceProvider } from '../fixtures/workspaceSignIn'
@@ -104,6 +104,20 @@ it('preserves the administrator and drafts while retiring password access across
       body: JSON.stringify(body),
     })
   }
+  async function googleLogin(identity: typeof provider, sessionId: string) {
+    browser.clear()
+    identity.install()
+    requestHeaders.set('x-vercel-oidc-token', identity.oidc)
+    const start = await workspace(postTo('workspace', { action: 'start' }))
+    expect(start.status).toBe(200)
+    const credential = await identity.google((await start.json()).nonce)
+    identity.auth.sessions.set(credential, sessionId)
+    const complete = await workspace(
+      postTo('workspace', { action: 'complete', credential }, start.headers.get('set-cookie')!.split(';')[0]),
+    )
+    expect(complete.status).toBe(200)
+    expect(browser.size).toBeGreaterThan(0)
+  }
   const credentials = provider.registerAlias(email, subject, 'platform')
   const password = () => login(postTo('login', credentials))
   const baseline = { phase: 'password', release: productionRelease } as const
@@ -131,14 +145,7 @@ it('preserves the administrator and drafts while retiring password access across
       }),
     )
     expect((await payload.auth({ headers: old })).permissions.canAccessAdmin).toBe(true)
-    const start = await workspace(postTo('workspace', { action: 'start' }))
-    expect(start.status).toBe(200)
-    const credential = await provider.google((await start.json()).nonce)
-    provider.auth.idToken = credential
-    const complete = await workspace(
-      postTo('workspace', { action: 'complete', credential }, start.headers.get('set-cookie')!.split(';')[0]),
-    )
-    expect(complete.status).toBe(200)
+    await googleLogin(provider, provider.sessionId)
     expect((await payload.auth({ headers: client() })).user).toMatchObject(account)
     const approved = new Map(browser)
     const google = bearer(await provider.session())
@@ -149,15 +156,20 @@ it('preserves the administrator and drafts while retiring password access across
       now: () => now,
       recoveryKeys: [{ version: 'offline', secret: randomUUID() }],
     })
-    const context = (target = origin) =>
+    const context = (target: string = origin, host = new URL(target).host) =>
       websiteRecoveryContext(
         new Request(target + '/api/auth/password/reset', {
           method: 'POST',
-          headers: { host: new URL(target).host, origin, 'x-vercel-forwarded-for': '198.51.100.8' },
+          headers: { host, origin, 'x-vercel-forwarded-for': '198.51.100.8' },
         }),
       )
-    expect(await actions.reserveRecovery({ email, context: context('https://retired.vercel.app') })).toBeNull()
-    now += 300000
+    for (const other of [
+      context('https://retired.vercel.app'),
+      context('https://retired.vercel.app', new URL(origin).host),
+    ]) {
+      expect(await actions.reserveRecovery({ email, context: other })).toBeNull()
+      now += 300000
+    }
     const earlier = await actions.reserveRecovery({ email, context: context() })
     expect(earlier).toMatchObject({ state: 'pending', actionType: 'platform-recovery', supabaseSubject: subject })
     const id = earlier!.id
@@ -176,7 +188,7 @@ it('preserves the administrator and drafts while retiring password access across
     expect(await actions.read(id)).toMatchObject({ state: 'active' })
     await actions.transition({ id, to: 'revoked' })
     now += 3600000
-    expect(await actions.sweepRecovery()).toEqual({ deleted: 6 })
+    expect(await actions.sweepRecovery()).toEqual({ deleted: 8 })
     now += 730 * 86400000
     await actions.sweep()
     expect((await password()).status).toBe(403)
@@ -201,7 +213,57 @@ it('preserves the administrator and drafts while retiring password access across
     browser.clear()
     approved.forEach((value, name) => browser.set(name, value))
     expect((await payload.auth({ headers: client() })).user).toMatchObject(account)
-    expect(provider.calls).toMatchObject({ unexpected: 0, updates: 0 })
+    const req = await createLocalReq({}, payload)
+    for (const namespace of [
+      'auth-workspace:',
+      'auth-workspace:v1:production:',
+      'auth-workspace:v1:production:policy:',
+    ]) {
+      await expect(bindProtocolStorage(req, namespace).oldest(10)).rejects.toThrow()
+    }
+    browser.clear()
+    const fresh = bearer(await provider.session(provider.secondSession))
+    expect((await payload.auth({ headers: fresh })).user).toBeNull()
+    await googleLogin(provider, provider.secondSession)
+    expect((await payload.auth({ headers: client() })).user).toMatchObject(account)
+    expect((await api('platformStaff/' + staff.id, fresh)).status).toBe(200)
+    expect(await (await api(draft, client())).json()).toMatchObject({ id: post.id, authors: [staff.id] })
+    expect(provider.calls).toMatchObject({ login: 2, unexpected: 0, updates: 0 })
+    const sessions = bindProtocolStorage(req, 'auth-workspace:v1:production:session:')
+    const first = await sessions.oldest(1)
+    expect(first).toHaveLength(1)
+    const next = await sessions.oldest(1, first[0]!.id)
+    expect(next).toHaveLength(1)
+    expect(next[0]!.id).toBeGreaterThan(first[0]!.id)
+    const newSubject = randomUUID()
+    const newcomer = await workspaceProvider(
+      newSubject,
+      'first-' + newSubject + '@findmydoc.eu',
+      'production',
+      '104801111222233335555',
+    )
+    newcomer.auth.user.app_metadata = { provider: 'google', providers: ['google'] }
+    newcomer.groups.set(newcomer.roleGroups.admin, { members: [] })
+    newcomer.groups.set(newcomer.roleGroups.support, { members: [newcomer.direct] })
+    const records = {
+      collection: 'platformStaff',
+      where: { supabaseUserId: { equals: newSubject } },
+      overrideAccess: true,
+    } as const
+    try {
+      expect((await payload.find(records)).docs).toHaveLength(0)
+      await googleLogin(newcomer, newcomer.sessionId)
+      const { docs } = await payload.find(records)
+      expect(docs).toHaveLength(1)
+      expect(docs[0]).toMatchObject({ email: newcomer.auth.user.email, role: 'support', capabilities: [] })
+      const signedIn = await payload.auth({ headers: client() })
+      expect(signedIn.user).toMatchObject({ collection: 'platformStaff', id: docs[0]!.id, role: 'support' })
+      expect(signedIn.permissions.canAccessAdmin).toBe(true)
+      expect((await api('platformStaff/' + docs[0]!.id, bearer(newcomer.auth.lastToken))).status).toBe(200)
+      expect(newcomer.calls).toMatchObject({ login: 1, unexpected: 0, updates: 1 })
+    } finally {
+      await payload.delete(records)
+    }
   } finally {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()

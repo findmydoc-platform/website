@@ -104,7 +104,7 @@ it('preserves the administrator and drafts while retiring password access across
       body: JSON.stringify(body),
     })
   }
-  async function googleLogin(identity: typeof provider, sessionId: string) {
+  async function googleLogin(identity: typeof provider, sessionId: typeof provider.sessionId) {
     browser.clear()
     identity.install()
     requestHeaders.set('x-vercel-oidc-token', identity.oidc)

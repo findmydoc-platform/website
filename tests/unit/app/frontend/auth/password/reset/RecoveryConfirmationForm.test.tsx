@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { afterEach, expect, test, vi } from 'vitest'
+import { productionRelease, workspaceProvider } from '../../../../../../fixtures/workspaceSignIn'
 import { RecoveryConfirmationForm } from '@/app/(frontend)/auth/confirm/RecoveryConfirmationForm'
 import { ConfirmAuthLinkPage } from '@/app/(frontend)/auth/confirm/ConfirmAuthLinkPage'
 import CompleteResetPage from '@/app/(frontend)/auth/password/reset/complete/page'
@@ -16,7 +17,11 @@ import {
 } from '@/auth/actions/websiteRecoveryContext'
 
 const cookies = vi.hoisted(() => vi.fn())
-vi.mock('next/headers', () => ({ cookies, headers: async () => new Headers() }))
+const headers = vi.hoisted(() => vi.fn())
+const find = vi.hoisted(() => vi.fn())
+vi.mock('next/headers', () => ({ cookies, headers }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', () => ({ getPayload: async () => ({ find }) }))
 vi.mock('@/auth/actions/patientVerificationCompletion', () => ({ patientVerificationAuthority: vi.fn() }))
 vi.mock('@/features/transactionalEmail/environment', () => ({ resolveTransactionalEmailEnvironment: () => 'test' }))
 vi.mock('@/features/languageSwitch/LanguageSwitchRouteProvider.client', () => ({
@@ -108,20 +113,40 @@ test('shares safe error and request entry for invalid recovery', () => {
   expect(screen.getByRole('link')).toHaveAttribute('href', '/auth/password/reset')
 })
 
-test.each(['platform-recovery', 'patient-recovery'] as const)(
-  'checks the current policy before showing confirmation and password entry for an older %s cookie',
-  async (flow) => {
+test.each([
+  ['platform-recovery', 'production', 'findmydoc.eu', true, true],
+  ['platform-recovery', 'production', 'retired.vercel.app', true, false],
+  ['platform-recovery', 'production', 'findmydoc.eu', false, false],
+  ['platform-recovery', 'preview', 'preview.findmydoc.eu', false, true],
+  ['platform-recovery', 'development', 'localhost:3000', false, true],
+  ['patient-recovery', 'production', 'retired.vercel.app', false, true],
+] as const)(
+  'checks both recovery screens for %s in %s at %s with staff password approval %s',
+  async (flow, target, host, approved, allowed) => {
+    const identity = await workspaceProvider(randomUUID(), 'staff@findmydoc.eu', target)
+    identity.install()
+    headers.mockResolvedValue(new Headers({ host }))
+    find.mockResolvedValue({
+      docs: approved
+        ? [
+            {
+              id: 2,
+              key: 'auth-workspace:v1:production:policy:current',
+              data: { phase: 'password', release: productionRelease },
+            },
+          ]
+        : [],
+    })
     const keys = [{ version: 'offline', secret: randomUUID() }]
     vi.stubEnv('AUTH_RECOVERY_CORRELATION_KEYS_JSON', JSON.stringify({ environment: 'test', keys }))
     const context = pendingWebsiteRecovery(18, randomUUID(), flow, 'test', 'a'.repeat(56))
     const response = new NextResponse(null)
     cookies.mockResolvedValue(response.cookies)
-    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
     setWebsiteRecoveryContext(response, context, keys)
     const confirmation = render(
       await ConfirmAuthLinkPage({ locale: 'en', searchParams: Promise.resolve({ type: 'recovery' }) }),
     )
-    if (flow === 'platform-recovery') {
+    if (!allowed) {
       expect(screen.queryByRole('button')).not.toBeInTheDocument()
       expect(screen.getByRole('alert')).toBeVisible()
     } else expect(screen.getByRole('button')).toBeEnabled()
@@ -129,7 +154,7 @@ test.each(['platform-recovery', 'patient-recovery'] as const)(
     setWebsiteRecoveryContext(response, confirmedWebsiteRecovery(context, randomUUID()), keys)
     const completion = render(await CompleteResetPage({ searchParams: Promise.resolve({}) }))
     const passwords = completion.container.querySelectorAll('input[type="password"]')
-    if (flow === 'platform-recovery') {
+    if (!allowed) {
       expect(passwords).toHaveLength(0)
       expect(screen.getByRole('alert')).toBeVisible()
     } else expect(passwords).toHaveLength(2)

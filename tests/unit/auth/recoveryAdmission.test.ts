@@ -3,7 +3,7 @@ import type { Payload, PayloadRequest, CollectionConfig } from 'payload'
 import { AuthActions } from '@/collections/AuthActions'
 import { RecoveryRequestEvents } from '@/collections/RecoveryRequestEvents'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
-import { websiteRecoveryContext } from '@/auth/actions/recoveryContext'
+import { inspectRecoveryContext, websiteRecoveryContext } from '@/auth/actions/recoveryContext'
 import { bindRecoveryRequests } from '@/auth/actions/recoveryRequests'
 
 vi.mock('payload', async (load) => ({
@@ -18,6 +18,36 @@ vi.mock('payload', async (load) => ({
 afterEach(() => vi.unstubAllEnvs())
 const start = Date.parse('2026-10-02T10:00:00Z')
 const key = { version: 'v1', secret: 'synthetic-recovery-counting-material-for-tests' }
+
+it.each([
+  ['production', 'https://findmydoc.eu', 'findmydoc.eu', 'findmydoc.eu'],
+  ['production', 'https://retired.vercel.app', 'findmydoc.eu', ''],
+  ['production', 'http://findmydoc.eu', 'findmydoc.eu', ''],
+  ['production', 'https://findmydoc.eu', '', ''],
+  ['preview', 'https://branch.vercel.app', 'preview.findmydoc.eu', 'preview.findmydoc.eu'],
+  ['preview', 'https://branch.vercel.app', '', ''],
+] as const)(
+  'limits %s recovery context to the effective host at %s with host %s',
+  (environment, url, host, expected) => {
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_ENV', environment)
+    const context = websiteRecoveryContext(
+      new Request(url, {
+        headers: {
+          ...(host ? { host } : {}),
+          origin: 'https://findmydoc.eu',
+          'x-forwarded-host': 'findmydoc.eu',
+          'x-vercel-forwarded-for': '198.51.100.8',
+          cookie: 'fixture=private',
+        },
+      }),
+    )
+    const client = inspectRecoveryContext(context, environment, 'staff@findmydoc.eu', start)
+    expect(client?.ip).toBe('198.51.100.8')
+    expect(client?.headers.get('host') ?? '').toBe(expected)
+    expect([...client!.headers.keys()].filter((name) => name !== 'host')).toEqual([])
+  },
+)
 
 function matches(doc: Record<string, unknown>, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([field, clause]) => {

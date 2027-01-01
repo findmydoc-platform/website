@@ -261,6 +261,22 @@ describe('Private per-session Workspace grant', () => {
     )
   })
 
+  it('records a delayed loss before attempting grant cleanup during suspension', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const waiting = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    beforeCreate.mockImplementation(rejectGrantWrites)
+    await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow('Grant storage unavailable')
+    beforeCreate.mockReset()
+    expect(await approveSession(payload, waiting, staff, Date.now())).toBe(false)
+    const fresh = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, fresh, staff, Date.now())).toBe(true)
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
   it('revokes a staff member without capabilities even when grant storage is unavailable', async () => {
     const active = binding()
     await approveSession(payload, active, staff, Date.now())
@@ -268,6 +284,9 @@ describe('Private per-session Workspace grant', () => {
     beforeCreate.mockImplementation(rejectGrantWrites)
     await revokeWorkspaceAccess(payload, active, staff, 'removed')
     expect(await approvedStaff(payload, active)).toBeNull()
+    const waiting = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    await revokeWorkspaceAccess(payload, active, staff, 'removed')
+    expect(await approveSession(payload, waiting, staff, Date.now())).toBe(false)
     expect(payload.update).not.toHaveBeenCalled()
   })
 

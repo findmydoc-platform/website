@@ -279,7 +279,8 @@ async function revokeStaff(
   const delayed = marker?.revision.version !== revision?.version
   if (delayed && marker?.suspension !== proof.suspension) return
   if (marker?.removal) requirePendingMatch(marker, proof)
-  const latest = reason === 'removed' && (delayed || marker?.removal) ? await lockStaffGrants(req, grant.staffId) : null
+  const mergingRemovals = reason === 'removed' && marker?.removal
+  const latest = mergingRemovals ? await lockStaffGrants(req, grant.staffId) : null
   const staff = await boundStaff(req.payload, binding, grant, req)
   if (!staff) return
   const held = staff.capabilities ?? []
@@ -290,8 +291,7 @@ async function revokeStaff(
       if (previous?.[right] === version) grants[right] = version
     }
   }
-  const covered = held.some((right) => !latest || latest[right] === grants[right])
-  const clear = reason === 'removed' && covered
+  const clear = reason === 'removed' && held.length > 0
   const pending = {
     suspension: proof.suspension,
     suspendedFrom,

@@ -257,10 +257,10 @@ administrators signed in with a password and trusted Ops updates even when Googl
    supplies no evidence for removing capabilities.
 2. The Website verifies that the Google account, Supabase user and current Payload staff record still
    match. It then commits a new marker revision in a [Payload transaction](../../src/auth/actions/protocol/storage.ts).
-   The commit invalidates all earlier Google approvals for that user in this environment. When group loss
-   covers a held capability, the same transaction records its version for removal. If another removal
-   is pending, the Website keeps a current grant version covered by either check. An uncertain Directory
-   result cannot cancel or extend a pending removal.
+   The commit invalidates all earlier Google approvals for that user in this environment. When the staff
+   member holds capabilities, the Website records the grant versions observed at group loss. Only merging
+   two pending removals requires the grant lock at this step. The Website then keeps a current grant
+   version covered by either check. An uncertain Directory result cannot cancel or extend a pending removal.
 3. A second transaction takes the same staff lock as a grant, verifies the identity again and removes
    each capability whose current version matches the recorded version. Completing this step leaves the
    revocation in force. If an administrator grants the same capability again, only a new confirmed loss

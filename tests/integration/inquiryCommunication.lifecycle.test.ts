@@ -800,6 +800,11 @@ describe('inquiry communication lifecycle', () => {
     )
     const attachmentId = attachmentActivity?.kind === 'external-message' ? attachmentActivity.attachment?.id : undefined
     expect(attachmentId).toEqual(expect.any(String))
+    const attachmentQuery = { lifecycle: 'all', limit: 1, query: 'cross-clinic.pdf', unreadOnly: false } as const
+    await expect(readClinicInquiryQueue(clinicReqA, attachmentQuery)).resolves.toMatchObject({
+      items: [{ id: inquiry.id, latestActivityKind: 'external-message', preview: 'cross-clinic.pdf' }],
+    })
+    await expect(readClinicInquiryQueue(foreignClinicReq, attachmentQuery)).resolves.toMatchObject({ items: [] })
 
     const foreignReadStorage = storageGateway()
     await expect(
@@ -1064,6 +1069,46 @@ describe('inquiry communication lifecycle', () => {
     expect(JSON.stringify(afterSpam)).not.toContain('spam')
   })
 
+  it('bounds clinic queue reads and finds an older internal note beyond the requested page', async () => {
+    const older = await createInquiry('queue-batch-older')
+    const note = 'Coral synthetic follow-up'
+    await addClinicInquiryNote(clinicReqB, {
+      idempotencyKey: `${slugPrefix}-queue-batch-note`,
+      inquiryId: older.id,
+      text: note,
+    })
+    const reply = 'Synthetic reply after the note.'
+    await sendClinicInquiryMessage(clinicReqA, {
+      expectedRevision: older.revision,
+      idempotencyKey: `${slugPrefix}-queue-batch-reply`,
+      inquiryId: older.id,
+      text: reply,
+    })
+    const newer = await createInquiry('queue-batch-newer')
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const reads = vi.spyOn(payload, 'find')
+    try {
+      const first = await readClinicInquiryQueue(clinicReqA, input)
+      expect(first.items).toMatchObject([{ id: newer.id, latestActivityKind: 'inquiry' }])
+      expect(first.nextCursor).toEqual(expect.any(String))
+      expect(reads.mock.calls.length).toBeLessThan(25)
+      reads.mockClear()
+      const next = await readClinicInquiryQueue(clinicReqA, { ...input, cursor: first.nextCursor })
+      expect(next.items).toMatchObject([
+        { id: older.id, latestActivityKind: 'external-message', preview: reply, unread: { isUnread: false } },
+      ])
+      expect(reads.mock.calls.length).toBeLessThan(25)
+      reads.mockClear()
+      const matches = await readClinicInquiryQueue(clinicReqA, { ...input, query: note.toUpperCase() })
+      expect(matches.items).toEqual(next.items)
+      expect(matches.nextCursor).toBeUndefined()
+      expect(matches.unreadCount).toBe(first.unreadCount)
+      expect(reads.mock.calls.length).toBeLessThan(25)
+    } finally {
+      reads.mockRestore()
+    }
+  })
+
   it('returns the personal clinic unread total before filters and paging', async () => {
     const baseline = await readClinicInquiryQueue(clinicReqA, {
       lifecycle: 'all',
@@ -1101,17 +1146,18 @@ describe('inquiry communication lifecycle', () => {
       unchanged: true,
       unreadCount: filtered.unreadCount,
     })
-    const expensiveProjectionCollections = new Set([
-      'inquiryAttachments',
-      'inquiryAuditEvents',
-      'inquiryInternalNotes',
-      'inquiryMessages',
-    ])
-    expect(
-      findSpy.mock.calls.some(([options]) =>
-        expensiveProjectionCollections.has(String((options as { collection?: unknown }).collection)),
-      ),
-    ).toBe(false)
+    const activityReads = findSpy.mock.calls
+      .map(([options]) => options)
+      .filter(({ collection }) =>
+        ['inquiryAttachments', 'inquiryAuditEvents', 'inquiryInternalNotes', 'inquiryMessages'].includes(collection),
+      )
+    expect(activityReads).toHaveLength(2)
+    for (const options of activityReads) {
+      expect(['inquiryInternalNotes', 'inquiryMessages']).toContain(options.collection)
+      expect(options.trash).toBe(true)
+      expect(options.select).toEqual({ inquiry: true })
+      expect(options.where?.and).toContainEqual({ deletedAt: { exists: true } })
+    }
     findSpy.mockRestore()
 
     await expect(

@@ -63,6 +63,15 @@ import {
   patientInquiryQueueInputSchema,
   verifiedInquiryCreateInputSchema,
 } from './contracts'
+import {
+  clinicTimelineEvents,
+  loadInquiryQueueEvidence,
+  QUEUE_BATCH_SIZE,
+  readClinicQueueActivities,
+  readQueueBatches,
+  readQueueRows,
+  readQueueTrashByInquiry,
+} from './queue'
 import { legacyInquiryConsentText, readInquiryConsentEvidence } from './consent'
 import {
   createS3InquiryAttachmentStorage,
@@ -602,6 +611,17 @@ const buildInterest = async (req: PayloadRequest, inquiry: StoredRecord, audienc
         ),
     doctorId === null ? null : findOne(req, 'doctors', { id: { equals: doctorId } }),
   ])
+  return projectInterest(inquiry, audience, treatment, doctor)
+}
+
+const projectInterest = (
+  inquiry: StoredRecord,
+  audience: 'patient' | 'clinic',
+  treatment?: StoredRecord | null,
+  doctor?: StoredRecord | null,
+) => {
+  const treatmentId = relationId(inquiry.treatment)
+  const doctorId = relationId(inquiry.doctor)
   const doctorName = doctor
     ? text(doctor.fullName) || [text(doctor.firstName), text(doctor.lastName)].filter(Boolean).join(' ')
     : ''
@@ -780,6 +800,95 @@ const attachmentDTO = (attachment: StoredRecord | null) => {
   }
 }
 
+type TimelineItem = InquiryDetailDTO['timeline'][number]
+type PreviewActivity = {
+  [Kind in TimelineItem['kind']]: Omit<Extract<TimelineItem, { kind: Kind }>, 'actor'>
+}[TimelineItem['kind']]
+type OrderedActivity = PreviewActivity & { internalRank: number; internalSequence: number }
+
+const compareActivities = (left: OrderedActivity, right: OrderedActivity) => {
+  const bySequence = left.internalSequence - right.internalSequence
+  if (bySequence !== 0) return bySequence
+  const byRank = left.internalRank - right.internalRank
+  if (byRank !== 0) return byRank
+  const byTime = left.createdAt.localeCompare(right.createdAt)
+  if (byTime !== 0) return byTime
+  return `${left.kind}:${left.id}`.localeCompare(`${right.kind}:${right.id}`)
+}
+
+const messageActivity = (
+  inquiryId: RelationId,
+  message: StoredRecord,
+  attachment: StoredRecord | null,
+  moderation: Pick<InquiryModerationState, 'restrictedMessageIds' | 'restrictedAttachmentIds'> &
+    Partial<Pick<InquiryModerationState, 'restrictedMessages' | 'restrictedAttachments'>>,
+  hardDeletedTombstones: ReadonlySet<string>,
+  packageHardDeleted: boolean,
+) => {
+  const messageRestricted = moderation.restrictedMessageIds.has(String(message.id))
+  const attachmentRestricted = attachment !== null && moderation.restrictedAttachmentIds.has(String(attachment.id))
+  const messageHardDeleted =
+    packageHardDeleted ||
+    isInquiryContentHardDeleted(hardDeletedTombstones, {
+      contentState: message.contentState,
+      inquiryId,
+      targetId: message.id,
+      targetType: 'message',
+    })
+  const attachmentHardDeleted =
+    attachment !== null &&
+    (packageHardDeleted ||
+      isInquiryContentHardDeleted(hardDeletedTombstones, {
+        contentState: attachment.contentState,
+        inquiryId,
+        targetId: attachment.id,
+        targetType: 'attachment',
+      }))
+  const messageModeration = moderation.restrictedMessages?.get(String(message.id))
+  const attachmentModeration = attachment ? moderation.restrictedAttachments?.get(String(attachment.id)) : undefined
+  const file = !attachmentRestricted && !attachmentHardDeleted ? attachmentDTO(attachment) : undefined
+  return {
+    ...(file
+      ? { attachment: file, attachmentState: 'available' as const }
+      : attachmentHardDeleted
+        ? { attachmentState: 'hard-deleted' as const }
+        : attachmentRestricted
+          ? { attachmentState: 'restricted' as const }
+          : {}),
+    createdAt: text(message.createdAt),
+    contentState: messageHardDeleted ? 'hard-deleted' : messageRestricted ? 'restricted' : 'available',
+    ...(messageModeration ? { moderation: messageModeration } : {}),
+    ...(attachmentModeration ? { attachmentModeration } : {}),
+    id: activityId('message', message.id),
+    internalRank: 2,
+    internalSequence: numberValue(message.sequence),
+    kind: 'external-message',
+    ...(!messageHardDeleted && !messageRestricted && text(message.text) ? { text: text(message.text) } : {}),
+  } satisfies OrderedActivity
+}
+
+const noteActivity = (note: StoredRecord, packageHardDeleted: boolean) => {
+  const noteHardDeleted = packageHardDeleted || note.contentState === 'hard-deleted'
+  return {
+    contentState: noteHardDeleted ? 'hard-deleted' : 'available',
+    createdAt: text(note.createdAt),
+    id: activityId('note', note.id),
+    internalRank: 2,
+    internalSequence: numberValue(note.sequence),
+    kind: 'internal-note',
+    ...(!noteHardDeleted && text(note.text) ? { text: text(note.text) } : {}),
+  } satisfies OrderedActivity
+}
+
+const eventActivity = (event: StoredRecord) => ({
+  createdAt: text(event.createdAt),
+  event: text(event.eventType) as Extract<TimelineItem, { kind: 'system-event' }>['event'],
+  id: activityId('event', event.id),
+  internalRank: 1,
+  internalSequence: numberValue(event.sequence),
+  kind: 'system-event' as const,
+})
+
 const readTimeline = async (
   req: PayloadRequest,
   inquiry: StoredRecord,
@@ -801,16 +910,7 @@ const readTimeline = async (
               eventType: {
                 in:
                   actor.kind === 'clinic'
-                    ? [
-                        'handling-status-changed',
-                        'closed',
-                        'reopened',
-                        'marked-spam',
-                        'spam-removed',
-                        'moderation-restricted',
-                        'moderation-restored',
-                        'legacy-closed-migrated',
-                      ]
+                    ? [...clinicTimelineEvents]
                     : ['moderation-restricted', 'moderation-restored'],
               },
             },
@@ -836,56 +936,28 @@ const readTimeline = async (
         [text(staff?.firstName), text(staff?.lastName)].filter(Boolean).join(' ') || text(staff?.email) || 'Clinic'
     }
 
-    const messageRestricted = moderationState.restrictedMessageIds.has(String(message.id))
-    const attachmentRestricted =
-      attachment !== null && moderationState.restrictedAttachmentIds.has(String(attachment.id))
-    const messageModeration = moderationState.restrictedMessages.get(String(message.id))
-    const attachmentModeration =
-      attachment === null ? undefined : moderationState.restrictedAttachments.get(String(attachment.id))
-    const messageHardDeleted =
-      packageHardDeleted ||
-      isInquiryContentHardDeleted(hardDeletedTombstones, {
-        contentState: message.contentState,
-        inquiryId: inquiry.id,
-        targetId: message.id,
-        targetType: 'message',
-      })
-    const attachmentHardDeleted =
-      attachment !== null &&
-      (packageHardDeleted ||
-        isInquiryContentHardDeleted(hardDeletedTombstones, {
-          contentState: attachment.contentState,
-          inquiryId: inquiry.id,
-          targetId: attachment.id,
-          targetType: 'attachment',
-        }))
+    const activity = messageActivity(
+      inquiry.id,
+      message,
+      attachment,
+      moderationState,
+      hardDeletedTombstones,
+      packageHardDeleted,
+    )
+    const messageHardDeleted = activity.contentState === 'hard-deleted'
     items.push({
       actor: {
         displayName: messageHardDeleted ? '' : displayName,
         isCurrentActor: !messageHardDeleted && message.actorKey === actor.key,
         kind: message.authorKind === 'patient' ? 'patient' : 'clinic',
       },
-      ...(!attachmentRestricted && !attachmentHardDeleted && attachmentDTO(attachment)
-        ? { attachment: attachmentDTO(attachment), attachmentState: 'available' as const }
-        : attachmentHardDeleted
-          ? { attachmentState: 'hard-deleted' as const }
-          : attachmentRestricted
-            ? { attachmentState: 'restricted' as const }
-            : {}),
-      createdAt: text(message.createdAt),
-      contentState: messageHardDeleted ? 'hard-deleted' : messageRestricted ? 'restricted' : 'available',
-      ...(messageModeration ? { moderation: messageModeration } : {}),
-      ...(attachmentModeration ? { attachmentModeration } : {}),
-      id: activityId('message', message.id),
-      internalRank: 2,
-      internalSequence: numberValue(message.sequence),
-      kind: 'external-message',
-      ...(!messageHardDeleted && !messageRestricted && text(message.text) ? { text: text(message.text) } : {}),
+      ...activity,
     })
   }
 
   for (const note of notes) {
-    const noteHardDeleted = packageHardDeleted || note.contentState === 'hard-deleted'
+    const activity = noteActivity(note, packageHardDeleted)
+    const noteHardDeleted = activity.contentState === 'hard-deleted'
     const staff = await findOne(req, 'clinicStaff', { id: { equals: relationId(note.authorClinicStaff) } })
     const displayName =
       [text(staff?.firstName), text(staff?.lastName)].filter(Boolean).join(' ') || text(staff?.email) || 'Clinic'
@@ -895,21 +967,11 @@ const readTimeline = async (
         isCurrentActor: !noteHardDeleted && note.actorKey === actor.key,
         kind: 'clinic',
       },
-      contentState: noteHardDeleted ? 'hard-deleted' : 'available',
-      createdAt: text(note.createdAt),
-      id: activityId('note', note.id),
-      internalRank: 2,
-      internalSequence: numberValue(note.sequence),
-      kind: 'internal-note',
-      ...(!noteHardDeleted && text(note.text) ? { text: text(note.text) } : {}),
+      ...activity,
     })
   }
 
   for (const event of auditEvents) {
-    const eventType = text(event.eventType) as Extract<
-      InquiryDetailDTO['timeline'][number],
-      { kind: 'system-event' }
-    >['event']
     const staff =
       event.actorKind === 'clinic'
         ? await findOne(req, 'clinicStaff', { id: { equals: payloadId(text(event.actorId)) } })
@@ -923,37 +985,24 @@ const readTimeline = async (
         isCurrentActor: event.actorKind === 'clinic' && `clinicStaff:${text(event.actorId)}` === actor.key,
         kind: event.actorKind === 'clinic' ? 'clinic' : 'system',
       },
-      createdAt: text(event.createdAt),
-      event: eventType,
-      id: activityId('event', event.id),
-      internalRank: 1,
-      internalSequence: numberValue(event.sequence),
-      kind: 'system-event',
+      ...eventActivity(event),
     })
   }
 
   return items
-    .sort((left, right) => {
-      const bySequence = left.internalSequence - right.internalSequence
-      if (bySequence !== 0) return bySequence
-      const byRank = left.internalRank - right.internalRank
-      if (byRank !== 0) return byRank
-      const byTime = left.createdAt.localeCompare(right.createdAt)
-      if (byTime !== 0) return byTime
-      return `${left.kind}:${left.id}`.localeCompare(`${right.kind}:${right.id}`)
-    })
+    .sort(compareActivities)
     .map(({ internalRank: _internalRank, internalSequence: _internalSequence, ...item }) => item)
 }
 
 const latestActivity = (
   inquiry: StoredRecord,
-  timeline: InquiryDetailDTO['timeline'],
+  timeline: PreviewActivity[],
 ): {
   kind: InquiryDetailDTO['latestActivityKind']
   preview: string
   notice?: NonNullable<InquiryDetailDTO['patientPresentation']>['previewNotice']
 } => {
-  let latest: InquiryDetailDTO['timeline'][number] | undefined
+  let latest: PreviewActivity | undefined
   for (let index = timeline.length - 1; index >= 0; index -= 1) {
     const candidate = timeline[index]
     if (candidate && (candidate.kind !== 'system-event' || candidate.event !== 'legacy-closed-migrated')) {
@@ -1166,6 +1215,23 @@ const buildPatientDetail = async (req: PayloadRequest, inquiry: StoredRecord): P
   }
 }
 
+const clinicBinding = (
+  inquiry: StoredRecord,
+  identityDeleted: boolean,
+  conversationId: string | undefined,
+  canReply: boolean,
+): InquiryDetailDTO['binding'] => {
+  const ownerId = relationId(inquiry.patient)
+  if (identityDeleted && conversationId) return { canReply: false, conversationId, kind: 'deleted-patient' }
+  if (ownerId === null || !conversationId) return { canReply: false, kind: 'guest' }
+  return {
+    canReply,
+    conversationId,
+    kind: 'patient',
+    patient: { displayName: text(inquiry.fullName), id: String(ownerId) },
+  }
+}
+
 const buildClinicDetail = async (
   req: PayloadRequest,
   inquiry: StoredRecord,
@@ -1198,17 +1264,7 @@ const buildClinicDetail = async (
     handlingStatus !== 'spam' &&
     moderationState.moderation.conversation.state === 'available' &&
     moderationState.moderation.identity.state === 'available'
-  const binding: InquiryDetailDTO['binding'] =
-    identityDeleted && conversation
-      ? { canReply: false, conversationId: String(conversation.id), kind: 'deleted-patient' }
-      : ownerId !== null && conversation
-        ? {
-            canReply,
-            conversationId: String(conversation.id),
-            kind: 'patient',
-            patient: { displayName: text(inquiry.fullName), id: String(ownerId) },
-          }
-        : { canReply: false, kind: 'guest' }
+  const binding = clinicBinding(inquiry, identityDeleted, conversation ? String(conversation.id) : undefined, canReply)
   const latest = latestActivity(inquiry, timeline)
   const contact: InquiryDetailDTO['contact'] = identityDeleted
     ? { mode: 'unavailable' }
@@ -1305,14 +1361,14 @@ const decodeQueueCursor = (value: string | undefined): QueueCursor | null => {
   }
 }
 
-const afterQueueCursor = (item: PatientInquiryListItemDTO, cursor: QueueCursor | null): boolean => {
+const afterQueueCursor = (item: QueueCursor, cursor: QueueCursor | null): boolean => {
   if (!cursor) return true
   if (item.lastActivityAt < cursor.lastActivityAt) return true
   if (item.lastActivityAt > cursor.lastActivityAt) return false
   return item.id.localeCompare(cursor.id, undefined, { numeric: true }) < 0
 }
 
-const compareQueueItems = (left: PatientInquiryListItemDTO, right: PatientInquiryListItemDTO): number => {
+const compareQueueItems = (left: QueueCursor, right: QueueCursor): number => {
   const byActivity = right.lastActivityAt.localeCompare(left.lastActivityAt)
   if (byActivity !== 0) return byActivity
   return right.id.localeCompare(left.id, undefined, { numeric: true })
@@ -1321,68 +1377,57 @@ const compareQueueItems = (left: PatientInquiryListItemDTO, right: PatientInquir
 const queueChangeCursor = (items: readonly PatientInquiryListItemDTO[]): string =>
   requestHash(items.map((item) => [item.id, item.revision, item.lastActivityAt, item.unread, item.clinic]))
 
-type ClinicQueueProbeMetadata = {
-  conversationIdsByInquiry: ReadonlyMap<string, string>
-  deletionProofVersionsByInquiry: ReadonlyMap<string, readonly string[]>
-  interestLabelsByInquiry: ReadonlyMap<string, string>
-}
+type ClinicQueueProbeMetadata = Awaited<ReturnType<typeof loadClinicQueueProbeMetadata>>
 
 const loadClinicQueueProbeMetadata = async (
   req: PayloadRequest,
   inquiries: readonly StoredRecord[],
-): Promise<ClinicQueueProbeMetadata> => {
+  clinicId: RelationId,
+) => {
+  const ids = inquiries.map((inquiry) => inquiry.id)
+  const scope = { clinic: { equals: clinicId } }
   const doctorIds = [
     ...new Set(inquiries.map((inquiry) => relationId(inquiry.doctor)).filter((id): id is RelationId => id !== null)),
   ]
   const treatmentIds = [
     ...new Set(inquiries.map((inquiry) => relationId(inquiry.treatment)).filter((id): id is RelationId => id !== null)),
   ]
-  const inquiryIds = inquiries.map((inquiry) => inquiry.id)
-  const [doctors, treatments, conversations, deletionProofs] = await Promise.all([
-    doctorIds.length ? findMany(req, 'doctors', { id: { in: doctorIds } }) : Promise.resolve([]),
-    treatmentIds.length ? findMany(req, 'treatments', { id: { in: treatmentIds } }) : Promise.resolve([]),
-    inquiryIds.length ? findMany(req, 'inquiryConversations', { inquiry: { in: inquiryIds } }) : Promise.resolve([]),
-    inquiryIds.length
-      ? findMany(req, 'inquiryDeletionProofs', { inquiryId: { in: inquiryIds.map(String) } })
-      : Promise.resolve([]),
+  const [doctors, treatments, evidence, hiddenMessages, hiddenNotes] = await Promise.all([
+    readQueueBatches(doctorIds, (ids) =>
+      readQueueRows(req, 'doctors', { id: { in: ids } }, { firstName: true, fullName: true, lastName: true }),
+    ),
+    readQueueBatches(treatmentIds, (ids) => readQueueRows(req, 'treatments', { id: { in: ids } }, { name: true })),
+    loadInquiryQueueEvidence(req, ids),
+    readQueueTrashByInquiry(req, 'inquiryMessages', ids, scope),
+    readQueueTrashByInquiry(req, 'inquiryInternalNotes', ids, scope),
   ])
-  const doctorNames = new Map(
-    doctors.map((doctor) => [
-      String(doctor.id),
-      text(doctor.fullName) || [text(doctor.firstName), text(doctor.lastName)].filter(Boolean).join(' '),
-    ]),
-  )
-  const treatmentNames = new Map(treatments.map((treatment) => [String(treatment.id), text(treatment.name)]))
-  const interestLabelsByInquiry = new Map(
+  const doctorsById = new Map(doctors.map((doctor) => [String(doctor.id), doctor]))
+  const treatmentsById = new Map(treatments.map((treatment) => [String(treatment.id), treatment]))
+  const interestByInquiry = new Map(
     inquiries.map((inquiry) => {
-      const treatmentId = relationId(inquiry.treatment)
-      const doctorId = relationId(inquiry.doctor)
-      const treatmentName = treatmentId === null ? '' : treatmentNames.get(String(treatmentId)) || ''
-      const doctorName = doctorId === null ? '' : doctorNames.get(String(doctorId)) || ''
-      return [
-        String(inquiry.id),
-        treatmentName || (doctorName ? `Consultation with ${doctorName}` : 'General clinic inquiry'),
-      ] as const
+      const { interestNotice: _interestNotice, ...interest } = projectInterest(
+        inquiry,
+        'clinic',
+        treatmentsById.get(String(relationId(inquiry.treatment))),
+        doctorsById.get(String(relationId(inquiry.doctor))),
+      )
+      return [String(inquiry.id), interest] as const
     }),
   )
-  const conversationIdsByInquiry = new Map(
-    conversations.flatMap((conversation) => {
-      const inquiryId = relationId(conversation.inquiry)
-      return inquiryId === null ? [] : [[String(inquiryId), String(conversation.id)] as const]
-    }),
+  const retentionByInquiry = new Map(
+    inquiries.map(
+      (inquiry) =>
+        [
+          String(inquiry.id),
+          inquiryRetentionStateFromEvidence(
+            inquiry,
+            evidence.hardDeleteTombstones.has(inquiryPackageTombstoneKey(inquiry.id, 'hard-deleted')),
+            evidence.proofKeys.has(inquiryPackageTombstoneKey(inquiry.id, 'anonymized')),
+          ),
+        ] as const,
+    ),
   )
-  const deletionProofVersionsByInquiry = new Map<string, string[]>()
-  for (const proof of deletionProofs) {
-    const inquiryId = text(proof.inquiryId)
-    if (!inquiryId) continue
-    const versions = deletionProofVersionsByInquiry.get(inquiryId) ?? []
-    versions.push(
-      [text(proof.tombstoneKey), text(proof.operation), text(proof.performedAt), text(proof.updatedAt)].join(':'),
-    )
-    deletionProofVersionsByInquiry.set(inquiryId, versions)
-  }
-  for (const versions of deletionProofVersionsByInquiry.values()) versions.sort()
-  return { conversationIdsByInquiry, deletionProofVersionsByInquiry, interestLabelsByInquiry }
+  return { ...evidence, interestByInquiry, retentionByInquiry, hiddenMessages, hiddenNotes }
 }
 
 const clinicQueueProbeCursor = (
@@ -1422,9 +1467,12 @@ const clinicQueueProbeCursor = (
         relationId(inquiry.treatment),
         text(inquiry.preferredContactWindow),
         text(inquiry.treatmentTimeline),
-        metadata.interestLabelsByInquiry.get(String(inquiry.id)) ?? 'General clinic inquiry',
+        metadata.interestByInquiry.get(String(inquiry.id))?.label ?? 'General clinic inquiry',
         metadata.conversationIdsByInquiry.get(String(inquiry.id)) ?? null,
         metadata.deletionProofVersionsByInquiry.get(String(inquiry.id)) ?? [],
+        ...(metadata.hiddenMessages.has(String(inquiry.id)) || metadata.hiddenNotes.has(String(inquiry.id))
+          ? [metadata.hiddenMessages.get(String(inquiry.id)) ?? [], metadata.hiddenNotes.get(String(inquiry.id)) ?? []]
+          : []),
         clinicUnreadProjection(inquiry, positionsByInquiry.get(String(inquiry.id))),
       ])
       .sort((left, right) => String(left[0]).localeCompare(String(right[0]), undefined, { numeric: true })),
@@ -1526,6 +1574,110 @@ export const readClinicOpenInquiryInventory = async (req: PayloadRequest): Promi
   return { count }
 }
 
+const clinicQueueCandidate = (inquiry: StoredRecord, metadata: ClinicQueueProbeMetadata, position?: StoredRecord) => {
+  const id = String(inquiry.id)
+  const retention = metadata.retentionByInquiry.get(id)
+  const packageDeleted = retention === 'hard-deleted'
+  const identityDeleted = retention !== 'available'
+  const createdAt = text(inquiry.createdAt)
+  return {
+    activitySequence: numberValue(inquiry.activitySequence),
+    createdAt,
+    handlingStatus: projectedHandlingStatus(inquiry),
+    id,
+    identityDeleted,
+    inquiry,
+    lastActivityAt: text(inquiry.lastActivityAt) || createdAt,
+    lifecycle: projectedLifecycle(inquiry),
+    originalMessage: packageDeleted ? '' : text(inquiry.message),
+    packageDeleted,
+    patientName: identityDeleted ? 'Deleted patient' : text(inquiry.fullName),
+    unread: clinicUnreadProjection(inquiry, packageDeleted ? null : position),
+  }
+}
+
+type ClinicQueueCandidate = ReturnType<typeof clinicQueueCandidate>
+type ClinicQueueActivities = Awaited<ReturnType<typeof readClinicQueueActivities>>
+
+const clinicQueueActivity = (
+  { id, packageDeleted }: ClinicQueueCandidate,
+  rows: ClinicQueueActivities,
+  hardDeleteTombstones: ReadonlySet<string>,
+): OrderedActivity[] => {
+  const activities: OrderedActivity[] = []
+  for (const message of rows.messages.get(id) ?? []) {
+    const attachment = rows.attachmentsByMessage.get(message.id) ?? null
+    activities.push(messageActivity(id, message, attachment, rows.moderation, hardDeleteTombstones, packageDeleted))
+  }
+  for (const note of rows.notes.get(id) ?? []) activities.push(noteActivity(note, packageDeleted))
+  if (!packageDeleted) {
+    for (const event of rows.events.get(id) ?? []) activities.push(eventActivity(event))
+  }
+  return activities.sort(compareActivities)
+}
+
+const matchesClinicQuery = (candidate: ClinicQueueCandidate, activities: OrderedActivity[], query: string): boolean => {
+  const searchableActivity = activities
+    .map((activity) => {
+      if (activity.kind === 'external-message') return `${activity.text ?? ''} ${activity.attachment?.fileName ?? ''}`
+      if (activity.kind === 'internal-note') return activity.text
+      return ''
+    })
+    .join(' ')
+  return [candidate.id, candidate.patientName, candidate.originalMessage, searchableActivity]
+    .filter(Boolean)
+    .join(' ')
+    .toLocaleLowerCase('en')
+    .includes(query)
+}
+
+const clinicQueueItem = (
+  candidate: ClinicQueueCandidate,
+  clinic: InquiryListItemDTO['clinic'],
+  metadata: ClinicQueueProbeMetadata,
+  activities: OrderedActivity[],
+  moderation: ClinicQueueActivities['moderation'],
+): InquiryListItemDTO => {
+  const {
+    createdAt,
+    handlingStatus,
+    id,
+    identityDeleted,
+    inquiry,
+    lastActivityAt,
+    lifecycle,
+    packageDeleted,
+    patientName,
+    unread,
+  } = candidate
+  const restricted = moderation.restrictedConversations.has(id)
+  const canReply =
+    isOperationalInquiry(inquiry) &&
+    lifecycle === 'open' &&
+    handlingStatus !== 'spam' &&
+    !restricted &&
+    !moderation.identitySuspended
+  const latest = latestActivity({ id, message: candidate.originalMessage }, activities)
+  return {
+    binding: clinicBinding(inquiry, identityDeleted, metadata.conversationIdsByInquiry.get(id), canReply),
+    clinic,
+    createdAt,
+    handlingStatus,
+    id,
+    interest: packageDeleted
+      ? { label: 'Deleted inquiry' }
+      : (metadata.interestByInquiry.get(id) ?? { label: 'General clinic inquiry' }),
+    lastActivityAt,
+    latestActivityKind: latest.kind,
+    lifecycle,
+    ...(restricted ? { moderationBadge: { conversationRestricted: true } } : {}),
+    patientName,
+    preview: latest.preview,
+    revision: numberValue(inquiry.revision),
+    unread,
+  }
+}
+
 export const readClinicInquiryQueue = async (
   req: PayloadRequest,
   rawInput: ClinicInquiryQueueInput,
@@ -1540,24 +1692,45 @@ export const readClinicInquiryQueue = async (
   const actor = await resolveCurrentActor(req)
   if (actor.kind !== 'clinic') throw new InquiryCommunicationServiceError('access-denied', 'Clinic access is required.')
 
-  const matchingInquiries = await findMany(
+  const matchingInquiries = await readQueueRows(
     req,
     'patientClinicInquiries',
     { clinic: { equals: actor.clinicId } },
-    { sort: '-lastActivityAt' },
+    {
+      activitySequence: true,
+      clinic: true,
+      clinicNotificationSequence: true,
+      clinicUnreadEpoch: true,
+      clinicUnreadFloor: true,
+      createdAt: true,
+      doctor: true,
+      externalSequence: true,
+      fullName: true,
+      handlingStatus: true,
+      lastActivityAt: true,
+      lifecycle: true,
+      message: true,
+      patient: true,
+      preferredContactWindow: true,
+      retentionState: true,
+      revision: true,
+      status: true,
+      treatment: true,
+      treatmentTimeline: true,
+    },
   )
+  const [metadata, positions] = await Promise.all([
+    loadClinicQueueProbeMetadata(req, matchingInquiries, actor.clinicId),
+    readQueueRows(
+      req,
+      'inquiryReadPositions',
+      { and: [{ clinic: { equals: actor.clinicId } }, { readerKey: { equals: actor.key } }] },
+      { forcedUnread: true, forcedUnreadEpoch: true, inquiry: true, lastReadActivityId: true, lastReadSequence: true },
+    ),
+  ])
   const inquiries = options.excludeIdentityDeleted
-    ? (
-        await Promise.all(
-          matchingInquiries.map(async (inquiry) =>
-            (await effectiveInquiryRetentionState(req, inquiry)) === 'available' ? inquiry : null,
-          ),
-        )
-      ).filter((inquiry): inquiry is StoredRecord => inquiry !== null)
+    ? matchingInquiries.filter(({ id }) => metadata.retentionByInquiry.get(String(id)) === 'available')
     : matchingInquiries
-  const positions = await findMany(req, 'inquiryReadPositions', {
-    and: [{ clinic: { equals: actor.clinicId } }, { readerKey: { equals: actor.key } }],
-  })
   const positionsByInquiry = new Map(
     positions.flatMap((position) => {
       const inquiryId = relationId(position.inquiry)
@@ -1567,7 +1740,6 @@ export const readClinicInquiryQueue = async (
   const unreadCount = inquiries.filter(
     (inquiry) => clinicUnreadProjection(inquiry, positionsByInquiry.get(String(inquiry.id))).isUnread,
   ).length
-  const metadata = await loadClinicQueueProbeMetadata(req, inquiries)
   const changeCursor = clinicQueueProbeCursor(actor, inquiries, positionsByInquiry, metadata, input)
   if (input.knownChangeCursor === changeCursor) {
     return {
@@ -1578,39 +1750,39 @@ export const readClinicInquiryQueue = async (
     }
   }
 
-  const details = await Promise.all(inquiries.map((inquiry) => buildClinicDetail(req, inquiry, actor)))
   const query = input.query?.toLocaleLowerCase('en')
-  const filteredItems = details
-    .map(toListItem)
+  const candidates = inquiries
+    .map((inquiry) => clinicQueueCandidate(inquiry, metadata, positionsByInquiry.get(String(inquiry.id))))
     .filter((item) => input.lifecycle === 'all' || item.lifecycle === input.lifecycle)
     .filter((item) => !input.handlingStatus?.length || input.handlingStatus.includes(item.handlingStatus))
     .filter((item) => !input.unreadOnly || item.unread.isUnread)
-    .filter((item) => {
-      if (!query) return true
-      const detail = details.find((candidate) => candidate.id === item.id)
-      const searchableTimeline = detail?.timeline
-        .map((activity) => {
-          if (activity.kind === 'external-message')
-            return `${activity.text ?? ''} ${activity.attachment?.fileName ?? ''}`
-          if (activity.kind === 'internal-note') return activity.text
-          return ''
-        })
-        .join(' ')
-      return [item.id, item.patientName, detail?.originalRequest.message, searchableTimeline]
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleLowerCase('en')
-        .includes(query)
-    })
+    .filter((item) => afterQueueCursor(item, cursor))
     .sort(compareQueueItems)
-  const items = filteredItems.filter((item) => afterQueueCursor(item, cursor))
-  const page = items.slice(0, input.limit)
-  const last = page.at(-1)
-
+  const items: InquiryListItemDTO[] = []
+  const first = candidates[0]
+  if (!first) return { changeCursor, items, unchanged: false, unreadCount }
+  const clinic = await buildClinicDescriptor(req, first.inquiry)
+  const batchSize = query ? QUEUE_BATCH_SIZE : input.limit
+  let hasNextPage = !query && candidates.length > input.limit
+  for (let offset = 0; offset < candidates.length; offset += batchSize) {
+    const batch = candidates.slice(offset, offset + batchSize)
+    const rows = await readClinicQueueActivities(req, actor, batch, Boolean(query))
+    for (const candidate of batch) {
+      const activities = clinicQueueActivity(candidate, rows, metadata.hardDeleteTombstones)
+      if (query && !matchesClinicQuery(candidate, activities, query)) continue
+      if (items.length === input.limit) {
+        hasNextPage = true
+        break
+      }
+      items.push(clinicQueueItem(candidate, clinic, metadata, activities, rows.moderation))
+    }
+    if (!query || hasNextPage) break
+  }
+  const last = items.at(-1)
   return {
     changeCursor,
-    items: page,
-    ...(last && items.length > page.length
+    items,
+    ...(last && hasNextPage
       ? { nextCursor: encodeQueueCursor({ id: last.id, lastActivityAt: last.lastActivityAt }) }
       : {}),
     unchanged: false,

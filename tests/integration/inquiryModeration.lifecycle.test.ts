@@ -8,6 +8,7 @@ import {
   addClinicInquiryNote,
   createVerifiedPatientInquiry,
   readClinicInquiryDetail,
+  readClinicInquiryQueue,
   readPatientInquiryDetail,
   readPatientInquiryQueue,
   sendClinicInquiryMessage,
@@ -398,6 +399,14 @@ describe('inquiry moderation lifecycle', () => {
     expect(patientQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
       latestActivityKind: 'system-event',
     })
+    const clinicSearch = {
+      lifecycle: 'all',
+      limit: 25,
+      query: 'Synthetic message selected for restriction.',
+      unreadOnly: false,
+    } as const
+    const restrictedQueue = await readClinicInquiryQueue(clinicReq, clinicSearch)
+    expect(restrictedQueue.items).toEqual([])
     const affectedClinicDetail = await readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })
     expect(affectedClinicDetail.inquiry.timeline).toContainEqual(
       expect.objectContaining({
@@ -492,6 +501,12 @@ describe('inquiry moderation lifecycle', () => {
     expect(restoredDetail.timeline).toContainEqual(
       expect.objectContaining({ event: 'moderation-restored', kind: 'system-event' }),
     )
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...clinicSearch, knownChangeCursor: restrictedQueue.changeCursor }),
+    ).resolves.toMatchObject({
+      items: [{ id: created.inquiry.id, latestActivityKind: 'system-event' }],
+      unchanged: false,
+    })
     const restoredQueue = await readPatientInquiryQueue(patientReq, { lifecycle: 'all', limit: 50 })
     expect(restoredQueue.changeCursor).not.toBe(patientQueue.changeCursor)
     expect(restoredQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
@@ -536,6 +551,66 @@ describe('inquiry moderation lifecycle', () => {
     })
     expect(afterRestore.target).toMatchObject({ contentState: 'hard-deleted', id: message.id })
     expect(afterRestore.target).not.toHaveProperty('text')
+  })
+
+  it('uses the staff suspension even when the reported inquiry is on another queue page', async () => {
+    const staff = await createClinicTestUser(payload, {
+      createdStaffIds,
+      emailPrefix: `${slugPrefix}-suspended-staff`,
+      firstName: 'Queue',
+      lastName: 'Clinician',
+    })
+    const staffReq = await createLocalReq({ user: await asClinicScopedPayloadUser(payload, staff, clinicId) }, payload)
+    const createInquiry = async (label: string) => {
+      const { inquiry } = await createVerifiedPatientInquiry(patientReq, {
+        clinicId: String(clinicId),
+        consent: true,
+        doctorId: String(doctorId),
+        idempotencyKey: `${slugPrefix}-reported-staff-${label}`,
+        message: `Synthetic inquiry ${label}.`,
+        phoneNumber: '+493000000003',
+      })
+      createdInquiryIds.push(inquiry.id)
+      return inquiry
+    }
+    const reported = await createInquiry('reported')
+    const sent = await sendClinicInquiryMessage(staffReq, {
+      expectedRevision: reported.revision,
+      idempotencyKey: `${slugPrefix}-suspended-staff-message`,
+      inquiryId: reported.id,
+      text: 'Synthetic clinic reply for a staff suspension.',
+    })
+    const message = sent.inquiry.timeline.find(
+      (item) => item.kind === 'external-message' && item.actor.kind === 'clinic',
+    )
+    if (!message) throw new Error('Expected clinic message')
+    const report = await createInquiryModerationReport(patientReq, {
+      category: 'harassment-threats',
+      idempotencyKey: `${slugPrefix}-staff-identity-report`,
+      inquiryId: reported.id,
+      targetId: message.id,
+      targetType: 'message',
+    })
+    const other = await createInquiry('other')
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const before = await readClinicInquiryQueue(staffReq, input)
+    expect(before.items).toMatchObject([{ id: other.id, binding: { canReply: true } }])
+    await decideInquiryModerationCase(moderatorReq, {
+      affectedActor: { id: String(staff.id), kind: 'clinic' },
+      caseId: report.reportId,
+      category: 'harassment-threats',
+      outcome: 'identity-messaging-suspended',
+      reason: 'Synthetic cross-conversation staff suspension.',
+    })
+    const first = await readClinicInquiryQueue(staffReq, input)
+    const second =
+      first.items[0]?.id === other.id
+        ? first
+        : await readClinicInquiryQueue(staffReq, { ...input, cursor: first.nextCursor })
+    expect(second.items).toMatchObject([{ id: other.id, binding: { canReply: false } }])
+    expect(second.items[0]?.moderationBadge).toBeUndefined()
+    const colleague = await readClinicInquiryQueue(clinicReq, { ...input, limit: 10 })
+    expect(colleague.items.find((item) => item.id === other.id)?.binding.canReply).toBe(true)
   })
 
   it('blocks a suspended patient from writing across conversations while preserving read access', async () => {
@@ -647,6 +722,11 @@ describe('inquiry moderation lifecycle', () => {
 
     const patientDetail = await readPatientInquiryDetail(patientReq, { inquiryId: created.inquiry.id })
     const clinicDetail = await readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })
+    const clinicQueue = await readClinicInquiryQueue(clinicReq, { lifecycle: 'all', limit: 50, unreadOnly: false })
+    expect(clinicQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
+      binding: { canReply: false },
+      moderationBadge: { conversationRestricted: true },
+    })
     expect(patientDetail).toMatchObject({ actions: { canReply: false }, lifecycle: 'open' })
     expect(clinicDetail.inquiry).toMatchObject({ actions: { canReply: false }, lifecycle: 'open' })
     expect(patientDetail.moderation?.conversation).toMatchObject({

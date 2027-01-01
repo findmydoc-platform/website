@@ -70,6 +70,30 @@
         "tests/unit/helpers/testHelpers.ts"
       ]
     },
+    "clinic-queue-retention": {
+      "mutate": "src/features/inquiryCommunication/service.ts:1580-1582",
+      "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
+      "dependencies": [
+        "src/features/inquiryAggregate/tombstones.ts",
+        "src/features/inquiryCommunication/contracts.ts",
+        "src/features/inquiryCommunication/queue.ts",
+        "src/features/inquiryModeration/service.ts",
+        "tests/unit/helpers/mockUsers.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "clinic-queue-attachment": {
+      "mutate": "src/features/inquiryCommunication/queue.ts:227-229",
+      "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
+      "dependencies": [
+        "src/features/inquiryAggregate/tombstones.ts",
+        "src/features/inquiryCommunication/contracts.ts",
+        "src/features/inquiryCommunication/service.ts",
+        "src/features/inquiryModeration/service.ts",
+        "tests/unit/helpers/mockUsers.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "session-method": {
       "mutate": "src/auth/utilities/sessionAuthentication.ts:31-63",
       "tests": [

@@ -491,6 +491,18 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       },
     )
 
+    it('clears capabilities when another suspension precedes a delayed confirmation of group loss', async () => {
+      const revoked = await denyBoth('suspension', async () => {
+        expect((await attemptSignIn(randomUUID())).status).toBe(403)
+        expect((await stored()).capabilities).toEqual(staff.capabilities)
+      })
+      expect((await stored()).capabilities).toEqual([])
+      await nextSession()
+      await signIn()
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
+      for (const prior of revoked) expect([401, 403, 404]).toContain((await readStaff(prior)).status)
+    })
+
     it('protects a fresh sign-in and new capabilities from late removal after suspension', async () => {
       const setCapabilities = (capabilities: PlatformStaff['capabilities']) =>
         payload.update({

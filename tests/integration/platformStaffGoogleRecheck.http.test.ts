@@ -137,23 +137,33 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     })
   }
 
-  function delayResponse(matches: (request: Request) => boolean) {
-    const network = globalThis.fetch
+  function pauseOnce() {
     let release!: () => void
     const blocked = new Promise<void>((resolve) => {
       release = resolve
     })
-    let waiting = 0
+    let waiting = false
+    return {
+      async pause() {
+        if (waiting) return
+        waiting = true
+        await blocked
+      },
+      release,
+      reached: () => vi.waitFor(() => expect(waiting).toBe(true), { timeout: 5000 }),
+    }
+  }
+
+  function delayResponse(matches: (request: Request) => boolean) {
+    const network = globalThis.fetch
+    const gate = pauseOnce()
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init)
       const response = await network(request)
-      if (waiting === 0 && matches(request)) {
-        waiting++
-        await blocked
-      }
+      if (matches(request)) await gate.pause()
       return response
     })
-    return { release, reached: () => vi.waitFor(() => expect(waiting).toBeGreaterThan(0)) }
+    return gate
   }
 
   const delayAccountRead = () => delayResponse((request) => request.url.includes('/users/'))
@@ -178,6 +188,24 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       context: { trustedPlatformStaffOps: true },
       overrideAccess: true,
     })
+
+  async function withFailedCapabilityRemoval(check: () => Promise<void>) {
+    const hooks = payload.collections.platformStaff.config.hooks
+    const before = hooks.beforeChange
+    hooks.beforeChange = [
+      ...before,
+      ({ data, originalDoc }) => {
+        if (originalDoc?.id === staff.id && data.capabilities?.length === 0)
+          throw new Error('Synthetic staff update failed')
+        return data
+      },
+    ]
+    try {
+      await check()
+    } finally {
+      hooks.beforeChange = before
+    }
+  }
 
   async function changeAsAdmin(capabilities: PlatformStaff['capabilities']) {
     const prior = new Map(browser)
@@ -671,23 +699,6 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     },
   )
 
-  function pauseOnce() {
-    let release!: () => void
-    const blocked = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let waiting = false
-    return {
-      async pause() {
-        if (waiting) return
-        waiting = true
-        await blocked
-      },
-      release,
-      reached: () => vi.waitFor(() => expect(waiting).toBe(true), { timeout: 5000 }),
-    }
-  }
-
   it.each(['before', 'after'])(
     'orders a grant committed %s the local grant read even when the response is delayed',
     async (timing) => {
@@ -731,12 +742,31 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     },
   )
 
-  it.each(['earlier loss', 'later loss', 'earlier loss with no rights', 'no later loss'])(
-    'applies overlapping group losses across an administrator grant when %s completes first',
+  it('applies overlapping group losses when the first denial commits before any grant', async () => {
+    await setCapabilities([])
+    await signIn()
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const account = delayAccountRead()
+    const delayed = attemptSignIn(randomUUID())
+    try {
+      await account.reached()
+      expect((await attemptSignIn(randomUUID())).status).toBe(403)
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities: [] })
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      await grantAsAdmin()
+    } finally {
+      account.release()
+    }
+    expect((await delayed).status).toBe(403)
+    await nextSession()
+    await signIn()
+    expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
+  })
+
+  it.each(['earlier loss first', 'later loss first', 'no later loss'])(
+    'applies overlapping group losses across an administrator grant with %s',
     async (order) => {
-      const empty = order === 'earlier loss with no rights'
-      const granted: PlatformStaff['capabilities'] = empty ? ['conversation-moderation'] : staff.capabilities
-      await setCapabilities(empty ? [] : ['inquiry-retention'])
+      await setCapabilities(['inquiry-retention'])
       await signIn()
       provider.groups.set(provider.roleGroups.admin, { members: [] })
       const first = delaySignInConfirmation()
@@ -745,15 +775,15 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       let second: ReturnType<typeof delaySignInConfirmation> | undefined
       try {
         await first.reached()
-        await grantAsAdmin(granted)
+        await grantAsAdmin(staff.capabilities)
         if (order !== 'no later loss') {
           second = delaySignInConfirmation()
           later = attemptSignIn(randomUUID())
           await second.reached()
         }
-        if (order === 'later loss') {
-          second!.release()
-          expect((await later!).status).toBe(403)
+        if (order === 'later loss first' && second && later) {
+          second.release()
+          expect((await later).status).toBe(403)
           expect((await stored()).capabilities).toEqual([])
         } else {
           first.release()
@@ -782,33 +812,26 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       await setCapabilities(['inquiry-retention'])
       await signIn()
       provider.groups.set(provider.roleGroups.admin, { members: [] })
-      const hooks = payload.collections.platformStaff.config.hooks
-      const before = hooks.beforeChange
-      hooks.beforeChange = [
-        ...before,
-        ({ data, originalDoc }) => {
-          if (originalDoc?.id === staff.id && data.capabilities?.length === 0)
-            throw new Error('Synthetic staff update failed')
-          return data
-        },
-      ]
-      try {
+      await withFailedCapabilityRemoval(async () => {
         expect((await attemptSignIn(randomUUID())).status).toBe(503)
         expect((await stored()).capabilities).toEqual(['inquiry-retention'])
-      } finally {
-        hooks.beforeChange = before
-      }
+      })
       await grantAsAdmin(staff.capabilities)
+      if (first === 'loss') {
+        provider.account.suspended = true
+        provider.groups.set(provider.roleGroups.admin, {})
+      }
       const lookup = delaySignInConfirmation()
-      const loss = attemptSignIn(randomUUID())
+      const delayed = attemptSignIn(randomUUID())
       try {
         await lookup.reached()
-        if (first === 'suspension') await confirmSuspension()
+        provider.account.suspended = first === 'suspension'
+        provider.groups.set(provider.roleGroups.admin, first === 'suspension' ? {} : { members: [] })
+        expect((await attemptSignIn(randomUUID())).status).toBe(403)
       } finally {
         lookup.release()
       }
-      expect((await loss).status).toBe(403)
-      if (first === 'loss') await confirmSuspension()
+      expect((await delayed).status).toBe(403)
       expect([401, 403, 404]).toContain((await readStaff()).status)
       await nextSession()
       await signIn()
@@ -879,17 +902,12 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       await lookup.reached()
       const hooks = payload.collections.platformStaff.config.hooks
       const before = hooks.beforeChange
-      let writing = false
-      let release!: () => void
-      const blocked = new Promise<void>((resolve) => {
-        release = resolve
-      })
+      const gate = pauseOnce()
       hooks.beforeChange = [
         ...before,
         async ({ data, originalDoc, req }) => {
           if (originalDoc?.id === staff.id && req.user && data.capabilities?.includes('conversation-moderation')) {
-            writing = true
-            await blocked
+            await gate.pause()
             if (outcome === 'rollback') throw new Error('Synthetic grant rollback')
           }
           return data
@@ -897,13 +915,13 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       ]
       const change = changeAsAdmin(staff.capabilities)
       try {
-        await vi.waitFor(() => expect(writing).toBe(true), { timeout: 5000 })
+        await gate.reached()
         lookup.release()
         await vi.waitFor(async () => expect([401, 403, 404]).toContain((await readStaff()).status), { timeout: 5000 })
         expect((await stored()).capabilities).toEqual(['inquiry-retention'])
       } finally {
         lookup.release()
-        release()
+        gate.release()
         hooks.beforeChange = before
         await Promise.allSettled([change, removal])
       }
@@ -920,23 +938,11 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
   it('preserves a grant made while a failed group removal is pending after recheck', async () => {
     await expireFirstSession()
     provider.groups.set(provider.roleGroups.admin, { members: [] })
-    const hooks = payload.collections.platformStaff.config.hooks
-    const before = hooks.beforeChange
-    hooks.beforeChange = [
-      ...before,
-      ({ data, originalDoc }) => {
-        if (originalDoc?.id === staff.id && data.capabilities?.length === 0)
-          throw new Error('Synthetic staff update failed')
-        return data
-      },
-    ]
-    try {
+    await withFailedCapabilityRemoval(async () => {
       expect([401, 403, 404]).toContain((await readStaff()).status)
       expect([401, 403, 404]).toContain((await readStaff(provider.secondSession)).status)
       expect((await stored()).capabilities).toEqual(staff.capabilities)
-    } finally {
-      hooks.beforeChange = before
-    }
+    })
     await setCapabilities(['inquiry-retention'])
     await grantAsAdmin(staff.capabilities)
     await nextSession()
@@ -1079,23 +1085,11 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     await expireFirstSession()
     const { sessionId, secondSession } = provider
     provider.groups.set(provider.roleGroups.admin, { members: [] })
-    const staffHooks = payload.collections.platformStaff.config.hooks
-    const staffBefore = staffHooks.beforeChange
-    staffHooks.beforeChange = [
-      ...staffBefore,
-      ({ data, originalDoc }) => {
-        if (originalDoc?.id === staff.id && data.capabilities?.length === 0)
-          throw new Error('Synthetic pending removal')
-        return data
-      },
-    ]
-    try {
+    await withFailedCapabilityRemoval(async () => {
       expect([401, 403, 404]).toContain((await readStaff()).status)
       expect([401, 403, 404]).toContain((await readStaff(secondSession)).status)
       expect((await stored()).capabilities).toEqual(staff.capabilities)
-    } finally {
-      staffHooks.beforeChange = staffBefore
-    }
+    })
     browser.clear()
     await nextSession()
     const failed = provider.sessionId

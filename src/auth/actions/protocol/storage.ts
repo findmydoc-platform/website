@@ -258,21 +258,24 @@ export async function readGrantVersions(payload: Payload, staffId: number) {
   return grantVersions.parse(entry?.data ?? {})
 }
 
-export async function lockStaffGrants(req: PayloadRequest, staffId: number, added: string[] = []) {
+export async function lockStaffGrants(req: PayloadRequest, staffId: number, readAdditions?: () => Promise<string[]>) {
   const owner = await req.transactionID
   if (!owner) throw new Error('Missing staff grant transaction.')
   const internal = await createLocalReq({ req: { transactionID: owner } }, req.payload)
   const store = protocolStorage(internal, grantScope, owner)
   const key = grantKey(staffId)
-  const lock = await store.append(key + ':lock', {})
+  const lockKey = key + ':lock'
+  const lock = await store.append(lockKey, {})
   const entry = await store.read(key)
   const versions = grantVersions.parse(entry?.data ?? {})
+  const added = readAdditions ? await readAdditions() : []
+  if ((await req.transactionID) !== owner || (await store.read(lockKey))?.id !== lock.id)
+    throw new Error('Staff grant transaction changed.')
   if (added.length) {
     for (const capability of added) versions[capability] = lock.id
     if (entry) await store.remove(entry.id)
     await store.append(key, versions)
   }
-  if ((await req.transactionID) !== owner) throw new Error('Staff grant transaction changed.')
   await store.remove(lock.id)
   return versions
 }

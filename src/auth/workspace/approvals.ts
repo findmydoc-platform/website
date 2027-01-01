@@ -283,16 +283,21 @@ async function revokeStaff(
   const staff = await boundStaff(req.payload, binding, grant, req)
   if (!staff) return
   const held = staff.capabilities ?? []
-  if (delayed && !held.some((right) => latest?.[right] === binding.grants?.[right])) return
-  const clear = reason === 'removed' && held.length > 0
-  const removal = clear ? proof.removal : marker?.removal
-  const grants = clear ? { ...binding.grants } : marker?.grants
-  if (latest && grants) {
+  const previous = marker?.grants
+  const grants = { ...binding.grants }
+  if (latest) {
+    if (delayed && !held.some((right) => latest[right] === grants[right])) return
     for (const [right, version] of Object.entries(latest)) {
-      if (marker?.grants?.[right] === version) grants[right] = version
+      if (previous?.[right] === version) grants[right] = version
     }
   }
-  const pending = { suspension: proof.suspension, suspendedFrom, removal, grants }
+  const clear = reason === 'removed' && held.length > 0
+  const pending = {
+    suspension: proof.suspension,
+    suspendedFrom,
+    removal: clear ? proof.removal : marker?.removal,
+    grants: clear ? grants : previous,
+  }
   if (marker) await store.remove(marker.id)
   const current = await store.append(key, pending)
   return clear ? current.id : undefined

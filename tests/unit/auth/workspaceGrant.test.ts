@@ -9,7 +9,6 @@ import {
   lockStaffGrants,
   readGrantVersions,
 } from '@/auth/actions/protocol/storage'
-import { recordPlatformStaffGrants } from '@/collections/PlatformStaff/hooks/guardRoleChange'
 import {
   approvedStaff,
   approveSession,
@@ -29,11 +28,14 @@ import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
 import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
 import { mockAbortTimeout, stallMembershipCheck } from '../helpers/abortTimeout'
+import { workspaceGrantStore } from '../helpers/workspaceGrantStore'
 
-type Stored = { key: string; id: number; data: Record<string, unknown> }
-const records = new Map<string, Stored>()
-const snapshots = new WeakMap<PayloadRequest, Map<string, Stored>>()
-let sequence = 0
+const staff = { staffId: 12, role: 'admin' as const }
+const { records, payload, beforeCreate, staffLookup, patientLookup, recordRights, nextId } = workspaceGrantStore(
+  staff.staffId,
+)
+const afterCommit = vi.fn()
+const snapshots = new WeakMap<PayloadRequest, typeof records>()
 const holding = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn() }))
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: holding.lookup }))
@@ -45,7 +47,10 @@ vi.mock('payload', () => ({
     snapshots.set(req, new Map(records))
     return true
   },
-  commitTransaction: (req: PayloadRequest) => snapshots.delete(req),
+  commitTransaction: (req: PayloadRequest) => {
+    snapshots.delete(req)
+    return afterCommit()
+  },
   killTransaction: (req: PayloadRequest) => {
     records.clear()
     for (const [key, record] of snapshots.get(req)!) records.set(key, record)
@@ -56,51 +61,7 @@ vi.mock('payload', () => ({
 const localHeaders = new Headers({ host: new URL(workspaceOrigin).host })
 const subject = randomUUID()
 const email = 'offline@findmydoc.eu'
-const staff = { staffId: 12, role: 'admin' as const }
 const principal = { id: staff.staffId, role: staff.role, supabaseUserId: subject, email }
-const staffLookup = vi.fn()
-const patientLookup = vi.fn()
-const payload = {
-  secret: randomUUID(),
-  update: vi.fn(),
-  find: async ({
-    collection,
-    req,
-    where,
-    limit,
-  }: {
-    collection: string
-    req?: PayloadRequest
-    where: { key: { equals?: string; like?: string; in?: string[] }; id?: { greater_than: number } }
-    limit: number
-  }) => {
-    if (collection !== 'payload-kv') {
-      const current =
-        collection === 'platformStaff'
-          ? await staffLookup(req)
-          : collection === 'patients'
-            ? await patientLookup(req)
-            : null
-      return { docs: current ? [current] : [] }
-    }
-    const filter = where.key
-    const docs = Array.from(records.values()).filter(({ key, id }) => {
-      if (where.id && id <= where.id.greater_than) return false
-      return filter.like ? key.startsWith(filter.like) : filter.in ? filter.in.includes(key) : filter.equals === key
-    })
-    return { docs: docs.slice(0, limit) }
-  },
-  findByID: async ({ id }: { id: number }) => Array.from(records.values()).find((record) => record.id === id),
-  create: async ({ data }: { data: Omit<Stored, 'id'> }) => {
-    if (records.has(data.key)) throw new Error('Duplicate key')
-    const saved = { ...data, id: ++sequence }
-    records.set(data.key, saved)
-    return saved
-  },
-  delete: async ({ id }: { id: number }) => {
-    for (const [key, record] of records) if (record.id === id) records.delete(key)
-  },
-} as unknown as Payload
 const sessionId = randomUUID()
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
 function binding() {
@@ -117,6 +78,8 @@ function actualUser(): User {
 beforeEach(async () => {
   vi.clearAllMocks()
   holding.lookup.mockReset()
+  beforeCreate.mockReset()
+  afterCommit.mockReset()
   staffLookup.mockReset()
   patientLookup.mockReset()
   holding.getPayload.mockImplementation(async ({ config }) => {
@@ -138,36 +101,6 @@ afterEach(() => {
 describe('Private per-session Workspace grant', () => {
   const moderation = 'conversation-moderation'
   const retention = 'inquiry-retention'
-  const recordRights = (before: string[], after: string[], id = staff.staffId, operation = 'update') =>
-    recordPlatformStaffGrants({
-      operation,
-      originalDoc: { id, capabilities: before },
-      data: { capabilities: after },
-      req: { payload, transactionID: randomUUID() },
-    } as never)
-
-  it('only versions new rights on updates and keeps one private entry per staff record without Google enabled', async () => {
-    vi.stubEnv('VERCEL_ENV', undefined)
-    const writes = vi.spyOn(payload, 'create')
-    await recordRights([], [retention], staff.staffId, 'create')
-    await recordRights([retention], [])
-    await recordRights([moderation, retention], [retention, moderation])
-    expect(writes).not.toHaveBeenCalled()
-    expect(records.size).toBe(0)
-    await recordRights([], [moderation, retention])
-    const first = await readGrantVersions(payload, staff.staffId)
-    expect(first).toEqual({ [moderation]: expect.any(Number), [retention]: expect.any(Number) })
-    expect(await readGrantVersions(payload, 13)).toEqual({})
-    await recordRights([moderation, retention], [retention, moderation])
-    expect(await readGrantVersions(payload, staff.staffId)).toEqual(first)
-    await recordRights([moderation], [moderation, retention])
-    const next = await readGrantVersions(payload, staff.staffId)
-    expect(next[retention]).not.toBe(first[retention])
-    expect(next[moderation]).toBe(first[moderation])
-    expect(records.size).toBe(1)
-    const serialized = JSON.stringify([...records.values()])
-    for (const value of [email, subject, provider.googleId, payload.secret]) expect(serialized).not.toContain(value)
-  })
 
   it('requires an active, unchanged transaction to lock or grant staff rights', async () => {
     const req = { payload } as PayloadRequest
@@ -181,7 +114,7 @@ describe('Private per-session Workspace grant', () => {
   it('honors committed v1 staff grants from a second instance without writing grants during cleanup', async () => {
     const key = 'auth-workspace:v1:capabilities:74f4c4f9fb64a87b37a082d7c3fd0e032aa2db28def6fd7709f57e140a689eb3'
     const data = { [moderation]: 109, [retention]: 115 }
-    const previous = { key, id: ++sequence, data }
+    const previous = { key, id: nextId(), data }
     records.set(key, previous)
     const peer = Object.create(payload) as Payload
     peer.secret = randomUUID()
@@ -272,6 +205,91 @@ describe('Private per-session Workspace grant', () => {
     expect(payload.update).toHaveBeenCalledTimes(1)
     expect(await approveSession(payload, pending, staff, Date.now())).toBe(true)
     expect(payload.update).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves grants committed after two losses even when the first cleanup failed', async () => {
+    const active = binding()
+    await recordRights([], [retention, moderation])
+    const check = { ...active, grants: await readGrantVersions(payload, staff.staffId) }
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention, moderation] })
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+    await expect(revokeWorkspaceAccess(payload, check, staff, 'removed')).rejects.toThrow()
+    await recordRights([retention], [retention, moderation])
+    await revokeWorkspaceAccess(payload, check, staff, 'removed')
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [moderation] } }),
+    )
+  })
+
+  it('honors an unversioned pending removal only for its original account', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+    await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow()
+    const marker = Array.from(records.values())[0]!
+    marker.data = { removal: marker.data.removal }
+    const pending = { ...active, revision: await workspaceRevision(payload, subject) }
+    const foreign = { ...pending, identity: { ...pending.identity, id: 'foreign' } }
+    await expect(approveSession(payload, foreign, staff, Date.now())).rejects.toThrow(
+      'Pending Workspace removal mismatch',
+    )
+    expect(await approveSession(payload, pending, staff, Date.now())).toBe(true)
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
+  function rejectGrantWrites(key: string) {
+    if (key.includes(':capabilities:')) throw new Error('Grant storage unavailable')
+  }
+
+  it('revokes access before a grant lock failure and preserves the pending removal on suspension', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    beforeCreate.mockImplementation(rejectGrantWrites)
+    await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow('Grant storage unavailable')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    const pending = { ...active, revision: await workspaceRevision(payload, subject) }
+    await revokeWorkspaceAccess(payload, pending, staff, 'suspended')
+    beforeCreate.mockReset()
+    const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, next, staff, Date.now())).toBe(true)
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
+  it('revokes a staff member without capabilities even when grant storage is unavailable', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    staffLookup.mockResolvedValue(principal)
+    beforeCreate.mockImplementation(rejectGrantWrites)
+    await revokeWorkspaceAccess(payload, active, staff, 'removed')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('leaves a replacement approval intact if a sign-in completed the pending removal first', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    const next = { ...active, sessionId: randomUUID() }
+    afterCommit.mockImplementationOnce(async () => {
+      const revision = await workspaceRevision(payload, subject)
+      expect(await approveSession(payload, { ...next, revision }, staff, Date.now())).toBe(true)
+    })
+    await revokeWorkspaceAccess(payload, active, staff, 'removed')
+    expect(await approvedStaff(payload, next)).toMatchObject(staff)
+    expect(payload.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not apply an orphaned cleanup if its committed marker is missing', async () => {
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    afterCommit.mockImplementationOnce(() => records.clear())
+    await revokeWorkspaceAccess(payload, binding(), staff, 'removed')
+    expect(payload.update).not.toHaveBeenCalled()
+    expect(await workspaceRevision(payload, subject)).toBeUndefined()
   })
 
   it('does not drop the earlier grant snapshot if a suspension follows failed removal', async () => {
@@ -569,7 +587,7 @@ describe('Private per-session Workspace grant', () => {
     await revokeWorkspaceAccess(payload, active, staff, 'suspended')
     const marker = Array.from(records.values())[0]!
     const revision = marker.id
-    records.set(marker.key, { ...marker, id: ++sequence, data: { revision } })
+    records.set(marker.key, { ...marker, id: nextId(), data: { revision } })
     const restored = { ...active, revision: await workspaceRevision(payload, subject) }
     expect(restored.revision?.version).toBe(revision)
     expect(await approveSession(payload, restored, staff, Date.now())).toBe(true)
@@ -616,8 +634,9 @@ describe('Private per-session Workspace grant', () => {
     const key =
       'auth-workspace:v1:development:session:revoked:56c8b467aa8b991984402f576905a5a582f5ab82861c9e5e98a0ad588e39710e'
     const data = { suspension: '58e32b793df9b0ae5e61fad35ead986238fa7d8c651fd3b6061eba982b0c2b7a' }
-    records.set(key, { key, id: ++sequence, data })
-    expect(await workspaceRevision(peer, active.subject)).toMatchObject({ version: sequence })
+    const id = nextId()
+    records.set(key, { key, id, data })
+    expect(await workspaceRevision(peer, active.subject)).toMatchObject({ version: id })
     await revokeWorkspaceAccess(peer, active, staff, 'removed')
     expect(payload.update).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),

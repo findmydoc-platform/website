@@ -17,7 +17,8 @@ export function workspaceGrantStore(staffId: number) {
   const patientLookup = vi.fn()
   const payload = {
     secret: randomUUID(),
-    update: vi.fn(),
+    logger: { warn: vi.fn() },
+    update: vi.fn(async ({ id, data }) => ({ id, role: 'admin', ...data })),
     find: async ({
       collection,
       req,
@@ -45,10 +46,12 @@ export function workspaceGrantStore(staffId: number) {
       })
       return { docs: docs.slice(0, limit) }
     },
-    findByID: async ({ collection, id, req }: { collection: string; id: number; req: PayloadRequest }) =>
-      collection === 'platformStaff'
+    findByID: async ({ collection, id, req }: { collection: string; id: number; req: PayloadRequest }) => {
+      if (!Number.isInteger(id)) throw new Error('Expected a numeric Payload record ID')
+      return collection === 'platformStaff'
         ? staffById(id, req)
-        : Array.from(records.values()).find((record) => record.id === id),
+        : Array.from(records.values()).find((record) => record.id === id)
+    },
     create: async ({ data }: { data: Omit<Stored, 'id'> }) => {
       beforeCreate(data.key)
       if (records.has(data.key)) throw new Error('Duplicate key')

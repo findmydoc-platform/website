@@ -148,11 +148,12 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     return attempt
   }
 
-  const readStaff = (headers: Headers) =>
+  const readOperation = (path: string, headers: Headers) =>
     handleEndpoints({
       config,
-      request: new Request(workspaceOrigin + '/api/platformStaff/' + staff.id, { headers }),
+      request: new Request(workspaceOrigin + '/api/' + path, { headers }),
     })
+  const readStaff = (headers: Headers) => readOperation('platformStaff/' + staff.id, headers)
   const principal = async (headers: Headers) => (await payload.auth({ headers })).user
   const stored = () => payload.findByID({ collection: 'platformStaff', id: staff.id, depth: 0, overrideAccess: true })
 
@@ -242,47 +243,50 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     }
   })
 
-  it.each(['support', 'content-manager', 'admin'] as const)(
-    'provisions one %s principal on first eligible sign-in and reuses it with a new session',
-    async (role) => {
-      const id = randomUUID()
-      await firstGoogleSignIn(id)
-      try {
-        const { groups, roleGroups, direct, auth } = provider
-        groups.set(roleGroups.admin, { members: [] })
-        groups.set(roleGroups[role], { members: [direct] })
-        const unapproved = bearer(await provider.session(randomUUID()))
-        expect(await principal(unapproved)).toBeNull()
-        await signIn()
-        const { docs } = await staffFor(id)
-        expect(docs).toHaveLength(1)
-        expect(docs[0]).toMatchObject({ email: auth.user.email, role, capabilities: [], supabaseUserId: id })
-        const account = { collection: 'platformStaff', id: docs[0]!.id, role }
-        expect((await openHoldingPreview('/admin/account')).status).toBe(200)
-        const signedIn = await payload.auth({ headers: browserHeaders() })
-        expect(signedIn.user).toMatchObject(account)
-        expect(signedIn.permissions.canAccessAdmin).toBe(true)
-        expect((await readStaff(bearer(auth.lastToken))).status).toBe(200)
-        expect(await principal(unapproved)).toBeNull()
-        await logout()
-        const signedOut = await payload.auth({ headers: browserHeaders() })
-        expect(signedOut.user).toBeNull()
-        expect(signedOut.permissions.canAccessAdmin).not.toBe(true)
-        const next = await prepare()
-        auth.sessions.set(next.body.credential, provider.secondSession)
-        expect((await request(next.body, next.cookie)).status).toBe(200)
-        expect(await principal(bearer(await provider.session(provider.secondSession)))).toMatchObject(account)
-        expect((await staffFor(id)).docs).toEqual(docs)
-        expect(provider.calls).toMatchObject({ updates: 1, login: 2, unexpected: 0 })
-      } finally {
-        await payload.delete({
-          collection: 'platformStaff',
-          where: { supabaseUserId: { equals: id } },
-          overrideAccess: true,
-        })
-      }
-    },
-  )
+  it.each([
+    { roles: ['support'], role: 'support' },
+    { roles: ['content-manager'], role: 'content-manager' },
+    { roles: ['admin'], role: 'admin' },
+    { roles: ['admin', 'support'], role: 'support' },
+    { roles: ['admin', 'content-manager'], role: 'content-manager' },
+  ] as const)('provisions one $role principal for $roles and reuses it with a new session', async ({ role, roles }) => {
+    const id = randomUUID()
+    await firstGoogleSignIn(id)
+    try {
+      const { groups, roleGroups, direct, auth } = provider
+      groups.set(roleGroups.admin, { members: [] })
+      for (const match of roles) groups.set(roleGroups[match], { members: [direct] })
+      const unapproved = bearer(await provider.session(randomUUID()))
+      expect(await principal(unapproved)).toBeNull()
+      await signIn()
+      const { docs } = await staffFor(id)
+      expect(docs).toHaveLength(1)
+      expect(docs[0]).toMatchObject({ email: auth.user.email, role, capabilities: [], supabaseUserId: id })
+      const account = { collection: 'platformStaff', id: docs[0]!.id, role }
+      expect((await openHoldingPreview('/admin/account')).status).toBe(200)
+      const signedIn = await payload.auth({ headers: browserHeaders() })
+      expect(signedIn.user).toMatchObject(account)
+      expect(signedIn.permissions.canAccessAdmin).toBe(true)
+      expect((await readStaff(bearer(auth.lastToken))).status).toBe(200)
+      expect(await principal(unapproved)).toBeNull()
+      await logout()
+      const signedOut = await payload.auth({ headers: browserHeaders() })
+      expect(signedOut.user).toBeNull()
+      expect(signedOut.permissions.canAccessAdmin).not.toBe(true)
+      const next = await prepare()
+      auth.sessions.set(next.body.credential, provider.secondSession)
+      expect((await request(next.body, next.cookie)).status).toBe(200)
+      expect(await principal(bearer(await provider.session(provider.secondSession)))).toMatchObject(account)
+      expect((await staffFor(id)).docs).toEqual(docs)
+      expect(provider.calls).toMatchObject({ updates: 1, login: 2, unexpected: 0 })
+    } finally {
+      await payload.delete({
+        collection: 'platformStaff',
+        where: { supabaseUserId: { equals: id } },
+        overrideAccess: true,
+      })
+    }
+  })
 
   it('rechecks a newly provisioned principal and reuses it without cleared capabilities on return', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -448,7 +452,8 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     'empty',
     'email link',
     'invitation',
-    'multiple',
+    'both specialists',
+    'all groups',
     'no role',
     'archived',
     'incomplete',
@@ -460,7 +465,11 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     if (reason === 'empty') auth.user.app_metadata.user_type = ''
     if (reason === 'email link') auth.user.app_metadata.providers = ['email', 'google']
     if (reason === 'invitation') auth.user.app_metadata.onboarding_key = 'pending'
-    if (reason === 'multiple') groups.set(roleGroups.support, { members: [direct] })
+    if (reason === 'both specialists' || reason === 'all groups') {
+      if (reason === 'both specialists') groups.set(roleGroups.admin, { members: [] })
+      groups.set(roleGroups.support, { members: [direct] })
+      groups.set(roleGroups['content-manager'], { members: [direct] })
+    }
     if (reason === 'no role') groups.set(roleGroups.admin, { members: [] })
     if (reason === 'archived') account.archived = true
     if (reason === 'incomplete') groups.set(roleGroups.support, {})
@@ -1038,7 +1047,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     await logout()
   })
 
-  it('keeps the password, role and permissions of each mailbox alias across the first Google sign-in', async () => {
+  it('keeps each mailbox alias independent across first Google sign-in and a later role change', async () => {
     const id = randomUUID()
     await firstGoogleSignIn(id)
     const address = (alias: string) => 'new-' + id + '+' + alias + '@findmydoc.eu'
@@ -1085,13 +1094,17 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
         expect((await passwordLogin({ ...support, password: patients[0]!.credentials.password })).status).toBe(401)
         expect(await active()).toBeNull()
         expect((await passwordLogin(support)).status).toBe(200)
-        expect(await active()).toMatchObject({
+        const signedIn = await payload.auth({ headers: browserHeaders() })
+        expect(signedIn.permissions.canAccessAdmin).toBe(true)
+        expect(signedIn.user).toMatchObject({
           collection: 'platformStaff',
           id: alias.id,
           role: 'support',
           capabilities: access,
         })
-        expect((await readStaff(new Headers(requestHeaders))).status).toBe(200)
+        expect((await readStaff(browserHeaders())).status).toBe(200)
+        expect((await readOperation('clinicGroups', browserHeaders())).status).toBe(200)
+        expect((await readOperation('payload-mcp-api-keys', browserHeaders())).status).toBe(403)
         await logout()
         for (const person of persons) {
           expect((await passwordLogin(person.credentials)).status).toBe(200)
@@ -1120,9 +1133,17 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
       const primary = (await staffFor(id)).docs[0]!
       expect(primary.id).not.toBe(alias.id)
       expect(await active()).toMatchObject({ id: primary.id, role: 'admin', capabilities: [] })
+      expect((await readOperation('payload-mcp-api-keys', browserHeaders())).status).toBe(200)
       await logout()
       expect(await aliases()).toEqual(original)
-      expect(provider.calls).toMatchObject({ login: 1, directory: 5, updates: 1, unexpected: 0 })
+      provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })
+      const next = await prepare()
+      provider.auth.sessions.set(next.body.credential, provider.secondSession)
+      expect((await request(next.body, next.cookie)).status).toBe(200)
+      expect(await active()).toMatchObject({ id: primary.id, role: 'content-manager', capabilities: [] })
+      await logout()
+      expect(await aliases()).toEqual(original)
+      expect(provider.calls).toMatchObject({ login: 2, directory: 10, updates: 1, unexpected: 0 })
     } finally {
       await payload.delete({
         collection: 'patients',
@@ -1262,8 +1283,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     'different primary',
     'indirect',
     'missing',
-    'multiple',
-    'different role',
+    'incomparable roles',
     'incomplete',
     'unlinked',
     'wrong session',
@@ -1274,8 +1294,11 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     if (reason === 'archived') account.archived = true
     if (reason === 'different primary') account.primaryEmail = 'other-' + email
     if (reason === 'indirect') groups.set(roleGroups.admin, { members: [{ ...direct, type: 'GROUP' }] })
-    if (reason === 'missing' || reason === 'different role') groups.set(roleGroups.admin, { members: [] })
-    if (reason === 'multiple' || reason === 'different role') groups.set(roleGroups.support, { members: [direct] })
+    if (reason === 'missing') groups.set(roleGroups.admin, { members: [] })
+    if (reason === 'incomparable roles') {
+      groups.set(roleGroups.support, { members: [direct] })
+      groups.set(roleGroups['content-manager'], { members: [direct] })
+    }
     if (reason === 'incomplete') groups.set(roleGroups.support, {})
     if (reason === 'unlinked') auth.user.identities = []
     if (reason === 'wrong session') auth.method = 'password'

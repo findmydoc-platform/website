@@ -223,9 +223,11 @@ Set `DEPLOYMENT_ENVIRONMENT=development` and `NEXT_PUBLIC_SERVER_URL=http://loca
 If set, `NEXT_PUBLIC_DEPLOYMENT_ENV`, `NEXT_PUBLIC_VERCEL_ENV` and `VERCEL_TARGET_ENV` must also be `development`.
 
 To sign in to Admin with a password, you need an existing local `platformStaff` record for your Supabase user ID.
-For Google, use an active primary Workspace account with direct membership in exactly one role group.
+For Google, use an active primary Workspace account. Assign one direct role group for a predictable test.
 The [first eligible sign-in](./security/supabase-provisioning.md#first-workspace-sign-in) can create the local
-record. An existing record must match the Supabase user ID, primary email address and group role.
+record. An existing record must match the Supabase user ID and primary email address. Check the
+[role rules](./security/authentication-system.md#workspace-role-changes) before changing group membership.
+A downgrade or a switch between specialist roles clears additional capabilities.
 
 Development and protected Preview both need the matching Staging `SUPABASE_SERVICE_ROLE_KEY` on the server
 to classify an eligible Google account for the first time. Even with local Postgres, this writes

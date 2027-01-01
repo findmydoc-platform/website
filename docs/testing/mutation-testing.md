@@ -31,8 +31,9 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `workspace-decision` | One matching direct role group can authorize an active account. Confirmed absence from every group triggers removal even for suspended accounts. Incomplete membership evidence cannot establish removal. |
 | `workspace-recheck` | The first protected request at or after the 30-minute deadline needs a fresh approval. Ordinary requests leave the deadline unchanged. |
 | `workspace-lease`, `workspace-claim` | A peer can take over after ten seconds. An unrelated sign-in leaves the current owner's check intact. Only that owner can renew or revoke access. Signing out blocks renewal while the check can still revoke other sessions after verified suspension or group loss. |
-| `workspace-revision`, `workspace-revocation` | Confirmed suspension or loss of all groups invalidates earlier Google approvals in that environment. Concurrent proof of group loss clears capabilities even when suspension commits first. A fresh sign-in protects the new approval and newly granted capabilities against older results. |
-| `workspace-cleanup` | Pending capability removal must succeed for the same staff record before Payload can save a new approval. |
+| `workspace-revision`, `workspace-revocation` | Each suspension blocks older sign-ins. Matching checks can still prove group loss across repeated suspensions. After reactivation, parallel positive sign-ins can complete and older denials cannot revoke their approvals. |
+| `workspace-grant-hook`, `workspace-new-grants`, `workspace-capabilities` | The staff privilege guard runs before the grant hook. Each newly granted capability receives a version in the staff transaction, even when Google sign-in is disabled. |
+| `workspace-cleanup` | Pending capability removal must succeed for the same staff record before Payload can save a new approval. Cleanup preserves later grants and clears rights held when the loss was confirmed. |
 
 ## Check and report changes
 

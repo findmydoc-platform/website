@@ -305,6 +305,20 @@ describe('Private per-session Workspace grant', () => {
     expect(payload.update).not.toHaveBeenCalled()
   })
 
+  it('finishes suspension without another write when storage goes offline after commit', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    expect(await approveSession(payload, active, staff, Date.now())).toBe(true)
+    afterCommit.mockImplementationOnce(() => {
+      beforeCreate.mockImplementation(() => {
+        throw new Error('Storage offline')
+      })
+    })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
   it.each(['suspended', 'removed'] as const)(
     'completes group loss once when a second check reports %s between transactions',
     async (decision) => {

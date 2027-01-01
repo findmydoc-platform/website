@@ -42,7 +42,9 @@ describe('Workspace sign-in availability', () => {
   })
   it.each(['production', 'staging', undefined])(
     'rejects an environment %s without a configured server origin',
-    (target) => {
+    async (target) => {
+      const hosted = await workspaceProvider(randomUUID(), email, 'preview')
+      hosted.install()
       for (const key of [
         'VERCEL_ENV',
         'VERCEL_TARGET_ENV',

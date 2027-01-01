@@ -581,6 +581,10 @@ describe('Private per-session Workspace grant', () => {
     const parallel = { ...active, sessionId: randomUUID() }
     expect(await approveVerifiedSession(payload, active, observed, last)).toBe(true)
     expect(await approveVerifiedSession(peer, parallel, observed, first)).toBe(true)
+    const confirmations = Array.from(records.values()).filter(({ key }) =>
+      key.startsWith('auth-workspace:v1:development:session:confirmed:'),
+    )
+    expect(confirmations.map(({ data }) => data)).toEqual([{ id: last.id }])
     for (const id of [promotion.id, last.id]) {
       const delayed = { ...active, sessionId: randomUUID() }
       expect(await approveVerifiedSession(peer, delayed, observed, { ...promotion, id })).toBe(false)
@@ -684,6 +688,29 @@ describe('Private per-session Workspace grant', () => {
     )
     expect(await approvedStaff(payload, returning)).toMatchObject(staff)
     expect(await approvedStaff(payload, active)).toBeNull()
+  })
+
+  it('promotes a legacy staff record with no capability field without creating grants', async () => {
+    const active = binding()
+    const observed = { ...staff, role: 'support' as const }
+    staffLookup.mockResolvedValue({ ...principal, role: observed.role })
+    const check = { id: nextId(), role: 'admin' as const, checkedAt: Date.now() }
+    expect(await approveVerifiedSession(payload, active, observed, check)).toBe(true)
+    expect(await approvedStaff(payload, active)).toMatchObject(staff)
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ data: { role: 'admin' } }))
+  })
+
+  it('resumes the same role without another write if the pending grants have already been removed', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+    await expect(revokeWorkspaceAccess(payload, active, staff, 'removed')).rejects.toThrow()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [] })
+    const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, next, staff, Date.now())).toBe(true)
+    expect(await approvedStaff(payload, next)).toMatchObject(staff)
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).toHaveBeenCalledTimes(1)
   })
 
   it('requires a new check at thirty minutes and retains the signed session through other sign-ins', async () => {

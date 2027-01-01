@@ -259,6 +259,20 @@ describe('Staff Google sign-in request', () => {
     })
   }
 
+  it('completes provisioning after a previous attempt classified the identity without creating the staff account', async () => {
+    newAccount()
+    provider.auth.user.app_metadata.user_type = 'platform'
+    expect((await complete()).status).toBe(200)
+    expect(provider.calls.updates).toBe(0)
+    expect(storage.approveSession).toHaveBeenCalledWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+      { staffId: 9, role: 'admin' },
+      { role: 'admin', checkedAt: expect.any(Number), id: 101 },
+    )
+    expect(cookie).toHaveBeenCalled()
+  })
+
   it('provisions an eligible new Google identity without taking role or permissions from user metadata', async () => {
     newAccount()
     provider.auth.user.user_metadata = { role: 'admin', capabilities: ['conversation-moderation'] }

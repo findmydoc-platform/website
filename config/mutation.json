@@ -782,7 +782,8 @@
         "src/auth/actions/protocol/storage.ts",
         "src/auth/workspace/eligibility.ts",
         "tests/fixtures/workspaceSignIn.ts"
-      ]
+      ],
+      "decisions": "tests/unit/auth/workspaceConfirmation.mutation-decisions.json"
     },
     "workspace-sign-in": {
       "mutate": "src/auth/workspace/signIn.ts:50-77",

@@ -199,7 +199,7 @@
       ]
     },
     "password-reset": {
-      "mutate": "src/auth/actions/recoveryPrincipal.ts:43-69",
+      "mutate": "src/auth/actions/recoveryPrincipal.ts:47-73",
       "tests": ["tests/unit/auth/passwordRecoveryFlow.test.ts", "tests/unit/auth/recoveryAdmission.test.ts"],
       "dependencies": [
         "src/auth/actions/contracts.ts",
@@ -323,7 +323,10 @@
         "src/auth/actions/lifecycle.ts",
         "src/auth/actions/passwordRecoveryRequests.ts",
         "src/auth/actions/recoveryPrincipal.ts",
-        "tests/helpers/emailCommandStorage.ts"
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/websiteRecoveryHttp.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "tests/fixtures/workspaceSignIn.ts"
       ]
     },
     "recovery-receipt": {
@@ -333,7 +336,10 @@
         "src/auth/actions/websiteRecoveryCompletion.ts",
         "src/auth/utilities/sessionAuthentication.ts",
         "tests/fixtures/supabaseSession.ts",
-        "src/auth/utilities/supabaseAuthPolicy.ts"
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/actions/websiteRecoveryHttp.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "tests/fixtures/workspaceSignIn.ts"
       ]
     },
     "patient-session": {
@@ -657,7 +663,7 @@
       ]
     },
     "workspace-writer": {
-      "mutate": "src/auth/actions/protocol/storage.ts:224-225",
+      "mutate": "src/auth/actions/protocol/storage.ts:226-227",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -901,7 +907,7 @@
       "decisions": "tests/unit/auth/utilities/supaBaseServer.mutation-decisions.json"
     },
     "workspace-capabilities": {
-      "mutate": "src/auth/actions/protocol/storage.ts:245-283",
+      "mutate": "src/auth/actions/protocol/storage.ts:247-285",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts", "tests/unit/hooks/platformStaffGrants.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -1007,7 +1013,8 @@
         "src/auth/actions/protocol/storage.ts",
         "src/auth/actions/lifecycle.ts",
         "src/auth/actions/passwordRecoveryRequests.ts",
-        "tests/helpers/emailCommandStorage.ts"
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/recoveryContext.ts"
       ]
     },
     "staff-action": {
@@ -1020,7 +1027,8 @@
         "src/auth/actions/protocol/storage.ts",
         "src/auth/actions/passwordRecoveryRequests.ts",
         "src/auth/actions/recoveryPrincipal.ts",
-        "tests/helpers/emailCommandStorage.ts"
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/recoveryContext.ts"
       ]
     },
     "staff-queue": {
@@ -1033,7 +1041,34 @@
         "src/auth/actions/protocol/storage.ts",
         "src/auth/actions/lifecycle.ts",
         "src/auth/actions/recoveryPrincipal.ts",
-        "tests/helpers/emailCommandStorage.ts"
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/recoveryContext.ts"
+      ]
+    },
+    "staff-recovery-host": {
+      "mutate": "src/auth/actions/recoveryContext.ts:53-57",
+      "tests": ["tests/unit/auth/recoveryAdmission.test.ts"],
+      "dependencies": [
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "src/auth/workspace/staffPolicy.ts"
+      ]
+    },
+    "staff-recovery-callback": {
+      "mutate": "src/auth/actions/websiteRecoveryHttp.ts:44-59",
+      "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
+      "dependencies": [
+        "src/auth/actions/recoveryContext.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "src/auth/actions/websiteRecoveryCompletion.ts",
+        "src/auth/actions/websiteRecoveryContext.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "tests/fixtures/workspaceSignIn.ts"
       ]
     },
     "staff-completion": {
@@ -1050,7 +1085,10 @@
         "tests/helpers/emailCommandStorage.ts",
         "src/auth/actions/websiteRecoveryProgress.ts",
         "src/auth/actions/websiteRecoveryExecution.ts",
-        "src/auth/utilities/serverEmailOtp.ts"
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/actions/websiteRecoveryHttp.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "tests/fixtures/workspaceSignIn.ts"
       ]
     }
   },

@@ -378,6 +378,71 @@ describe('current personal notification feed', () => {
     })
   })
 
+  it('loads only the active authorized selection before and during acknowledgement despite unrelated history', async () => {
+    const fetched: unknown[] = []
+    const { req, rows } = fixture((collection, _, docs) => {
+      if (collection === 'clinicNotificationOccurrences')
+        fetched.push(...docs.map(({ notificationId }) => notificationId))
+    })
+    const notices = rows.clinicNotificationOccurrences!
+    notices.push(
+      {
+        ...notices[0],
+        id: 4,
+        notificationId: 'expired',
+        occurredAt: '2020-01-01T00:00:00.000Z',
+        expiresAt: '2020-03-31T00:00:00.000Z',
+      },
+      ...Array.from({ length: 1000 }, (_, index) => ({
+        ...notices[0],
+        id: index + 5,
+        notificationId: `unselected-${index}`,
+        sourceOccurrenceId: String(index + 5),
+      })),
+    )
+    await markClinicNotificationsRead(req, {
+      notificationIds: ['notice-1', 'expired', 'notice-3', 'missing', 'notice-1'],
+    })
+    expect(fetched).toHaveLength(2)
+    expect(fetched).toEqual(['notice-1', 'notice-1'])
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 1001 })
+  })
+
+  it('checks personal receipts and source visibility in batches without losing selections beyond one batch', async () => {
+    const { req, rows, payload } = fixture()
+    const original = rows.clinicNotificationOccurrences![0]!
+    const notices = Array.from({ length: 101 }, (_, index) => ({
+      ...original,
+      id: index + 1,
+      notificationId: `review-${index + 1}`,
+      sourceRecordId: String(index + 1),
+      sourceOccurrenceId: String(index + 1),
+      clinicScopeId: index % 2 ? '9' : '8',
+    }))
+    rows.clinicNotificationOccurrences = notices
+    const readAt = new Date(Date.now() - 500).toISOString()
+    rows.clinicNotificationReadReceipts = [
+      { id: 1, occurrence: 101, clinicStaff: 22, readAt },
+      { id: 2, occurrence: 100, clinicStaff: 23, readAt },
+    ]
+    rows.reviews = [{ id: 99, clinic: 9 }]
+    const selection = notices.map(({ notificationId }) => notificationId).reverse()
+    await markClinicNotificationsRead(req, { notificationIds: [...selection, 'review-1'] })
+
+    const reads = (collection: string) => payload.find.mock.calls.filter(([args]) => args.collection === collection)
+    expect(reads('clinicNotificationReadReceipts').length).toBeLessThanOrEqual(3)
+    expect(reads('reviews').length).toBeLessThanOrEqual(5)
+    rows.reviews = [{ id: 99, clinic: 8 }]
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'all' })
+    if (page.mode !== 'page') throw new Error('Expected personal page')
+    expect(page).toMatchObject({ unreadCount: 1 })
+    expect(page.items.slice(0, 3)).toMatchObject([
+      { members: [{ notificationId: 'review-101', readAt }] },
+      { members: [{ notificationId: 'review-100', readAt: expect.any(String) }] },
+      { members: [{ notificationId: 'review-99', readAt: null }] },
+    ])
+  })
+
   it('acknowledges one fixed cross-clinic selection and preserves each first personal read time on repetition', async () => {
     const { req } = fixture()
     await expect(

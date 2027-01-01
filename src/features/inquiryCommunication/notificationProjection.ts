@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import type { PatientClinicInquiry } from '@/payload-types'
-import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
+import { inquiryPackageTombstoneKey, isInquiryHardDeleteOperation } from '@/features/inquiryAggregate/tombstones'
 import { readInquiryIdentitySuspension } from '@/features/inquiryModeration/service'
 import { inquiryRetentionStateFromEvidence } from './service'
 
@@ -9,7 +9,7 @@ const mayShowInquiryNotificationName = (
   operations: ReadonlyMap<string, string>,
 ): boolean => {
   const deletion = operations.get(inquiryPackageTombstoneKey(inquiry.id, 'hard-deleted'))
-  const barrier = deletion === 'hard-delete-pending' || deletion === 'hard-deleted'
+  const barrier = isInquiryHardDeleteOperation(deletion)
   const anonymized = operations.has(inquiryPackageTombstoneKey(inquiry.id, 'anonymized'))
   return inquiryRetentionStateFromEvidence(inquiry, barrier, anonymized) === 'available'
 }

@@ -39,7 +39,7 @@ export async function readClinicReviewNotificationProjections(
     if (!includeDisplay || !isReviewPubliclyVisible(source)) return { visible: true } as const
     return {
       visible: true,
-      rating: source.starRating,
+      ...(Number.isInteger(source.starRating) ? { rating: source.starRating } : {}),
       ...(source.publicAuthorName?.trim() ? { displayName: source.publicAuthorName.trim() } : {}),
     } as const
   }

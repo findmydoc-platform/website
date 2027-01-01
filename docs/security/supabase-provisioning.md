@@ -11,7 +11,8 @@ the matching `platformStaff` document. The default role for this workflow is `su
 ### First Workspace sign-in
 
 In Development and protected Preview, the [Google sign-in handler](authentication-system.md#sign-in-and-role-check)
-can provision platform staff after the server verifies the identity and one direct role assignment.
+can provision platform staff after the server verifies the identity and selects a
+[role from direct group memberships](authentication-system.md#workspace-role-changes).
 Password sign-in, ordinary API requests and the shared authentication strategy cannot create platform staff.
 
 The server checks the Supabase user ID and the [normalized email address](../../src/auth/utilities/emailNormalization.ts)
@@ -20,10 +21,10 @@ converting it to lowercase. Aliases that deliver to the same inbox keep their ow
 
 | Match | Result |
 | --- | --- |
-| Neither the ID nor the address is in use | The trusted server creates one staff record with the role from the group and no additional capabilities. |
-| One platform staff record matches both values and the role | Provisioning reuses the record and preserves its ID and content associations. |
+| Neither the ID nor the address is in use | The trusted server creates one staff record with the selected role and no additional capabilities. |
+| One platform staff record matches both values | The server reuses the record, preserves its ID and content associations and applies the selected role when it approves the session. |
 | A patient or clinic staff record matches either value | The server denies sign-in without converting the account. A clinic reservation for the address counts even before it has a Supabase ID. |
-| Only one value matches a platform staff record, multiple records match or the role differs | The server denies sign-in and leaves the records unchanged. |
+| Only one value matches a platform staff record or multiple records match | The server denies sign-in and leaves the records unchanged. |
 
 If the staff record or Supabase classification is missing, the [provisioning handler](../../src/auth/workspace/provisioning.ts)
 starts a Payload transaction. It [reserves two unique keys](../../src/auth/utilities/principalReservation.ts) in
@@ -39,12 +40,16 @@ any missing staff record. The write must use the reserved identity and the origi
 The handler verifies the reservations and deletes the temporary rows before commit.
 
 Before it [approves the session](authentication-system.md#session-lifetime), the server rereads the Supabase
-identity and confirms that the stored staff ID and role still match. This check also applies when an existing
-platform account and staff record required no write. Provisioning leaves existing capabilities unchanged.
+identity. It checks that the original staff ID and role still match the record it found or created.
+This check also applies when provisioning required no write. If the selected role differs, the approval
+transaction updates it and [clears both capabilities on a downgrade or a switch between specialist roles](authentication-system.md#workspace-role-changes).
+A promotion or unchanged role preserves existing grants unless a previous removal is pending.
+
 If a previous check confirmed the loss of every role group and [capability removal](authentication-system.md#revocation-and-capability-removal)
 is still pending, Payload must finish that removal in the transaction that approves the session.
 It clears each grant covered by a confirmed loss and preserves grants committed after the last applicable
-database read, including a new grant of the same right.
+database read, including a new grant of the same right. A separate downgrade or switch between specialist
+roles still clears both capabilities.
 
 If Supabase accepts a classification change but the response is lost, the classification can persist without
 a Payload record. A staff record can also persist if session approval fails. A new sign-in repeats the identity

@@ -76,6 +76,12 @@ it('allows passwords only for the production deployment with an explicit initial
   expect(await staffPasswordAllowed(payload, headers)).toBe(false)
 })
 
+it('denies a different Google reader even with complete production configuration', async () => {
+  await switchToGoogle()
+  vi.stubEnv('GOOGLE_WORKSPACE_SERVICE_ACCOUNT', 'other@offline-project.iam.gserviceaccount.com')
+  expect(await staffLoginMethods(payload, headers)).toMatchObject({ password: false, google: null })
+})
+
 function continuity() {
   return {
     phase: 'continuity',
@@ -110,14 +116,14 @@ async function switchToGoogle() {
 
 it('enforces a separate cutover decision and never restores staff passwords on rollback or configuration loss', async () => {
   const initial = await publish(null, baseline)
-  await expect(publish(initial, cutover)).rejects.toThrow()
+  await expect(publish(initial, cutover)).rejects.toThrow('Cutover requires the active staff continuity check.')
   const trial = await publish(initial, continuity())
-  await expect(publish(initial, cutover)).rejects.toThrow()
+  await expect(publish(initial, cutover)).rejects.toThrow('Unexpected staff release revision.')
   const revision = await publish(trial, cutover)
   expect(await staffLoginMethods(payload, headers)).toMatchObject({ password: false, google: productionWorkspace })
   expect(await staffPasswordAllowed(payload)).toBe(false)
-  await expect(publish(revision, baseline)).rejects.toThrow()
-  await expect(publish(revision, continuity())).rejects.toThrow()
+  await expect(publish(revision, baseline)).rejects.toThrow('Production staff require Google.')
+  await expect(publish(revision, continuity())).rejects.toThrow('Production staff require Google.')
   vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_ID', undefined)
   expect(await staffLoginMethods(payload, headers)).toMatchObject({ password: false, google: null })
   expect(await readStaffRelease(payload)).toEqual({ revision, decision: cutover })
@@ -146,32 +152,36 @@ it('rejects direct publication in a running application and does not let a stale
 it('rejects an unverified, extended or stale trial and a change of identity at cutover', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   const now = Date.now()
-  await expect(publish(null, continuity())).rejects.toThrow()
+  await expect(publish(null, continuity())).rejects.toThrow('Staff continuity requires the approved release.')
   const initial = await publish(null, baseline)
-  await expect(publish(initial, { ...continuity(), expiresAt: now })).rejects.toThrow()
-  await expect(publish(initial, { ...continuity(), expiresAt: now + 1800001 })).rejects.toThrow()
+  await expect(publish(initial, { ...continuity(), expiresAt: now })).rejects.toThrow(
+    'Invalid staff continuity window.',
+  )
+  await expect(publish(initial, { ...continuity(), expiresAt: now + 1800001 })).rejects.toThrow(
+    'Invalid staff continuity window.',
+  )
   await expect(
     publish(initial, { ...continuity(), release: { ...productionRelease, deployment: 'dpl_other' } }),
-  ).rejects.toThrow()
+  ).rejects.toThrow('Staff continuity requires the approved release.')
   await expect(
     publish(initial, {
       ...continuity(),
       workspace: { ...productionWorkspace, authOrigin: 'https://other.supabase.co' },
     }),
-  ).rejects.toThrow()
+  ).rejects.toThrow('Unexpected Workspace provider.')
   staffById.mockResolvedValueOnce({ role: 'support', supabaseUserId: production.auth.user.id })
-  await expect(publish(initial, continuity())).rejects.toThrow()
+  await expect(publish(initial, continuity())).rejects.toThrow('Staff continuity requires the existing administrator.')
   const trial = await publish(initial, { ...continuity(), expiresAt: now + 1800000 })
   staffById.mockResolvedValueOnce({ role: 'admin', supabaseUserId: randomUUID() })
-  await expect(publish(trial, cutover)).rejects.toThrow()
+  await expect(publish(trial, cutover)).rejects.toThrow('Staff continuity requires the existing administrator.')
   await expect(
     publish(trial, {
       ...cutover,
       workspace: { ...productionWorkspace, serviceAccount: 'other@offline-project.iam.gserviceaccount.com' },
     }),
-  ).rejects.toThrow()
+  ).rejects.toThrow('Cutover requires the active staff continuity check.')
   vi.setSystemTime(now + 1800000)
-  await expect(publish(trial, cutover)).rejects.toThrow()
+  await expect(publish(trial, cutover)).rejects.toThrow('Cutover requires the active staff continuity check.')
   expect(await staffPasswordAllowed(payload)).toBe(true)
 })
 
@@ -239,7 +249,9 @@ it.each(['development', 'preview'] as const)(
   async (target) => {
     const provider = await workspaceProvider(randomUUID(), 'staff@findmydoc.eu', target)
     provider.install()
-    expect(await staffPasswordAllowed(payload, new Headers({ host: new URL(provider.origin).host }))).toBe(true)
+    const local = new Headers({ host: new URL(provider.origin).host })
+    expect(await staffPasswordAllowed(payload, local)).toBe(true)
+    expect(await staffLoginMethods(payload, local)).toMatchObject({ password: true, google: { environment: target } })
     expect(await staffPasswordAllowed(payload, headers)).toBe(false)
     expect(await staffLoginMethods(payload, headers)).toEqual({ password: false, google: null })
   },
@@ -284,6 +296,45 @@ it('restricts the production Google trial to the existing administrator and rech
   expect(await check()).toMatchObject({ staffId: 72, role: 'admin' })
   await publish(trial, baseline)
   expect(await check()).toBeNull()
+})
+
+it.each(['id', 'subject'] as const)(
+  'rejects existing and new trial sessions after rebinding the administrator %s',
+  async (field) => {
+    const initial = await publish(null, baseline)
+    const trial = await publish(initial, continuity())
+    expect((await signIn()).status).toBe(200)
+    const user = { ...production.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
+    const check = () => workspaceApproval(payload, headers)!(user, production.sessionId)
+    expect(await check()).toMatchObject({ staffId: 72, role: 'admin' })
+    const admin = field === 'id' ? { id: 73, subject: user.id } : { id: 72, subject: randomUUID() }
+    staffById.mockResolvedValueOnce({ ...admin, role: 'admin', supabaseUserId: admin.subject })
+    await publish(trial, { ...continuity(), admin })
+    expect(await check()).toBeNull()
+    expect((await signIn()).status).toBe(403)
+    expect(production.calls.directory).toBe(5)
+  },
+)
+
+it('denies the current trial grant when the window expires while reading the session', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const initial = await publish(null, baseline)
+  const trial = continuity()
+  await publish(initial, trial)
+  expect((await signIn()).status).toBe(200)
+  const user = { ...production.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
+  const find = payload.find.bind(payload)
+  let reads = 0
+  const queries = vi.spyOn(payload, 'find').mockImplementation((input) => {
+    if (++reads === 2) vi.setSystemTime(trial.expiresAt)
+    return find(input)
+  })
+  try {
+    expect(await workspaceApproval(payload, headers)!(user, production.sessionId)).toBeNull()
+    expect(reads).toBeGreaterThan(1)
+  } finally {
+    queries.mockRestore()
+  }
 })
 
 it.each(['suspended', 'removed', 'downgraded'] as const)(
@@ -356,4 +407,31 @@ it('retains the production password flow until cutover and accepts the patient f
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ success: true, redirectUrl: '/patient/inquiries' })
   expect(cookie).toHaveBeenCalled()
+})
+
+it('rejects a wrong account type even while both account types can still use passwords', async () => {
+  await publish(null, baseline)
+  const staff = production.registerAlias(production.auth.user.email, production.auth.user.id, 'platform')
+  const patient = production.registerAlias('patient@example.test', randomUUID(), 'patient')
+  expect((await login(staff, ['patient'])).status).toBe(403)
+  expect((await login(patient, ['platform'])).status).toBe(403)
+  expect(cookie.mock.calls.length).toBe(0)
+  expect(production.calls.revocations).toBe(2)
+})
+
+it('cannot publish the trial session when the time window ends during Directory verification', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const initial = await publish(null, baseline)
+  const trial = { ...continuity(), expiresAt: Date.now() + 30000 }
+  await publish(initial, trial)
+  const transport = globalThis.fetch
+  vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+    const result = await transport(...args)
+    if (production.calls.directory === 5) vi.setSystemTime(trial.expiresAt)
+    return result
+  })
+  expect((await signIn()).status).toBe(403)
+  expect(production.calls.directory).toBe(5)
+  expect(cookie.mock.calls.length).toBe(0)
+  expect(await staffPasswordAllowed(payload, headers)).toBe(true)
 })

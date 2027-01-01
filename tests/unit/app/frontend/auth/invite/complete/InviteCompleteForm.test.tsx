@@ -104,6 +104,25 @@ describe('InviteCompleteForm', () => {
     },
   )
 
+  it('lets the same tab retry when the server cannot verify the email session', async () => {
+    verifiedClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } })
+    render(<InviteCompleteForm />)
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.getByLabelText('New password')).toBeEnabled())
+    expect(routerMock.replace).not.toHaveBeenCalled()
+  })
+
+  it('rejects a provider response that omits the account classification after staff password closure', async () => {
+    verifiedUser.mockResolvedValueOnce({ data: { user: { id: account } } })
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    render(<InviteCompleteForm />)
+    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+    expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it.each(['subject', 'session', 'oauth'])(
     'requires the server to confirm the same invitation %s when saving',
     async (change) => {

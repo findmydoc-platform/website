@@ -334,6 +334,19 @@ Payload lookups. A duplicate email or subject across those collections fails clo
 or approved with synchronized identity. Supabase's current `app_metadata.user_type`, subject, email and ban state must
 match; user-editable metadata grants no authority.
 
+The [staff policy](authentication-system.md#production-staff-access) also governs `platform-recovery`. A valid
+request receives the same neutral response and uses both rate limits even when staff passwords are disabled.
+The Website checks all three account collections for conflicts. A barred request cannot create or supersede an
+action. The scheduler skips barred work without blocking patient or clinic recovery. The worker rechecks the
+principal before preparing or sending mail, including a retry with previously prepared content.
+
+Opening an old link still returns the neutral redirect. Confirmation, password entry, provider updates,
+completion and sign-out require current authority. A previously confirmed receipt cannot reopen staff recovery.
+Operators can revoke attempts and run retention. Preserve unresolved provider outcomes for reconciliation under
+[ADR 034](../adrs/034-adr-website-recovery-execution-exclusion.md). Before switching, drain in-flight work and verify
+[direct provider restrictions](../deployment-runbook.md#production-staff-access) separately. Suppressing native
+email alone cannot prevent a direct Supabase password change.
+
 An admitted request stores the original subject and recipient HMAC using the existing private binding fields. Another
 admitted request supersedes prior pending or active recovery actions in the same principal scope. The original recipient
 correlation is cleared after one hour by the existing Auth sweep. No schema or migration is added.

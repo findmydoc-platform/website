@@ -2,7 +2,7 @@
   "admin-errors-short-circuit-before-user-access": {
     "kind": "equivalent",
     "reason": "Supabase updateUserById returns a null user only with an AuthError, which the first operand rejects. Its success response wraps the returned user or response body in data.user, so the subsequent id comparison always has a user value.",
-    "sourceSha256": "19b3e0571f97f56daf1c8d2ef119a9716b7d3292e8521799c7a6eb8e07d7c241",
+    "sourceSha256": "28530ed29ab890fdf4563910a51404e6cc79ad7bcf3fb44b76fb975ad272aa08",
     "mutant": {
       "line": 32,
       "column": 16,
@@ -13,7 +13,7 @@
   "new-binding-has-no-staff-id": {
     "kind": "equivalent",
     "reason": "resolvePrincipalBinding returns a new binding without an id. When the initial lookup matched a staff ID, the remaining comparison rejects the missing id even if the explicit kind check is removed. An existing binding still has to match that ID.",
-    "sourceSha256": "19b3e0571f97f56daf1c8d2ef119a9716b7d3292e8521799c7a6eb8e07d7c241",
+    "sourceSha256": "28530ed29ab890fdf4563910a51404e6cc79ad7bcf3fb44b76fb975ad272aa08",
     "mutant": {
       "line": 53,
       "column": 41,

@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { staffLoginMethods, staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
+import { resolveClientRuntimeEnvironment, resolveServerRuntimeEnvironment } from '@/features/runtimePolicy'
+import { resolveHoldingMode } from '@/features/temporaryLandingMode/resolver'
+import { resolvePublicDiscoveryAccessForRequest } from '@/features/publicDiscovery/access'
+import { createPostHogHoldingEvaluationContext } from '@/posthog/api'
 import { applyE2ERuntimeDefaults, TEMPORARY_LANDING_E2E_RUNTIME_POLICY } from '../../../scripts/test-env.mjs'
 
 const buildTemporaryLandingEnv = (): NodeJS.ProcessEnv => {
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  delete env.PUBLIC_SITE_FALLBACK_MODE
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: 'development',
+    PAYLOAD_SECRET: '',
+    DATABASE_URI: '',
+    NEXT_PUBLIC_SERVER_URL: '',
+    CLINIC_DASHBOARD_URL: '',
+    VERCEL_PROJECT_PRODUCTION_URL: '',
+  }
   env.E2E_RUNTIME_POLICY = TEMPORARY_LANDING_E2E_RUNTIME_POLICY
   env.NEXT_PUBLIC_POSTHOG_HOST = 'https://posthog.example.test'
   env.NEXT_PUBLIC_POSTHOG_KEY = 'posthog-test-key'
@@ -13,17 +24,31 @@ const buildTemporaryLandingEnv = (): NodeJS.ProcessEnv => {
 }
 
 describe('E2E runtime defaults', () => {
-  it('uses production guard policy with local test storage for the temporary landing regression lane', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('keeps test authentication and local storage for the temporary landing regression lane', async () => {
     const env = buildTemporaryLandingEnv()
 
     const result = applyE2ERuntimeDefaults(env)
 
     expect(result.baseUrl).toBe('http://localhost:3100')
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+    for (const key of ['VERCEL', 'VERCEL_DEPLOYMENT_ID', 'RELEASE_VERSION']) vi.stubEnv(key, undefined)
+    const request = new Headers({ host: new URL(result.baseUrl).host })
+    const payload = { find: vi.fn() } as unknown as import('payload').Payload
+    expect(await staffLoginMethods(payload, request)).toEqual({ password: true, google: null })
+    expect(await staffPasswordAllowed(payload, request)).toBe(true)
+    expect(await staffPasswordAllowed(payload, new Headers({ host: 'findmydoc.eu' }))).toBe(false)
+    expect(payload.find).not.toHaveBeenCalled()
+    expect(resolveServerRuntimeEnvironment(env)).toBe('test')
+    expect(resolveClientRuntimeEnvironment(env)).toBe('test')
     expect(env).toMatchObject({
-      DEPLOYMENT_ENVIRONMENT: 'production',
-      NEXT_PUBLIC_DEPLOYMENT_ENV: 'production',
-      VERCEL_ENV: 'production',
-      NEXT_PUBLIC_VERCEL_ENV: 'production',
+      DEPLOYMENT_ENVIRONMENT: 'test',
+      NEXT_PUBLIC_DEPLOYMENT_ENV: 'test',
+      VERCEL_ENV: 'test',
+      NEXT_PUBLIC_VERCEL_ENV: 'test',
       NEXT_PUBLIC_SERVER_URL: 'http://localhost:3100',
       S3_ACCESS_KEY_ID: 's3mock-access-key',
       S3_BUCKET: 'findmydoc-test',
@@ -78,8 +103,8 @@ describe('E2E runtime defaults', () => {
     applyE2ERuntimeDefaults(env)
 
     expect(env).toMatchObject({
-      VERCEL_ENV: 'production',
-      NEXT_PUBLIC_VERCEL_ENV: 'production',
+      VERCEL_ENV: 'test',
+      NEXT_PUBLIC_VERCEL_ENV: 'test',
     })
   })
 
@@ -92,10 +117,88 @@ describe('E2E runtime defaults', () => {
     )
   })
 
-  it('rejects a non-local host for the localhost-only temporary landing target', () => {
+  it.each([
+    ['PLAYWRIGHT_BASE_URL', 'http://127.0.0.1:3100'],
+    ['PLAYWRIGHT_BASE_URL', 'http://localhost:3100'],
+    ['PLAYWRIGHT_BASE_URL', 'https://preview.findmydoc.eu'],
+    ['PLAYWRIGHT_BASE_URL', 'https://findmydoc.eu'],
+    ['VERCEL', '1'],
+    ['VERCEL_DEPLOYMENT_ID', 'dpl_elsewhere'],
+    ['RELEASE_VERSION', 'v1.0.0'],
+  ])('refuses an external or hosted temporary landing target with %s=%s', (key, value) => {
     const env = buildTemporaryLandingEnv()
-    env.PLAYWRIGHT_BASE_URL = 'http://127.0.0.1:3100'
+    env[key] = value
 
-    expect(() => applyE2ERuntimeDefaults(env)).toThrow('Temporary landing E2E policy requires a localhost base URL.')
+    expect(() => applyE2ERuntimeDefaults(env)).toThrow('Temporary landing E2E policy requires the local test server.')
   })
+})
+
+const evaluate = vi.hoisted(() => vi.fn())
+vi.mock('@/posthog/api', async (load) => ({
+  ...(await load<typeof import('@/posthog/api')>()),
+  evaluatePostHogFlags: evaluate,
+}))
+
+function localServer() {
+  const env = buildTemporaryLandingEnv()
+  env.PUBLIC_SITE_FALLBACK_MODE = 'full'
+  env.E2E_PORT = '3199'
+  const { baseUrl, port } = applyE2ERuntimeDefaults(env)
+  return { ...env, PORT: String(port), HOSTNAME: 'localhost', NEXT_PUBLIC_SERVER_URL: baseUrl }
+}
+
+beforeEach(() => {
+  evaluate.mockReset().mockImplementation((_actor, _keys, { context }) => ({
+    getEvaluation: () => ({ status: 'evaluated', value: context.feature_flag_environment === 'production' }),
+  }))
+})
+
+it('projects only the local Holding decision and public discovery onto the production flag condition', async () => {
+  const env = localServer()
+  const url = new URL('/about', env.NEXT_PUBLIC_SERVER_URL)
+  const ordinaryContext = () => createPostHogHoldingEvaluationContext({ url, env })
+  expect(ordinaryContext().feature_flag_environment).toBe('test')
+  expect(await resolveHoldingMode(url, env)).toEqual({ mode: 'holding', source: 'posthog' })
+  expect(evaluate).toHaveBeenCalledWith(expect.anything(), ['temporary-landing-mode'], {
+    context: expect.objectContaining({ feature_flag_site_host: 'localhost', feature_flag_environment: 'production' }),
+  })
+  const discovery = new Request(new URL('/posts-sitemap.xml', url))
+  expect(await resolvePublicDiscoveryAccessForRequest(discovery, env)).toEqual({
+    allowed: true,
+    temporaryLandingMode: true,
+  })
+  expect(ordinaryContext().feature_flag_environment).toBe('test')
+  evaluate.mockResolvedValueOnce({ getEvaluation: () => ({ status: 'evaluated', value: false }) })
+  expect(await resolveHoldingMode(url, env)).toEqual({ mode: 'full', source: 'posthog' })
+})
+
+it.each([
+  ['E2E_RUNTIME_POLICY', undefined],
+  ['DEPLOYMENT_ENVIRONMENT', 'development'],
+  ['NEXT_PUBLIC_DEPLOYMENT_ENV', 'preview'],
+  ['VERCEL_ENV', 'development'],
+  ['NEXT_PUBLIC_VERCEL_ENV', 'production'],
+  ['VERCEL_TARGET_ENV', 'preview'],
+  ['NODE_ENV', 'production'],
+  ['HOSTNAME', 'elsewhere'],
+  ['PORT', '3198'],
+  ['VERCEL', '1'],
+  ['VERCEL_DEPLOYMENT_ID', 'dpl_elsewhere'],
+  ['RELEASE_VERSION', 'v1.0.0'],
+  ['PLAYWRIGHT_BASE_URL', 'http://localhost:3199'],
+  ['NEXT_PUBLIC_SERVER_URL', 'https://preview.findmydoc.eu'],
+] as const)('keeps ordinary flag evaluation when the local server changes %s', async (key, value) => {
+  const env = { ...localServer(), [key]: value }
+  const url = new URL('http://localhost:3199/about')
+  expect(await resolveHoldingMode(url, env)).toEqual({ mode: 'full', source: 'posthog' })
+})
+
+it.each([
+  'https://findmydoc.eu',
+  'https://preview.findmydoc.eu',
+  'https://branch.vercel.app',
+  'http://localhost:3200',
+  'http://localhost.example.test:3199',
+])('never projects a request from a different origin %s', async (origin) => {
+  expect(await resolveHoldingMode(new URL(origin), localServer())).toEqual({ mode: 'full', source: 'posthog' })
 })

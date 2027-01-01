@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { invitationBinding } from '@/auth/utilities/invitationSession'
 import { verifyServerEmailOtp } from '@/auth/utilities/serverEmailOtp'
+import { emailAccountAllowed } from '@/auth/workspace/staffPolicy'
 import {
   applyPrivateAuthHeaders,
   clearPendingTokenHashCookie,
@@ -48,6 +49,10 @@ export async function POST(request: NextRequest) {
   try {
     const verification = await verifyServerEmailOtp(callback.tokenHash, callback.type)
     if (verification.error) return isDefinitiveVerificationRejection(verification.error) ? rejected() : unavailable()
+    if (!(await emailAccountAllowed(verification.user.app_metadata?.user_type, request.headers))) {
+      await verification.discardSession().catch(() => undefined)
+      return rejected()
+    }
     const response = jsonResponse(
       { redirectTo: callback.next, invitation: await invitationBinding(verification.proof) },
       200,

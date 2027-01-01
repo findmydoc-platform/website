@@ -12,6 +12,7 @@ import {
 } from 'payload'
 import { z } from 'zod'
 import { workspaceStorageScope } from '@/auth/workspace/storageScope'
+import { matchesRelease, staffRelease, validateStaffTransition, type StaffRelease } from '@/auth/workspace/staffRelease'
 
 type Write = BindingLocks | { kind: 'append'; key: string; data: unknown } | { kind: 'delete'; id: number }
 const brokerKey = Symbol.for('findmydoc.auth-action-protocol.kv-writes.v1')
@@ -83,7 +84,8 @@ function protocolStorage(req: PayloadRequest, namespace: string, owned?: number 
     }
   }
   function keyInScope(key: string) {
-    if (!key.startsWith(namespace)) throw new Error('Auth-action protocol storage unavailable.')
+    if (!key.startsWith(namespace) || (key.startsWith(policyScope) && !owned))
+      throw new Error('Auth-action protocol storage unavailable.')
   }
   async function readKeys(keys: [string, ...string[]]) {
     keys.forEach(keyInScope)
@@ -132,6 +134,8 @@ function protocolStorage(req: PayloadRequest, namespace: string, owned?: number 
       )
     },
     async oldest(limit: number, afterId?: number) {
+      if (!owned && (policyScope.startsWith(namespace) || namespace.startsWith(policyScope)))
+        throw new Error('Auth-action protocol storage unavailable.')
       const internalReq = await scoped()
       const result = await req.payload.find({
         collection: 'payload-kv',
@@ -278,4 +282,80 @@ export async function lockStaffGrants(req: PayloadRequest, staffId: number, read
   }
   await store.remove(lock.id)
   return versions
+}
+
+const policyScope = 'auth-workspace:v1:production:policy:'
+const currentKey = policyScope + 'current'
+const cutoverKey = policyScope + 'cutover'
+
+export async function readStaffRelease(payload: Payload, req?: PayloadRequest) {
+  const { docs } = await payload.find({
+    collection: 'payload-kv',
+    req,
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    limit: 2,
+    where: { key: { in: [currentKey, cutoverKey] } },
+  })
+  if (!docs.length) return null
+  const current = docs.find((record) => record.key === currentKey)
+  const cutover = docs.find((record) => record.key === cutoverKey)
+  if (!current) throw new Error('Missing staff release decision.')
+  const decision = staffRelease.parse(current.data)
+  if (cutover) {
+    const marker = z.strictObject({ revision: z.number().int().positive(), authOrigin: z.string() }).parse(cutover.data)
+    if (
+      decision.phase !== 'google-only' ||
+      marker.revision > current.id ||
+      marker.authOrigin !== decision.release.authOrigin
+    )
+      throw new Error('Inconsistent staff release decision.')
+  } else if (decision.phase === 'google-only') throw new Error('Missing staff cutover record.')
+  return { revision: current.id, decision }
+}
+
+export async function publishStaffRelease(payload: Payload, expectedRevision: number | null, input: StaffRelease) {
+  const decision = staffRelease.parse(input)
+  if (
+    process.env.VERCEL ||
+    process.env.VERCEL_DEPLOYMENT_ID ||
+    process.env.NEXT_RUNTIME ||
+    !matchesRelease(decision.release)
+  )
+    throw new Error('Staff release requires the matching offline Production operation.')
+  const req = await createLocalReq({}, payload)
+  if (!(await initTransaction(req))) throw new Error('Staff release transaction unavailable.')
+  try {
+    const owner = await req.transactionID
+    if (!owner) throw new Error('Staff release transaction unavailable.')
+    const store = protocolStorage(req, policyScope, owner)
+    const lockKey = policyScope + 'lock'
+    const lock = await store.append(lockKey, {})
+    const current = await readStaffRelease(payload, req)
+    if ((current?.revision ?? null) !== expectedRevision) throw new Error('Unexpected staff release revision.')
+    const requiredAdmin = validateStaffTransition(current?.decision, decision)
+    if (requiredAdmin) {
+      const admin = await payload.findByID({
+        collection: 'platformStaff',
+        id: requiredAdmin.id,
+        overrideAccess: true,
+        req,
+        depth: 0,
+      })
+      if (admin.role !== 'admin' || admin.supabaseUserId !== requiredAdmin.subject)
+        throw new Error('Staff continuity requires the existing administrator.')
+    }
+    if (current) await store.remove(current.revision)
+    const saved = await store.append(currentKey, decision)
+    if (decision.phase === 'google-only' && current?.decision.phase !== 'google-only')
+      await store.append(cutoverKey, { revision: saved.id, authOrigin: decision.release.authOrigin })
+    if ((await store.read(lockKey))?.id !== lock.id) throw new Error('Lost staff release transaction.')
+    await store.remove(lock.id)
+    await commitTransaction(req)
+    return saved.id
+  } catch (error) {
+    await killTransaction(req)
+    throw error
+  }
 }

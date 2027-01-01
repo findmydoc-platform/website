@@ -550,14 +550,16 @@ describe('public site mode proxy', () => {
     expect(mocks.getClaims).toHaveBeenCalledWith('cookie-token')
   })
 
-  it('allows platform users to bypass temporary landing mode', async () => {
+  it('allows verified Development staff to bypass temporary landing mode', async () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'development')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'http://localhost:3000')
     mockHoldingMode('holding')
     mocks.getUser.mockResolvedValue({
       data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
       error: null,
     })
 
-    const request = new NextRequest('https://findmydoc.eu/clinics/example')
+    const request = new NextRequest('http://localhost:3000/clinics/example')
     const response = await proxy(request)
 
     expect(response.status).toBe(200)

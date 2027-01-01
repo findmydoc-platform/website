@@ -337,7 +337,7 @@ async function revokeStaff(
   req: PayloadRequest,
   binding: PendingBinding,
   grant: WorkspaceStaff,
-  reason: 'suspended' | 'removed' | 'ambiguous',
+  reason: 'suspended' | 'removed' | 'ambiguous' | 'trial-mismatch',
 ) {
   const { revision } = binding
   const key = revocationKey(req.payload, binding.subject)
@@ -396,7 +396,7 @@ export async function revokeWorkspaceAccess(
   payload: Payload,
   binding: PendingBinding,
   staff: WorkspaceStaff,
-  reason: 'suspended' | 'removed' | 'ambiguous',
+  reason: 'suspended' | 'removed' | 'ambiguous' | 'trial-mismatch',
 ) {
   const pending = await changeSession(payload, binding, (store, req) => revokeStaff(store, req, binding, staff, reason))
   await clearRevokedCapabilities(payload, binding, pending)
@@ -480,11 +480,13 @@ export async function approvedStaff(
   payload: Payload,
   binding: Binding,
   workloadToken?: string | null,
+  trial = false,
 ): Promise<WorkspaceGrant | null> {
   const approvals = await storage(payload, workspaceStorageScope().session)
   const current = await readApproval(approvals, payload, binding)
   if (!current) return null
   if (current.grant.expiresAt > Date.now()) return current.grant
+  if (trial) return null
   await shareRecheck(payload, binding, current, workloadToken)
   const latest = await readApproval(approvals, payload, binding)
   return latest && latest.grant.expiresAt > Date.now() ? latest.grant : null

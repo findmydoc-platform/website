@@ -5,7 +5,7 @@
 | Name | Content |
 | --- | --- |
 | Author | Codex |
-| Version | 0.3 |
+| Version | 0.4 |
 | Date | 01.01.2027 |
 | Status | Draft |
 
@@ -34,8 +34,9 @@ other lacks. Choosing either role by a fixed priority could give access to opera
 
 ## Decision with rationale
 
-This draft would narrow two rules in ADR 025 for the first eligible Workspace sign-in in Development and
-protected Preview. The Website may create the staff record during sign-in. The initial role may exceed the
+This draft would narrow two rules in ADR 025 for the first eligible Workspace sign-in in Development,
+protected Preview and Production after an [authorized cutover](../deployment-runbook.md#production-staff-access).
+The Website may create the staff record during sign-in. The initial role may exceed the
 least-privileged default when verified direct group membership authorizes it.
 
 The Website server verifies the Google identity, the corresponding Supabase OAuth session and the active Workspace
@@ -59,9 +60,9 @@ earlier Google approvals in that environment. Concurrent checks for the same ide
 access or apply a newer role without reopening those sessions. Only a successful sign-in after revocation
 starts a new [eligibility period](../security/authentication-system.md#revocation-and-capability-removal).
 
-Password sign-in still requires an existing staff record. Ordinary protected requests cannot provision staff.
-Payload continues to authorize each operation. The other rules in ADR 025 remain in force. The
-[production switch to Google-only access](https://github.com/findmydoc-platform/website/issues/2514) remains pending.
+Where permitted, password sign-in requires an existing staff record. Ordinary protected requests and the
+Production continuity trial cannot provision staff. After the [Production switch](https://github.com/findmydoc-platform/website/issues/2514)
+staff must use Google. Payload continues to authorize each operation. The other rules in ADR 025 remain in force.
 
 ## Consequences
 

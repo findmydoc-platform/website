@@ -7,7 +7,7 @@ application surface establishes its own session boundary and then relies on Payl
 
 | Principal | Payload collection | Payload Admin | Runtime behavior |
 | --- | --- | --- | --- |
-| Platform staff | `platformStaff` | Allowed | The first eligible Workspace sign-in can create the principal. Password sign-in requires an existing record. Payload checks the current role on every request. |
+| Platform staff | `platformStaff` | Allowed | The first eligible Workspace sign-in can create the principal. A password requires an existing record and an environment that permits staff passwords. Payload checks the current role on every request. |
 | Clinic staff | `clinicStaff` | Denied | A verified, eligible person can open the Dashboard through its BFF. Clinic data requires current local or group access. |
 | Patient | `patients` | Denied | The strategy may idempotently ensure the patient principal after authentication. |
 
@@ -46,9 +46,10 @@ requests are server-to-server.
 For cookie and bearer requests the Website passes the same access token to Supabase `getUser` and `getClaims`.
 The signed subject must match the current user. The token must identify an authenticated session with a valid
 `session_id`. The Website checks the sign-in method in `amr`. Password and email methods use the existing principal
-checks. Only [the Workspace staff flow](#google-workspace-for-staff-sign-in) can authorize a Google session.
-Unknown methods, mixed OAuth and email evidence, and refresh or second factors alone fail closed. Linking a Google
-identity leaves password sessions unchanged. An invalid bearer credential cannot fall back to a cookie.
+checks and the [staff policy](#production-staff-access) where applicable. Only
+[the Workspace staff flow](#google-workspace-for-staff-sign-in) can authorize a Google session.
+Unknown methods, mixed OAuth and email evidence, and refresh or second factors alone fail closed. Linking Google
+to an account cannot turn a password session into a Google session. An invalid bearer credential cannot fall back to a cookie.
 
 The generic code callback reads only the local PKCE verifier. Both the code exchange and the invitation TokenHash
 confirmation stage cookies until the session passes these checks. Each pending invitation has a random identifier.
@@ -63,7 +64,9 @@ subsequent requests still require independent verification with Supabase.
 The browser client disables automatic URL sign-in. The invitation page removes the fragment before analytics starts.
 Native links verify the access token before installing it. Server callbacks pass a fingerprint of the verified subject
 and session in the fragment. The fingerprint alone grants no access. The form checks the signed session against the
-original fingerprint when it opens and again when it submits. It writes the password with that exact token. A token
+original fingerprint when it opens and again when it submits. The [server action](<../../src/app/(frontend)/auth/invite/complete/invitation.ts>)
+verifies the current Supabase user, email session, fingerprint and staff policy before the browser installs an older
+fragment session, before the form becomes available and before writing the password with that exact token. A token
 refresh within the same session works. A second tab that switches sessions cannot redirect the password change.
 A temporary verification failure keeps the form available for a manual retry in the original tab.
 
@@ -87,15 +90,16 @@ Supabase refresh-token revocation does not invalidate already-issued access toke
 The [Admin login](<../../src/app/(frontend)/admin/login/page.tsx>) offers the same Google and password forms in
 Development and on the protected shared Preview. Each manual test alias keeps its own password and assigned
 access, even when several aliases deliver mail to the same inbox. The primary Workspace account signs in to its
-own staff record. A missing [configuration](../../src/auth/workspace/configuration.ts) leaves the password form
-available and disables Workspace access. Production and individual deployment URLs reject Google sessions.
-The [production switch to Google-only access](https://github.com/findmydoc-platform/website/issues/2514) remains pending.
+own staff record. In these two environments a missing [Google configuration](../../src/auth/workspace/configuration.ts)
+leaves the password form available. Individual deployment URLs reject Google sessions. Production requires
+a [separate release decision](#production-staff-access).
 See [Test staff sign-in in Development](../setup.md#test-staff-sign-in-in-development) for the local server command.
 
 | Environment | Admin origin | Directory reader identity |
 | --- | --- | --- |
 | Development | `http://localhost:3000` | Pass a fresh `VERCEL_OIDC_TOKEN` to the running server only. |
 | Preview | `https://preview.findmydoc.eu` | The deployed function reads `x-vercel-oidc-token` for the current deployment. |
+| Production | `https://findmydoc.eu` | The function needs a Production request token and an independently authorized, deployment-bound Production reader. |
 
 `VERCEL_ENV` and `DEPLOYMENT_ENVIRONMENT` must select the same environment. Public deployment flags and
 `VERCEL_TARGET_ENV` must agree when present. `NEXT_PUBLIC_SERVER_URL` and the request host must match the configured origin.
@@ -105,7 +109,7 @@ reader. The [protected Preview publisher](../deployment-runbook.md#publish-a-pro
 binds the keyless reader to one verified deployment. A hostname check or a firewall rule alone cannot
 restrict outbound Directory access.
 
-Both environments use the approved Web client ID in `GOOGLE_WORKSPACE_CLIENT_ID` and the Staging Supabase
+Development and Preview use the approved Web client ID in `GOOGLE_WORKSPACE_CLIENT_ID` and the Staging Supabase
 URL and publishable key. Register both exact JavaScript origins with Google Identity Services. The server
 reads the same three groups from `GOOGLE_WORKSPACE_ADMIN_GROUP`, `GOOGLE_WORKSPACE_SUPPORT_GROUP` and
 `GOOGLE_WORKSPACE_CONTENT_MANAGER_GROUP`. Use a separate `GOOGLE_WORKSPACE_SERVICE_ACCOUNT` and
@@ -118,6 +122,36 @@ needs the shared Supabase Staging project's `SUPABASE_SERVICE_ROLE_KEY` on the s
 For an eligible, unclassified Google account, it sets `app_metadata.user_type` to `platform` in that project
 and reads the user again. A missing key, failed write or failed verification blocks sign-in and session approval.
 Accounts already classified as `platform` skip the metadata write and still require the same identity and role checks.
+
+### Production staff access
+
+The [server policy](../../src/auth/workspace/staffPolicy.ts) reads the release decision and cutover record together
+from protected Payload storage. Each Production staff decision adds one indexed read. The Website checks the
+hosting environment, origin, deployment, commit, version and Supabase project. A missing, unreadable, inconsistent
+or stale decision denies staff access. Preparing a provider, merging code and deploying a build cannot select a phase.
+Follow the [joint release procedure](../deployment-runbook.md#production-staff-access) before routing traffic.
+
+| Approved phase | Password and recovery | Google |
+| --- | --- | --- |
+| `password` | Existing staff keep access. | Disabled. |
+| `continuity` | Existing staff keep access, including after the trial expires. | Only the designated existing administrator can sign in during the approved window of up to 30 minutes. |
+| `google-only` | Denied, including previously issued sessions, links and in-progress resets. | The ordinary Workspace identity, eligibility, provisioning and role rules apply. |
+
+During continuity the existing staff ID, Supabase subject, platform classification and Admin role must match.
+The trial cannot provision a record, change roles or clear grants. A confirmed suspension, loss of eligibility or
+different role invalidates earlier Google approvals for that identity. The trial never renews an expired approval.
+If the window expires before cutover, the administrator needs another approved trial.
+
+After cutover, use the primary Workspace account on `/admin/login`. Ask the Workspace administrator to restore
+account or group access if necessary. A provider failure never reveals a password form or staff recovery link.
+No manual alias, automation identity or prior password session receives an exception. Development and protected
+Preview keep their separate test accounts and recovery paths.
+
+The [password endpoint](../../src/app/api/auth/login/route.ts) buffers the new session. It checks the verified
+account even when a caller requests several user types or uses the patient form. A denied attempt cannot replace
+the current cookies. For a rejected staged staff session the server attempts to revoke that session alone.
+Admin, Holding, draft and direct API requests enforce the same rule for existing cookies and bearer tokens,
+including refreshed sessions. Patient and clinic staff authentication keep their own rules.
 
 ### Sign-in and role check
 
@@ -194,7 +228,7 @@ again. A fresh sign-in can receive its own approval in the transaction that appl
 ### Session lifetime
 
 The server stores a [private approval](../../src/auth/workspace/approvals.ts) in `payload-kv` before it releases
-Google session cookies. Sign-in responses are private and cannot be cached. Development and Preview use separate
+Google session cookies. Sign-in responses are private and cannot be cached. Development, Preview and Production use separate
 keys for challenges, approvals and per-user write locks. The [storage scope](../../src/auth/workspace/storageScope.ts)
 derives all three prefixes from the validated runtime. A keyed digest binds each approval to the environment,
 origin, configuration, Google identity, Supabase user and session, staff record, role and expiry.
@@ -208,7 +242,7 @@ OAuth session still requires a matching approval. The Website reads that approva
 revocation marker in one indexed lookup. If the approval check fails because Payload is unavailable, the
 Website denies access. It reports the service failure without exposing the underlying query or parameters.
 
-Password sessions skip both the approval lookup and Directory. Each test alias keeps its assigned access
+Where permitted, password sessions skip both the approval lookup and Directory. Each test alias keeps its assigned access
 while its password session is valid, even after 30 minutes.
 
 ### Workspace eligibility during a session
@@ -398,6 +432,7 @@ Patient provisioning remains the established ensure-on-auth flow. Staff deletion
 Invite and recovery email templates use `TokenHash`, not browser hash tokens. The callback `GET` validates the fixed
 flow and internal destination but does not consume the token. A same-origin confirmation `POST` performs `verifyOtp`.
 Website patient and platform recovery require the matching private AuthAction and a signed ten-minute context.
+Platform recovery also requires [current staff password access](#production-staff-access) at every stage.
 Patient verification and recovery bind confirmed receipts to the verified session ID. A retry or password change
 requires the same session, even for the same account. Local cleanup can still finish after a confirmed sign-out.
 Password completion updates Supabase before completing the action, then revokes all refresh-token sessions and clears

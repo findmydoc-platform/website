@@ -1,7 +1,8 @@
-import type { PayloadRequest } from 'payload'
-import type { ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
+import type { Payload, PayloadRequest } from 'payload'
+import type { AuthAction, ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
 import { z } from 'zod'
 import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalization'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 
 export const recoveryActionTypes = ['patient-recovery', 'clinic-recovery', 'platform-recovery'] as const
 export type RecoveryActionType = (typeof recoveryActionTypes)[number]
@@ -23,7 +24,15 @@ function eligible(principal: RecoveryPrincipal) {
   )
 }
 
-export async function findRecoveryPrincipal(req: PayloadRequest, email: string): Promise<RecoveryPrincipal | null> {
+export async function recoveryAllowed(actionType: AuthAction['actionType'], payload?: Payload, headers?: Headers) {
+  return actionType !== 'platform-recovery' || staffPasswordAllowed(payload, headers)
+}
+
+export async function findRecoveryPrincipal(
+  req: PayloadRequest,
+  email: string,
+  headers?: Headers,
+): Promise<RecoveryPrincipal | null> {
   const candidates: RecoveryPrincipal[] = []
   for (const collection of ['patients', 'clinicStaff', 'platformStaff'] as const) {
     const result = await req.payload.find({
@@ -61,6 +70,7 @@ export async function findRecoveryPrincipal(req: PayloadRequest, email: string):
   }
   const principal = candidates[0]
   if (candidates.length !== 1 || !principal || !eligible(principal)) return null
+  if (!(await recoveryAllowed(principal.actionType, req.payload, headers))) return null
   for (const collection of ['patients', 'clinicStaff', 'platformStaff'] as const) {
     const result = await req.payload.find({
       collection,
@@ -85,6 +95,7 @@ export async function readRecoveryPrincipal(
   req: PayloadRequest,
   collection: RecoveryPrincipal['collection'],
   id: number,
+  headers?: Headers,
 ) {
   const document = await req.payload.findByID({
     collection,
@@ -95,6 +106,6 @@ export async function readRecoveryPrincipal(
     disableErrors: true,
   })
   if (!document || document.id !== id) return null
-  const current = await findRecoveryPrincipal(req, document.email ?? '')
+  const current = await findRecoveryPrincipal(req, document.email ?? '', headers)
   return current?.collection === collection && current.document.id === id ? current : null
 }

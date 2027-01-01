@@ -93,31 +93,34 @@ describe('Workspace Directory evidence', () => {
     expect(provider.calls).toMatchObject({ credentials: 0, directory: 0, unexpected: 0 })
   })
 
-  it('uses only the Preview request identity for the running deployment', async () => {
-    const preview = await workspaceProvider(randomUUID(), email, 'preview')
-    preview.install()
-    const headers = new Headers({ host: new URL(preview.origin).host })
-    const config = workspaceConfiguration(headers)!
-    const signal = new AbortController().signal
-    vi.stubEnv('VERCEL_OIDC_TOKEN', preview.oidc)
-    await expect(directoryCredentials(config, signal, null)).rejects.toThrow('Workload identity unavailable')
-    await expect(directoryCredentials(config, signal)).rejects.toThrow('Workload identity unavailable')
-    const key = crypto.getRandomValues(new Uint8Array(32))
-    const deployment = process.env.VERCEL_DEPLOYMENT_ID
-    for (const claims of [
-      { environment: 'preview', deployment_id: 'dpl_elsewhere' },
-      { environment: 'preview' },
-      { environment: 'development', deployment_id: deployment },
-      { environment: 'production', deployment_id: deployment },
-    ]) {
-      const invalid = await new SignJWT(claims).setExpirationTime('1m').setProtectedHeader({ alg: 'HS256' }).sign(key)
-      await expect(directoryCredentials(config, signal, invalid)).rejects.toThrow('Workload identity unavailable')
-    }
-    expect(preview.calls.credentials).toBe(0)
-    vi.stubEnv('VERCEL_OIDC_TOKEN', provider.oidc)
-    await expect(directoryCredentials(config, signal, preview.oidc)).resolves.toBe('reader')
-    expect(preview.calls.credentials).toBe(2)
-  })
+  it.each(['preview', 'production'] as const)(
+    'uses only the %s request identity for the running deployment',
+    async (target) => {
+      const preview = await workspaceProvider(randomUUID(), email, target)
+      preview.install()
+      const headers = new Headers({ host: new URL(preview.origin).host })
+      const config = workspaceConfiguration(headers)!
+      const signal = new AbortController().signal
+      vi.stubEnv('VERCEL_OIDC_TOKEN', preview.oidc)
+      await expect(directoryCredentials(config, signal, null)).rejects.toThrow('Workload identity unavailable')
+      await expect(directoryCredentials(config, signal)).rejects.toThrow('Workload identity unavailable')
+      const key = crypto.getRandomValues(new Uint8Array(32))
+      const deployment = process.env.VERCEL_DEPLOYMENT_ID
+      for (const claims of [
+        { environment: target, deployment_id: 'dpl_elsewhere' },
+        { environment: target },
+        { environment: 'development', deployment_id: deployment },
+        { environment: target === 'preview' ? 'production' : 'preview', deployment_id: deployment },
+      ]) {
+        const invalid = await new SignJWT(claims).setExpirationTime('1m').setProtectedHeader({ alg: 'HS256' }).sign(key)
+        await expect(directoryCredentials(config, signal, invalid)).rejects.toThrow('Workload identity unavailable')
+      }
+      expect(preview.calls.credentials).toBe(0)
+      vi.stubEnv('VERCEL_OIDC_TOKEN', provider.oidc)
+      await expect(directoryCredentials(config, signal, preview.oidc)).resolves.toBe('reader')
+      expect(preview.calls.credentials).toBe(2)
+    },
+  )
 
   it('reports the complete direct role set only after confirming every omitted list', async () => {
     provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })

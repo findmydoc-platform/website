@@ -148,11 +148,12 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
     return attempt
   }
 
-  const readStaff = (headers: Headers) =>
+  const readOperation = (path: string, headers: Headers) =>
     handleEndpoints({
       config,
-      request: new Request(workspaceOrigin + '/api/platformStaff/' + staff.id, { headers }),
+      request: new Request(workspaceOrigin + '/api/' + path, { headers }),
     })
+  const readStaff = (headers: Headers) => readOperation('platformStaff/' + staff.id, headers)
   const principal = async (headers: Headers) => (await payload.auth({ headers })).user
   const stored = () => payload.findByID({ collection: 'platformStaff', id: staff.id, depth: 0, overrideAccess: true })
 
@@ -1093,13 +1094,17 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
         expect((await passwordLogin({ ...support, password: patients[0]!.credentials.password })).status).toBe(401)
         expect(await active()).toBeNull()
         expect((await passwordLogin(support)).status).toBe(200)
-        expect(await active()).toMatchObject({
+        const signedIn = await payload.auth({ headers: browserHeaders() })
+        expect(signedIn.permissions.canAccessAdmin).toBe(true)
+        expect(signedIn.user).toMatchObject({
           collection: 'platformStaff',
           id: alias.id,
           role: 'support',
           capabilities: access,
         })
-        expect((await readStaff(new Headers(requestHeaders))).status).toBe(200)
+        expect((await readStaff(browserHeaders())).status).toBe(200)
+        expect((await readOperation('clinicGroups', browserHeaders())).status).toBe(200)
+        expect((await readOperation('payload-mcp-api-keys', browserHeaders())).status).toBe(403)
         await logout()
         for (const person of persons) {
           expect((await passwordLogin(person.credentials)).status).toBe(200)
@@ -1128,6 +1133,7 @@ describe.each(['development', 'preview'] as const)('Workspace sign-in and staff 
       const primary = (await staffFor(id)).docs[0]!
       expect(primary.id).not.toBe(alias.id)
       expect(await active()).toMatchObject({ id: primary.id, role: 'admin', capabilities: [] })
+      expect((await readOperation('payload-mcp-api-keys', browserHeaders())).status).toBe(200)
       await logout()
       expect(await aliases()).toEqual(original)
       provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })

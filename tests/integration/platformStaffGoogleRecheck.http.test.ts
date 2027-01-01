@@ -544,6 +544,61 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       },
     )
 
+    it.each(['group loss', 'suspension', 'overlap', 'support', 'content-manager'] as const)(
+      'honors a later %s check after a concurrent promotion commits at the same time',
+      async (result) => {
+        await payload.update({
+          collection: 'platformStaff',
+          id: staff.id,
+          data: { role: 'support' },
+          context: { trustedPlatformStaffOps: true },
+          overrideAccess: true,
+        })
+        directGroups('support')
+        await signIn()
+        const original = new Map(browser)
+        if (source === 'recheck') await advance(1_800_000)
+        directGroups('admin')
+        const first = delayAccountRead()
+        const promotion = attemptSignIn(provider.secondSession)
+        const eligible = result === 'support' || result === 'content-manager'
+        const session = source === 'sign-in' ? randomUUID() : provider.sessionId
+        let later: Promise<Response> | undefined
+        let second: ReturnType<typeof delayAccountRead> | undefined
+        try {
+          await first.reached()
+          if (eligible) directGroups(result)
+          if (result === 'group loss') directGroups()
+          if (result === 'suspension') provider.account.suspended = true
+          if (result === 'overlap') directGroups('support', 'content-manager')
+          second = delayAccountRead()
+          later = source === 'sign-in' ? attemptSignIn(session) : readStaff(session)
+          await second.reached()
+          first.release()
+          expect((await promotion).status).toBe(200)
+          expect(await principal()).toMatchObject({ id: staff.id, role: 'admin', capabilities: staff.capabilities })
+        } finally {
+          first.release()
+          second?.release()
+          await Promise.allSettled([promotion, later])
+        }
+        const denied = [401, 403, 404]
+        if (eligible && source === 'sign-in') expect((await later).status).toBe(200)
+        else expect(denied).toContain((await later).status)
+        expect(denied).toContain((await readStaff(provider.secondSession)).status)
+        expect(await stored()).toMatchObject({
+          id: staff.id,
+          role: eligible ? result : 'admin',
+          capabilities: eligible || result === 'group loss' ? [] : staff.capabilities,
+        })
+        browser.clear()
+        for (const [name, value] of original) browser.set(name, value)
+        expect(await principal()).toBeNull()
+        if (eligible && source === 'sign-in') expect((await readStaff(session)).status).toBe(200)
+        else expect(denied).toContain((await readStaff(session)).status)
+      },
+    )
+
     it('does not apply an older promotion after a newer Support confirmation at the same time', async () => {
       directGroups('support')
       await signIn()

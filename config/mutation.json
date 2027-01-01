@@ -49,7 +49,7 @@
       ]
     },
     "tag-cache-hooks": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:810-811",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:812-813",
       "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
       "dependencies": [
         "src/collections/Tags.ts",
@@ -181,6 +181,54 @@
         "src/auth/workspace/staffPolicy.ts",
         "src/auth/workspace/staffRelease.ts",
         "src/auth/workspace/configuration.ts"
+      ]
+    },
+    "review-rating-registration": {
+      "mutate": "src/collections/Reviews.ts:212-212",
+      "tests": ["tests/unit/access-matrix/reviews.permission.test.ts"],
+      "dependencies": ["src/collections/reviews/reconcileRatings.ts", "src/collections/reviews/endpoints.ts"]
+    },
+    "review-rating-contribution": {
+      "mutate": "src/hooks/calculations/updateAverageRatings.ts:77-77",
+      "tests": ["tests/unit/hooks/updateAverageRatings.test.ts"],
+      "dependencies": ["src/collections/reviews/publicProjection.ts", "src/collections/reviews/ratings.ts"]
+    },
+    "review-rating-average": {
+      "mutate": "src/collections/reviews/ratings.ts:74-75",
+      "tests": ["tests/unit/hooks/updateAverageRatings.test.ts"],
+      "dependencies": ["src/collections/reviews/publicProjection.ts", "src/hooks/calculations/updateAverageRatings.ts"]
+    },
+    "review-rating-access": {
+      "mutate": "src/collections/reviews/reconcileRatings.ts:43-43",
+      "tests": ["tests/unit/collections/reconcileRatings.test.ts"],
+      "dependencies": [
+        "src/access/isPlatformAdmin.ts",
+        "src/utilities/getURL.ts",
+        "tests/unit/helpers/testHelpers.ts",
+        "tests/unit/helpers/mockUsers.ts"
+      ]
+    },
+    "review-rating-conflict": {
+      "mutate": "src/collections/reviews/commandTransaction.ts:24-24",
+      "tests": [
+        "tests/unit/collections/reconcileRatings.test.ts",
+        "tests/unit/collections/reviewCommandTransactions.test.ts"
+      ],
+      "dependencies": [
+        "src/collections/reviews/reconcileRatings.ts",
+        "src/features/clinicNotifications/errors.ts",
+        "src/features/clinicNotifications/capture.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "review-rating-refresh": {
+      "mutate": "src/collections/reviews/ratingRefresh.ts:108-108",
+      "tests": ["tests/unit/collections/reconcileRatings.test.ts"],
+      "dependencies": [
+        "src/collections/reviews/reconcileRatings.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "tests/unit/helpers/testHelpers.ts"
       ]
     },
     "patient-access": {

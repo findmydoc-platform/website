@@ -74,3 +74,7 @@ export async function staffLoginMethods(payload: Payload, headers: Headers): Pro
   const expected = { ...decision.workspace, origin: decision.release.origin, environment: 'production' }
   return { password: Boolean(trial), google: isDeepStrictEqual(google, expected) ? google : null, trial }
 }
+
+export async function emailAccountAllowed(userType: unknown, headers: Headers) {
+  return userType === 'patient' || userType === 'clinic' || staffPasswordAllowed(undefined, headers)
+}

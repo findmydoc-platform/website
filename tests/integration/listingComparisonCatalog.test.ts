@@ -41,7 +41,13 @@ it('includes an active offer in the public comparison only while its clinic and 
     const filter = { city: String(city.id), treatment: String(pair.treatmentId) }
     const before = await getListingComparisonServerData(payload, filter, 'de')
     expect(before.results.map(({ id }) => id)).not.toContain(clinic.id)
-    const active = await payload.update({ collection: 'doctors', id: doctor.id, data: { active: true }, depth: 0 })
+    const active = await payload.update({
+      collection: 'doctors',
+      id: doctor.id,
+      data: { active: true },
+      depth: 0,
+      overrideAccess: true,
+    })
     const after = await getListingComparisonServerData(payload, filter, 'de')
     expect(after.results.find(({ id }) => id === clinic.id)).toMatchObject({
       name: clinic.name,
@@ -51,7 +57,13 @@ it('includes an active offer in the public comparison only while its clinic and 
     expect(after.metrics.priceEntries).toBe(before.metrics.priceEntries + 1)
     expect(Date.parse(after.freshness.updatedAt!)).toBeGreaterThanOrEqual(Date.parse(active.updatedAt))
 
-    await payload.update({ collection: 'clinics', id: clinic.id, data: { status: 'pending' }, depth: 0 })
+    await payload.update({
+      collection: 'clinics',
+      id: clinic.id,
+      data: { status: 'pending' },
+      depth: 0,
+      overrideAccess: true,
+    })
     const unpublished = await getListingComparisonServerData(payload, filter, 'de')
     expect(unpublished.results.map(({ id }) => id)).not.toContain(clinic.id)
     expect(unpublished.pagination.totalAvailableResults).toBe(before.pagination.totalAvailableResults - 1)

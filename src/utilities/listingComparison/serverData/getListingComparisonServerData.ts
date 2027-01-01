@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { randomUUID } from 'node:crypto'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { unstable_cache } from 'next/cache'
@@ -43,7 +44,7 @@ import {
 } from './specialtyScope'
 import type { ListingComparisonServerData, SpecialtyMeta, TreatmentMeta } from './types'
 
-const LISTING_COMPARISON_CACHE_KEY_VERSION = '2026-11-28'
+const LISTING_COMPARISON_CACHE_KEY_VERSION = '2027-01-01'
 
 class ListingCatalogChanged extends Error {}
 
@@ -125,14 +126,17 @@ function resolveListingComparisonQuery(
 
 const getCachedListingComparisonCatalog = cache(
   unstable_cache(
-    async () => readListingComparisonCatalog(await getPayload({ config: configPromise })),
+    async () => ({
+      catalog: await readListingComparisonCatalog(await getPayload({ config: configPromise })),
+      revision: randomUUID(),
+    }),
     ['listing-comparison-catalog', LISTING_COMPARISON_CACHE_KEY_VERSION],
     { tags: buildListingComparisonDataCacheTags() },
   ),
 )
 
 export async function getCachedListingComparisonFreshness() {
-  return (await getCachedListingComparisonCatalog()).freshness
+  return (await getCachedListingComparisonCatalog()).catalog.freshness
 }
 
 export const getCachedListingComparisonServerData = cache(
@@ -140,14 +144,14 @@ export const getCachedListingComparisonServerData = cache(
     searchParams: ListingComparisonRawSearchParams = {},
     locale: UiCopyLocale = 'en',
   ): Promise<ListingComparisonServerData> => {
-    const catalog = await getCachedListingComparisonCatalog()
+    const { catalog, revision } = await getCachedListingComparisonCatalog()
     const query = resolveListingComparisonQuery(searchParams, catalog)
     const cacheKey = buildListingComparisonDataCacheKey(query.state)
 
     try {
       return await unstable_cache(
         async () => assembleListingComparison(await getPayload({ config: configPromise }), catalog, query, locale),
-        ['listing-comparison-server-data-v4', locale, cacheKey],
+        ['listing-comparison-server-data-v4', revision, locale, cacheKey],
         { tags: buildListingComparisonDataCacheTags() },
       )()
     } catch (error) {

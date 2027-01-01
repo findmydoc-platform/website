@@ -327,6 +327,36 @@ describe('cached listing comparison', () => {
     expect(payload.find).not.toHaveBeenCalled()
   })
 
+  it('keeps a late result from replacing new prices after catalog invalidation at the same timestamp', async () => {
+    const data = structuredClone(baseData)
+    const payload = createMockPayload(data)
+    getPayload.mockResolvedValue(payload)
+    const freshness = await getCachedListingComparisonFreshness()
+    const read = () => getCachedListingComparisonServerData({ city: '10', treatment: '101' })
+
+    getPayload.mockImplementationOnce(async () => {
+      data.clinictreatments[0]!.price = 5800
+      const plan = planRevalidation({
+        kind: 'clinic-surface',
+        collection: 'clinictreatments',
+        operation: 'related-update',
+        source: { kind: 'payload-hook', id: 'clinictreatments:301' },
+        subject: { id: 301, clinicIds: [201], clinicSlugs: ['alpha-clinic'] },
+      })
+      expireTags(plan.tags)
+      return payload
+    })
+    await read()
+
+    const refreshed = await read()
+    expect(refreshed.freshness).toEqual(freshness)
+    expect(refreshed.results).toMatchObject([{ id: 201, priceFrom: { value: 5800 } }])
+    expect(refreshed.priceBounds.max).toBe(5800)
+    payload.find.mockClear()
+    expect(await read()).toEqual(refreshed)
+    expect(payload.find).not.toHaveBeenCalled()
+  })
+
   it('rechecks publication for a new page and never caches a mixed revision', async () => {
     const data = structuredClone(baseData)
     const payload = createMockPayload(data)

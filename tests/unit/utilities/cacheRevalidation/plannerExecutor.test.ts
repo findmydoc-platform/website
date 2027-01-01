@@ -523,6 +523,49 @@ describe('cache revalidation planner', () => {
     expect(plan.paths.some((path) => path.startsWith('/listing-comparison?'))).toBe(false)
   })
 
+  it.each([
+    { clinicIds: [], clinicSlugs: [] },
+    { clinicIds: [12], clinicSlugs: [] },
+    { clinicIds: [12], clinicSlugs: ['berlin-health'], previousClinicIds: [13] },
+    { clinicIds: [], clinicSlugs: ['berlin-health'], previousClinicIds: [13], previousClinicSlugs: ['munich-care'] },
+  ])('keeps global review tags when clinic IDs and slugs are incomplete: %o', (identities) => {
+    const plan = planRevalidation({
+      kind: 'clinic-surface',
+      collection: 'reviews',
+      operation: 'related-update',
+      source: { kind: 'payload-hook' },
+      subject: { id: 99, status: 'approved', globalDetailImpact: false, ...identities },
+    })
+
+    expect(plan.tags).toEqual(
+      expect.arrayContaining([
+        'collection:reviews',
+        'surface:clinic-detail',
+        'surface:listing-comparison',
+        'surface:sitemap:pages',
+      ]),
+    )
+  })
+
+  it('preserves global response invalidation even with a known clinic', () => {
+    const plan = planRevalidation({
+      kind: 'clinic-surface',
+      collection: 'reviewResponses',
+      operation: 'related-update',
+      source: { kind: 'payload-hook' },
+      subject: {
+        id: 100,
+        status: 'public',
+        globalDetailImpact: false,
+        clinicIds: [12],
+        clinicSlugs: ['berlin-health'],
+      },
+    })
+
+    expect(plan.tags).toEqual(expect.arrayContaining(['collection:reviewResponses', 'surface:clinic-detail']))
+    expect(plan.paths).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+  })
+
   it('maps broad taxonomy changes to listing, landing, and sitemap tags without clinic path blasts', () => {
     const plan = planRevalidation({
       kind: 'clinic-surface',

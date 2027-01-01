@@ -307,7 +307,11 @@ const isPublicRelatedEvent = (event: ClinicSurfaceRevalidationEvent): boolean =>
 
   switch (event.collection) {
     case 'reviews':
-      return status === APPROVED_REVIEW_STATUS || previousStatus === APPROVED_REVIEW_STATUS
+      return (
+        status === APPROVED_REVIEW_STATUS ||
+        previousStatus === APPROVED_REVIEW_STATUS ||
+        ((!status || !previousStatus) && event.subject.globalDetailImpact === true)
+      )
     case 'reviewResponses':
       return status === 'public' || previousStatus === 'public'
     case 'accreditation':
@@ -441,16 +445,22 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
   const allClinicIds = unique([...clinicIds, ...previousClinicIds])
   const allClinicSlugs = unique([...clinicSlugs, ...previousClinicSlugs])
 
-  const scopedDoctorTreatment =
-    collection === 'doctortreatments' && event.subject.globalDetailImpact === false && allClinicIds.length > 0
+  const scopedReview =
+    collection === 'reviews' &&
+    clinicIds.length === clinicSlugs.length &&
+    previousClinicIds.length === previousClinicSlugs.length
+  const scopedDetail =
+    (collection === 'doctortreatments' || scopedReview) &&
+    event.subject.globalDetailImpact === false &&
+    allClinicIds.length > 0
   const tags = [buildEntityTag(collection, id)]
   const surfaceIds: string[] = []
   const paths: string[] = []
 
-  if (!scopedDoctorTreatment) tags.push(buildCollectionTag(collection))
+  if (!scopedDetail) tags.push(buildCollectionTag(collection))
 
   if (includesCollection(CLINIC_DETAIL_RELATED_COLLECTIONS, collection)) {
-    if (!scopedDoctorTreatment) tags.push(buildSurfaceTag('clinic-detail'))
+    if (!scopedDetail) tags.push(buildSurfaceTag('clinic-detail'))
     surfaceIds.push('clinic-detail')
 
     for (const clinicId of allClinicIds) {

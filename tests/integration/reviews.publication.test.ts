@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { createLocalReq, getPayload, type Payload, type TypedUser } from 'payload'
 import config from '@payload-config'
 
@@ -201,6 +202,109 @@ describe('review public moderation and author withdrawal', () => {
       foreignClinicUser,
     }
   }
+
+  it("refreshes the rated doctor's clinic only when a public rating changes", async () => {
+    const { clinic } = await createPublicClinicFixture(payload, cityId, {
+      slugPrefix: `${slugPrefix}-review`,
+      treatmentId,
+    })
+    const { clinic: practice, doctor } = await createPublicClinicFixture(payload, cityId, {
+      slugPrefix: `${slugPrefix}-practice`,
+      treatmentId,
+    })
+    const patient = await createPatientTestUser(payload, {
+      emailPrefix: `${slugPrefix}-rating`,
+      createdPatientIds: patientIds,
+    })
+
+    const checkInvalidation = (affected: (typeof clinic)[]) => {
+      const tags = vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)
+      expect(tags).toEqual(expect.arrayContaining(['surface:listing-comparison', 'surface:sitemap:pages']))
+      for (const { id, slug } of affected) {
+        expect(tags).toContain(`surface:clinic-detail:${id}`)
+        expect(tags).toContain(`slug:clinics:${slug}`)
+      }
+      expect(tags).not.toContain('surface:clinic-detail')
+      expect(tags).not.toContain('collection:reviews')
+      expect(
+        vi
+          .mocked(revalidatePath)
+          .mock.calls.map(([path]) => path)
+          .sort(),
+      ).toEqual(affected.flatMap(({ slug }) => [`/clinics/${slug}`, `/en/clinics/${slug}`]).sort())
+      vi.mocked(revalidatePath).mockClear()
+      vi.mocked(revalidateTag).mockClear()
+    }
+
+    vi.mocked(revalidatePath).mockClear()
+    vi.mocked(revalidateTag).mockClear()
+    const { id } = await payload.create({
+      collection: 'reviews',
+      depth: 0,
+      data: {
+        patient: patient.id,
+        clinic: clinic.id,
+        doctor: doctor.id,
+        treatment: treatmentId,
+        starRating: 5,
+        comment: 'Synthetic public review',
+        status: 'approved',
+      } as Review,
+    })
+    reviewIds.push(id)
+    checkInvalidation([clinic, practice])
+
+    await payload.update({ collection: 'reviews', id, data: { comment: 'Updated review text' }, depth: 0 })
+    checkInvalidation([clinic])
+
+    await payload.update({ collection: 'reviews', id, data: { starRating: 3 }, depth: 0 })
+    checkInvalidation([clinic, practice])
+
+    await payload.delete({ collection: 'reviews', id, depth: 0 })
+    reviewIds.pop()
+    checkInvalidation([clinic, practice])
+  }, 60000)
+
+  it('expires public caches when the caller selects only the update timestamp', async () => {
+    const { clinic, doctor } = await createPublicClinicFixture(payload, cityId, {
+      slugPrefix: `${slugPrefix}-selected`,
+      treatmentId,
+    })
+    const patient = await createPatientTestUser(payload, {
+      emailPrefix: `${slugPrefix}-selected`,
+      createdPatientIds: patientIds,
+    })
+    const selected = { collection: 'reviews', depth: 0, select: { updatedAt: true } } as const
+    const checkInvalidation = () => {
+      expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)).toEqual(
+        expect.arrayContaining(['surface:clinic-detail', 'surface:listing-comparison', 'surface:sitemap:pages']),
+      )
+      vi.mocked(revalidateTag).mockClear()
+    }
+
+    vi.mocked(revalidateTag).mockClear()
+    const { id } = await payload.create({
+      ...selected,
+      data: {
+        patient: patient.id,
+        clinic: clinic.id,
+        doctor: doctor.id,
+        treatment: treatmentId,
+        starRating: 5,
+        comment: 'Synthetic public review',
+        status: 'approved',
+      } as Review,
+    })
+    reviewIds.push(id)
+    checkInvalidation()
+
+    await payload.update({ ...selected, id, data: { comment: 'Edited public review' } })
+    checkInvalidation()
+
+    await payload.delete({ ...selected, id })
+    reviewIds.pop()
+    checkInvalidation()
+  }, 60000)
 
   it('records one report by a patient for a published review and refuses ineligible submissions', async () => {
     const { review, otherPatientUser, ownClinicUser, platformUser } = await createScenario('report-eligibility')

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { ConfirmTokenHashForm } from './ConfirmTokenHashForm'
 import { createSiteMetadata } from '@/utilities/generateMeta'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 import { resolveVerificationKeys } from '@/auth/actions/verificationConfiguration'
 import { PATIENT_VERIFICATION_COOKIE, readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
@@ -12,6 +12,7 @@ import { patientVerificationAuthority } from '@/auth/actions/patientVerification
 import { PatientVerificationForm } from './PatientVerificationForm'
 import { PublicAuthRouteShell } from '@/app/(frontend)/_components/PublicAuthRouteShell'
 import { resolveRecoveryKeys } from '@/auth/actions/recoveryConfiguration'
+import { recoveryAllowed } from '@/auth/actions/recoveryPrincipal'
 import { readWebsiteRecoveryContext, WEBSITE_RECOVERY_COOKIE } from '@/auth/actions/websiteRecoveryContext'
 import { RecoveryConfirmationForm } from './RecoveryConfirmationForm'
 import { recoveryConfirmationCopy, recoveryMetadataTitle } from '@/features/uiCopy/passwordRecovery'
@@ -74,7 +75,11 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
         environment,
         resolveRecoveryKeys(environment),
       )
-      if (context?.stage === 'pending' || context?.stage === 'confirmed') csrf = context.csrf
+      if (
+        (context?.stage === 'pending' || context?.stage === 'confirmed') &&
+        (await recoveryAllowed(context.flow, undefined, await headers()))
+      )
+        csrf = context.csrf
     } catch {}
     const copy = await recoveryConfirmationCopy(locale)
     return (

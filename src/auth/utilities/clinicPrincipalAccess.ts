@@ -5,10 +5,102 @@ import {
   readClinicStaffAssignment,
   clinicAssignmentRelationId,
   isClinicPersonalIdentityReady,
+  type ClinicStaffAssignment,
 } from './clinicStaffAssignment'
 import { readClinicAccessState, type ClinicAccessState } from './clinicAccessState'
 
 export type ClinicPrincipalAccess = { staff: ClinicStaff; clinics: Clinic[] }
+
+type ClinicTarget = Pick<Clinic, 'id' | 'group' | 'deletedAt' | 'participationStatus' | 'status'>
+
+function clinicAccessScope() {
+  const clinics = new Set<number>()
+  const groups = new Set<number | null>()
+  return {
+    include(assignment: ClinicStaffAssignment) {
+      if (assignment.scope === 'local') clinics.add(assignment.clinicId)
+      if (assignment.scope === 'group') groups.add(assignment.groupId)
+    },
+    allows(clinic: ClinicTarget) {
+      return (
+        isClinicParticipationApproved(clinic) &&
+        (clinics.has(clinic.id) || groups.has(clinicAssignmentRelationId(clinic.group)))
+      )
+    },
+  }
+}
+
+export async function readStaffedClinicIds(
+  req: PayloadRequest,
+  targets: readonly ClinicTarget[],
+): Promise<Set<number>> {
+  const approved = targets.filter(isClinicParticipationApproved)
+  if (!approved.length) return new Set()
+  const clinicIds = approved.map((clinic) => clinic.id)
+  const groupIds = [...new Set(approved.flatMap((clinic) => clinicAssignmentRelationId(clinic.group) ?? []))]
+  const authorityReq = { ...req, user: null, headers: new Headers() }
+  const scopes: Where[] = [{ and: [{ assignmentScope: { equals: 'local' } }, { clinic: { in: clinicIds } }] }]
+  if (groupIds.length) {
+    const groups = await req.payload.find({
+      collection: 'clinicGroups',
+      depth: 0,
+      limit: groupIds.length,
+      overrideAccess: true,
+      pagination: false,
+      req: authorityReq,
+      select: { name: true },
+      where: { id: { in: groupIds } },
+    })
+    if (groups.docs.length)
+      scopes.push({
+        and: [{ assignmentScope: { equals: 'group' } }, { group: { in: groups.docs.map(({ id }) => id) } }],
+      })
+  }
+  const access = clinicAccessScope()
+  for (let page = 1; ; page++) {
+    const staff = await req.payload.find({
+      collection: 'clinicStaff',
+      depth: 0,
+      limit: 100,
+      overrideAccess: true,
+      page,
+      req: authorityReq,
+      select: {
+        activationReadiness: true,
+        assignmentScope: true,
+        authSync: { status: true },
+        clinic: true,
+        createdAt: true,
+        group: true,
+        status: true,
+        supabaseUserId: true,
+        updatedAt: true,
+      },
+      sort: 'id',
+      where: { and: [{ or: scopes }, { status: { equals: 'approved' } }, { 'authSync.status': { equals: 'synced' } }] },
+    })
+    for (const row of staff.docs) {
+      const principal = { ...row, collection: 'clinicStaff' as const }
+      if (!isClinicPersonalIdentityReady(principal)) continue
+      const assignment = readClinicStaffAssignment(principal)
+      if (assignment) access.include(assignment)
+    }
+    if (!staff.hasNextPage) break
+  }
+  const candidates = approved.filter(access.allows).map(({ id }) => id)
+  if (!candidates.length) return new Set()
+  const current = await req.payload.find({
+    collection: 'clinics',
+    depth: 0,
+    limit: candidates.length,
+    overrideAccess: true,
+    pagination: false,
+    req: authorityReq,
+    select: { deletedAt: true, group: true, participationStatus: true, status: true },
+    where: { id: { in: candidates } },
+  })
+  return new Set(current.docs.filter(access.allows).map(({ id }) => id))
+}
 
 export async function readClinicPrincipalAccess(
   payload: Payload,
@@ -52,6 +144,8 @@ export async function readClinicPrincipalAccess(
   }
   const scope: Where =
     assignment.scope === 'local' ? { id: { equals: assignment.clinicId } } : { group: { equals: assignment.groupId } }
+  const access = clinicAccessScope()
+  access.include(assignment)
   const clinics: Clinic[] = []
   for (let page = 1; ; page++) {
     const result = await payload.find({
@@ -76,15 +170,7 @@ export async function readClinicPrincipalAccess(
         ],
       },
     })
-    clinics.push(
-      ...result.docs.filter(
-        (clinic) =>
-          isClinicParticipationApproved(clinic) &&
-          (assignment.scope === 'local'
-            ? clinic.id === assignment.clinicId
-            : clinicAssignmentRelationId(clinic.group) === assignment.groupId),
-      ),
-    )
+    clinics.push(...result.docs.filter(access.allows))
     if (!result.hasNextPage) break
   }
   return { staff, clinics }

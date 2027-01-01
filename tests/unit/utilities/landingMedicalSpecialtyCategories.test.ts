@@ -1,6 +1,60 @@
-import { describe, expect, it } from 'vitest'
+import type { Payload } from 'payload'
+import { describe, expect, it, vi } from 'vitest'
 
-import { mapMedicalSpecialtiesToLandingCategories } from '@/utilities/landing/medicalSpecialtyCategories'
+import {
+  getLandingMedicalSpecialtyCategories,
+  mapMedicalSpecialtiesToLandingCategories,
+} from '@/utilities/landing/medicalSpecialtyCategories'
+
+describe('getLandingMedicalSpecialtyCategories', () => {
+  it('fetches shared card images once, ignores hidden categories and falls back for missing media', async () => {
+    const find = vi
+      .fn()
+      .mockResolvedValueOnce({
+        docs: [
+          { id: 1, name: 'Root', featureImage: 10 },
+          { id: 2, name: 'First', parentSpecialty: 1, featureImage: 20 },
+          { id: 3, name: 'Second', parentSpecialty: 1, featureImage: 20 },
+          { id: 4, name: 'Third', parentSpecialty: 1, featureImage: 30 },
+          { id: 5, name: 'Orphan', parentSpecialty: 999, featureImage: 40 },
+          { id: 6, name: 'All-on-4', parentSpecialty: 1, featureImage: 50 },
+          { id: 7, name: 'Grandchild', parentSpecialty: 2, featureImage: 60 },
+        ],
+      })
+      .mockResolvedValueOnce({ docs: [{ id: 20, url: '/card.webp', focalX: 45, focalY: 30 }] })
+    const result = await getLandingMedicalSpecialtyCategories({ find } as unknown as Payload, 'en')
+
+    expect(result.items.map(({ title, image }) => [title, image.src, image.objectPosition])).toEqual([
+      ['First', '/card.webp', '45% 30%'],
+      ['Second', '/card.webp', '45% 30%'],
+      ['Third', '/images/placeholders/clinic-placeholder.webp', undefined],
+    ])
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'platformContentMedia',
+        where: { id: { in: [20, 30] } },
+        overrideAccess: false,
+        locale: 'en',
+        fallbackLocale: false,
+      }),
+    )
+  })
+
+  it('skips media reads when only a parent has artwork', async () => {
+    const find = vi.fn().mockResolvedValue({
+      docs: [
+        { id: 1, name: 'Root', featureImage: 10 },
+        { id: 2, name: 'Child', parentSpecialty: 1, description: 'Child details' },
+      ],
+    })
+    const result = await getLandingMedicalSpecialtyCategories({ find } as unknown as Payload)
+
+    expect(result.items).toMatchObject([
+      { title: 'Child', subtitle: 'Child details', image: { src: '/images/placeholders/clinic-placeholder.webp' } },
+    ])
+    expect(find).toHaveBeenCalledOnce()
+  })
+})
 
 describe('landing medical specialty mapper', () => {
   it('maps L1 specialties to tabs and L2 specialties to cards only', () => {

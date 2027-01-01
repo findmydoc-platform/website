@@ -8,7 +8,7 @@ type Environment = (typeof authActionEnvironments)[number]
 export type RecoveryKey = { version: string; secret: string }
 declare const trustedClient: unique symbol
 export type RecoveryContext = { readonly [trustedClient]: true }
-type Client = { environment: Environment; ip: string; email?: string; expiresAt?: number }
+type Client = { environment: Environment; ip: string; email?: string; expiresAt?: number; headers?: Headers }
 
 const contextKey = Symbol.for('findmydoc.recovery-client-context.v1')
 const clients: WeakMap<object, Client> = (() => {
@@ -47,14 +47,20 @@ export function inspectRecoveryContext(context: unknown, environment: Environmen
     (client.expiresAt != null && now >= client.expiresAt)
   )
     return null
-  return client.ip
+  return { ip: client.ip, headers: new Headers(client.headers) }
+}
+
+export function websiteRecoveryHeaders(request: Request) {
+  const host = request.headers.get('host') ?? ''
+  if (process.env.VERCEL_ENV === 'production' && new URL(request.url).origin !== 'https://' + host) return new Headers()
+  return new Headers({ host })
 }
 
 export function websiteRecoveryContext(request: Request): RecoveryContext | null {
   const environment = process.env.VERCEL_ENV
   if (process.env.VERCEL !== '1' || (environment !== 'preview' && environment !== 'production')) return null
   const ip = canonicalRecoveryIP(request.headers.get('x-vercel-forwarded-for') ?? '')
-  return ip ? remember({ environment, ip }) : null
+  return ip ? remember({ environment, ip, headers: websiteRecoveryHeaders(request) }) : null
 }
 
 export function validatedRecoveryKeys(keys: readonly RecoveryKey[]): RecoveryKey[] | null {

@@ -109,6 +109,7 @@ const resolveClinicIdentity = async (req: PayloadRequest, value: unknown): Promi
       id,
       depth: 0,
       overrideAccess: true,
+      disableErrors: true,
       req,
       select: {
         id: true,
@@ -139,6 +140,7 @@ const resolveDoctorClinicIdentity = async (req: PayloadRequest, value: unknown):
       id: doctorId,
       depth: 0,
       overrideAccess: true,
+      disableErrors: true,
       req,
       select: {
         clinic: true,

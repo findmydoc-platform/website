@@ -69,13 +69,36 @@ const resolveEvaluation = (evaluation: PostHogFlagEvaluation): HoldingModeDecisi
   }
 }
 
+function holdingFlagEnvironment(url: Pick<URL, 'hostname' | 'href'>, env: HoldingModeEnvironment) {
+  if (
+    env.E2E_RUNTIME_POLICY === 'temporary-landing' &&
+    env.NODE_ENV === 'development' &&
+    env.DEPLOYMENT_ENVIRONMENT === 'test' &&
+    env.NEXT_PUBLIC_DEPLOYMENT_ENV === 'test' &&
+    env.VERCEL_ENV === 'test' &&
+    env.VERCEL_TARGET_ENV === 'test' &&
+    env.NEXT_PUBLIC_VERCEL_ENV === 'test' &&
+    !env.PLAYWRIGHT_BASE_URL &&
+    !env.VERCEL &&
+    !env.VERCEL_DEPLOYMENT_ID &&
+    env.RELEASE_VERSION === undefined &&
+    env.HOSTNAME === 'localhost' &&
+    url.hostname === 'localhost' &&
+    env.PORT &&
+    env.NEXT_PUBLIC_SERVER_URL === `http://localhost:${env.PORT}` &&
+    url.href.startsWith(`${env.NEXT_PUBLIC_SERVER_URL}/`)
+  )
+    return { DEPLOYMENT_ENVIRONMENT: 'production' }
+  return env
+}
+
 export const resolveHoldingMode = async (
   url: Pick<URL, 'hostname' | 'href' | 'pathname'>,
   env: HoldingModeEnvironment = process.env,
   headers?: Headers,
   getVerifiedUser?: () => Promise<{ id: string; app_metadata: Record<string, unknown> } | null>,
 ): Promise<HoldingModeDecision> => {
-  const hostContext = createPostHogHoldingEvaluationContext({ url, env })
+  const hostContext = createPostHogHoldingEvaluationContext({ url, env: holdingFlagEnvironment(url, env) })
   const { actor, context } = headers
     ? await resolvePostHogHoldingRequestContext({ context: hostContext, headers, getVerifiedUser })
     : { actor: resolvePostHogHoldingFlagActor(hostContext), context: hostContext }

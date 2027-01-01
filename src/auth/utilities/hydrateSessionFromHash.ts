@@ -64,11 +64,13 @@ function consumeSupabaseAuthHashParams(): URLSearchParams | null {
 
 export class InvitationVerificationUnavailable extends Error {}
 
-export function prepareInvitationSession(supabase: SupabaseClient) {
+type AuthorizeInvitation = (input: { token: string; binding: string }) => Promise<string>
+
+export function prepareInvitationSession(supabase: SupabaseClient, authorize: AuthorizeInvitation) {
   let params = consumeSupabaseAuthHashParams()
   let session: Promise<string | undefined> | undefined
   return () => {
-    session ??= hydrateSessionFromHash(supabase, params)
+    session ??= hydrateSessionFromHash(supabase, authorize, params)
       .then((binding) => {
         params = null
         return binding
@@ -87,6 +89,7 @@ export function prepareInvitationSession(supabase: SupabaseClient) {
 
 export async function hydrateSessionFromHash(
   supabase: SupabaseClient,
+  authorize: AuthorizeInvitation,
   params = typeof window === 'undefined' ? null : consumeSupabaseAuthHashParams(),
 ): Promise<string | undefined> {
   if (!params) return
@@ -112,10 +115,14 @@ export async function hydrateSessionFromHash(
   const proof = await verifyEmailSession(supabase.auth, accessToken)
   if (proof.status === 'unavailable') throw new InvitationVerificationUnavailable()
   if (proof.status !== 'verified') throw invalidInvitationSession()
+  const binding = await invitationBinding(proof)
+  const status = await authorize({ token: accessToken, binding }).catch(() => 'unavailable')
+  if (status === 'unavailable') throw new InvitationVerificationUnavailable()
+  if (status !== 'verified') throw invalidInvitationSession()
   const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
   if (isTemporarySupabaseAuthError(error)) throw new InvitationVerificationUnavailable()
   if (error || data.session?.user.id !== proof.subject || data.session.access_token !== accessToken) {
     throw invalidInvitationSession()
   }
-  return invitationBinding(proof)
+  return binding
 }

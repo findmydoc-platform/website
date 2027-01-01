@@ -2,9 +2,9 @@
   "anonymous-after-auth-failure": {
     "kind": "equivalent",
     "reason": "The catch returns null. An empty catch resolves to undefined. Site mode and Holding access read the optional user with a nullish fallback. Neither result can confirm a Workspace session or grant the exemption.",
-    "sourceSha256": "12d807cb46d108d8c8d5f9cee7c899e2daa572cf741a097963e4960c0174fbb8",
+    "sourceSha256": "49b97d17e536f834d8685589f550e901513e52b59ec8803559af66a12853e5f4",
     "mutant": {
-      "line": 82,
+      "line": 86,
       "column": 11,
       "mutatorName": "BlockStatement",
       "replacement": "{}"

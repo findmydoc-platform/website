@@ -581,6 +581,7 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
             expect([401, 403, 404]).toContain((await initial).status)
           } finally {
             confirmation.release()
+            await Promise.allSettled([waiting])
           }
           expect((await waiting).status).toBe(403)
           expect(browser.size).toBe(0)

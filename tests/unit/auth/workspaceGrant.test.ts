@@ -305,6 +305,41 @@ describe('Private per-session Workspace grant', () => {
     expect(payload.update).not.toHaveBeenCalled()
   })
 
+  it.each(['suspended', 'removed'] as const)(
+    'completes group loss once when a second check reports %s between transactions',
+    async (decision) => {
+      const active = binding()
+      staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+      afterCommit.mockImplementationOnce(async () => {
+        await revokeWorkspaceAccess(payload, active, staff, decision)
+      })
+      await revokeWorkspaceAccess(payload, active, staff, 'removed')
+      expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+      )
+      expect(await approveSession(payload, active, staff, Date.now())).toBe(false)
+    },
+  )
+
+  it('does not complete a pending removal from a later period', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    afterCommit.mockImplementationOnce(async () => {
+      const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+      expect(await approveSession(payload, next, staff, Date.now())).toBe(true)
+      await recordRights([], [retention])
+      const revision = await workspaceRevision(payload, subject)
+      const grants = await readGrantVersions(payload, staff.staffId)
+      vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+      await expect(revokeWorkspaceAccess(payload, { ...next, revision, grants }, staff, 'removed')).rejects.toThrow()
+    })
+    await revokeWorkspaceAccess(payload, active, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    const fresh = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, fresh, staff, Date.now())).toBe(true)
+    expect(payload.update).toHaveBeenCalledTimes(3)
+  })
+
   it('leaves a replacement approval intact if a sign-in completed the pending removal first', async () => {
     const active = binding()
     staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })

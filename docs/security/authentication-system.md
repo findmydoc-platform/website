@@ -261,10 +261,11 @@ administrators signed in with a password and trusted Ops updates even when Googl
    member holds capabilities, the Website records the grant versions observed at group loss. Only merging
    two pending removals requires the grant lock at this step. The Website then keeps a current grant
    version covered by either check. An uncertain Directory result cannot cancel or extend a pending removal.
-3. A second transaction takes the same staff lock as a grant, verifies the identity again and removes
-   each capability whose current version matches the recorded version. Completing this step leaves the
-   revocation in force. If an administrator grants the same capability again, only a new confirmed loss
-   that covers that version can remove it.
+3. A second transaction checks that removal is still pending for the same identity and period. An
+   intervening suspension advances the revision without cancelling that work. The transaction takes
+   the same staff lock as a grant, verifies the identity again and removes each capability whose
+   current version matches the recorded version. The revocation stays in force. If an administrator
+   grants the same capability again, only a new confirmed loss that covers that version can remove it.
 
 If the database cannot save the marker, the Website denies the triggering request. It cannot record a
 pending removal or clear capabilities. A younger session can still use its approval until it expires or

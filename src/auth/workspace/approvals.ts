@@ -299,20 +299,20 @@ async function revokeStaff(
     grants: clear ? grants : previous,
   }
   if (marker) await store.remove(marker.id)
-  const current = await store.append(key, pending)
-  return clear ? current.id : undefined
+  await store.append(key, pending)
+  return clear ? proof.suspension : undefined
 }
 
 async function clearRevokedCapabilities(
   payload: Payload,
   binding: Binding,
   grant: WorkspaceStaff,
-  pending: number | undefined,
+  pending: string | undefined,
 ) {
   if (pending === undefined) return
   await changeSession(payload, binding, async (store, req) => {
     const marker = decodeMarker(await store.read(revocationKey(payload, binding.subject)))
-    if (marker?.id !== pending) return
+    if (!marker?.removal || marker.suspension !== pending) return
     await applyRemoval(req, binding, grant, marker)
     await store.remove(marker.id)
     await store.append(marker.key, {

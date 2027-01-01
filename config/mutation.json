@@ -52,7 +52,7 @@
       "mutate": "src/utilities/cacheRevalidation/planner.ts:448-455",
       "tests": [
         "tests/unit/hooks/revalidateClinicRelatedCollections.test.ts",
-        "tests/unit/utilities/cacheRevalidation/plannerExecutor.test.ts"
+        "tests/unit/utilities/cacheRevalidation/reviewDetailScope.test.ts"
       ],
       "dependencies": [
         "src/collections/reviews/publicProjection.ts",

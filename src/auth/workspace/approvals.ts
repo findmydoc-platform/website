@@ -4,7 +4,13 @@ import { DEFAULT_COOKIE_OPTIONS } from '@supabase/ssr'
 import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 
-import { bindProtocolStorage, changeWorkspaceSession } from '@/auth/actions/protocol/storage'
+import {
+  bindProtocolStorage,
+  changeWorkspaceSession,
+  grantVersions,
+  lockStaffGrants,
+  readGrantVersions,
+} from '@/auth/actions/protocol/storage'
 import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
 import { workspaceRoles, type WorkspaceConfiguration } from './configuration'
 import { readWorkspaceEligibility } from './directory'
@@ -22,6 +28,7 @@ const signature = z.string().regex(/^[a-f0-9]{64}$/)
 const version = z.number().int().positive()
 const revocation = z.strictObject({
   removal: signature.optional(),
+  grants: grantVersions.optional(),
   suspension: signature.optional(),
   suspendedFrom: version.optional(),
   resumedFrom: version.optional(),
@@ -39,7 +46,7 @@ export type WorkspaceGrant = WorkspaceStaff & { sessionId: string; expiresAt: nu
 export type WorkspaceSession = { subject: string; sessionId: string }
 type Binding = WorkspaceSession & { identity: GoogleIdentity; config: WorkspaceConfiguration }
 type Revision = { version: number; generation?: number }
-type PendingBinding = Binding & { revision?: Revision }
+type PendingBinding = Binding & { revision?: Revision; grants?: z.infer<typeof grantVersions> }
 type Approval = { id: number; grant: WorkspaceGrant; revision?: Revision }
 const pendingChecks = new WeakMap<Payload, Map<string, Promise<void>>>()
 
@@ -144,12 +151,13 @@ export async function workspaceRevision(payload: Payload, subject: string) {
 
 function decodeMarker(entry: Awaited<ReturnType<Store['read']>> | undefined) {
   if (!entry) return
-  const { removal, suspension, suspendedFrom, resumedFrom, revision } = revocation.parse(entry.data)
+  const { removal, grants, suspension, suspendedFrom, resumedFrom, revision } = revocation.parse(entry.data)
   const version = revision ?? entry.id
   return {
     id: entry.id,
     key: entry.key,
     removal,
+    grants,
     suspension,
     resumedFrom,
     revision: { version, generation: suspension ? suspendedFrom : version },
@@ -236,13 +244,16 @@ async function settleRevocation(
   if (marker.removal) {
     if (marker.removal !== removalProof(req.payload, binding, grant))
       throw new Error('Pending Workspace removal mismatch')
+    const latest = await lockStaffGrants(req, grant.staffId)
     const staff = await boundStaff(req.payload, binding, grant, req)
     if (!staff) throw new Error('Workspace staff unavailable')
-    if (staff.capabilities?.length) {
+    const held = staff.capabilities ?? []
+    const capabilities = held.filter((right) => latest[right] !== marker.grants?.[right])
+    if (capabilities.length !== held.length) {
       await req.payload.update({
         collection: 'platformStaff',
         id: grant.staffId,
-        data: { capabilities: [] },
+        data: { capabilities },
         context: { trustedPlatformStaffOps: true },
         overrideAccess: true,
         depth: 0,
@@ -257,11 +268,11 @@ async function settleRevocation(
 async function revokeStaff(
   store: Store,
   req: PayloadRequest,
-  binding: Binding,
+  binding: PendingBinding,
   grant: WorkspaceStaff,
-  revision: Revision | undefined,
   reason: 'suspended' | 'removed',
 ) {
+  const { revision } = binding
   const key = revocationKey(req.payload, binding.subject)
   const marker = decodeMarker(await store.read(key))
   const proof = removalProof(req.payload, binding, grant)
@@ -273,7 +284,8 @@ async function revokeStaff(
   if (!staff) return
   const clear = reason === 'removed' && staff.capabilities?.length
   const removal = clear ? proof : marker?.removal
-  const pending = removal ? { removal } : reason === 'suspended' ? { suspension, suspendedFrom } : {}
+  const grants = clear ? binding.grants : marker?.grants
+  const pending = removal ? { removal, grants } : reason === 'suspended' ? { suspension, suspendedFrom } : {}
   if (marker) await store.remove(marker.id)
   const current = await store.append(key, pending)
   return clear ? current.id : undefined
@@ -298,9 +310,7 @@ export async function revokeWorkspaceAccess(
   staff: WorkspaceStaff,
   reason: 'suspended' | 'removed',
 ) {
-  const pending = await changeSession(payload, binding, (store, req) =>
-    revokeStaff(store, req, binding, staff, binding.revision, reason),
-  )
+  const pending = await changeSession(payload, binding, (store, req) => revokeStaff(store, req, binding, staff, reason))
   await clearRevokedCapabilities(payload, binding, staff, pending)
 }
 
@@ -341,11 +351,12 @@ async function recheck(
     const checkedAt = Date.now()
     const decision = workspaceDecision(evidence, grant.role)
     if (decision === 'denied') return
+    const grants = decision === 'removed' ? await readGrantVersions(payload, grant.staffId) : undefined
     const pending = await changeSession(payload, binding, async (store, req) => {
       const owner = await store.read(checkKey)
       if (owner?.id !== claim.id || expiry.parse(owner.data).expiresAt <= Date.now()) return
       if (typeof decision === 'string') {
-        return revokeStaff(store, req, binding, grant, previous.revision, decision)
+        return revokeStaff(store, req, { ...binding, revision: previous.revision, grants }, grant, decision)
       }
       if ((await readApproval(store, payload, binding))?.id !== previous.id) return
       if (!(await boundStaff(payload, binding, grant, req))) return

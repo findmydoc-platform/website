@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   APIError,
   commitTransaction,
@@ -9,6 +10,7 @@ import {
   type Payload,
   type PayloadRequest,
 } from 'payload'
+import { z } from 'zod'
 import { workspaceStorageScope } from '@/auth/workspace/storageScope'
 
 type Write = BindingLocks | { kind: 'append'; key: string; data: unknown } | { kind: 'delete'; id: number }
@@ -236,4 +238,41 @@ export async function changeWorkspaceSession<Result>(
     await killTransaction(req)
     throw error
   }
+}
+
+const grantScope = 'auth-workspace:v1:capabilities:'
+export const grantVersions = z.record(z.string(), z.number().int().positive())
+
+function grantKey(staffId: number) {
+  return (
+    grantScope +
+    createHash('sha256')
+      .update('platformStaff:' + staffId)
+      .digest('hex')
+  )
+}
+
+export async function readGrantVersions(payload: Payload, staffId: number) {
+  const store = bindProtocolStorage(await createLocalReq({}, payload), grantScope)
+  const entry = await store.read(grantKey(staffId))
+  return grantVersions.parse(entry?.data ?? {})
+}
+
+export async function lockStaffGrants(req: PayloadRequest, staffId: number, added: string[] = []) {
+  const owner = await req.transactionID
+  if (!owner) throw new Error('Missing staff grant transaction.')
+  const internal = await createLocalReq({ req: { transactionID: owner } }, req.payload)
+  const store = protocolStorage(internal, grantScope, owner)
+  const key = grantKey(staffId)
+  const lock = await store.append(key + ':lock', {})
+  const entry = await store.read(key)
+  const versions = grantVersions.parse(entry?.data ?? {})
+  if (added.length) {
+    for (const capability of added) versions[capability] = lock.id
+    if (entry) await store.remove(entry.id)
+    await store.append(key, versions)
+  }
+  if ((await req.transactionID) !== owner) throw new Error('Staff grant transaction changed.')
+  await store.remove(lock.id)
+  return versions
 }

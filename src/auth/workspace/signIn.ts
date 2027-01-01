@@ -1,4 +1,5 @@
 import type { Payload } from 'payload'
+import { readGrantVersions } from '@/auth/actions/protocol/storage'
 import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
 import { verifySession } from '@/auth/utilities/sessionAuthentication'
 import { createVerificationClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
@@ -64,8 +65,15 @@ export async function signInWithWorkspace(
     const decision = workspaceDecision(evidence, principal.kind === 'existing' ? principal.role : null)
     if (decision === 'denied') return false
     if (typeof decision === 'string') {
-      if (principal.kind === 'existing' && confirmsWorkspaceIdentity(await readUser(), identity))
-        await revokeWorkspaceAccess(payload, binding, { staffId: principal.id, role: principal.role }, decision)
+      if (principal.kind !== 'existing') return false
+      const grants = decision === 'removed' ? await readGrantVersions(payload, principal.id) : undefined
+      if (confirmsWorkspaceIdentity(await readUser(), identity))
+        await revokeWorkspaceAccess(
+          payload,
+          { ...binding, grants },
+          { staffId: principal.id, role: principal.role },
+          decision,
+        )
       return false
     }
     const { role } = decision

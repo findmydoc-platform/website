@@ -1,4 +1,5 @@
 import { APIError, type CollectionBeforeChangeHook } from 'payload'
+import { lockStaffGrants } from '@/auth/actions/protocol/storage'
 
 type PlatformStaffRole = 'admin' | 'content-manager' | 'support'
 
@@ -63,5 +64,14 @@ export const guardPlatformStaffRoleChange: CollectionBeforeChangeHook = async ({
     throw new APIError('Only a platform administrator can change staff roles or capabilities.', 403)
   }
 
+  return data
+}
+
+export const recordPlatformStaffGrants: CollectionBeforeChangeHook = async ({ data, operation, originalDoc, req }) => {
+  if (operation === 'update') {
+    const previous = normalizedCapabilities(originalDoc.capabilities)
+    const added = normalizedCapabilities(data.capabilities).filter((value) => !previous.includes(value))
+    if (added.length) await lockStaffGrants(req, originalDoc.id, added)
+  }
   return data
 }

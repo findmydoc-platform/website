@@ -148,8 +148,11 @@ describe('Private per-session Workspace grant', () => {
 
   it('only versions new rights on updates and keeps one private entry per staff record without Google enabled', async () => {
     vi.stubEnv('VERCEL_ENV', undefined)
+    const writes = vi.spyOn(payload, 'create')
     await recordRights([], [retention], staff.staffId, 'create')
     await recordRights([retention], [])
+    await recordRights([moderation, retention], [retention, moderation])
+    expect(writes).not.toHaveBeenCalled()
     expect(records.size).toBe(0)
     await recordRights([], [moderation, retention])
     const first = await readGrantVersions(payload, staff.staffId)
@@ -528,6 +531,22 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, latest)).toMatchObject(staff)
   })
 
+  it('discards pending approvals and removals when the originating marker is absent in another environment', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const revision = await workspaceRevision(payload, subject)
+    const pending = { ...active, revision }
+    const preview = await workspaceProvider(subject, email, 'preview')
+    preview.install()
+    expect(await approveSession(payload, pending, staff, Date.now())).toBe(false)
+    await revokeWorkspaceAccess(payload, pending, staff, 'removed')
+    expect(await workspaceRevision(payload, subject)).toBeUndefined()
+    expect(payload.update).not.toHaveBeenCalled()
+    provider.install()
+    expect(await workspaceRevision(payload, subject)).toEqual(revision)
+  })
+
   it('honors pending group loss after a different server stored the v1 suspension', async () => {
     const active = { ...binding(), subject: '7c9a7780-526e-49ed-8a17-13bb9c78b238' }
     const peer = Object.create(payload) as Payload
@@ -896,6 +915,7 @@ describe('Private per-session Workspace grant', () => {
     for (const result of results) expect(result).toMatchObject({ ...staff, sessionId })
     expect(provider.calls).toMatchObject({ directory: 5, credentials: 2 })
     expect(find.mock.calls.filter(([input]) => input.collection === 'payload-kv').length).toBeLessThanOrEqual(50)
+    expect(find.mock.calls.some(([input]) => JSON.stringify(input.where).includes(':capabilities:'))).toBe(false)
   })
   it('discards inactive proof after the cookie lifetime without dropping an active older record or a revocation', async () => {
     const now = Date.now()

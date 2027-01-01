@@ -1,6 +1,7 @@
 import { createClient } from '@/auth/utilities/supaBaseServer'
 import type { Payload } from 'payload'
 import { workspaceApproval } from '@/auth/workspace/access'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 import type { AuthData } from '@/auth/types/authTypes'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
@@ -72,6 +73,7 @@ export async function validateSupabaseBearerToken({
       supabaseClient.auth,
       token,
       workspaceApproval(payload, headers),
+      () => staffPasswordAllowed(payload, headers),
     )
 
     if (error) {
@@ -206,7 +208,9 @@ export async function extractSupabaseUserData({
         user: sessionUser,
         error,
         workspace: grant,
-      } = await readSupabaseSessionUser(supabaseClient.auth, undefined, workspaceApproval(payload, headers))
+      } = await readSupabaseSessionUser(supabaseClient.auth, undefined, workspaceApproval(payload, headers), () =>
+        staffPasswordAllowed(payload, headers),
+      )
       workspace = grant
 
       if (error) {

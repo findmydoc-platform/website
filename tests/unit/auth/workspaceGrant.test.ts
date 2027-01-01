@@ -7,6 +7,7 @@ import {
   bindProtocolStorage,
   changeWorkspaceSession,
   lockStaffGrants,
+  publishStaffRelease,
   readGrantVersions,
 } from '@/auth/actions/protocol/storage'
 import {
@@ -26,14 +27,18 @@ import {
 } from '@/auth/workspace/access'
 import { workspaceConfiguration } from '@/auth/workspace/configuration'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
-import { workspaceOrigin, workspaceProvider } from '../../fixtures/workspaceSignIn'
+import {
+  productionRelease,
+  productionWorkspace,
+  workspaceOrigin,
+  workspaceProvider,
+} from '../../fixtures/workspaceSignIn'
 import { mockAbortTimeout, stallMembershipCheck } from '../helpers/abortTimeout'
 import { workspaceGrantStore } from '../helpers/workspaceGrantStore'
 
 const staff = { staffId: 12, role: 'admin' as const }
-const { records, payload, beforeCreate, staffLookup, patientLookup, recordRights, nextId } = workspaceGrantStore(
-  staff.staffId,
-)
+const { records, payload, beforeCreate, staffById, staffLookup, patientLookup, recordRights, nextId } =
+  workspaceGrantStore(staff.staffId)
 function approveSession(
   payload: Payload,
   binding: Parameters<typeof approveVerifiedSession>[1],
@@ -109,6 +114,34 @@ afterEach(() => {
 describe('Private per-session Workspace grant', () => {
   const moderation = 'conversation-moderation'
   const retention = 'inquiry-retention'
+
+  it('refuses a previously approved support session during an administrator continuity check', async () => {
+    provider = await workspaceProvider(subject, email, 'production')
+    provider.install()
+    const headers = new Headers({ host: new URL(provider.origin).host })
+    const active = { ...binding(), config: workspaceConfiguration(headers)! }
+    staffLookup.mockResolvedValueOnce({ ...principal, role: 'support' })
+    expect(await approveSession(payload, active, { ...staff, role: 'support' }, Date.now())).toBe(true)
+    expect(await approvedStaff(payload, active)).toMatchObject({ role: 'support' })
+    vi.stubEnv('VERCEL', undefined)
+    vi.stubEnv('VERCEL_DEPLOYMENT_ID', undefined)
+    const initial = await publishStaffRelease(payload, null, { phase: 'password', release: productionRelease })
+    staffById.mockResolvedValueOnce(principal)
+    await publishStaffRelease(payload, initial, {
+      phase: 'continuity',
+      release: productionRelease,
+      workspace: productionWorkspace,
+      admin: { id: staff.staffId, subject },
+      expiresAt: Date.now() + 300000,
+    })
+    provider.install()
+    const approval = workspaceApproval(payload, headers)!
+    expect(await approval(actualUser(), sessionId)).toBeNull()
+    expect(await approveSession(payload, { ...active, sessionId: provider.secondSession }, staff, Date.now())).toBe(
+      true,
+    )
+    expect(await approval(actualUser(), provider.secondSession)).toMatchObject(staff)
+  })
 
   it('requires an active, unchanged transaction to lock or grant staff rights', async () => {
     const req = { payload } as PayloadRequest

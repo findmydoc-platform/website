@@ -1,4 +1,5 @@
 import type { PayloadRequest } from 'payload'
+import { ClinicNotificationCaptureConflict } from '@/features/clinicNotifications/errors'
 
 const MAX_TRANSACTION_ATTEMPTS = 3
 
@@ -20,6 +21,7 @@ const errorRecord = (error: unknown): Record<string, unknown> | null =>
     : null
 
 const isSerializationFailure = (error: unknown): boolean => {
+  if (error instanceof ClinicNotificationCaptureConflict) return true
   const visited = new Set<unknown>()
   let current: unknown = error
 

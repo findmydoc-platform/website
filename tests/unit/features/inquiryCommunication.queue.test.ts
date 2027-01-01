@@ -1,8 +1,8 @@
 import type { Where } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
-import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
-import { readClinicInquiryQueue } from '@/features/inquiryCommunication/service'
+import { inquiryContentTombstoneKey, inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
+import { readClinicInquiryQueue, readPatientInquiryQueue } from '@/features/inquiryCommunication/service'
 import { mockUsers } from '../helpers/mockUsers'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 
@@ -56,12 +56,14 @@ const matchesWhere = (row: QueueRow, where: Where): boolean =>
     })
   })
 
-function clinicRequest(rows: QueueRecords) {
+function queueRequest(rows: QueueRecords, audience: 'clinic' | 'patient') {
   const staff = mockUsers.clinic(5, 8)
+  const patient = mockUsers.patient(inquiry.patient)
   const payload = createMockPayload()
   const records: QueueRecords = {
     clinicStaff: [staff],
     clinics: [{ id: 8, name: 'Synthetic Clinic', status: 'approved' }],
+    patients: [{ ...patient, firstName: 'Ada', lastName: 'Test' }],
     patientClinicInquiries: [inquiry],
     inquiryConversations: [{ inquiry: inquiry.id, id: 51 }],
     ...rows,
@@ -92,8 +94,11 @@ function clinicRequest(rows: QueueRecords) {
       }
     },
   )
-  return createMockReq(staff, payload)
+  return createMockReq(audience === 'clinic' ? staff : patient, payload)
 }
+
+const clinicRequest = (rows: QueueRecords) => queueRequest(rows, 'clinic')
+const patientRequest = (rows: QueueRecords) => queueRequest(rows, 'patient')
 
 describe('clinic inquiry queue visibility', () => {
   it('finds a match past a full batch without requesting counts for each page', async () => {
@@ -215,5 +220,150 @@ describe('clinic inquiry queue visibility', () => {
     })
     expect((await readClinicInquiryQueue(req, input)).items[0]?.preview).not.toBe(file.fileName)
     expect((await readClinicInquiryQueue(req, { ...input, query: file.fileName })).items).toEqual([])
+  })
+})
+
+describe('patient inquiry queue visibility', () => {
+  it.each([
+    ['remains in the group', { group: 11 }, true],
+    ['leaves the group', { group: null }, false],
+    ['moves to a different group', { group: 12 }, false],
+    ['loses participation', { group: 11, participationStatus: 'disabled' }, false],
+  ] as const)('checks current access when the clinic %s while loading staff', async (_state, next, canReply) => {
+    let current: QueueRow = { group: 11 }
+    const req = patientRequest({
+      clinics: () => [{ id: 8, name: 'Group clinic', status: 'approved', ...current }],
+      clinicGroups: [{ id: 11 }],
+      clinicStaff: () => {
+        current = next
+        return [{ ...mockUsers.clinic(5, 8), assignmentScope: 'group', clinic: null, group: 11 }]
+      },
+    })
+    expect((await readPatientInquiryQueue(req)).items).toMatchObject([
+      { id: '42', binding: { canReply }, clinic: { messagingAvailable: canReply } },
+    ])
+  })
+
+  it('counts only projectable own inquiries after a stale restore', async () => {
+    const req = patientRequest({
+      patientClinicInquiries: [
+        { ...inquiry, id: 68, patient: 88 },
+        { ...inquiry, id: 67, revision: null },
+        { ...inquiry, id: 66 },
+        { ...inquiry, id: 65 },
+        { ...inquiry, id: 64 },
+        inquiry,
+      ],
+      inquiryConversations: [68, 67, 66, 65, 42].map((id) => ({ id: id + 10, inquiry: id })),
+      inquiryDeletionProofs: [
+        {
+          inquiryId: '66',
+          operation: 'hard-delete-pending',
+          tombstoneKey: inquiryPackageTombstoneKey(66, 'hard-deleted'),
+        },
+        { inquiryId: '65', operation: 'anonymized', tombstoneKey: inquiryPackageTombstoneKey(65, 'anonymized') },
+      ],
+      inquiryMessages: [{ id: 33, inquiry: 42, sequence: 2, text: 'Personal reply.' }],
+    })
+    const queue = await readPatientInquiryQueue(req, { limit: 1 })
+    expect(queue).toMatchObject({
+      counts: { all: 1, closed: 0, open: 1 },
+      items: [
+        {
+          binding: {
+            kind: 'patient',
+            canReply: true,
+            conversationId: '52',
+            patient: { id: '77', displayName: 'Ada Test' },
+          },
+          id: '42',
+          preview: 'Personal reply.',
+        },
+      ],
+      unreadCount: 1,
+    })
+    expect(queue.nextCursor).toBeUndefined()
+  })
+
+  it('preserves the error when no visible inquiry has a conversation', async () => {
+    await expect(readPatientInquiryQueue(patientRequest({ inquiryConversations: [] }))).rejects.toMatchObject({
+      kind: 'not-found',
+    })
+  })
+
+  it('preserves the error when all conversations await cutover', async () => {
+    await expect(
+      readPatientInquiryQueue(
+        patientRequest({
+          patientClinicInquiries: [{ ...inquiry, externalSequence: null }],
+        }),
+      ),
+    ).rejects.toMatchObject({ kind: 'invalid-state' })
+  })
+
+  it.each([
+    ['closed', { patientClinicInquiries: [{ ...inquiry, lifecycle: 'closed' }] }],
+    ['spam', { patientClinicInquiries: [{ ...inquiry, handlingStatus: 'spam', previousHandlingStatus: 'contacted' }] }],
+    ['without ready staff', { clinicStaff: [] }],
+    ['without a clinic', { clinics: [] }],
+    [
+      'restricted',
+      { inquiryModerationCases: [{ decisionAt, decisionOutcome: 'conversation-restricted', inquiry: inquiry.id }] },
+    ],
+    [
+      'subject to suspension on another inquiry',
+      {
+        inquiryModerationCases: [
+          {
+            affectedActorKind: 'patient',
+            affectedPatient: inquiry.patient,
+            decisionAt,
+            decisionOutcome: 'identity-messaging-suspended',
+            inquiry: 85,
+          },
+        ],
+      },
+    ],
+  ] as const)('disables replies when the inquiry is %s', async (_state, records) => {
+    const queue = await readPatientInquiryQueue(patientRequest(records))
+    expect(queue.items).toMatchObject([{ id: '42', binding: { canReply: false }, handlingStatus: 'contacted' }])
+  })
+
+  it('keeps deleted messages and restricted attachment names out of the preview', async () => {
+    const req = patientRequest({
+      patientClinicInquiries: [inquiry, { ...inquiry, id: 43 }],
+      inquiryConversations: [
+        { inquiry: 42, id: 51 },
+        { inquiry: 43, id: 52 },
+      ],
+      inquiryMessages: [
+        { id: 32, inquiry: 43, sequence: 2, text: 'Erased example.' },
+        { attachment: file.id, id: 33, inquiry: 42, sequence: 2 },
+      ],
+      inquiryAttachments: [file],
+      inquiryDeletionProofs: [
+        {
+          inquiryId: '43',
+          operation: 'hard-deleted',
+          tombstoneKey: inquiryContentTombstoneKey(43, 'message', 32),
+        },
+      ],
+      inquiryModerationCases: [
+        {
+          decisionAt,
+          decisionOutcome: 'content-restricted',
+          inquiry: 42,
+          targetAttachment: file.id,
+          targetType: 'attachment',
+        },
+      ],
+    })
+    const queue = await readPatientInquiryQueue(req)
+    expect(queue.items).toMatchObject([
+      { id: '43', patientPresentation: { previewNotice: 'message-deleted' } },
+      { id: '42', patientPresentation: { previewNotice: 'attachment-restricted' } },
+    ])
+    expect(queue.items[0]?.preview).not.toContain('Erased example.')
+    expect(queue.items[1]?.preview).not.toContain(file.fileName)
   })
 })

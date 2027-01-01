@@ -648,6 +648,10 @@ describe('inquiry moderation lifecycle', () => {
       targetId: patientMessage.id,
       targetType: 'message',
     })
+    const firstPage = await readPatientInquiryQueue(patientReq, { limit: 1 })
+    expect(firstPage.items).toMatchObject([{ id: first.inquiry.id }])
+    const secondPage = () => readPatientInquiryQueue(patientReq, { cursor: firstPage.nextCursor, limit: 1 })
+    expect((await secondPage()).items).toMatchObject([{ id: second.inquiry.id, binding: { canReply: true } }])
     await decideInquiryModerationCase(moderatorReq, {
       affectedActor: { id: String(patientReq.user?.id), kind: 'patient' },
       caseId: report.reportId,
@@ -656,6 +660,9 @@ describe('inquiry moderation lifecycle', () => {
       reason: 'Synthetic cross-conversation suspension decision.',
     })
 
+    const suspended = await secondPage()
+    expect(suspended.items).toMatchObject([{ id: second.inquiry.id, binding: { canReply: false } }])
+    expect(suspended.items[0]?.moderationBadge).toBeUndefined()
     const firstDetail = await readPatientInquiryDetail(patientReq, { inquiryId: first.inquiry.id })
     const secondDetail = await readPatientInquiryDetail(patientReq, { inquiryId: second.inquiry.id })
     expect(firstDetail.actions.canReply).toBe(false)

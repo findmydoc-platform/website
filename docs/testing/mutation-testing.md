@@ -27,6 +27,7 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `workspace-confirmation` | Before session approval, the server rechecks the linked Google identity in Supabase and confirms the stored staff ID and role in Payload. |
 | `workspace-sign-in`, `workspace-cancel`, `session-commit`, `session-oauth` | The browser receives new cookies only after staff approval. A canceled sign-in revokes only the pending session. Email flows reject OAuth credentials. |
 | `workspace-grant`, `workspace-protocol`, `workspace-principal`, `workspace-sign-out` | Only the approved session can use the private grant. Expiry and logout end that access. |
+| `review-projection-completeness`, `review-detail-scope`, `review-doctor-rating-impact`, `review-unknown-dependencies` | A visible review change refreshes the previous and current clinics and any affected doctor's practice. Missing public fields or unresolved relations require the broader refresh. |
 
 ## Check and report changes
 

@@ -426,6 +426,48 @@ describe('clinic related collection revalidation hooks', () => {
     },
   )
 
+  it('keeps projected moderation changes private when both states are hidden', async () => {
+    const req = buildReq()
+    await revalidateReviewChange({
+      doc: { id: visibleReview.id, status: 'rejected' },
+      previousDoc: { id: visibleReview.id, status: 'pending' },
+      operation: 'update',
+      req,
+    } as ReviewChangeArgs)
+
+    expect(req.payload.findByID).not.toHaveBeenCalled()
+    expect(getTagCalls()).toEqual([])
+    expect(getPathCalls()).toEqual([])
+  })
+
+  it('ignores private edits when the redacted public text is complete and unchanged', async () => {
+    const review = { ...visibleReview, publicMeasure: 'redaction', publicComment: 'Synthetic public excerpt' }
+    await revalidateReviewChange({
+      doc: { ...review, comment: 'Edited private text' },
+      previousDoc: review,
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls()).toEqual([])
+    expect(getPathCalls()).toEqual([])
+  })
+
+  it('scopes an ordinary text edit to its clinic when no context notice was selected', async () => {
+    const review: Partial<typeof visibleReview> = { ...visibleReview }
+    delete review.publicNotice
+    await revalidateReviewChange({
+      doc: { ...review, comment: 'Updated public text' },
+      previousDoc: review,
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls()).toContain('surface:clinic-detail:12')
+    expect(getTagCalls()).not.toContain('surface:clinic-detail')
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+  })
+
   it('ignores edits to hidden text when a placeholder omits all text fields', async () => {
     const placeholder: Partial<typeof visibleReview> = { ...visibleReview, publicMeasure: 'placeholder' }
     delete placeholder.comment

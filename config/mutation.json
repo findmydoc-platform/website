@@ -64,6 +64,17 @@
         "tests/unit/helpers/testHelpers.ts"
       ]
     },
+    "review-projection-completeness": {
+      "mutate": "src/collections/reviews/publicProjection.ts:252-257",
+      "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],
+      "dependencies": [
+        "src/hooks/revalidateClinicSurfaces.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "review-doctor-rating-impact": {
       "mutate": "src/hooks/revalidateClinicSurfaces.ts:711-712",
       "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],

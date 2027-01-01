@@ -55,7 +55,7 @@ export const Footer: React.FC<FooterProps> = ({
 
   return (
     <footer className="mt-auto bg-site-chrome text-foreground">
-      <Container className="py-8 sm:py-12">
+      <Container className="px-[min(1.5rem,24px)] py-8 sm:px-8 sm:py-12 lg:px-12 xl:px-20 2xl:px-32">
         <div className="flex flex-col gap-8 sm:gap-12">
           <div className="flex flex-col gap-8 md:hidden">
             <div className="flex flex-col items-start gap-3">
@@ -66,9 +66,13 @@ export const Footer: React.FC<FooterProps> = ({
             {visibleMobileFooterGroups.length > 0 ? (
               <Accordion type="multiple" className="rounded-2xl border border-site-divider/70 bg-card">
                 {visibleMobileFooterGroups.map((group) => (
-                  <AccordionItem key={group.title} value={group.title} className="border-site-divider/70 px-4">
-                    <AccordionTrigger className="min-h-11 py-4 text-base font-semibold text-foreground hover:no-underline">
-                      {group.title}
+                  <AccordionItem
+                    key={group.title}
+                    value={group.title}
+                    className="border-site-divider/70 px-[min(1rem,16px)]"
+                  >
+                    <AccordionTrigger className="min-h-11 min-w-0 gap-2 py-4 text-base font-semibold text-foreground hover:no-underline">
+                      <span className="min-w-0 wrap-anywhere hyphens-auto">{group.title}</span>
                     </AccordionTrigger>
                     <AccordionContent className="border-t-0 pt-0 pb-4">
                       <ul className="space-y-3">

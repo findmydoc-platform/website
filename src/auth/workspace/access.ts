@@ -72,11 +72,17 @@ export async function resolveWorkspaceApproval(
   headers?: Headers,
 ) {
   const config = workspaceConfiguration(headers)
+  const workloadToken = headers?.get('x-vercel-oidc-token')
   const identity = linkedGoogleIdentity(user)
   if (!config || !identity) return null
-  const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
-  const workspace = await approvedStaff(payload, { subject: user.id, sessionId, identity, config })
-  return workspace ? { payload, identity, workspace } : null
+  const binding = { subject: user.id, sessionId, identity, config }
+  try {
+    const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
+    const workspace = await approvedStaff(payload, binding, workloadToken)
+    return workspace ? { payload, identity, workspace } : null
+  } catch {
+    throw new Error('Workspace approval unavailable')
+  }
 }
 
 export function workspaceApproval(payload?: Payload, headers?: Headers) {

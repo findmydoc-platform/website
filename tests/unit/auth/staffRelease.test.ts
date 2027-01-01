@@ -7,14 +7,19 @@ import { staffLoginMethods, staffPasswordAllowed } from '@/auth/workspace/staffP
 import { productionRelease, productionWorkspace, workspaceProvider } from '../../fixtures/workspaceSignIn'
 import { workspaceGrantStore } from '../helpers/workspaceGrantStore'
 import { POST } from '@/app/api/auth/workspace/route'
+import { POST as passwordLogin } from '@/app/api/auth/login/route'
 import { workspaceApproval } from '@/auth/workspace/access'
 
 const { records, payload, staffById, staffLookup } = workspaceGrantStore(72)
 const cookie = vi.hoisted(() => vi.fn())
 vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('@/auth/utilities/supabaseLogger', () => ({
+  getSupabaseLogger: async () => ({ error: vi.fn(), warn: vi.fn() }),
+}))
 vi.mock('next/headers.js', () => ({ cookies: async () => ({ getAll: () => [], set: cookie }) }))
 const snapshots = new WeakMap<PayloadRequest, typeof records>()
-vi.mock('payload', () => ({
+vi.mock('payload', async (load) => ({
+  ...(await load<typeof import('payload')>()),
   getPayload: async () => payload,
   createLocalReq: async ({ req }: { req?: PayloadRequest }, payload: Payload) => ({ ...req, payload }),
   initTransaction: async (req: PayloadRequest) => {
@@ -40,14 +45,12 @@ beforeEach(async () => {
   production = await workspaceProvider(randomUUID(), 'staff@findmydoc.eu', 'production')
   production.install()
   staffById.mockResolvedValue({ id: 72, role: 'admin', supabaseUserId: production.auth.user.id })
-  staffLookup
-    .mockReset()
-    .mockResolvedValue({
-      id: 72,
-      role: 'admin',
-      supabaseUserId: production.auth.user.id,
-      email: production.auth.user.email,
-    })
+  staffLookup.mockReset().mockResolvedValue({
+    id: 72,
+    role: 'admin',
+    supabaseUserId: production.auth.user.id,
+    email: production.auth.user.email,
+  })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -249,4 +252,76 @@ it('restricts the production Google trial to the existing administrator and rech
   expect(await check()).toMatchObject({ staffId: 72, role: 'admin' })
   await publish(trial, baseline)
   expect(await check()).toBeNull()
+})
+
+it.each(['suspended', 'removed', 'downgraded'] as const)(
+  'revokes earlier trial sessions when the administrator is %s without changing the existing staff account',
+  async (change) => {
+    const initial = await publish(null, baseline)
+    await publish(initial, continuity())
+    expect((await signIn()).status).toBe(200)
+    const user = { ...production.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
+    const check = () => workspaceApproval(payload, headers)!(user, production.sessionId)
+    expect(await check()).toMatchObject({ staffId: 72, role: 'admin' })
+    if (change === 'suspended') production.account.suspended = true
+    if (change === 'removed') production.groups.set(production.roleGroups.admin, { members: [] })
+    if (change === 'downgraded') production.groups.set(production.roleGroups.support, { members: [production.direct] })
+    expect((await signIn()).status).toBe(403)
+    expect(await check()).toBeNull()
+    expect(await staffPasswordAllowed(payload)).toBe(true)
+    expect(payload.update).not.toHaveBeenCalled()
+  },
+)
+
+it('cannot install a different staff member or a different role during the Google trial', async () => {
+  const initial = await publish(null, baseline)
+  await publish(initial, continuity())
+  const identity = { id: 72, role: 'admin', supabaseUserId: production.auth.user.id, email: production.auth.user.email }
+  for (const drift of [{ id: 71 }, { role: 'support' }]) {
+    staffLookup.mockResolvedValueOnce({ ...identity, ...drift })
+    expect((await signIn()).status).toBe(403)
+  }
+  production.auth.user.app_metadata = { provider: 'google', providers: ['google'] }
+  expect((await signIn()).status).toBe(403)
+  expect(production.calls).toMatchObject({ updates: 0, directory: 0 })
+  expect(cookie.mock.calls.length).toBe(0)
+})
+
+function login(account: ReturnType<typeof production.registerAlias>, allowedUserTypes: string[]) {
+  return passwordLogin(
+    new NextRequest(production.origin + '/api/auth/login', {
+      method: 'POST',
+      headers: { origin: production.origin, host: 'findmydoc.eu', 'content-type': 'application/json' },
+      body: JSON.stringify({ ...account, allowedUserTypes }),
+    }),
+  )
+}
+
+it.each([['platform'], ['patient'], ['platform', 'patient']])(
+  'does not replace a Google session with a rejected password attempt through %s',
+  async (...allowedTypes) => {
+    await switchToGoogle()
+    const account = production.registerAlias(production.auth.user.email, production.auth.user.id, 'platform')
+    const result = await login(account, allowedTypes)
+    expect(result.status).toBe(403)
+    expect(await result.text()).not.toContain(account.email)
+    expect(cookie.mock.calls.length).toBe(0)
+    expect(production.calls.revocations).toBe(allowedTypes.includes('patient') ? 1 : 0)
+    expect(production.calls.unexpected).toBe(0)
+  },
+)
+
+it('retains the production password flow until cutover and accepts the patient form afterwards', async () => {
+  const initial = await publish(null, baseline)
+  const staff = production.registerAlias(production.auth.user.email, production.auth.user.id, 'platform')
+  expect((await login(staff, ['platform'])).status).toBe(200)
+  expect(cookie).toHaveBeenCalled()
+  cookie.mockReset()
+  const trial = await publish(initial, continuity())
+  await publish(trial, cutover)
+  const patient = production.registerAlias('patient@example.test', randomUUID(), 'patient')
+  const response = await login(patient, ['patient'])
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ success: true, redirectUrl: '/patient/inquiries' })
+  expect(cookie).toHaveBeenCalled()
 })

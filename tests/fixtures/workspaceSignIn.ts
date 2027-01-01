@@ -198,6 +198,10 @@ export async function workspaceProvider(
         const token = req.headers.get('authorization')?.replace(/^Bearer /, '')
         if (token && url.searchParams.get('scope') === 'global' && passwordSessions.delete(token))
           return new Response(null, { status: 204 })
+        if (token && url.searchParams.get('scope') === 'local' && passwordSessions.delete(token)) {
+          calls.revocations++
+          return new Response(null, { status: 204 })
+        }
         if (!token || !allowedTokens.has(token) || url.searchParams.get('scope') !== 'local')
           return new Response(null, { status: 403 })
         calls.revocations++

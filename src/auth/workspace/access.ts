@@ -81,7 +81,7 @@ export async function resolveWorkspaceApproval(
     const { google: config, trial } = await staffLoginMethods(payload, headers)
     if (!config || (trial && trial.subject !== subject)) return null
     const binding = { subject, sessionId, identity, config }
-    const workspace = await approvedStaff(payload, binding, workloadToken)
+    const workspace = await approvedStaff(payload, binding, workloadToken, Boolean(trial))
     if (trial && (workspace?.staffId !== trial.id || workspace.role !== 'admin' || trial.expiresAt <= Date.now()))
       return null
     return workspace ? { payload, identity, workspace } : null

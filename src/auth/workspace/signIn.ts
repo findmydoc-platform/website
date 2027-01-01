@@ -73,10 +73,9 @@ export async function signInWithWorkspace(
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config, revision }
     const evidence = await readWorkspaceEligibility(config, identity, { requestSignal: signal, workloadToken })
     const checkedAt = Date.now()
-    const decision = workspaceDecision(evidence, payload.logger)
-    if (trial && (typeof decision === 'string' || decision.role !== 'admin' || checkedAt >= trial.expiresAt))
-      return false
-    if (decision === 'denied') return false
+    const outcome = workspaceDecision(evidence, payload.logger)
+    if (outcome === 'denied') return false
+    const decision = trial && (typeof outcome === 'string' || outcome.role !== 'admin') ? 'trial-mismatch' : outcome
     if (typeof decision === 'string') {
       if (principal.kind !== 'existing') return false
       const grants = decision === 'removed' ? await readGrantVersions(payload, principal.id) : undefined

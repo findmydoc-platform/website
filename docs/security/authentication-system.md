@@ -227,7 +227,9 @@ identifies the marker without storing the raw user ID. Session cleanup leaves th
 Each approval binds to the marker revision in effect when the Website saves the approval.
 
 A confirmed suspension or loss of all role groups advances the revision and blocks older positive
-checks. The marker also identifies the period since the last reactivation. A keyed digest binds that
+checks, including sign-ins still awaiting confirmation. This applies even when the staff member has
+no additional capabilities or all grants are newer than the removal evidence.
+The marker also identifies the period since the last reactivation. A keyed digest binds that
 period to the environment, Supabase user, Google identity, staff record, role and configuration.
 Overlapping checks for the same binding can still prove group loss during this period, even after
 repeated suspensions or a completed capability removal.

@@ -11,6 +11,7 @@ import { POST } from '@/app/api/auth/workspace/route'
 import { extractSupabaseUserData, validateSupabaseBearerToken } from '@/auth/utilities/jwtValidation'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
 import type { PlatformStaff } from '@/payload-types'
+import { createTinyPngFile } from '../fixtures/mediaFile'
 import { buildRichText } from '../fixtures/richText'
 import { workspaceProvider } from '../fixtures/workspaceSignIn'
 
@@ -35,6 +36,7 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
   let staff: PlatformStaff
   let subject: string
   let email: string
+  const mediaIds: number[] = []
 
   beforeAll(async () => {
     payload = await getPayload({ config })
@@ -75,6 +77,8 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+    for (const id of mediaIds.splice(0))
+      await payload.delete({ collection: 'userProfileMedia', id, overrideAccess: true })
     await payload.delete({ collection: 'platformStaff', id: staff.id, overrideAccess: true })
   })
 
@@ -874,11 +878,40 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     },
   )
 
+  async function uploadProfileImage() {
+    const image = await payload.create({
+      collection: 'userProfileMedia',
+      data: { user: { relationTo: 'platformStaff', value: staff.id }, storagePath: '' },
+      file: createTinyPngFile(randomUUID() + '.png'),
+      user: await principal(),
+      overrideAccess: false,
+      depth: 0,
+    })
+    mediaIds.push(image.id)
+    return image.id
+  }
+
+  async function patchProfile(profileImage: number, capabilities?: PlatformStaff['capabilities']) {
+    const headers = new Headers(requestHeaders)
+    headers.set('authorization', 'Bearer ' + (await provider.session()))
+    headers.set('content-type', 'application/json')
+    return handleEndpoints({
+      config,
+      request: new Request(provider.origin + '/api/platformStaff/' + staff.id, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ profileImage, capabilities }),
+      }),
+    })
+  }
+
   it.each(['addition', 'reduction', 'profile', 'profile with unchanged rights'])(
     'prevents a stale %s PATCH from restoring capabilities after committed group loss',
     async (intent) => {
       if (intent === 'addition') await setCapabilities(['inquiry-retention'])
       await signIn()
+      const image = intent.startsWith('profile') ? await uploadProfileImage() : null
+      expect((await stored()).profileImage).toBeNull()
       const hooks = payload.collections.platformStaff.config.hooks
       const before = hooks.beforeChange
       const gate = pauseOnce()
@@ -889,22 +922,10 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
         },
         ...before,
       ]
-      const headers = new Headers(requestHeaders)
-      headers.set('authorization', 'Bearer ' + (await provider.session()))
-      headers.set('content-type', 'application/json')
-      const change = intent.startsWith('profile')
-        ? handleEndpoints({
-            config,
-            request: new Request(provider.origin + '/api/platformStaff/' + staff.id, {
-              method: 'PATCH',
-              headers,
-              body: JSON.stringify({
-                profileImage: null,
-                ...(intent === 'profile' ? {} : { capabilities: staff.capabilities }),
-              }),
-            }),
-          })
-        : changeAsAdmin(intent === 'addition' ? staff.capabilities : ['inquiry-retention'])
+      const change =
+        image !== null
+          ? patchProfile(image, intent === 'profile' ? undefined : staff.capabilities)
+          : changeAsAdmin(intent === 'addition' ? staff.capabilities : ['inquiry-retention'])
       try {
         await gate.reached()
         provider.groups.set(provider.roleGroups.admin, { members: [] })
@@ -915,14 +936,18 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
         hooks.beforeChange = before
         await change
       }
-      const { status } = await change
-      expect([200, 409]).toContain(status)
-      const capabilities = status === 200 && intent === 'addition' ? ['conversation-moderation'] : []
-      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
+      expect((await change).status).toBe(409)
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities: [], profileImage: null })
       expect([401, 403, 404]).toContain((await readStaff()).status)
       await nextSession()
       await signIn()
-      expect(await principal()).toMatchObject({ id: staff.id, capabilities })
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
+      if (image !== null) {
+        const current = await stored()
+        const saved = await patchProfile(image, intent === 'profile' ? undefined : current.capabilities)
+        expect(saved.status).toBe(200)
+        expect(await stored()).toMatchObject({ profileImage: image, capabilities: [] })
+      }
     },
   )
 

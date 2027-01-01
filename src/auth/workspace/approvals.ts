@@ -277,7 +277,7 @@ async function revokeStaff(
   const suspendedFrom = revision?.generation
   const proof = denialProof(req.payload, binding, grant, suspendedFrom)
   const delayed = marker?.revision.version !== revision?.version
-  if (delayed && (reason !== 'removed' || marker?.suspension !== proof.suspension)) return
+  if (delayed && marker?.suspension !== proof.suspension) return
   if (marker?.removal) requirePendingMatch(marker, proof)
   const latest = reason === 'removed' && (delayed || marker?.removal) ? await lockStaffGrants(req, grant.staffId) : null
   const staff = await boundStaff(req.payload, binding, grant, req)
@@ -286,12 +286,12 @@ async function revokeStaff(
   const previous = marker?.grants
   const grants = { ...binding.grants }
   if (latest) {
-    if (delayed && !held.some((right) => latest[right] === grants[right])) return
     for (const [right, version] of Object.entries(latest)) {
       if (previous?.[right] === version) grants[right] = version
     }
   }
-  const clear = reason === 'removed' && held.length > 0
+  const covered = held.some((right) => !latest || latest[right] === grants[right])
+  const clear = reason === 'removed' && covered
   const pending = {
     suspension: proof.suspension,
     suspendedFrom,

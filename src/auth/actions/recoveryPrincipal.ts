@@ -1,7 +1,8 @@
-import type { PayloadRequest } from 'payload'
-import type { ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
+import type { Payload, PayloadRequest } from 'payload'
+import type { AuthAction, ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
 import { z } from 'zod'
 import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalization'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 
 export const recoveryActionTypes = ['patient-recovery', 'clinic-recovery', 'platform-recovery'] as const
 export type RecoveryActionType = (typeof recoveryActionTypes)[number]
@@ -21,6 +22,10 @@ function eligible(principal: RecoveryPrincipal) {
     (['pending', 'approved'].includes(principal.document.status ?? '') &&
       principal.document.authSync?.status === 'synced')
   )
+}
+
+export async function recoveryAllowed(actionType: AuthAction['actionType'], payload?: Payload) {
+  return actionType !== 'platform-recovery' || staffPasswordAllowed(payload)
 }
 
 export async function findRecoveryPrincipal(req: PayloadRequest, email: string): Promise<RecoveryPrincipal | null> {
@@ -61,6 +66,7 @@ export async function findRecoveryPrincipal(req: PayloadRequest, email: string):
   }
   const principal = candidates[0]
   if (candidates.length !== 1 || !principal || !eligible(principal)) return null
+  if (!(await recoveryAllowed(principal.actionType, req.payload))) return null
   for (const collection of ['patients', 'clinicStaff', 'platformStaff'] as const) {
     const result = await req.payload.find({
       collection,

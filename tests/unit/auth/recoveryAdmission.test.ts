@@ -123,12 +123,33 @@ function storage() {
   const req = { payload, context: {}, user: null } as PayloadRequest
   vi.stubEnv('VERCEL', '1')
   vi.stubEnv('VERCEL_ENV', 'preview')
+  vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_preview')
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://preview.findmydoc.eu')
   const context = (ip = '198.51.100.8') =>
     websiteRecoveryContext(new Request('https://example.test/auth', { headers: { 'x-vercel-forwarded-for': ip } }))!
   return { rows, payload, req, db, context }
 }
 
 describe('recovery admission through the owned Auth command', () => {
+  it('returns the neutral public response for barred staff and keeps both counters', async () => {
+    const fixture = storage()
+    const email = 'staff@findmydoc.eu'
+    fixture.rows.platformStaff!.push({ id: 64, email, supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0' })
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    const authority = bindRecoveryRequests(fixture.req, {
+      environment: 'preview',
+      now: () => start,
+      recoveryKeys: [key],
+    })
+    const response = await authority.request({ email, context: fixture.context() })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ ok: true })
+    expect(fixture.rows.authActions).toHaveLength(0)
+    expect(fixture.rows.recoveryRequestEvents).toHaveLength(2)
+  })
+
   it('acknowledges valid known, unknown, limited and unavailable requests identically without response caching', async () => {
     const fixture = storage()
     fixture.rows.patients!.push({

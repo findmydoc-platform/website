@@ -347,6 +347,86 @@ describe('recovery from Auth request through the real static catalog and shared 
     },
   )
 
+  it('counts a blocked staff request without creating or superseding an action', async () => {
+    const store = fixture('platformStaff')
+    const previous = await store.actions.reserveRecovery({ email, context: store.context })
+    store.advance(600000)
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    await requestPasswordRecovery(store.req, {
+      email,
+      context: signedContext(email, 'test', '198.51.100.8', store.now()),
+    })
+    expect(store.rows.recoveryRequestEvents!.size).toBe(4)
+    expect(store.rows.authActions!.size).toBe(1)
+    expect(store.rows.authActions!.get(previous!.id)?.state).toBe('pending')
+    expect(store.rows.transactionalEmailOutbox!.size).toBe(0)
+    await expect(
+      store.actions.create({
+        actionType: 'platform-recovery',
+        principal: { relationTo: 'platformStaff', value: 61 },
+      }),
+    ).rejects.toThrow()
+    await expect(store.actions.transition({ id: previous!.id, to: 'active' })).rejects.toThrow()
+    expect((await store.actions.transition({ id: previous!.id, to: 'revoked' })).state).toBe('revoked')
+  })
+
+  it('skips interrupted staff work and accepts the other two recovery kinds in the same batch', async () => {
+    const store = fixture('platformStaff')
+    const staff = await store.actions.reserveRecovery({ email, context: store.context })
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    for (const [index, collection] of (['clinicStaff', 'patients'] as const).entries()) {
+      const target = collection + '@example.test'
+      store.rows[collection]!.set(62 + index, {
+        ...store.principal,
+        id: 62 + index,
+        email: target.toLowerCase(),
+        supabaseUserId: randomUUID(),
+      })
+      await store.actions.reserveRecovery({
+        email: target.toLowerCase(),
+        context: signedContext(target.toLowerCase(), 'test', '198.51.100.' + (10 + index), store.now()),
+      })
+    }
+    const sweep = () => prepareCommittedRecoveries(store.req, { deadline: store.now() + 30000, now: store.now })
+    await sweep()
+    await sweep()
+    expect(store.rows.authActions!.get(staff!.id)?.state).toBe('pending')
+    expect(store.rows.transactionalEmailOutbox!.size).toBe(2)
+    const deliver = vi.fn(createFakeDeliveryAdapter().deliver)
+    const worker = createTransactionalEmailWorker(store.req, { now: store.now, delivery: { deliver } })
+    for (const id of store.rows.transactionalEmailOutbox!.keys()) await worker.run(String(id))
+    expect(deliver).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['queued', 'prepared'])(
+    'suppresses an earlier %s staff recovery before delivery and during retries',
+    async (state) => {
+      const store = fixture('platformStaff')
+      await requestPasswordRecovery(store.req, { email, context: store.context })
+      const action = [...store.rows.authActions!.values()][0]!
+      const operation = [...store.rows.transactionalEmailOutbox!.values()][0]!
+      const deliver = vi.fn(createFakeDeliveryAdapter().deliver)
+      const worker = createTransactionalEmailWorker(store.req, { now: store.now, delivery: { deliver } })
+      if (state === 'prepared') {
+        deliver.mockResolvedValueOnce({ type: 'retryable', outcomeCode: 'provider-temporary' })
+        await worker.run(String(operation.id))
+        expect(store.rows.transactionalEmailOutbox!.get(Number(operation.id))?.state).toBe('prepared')
+        store.advance(60000)
+      }
+      vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      await prepareCommittedRecoveries(store.req, { deadline: store.now() + 30000, now: store.now })
+      await worker.run(String(operation.id))
+      expect(deliver).toHaveBeenCalledTimes(state === 'prepared' ? 1 : 0)
+      expect(store.rows.transactionalEmailOutbox!.get(Number(operation.id))).toMatchObject({
+        state: 'suppressed',
+        preparedHtml: null,
+      })
+      await expect(store.actions.fenceWebsiteRecovery(Number(action.id), true)).rejects.toThrow()
+      await expect(store.actions.transition({ id: Number(action.id), to: 'confirmed' })).rejects.toThrow()
+      expect(store.rows.authActions!.get(Number(action.id))?.state).toBe('active')
+    },
+  )
+
   it('revalidates current role before a technical retry with already prepared bytes', async () => {
     const store = fixture('clinicStaff')
     await requestPasswordRecovery(store.req, { email, context: store.context })

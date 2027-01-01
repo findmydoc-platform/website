@@ -5,6 +5,7 @@ import { RecoveryCompletionShell } from './RecoveryCompletionShell.client'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 import { resolveRecoveryKeys } from '@/auth/actions/recoveryConfiguration'
+import { recoveryAllowed } from '@/auth/actions/recoveryPrincipal'
 import { readWebsiteRecoveryContext, WEBSITE_RECOVERY_COOKIE } from '@/auth/actions/websiteRecoveryContext'
 import { recoveryCompletionCopy, recoveryMetadataTitle } from '@/features/uiCopy/passwordRecovery'
 import { localizedPatientAuthPath, RECOVERY_COMPLETION_PATH } from '@/i18n/patientAuthPath'
@@ -35,7 +36,7 @@ export default async function CompleteResetPage({
       environment,
       resolveRecoveryKeys(environment),
     )
-    if (context && context.stage !== 'pending') {
+    if (context && context.stage !== 'pending' && (await recoveryAllowed(context.flow))) {
       csrf = context.csrf
       resume = context.stage !== 'confirmed'
       inquiryContinuationPending =

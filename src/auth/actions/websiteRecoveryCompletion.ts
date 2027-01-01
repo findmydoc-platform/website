@@ -12,7 +12,7 @@ import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEm
 import { bindAuthActions } from './lifecycle'
 import { authActionPolicies } from './contracts'
 import { resolveRecoveryKeys } from './recoveryConfiguration'
-import { readRecoveryPrincipal } from './recoveryPrincipal'
+import { readRecoveryPrincipal, recoveryAllowed } from './recoveryPrincipal'
 import { recoveryCorrelations } from './recoveryCorrelation'
 import { confirmedWebsiteRecovery, type WebsiteRecoveryContext } from './websiteRecoveryContext'
 import { withWebsiteRecoveryExecution, type RecoveryExecution } from './websiteRecoveryExecution'
@@ -34,6 +34,10 @@ export async function websiteRecoveryAuthority() {
   const payload = await getPayload({ config: configPromise })
   const req = await createLocalReq({}, payload)
   const actions = bindAuthActions(req, { environment, recoveryKeys: keys })
+  async function requireAccess(flow: WebsiteRecoveryContext['flow'], execution?: RecoveryExecution) {
+    if (!(await recoveryAllowed(flow, payload))) invalid()
+    execution?.assertActive()
+  }
   async function load(id: number, context?: WebsiteRecoveryContext, execution?: RecoveryExecution) {
     execution?.assertActive()
     const action = await actions.read(id).catch((error: unknown) => {
@@ -85,7 +89,7 @@ export async function websiteRecoveryAuthority() {
     const admin = await createAdminClient(execution?.signal)
     execution?.assertActive()
     const result = await admin.auth.admin.getUserById(action.supabaseSubject)
-    execution?.assertActive()
+    await requireAccess(action.actionType, execution)
     if (result.error) {
       if (result.error.status === 404 || result.error.code === 'user_not_found') invalid()
       throw new Error('RECOVERY_TEMPORARILY_UNAVAILABLE')
@@ -142,6 +146,10 @@ export async function websiteRecoveryAuthority() {
             try {
               await load(context.actionId, grant, execution)
             } catch (error) {
+              if (!(await recoveryAllowed(context.flow, payload))) {
+                await verification.discardSession().catch(() => undefined)
+                invalid()
+              }
               if (!(error instanceof InvalidWebsiteRecovery)) {
                 execution.assertActive()
                 await verification.commitSession()
@@ -188,7 +196,7 @@ export async function websiteRecoveryAuthority() {
               const reconciled = await load(action.id, grant, execution)
               if (reconciled.action.state !== 'confirmed') throw error
             }
-            execution.assertActive()
+            await requireAccess(grant.flow, execution)
             grant = { ...grant, progressInitializing: true }
             save(grant)
             await progress.write('ready', grant.progressAttempt!, execution)
@@ -220,6 +228,7 @@ export async function websiteRecoveryAuthority() {
           if (context.stage === 'pending' || !context.progressReady) invalid()
           const source = await load(context.actionId, context, execution)
           if (context.stage === 'signed-out') {
+            await requireAccess(context.flow, execution)
             await clearLocalAuthSession()
             execution.assertActive()
             return context.destination
@@ -251,7 +260,7 @@ export async function websiteRecoveryAuthority() {
             if (source.action.state === 'active') await actions.transition({ id: context.actionId, to: 'confirmed' })
             execution.assertActive()
             await actions.fenceWebsiteRecovery(context.actionId)
-            execution.assertActive()
+            await requireAccess(grant.flow, execution)
             await progress.write('started', grant.progressAttempt!, execution)
             const startedSource = await load(context.actionId, grant, execution)
             const started = progress.read(startedSource.user)
@@ -262,7 +271,7 @@ export async function websiteRecoveryAuthority() {
             )
               throw new Error('RECOVERY_TEMPORARILY_UNAVAILABLE')
             const result = await client.auth.updateUser({ password })
-            execution.assertActive()
+            await requireAccess(grant.flow, execution)
             if (result.error) {
               if (isSupabasePasswordRejection(result.error)) {
                 const nextAttempt = grant.progressAttempt! + 1
@@ -283,6 +292,7 @@ export async function websiteRecoveryAuthority() {
             execution.assertActive()
           }
           if (grant.stage === 'password-updated' && current.progress.state !== 'password-updated') {
+            await requireAccess(grant.flow, execution)
             await progress.write('password-updated', grant.progressAttempt!, execution)
             const fresh = await load(context.actionId, grant, execution)
             const success = progress.read(fresh.user)
@@ -299,11 +309,11 @@ export async function websiteRecoveryAuthority() {
           grant = { ...grant, stage: 'completed' }
           save(grant)
           const session = await client.auth.getSession()
-          execution.assertActive()
+          await requireAccess(grant.flow, execution)
           if (session.error) providerFailure(session.error)
           if (!session.data.session) invalid()
           const result = await signOutRecoverySession(session.data.session.access_token, execution.signal)
-          execution.assertActive()
+          await requireAccess(grant.flow, execution)
           if (result.error) throw new Error('RECOVERY_TEMPORARILY_UNAVAILABLE')
           save({ ...grant, stage: 'signed-out' })
           execution.assertActive()

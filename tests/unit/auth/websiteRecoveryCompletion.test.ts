@@ -22,6 +22,7 @@ const boundary = vi.hoisted(() => ({
   getUser: vi.fn(),
   getClaims: vi.fn(),
   commit: vi.fn(),
+  revoke: vi.fn(),
   update: vi.fn(),
   signOut: vi.fn(),
   clear: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
     commitSession: boundary.commit,
   }),
   clearLocalAuthSession: boundary.clear,
+  revokePendingSession: boundary.revoke,
   signOutRecoverySession: boundary.signOut,
 }))
 
@@ -81,6 +83,7 @@ describe('Website recovery at the callback HTTP boundary', () => {
     boundary.payload = storage.payload
     boundary.verify.mockReset()
     boundary.commit.mockReset().mockResolvedValue(undefined)
+    boundary.revoke.mockReset().mockResolvedValue(undefined)
     boundary.clear.mockReset().mockResolvedValue(undefined)
   })
   afterEach(() => {
@@ -301,6 +304,75 @@ describe('Website recovery at the callback HTTP boundary', () => {
       expect((await finish(grant)).status).toBe(400)
       expect(boundary.update).not.toHaveBeenCalled()
       expect(boundary.signOut).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each(['pending', 'verifying'] as const)(
+    'rejects a %s staff recovery at the switch without publishing the session',
+    async (step) => {
+      const pending = await staged('platformStaff')
+      if (step === 'pending') vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      else {
+        const { data } = await boundary.getUser()
+        boundary.verify.mockReset().mockImplementationOnce(async () => {
+          vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+          return syntheticEmailVerification(data.user, 'recovery')
+        })
+      }
+      const response = await submit(pending)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ code: 'INVALID_OR_EXPIRED_LINK' })
+      expect(boundary.verify).toHaveBeenCalledTimes(step === 'pending' ? 0 : 1)
+      expect(boundary.revoke).toHaveBeenCalledTimes(step === 'pending' ? 0 : 1)
+      expect(boundary.commit).not.toHaveBeenCalled()
+      expect(boundary.adminUpdate).not.toHaveBeenCalled()
+      expect(boundary.signOut).not.toHaveBeenCalled()
+      expect(storage.rows.authActions!.get(pending.id)?.state).toBe('active')
+    },
+  )
+
+  test('checks the staff policy after the final identity lookup and before the password call', async () => {
+    const grant = await confirmed('platformStaff')
+    const { data } = await boundary.getUser()
+    boundary.adminUser.mockImplementation(async () => {
+      if (boundary.adminUpdate.mock.calls.length === 2) vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      return { data, error: null }
+    })
+    expect((await finish(grant)).status).toBe(400)
+    expect(boundary.adminUpdate).toHaveBeenCalledTimes(2)
+    expect(boundary.update).not.toHaveBeenCalled()
+    expect(boundary.signOut).not.toHaveBeenCalled()
+    expect((await finish(grant)).status).toBe(400)
+    expect(storage.rows.authActions!.get(grant.id)?.state).toBe('confirmed')
+  })
+
+  test.each(['ready', 'started', 'password-updated', 'completed', 'signed-out'] as const)(
+    'does not resume %s staff recovery after closure',
+    async (stage) => {
+      const grant = await confirmed('platformStaff')
+      if (stage !== 'ready') {
+        if (stage === 'started') boundary.update.mockResolvedValueOnce({ data: { user: null }, error: { status: 503 } })
+        if (stage === 'password-updated') {
+          const perform = boundary.adminUpdate.getMockImplementation()!
+          boundary.adminUpdate.mockImplementationOnce(perform).mockRejectedValueOnce(new Error('offline'))
+        }
+        if (stage === 'completed') boundary.signOut.mockResolvedValueOnce({ error: { status: 503 } })
+        if (stage === 'signed-out') boundary.clear.mockRejectedValueOnce(new Error('offline'))
+        const first = await finish(grant)
+        expect(first.status).toBe(503)
+        if (stage !== 'started') {
+          const cookie = first.cookies.get('findmydoc_website_recovery')!
+          expect(readWebsiteRecoveryContext(cookie.value, 'test', [key])?.stage).toBe(stage)
+          grant.cookie = cookie.name + '=' + cookie.value
+        }
+      }
+      vi.clearAllMocks()
+      vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      expect((await finish(grant)).status).toBe(400)
+      expect(boundary.adminUpdate).not.toHaveBeenCalled()
+      expect(boundary.update).not.toHaveBeenCalled()
+      expect(boundary.signOut).not.toHaveBeenCalled()
+      expect(boundary.clear).not.toHaveBeenCalled()
     },
   )
 

@@ -13,11 +13,10 @@ import { z } from 'zod'
 import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { inspectRecoveryContext, type RecoveryContext, type RecoveryKey } from './recoveryContext'
 import { recoveryCorrelations, recoveryWindowMs, recoveryCooldownMs, recoveryHourlyLimit } from './recoveryCorrelation'
-import { findRecoveryPrincipal, recoveryActionTypes } from './recoveryPrincipal'
+import { findRecoveryPrincipal, readRecoveryPrincipal, recoveryActionTypes, recoveryAllowed } from './recoveryPrincipal'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { findClinicInvitationPrincipal } from './clinicInvitationPrincipal'
 import { bindProtocolPasswordCompletion } from './protocol/passwordCompletion'
-import { readRecoveryPrincipal } from './recoveryPrincipal'
 import type { DashboardActionFlow } from './contracts'
 import type { AuthAction, ClinicStaff } from '@/payload-types'
 import {
@@ -565,6 +564,7 @@ export function bindAuthActions(
     actionType: CreateInput['actionType'],
     principal: Principal | undefined,
   ) {
+    if (!(await recoveryAllowed(actionType, internalReq.payload))) throw new AuthActionError('invalid-command')
     if (!principal) {
       if (actionType !== 'patient-verification') throw new AuthActionError('invalid-command')
       return
@@ -1302,6 +1302,7 @@ export function bindAuthActions(
       return transaction(async (internalReq, scope) => {
         const action = await requireAction(internalReq, actionId)
         if (
+          !(await recoveryAllowed(action.actionType, internalReq.payload)) ||
           !['patient-recovery', 'platform-recovery'].includes(action.actionType) ||
           !['active', 'confirmed'].includes(action.state) ||
           !action.principal ||

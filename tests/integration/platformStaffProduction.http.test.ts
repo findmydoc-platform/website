@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest } from 'next/server'
-import { getPayload, handleEndpoints } from 'payload'
+import { createLocalReq, getPayload, handleEndpoints } from 'payload'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import config from '@payload-config'
 import { POST as login } from '@/app/api/auth/login/route'
 import { POST as workspace } from '@/app/api/auth/workspace/route'
+import { bindAuthActions } from '@/auth/actions/lifecycle'
+import { websiteRecoveryContext } from '@/auth/actions/recoveryContext'
 import { publishStaffRelease, readStaffRelease } from '@/auth/actions/protocol/storage'
 import { proxy } from '@/proxy'
 import { buildRichText } from '../fixtures/richText'
@@ -141,6 +143,18 @@ it('preserves the administrator and drafts while retiring password access across
     const approved = new Map(browser)
     const google = bearer(await provider.session())
     expect((await api('platformStaff/' + staff.id, google)).status).toBe(200)
+    let now = Date.now()
+    const actions = bindAuthActions(await createLocalReq({}, payload), {
+      environment: 'production',
+      now: () => now,
+      recoveryKeys: [{ version: 'offline', secret: randomUUID() }],
+    })
+    const context = () =>
+      websiteRecoveryContext(new Request(origin, { headers: { 'x-vercel-forwarded-for': '198.51.100.8' } }))
+    const earlier = await actions.reserveRecovery({ email, context: context() })
+    expect(earlier).toMatchObject({ state: 'pending', actionType: 'platform-recovery', supabaseSubject: subject })
+    const id = earlier!.id
+    await actions.transition({ id, to: 'active' })
     await offline(() =>
       publishStaffRelease(payload, trial, {
         phase: 'google-only',
@@ -148,6 +162,16 @@ it('preserves the administrator and drafts while retiring password access across
         workspace: productionWorkspace,
       }),
     )
+    now += 300000
+    expect(await actions.reserveRecovery({ email, context: context() })).toBeNull()
+    await expect(actions.fenceWebsiteRecovery(id, true)).rejects.toThrow()
+    await expect(actions.transition({ id, to: 'confirmed' })).rejects.toThrow()
+    expect(await actions.read(id)).toMatchObject({ state: 'active' })
+    await actions.transition({ id, to: 'revoked' })
+    now += 3600000
+    expect(await actions.sweepRecovery()).toEqual({ deleted: 4 })
+    now += 730 * 86400000
+    await actions.sweep()
     expect((await password()).status).toBe(403)
     expect((await login(postTo('login', { ...credentials, allowedUserTypes: ['patient', 'platform'] }))).status).toBe(
       403,

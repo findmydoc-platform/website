@@ -1390,7 +1390,7 @@ const queueChangeCursor = (
       item.lastActivityAt,
       item.unread,
       item.clinic,
-      trashedMessages.get(item.id) ?? [],
+      ...(trashedMessages.get(item.id) ?? []),
     ]),
   )
 

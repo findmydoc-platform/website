@@ -69,6 +69,8 @@ const requestRegisteredPayloadEndpoint = (path: string, token?: string, body: un
     }),
   })
 
+const futureReviewAt = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1_000).toISOString()
+
 describe('inquiry retention registered Payload HTTP boundary', () => {
   let payload: Payload
   let clinicId: number
@@ -259,7 +261,7 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
       {
         reasonCategory: 'regulatory-review',
         responsibleFunction: 'data-protection',
-        reviewAt: '2027-01-01T00:00:00.000Z',
+        reviewAt: futureReviewAt(),
         targetId: String(operationalInquiryId),
         targetType: 'inquiry',
       },

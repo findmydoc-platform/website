@@ -175,6 +175,18 @@ describe('Private per-session Workspace grant', () => {
     await expect(pending).rejects.toThrow('Staff grant transaction changed.')
   })
 
+  it('honors committed v1 staff grants from a second instance without writing grants during cleanup', async () => {
+    const key = 'auth-workspace:v1:capabilities:74f4c4f9fb64a87b37a082d7c3fd0e032aa2db28def6fd7709f57e140a689eb3'
+    const data = { [moderation]: 109, [retention]: 115 }
+    const previous = { key, id: ++sequence, data }
+    records.set(key, previous)
+    const peer = Object.create(payload) as Payload
+    peer.secret = randomUUID()
+    expect(await readGrantVersions(peer, 12)).toEqual(data)
+    expect(await lockStaffGrants({ payload: peer, transactionID: randomUUID() } as PayloadRequest, 12)).toEqual(data)
+    expect(records.get(key)).toEqual(previous)
+  })
+
   it('preserves new grants on a delayed removal and retires them after a later confirmed recheck', async () => {
     const active = binding()
     await approveSession(payload, active, staff, Date.now())
@@ -469,6 +481,7 @@ describe('Private per-session Workspace grant', () => {
     const first = { ...active, revision: await workspaceRevision(payload, subject) }
     const peer = { ...first, sessionId: randomUUID() }
     expect(await approveSession(payload, first, staff, Date.now())).toBe(true)
+    expect(await approveSession(payload, { ...active, sessionId: randomUUID() }, staff, Date.now())).toBe(false)
     expect(await approveSession(payload, peer, staff, Date.now())).toBe(true)
     await revokeWorkspaceAccess(payload, first, staff, 'removed')
     await revokeWorkspaceAccess(payload, first, staff, 'suspended')
@@ -484,6 +497,35 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, first)).toBeNull()
     expect(await approvedStaff(payload, peer)).toBeNull()
     expect(payload.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the original revision of a settled v1 marker while rotating its storage record on new suspension', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue(principal)
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const marker = Array.from(records.values())[0]!
+    const revision = marker.id
+    records.set(marker.key, { ...marker, id: ++sequence, data: { revision } })
+    const restored = { ...active, revision: await workspaceRevision(payload, subject) }
+    expect(restored.revision?.version).toBe(revision)
+    expect(await approveSession(payload, restored, staff, Date.now())).toBe(true)
+    expect(await approvedStaff(payload, active)).toMatchObject(staff)
+    await revokeWorkspaceAccess(payload, restored, staff, 'suspended')
+    expect(await approvedStaff(payload, active)).toBeNull()
+  })
+
+  it('requires the newest suspension for a positive result even if the earlier one also saw suspension', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue(principal)
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const earlier = { ...active, revision: await workspaceRevision(payload, subject) }
+    await revokeWorkspaceAccess(payload, earlier, staff, 'suspended')
+    const latest = { ...active, revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, latest, staff, Date.now())).toBe(true)
+    const delayed = { ...earlier, sessionId: randomUUID() }
+    expect(await approveSession(payload, delayed, staff, Date.now())).toBe(false)
+    expect(await approvedStaff(payload, delayed)).toBeNull()
+    expect(await approvedStaff(payload, latest)).toMatchObject(staff)
   })
 
   it('honors pending group loss after a different server stored the v1 suspension', async () => {

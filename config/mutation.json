@@ -456,7 +456,7 @@
       ]
     },
     "workspace-spent": {
-      "mutate": "src/auth/workspace/approvals.ts:132-145",
+      "mutate": "src/auth/workspace/approvals.ts:135-148",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -534,7 +534,7 @@
       "dependencies": ["src/auth/workspace/configuration.ts"]
     },
     "workspace-grant": {
-      "mutate": "src/auth/workspace/approvals.ts:212-222",
+      "mutate": "src/auth/workspace/approvals.ts:226-236",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -542,13 +542,14 @@
         "src/auth/workspace/storageScope.ts",
         "src/auth/utilities/principalBinding.ts",
         "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/eligibility.ts",
         "tests/fixtures/workspaceSignIn.ts",
         "tests/unit/helpers/abortTimeout.ts",
         "src/auth/workspace/timing.ts"
       ]
     },
     "workspace-recheck": {
-      "mutate": "src/auth/workspace/approvals.ts:410-417",
+      "mutate": "src/auth/workspace/approvals.ts:451-458",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -565,7 +566,7 @@
       ]
     },
     "workspace-lease": {
-      "mutate": "src/auth/workspace/approvals.ts:346-356",
+      "mutate": "src/auth/workspace/approvals.ts:382-392",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -582,7 +583,7 @@
       ]
     },
     "workspace-claim": {
-      "mutate": "src/auth/workspace/approvals.ts:370-383",
+      "mutate": "src/auth/workspace/approvals.ts:406-424",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -626,7 +627,7 @@
       ]
     },
     "workspace-revision": {
-      "mutate": "src/auth/workspace/approvals.ts:147-187",
+      "mutate": "src/auth/workspace/approvals.ts:150-219",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -643,7 +644,7 @@
       ]
     },
     "workspace-revocation": {
-      "mutate": "src/auth/workspace/approvals.ts:274-324",
+      "mutate": "src/auth/workspace/approvals.ts:310-360",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -652,6 +653,7 @@
         "src/auth/utilities/principalBinding.ts",
         "src/auth/workspace/configuration.ts",
         "src/auth/utilities/emailNormalization.ts",
+        "src/auth/workspace/eligibility.ts",
         "tests/fixtures/workspaceSignIn.ts",
         "tests/unit/helpers/abortTimeout.ts",
         "src/auth/workspace/timing.ts",
@@ -659,7 +661,7 @@
       ]
     },
     "workspace-cleanup": {
-      "mutate": "src/auth/workspace/approvals.ts:230-265",
+      "mutate": "src/auth/workspace/approvals.ts:244-301",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
         "tests/unit/helpers/workspaceGrantStore.ts",
@@ -668,6 +670,7 @@
         "src/auth/utilities/principalBinding.ts",
         "src/auth/workspace/configuration.ts",
         "src/auth/utilities/emailNormalization.ts",
+        "src/auth/workspace/eligibility.ts",
         "tests/fixtures/workspaceSignIn.ts",
         "tests/unit/helpers/abortTimeout.ts",
         "src/auth/workspace/timing.ts",
@@ -768,7 +771,7 @@
       ]
     },
     "workspace-confirmation": {
-      "mutate": "src/auth/workspace/signIn.ts:91-98",
+      "mutate": "src/auth/workspace/signIn.ts:79-98",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/auth/workspace/access.ts",
@@ -777,6 +780,7 @@
         "src/auth/utilities/principalBinding.ts",
         "src/auth/utilities/principalReservation.ts",
         "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/eligibility.ts",
         "tests/fixtures/workspaceSignIn.ts"
       ]
     },

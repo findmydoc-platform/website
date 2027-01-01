@@ -89,6 +89,7 @@ export async function updateRatingTargets(req: PayloadRequest, targets: RatingTa
         depth: 0,
         req,
         overrideAccess: true,
+        trash: true,
         limit: ids.length,
         pagination: false,
         where: { id: { in: ids } },
@@ -101,19 +102,35 @@ export async function updateRatingTargets(req: PayloadRequest, targets: RatingTa
   }
 }
 
+const doctorRatingWrites = new WeakMap<
+  PayloadRequest,
+  { id: RatingTarget['id']; transactionID: NonNullable<PayloadRequest['transactionID']> }
+>()
+
+export function isDoctorRatingWrite(req: PayloadRequest, doctorId: unknown) {
+  const write = doctorRatingWrites.get(req)
+  return write !== undefined && write.id === doctorId && write.transactionID === req.transactionID
+}
+
 export async function writeRatingDifference(req: PayloadRequest, { collection, id, after }: RatingDifference) {
   const parentContext = req.context
+  if (collection === 'doctors' && req.transactionID != null) {
+    if (doctorRatingWrites.has(req)) throw new Error('Nested doctor rating update.')
+    doctorRatingWrites.set(req, { id, transactionID: req.transactionID })
+  }
   try {
     return await req.payload.update({
       collection,
       id,
       data: { averageRating: after },
       depth: 0,
+      trash: true,
       context: { ...parentContext, skipHooks: true },
       overrideAccess: true,
       req,
     })
   } finally {
+    if (collection === 'doctors') doctorRatingWrites.delete(req)
     req.context = parentContext
   }
 }

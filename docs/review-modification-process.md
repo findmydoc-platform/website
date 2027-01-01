@@ -63,6 +63,16 @@ and reads their public reviews in ascending ID order, 500 at a time. Each review
 clinic, doctor or treatment. The stored average is null only when no public review remains. A failed read or write
 aborts the operation.
 
+A clinic, doctor or treatment in the trash still receives rating updates. Reviews in the trash never count.
+Updating a rating preserves the deletion date. Staff must restore the record explicitly before it can appear
+again. When Payload hides a trashed relation in a populated response, the hook uses the previous ID for an
+unchanged link and reads the saved review for a changed link. If the deletion response could omit a link,
+the hook captures the IDs before Payload deletes the review. The response still hides the trashed relation.
+
+During a doctor's rating update, the authorization checks can read the group ID of the doctor's trashed clinic.
+This lookup applies only to that doctor and transaction. Public cache lookups continue to exclude trashed
+profiles. A missing profile does not abort the review transaction.
+
 ### Reconcile historical ratings
 
 Only a current platform administrator can run the reconciliation. Use an authenticated request from the configured
@@ -77,8 +87,8 @@ real data. Send a JSON body of up to 2,048 bytes to `POST /api/reviews/reconcile
    ```
 
 2. Review `checked`, `written` and `differences`. Each difference lists the target ID and the old and calculated
-   averages. The scan includes records without reviews. For the next batch pass `nextAfterId` as `afterId`.
-   A null cursor ends this collection. Valid batch sizes are 1 to 25.
+   averages. The scan includes records in the trash and records without reviews. For the next batch pass
+   `nextAfterId` as `afterId`. A null cursor ends this collection. Valid batch sizes are 1 to 25.
 3. To correct approved batches, repeat the requests with `"mode": "apply"`. The server rereads the current public
    contributions. It accepts no supplied average. Use the same starting cursor and a smaller batch to limit a run.
 4. Save the last successful cursor for each collection and mode. On a 503 or lost response, repeat the same batch
@@ -91,8 +101,9 @@ real data. Send a JSON body of up to 2,048 bytes to `POST /api/reviews/reconcile
 The server checks a batch inside one serializable review command. Before writing any differences, it takes the
 same transaction barrier as native review changes. On a serialization conflict it retries the batch with fresh
 inputs, up to three attempts. A successful correction stores the public identities needed for refresh in
-`payload-kv` in the same transaction. After commit the existing clinic cache planner refreshes the affected
-profiles and shared pages. The server clears the pending record only after the executor reports success.
+`payload-kv` in the same transaction. Corrections to records in the trash do not trigger a public cache refresh.
+After commit the existing clinic cache planner refreshes the affected profiles and shared pages. The server
+clears the pending record only after the executor reports success.
 
 ## Public clinic review directory
 

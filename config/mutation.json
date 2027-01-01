@@ -49,7 +49,7 @@
       ]
     },
     "tag-cache-hooks": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:810-811",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:812-813",
       "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
       "dependencies": [
         "src/collections/Tags.ts",

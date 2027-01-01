@@ -53,7 +53,7 @@ export const prepareRatingOperation: CollectionBeforeOperationHook = ({ operatio
   if (!normalizeNativeFinalWriteOperation(operation)) return args
   operations.delete(req)
   if (req.context.skipHooks) return args
-  const projected = 'select' in args && Boolean(args.select)
+  const projected = ('select' in args && Boolean(args.select)) || (operation === 'delete' && args.depth !== 0)
   const bulk = 'where' in args && Boolean(args.where)
   if (projected || bulk) operations.set(req, { projected, deleting: new Map(), targets: bulk ? new Map() : undefined })
   return args
@@ -83,9 +83,21 @@ async function updateRatings(req: PayloadRequest, current?: RatingSource, previo
   if (!deferred) await updateRatingTargets(req, Array.from(targets.values()))
 }
 
-export const updateAverageRatingsAfterChange: CollectionAfterChangeHook = async ({ doc, previousDoc, req }) => {
+export const updateAverageRatingsAfterChange: CollectionAfterChangeHook = async ({ data, doc, previousDoc, req }) => {
   if (req.context.skipHooks) return doc
-  const source = operations.get(req)?.projected ? await readSource(req, doc.id) : doc
+  let source: RatingSource = doc
+  if (operations.get(req)?.projected) source = await readSource(req, doc.id)
+  else if (isReviewPubliclyVisible(doc)) {
+    for (const field of Object.values(ratingRelation)) {
+      if (doc[field] !== null) continue
+      const prior = getEntityId(previousDoc?.[field])
+      if (prior === null || (data[field] != null && String(getEntityId(data[field])) !== String(prior))) {
+        source = await readSource(req, doc.id)
+        break
+      }
+      source = { ...source, [field]: prior }
+    }
+  }
   await updateRatings(req, source, previousDoc)
   return doc
 }

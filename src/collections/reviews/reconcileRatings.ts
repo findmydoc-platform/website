@@ -67,6 +67,7 @@ export const reconcileRatings: PayloadHandler = async (req) => {
       const candidates = await req.payload.find({
         collection,
         depth: 0,
+        trash: true,
         overrideAccess: true,
         req,
         limit: batchSize + 1,
@@ -86,7 +87,11 @@ export const reconcileRatings: PayloadHandler = async (req) => {
         await prepareClinicNotificationCapture(req)
         for (const difference of differences) changed.push(await writeRatingDifference(req, difference))
       }
-      const pending = await stageRatingRefresh(req, collection, changed)
+      const pending = await stageRatingRefresh(
+        req,
+        collection,
+        changed.filter(({ deletedAt }) => !deletedAt),
+      )
       return {
         report: { collection, mode, nextAfterId, checked: targets.length, written: changed.length, differences },
         pending,

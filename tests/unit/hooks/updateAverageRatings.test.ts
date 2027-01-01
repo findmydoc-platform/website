@@ -204,6 +204,66 @@ describe('updateAverageRatings hooks', () => {
     expect(payload.update).not.toHaveBeenCalled()
   })
 
+  it('skips a text edit when the populated response hides a trashed doctor', async () => {
+    const { payload, req, reviews } = createReq()
+    reviews.mockResolvedValue({ docs: [] })
+    const previousDoc = {
+      id: 8,
+      clinic: 9,
+      doctor: 10,
+      treatment: 11,
+      status: 'approved',
+      starRating: 3.75,
+      comment: 'Original',
+    }
+    const data = { comment: 'Edited' }
+    const doc = { ...previousDoc, ...data, doctor: null }
+    const result = await updateAverageRatingsAfterChange({
+      collection: mockCollection,
+      context: req.context,
+      data,
+      doc,
+      operation: 'update',
+      previousDoc,
+      req,
+    })
+    expect(result).toBe(doc)
+    expect(doc.doctor).toBeNull()
+    expect(payload.find).not.toHaveBeenCalled()
+    expect(payload.findByID).not.toHaveBeenCalled()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('uses the stored IDs on a move to a hidden doctor without changing the response', async () => {
+    const { payload, req, reviews } = createReq()
+    const previousDoc = { id: 8, clinic: 9, doctor: 10, treatment: 11, status: 'approved', starRating: 3.75 }
+    const current = { ...previousDoc, doctor: 12 }
+    const doc = { ...current, doctor: null }
+    payload.findByID.mockResolvedValue(current)
+    reviews.mockResolvedValue({ docs: [current] })
+    const result = await updateAverageRatingsAfterChange({
+      collection: mockCollection,
+      context: req.context,
+      data: { doctor: 12 },
+      doc,
+      operation: 'update',
+      previousDoc,
+      req,
+    })
+    expect(result).toBe(doc)
+    expect(doc.doctor).toBeNull()
+    expect(payload.findByID).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ collection: 'reviews', id: 8, depth: 0, req }),
+    )
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    expect(payload.update).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'doctors', id: 10, data: { averageRating: null } }),
+    )
+    expect(payload.update).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'doctors', id: 12, data: { averageRating: 3.75 }, trash: true, req }),
+    )
+  })
+
   it('recomputes a decimal star edit on the same target', async () => {
     const { payload, req, reviews } = createReq()
     reviews.mockResolvedValue({ docs: [{ id: 17, starRating: 3.75 }] })
@@ -249,25 +309,39 @@ describe('updateAverageRatings hooks', () => {
     expect(payload.update).not.toHaveBeenCalled()
   })
 
-  it('skips all work when the hook context already disabled nested hooks', async () => {
-    const { payload, req } = createReq()
+  it('skips an approved review only while nested hooks are disabled', async () => {
+    const { payload, req, reviews } = createReq()
+    const doc = {
+      id: 11,
+      clinic: 33,
+      status: 'approved',
+      withdrawalState: 'active',
+      publicMeasure: 'none',
+      starRating: 3.75,
+    }
+    reviews.mockResolvedValue({ docs: [{ id: doc.id, starRating: doc.starRating }] })
+    const create = () =>
+      updateAverageRatingsAfterChange({
+        collection: mockCollection,
+        context: req.context,
+        data: doc,
+        doc,
+        operation: 'create',
+        previousDoc: undefined,
+        req,
+      })
+
     req.context = { skipHooks: true }
-    const doc: ReviewDoc = { id: 11, clinic: 'clinic-1' }
-
-    const result = await updateAverageRatingsAfterChange({
-      collection: mockCollection,
-      context: req.context,
-      data: {},
-      doc,
-      operation: 'update',
-      previousDoc: undefined,
-      req,
-    })
-
-    expect(result).toBe(doc)
+    expect(await create()).toBe(doc)
     expect(payload.find).not.toHaveBeenCalled()
     expect(payload.findByID).not.toHaveBeenCalled()
     expect(payload.update).not.toHaveBeenCalled()
+
+    req.context = {}
+    expect(await create()).toBe(doc)
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ collection: 'clinics', id: 33, data: { averageRating: 3.75 } }),
+    )
   })
 
   it.each([

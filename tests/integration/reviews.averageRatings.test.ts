@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
 import { createLocalReq, getPayload } from 'payload'
-import { revalidateTag } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import type { Payload } from 'payload'
 import config from '@payload-config'
 import { reconcileRatings } from '@/collections/reviews/reconcileRatings'
@@ -325,15 +325,22 @@ describe('Review average ratings hooks', () => {
       depth: 0,
     })
     expect(await average()).toBe(3.75)
-    await payload.delete({ collection: 'reviews', id: review.id, select: { reviewDate: true }, depth: 0 })
+    await payload.delete({
+      collection: 'reviews',
+      overrideAccess: true,
+      id: review.id,
+      select: { reviewDate: true },
+      depth: 0,
+    })
     expect(await average()).toBeNull()
   })
 
-  async function historicalReview(suffix: string) {
+  async function createRatingFixture(suffix: string, skipHooks = false) {
     const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: slugPrefix + suffix })
     const template = (await payload.find({ collection: 'treatments', limit: 1, depth: 0 })).docs[0]!
     const treatment = await payload.create({
       collection: 'treatments',
+      overrideAccess: true,
       depth: 0,
       data: {
         name: slugPrefix + suffix,
@@ -357,18 +364,185 @@ describe('Review average ratings hooks', () => {
     } as const
     const review = await payload.create({
       collection: 'reviews',
+      overrideAccess: true,
       data,
       depth: 0,
-      context: { skipHooks: true, disableRevalidate: true },
+      context: { skipHooks, disableRevalidate: true },
     })
     return { clinic, doctor, treatment, review, data }
   }
+
+  const historicalReview = (suffix: string) => createRatingFixture(suffix, true)
+
+  it.each([
+    ['clinics', 0],
+    ['clinics', 1],
+    ['doctors', 1],
+    ['treatments', 1],
+  ] as const)(
+    'clears the last public rating while the target in %s stays in the trash at depth %i',
+    async (collection, depth) => {
+      const { clinic, doctor, treatment, review } = await createRatingFixture('-trashed-' + collection + depth)
+      const id = { clinics: clinic.id, doctors: doctor.id, treatments: treatment.id }[collection]
+      const target = { collection, id, depth: 0, overrideAccess: true }
+      const deletedAt = new Date().toISOString()
+      expect((await payload.findByID(target)).averageRating).toBe(3.75)
+      await payload.update({ ...target, data: { deletedAt } })
+      let deleted = false
+      try {
+        await payload.delete({ collection: 'reviews', id: review.id, overrideAccess: true, depth })
+        deleted = true
+        const hidden = await payload.findByID({ ...target, trash: true })
+        expect(hidden.deletedAt).toBe(deletedAt)
+        expect(await payload.findByID({ ...target, disableErrors: true })).toBeNull()
+        expect(hidden.averageRating).toBeNull()
+      } finally {
+        await payload.update({ ...target, data: { deletedAt: null }, trash: true })
+        if (!deleted) await payload.delete({ collection: 'reviews', id: review.id, overrideAccess: true })
+      }
+      expect((await payload.findByID(target)).averageRating).toBeNull()
+    },
+    60000,
+  )
+
+  it('tracks a review made public again while its doctor stays in the trash', async () => {
+    const { doctor, review } = await createRatingFixture('-trashed-doctor-review')
+    const target = { collection: 'doctors', id: doctor.id, depth: 0, overrideAccess: true } as const
+    const source = { collection: 'reviews', id: review.id, overrideAccess: true } as const
+    const deletedAt = new Date().toISOString()
+    await payload.update({ ...target, data: { deletedAt } })
+    let deleted = false
+    try {
+      await payload.update({ ...source, data: { publicMeasure: 'removed' } })
+      expect((await payload.findByID({ ...target, trash: true })).averageRating).toBeNull()
+      await payload.update({ ...source, data: { publicMeasure: 'none' } })
+      expect(await payload.findByID({ ...target, trash: true })).toMatchObject({ deletedAt, averageRating: 3.75 })
+      await payload.delete({ ...source, select: { reviewDate: true }, depth: 0 })
+      deleted = true
+    } finally {
+      await payload.update({ ...target, data: { deletedAt: null }, trash: true })
+      if (!deleted) await payload.delete(source)
+    }
+    expect((await payload.findByID(target)).averageRating).toBeNull()
+  }, 60000)
+
+  it('keeps ordinary doctor writes blocked while the clinic stays in the trash', async () => {
+    const { clinic, doctor, review } = await createRatingFixture('-blocked')
+    const user = asPayloadStaffUser(
+      await createPlatformTestUser(payload, {
+        emailPrefix: slugPrefix + '-blocked-staff',
+        createdStaffIds,
+      }),
+    )
+    const edit = () =>
+      payload.update({
+        collection: 'doctors',
+        id: doctor.id,
+        user,
+        overrideAccess: false,
+        depth: 0,
+        data: { firstName: 'Updated' },
+      })
+    await payload.update({
+      collection: 'clinics',
+      id: clinic.id,
+      data: { deletedAt: new Date().toISOString() },
+      overrideAccess: true,
+      depth: 0,
+    })
+    try {
+      await expect(edit()).rejects.toMatchObject({ status: 404 })
+      await expect(
+        payload.update({
+          collection: 'doctors',
+          id: doctor.id,
+          user,
+          depth: 0,
+          overrideAccess: true,
+          data: { averageRating: 1.25 },
+          trash: true,
+          context: { skipHooks: true },
+        }),
+      ).rejects.toMatchObject({ status: 404 })
+      expect(
+        (await payload.findByID({ collection: 'doctors', id: doctor.id, depth: 0, overrideAccess: true }))
+          .averageRating,
+      ).toBe(3.75)
+    } finally {
+      await payload.update({
+        collection: 'clinics',
+        id: clinic.id,
+        data: { deletedAt: null },
+        trash: true,
+        overrideAccess: true,
+        depth: 0,
+      })
+      await payload.delete({ collection: 'reviews', id: review.id, overrideAccess: true })
+    }
+    expect((await edit()).firstName).toBe('Updated')
+  }, 60000)
+
+  it('repairs trashed targets without counting trashed reviews or refreshing public caches', async () => {
+    const { clinic, doctor, treatment, review, data } = await historicalReview('-trash-history')
+    const deletedAt = new Date().toISOString()
+    const deleted = await payload.create({
+      collection: 'reviews',
+      depth: 0,
+      overrideAccess: true,
+      data: { ...data, patient: await createReviewPatient(payload, 'trash-excluded'), starRating: 1.25, deletedAt },
+      context: { skipHooks: true, disableRevalidate: true },
+    })
+    const request = await adminRequests(payload, slugPrefix + '-trash-admin')
+    try {
+      expect(
+        await payload.findByID({ collection: 'reviews', id: deleted.id, disableErrors: true, overrideAccess: true }),
+      ).toBeNull()
+      for (const [collection, id] of [
+        ['clinics', clinic.id],
+        ['doctors', doctor.id],
+        ['treatments', treatment.id],
+      ] as const) {
+        const target = { collection, id, depth: 0, overrideAccess: true }
+        const batch = { collection, afterId: id - 1, batchSize: 1 }
+        const run = async (mode: 'dry-run' | 'apply') => {
+          const result = await reconcileRatings(await request({ ...batch, mode }))
+          expect(result.status).toBe(200)
+          return result.json()
+        }
+        await payload.update({ ...target, data: { deletedAt } })
+        try {
+          vi.mocked(revalidateTag).mockClear()
+          vi.mocked(revalidatePath).mockClear()
+          const differences = [{ id, before: null, after: 3.75 }]
+          expect(await run('dry-run')).toMatchObject({ checked: 1, written: 0, differences })
+          expect((await payload.findByID({ ...target, trash: true })).averageRating).toBeNull()
+          expect(await run('apply')).toMatchObject({ checked: 1, written: 1, differences })
+          expect(await run('apply')).toMatchObject({ checked: 1, written: 0, differences: [] })
+          expect(await payload.findByID({ ...target, trash: true })).toMatchObject({ deletedAt, averageRating: 3.75 })
+          expect(await payload.findByID({ ...target, disableErrors: true })).toBeNull()
+          expect(revalidateTag).not.toHaveBeenCalled()
+          expect(revalidatePath).not.toHaveBeenCalled()
+        } finally {
+          await payload.update({ ...target, trash: true, data: { deletedAt: null } })
+        }
+        expect((await payload.findByID(target)).averageRating).toBe(3.75)
+      }
+    } finally {
+      await payload.delete({
+        collection: 'reviews',
+        where: { id: { in: [review.id, deleted.id] } },
+        trash: true,
+        overrideAccess: true,
+      })
+    }
+  }, 60000)
 
   it('repairs historical differences in restartable batches, including targets with no public reviews', async () => {
     const { clinic, doctor, treatment, review } = await historicalReview('-history')
     try {
       const empty = await payload.create({
         collection: 'treatments',
+        overrideAccess: true,
         depth: 0,
         data: {
           name: slugPrefix + '-empty',
@@ -425,7 +599,7 @@ describe('Review average ratings hooks', () => {
         }
       }
     } finally {
-      await payload.delete({ collection: 'reviews', id: review.id })
+      await payload.delete({ collection: 'reviews', overrideAccess: true, id: review.id })
     }
   }, 60000)
 
@@ -456,7 +630,7 @@ describe('Review average ratings hooks', () => {
       expect((await payload.findByID({ collection: 'clinics', id: clinic.id, depth: 0 })).averageRating).toBe(4.75)
     } finally {
       reads.mockRestore()
-      await payload.delete({ collection: 'reviews', id: review.id })
+      await payload.delete({ collection: 'reviews', overrideAccess: true, id: review.id })
     }
   }, 60000)
 
@@ -482,7 +656,7 @@ describe('Review average ratings hooks', () => {
       }
     } finally {
       writes.mockRestore()
-      await payload.delete({ collection: 'reviews', id: review.id })
+      await payload.delete({ collection: 'reviews', overrideAccess: true, id: review.id })
     }
   }, 60000)
 
@@ -507,7 +681,7 @@ describe('Review average ratings hooks', () => {
         expect(records.docs.map(({ averageRating }) => averageRating)).toEqual(ids.map(() => 4.25))
       }
     } finally {
-      await payload.delete({ collection: 'reviews', where })
+      await payload.delete({ collection: 'reviews', overrideAccess: true, where })
     }
   }, 60000)
 
@@ -515,6 +689,7 @@ describe('Review average ratings hooks', () => {
     const { clinic, review, data } = await historicalReview('-bulk')
     const second = await payload.create({
       collection: 'reviews',
+      overrideAccess: true,
       data: { ...data, patient: await createReviewPatient(payload, 'second'), starRating: 2.25 },
       depth: 0,
     })
@@ -531,7 +706,13 @@ describe('Review average ratings hooks', () => {
     })
     expect(result.errors).toEqual([])
     expect(await average()).toBe(4.5)
-    const removal = await payload.delete({ collection: 'reviews', where, depth: 0, select: { reviewDate: true } })
+    const removal = await payload.delete({
+      collection: 'reviews',
+      overrideAccess: true,
+      where,
+      depth: 0,
+      select: { reviewDate: true },
+    })
     expect(removal.errors).toEqual([])
     expect(await average()).toBeNull()
   }, 60000)

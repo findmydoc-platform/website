@@ -3,6 +3,7 @@ import { guardPairLoss, scopePairOperation, verifyPairLoss } from '@/features/cl
 import type { CollectionBeforeDeleteHook } from 'payload'
 import { publicPairAccess } from '@/features/clinicPairs/eligibility'
 import { type ActivationTarget, guardConditionalActivation, guardPairChange } from '@/features/clinicPairs/activation'
+import { isDoctorRatingWrite } from '@/collections/reviews/ratings'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { APIError, type Access, type CollectionBeforeChangeHook, type PayloadRequest, type Where } from 'payload'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
@@ -102,12 +103,23 @@ async function sourceClinic(
   return clinicId
 }
 
-export async function protectDoctorClinics(req: PayloadRequest, ids: readonly number[]): Promise<void> {
+export async function protectDoctorClinics(
+  req: PayloadRequest,
+  ids: readonly number[],
+  doctorId?: unknown,
+): Promise<void> {
   if (!ids.length) throw denied()
   const keys = ids.map(notificationClinicAuthorizationKey)
   if (req.user?.collection === 'clinicStaff') keys.push(clinicStaffAuthorizationKey(req.user.id))
   for (const id of [...new Set(ids)]) {
-    const clinic = await req.payload.findByID({ collection: 'clinics', id, depth: 0, overrideAccess: true, req })
+    const clinic = await req.payload.findByID({
+      collection: 'clinics',
+      id,
+      depth: 0,
+      overrideAccess: true,
+      ...(isDoctorRatingWrite(req, doctorId) ? { trash: true, select: { group: true } } : {}),
+      req,
+    })
     const group = relationId(clinic.group)
     if (group) keys.push(clinicGroupAuthorizationKey(group))
   }
@@ -215,7 +227,15 @@ export async function guardDoctorOperation({
       ids.push(id)
     }
   }
-  if (ids.length) await protectDoctorClinics(req, ids)
+  const doctorId =
+    slug === 'doctors' &&
+    operation === 'update' &&
+    input.data &&
+    Object.keys(input.data).length === 1 &&
+    Object.hasOwn(input.data, 'averageRating')
+      ? input.id
+      : undefined
+  if (ids.length) await protectDoctorClinics(req, ids, doctorId)
   else if (operation === 'create') throw denied()
   if (slug === 'doctors' || slug === 'doctortreatments') scopePairOperation(input, operation, candidates)
   if (activations.length) await guardConditionalActivation(req, 'doctors', activations)
@@ -237,7 +257,8 @@ export const guardDoctorChange: CollectionBeforeChangeHook = async ({
   if (!id) throw denied()
   const previous = originalDoc ? await sourceClinic(req, slug, originalDoc as Record<string, unknown>) : null
   if (req.user?.collection === 'clinicStaff' && previous && previous !== id) throw denied()
-  await protectDoctorClinics(req, previous ? [previous, id] : [id])
+  const doctorId = slug === 'doctors' && operation === 'update' && previous === id ? originalDoc?.id : undefined
+  await protectDoctorClinics(req, previous ? [previous, id] : [id], doctorId)
   if (slug === 'doctors' || slug === 'doctortreatments') {
     if (originalDoc && previous) await guardPairLoss(req, slug, previous, originalDoc, draft)
     await guardPairChange(req, slug, id, originalDoc, draft)
@@ -305,7 +326,9 @@ export async function verifyDoctorOperation<Result>({
         continue
       throw denied()
     }
-    await protectDoctorClinics(req, [id])
+    const doctorId =
+      collection.slug === 'doctors' && finalOperation === 'update' && 'id' in record ? record.id : undefined
+    await protectDoctorClinics(req, [id], doctorId)
   }
   await guardNotificationAuthorizationSession({ req })
   return result

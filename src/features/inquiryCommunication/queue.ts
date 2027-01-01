@@ -36,6 +36,7 @@ export const readQueueRows = async <
       limit: QUEUE_BATCH_SIZE,
       overrideAccess: true,
       page,
+      pagination: false,
       req,
       select,
       sort: 'id',
@@ -43,7 +44,7 @@ export const readQueueRows = async <
       where,
     })
     rows.push(...result.docs)
-    if (!result.hasNextPage) return rows
+    if (result.docs.length < QUEUE_BATCH_SIZE) return rows
   }
 }
 

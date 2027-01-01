@@ -176,19 +176,19 @@ export function RegistrationForm({
   return (
     <div className={cn('flex items-start justify-center px-0 py-8 sm:px-4 sm:py-12', containerClassName)}>
       <Card className="w-full max-w-md">
-        <CardHeader className="space-y-2 p-5 pb-4 sm:p-6 sm:pb-5">
+        <CardHeader className="space-y-2 p-5 px-[min(1.25rem,20px)] pb-4 sm:p-6 sm:pb-5">
           <Heading
             as="h1"
             id={headingId}
             align="center"
             size="h4"
-            className="text-[1.65rem] leading-tight text-balance sm:text-2xl"
+            className="text-[1.65rem] leading-tight text-balance break-words hyphens-auto sm:text-2xl"
           >
             {title}
           </Heading>
-          <CardDescription className="text-center leading-6 text-balance">{description}</CardDescription>
+          <CardDescription className="text-center leading-6 text-balance break-words">{description}</CardDescription>
         </CardHeader>
-        <CardContent className="p-5 pt-0 sm:p-6 sm:pt-0">
+        <CardContent className="p-5 px-[min(1.25rem,20px)] pt-0 sm:p-6 sm:pt-0">
           <div className="space-y-5">
             {error && (
               <Alert variant="error" className="text-left break-words">
@@ -222,7 +222,11 @@ export function RegistrationForm({
                   ),
                 )}
 
-                <Button type="submit" className="w-full" disabled={controlsDisabled}>
+                <Button
+                  type="submit"
+                  className="h-auto min-h-11 w-full px-[min(1.5rem,24px)] py-2 wrap-anywhere hyphens-auto whitespace-normal"
+                  disabled={controlsDisabled}
+                >
                   {isLoading ? pendingText : submitButtonText}
                 </Button>
               </form>

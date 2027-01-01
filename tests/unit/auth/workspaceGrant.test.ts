@@ -326,7 +326,7 @@ describe('Private per-session Workspace grant', () => {
       staff,
       'removed',
     )
-    expect(await workspaceRevision(payload, subject)).toBe(revision)
+    expect(await workspaceRevision(payload, subject)).toEqual(revision)
     expect(payload.update).not.toHaveBeenCalled()
     await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
     expect(payload.update).toHaveBeenCalledExactlyOnceWith(
@@ -334,6 +334,57 @@ describe('Private per-session Workspace grant', () => {
     )
     staffLookup.mockResolvedValue({ ...principal, capabilities: ['conversation-moderation'] })
     await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts removal from any matching check during an uninterrupted suspension', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const first = { ...active, revision: await workspaceRevision(payload, subject) }
+    await approveSession(payload, first, staff, Date.now())
+    const before = { ...active, revision: await workspaceRevision(payload, subject) }
+    await revokeWorkspaceAccess(payload, before, staff, 'suspended')
+    const during = { ...active, revision: await workspaceRevision(payload, subject) }
+    await revokeWorkspaceAccess(payload, during, staff, 'suspended')
+    await revokeWorkspaceAccess(
+      payload,
+      { ...active, revision: await workspaceRevision(payload, subject) },
+      staff,
+      'suspended',
+    )
+    expect(await approveSession(payload, { ...during, sessionId: randomUUID() }, staff, Date.now())).toBe(false)
+    await revokeWorkspaceAccess(payload, active, staff, 'removed')
+    await revokeWorkspaceAccess(payload, first, staff, 'removed')
+    expect(payload.update).not.toHaveBeenCalled()
+    await revokeWorkspaceAccess(payload, during, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+    expect(await approvedStaff(payload, active)).toBeNull()
+  })
+
+  it('keeps parallel approvals but discards denials checked before reactivation', async () => {
+    const active = binding()
+    staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
+    await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+    const first = { ...active, revision: await workspaceRevision(payload, subject) }
+    const peer = { ...first, sessionId: randomUUID() }
+    expect(await approveSession(payload, first, staff, Date.now())).toBe(true)
+    expect(await approveSession(payload, peer, staff, Date.now())).toBe(true)
+    await revokeWorkspaceAccess(payload, first, staff, 'removed')
+    await revokeWorkspaceAccess(payload, first, staff, 'suspended')
+    expect(await approvedStaff(payload, first)).toMatchObject(staff)
+    expect(await approvedStaff(payload, peer)).toMatchObject(staff)
+    expect(payload.update).not.toHaveBeenCalled()
+    await revokeWorkspaceAccess(
+      payload,
+      { ...peer, revision: await workspaceRevision(payload, subject) },
+      staff,
+      'removed',
+    )
+    expect(await approvedStaff(payload, first)).toBeNull()
+    expect(await approvedStaff(payload, peer)).toBeNull()
     expect(payload.update).toHaveBeenCalledTimes(1)
   })
 
@@ -346,7 +397,7 @@ describe('Private per-session Workspace grant', () => {
       'auth-workspace:v1:development:session:revoked:56c8b467aa8b991984402f576905a5a582f5ab82861c9e5e98a0ad588e39710e'
     const data = { suspension: '58e32b793df9b0ae5e61fad35ead986238fa7d8c651fd3b6061eba982b0c2b7a' }
     records.set(key, { key, id: ++sequence, data })
-    expect(await workspaceRevision(peer, active.subject)).toBe(sequence)
+    expect(await workspaceRevision(peer, active.subject)).toMatchObject({ version: sequence })
     await revokeWorkspaceAccess(peer, active, staff, 'removed')
     expect(payload.update).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
@@ -369,7 +420,7 @@ describe('Private per-session Workspace grant', () => {
     const revision = await workspaceRevision(payload, subject)
     staffLookup.mockResolvedValue({ ...current, capabilities: ['conversation-moderation'] })
     await revokeWorkspaceAccess(payload, next, staff, 'removed')
-    expect(await workspaceRevision(payload, subject)).toBe(revision)
+    expect(await workspaceRevision(payload, subject)).toEqual(revision)
     expect(payload.update).not.toHaveBeenCalled()
   })
 
@@ -383,7 +434,12 @@ describe('Private per-session Workspace grant', () => {
     const first = await workspaceRevision(payload, subject)
     const restored = { ...active, sessionId: randomUUID(), revision: first }
     await approveSession(payload, restored, staff, Date.now())
-    await revokeWorkspaceAccess(payload, restored, staff, 'removed')
+    await revokeWorkspaceAccess(
+      payload,
+      { ...restored, revision: await workspaceRevision(payload, subject) },
+      staff,
+      'removed',
+    )
     expect(payload.update).toHaveBeenCalledExactlyOnceWith({
       collection: 'platformStaff',
       id: staff.staffId,
@@ -395,12 +451,12 @@ describe('Private per-session Workspace grant', () => {
     })
     const next = await workspaceRevision(payload, subject)
     expect(next).toBeDefined()
-    expect(next).not.toBe(first)
+    expect(next).not.toEqual(first)
     expect(await approvedStaff(payload, active)).toBeNull()
     expect(await approvedStaff(payload, restored)).toBeNull()
     staffLookup.mockResolvedValue({ ...current, capabilities: [] })
     await revokeWorkspaceAccess(payload, { ...active, revision: next }, staff, 'removed')
-    expect(await workspaceRevision(payload, subject)).not.toBe(next)
+    expect(await workspaceRevision(payload, subject)).not.toEqual(next)
     expect(payload.update).toHaveBeenCalledTimes(1)
   })
 
@@ -724,7 +780,7 @@ describe('Private per-session Workspace grant', () => {
     staffLookup.mockResolvedValue({ ...principal, supabaseUserId: retained.subject })
     await approveSession(payload, { ...retained, sessionId: randomUUID() }, staff, Date.now())
     expect(await approvedStaff(payload, retained)).toMatchObject(staff)
-    expect(await workspaceRevision(payload, subject)).toBe(revision)
+    expect(await workspaceRevision(payload, subject)).toEqual(revision)
     expect(records.size).toBe(12)
   })
   it('never renews a consumed challenge, even at expiry', async () => {

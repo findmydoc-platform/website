@@ -19,10 +19,13 @@ const inactivity = z.number().int().positive().parse(DEFAULT_COOKIE_OPTIONS.maxA
 const expiry = z.object({ expiresAt: z.number().int().positive() })
 const check = expiry.extend({ takeoverAt: z.number().int().positive().optional() })
 const signature = z.string().regex(/^[a-f0-9]{64}$/)
+const version = z.number().int().positive()
 const revocation = z.strictObject({
   removal: signature.optional(),
   suspension: signature.optional(),
-  revision: z.number().int().positive().optional(),
+  suspendedFrom: version.optional(),
+  resumedFrom: version.optional(),
+  revision: version.optional(),
 })
 const record = expiry
   .extend({
@@ -35,8 +38,9 @@ export type WorkspaceStaff = Pick<z.infer<typeof record>, 'staffId' | 'role'>
 export type WorkspaceGrant = WorkspaceStaff & { sessionId: string; expiresAt: number }
 export type WorkspaceSession = { subject: string; sessionId: string }
 type Binding = WorkspaceSession & { identity: GoogleIdentity; config: WorkspaceConfiguration }
-type PendingBinding = Binding & { revision?: number }
-type Approval = { id: number; grant: WorkspaceGrant; revision?: number }
+type Revision = { version: number; generation?: number }
+type PendingBinding = Binding & { revision?: Revision }
+type Approval = { id: number; grant: WorkspaceGrant; revision?: Revision }
 const pendingChecks = new WeakMap<Payload, Map<string, Promise<void>>>()
 
 function digest(payload: Payload, ...input: unknown[]) {
@@ -74,7 +78,7 @@ async function storage(payload: Payload, namespace: string) {
 }
 
 type Store = ReturnType<typeof bindProtocolStorage>
-type Marker = Awaited<ReturnType<Store['read']>>
+type Marker = ReturnType<typeof decodeMarker>
 
 function changeSession<Result>(
   payload: Payload,
@@ -135,11 +139,21 @@ export async function consumeChallenge(
 
 export async function workspaceRevision(payload: Payload, subject: string) {
   const approvals = await storage(payload, workspaceStorageScope().session)
-  return markerRevision(await approvals.read(revocationKey(payload, subject)))
+  return decodeMarker(await approvals.read(revocationKey(payload, subject)))?.revision
 }
 
-function markerRevision(marker: Marker | undefined) {
-  if (marker) return revocation.parse(marker.data).revision ?? marker.id
+function decodeMarker(entry: Awaited<ReturnType<Store['read']>> | undefined) {
+  if (!entry) return
+  const { removal, suspension, suspendedFrom, resumedFrom, revision } = revocation.parse(entry.data)
+  const version = revision ?? entry.id
+  return {
+    id: entry.id,
+    key: entry.key,
+    removal,
+    suspension,
+    resumedFrom,
+    revision: { version, generation: suspension ? suspendedFrom : version },
+  }
 }
 
 export async function approveSession(
@@ -150,8 +164,9 @@ export async function approveSession(
 ) {
   await discardInactiveSessions(payload)
   return changeSession(payload, binding, async (store, req) => {
-    const marker = await store.read(revocationKey(payload, binding.subject))
-    if (markerRevision(marker) !== binding.revision) return false
+    const marker = decodeMarker(await store.read(revocationKey(payload, binding.subject)))
+    const expected = binding.revision?.version
+    if (marker?.revision.version !== expected && (!marker?.resumedFrom || marker.resumedFrom !== expected)) return false
     const revision = await settleRevocation(store, req, binding, staff, marker)
     await saveApproval(store, payload, binding, staff, checkedAt, revision)
     return true
@@ -182,13 +197,13 @@ async function readApproval(approvals: Store, payload: Payload, binding: Binding
   const entries = await approvals.readKeys([sessionKey, revoked])
   const entry = entries.find((candidate) => candidate.key === sessionKey)
   if (!entry) return null
-  const revision = markerRevision(entries.find((candidate) => candidate.key === revoked))
+  const revision = decodeMarker(entries.find((candidate) => candidate.key === revoked))?.revision
   const parsed = record.safeParse(entry.data)
   if (!parsed.success) return null
   const value = parsed.data
   const remaining = value.expiresAt - Date.now()
   if (remaining > lifetime || remaining <= lifetime - inactivity) return null
-  const expected = proof(payload, binding, value, value.expiresAt, revision)
+  const expected = proof(payload, binding, value, value.expiresAt, revision?.version)
   if (!timingSafeEqual(Buffer.from(value.proof), Buffer.from(expected))) return null
   const grant = { staffId: value.staffId, role: value.role, sessionId: binding.sessionId, expiresAt: value.expiresAt }
   return { id: entry.id, grant, revision }
@@ -217,30 +232,26 @@ async function settleRevocation(
   marker: Marker,
 ) {
   if (!marker) return
-  const { removal, suspension, revision } = revocation.parse(marker.data)
-  if (!removal) {
-    if (suspension) {
-      await store.remove(marker.id)
-      await store.append(marker.key, { revision: marker.id })
+  if (!marker.removal && !marker.suspension) return marker.revision.version
+  if (marker.removal) {
+    if (marker.removal !== removalProof(req.payload, binding, grant))
+      throw new Error('Pending Workspace removal mismatch')
+    const staff = await boundStaff(req.payload, binding, grant, req)
+    if (!staff) throw new Error('Workspace staff unavailable')
+    if (staff.capabilities?.length) {
+      await req.payload.update({
+        collection: 'platformStaff',
+        id: grant.staffId,
+        data: { capabilities: [] },
+        context: { trustedPlatformStaffOps: true },
+        overrideAccess: true,
+        depth: 0,
+        req,
+      })
     }
-    return revision ?? marker.id
-  }
-  if (removal !== removalProof(req.payload, binding, grant)) throw new Error('Pending Workspace removal mismatch')
-  const staff = await boundStaff(req.payload, binding, grant, req)
-  if (!staff) throw new Error('Workspace staff unavailable')
-  if (staff.capabilities?.length) {
-    await req.payload.update({
-      collection: 'platformStaff',
-      id: grant.staffId,
-      data: { capabilities: [] },
-      context: { trustedPlatformStaffOps: true },
-      overrideAccess: true,
-      depth: 0,
-      req,
-    })
   }
   await store.remove(marker.id)
-  return (await store.append(marker.key, {})).id
+  return (await store.append(marker.key, { resumedFrom: marker.revision.version })).id
 }
 
 async function revokeStaff(
@@ -248,20 +259,21 @@ async function revokeStaff(
   req: PayloadRequest,
   binding: Binding,
   grant: WorkspaceStaff,
-  revision: number | undefined,
+  revision: Revision | undefined,
   reason: 'suspended' | 'removed',
 ) {
   const key = revocationKey(req.payload, binding.subject)
-  const marker = await store.read(key)
-  const state = revocation.parse(marker?.data ?? {})
+  const marker = decodeMarker(await store.read(key))
   const proof = removalProof(req.payload, binding, grant)
-  const suspension = digest(req.payload, 'suspended', proof, binding.config, grant.role, revision)
-  if (markerRevision(marker) !== revision && (reason !== 'removed' || state.suspension !== suspension)) return
+  const suspendedFrom = revision?.generation
+  const suspension = digest(req.payload, 'suspended', proof, binding.config, grant.role, suspendedFrom)
+  if (marker?.revision.version !== revision?.version && (reason !== 'removed' || marker?.suspension !== suspension))
+    return
   const staff = await boundStaff(req.payload, binding, grant, req)
   if (!staff) return
   const clear = reason === 'removed' && staff.capabilities?.length
-  const removal = clear ? proof : state.removal
-  const pending = removal ? { removal } : reason === 'suspended' ? { suspension } : {}
+  const removal = clear ? proof : marker?.removal
+  const pending = removal ? { removal } : reason === 'suspended' ? { suspension, suspendedFrom } : {}
   if (marker) await store.remove(marker.id)
   const current = await store.append(key, pending)
   return clear ? current.id : undefined
@@ -275,7 +287,7 @@ async function clearRevokedCapabilities(
 ) {
   if (pending === undefined) return
   await changeSession(payload, binding, async (store, req) => {
-    const marker = await store.read(revocationKey(payload, binding.subject))
+    const marker = decodeMarker(await store.read(revocationKey(payload, binding.subject)))
     if (marker?.id === pending) await settleRevocation(store, req, binding, grant, marker)
   })
 }
@@ -338,7 +350,7 @@ async function recheck(
       if ((await readApproval(store, payload, binding))?.id !== previous.id) return
       if (!(await boundStaff(payload, binding, grant, req))) return
       await store.remove(previous.id)
-      await saveApproval(store, payload, binding, grant, checkedAt, previous.revision)
+      await saveApproval(store, payload, binding, grant, checkedAt, previous.revision?.version)
     })
     await clearRevokedCapabilities(payload, binding, grant, pending)
   } finally {

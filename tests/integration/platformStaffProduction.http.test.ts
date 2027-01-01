@@ -149,8 +149,15 @@ it('preserves the administrator and drafts while retiring password access across
       now: () => now,
       recoveryKeys: [{ version: 'offline', secret: randomUUID() }],
     })
-    const context = () =>
-      websiteRecoveryContext(new Request(origin, { headers: { 'x-vercel-forwarded-for': '198.51.100.8' } }))
+    const context = (target = origin) =>
+      websiteRecoveryContext(
+        new Request(target + '/api/auth/password/reset', {
+          method: 'POST',
+          headers: { host: new URL(target).host, origin, 'x-vercel-forwarded-for': '198.51.100.8' },
+        }),
+      )
+    expect(await actions.reserveRecovery({ email, context: context('https://retired.vercel.app') })).toBeNull()
+    now += 300000
     const earlier = await actions.reserveRecovery({ email, context: context() })
     expect(earlier).toMatchObject({ state: 'pending', actionType: 'platform-recovery', supabaseSubject: subject })
     const id = earlier!.id
@@ -169,7 +176,7 @@ it('preserves the administrator and drafts while retiring password access across
     expect(await actions.read(id)).toMatchObject({ state: 'active' })
     await actions.transition({ id, to: 'revoked' })
     now += 3600000
-    expect(await actions.sweepRecovery()).toEqual({ deleted: 4 })
+    expect(await actions.sweepRecovery()).toEqual({ deleted: 6 })
     now += 730 * 86400000
     await actions.sweep()
     expect((await password()).status).toBe(403)

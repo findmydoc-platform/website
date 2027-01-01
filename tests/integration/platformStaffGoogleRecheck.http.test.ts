@@ -599,25 +599,44 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       },
     )
 
-    it('does not apply an older promotion after a newer Support confirmation at the same time', async () => {
-      directGroups('support')
-      await signIn()
-      if (source === 'recheck') await advance(1_800_000)
-      directGroups('admin')
-      const gate = delayAccountRead()
-      const promotion = source === 'sign-in' ? attemptSignIn(randomUUID()) : readStaff()
-      try {
-        await gate.reached()
+    it.each(['support', 'content-manager', 'group loss'] as const)(
+      'does not apply an older promotion after a newer %s decision at the same time',
+      async (result) => {
         directGroups('support')
-        await signIn(provider.secondSession)
-      } finally {
-        gate.release()
-      }
-      expect([401, 403, 404]).toContain((await promotion).status)
-      expect(await stored()).toMatchObject({ id: staff.id, role: 'support', capabilities: [] })
-      expect(await principal()).toMatchObject({ id: staff.id, role: 'support' })
-      expect((await readStaff(provider.secondSession)).status).toBe(200)
-    })
+        await signIn()
+        await setCapabilities(staff.capabilities)
+        if (source === 'recheck') await advance(1_800_000)
+        directGroups('admin')
+        const gate = delayAccountRead()
+        const promotion = source === 'sign-in' ? attemptSignIn(randomUUID()) : readStaff()
+        try {
+          await gate.reached()
+          if (result === 'group loss') {
+            directGroups()
+            expect((await attemptSignIn(provider.secondSession)).status).toBe(403)
+          } else {
+            directGroups(result)
+            await signIn(provider.secondSession)
+          }
+        } finally {
+          gate.release()
+        }
+        expect([401, 403, 404]).toContain((await promotion).status)
+        const current = {
+          id: staff.id,
+          role: result === 'group loss' ? 'support' : result,
+          capabilities: result === 'support' ? staff.capabilities : [],
+        }
+        expect(await stored()).toMatchObject(current)
+        if (result === 'group loss') {
+          expect(await principal()).toBeNull()
+          expect([401, 403, 404]).toContain((await readStaff(provider.secondSession)).status)
+        } else {
+          expect(await principal()).toMatchObject(current)
+          expect((await readStaff(provider.secondSession)).status).toBe(200)
+        }
+      },
+    )
   })
 
   it('keeps copied Admin cookies and bearer tokens invalid after a role round trip', async () => {

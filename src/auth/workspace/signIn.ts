@@ -56,9 +56,9 @@ export async function signInWithWorkspace(
     if (!current) return false
     const linked = candidateGoogleIdentity(current)
     if (!linked || linked.id !== identity.id || linked.email !== identity.email) return false
+    const revision = await workspaceRevision(payload, verified.subject)
     const principal = await resolvePrincipalBinding(payload, verified.subject, identity.email)
     if (!principal) return false
-    const revision = await workspaceRevision(payload, verified.subject)
     const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config, revision }
     const evidence = await readWorkspaceEligibility(config, identity, { requestSignal: signal, workloadToken })
     const checkedAt = Date.now()
@@ -90,7 +90,12 @@ export async function signInWithWorkspace(
           })
     if (!staff || !confirmsWorkspaceIdentity(await readUser(), identity)) return false
     const confirmed = await resolvePrincipalBinding(payload, verified.subject, identity.email)
-    if (confirmed?.kind !== 'existing' || confirmed.id !== staff.id || confirmed.role !== observedRole) return false
+    if (confirmed?.kind !== 'existing' || confirmed.id !== staff.id) return false
+    if (
+      confirmed.role !== observedRole &&
+      (await workspaceRevision(payload, verified.subject))?.version === revision?.version
+    )
+      return false
     signal.throwIfAborted()
     const observed = { staffId: staff.id, role: observedRole }
     session = binding

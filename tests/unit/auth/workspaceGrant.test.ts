@@ -595,6 +595,26 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, parallel)).toMatchObject(observed)
   })
 
+  it('revokes a promoted account and removes only grants covered by a concurrent loss', async () => {
+    const active = binding()
+    const original = { ...staff, role: 'support' as const }
+    const capabilities = [retention, moderation]
+    staffLookup.mockResolvedValue({ ...principal, role: original.role, capabilities })
+    await recordRights([], capabilities)
+    const loss = { ...active, grants: await readGrantVersions(payload, staff.staffId) }
+    vi.mocked(payload.update).mockResolvedValueOnce({ ...principal, capabilities } as never)
+    expect(
+      await approveVerifiedSession(payload, active, original, { id: nextId(), role: 'admin', checkedAt: Date.now() }),
+    ).toBe(true)
+    staffLookup.mockResolvedValue({ ...principal, capabilities })
+    await recordRights([retention], capabilities)
+    await revokeWorkspaceAccess(payload, loss, original, 'removed')
+    expect(await approvedStaff(payload, active)).toBeNull()
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [moderation] } }),
+    )
+  })
+
   it.each([
     ['admin', 'content-manager', true],
     ['support', 'content-manager', true],

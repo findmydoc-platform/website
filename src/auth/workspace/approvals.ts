@@ -29,6 +29,8 @@ const signature = z.string().regex(/^[a-f0-9]{64}$/)
 const version = z.number().int().positive()
 const confirmation = z.strictObject({ id: version })
 const revocation = z.strictObject({
+  role: z.enum(workspaceRoles).optional(),
+  transition: z.strictObject({ proof: signature, generation: version.optional() }).optional(),
   removal: signature.optional(),
   grants: grantVersions.optional(),
   suspension: signature.optional(),
@@ -154,16 +156,20 @@ export async function workspaceRevision(payload: Payload, subject: string) {
 
 function decodeMarker(entry: Awaited<ReturnType<Store['read']>> | undefined) {
   if (!entry) return
-  const { removal, grants, suspension, suspendedFrom, resumedFrom, revision } = revocation.parse(entry.data)
+  const { role, transition, removal, grants, suspension, suspendedFrom, resumedFrom, revision } = revocation.parse(
+    entry.data,
+  )
   const version = revision ?? entry.id
   return {
     id: entry.id,
     key: entry.key,
+    role,
+    transition,
     removal,
     grants,
     suspension,
     resumedFrom,
-    revision: { version, generation: suspension ? suspendedFrom : version },
+    revision: { version, generation: suspension ? suspendedFrom : transition ? transition.generation : version },
   }
 }
 
@@ -194,23 +200,34 @@ async function confirmAccess(
   const marker = decodeMarker(entries.find((entry) => entry.key === revoked))
   const last = entries.find((entry) => entry.key === confirmed)
   const stale = last && confirmation.parse(last.data).id >= id
-  const changing = observed.role !== role
-  if (changing && stale) return false
   const expected = binding.revision?.version
-  if (marker?.revision.version !== expected && (!marker?.resumedFrom || marker.resumedFrom !== expected)) return false
-  if (!(await applyStaffAccess(req, binding, observed, marker, role))) return false
+  const delayed = marker?.revision.version !== expected
+  const current =
+    marker?.resumedFrom && marker.resumedFrom === expected
+      ? observed
+      : checkedStaff(payload, binding, observed, marker, marker?.transition?.proof)
+  if (!current) return false
+  const changing = current.role !== role
+  if (changing && stale) return false
+  if (!(await applyStaffAccess(req, binding, current, marker, role))) return false
+  const staff = { staffId: observed.staffId, role }
   let revision = marker?.revision.version
-  if (changing || marker?.removal || marker?.suspension) {
-    if (marker) await store.remove(marker.id)
+  if (marker?.removal || marker?.suspension) {
+    await store.remove(marker.id)
     revision = (await store.append(revoked, changing ? {} : { resumedFrom: revision })).id
+  } else if (changing) {
+    const generation = marker?.revision.generation
+    const transition = { generation, proof: staffProof(payload, binding, staff, generation).period }
+    if (marker) await store.remove(marker.id)
+    revision = (await store.append(revoked, { role, transition })).id
   }
   if (previousId) await store.remove(previousId)
-  const staff = { staffId: observed.staffId, role }
-  await store.append(key(payload, binding), {
-    ...staff,
-    expiresAt,
-    proof: proof(payload, binding, staff, expiresAt, revision),
-  })
+  if (!previousId || !delayed)
+    await store.append(key(payload, binding), {
+      ...staff,
+      expiresAt,
+      proof: proof(payload, binding, staff, expiresAt, revision),
+    })
   if (!stale) {
     if (last) await store.remove(last.id)
     await store.append(confirmed, { id })
@@ -218,13 +235,15 @@ async function confirmAccess(
   return true
 }
 
-async function readApproval(approvals: Store, payload: Payload, binding: Binding) {
+async function readApproval(approvals: Store, payload: Payload, binding: Binding, original?: Approval) {
   const sessionKey = key(payload, binding)
   const revoked = revocationKey(payload, binding.subject)
   const entries = await approvals.readKeys([sessionKey, revoked])
   const entry = entries.find((candidate) => candidate.key === sessionKey)
   if (!entry) return null
-  const revision = decodeMarker(entries.find((candidate) => candidate.key === revoked))?.revision
+  const revision = original
+    ? original.revision
+    : decodeMarker(entries.find((candidate) => candidate.key === revoked))?.revision
   const parsed = record.safeParse(entry.data)
   if (!parsed.success) return null
   const value = parsed.data
@@ -241,7 +260,7 @@ async function boundStaff(payload: Payload, binding: Binding, grant: WorkspaceSt
   return staff?.kind === 'existing' && staff.id === grant.staffId && staff.role === grant.role ? staff : null
 }
 
-function denialProof(payload: Payload, binding: Binding, grant: WorkspaceStaff, generation?: number) {
+function staffProof(payload: Payload, binding: Binding, grant: WorkspaceStaff, generation?: number) {
   const removal = digest(
     payload,
     revocationKey(payload, binding.subject),
@@ -249,12 +268,25 @@ function denialProof(payload: Payload, binding: Binding, grant: WorkspaceStaff, 
     binding.identity.email,
     grant.staffId,
   )
-  const suspension = digest(payload, 'suspended', removal, binding.config, grant.role, generation)
-  return { removal, suspension }
+  const period = digest(payload, 'suspended', removal, binding.config, grant.role, generation)
+  return { removal, period }
 }
 
-function requirePendingMatch(marker: Marker, proof: ReturnType<typeof denialProof>) {
-  if (marker.removal !== proof.removal || (marker.suspension && marker.suspension !== proof.suspension))
+function checkedStaff(
+  payload: Payload,
+  binding: PendingBinding,
+  observed: WorkspaceStaff,
+  marker: Marker | undefined,
+  evidence: string | undefined,
+) {
+  if (marker?.revision.version === binding.revision?.version) return observed
+  const current = { staffId: observed.staffId, role: marker?.role ?? observed.role }
+  const expected = staffProof(payload, binding, current, binding.revision?.generation)
+  return evidence === expected.period ? current : null
+}
+
+function requirePendingMatch(marker: Marker, proof: ReturnType<typeof staffProof>) {
+  if (marker.removal !== proof.removal || (marker.suspension && marker.suspension !== proof.period))
     throw new Error('Pending Workspace removal mismatch')
 }
 
@@ -266,7 +298,7 @@ async function applyStaffAccess(
   role = observed.role,
 ) {
   if (marker?.removal)
-    requirePendingMatch(marker, denialProof(req.payload, binding, observed, marker.revision.generation))
+    requirePendingMatch(marker, staffProof(req.payload, binding, observed, marker.revision.generation))
   const changed = role !== observed.role
   if (!changed && !marker?.removal) return Boolean(await boundStaff(req.payload, binding, observed, req))
   const versions = await lockStaffGrants(req, observed.staffId)
@@ -311,13 +343,13 @@ async function revokeStaff(
   const key = revocationKey(req.payload, binding.subject)
   const marker = decodeMarker(await store.read(key))
   const suspendedFrom = revision?.generation
-  const proof = denialProof(req.payload, binding, grant, suspendedFrom)
-  const delayed = marker?.revision.version !== revision?.version
-  if (delayed && marker?.suspension !== proof.suspension) return
+  const current = checkedStaff(req.payload, binding, grant, marker, marker?.suspension ?? marker?.transition?.proof)
+  if (!current) return
+  const proof = staffProof(req.payload, binding, current, suspendedFrom)
   if (marker?.removal) requirePendingMatch(marker, proof)
   const mergingRemovals = reason === 'removed' && marker?.removal
   const latest = mergingRemovals ? await lockStaffGrants(req, grant.staffId) : null
-  const staff = await boundStaff(req.payload, binding, grant, req)
+  const staff = await boundStaff(req.payload, binding, current, req)
   if (!staff) return
   const held = staff.capabilities ?? []
   const previous = marker?.grants
@@ -329,29 +361,30 @@ async function revokeStaff(
   }
   const clear = reason === 'removed' && held.length > 0
   const pending = {
-    suspension: proof.suspension,
+    role: current.role,
+    suspension: proof.period,
     suspendedFrom,
     removal: clear ? proof.removal : marker?.removal,
     grants: clear ? grants : previous,
   }
   if (marker) await store.remove(marker.id)
   await store.append(key, pending)
-  return clear ? proof.suspension : undefined
+  return clear ? { suspension: proof.period, staff: current } : undefined
 }
 
 async function clearRevokedCapabilities(
   payload: Payload,
   binding: Binding,
-  grant: WorkspaceStaff,
-  pending: string | undefined,
+  pending: Awaited<ReturnType<typeof revokeStaff>>,
 ) {
   if (pending === undefined) return
   await changeSession(payload, binding, async (store, req) => {
     const marker = decodeMarker(await store.read(revocationKey(payload, binding.subject)))
-    if (!marker?.removal || marker.suspension !== pending) return
-    await applyStaffAccess(req, binding, grant, marker)
+    if (!marker?.removal || marker.suspension !== pending.suspension) return
+    await applyStaffAccess(req, binding, pending.staff, marker)
     await store.remove(marker.id)
     await store.append(marker.key, {
+      role: marker.role,
       suspension: marker.suspension,
       suspendedFrom: marker.revision.generation,
       revision: marker.revision.version,
@@ -366,7 +399,7 @@ export async function revokeWorkspaceAccess(
   reason: 'suspended' | 'removed' | 'ambiguous',
 ) {
   const pending = await changeSession(payload, binding, (store, req) => revokeStaff(store, req, binding, staff, reason))
-  await clearRevokedCapabilities(payload, binding, staff, pending)
+  await clearRevokedCapabilities(payload, binding, pending)
 }
 
 async function recheck(
@@ -413,7 +446,7 @@ async function recheck(
       if (typeof decision === 'string') {
         return revokeStaff(store, req, { ...binding, revision: previous.revision, grants }, grant, decision)
       }
-      if ((await readApproval(store, payload, binding))?.id !== previous.id) return
+      if ((await readApproval(store, payload, binding, previous))?.id !== previous.id) return
       await confirmAccess(
         store,
         req,
@@ -423,7 +456,7 @@ async function recheck(
         previous.id,
       )
     })
-    await clearRevokedCapabilities(payload, binding, grant, pending)
+    await clearRevokedCapabilities(payload, binding, pending)
   } finally {
     await approvals.remove(claim.id)
   }

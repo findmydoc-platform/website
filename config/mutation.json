@@ -70,27 +70,6 @@
         "tests/unit/helpers/testHelpers.ts"
       ]
     },
-    "offer-price-contribution": {
-      "mutate": "src/collections/ClinicTreatments/hooks/updateAveragePrices.ts:15-56",
-      "tests": ["tests/unit/hooks/updateAveragePrices.hooks.test.ts"],
-      "dependencies": [
-        "src/access/nativeFinalOperation.ts",
-        "src/auth/utilities/clinicStaffAssignment.ts",
-        "src/collections/ClinicTreatments/hooks/averagePriceUtils.ts",
-        "src/collections/ClinicTreatments/index.ts",
-        "tests/unit/helpers/testHelpers.ts"
-      ]
-    },
-    "treatment-average-price": {
-      "mutate": "src/collections/ClinicTreatments/hooks/averagePriceUtils.ts",
-      "tests": ["tests/unit/hooks/updateAveragePrices.hooks.test.ts"],
-      "dependencies": [
-        "src/auth/utilities/clinicStaffAssignment.ts",
-        "src/collections/ClinicTreatments/hooks/updateAveragePrices.ts",
-        "src/collections/ClinicTreatments/index.ts",
-        "tests/unit/helpers/testHelpers.ts"
-      ]
-    },
     "session-method": {
       "mutate": "src/auth/utilities/sessionAuthentication.ts:31-63",
       "tests": [
@@ -152,6 +131,27 @@
         "src/app/api/auth/callback/route.ts",
         "src/auth/utilities/serverEmailOtp.ts",
         "src/auth/utilities/tokenHashCallback.ts"
+      ]
+    },
+    "offer-price-contribution": {
+      "mutate": "src/collections/ClinicTreatments/hooks/updateAveragePrices.ts:15-56",
+      "tests": ["tests/unit/hooks/updateAveragePrices.hooks.test.ts"],
+      "dependencies": [
+        "src/access/nativeFinalOperation.ts",
+        "src/auth/utilities/clinicStaffAssignment.ts",
+        "src/collections/ClinicTreatments/hooks/averagePriceUtils.ts",
+        "src/collections/ClinicTreatments/index.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "treatment-average-price": {
+      "mutate": "src/collections/ClinicTreatments/hooks/averagePriceUtils.ts",
+      "tests": ["tests/unit/hooks/updateAveragePrices.hooks.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/clinicStaffAssignment.ts",
+        "src/collections/ClinicTreatments/hooks/updateAveragePrices.ts",
+        "src/collections/ClinicTreatments/index.ts",
+        "tests/unit/helpers/testHelpers.ts"
       ]
     },
     "session-browser": {

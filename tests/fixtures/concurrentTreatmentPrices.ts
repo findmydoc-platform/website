@@ -51,9 +51,11 @@ export async function overlapTreatmentPriceChanges<Result>(
     }
     return result
   }) as typeof payload.find)
+  const writes: Promise<Result>[] = []
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     const firstWrite = first()
+    writes.push(firstWrite)
     await Promise.race([
       firstRead,
       firstWrite.then(() => {
@@ -62,12 +64,14 @@ export async function overlapTreatmentPriceChanges<Result>(
     ])
     timeout = setTimeout(releaseFirst, 10_000)
     const secondWrite = second().finally(releaseFirst)
+    writes.push(secondWrite)
     const results = await Promise.all([firstWrite, secondWrite] as const)
     if (!overlapped) throw new Error('Expected the second change to reach the same treatment before the first commit')
     return results
   } finally {
     clearTimeout(timeout)
     releaseFirst()
+    await Promise.allSettled(writes)
     probe.mockRestore()
   }
 }

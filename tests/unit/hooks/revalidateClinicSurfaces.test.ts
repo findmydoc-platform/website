@@ -9,6 +9,8 @@ import { Tags } from '@/collections/Tags'
 import {
   dispatchClinicPairChangeRevalidation,
   dispatchClinicTreatmentChangeRevalidation,
+  dispatchDoctorJoinChangeRevalidation,
+  dispatchReviewChangeRevalidation,
   revalidateClinicChange,
   revalidateClinicDelete,
   revalidateClinicMediaChange,
@@ -60,6 +62,32 @@ describe('clinic surface revalidation hooks', () => {
     vi.clearAllMocks()
     afterMock.mockImplementation((callback: () => unknown) => callback())
   })
+
+  it.each(['clinics', 'doctors'] as const)(
+    'treats a missing profile in %s as optional and leaves trashed records hidden',
+    async (collection) => {
+      const req = buildReq()
+      req.transactionID = 'tx'
+      const findByID = vi.fn().mockResolvedValue(null)
+      req.payload.findByID = findByID
+      if (collection === 'clinics') {
+        await dispatchReviewChangeRevalidation({ req, doc: { id: 8, clinic: 9, status: 'approved', starRating: 3.75 } })
+      } else {
+        await dispatchDoctorJoinChangeRevalidation({
+          req,
+          collection: 'doctorspecialties',
+          operation: 'create',
+          doc: { id: 8, doctor: 9 },
+        })
+      }
+      expect(findByID).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ collection, id: 9, req, disableErrors: true }),
+      )
+      expect(findByID.mock.calls[0]?.[0].trash).not.toBe(true)
+      expect(getPathCalls()).toEqual([])
+      expect(getTagCalls()).not.toContain('surface:clinic-detail:9')
+    },
+  )
 
   it('refreshes both locales, directory entries and listing after a confirmed unlink', () => {
     const clinic = { id: 52, slug: 'test-clinic' }

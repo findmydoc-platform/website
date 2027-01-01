@@ -1,11 +1,20 @@
 import type { Payload } from 'payload'
+import { readGrantVersions } from '@/auth/actions/protocol/storage'
 import { resolvePrincipalBinding } from '@/auth/utilities/principalBinding'
 import { verifySession } from '@/auth/utilities/sessionAuthentication'
 import { createVerificationClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
 import { candidateGoogleIdentity, confirmsWorkspaceIdentity } from './access'
-import { approveSession, consumeChallenge, revokeSession, type WorkspaceSession } from './approvals'
+import {
+  approveSession,
+  consumeChallenge,
+  revokeSession,
+  revokeWorkspaceAccess,
+  workspaceRevision,
+  type WorkspaceSession,
+} from './approvals'
 import type { WorkspaceConfiguration } from './configuration'
-import { readWorkspaceRoles } from './directory'
+import { readWorkspaceEligibility } from './directory'
+import { workspaceDecision } from './eligibility'
 import { googleIdentity } from './identity'
 import { readChallenge } from './nonce'
 import { provisionStaff } from './provisioning'
@@ -24,7 +33,7 @@ export async function signInWithWorkspace(
   const identity = await googleIdentity(credential, config.clientId, challenge.nonce)
   if (!identity) return false
   signal.throwIfAborted()
-  await consumeChallenge(payload, challenge)
+  const id = await consumeChallenge(payload, challenge)
   const pending = createVerificationClient(signal)
   let session: WorkspaceSession | undefined
   let published = false
@@ -47,31 +56,50 @@ export async function signInWithWorkspace(
     if (!current) return false
     const linked = candidateGoogleIdentity(current)
     if (!linked || linked.id !== identity.id || linked.email !== identity.email) return false
+    const revision = await workspaceRevision(payload, verified.subject)
     const principal = await resolvePrincipalBinding(payload, verified.subject, identity.email)
     if (!principal) return false
-    const roles = await readWorkspaceRoles(config, identity, signal, workloadToken)
-    if (roles?.length !== 1) return false
-    const role = roles[0]!
-    if (principal.kind === 'existing' && principal.role !== role) return false
+    const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config, revision }
+    const evidence = await readWorkspaceEligibility(config, identity, { requestSignal: signal, workloadToken })
     const checkedAt = Date.now()
+    const decision = workspaceDecision(evidence, payload.logger)
+    if (decision === 'denied') return false
+    if (typeof decision === 'string') {
+      if (principal.kind !== 'existing') return false
+      const grants = decision === 'removed' ? await readGrantVersions(payload, principal.id) : undefined
+      if (confirmsWorkspaceIdentity(await readUser(), identity))
+        await revokeWorkspaceAccess(
+          payload,
+          { ...binding, grants },
+          { staffId: principal.id, role: principal.role },
+          decision,
+        )
+      return false
+    }
+    const observedRole = principal.kind === 'existing' ? principal.role : decision.role
     const staff =
       principal.kind === 'existing' && current.app_metadata.user_type === 'platform'
         ? principal
         : await provisionStaff(payload, {
             subject: verified.subject,
             identity,
-            role,
+            role: observedRole,
             expectedStaffId: principal.kind === 'existing' ? principal.id : undefined,
             readUser,
             signal,
           })
     if (!staff || !confirmsWorkspaceIdentity(await readUser(), identity)) return false
     const confirmed = await resolvePrincipalBinding(payload, verified.subject, identity.email)
-    if (confirmed?.kind !== 'existing' || confirmed.id !== staff.id || confirmed.role !== role) return false
+    if (confirmed?.kind !== 'existing' || confirmed.id !== staff.id) return false
+    if (
+      confirmed.role !== observedRole &&
+      (await workspaceRevision(payload, verified.subject))?.version === revision?.version
+    )
+      return false
     signal.throwIfAborted()
-    const binding = { subject: verified.subject, sessionId: verified.sessionId, identity, config }
+    const observed = { staffId: staff.id, role: observedRole }
     session = binding
-    await approveSession(payload, binding, { staffId: staff.id, role: staff.role }, checkedAt)
+    if (!(await approveSession(payload, binding, observed, { id, checkedAt, ...decision }))) return false
     signal.throwIfAborted()
     published = await pending.commitSession()
     return published

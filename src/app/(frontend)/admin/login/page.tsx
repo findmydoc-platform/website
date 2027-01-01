@@ -41,6 +41,7 @@ export default async function LoginPage({
 
   let statusMessage: string | undefined
   let statusVariant: 'success' | 'info' | 'warning' | undefined
+  let methods: Awaited<ReturnType<typeof staffLoginMethods>>
 
   if (authData?.userType === 'platform') {
     if (!isFindmydocPlatformEmail(authData.userEmail)) {
@@ -65,8 +66,13 @@ export default async function LoginPage({
         statusVariant = 'warning'
       }
     }
+    methods = await staffLoginMethods(payload, requestHeaders)
   } else {
-    const localPlatformStaffUserState = await getLocalPlatformStaffUserState(payload)
+    const [localPlatformStaffUserState, availableMethods] = await Promise.all([
+      getLocalPlatformStaffUserState(payload),
+      staffLoginMethods(payload, requestHeaders),
+    ])
+    methods = availableMethods
     if (localPlatformStaffUserState.status === 'no_platform_staff') {
       logger.warn(
         {
@@ -111,12 +117,11 @@ export default async function LoginPage({
     statusVariant = 'warning'
   }
 
-  const { google, password } = await staffLoginMethods(payload, requestHeaders)
   return (
     <StaffLoginView
       redirectPath={postLoginRedirectPath}
-      google={Boolean(google)}
-      password={password}
+      google={Boolean(methods.google)}
+      password={methods.password}
       showPreviewBadge={showPreviewBadge}
       showPreviewLogo={showPreviewLogo}
       statusMessage={statusMessage}

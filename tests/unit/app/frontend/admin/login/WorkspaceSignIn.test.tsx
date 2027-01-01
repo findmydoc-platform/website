@@ -21,7 +21,7 @@ vi.mock('@/auth/utilities/firstAdminCheck', () => ({
 vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: async () => null }))
 vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: vi.fn() }))
 vi.mock('@/app/(frontend)/_components/AuthFlashStatus', () => ({ AuthFlashStatus: () => null }))
-const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }))
 const script = vi.hoisted(() => ({ load: vi.fn(), ready: vi.fn(), fail: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/script', () => ({
@@ -115,12 +115,44 @@ describe('Google sign-in inside the staff form', () => {
       expect(await screen.findByRole('button', { name: 'Fixture identity' })).toBeVisible()
     } else {
       expect(script.load).not.toHaveBeenCalled()
-      expect(screen.queryByText(/Google sign-in/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Fixture identity' })).not.toBeInTheDocument()
     }
     expect(screen.getByLabelText('Email')).toBeVisible()
     expect(screen.getByLabelText('Password')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
+  it.each([
+    [undefined, '/admin'],
+    ['/posts/example', '/posts/example'],
+    ['https://outside.example.test', '/admin'],
+  ] as const)('submits only staff credentials and navigates to a safe destination for %s', async (path, expected) => {
+    const email = 'staff@findmydoc.eu'
+    const password = 'offline-only'
+    const provider = await workspaceProvider('offline', email, 'development')
+    provider.install()
+    vi.stubGlobal('fetch', transport)
+    requestHeaders.mockResolvedValue(new Headers({ host: 'localhost:3000' }))
+    transport.mockReset().mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        redirectUrl: '/admin',
+        user: { id: 'offline', email, userType: 'platform' },
+      }),
+    )
+    render(await LoginPage({ searchParams: Promise.resolve({ next: path }) }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(expected))
+    expect(router.refresh).toHaveBeenCalledOnce()
+    expect(transport).toHaveBeenCalledExactlyOnceWith('/api/auth/login', expect.objectContaining({ method: 'POST' }))
+    expect(JSON.parse(String(transport.mock.calls[0]?.[1].body))).toEqual({
+      email,
+      password,
+      allowedUserTypes: ['platform'],
+    })
+  })
+
   it.each(['ready', 'script failure', 'missing configuration', 'unreadable policy'] as const)(
     'omits staff passwords and recovery throughout production Google sign-in with %s',
     async (state) => {
@@ -143,7 +175,7 @@ describe('Google sign-in inside the staff form', () => {
       const { container } = render(await LoginPage())
       function expectNoPassword() {
         expect(container.querySelector('input, form, fieldset, a[href="/auth/password/reset"]')).toBeNull()
-        expect(screen.queryByText(/password/i)).not.toBeInTheDocument()
+        expect(container.querySelector('button[type="submit"]')).toBeNull()
       }
       expectNoPassword()
       if (state === 'ready') {

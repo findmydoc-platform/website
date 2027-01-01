@@ -29,6 +29,19 @@
     "vitest.mutation.config.ts"
   ],
   "targets": {
+    "notification-inquiry-name": {
+      "mutate": "src/features/inquiryCommunication/notificationProjection.ts:11-14",
+      "tests": ["tests/unit/features/clinicNotifications.personalFeed.test.ts"],
+      "dependencies": [
+        "src/features/clinicNotifications/service.ts",
+        "src/features/clinicNotifications/projection.ts",
+        "src/features/inquiryAggregate/tombstones.ts",
+        "src/features/inquiryCommunication/service.ts",
+        "src/features/inquiryModeration/service.ts",
+        "src/auth/utilities/clinicPrincipalAccess.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "public-cache-tag-eligibility": {
       "mutate": "src/utilities/cachePolicy/index.ts:891-893",
       "tests": ["tests/unit/utilities/cachePolicy.test.ts"],
@@ -680,6 +693,7 @@
     }
   },
   "exclusions": {
+    "src/features/inquiryCommunication/service.ts": "The notification reader moved to notificationProjection.ts. Only the export of the unchanged retention rule remains here. The notification-inquiry-name target checks that rule through the personal feed and includes this service as a dependency.",
     "src/collections/Accreditation.ts": "Adds an optional localized rich text field. The medical description integration tests cover the original and both translations.",
     "src/collections/ClinicMedia/index.ts": "Reuses existing localized field definitions. The clinic media access and publication rules are unchanged.",
     "src/collections/DoctorMedia/index.ts": "Reuses the localized alt field without modifying doctor media access or upload behavior.",

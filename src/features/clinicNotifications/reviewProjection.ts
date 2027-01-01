@@ -1,34 +1,46 @@
 import type { PayloadRequest } from 'payload'
-import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { isReviewPubliclyVisible } from '@/collections/reviews/publicProjection'
-import type { NotificationMember } from './contracts'
 
-export async function readClinicReviewNotificationProjection(
+export async function readClinicReviewNotificationProjections(
   req: PayloadRequest,
-  member: NotificationMember,
-  targetClinicId: string,
-): Promise<{ visible: false } | { visible: true; displayName?: string; rating?: number }> {
-  if (member.sourceRecord.kind !== 'review' || req.user?.collection !== 'clinicStaff') return { visible: false }
-  const access = await readClinicTargetAccess(req.payload, req.user.id, targetClinicId, req)
-  if (!access) return { visible: false }
+  reviewIds: string[],
+  includeDisplay: boolean,
+) {
+  const ids = [...new Set(reviewIds)]
   const result = await req.payload.find({
     collection: 'reviews',
     overrideAccess: true,
     req,
     depth: 0,
-    limit: 1,
+    limit: ids.length,
     pagination: false,
     trash: true,
-    where: { id: { equals: member.sourceRecord.id } },
+    select: {
+      clinic: true,
+      ...(includeDisplay
+        ? ({
+            status: true,
+            publicMeasure: true,
+            withdrawalState: true,
+            deletedAt: true,
+            starRating: true,
+            publicAuthorName: true,
+          } as const)
+        : {}),
+    },
+    where: { id: { in: ids } },
   })
-  const source = result.docs[0]
-  if (!source) return { visible: true }
-  const clinicId = typeof source.clinic === 'object' ? source.clinic.id : source.clinic
-  if (String(clinicId) !== String(access.clinic.id)) return { visible: false }
-  if (!isReviewPubliclyVisible(source)) return { visible: true }
-  return {
-    visible: true,
-    rating: source.starRating,
-    ...(source.publicAuthorName?.trim() ? { displayName: source.publicAuthorName.trim() } : {}),
+  const reviews = new Map(result.docs.map((review) => [String(review.id), review]))
+  return (reviewId: string, clinicId: string) => {
+    const source = reviews.get(reviewId)
+    if (!source) return { visible: true } as const
+    const sourceClinic = typeof source.clinic === 'object' ? source.clinic.id : source.clinic
+    if (String(sourceClinic) !== clinicId) return { visible: false } as const
+    if (!includeDisplay || !isReviewPubliclyVisible(source)) return { visible: true } as const
+    return {
+      visible: true,
+      rating: source.starRating,
+      ...(source.publicAuthorName?.trim() ? { displayName: source.publicAuthorName.trim() } : {}),
+    } as const
   }
 }

@@ -49,7 +49,7 @@
       ]
     },
     "tag-cache-hooks": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:810-811",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:812-813",
       "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
       "dependencies": [
         "src/collections/Tags.ts",
@@ -139,17 +139,20 @@
       ]
     },
     "session-transport": {
-      "mutate": "src/auth/utilities/jwtValidation.ts:192-194",
+      "mutate": "src/auth/utilities/jwtValidation.ts:194-196",
       "tests": ["tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts"],
       "dependencies": [
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "src/auth/utilities/sessionAuthentication.ts",
-        "src/auth/workspace/access.ts"
+        "src/auth/workspace/access.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "session-holding": {
       "decisions": "tests/unit/app/frontend/publicSiteMode.mutation-decisions.json",
-      "mutate": "src/proxy.ts:72-85",
+      "mutate": "src/proxy.ts:73-89",
       "tests": [
         "tests/unit/app/frontend/publicSiteMode.proxy.test.ts",
         "tests/unit/posthog/holding-local-evaluation.test.ts"
@@ -160,7 +163,11 @@
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "tests/fixtures/supabaseSession.ts",
         "src/features/temporaryLandingMode/index.ts",
-        "src/i18n/requestLocale.ts"
+        "src/features/temporaryLandingMode/resolver.ts",
+        "src/i18n/requestLocale.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "session-principal": {
@@ -174,7 +181,7 @@
     },
     "session-code": {
       "decisions": "tests/unit/app/auth/callback/route.mutation-decisions.json",
-      "mutate": "src/app/auth/callback/route.ts:95-103",
+      "mutate": "src/app/auth/callback/route.ts:96-108",
       "tests": ["tests/unit/app/auth/callback/route.test.ts", "tests/unit/app/auth/callback/route.supabase.test.ts"],
       "dependencies": [
         "src/auth/utilities/supaBaseServer.ts",
@@ -184,7 +191,10 @@
         "src/auth/utilities/invitationSession.ts",
         "src/app/api/auth/callback/route.ts",
         "src/auth/utilities/serverEmailOtp.ts",
-        "src/auth/utilities/tokenHashCallback.ts"
+        "src/auth/utilities/tokenHashCallback.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "session-browser": {
@@ -209,7 +219,7 @@
       ]
     },
     "session-fragment": {
-      "mutate": "src/auth/utilities/hydrateSessionFromHash.ts:94-121",
+      "mutate": "src/auth/utilities/hydrateSessionFromHash.ts:97-128",
       "tests": [
         "tests/unit/auth/utilities/hydrateSessionFromHash.test.ts",
         "tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx"
@@ -220,7 +230,59 @@
         "tests/fixtures/supabaseSession.ts",
         "src/auth/utilities/invitationSession.ts",
         "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
-        "src/auth/utilities/supabasePassword.ts"
+        "src/auth/utilities/supabasePassword.ts",
+        "src/app/(frontend)/auth/invite/complete/invitation.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
+      ]
+    },
+    "review-rating-registration": {
+      "mutate": "src/collections/Reviews.ts:212-212",
+      "tests": ["tests/unit/access-matrix/reviews.permission.test.ts"],
+      "dependencies": ["src/collections/reviews/reconcileRatings.ts", "src/collections/reviews/endpoints.ts"]
+    },
+    "review-rating-contribution": {
+      "mutate": "src/hooks/calculations/updateAverageRatings.ts:77-77",
+      "tests": ["tests/unit/hooks/updateAverageRatings.test.ts"],
+      "dependencies": ["src/collections/reviews/publicProjection.ts", "src/collections/reviews/ratings.ts"]
+    },
+    "review-rating-average": {
+      "mutate": "src/collections/reviews/ratings.ts:74-75",
+      "tests": ["tests/unit/hooks/updateAverageRatings.test.ts"],
+      "dependencies": ["src/collections/reviews/publicProjection.ts", "src/hooks/calculations/updateAverageRatings.ts"]
+    },
+    "review-rating-access": {
+      "mutate": "src/collections/reviews/reconcileRatings.ts:43-43",
+      "tests": ["tests/unit/collections/reconcileRatings.test.ts"],
+      "dependencies": [
+        "src/access/isPlatformAdmin.ts",
+        "src/utilities/getURL.ts",
+        "tests/unit/helpers/testHelpers.ts",
+        "tests/unit/helpers/mockUsers.ts"
+      ]
+    },
+    "review-rating-conflict": {
+      "mutate": "src/collections/reviews/commandTransaction.ts:24-24",
+      "tests": [
+        "tests/unit/collections/reconcileRatings.test.ts",
+        "tests/unit/collections/reviewCommandTransactions.test.ts"
+      ],
+      "dependencies": [
+        "src/collections/reviews/reconcileRatings.ts",
+        "src/features/clinicNotifications/errors.ts",
+        "src/features/clinicNotifications/capture.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "review-rating-refresh": {
+      "mutate": "src/collections/reviews/ratingRefresh.ts:108-108",
+      "tests": ["tests/unit/collections/reconcileRatings.test.ts"],
+      "dependencies": [
+        "src/collections/reviews/reconcileRatings.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "tests/unit/helpers/testHelpers.ts"
       ]
     },
     "patient-access": {
@@ -239,7 +301,7 @@
       ]
     },
     "password-reset": {
-      "mutate": "src/auth/actions/recoveryPrincipal.ts:38-63",
+      "mutate": "src/auth/actions/recoveryPrincipal.ts:47-73",
       "tests": ["tests/unit/auth/passwordRecoveryFlow.test.ts", "tests/unit/auth/recoveryAdmission.test.ts"],
       "dependencies": [
         "src/auth/actions/contracts.ts",
@@ -257,7 +319,11 @@
         "src/features/transactionalEmail/passwordRecovery.ts",
         "src/features/transactionalEmail/patientVerification.ts",
         "src/features/transactionalEmail/worker.ts",
-        "tests/helpers/emailCommandStorage.ts"
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts"
       ]
     },
     "publication": {
@@ -297,8 +363,8 @@
       ]
     },
     "invitation-claim": {
-      "mutate": "src/app/api/auth/callback/route.ts:31-57",
-      "tests": ["tests/unit/app/api/auth/callback.test.ts"],
+      "mutate": "src/app/api/auth/callback/route.ts:32-62",
+      "tests": ["tests/unit/app/api/auth/callback.test.ts", "tests/unit/app/auth/callback/route.supabase.test.ts"],
       "dependencies": [
         "src/auth/utilities/tokenHashCallback.ts",
         "src/auth/utilities/sessionAuthentication.ts",
@@ -306,7 +372,10 @@
         "tests/fixtures/supabaseSession.ts",
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "src/auth/utilities/serverEmailOtp.ts",
-        "src/auth/utilities/supaBaseServer.ts"
+        "src/auth/utilities/supaBaseServer.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "invitation-browser": {
@@ -332,11 +401,15 @@
         "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx",
         "src/auth/browser/confirmTokenHash.ts",
         "tests/fixtures/supabaseSession.ts",
-        "src/auth/utilities/supabasePassword.ts"
+        "src/auth/utilities/supabasePassword.ts",
+        "src/app/(frontend)/auth/invite/complete/invitation.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "recovery-session": {
-      "mutate": "src/auth/actions/websiteRecoveryCompletion.ts:136-141",
+      "mutate": "src/auth/actions/websiteRecoveryCompletion.ts:141-146",
       "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
       "dependencies": [
         "src/auth/actions/websiteRecoveryContext.ts",
@@ -344,7 +417,18 @@
         "tests/fixtures/supabaseSession.ts",
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "src/auth/utilities/serverEmailOtp.ts",
-        "src/auth/utilities/supaBaseServer.ts"
+        "src/auth/utilities/supaBaseServer.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/passwordRecoveryRequests.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/websiteRecoveryHttp.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "tests/fixtures/workspaceSignIn.ts"
       ]
     },
     "recovery-receipt": {
@@ -354,7 +438,10 @@
         "src/auth/actions/websiteRecoveryCompletion.ts",
         "src/auth/utilities/sessionAuthentication.ts",
         "tests/fixtures/supabaseSession.ts",
-        "src/auth/utilities/supabaseAuthPolicy.ts"
+        "src/auth/utilities/supabaseAuthPolicy.ts",
+        "src/auth/actions/websiteRecoveryHttp.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "tests/fixtures/workspaceSignIn.ts"
       ]
     },
     "patient-session": {
@@ -370,14 +457,17 @@
       ]
     },
     "email-otp": {
-      "mutate": "src/auth/utilities/serverEmailOtp.ts:18-33",
-      "tests": ["tests/unit/app/api/auth/callback.test.ts"],
+      "mutate": "src/auth/utilities/serverEmailOtp.ts:18-39",
+      "tests": ["tests/unit/app/api/auth/callback.test.ts", "tests/unit/app/auth/callback/route.supabase.test.ts"],
       "dependencies": [
         "src/auth/utilities/supaBaseServer.ts",
         "src/auth/utilities/sessionAuthentication.ts",
         "src/auth/utilities/supabaseAuthPolicy.ts",
         "src/app/api/auth/callback/route.ts",
-        "tests/fixtures/supabaseSession.ts"
+        "tests/fixtures/supabaseSession.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "session-password": {
@@ -422,7 +512,7 @@
       ]
     },
     "session-oauth": {
-      "mutate": "src/auth/utilities/sessionAuthentication.ts:91-102",
+      "mutate": "src/auth/utilities/sessionAuthentication.ts:92-105",
       "tests": [
         "tests/unit/auth/utilities/jwtValidation.edge-cases.test.ts",
         "tests/unit/auth/workspaceRequest.test.ts"
@@ -430,7 +520,10 @@
       "dependencies": [
         "src/auth/utilities/jwtValidation.ts",
         "src/auth/workspace/access.ts",
-        "tests/fixtures/workspaceSignIn.ts"
+        "tests/fixtures/workspaceSignIn.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts"
       ]
     },
     "workspace-principal": {
@@ -444,12 +537,12 @@
       ]
     },
     "workspace-protocol": {
-      "mutate": "src/auth/actions/protocol/storage.ts:15-20",
+      "mutate": "src/auth/actions/protocol/storage.ts:22-27",
       "tests": ["tests/unit/auth/authActionProtocolHttp.test.ts"],
-      "dependencies": ["src/auth/workspace/approvals.ts"]
+      "dependencies": ["src/auth/workspace/approvals.ts", "src/auth/workspace/storageScope.ts"]
     },
     "workspace-runtime": {
-      "mutate": "src/auth/workspace/configuration.ts:24-50",
+      "mutate": "src/auth/workspace/configuration.ts:29-53",
       "tests": ["tests/unit/auth/workspaceSignIn.test.ts"],
       "dependencies": ["tests/fixtures/workspaceSignIn.ts"]
     },
@@ -464,12 +557,20 @@
     },
     "workspace-timing": {
       "mutate": "src/auth/workspace/timing.ts",
-      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "tests": [
+        "tests/unit/auth/workspaceRequest.test.ts",
+        "tests/unit/auth/workspaceDirectory.test.ts",
+        "tests/unit/auth/workspaceGrant.test.ts"
+      ],
       "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
         "src/app/api/auth/workspace/route.ts",
         "src/auth/workspace/nonce.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/workspace/configuration.ts"
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/directory.ts",
+        "src/auth/workspace/approvals.ts",
+        "tests/unit/helpers/abortTimeout.ts"
       ]
     },
     "workspace-identity": {
@@ -481,11 +582,14 @@
       "mutate": "src/auth/workspace/holding.ts:9-20",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
         "src/auth/workspace/access.ts",
         "src/auth/workspace/configuration.ts",
         "src/auth/workspace/approvals.ts",
         "src/auth/utilities/userLookup.ts",
-        "tests/fixtures/workspaceSignIn.ts"
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
       ]
     },
     "workspace-extend": {
@@ -499,25 +603,30 @@
       ]
     },
     "workspace-spent": {
-      "mutate": "src/auth/workspace/approvals.ts:68-81",
+      "mutate": "src/auth/workspace/approvals.ts:137-150",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
         "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
         "src/auth/workspace/nonce.ts",
         "tests/fixtures/workspaceSignIn.ts",
         "src/auth/workspace/timing.ts",
-        "src/auth/workspace/configuration.ts"
+        "src/auth/workspace/configuration.ts",
+        "tests/unit/helpers/abortTimeout.ts"
       ]
     },
     "workspace-renewal": {
-      "mutate": "src/app/api/auth/workspace/route.ts:88-93",
+      "mutate": "src/app/api/auth/workspace/route.ts:90-95",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/auth/workspace/approvals.ts",
         "src/auth/workspace/nonce.ts",
         "tests/fixtures/workspaceSignIn.ts",
         "src/auth/workspace/timing.ts",
-        "src/auth/workspace/configuration.ts"
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts"
       ]
     },
     "workspace-cancel": {
@@ -553,48 +662,201 @@
         "src/auth/workspace/directory.ts",
         "src/auth/workspace/configuration.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "tests/unit/helpers/abortTimeout.ts"
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
       ]
     },
     "workspace-directory": {
-      "mutate": "src/auth/workspace/directory.ts:108-115",
+      "mutate": "src/auth/workspace/directory.ts:109-131",
       "tests": ["tests/unit/auth/workspaceDirectory.test.ts"],
       "dependencies": [
         "src/auth/workspace/credentials.ts",
         "src/auth/workspace/configuration.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "tests/unit/helpers/abortTimeout.ts"
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
       ]
     },
+    "workspace-decision": {
+      "mutate": "src/auth/workspace/eligibility.ts",
+      "tests": ["tests/unit/auth/workspaceEligibility.test.ts"],
+      "dependencies": ["src/auth/workspace/configuration.ts"]
+    },
     "workspace-grant": {
-      "mutate": "src/auth/workspace/approvals.ts:99-106",
+      "mutate": "src/auth/workspace/approvals.ts:243-255",
       "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
         "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
         "src/auth/workspace/configuration.ts",
-        "tests/fixtures/workspaceSignIn.ts"
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-recheck": {
+      "mutate": "src/auth/workspace/approvals.ts:485-493",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts", "tests/unit/auth/staffRelease.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/credentials.ts",
+        "src/auth/workspace/directory.ts",
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts"
+      ]
+    },
+    "workspace-lease": {
+      "mutate": "src/auth/workspace/approvals.ts:415-425",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/credentials.ts",
+        "src/auth/workspace/directory.ts",
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-claim": {
+      "mutate": "src/auth/workspace/approvals.ts:439-457",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/credentials.ts",
+        "src/auth/workspace/directory.ts",
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts",
+        "src/collections/PlatformStaff/hooks/guardRoleChange.ts"
+      ]
+    },
+    "workspace-storage": {
+      "mutate": "src/auth/workspace/storageScope.ts",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/approvals.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-writer": {
+      "mutate": "src/auth/actions/protocol/storage.ts:226-227",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/workspace/approvals.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-revision": {
+      "mutate": "src/auth/workspace/approvals.ts:152-236",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/credentials.ts",
+        "src/auth/workspace/directory.ts",
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-revocation": {
+      "mutate": "src/auth/workspace/approvals.ts:342-393",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/utilities/emailNormalization.ts",
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts",
+        "src/collections/PlatformStaff/hooks/guardRoleChange.ts"
+      ]
+    },
+    "workspace-cleanup": {
+      "mutate": "src/auth/workspace/approvals.ts:263-333",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/utilities/emailNormalization.ts",
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts",
+        "src/collections/PlatformStaff/hooks/guardRoleChange.ts"
       ]
     },
     "workspace-provider": {
       "decisions": "tests/unit/auth/workspaceProvider.mutation-decisions.json",
-      "mutate": "src/auth/workspace/access.ts:51-79",
-      "tests": ["tests/unit/auth/workspaceGrant.test.ts"],
+      "mutate": "src/auth/workspace/access.ts:52-90",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts", "tests/unit/auth/staffRelease.test.ts"],
       "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
         "src/auth/workspace/approvals.ts",
         "src/auth/workspace/configuration.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/utilities/emailNormalization.ts"
+        "src/auth/utilities/emailNormalization.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/actions/protocol/storage.ts"
       ]
     },
     "workspace-candidate": {
-      "mutate": "src/auth/workspace/access.ts:33-50",
+      "mutate": "src/auth/workspace/access.ts:34-51",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts", "tests/unit/auth/workspaceGrant.test.ts"],
       "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
         "src/auth/workspace/signIn.ts",
         "src/auth/workspace/provisioning.ts",
         "src/auth/utilities/emailNormalization.ts",
         "src/auth/utilities/platformStaffEmailPolicy.ts",
-        "tests/fixtures/workspaceSignIn.ts"
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
       ]
     },
     "workspace-binding": {
@@ -663,26 +925,35 @@
       ]
     },
     "workspace-confirmation": {
-      "mutate": "src/auth/workspace/signIn.ts:68-71",
-      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "mutate": "src/auth/workspace/signIn.ts:91-116",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts", "tests/unit/auth/staffRelease.test.ts"],
       "dependencies": [
         "src/auth/workspace/access.ts",
+        "src/auth/workspace/approvals.ts",
         "src/auth/workspace/provisioning.ts",
         "src/auth/utilities/principalBinding.ts",
         "src/auth/utilities/principalReservation.ts",
         "src/auth/actions/protocol/storage.ts",
-        "tests/fixtures/workspaceSignIn.ts"
-      ]
+        "src/auth/workspace/eligibility.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/unit/helpers/workspaceGrantStore.ts"
+      ],
+      "decisions": "tests/unit/auth/workspaceConfirmation.mutation-decisions.json"
     },
     "workspace-sign-in": {
-      "mutate": "src/auth/workspace/signIn.ts:41-56",
-      "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
+      "mutate": "src/auth/workspace/signIn.ts:52-89",
+      "tests": ["tests/unit/auth/workspaceRequest.test.ts", "tests/unit/auth/staffRelease.test.ts"],
       "dependencies": [
         "src/app/api/auth/workspace/route.ts",
         "src/auth/workspace/access.ts",
+        "src/auth/workspace/approvals.ts",
         "src/auth/workspace/nonce.ts",
         "src/auth/workspace/identity.ts",
         "src/auth/workspace/directory.ts",
+        "src/auth/workspace/eligibility.ts",
         "src/auth/workspace/provisioning.ts",
         "src/auth/utilities/principalBinding.ts",
         "src/auth/utilities/principalReservation.ts",
@@ -691,7 +962,10 @@
         "src/auth/utilities/supaBaseServer.ts",
         "tests/fixtures/workspaceSignIn.ts",
         "src/auth/workspace/timing.ts",
-        "src/auth/workspace/configuration.ts"
+        "src/auth/workspace/configuration.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "tests/unit/helpers/workspaceGrantStore.ts"
       ],
       "decisions": "tests/unit/auth/workspaceSignIn.mutation-decisions.json"
     },
@@ -706,14 +980,16 @@
       ]
     },
     "workspace-request": {
-      "mutate": "src/app/api/auth/workspace/route.ts:67-77",
+      "mutate": "src/app/api/auth/workspace/route.ts:68-78",
       "tests": ["tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": [
         "src/auth/workspace/signIn.ts",
         "src/auth/workspace/configuration.ts",
         "src/auth/workspace/nonce.ts",
         "tests/fixtures/workspaceSignIn.ts",
-        "src/auth/workspace/timing.ts"
+        "src/auth/workspace/timing.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts"
       ],
       "decisions": "tests/unit/auth/workspaceRequest.mutation-decisions.json"
     },
@@ -731,6 +1007,191 @@
       "tests": ["tests/unit/auth/utilities/supaBaseServer.test.ts", "tests/unit/auth/workspaceRequest.test.ts"],
       "dependencies": ["src/auth/workspace/signIn.ts", "tests/fixtures/workspaceSignIn.ts"],
       "decisions": "tests/unit/auth/utilities/supaBaseServer.mutation-decisions.json"
+    },
+    "workspace-capabilities": {
+      "mutate": "src/auth/actions/protocol/storage.ts:247-285",
+      "tests": ["tests/unit/auth/workspaceGrant.test.ts", "tests/unit/hooks/platformStaffGrants.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/workspace/approvals.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "src/collections/PlatformStaff/hooks/guardRoleChange.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-new-grants": {
+      "mutate": "src/collections/PlatformStaff/hooks/guardRoleChange.ts:70-90",
+      "tests": ["tests/unit/hooks/platformStaffGrants.test.ts"],
+      "dependencies": [
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/approvals.ts",
+        "src/auth/workspace/storageScope.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/utilities/principalBinding.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/abortTimeout.ts",
+        "src/auth/workspace/timing.ts"
+      ]
+    },
+    "workspace-grant-hook": {
+      "mutate": "src/collections/PlatformStaff.ts:35-40",
+      "tests": ["tests/unit/collections/staffAdminVisibility.test.ts"],
+      "dependencies": ["src/collections/PlatformStaff/hooks/guardRoleChange.ts", "src/auth/actions/protocol/storage.ts"]
+    },
+    "staff-release": {
+      "decisions": "tests/unit/auth/staffRelease.mutation-decisions.json",
+      "mutate": "src/auth/workspace/staffRelease.ts:29-50",
+      "tests": ["tests/unit/auth/staffRelease.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/workspaceGrantStore.ts"
+      ]
+    },
+    "staff-policy": {
+      "decisions": "tests/unit/auth/staffPolicy.mutation-decisions.json",
+      "mutate": "src/auth/workspace/staffPolicy.ts:59-76",
+      "tests": ["tests/unit/auth/staffRelease.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/workspaceGrantStore.ts"
+      ]
+    },
+    "staff-deployment": {
+      "mutate": "src/auth/workspace/staffPolicy.ts:41-52",
+      "tests": ["tests/unit/auth/staffRelease.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/workspaceGrantStore.ts"
+      ]
+    },
+    "staff-password": {
+      "mutate": "src/app/api/auth/login/route.ts:56-59",
+      "tests": ["tests/unit/auth/staffRelease.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "tests/fixtures/workspaceSignIn.ts",
+        "tests/unit/helpers/workspaceGrantStore.ts",
+        "src/auth/utilities/supaBaseServer.ts"
+      ]
+    },
+    "staff-invitation": {
+      "mutate": "src/app/(frontend)/auth/invite/complete/invitation.ts:28-32",
+      "tests": ["tests/unit/app/frontend/auth/invite/complete/InviteCompleteForm.test.tsx"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/utilities/sessionAuthentication.ts",
+        "src/auth/utilities/invitationSession.ts",
+        "src/auth/utilities/supabasePassword.ts",
+        "tests/fixtures/supabaseSession.ts",
+        "src/app/(frontend)/auth/invite/complete/InviteCompleteForm.tsx"
+      ]
+    },
+    "staff-recovery": {
+      "mutate": "src/auth/actions/recoveryPrincipal.ts:27-29",
+      "tests": ["tests/unit/auth/passwordRecoveryFlow.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/passwordRecoveryRequests.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/recoveryContext.ts"
+      ]
+    },
+    "staff-action": {
+      "mutate": "src/auth/actions/lifecycle.ts:567-568",
+      "tests": ["tests/unit/auth/passwordRecoveryFlow.test.ts", "tests/unit/auth/authActionLifecycle.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/actions/passwordRecoveryRequests.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/recoveryContext.ts"
+      ]
+    },
+    "staff-queue": {
+      "mutate": "src/auth/actions/passwordRecoveryRequests.ts:30-31",
+      "tests": ["tests/unit/auth/passwordRecoveryFlow.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/recoveryContext.ts"
+      ]
+    },
+    "staff-recovery-host": {
+      "mutate": "src/auth/actions/recoveryContext.ts:53-57",
+      "tests": ["tests/unit/auth/recoveryAdmission.test.ts"],
+      "dependencies": [
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "src/auth/workspace/staffPolicy.ts"
+      ]
+    },
+    "staff-recovery-callback": {
+      "mutate": "src/auth/actions/websiteRecoveryHttp.ts:44-59",
+      "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
+      "dependencies": [
+        "src/auth/actions/recoveryContext.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "src/auth/actions/websiteRecoveryCompletion.ts",
+        "src/auth/actions/websiteRecoveryContext.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
+    },
+    "staff-completion": {
+      "mutate": "src/auth/actions/websiteRecoveryCompletion.ts:37-40",
+      "tests": ["tests/unit/auth/websiteRecoveryCompletion.test.ts"],
+      "dependencies": [
+        "src/auth/workspace/staffPolicy.ts",
+        "src/auth/workspace/staffRelease.ts",
+        "src/auth/workspace/configuration.ts",
+        "src/auth/actions/protocol/storage.ts",
+        "src/auth/actions/lifecycle.ts",
+        "src/auth/actions/passwordRecoveryRequests.ts",
+        "src/auth/actions/recoveryPrincipal.ts",
+        "tests/helpers/emailCommandStorage.ts",
+        "src/auth/actions/websiteRecoveryProgress.ts",
+        "src/auth/actions/websiteRecoveryExecution.ts",
+        "src/auth/utilities/serverEmailOtp.ts",
+        "src/auth/actions/websiteRecoveryHttp.ts",
+        "src/auth/actions/recoveryContext.ts",
+        "tests/fixtures/workspaceSignIn.ts"
+      ]
     }
   },
   "exclusions": {
@@ -742,6 +1203,7 @@
     "src/collections/PlatformContentMedia/index.ts": "Adds optional localized alt and caption fields. The media resolver tests cover language selection and preservation of original text.",
     "src/collections/Treatments.ts": "Adds an optional localized rich text field. The medical description integration tests cover both translations and the shared source.",
     "src/collections/common/mediaCollection.ts": "The two new field builders only return static Payload field definitions. The generated schema and media resolver tests cover the storage and read contracts.",
+    "src/app/api/auth/register/clinic/route.ts": "The specialty lookup reads only public top-level IDs and their parent field without doctor joins. Validation rules are unchanged. registerClinic.route.test.ts covers accepted and rejected selections. publicMedicalSpecialtyCategories.test.ts checks oversized IDs and the public read scope.",
     "src/auth/actions/patientVerificationContext.ts": "The only change adds the optional session identifier to the encrypted receipt schema. The patient-session target checks the identifier on a retry after the full cookie round trip.",
     "src/auth/actions/protocol/http.ts": "Only the import and local names of the provider functions changed. The session-password target covers the shared transport and runs again if this adapter changes."
   }

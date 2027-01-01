@@ -40,12 +40,6 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
         data: { user: token === 'existing-patient' || provider.session ? provider.user : null },
         error: null,
       }),
-      signInWithPassword: async (input: { password: string }) => {
-        if (input.password !== provider.password)
-          return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
-        provider.session = true
-        return { data: { user: provider.user, session: { access_token: 'existing-patient' } }, error: null }
-      },
       signOut: async () => {
         provider.session = false
         return { error: null }
@@ -79,6 +73,11 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   }),
   createVerificationClient: () => ({
     auth: {
+      signInWithPassword: async (input: { password: string }) => {
+        if (input.password !== provider.password)
+          return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
+        return { data: { user: provider.user, session: { access_token: 'existing-patient' } }, error: null }
+      },
       verifyOtp: async () => {
         provider.user = { ...provider.user!, email_confirmed_at: new Date().toISOString() }
         return syntheticEmailVerification(provider.user, 'recovery')
@@ -86,6 +85,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
     },
     commitSession: async () => {
       provider.session = true
+      return true
     },
   }),
   signOutRecoverySession: async () => {

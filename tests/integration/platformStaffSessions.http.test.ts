@@ -88,4 +88,32 @@ describe('Platform staff access through Supabase sessions', () => {
     const stored = await payload.findByID({ collection: 'platformStaff', id: admin.id, depth: 0, overrideAccess: true })
     expect(stored).toMatchObject({ id: admin.id, role: 'admin', supabaseUserId: subject })
   })
+
+  it('denies a linked staff password session when a production release has no approved policy', async () => {
+    try {
+      vi.stubEnv('VERCEL', '1')
+      vi.stubEnv('VERCEL_ENV', 'production')
+      vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')
+      vi.stubEnv('VERCEL_TARGET_ENV', 'production')
+      vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', 'production')
+      vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'production')
+      vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://findmydoc.eu')
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://offline.supabase.co')
+      vi.stubEnv('DEPLOYMENT_COMMIT_SHA', 'a'.repeat(40))
+      vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_offline')
+      vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      provider.getSession.mockResolvedValue({ data: { session: { access_token: 'password-session' } }, error: null })
+      const headers = new Headers({ host: 'findmydoc.eu' })
+      expect.soft((await payload.auth({ headers })).user).toBeNull()
+      headers.set('authorization', 'Bearer password-session')
+      const response = await handleEndpoints({
+        config,
+        request: new Request(`https://findmydoc.eu/api/platformStaff/${admin.id}`, { headers }),
+      })
+      expect([401, 403, 404]).toContain(response.status)
+      expect(await response.text()).not.toContain(email)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

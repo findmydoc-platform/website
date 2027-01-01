@@ -22,6 +22,9 @@ describe('getClinicRegistrationTreatmentCategories', () => {
     expect(payload.find).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: 'medical-specialties',
+        depth: 0,
+        joins: false,
+        overrideAccess: false,
         select: expect.objectContaining({ iconKey: true }),
       }),
     )

@@ -26,8 +26,26 @@ describe('Platform staff capability grants', () => {
   ])('rejects a stale $change before recording any new grants', async ({ before, after, held, role }) => {
     const { staffById, recordRights, payload } = workspaceGrantStore(12)
     staffById.mockResolvedValueOnce({ id: 12, role, capabilities: held })
-    await expect(recordRights(before, after)).rejects.toMatchObject({ isPublic: true, status: 409 })
+    await expect(recordRights(before, after)).rejects.toMatchObject({
+      isPublic: true,
+      status: 409,
+      message: expect.stringMatching(/\S/),
+    })
     expect(await readGrantVersions(payload, 12)).toEqual({})
+  })
+
+  it('limits the privileged read for a removal without a signed-in actor to the current access fields', async () => {
+    const { recordRights, payload } = workspaceGrantStore(12)
+    const reads = vi.spyOn(payload, 'findByID')
+    await recordRights([retention], [])
+    expect(reads).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'platformStaff',
+        id: 12,
+        overrideAccess: true,
+        select: { role: true, capabilities: true },
+      }),
+    )
   })
 
   it.each(['lock', 'transaction'])('rejects a grant if the %s is lost while reading current access', async (lost) => {

@@ -53,8 +53,8 @@ Payload continues to authorize each operation. The other rules in ADR 025 remain
 Eligible staff can start work without a separate provisioning request. Returning staff keep their identifiers
 and content associations. Provisioning leaves existing capabilities unchanged. The session approval transaction
 must complete any [pending capability removal](../security/authentication-system.md#revocation-and-capability-removal)
-after confirmed loss of all role groups. It preserves any capabilities granted after that confirmation.
-An unresolved identity conflict requires operator review.
+after confirmed loss of all role groups. Payload preserves grants committed after the last applicable
+read of capability versions. An unresolved identity conflict requires operator review.
 
 ## Technical debt
 

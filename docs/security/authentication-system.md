@@ -226,33 +226,43 @@ The Website keeps one private revocation marker per affected Supabase user and e
 identifies the marker without storing the raw user ID. Session cleanup leaves the marker in place.
 Each approval binds to the marker revision in effect when the Website saves the approval.
 
-Each confirmed suspension advances the marker revision and blocks sign-ins that started on an older
-revision. During an uninterrupted suspension the marker also keeps the revision that preceded the first
-suspension. A keyed digest binds that revision to the user, Google identity, staff record, role and
-configuration. Matching checks can still report confirmed group loss even after repeated suspensions.
-The first successful sign-in after suspension clears the digest and starts a new revision. Other valid
-sign-ins that read the same last suspension can complete. A delayed denial from before reactivation
-cannot revoke those sessions. A new check can revoke them.
+A confirmed suspension or loss of all role groups advances the revision and blocks older positive
+checks. The marker also identifies the period since the last reactivation. A keyed digest binds that
+period to the environment, Supabase user, Google identity, staff record, role and configuration.
+Overlapping checks for the same binding can still prove group loss during this period, even after
+repeated suspensions or a completed capability removal.
 
-The [staff change hook](../../src/collections/PlatformStaff/hooks/guardRoleChange.ts) records a new
-version for each added capability in the same transaction as the grant. One private entry per staff
-record holds the latest versions. Development and Preview share those versions when they use the same
-Payload database. Each environment still checks its own Google session approvals. The hook also covers
-administrators signed in with a password and trusted Ops updates when Google sign-in is disabled.
+When Payload commits the first session approval after revocation, a new period and a new revision
+begin. Other valid sign-ins that read the same last revocation can complete. A delayed denial from
+before reactivation cannot revoke these sessions or clear new grants.
 
-1. When Directory confirms loss of all direct role groups, the Website immediately reads the committed
-   capability versions. A sign-in takes this snapshot before its final Supabase identity check.
-   Suspension alone does not require the snapshot.
+After the privilege guard accepts an update, the [staff change hook](../../src/collections/PlatformStaff/hooks/guardRoleChange.ts)
+locks the staff record's grants and reads the current role and capabilities in the same transaction.
+If either differs from the original record Payload loaded for this update, the request fails with
+HTTP 409. Reload the record before retrying. This check also applies to profile edits because Payload
+can save previously loaded capabilities even when the request omitted them.
+
+The hook records a new version for each added capability in the grant transaction. One private entry
+per staff record holds the latest versions. Development and Preview share those versions when they share
+the Payload database. Each environment still checks its own Google session approvals. The hook covers
+administrators signed in with a password and trusted Ops updates even when Google sign-in is disabled.
+
+1. Immediately after Directory confirms loss of all direct role groups, the Website reads the committed
+   capability versions. This database read determines which grants the loss covers. A grant committed
+   before the read is in scope. A grant committed after the read survives, even if the caller is still
+   waiting for the result. Server clocks and the order in which requests finish play no part in this
+   decision. A sign-in requires a final Supabase identity check after the read. Suspension alone
+   supplies no evidence for removing capabilities.
 2. The Website verifies that the Google account, Supabase user and current Payload staff record still
    match. It then commits a new marker revision in a [Payload transaction](../../src/auth/actions/protocol/storage.ts).
    The commit invalidates all earlier Google approvals for that user in this environment. When group loss
-   is confirmed and the staff member holds capabilities, the same transaction saves the snapshot with the
-   pending removal. An HMAC binds it to the same user, Google identity, email address and staff record.
-   An ambiguous identity or an uncertain Directory result cannot trigger removal.
+   covers a held capability, the same transaction records its version for removal. If another removal
+   is pending, the Website keeps a current grant version covered by either check. An uncertain Directory
+   result cannot cancel or extend a pending removal.
 3. A second transaction takes the same staff lock as a grant, verifies the identity again and removes
-   each capability whose version still matches the snapshot. A later grant survives, even if an
-   administrator removed and granted the same capability again. Other capabilities remain subject to
-   removal. A fresh confirmation of group loss covers the new grants too.
+   each capability whose current version matches the recorded version. Completing this step leaves the
+   revocation in force. If an administrator grants the same capability again, only a new confirmed loss
+   that covers that version can remove it.
 
 If the database cannot save the marker, the Website denies the triggering request. It cannot record a
 pending removal or clear capabilities. A younger session can still use its approval until it expires or

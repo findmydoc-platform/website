@@ -43,7 +43,8 @@ identity and confirms that the stored staff ID and role still match. This check 
 platform account and staff record required no write. Provisioning leaves existing capabilities unchanged.
 If a previous check confirmed the loss of every role group and [capability removal](authentication-system.md#revocation-and-capability-removal)
 is still pending, Payload must finish that removal in the transaction that approves the session.
-It clears rights held at confirmation and preserves any later grants, including a new grant of the same right.
+It clears each grant covered by a confirmed loss and preserves grants committed after the last applicable
+database read, including a new grant of the same right.
 
 If Supabase accepts a classification change but the response is lost, the classification can persist without
 a Payload record. A staff record can also persist if session approval fails. A new sign-in repeats the identity

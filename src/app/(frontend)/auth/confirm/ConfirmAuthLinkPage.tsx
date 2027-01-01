@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { LanguageSwitchRoute } from '@/features/languageSwitch/LanguageSwitchRouteProvider.client'
 import { ConfirmTokenHashForm } from './ConfirmTokenHashForm'
 import { createSiteMetadata } from '@/utilities/generateMeta'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 import { resolveVerificationKeys } from '@/auth/actions/verificationConfiguration'
 import { PATIENT_VERIFICATION_COOKIE, readPatientVerificationContext } from '@/auth/actions/patientVerificationContext'
@@ -75,7 +75,10 @@ export async function ConfirmAuthLinkPage({ locale, ...props }: ConfirmPageProps
         environment,
         resolveRecoveryKeys(environment),
       )
-      if ((context?.stage === 'pending' || context?.stage === 'confirmed') && (await recoveryAllowed(context.flow)))
+      if (
+        (context?.stage === 'pending' || context?.stage === 'confirmed') &&
+        (await recoveryAllowed(context.flow, undefined, await headers()))
+      )
         csrf = context.csrf
     } catch {}
     const copy = await recoveryConfirmationCopy(locale)

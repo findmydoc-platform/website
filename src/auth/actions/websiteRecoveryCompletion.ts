@@ -28,14 +28,14 @@ export class RecoveryPasswordRejected extends Error {}
 function invalid(): never {
   throw new InvalidWebsiteRecovery('INVALID_OR_EXPIRED_LINK')
 }
-export async function websiteRecoveryAuthority() {
+export async function websiteRecoveryAuthority(headers: Headers) {
   const environment = resolveTransactionalEmailEnvironment()
   const keys = resolveRecoveryKeys(environment)
   const payload = await getPayload({ config: configPromise })
   const req = await createLocalReq({}, payload)
   const actions = bindAuthActions(req, { environment, recoveryKeys: keys })
   async function requireAccess(flow: WebsiteRecoveryContext['flow'], execution?: RecoveryExecution) {
-    if (!(await recoveryAllowed(flow, payload))) invalid()
+    if (!(await recoveryAllowed(flow, payload, headers))) invalid()
     execution?.assertActive()
   }
   async function load(id: number, context?: WebsiteRecoveryContext, execution?: RecoveryExecution) {
@@ -75,7 +75,7 @@ export async function websiteRecoveryAuthority() {
     )
       invalid()
     const principalId = typeof action.principal.value === 'number' ? action.principal.value : action.principal.value.id
-    const principal = await readRecoveryPrincipal(req, policy.principalCollection, principalId)
+    const principal = await readRecoveryPrincipal(req, policy.principalCollection, principalId, headers)
     execution?.assertActive()
     if (!principal || principal.document.supabaseUserId !== action.supabaseSubject) invalid()
     const correlations = recoveryCorrelations(principal.document.email!, '192.0.2.1', environment, keys)[0]!
@@ -146,7 +146,7 @@ export async function websiteRecoveryAuthority() {
             try {
               await load(context.actionId, grant, execution)
             } catch (error) {
-              if (!(await recoveryAllowed(context.flow, payload))) {
+              if (!(await recoveryAllowed(context.flow, payload, headers))) {
                 await verification.discardSession().catch(() => undefined)
                 invalid()
               }
@@ -165,7 +165,7 @@ export async function websiteRecoveryAuthority() {
             const client = await createClient(execution.signal)
             execution.assertActive()
             const result = await readSupabaseSessionUser(client.auth, undefined, undefined, () =>
-              staffPasswordAllowed(payload),
+              staffPasswordAllowed(payload, headers),
             )
             execution.assertActive()
             if (result.error) providerFailure(result.error)
@@ -236,7 +236,7 @@ export async function websiteRecoveryAuthority() {
           const client = await createClient(execution.signal)
           execution.assertActive()
           const identity = await readSupabaseSessionUser(client.auth, undefined, undefined, () =>
-            staffPasswordAllowed(payload),
+            staffPasswordAllowed(payload, headers),
           )
           execution.assertActive()
           if (identity.error) providerFailure(identity.error)

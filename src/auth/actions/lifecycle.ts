@@ -902,11 +902,11 @@ export function bindAuthActions(
       const email = normalizeEmail(input.email)
       if (!isValidEmail(email) || email.length > 254) throw new AuthActionError('invalid-command')
       return transaction(async (internalReq, scope) => {
-        const ip = inspectRecoveryContext(input.context, environment, email, scope.now)
-        if (!ip) return null
+        const client = inspectRecoveryContext(input.context, environment, email, scope.now)
+        if (!client) return null
         let dimensions: ReturnType<typeof recoveryCorrelations>
         try {
-          dimensions = recoveryCorrelations(email, ip, environment, options.recoveryKeys ?? [])
+          dimensions = recoveryCorrelations(email, client.ip, environment, options.recoveryKeys ?? [])
         } catch {
           throw new AuthActionError('correlation-unavailable')
         }
@@ -968,7 +968,7 @@ export function bindAuthActions(
             data,
           })
         }
-        const principal = await findRecoveryPrincipal(internalReq, email)
+        const principal = await findRecoveryPrincipal(internalReq, email, client.headers)
         if (!principal || (input.actionType && principal.actionType !== input.actionType)) return null
         const prior = await req.payload.find({
           collection: 'authActions',

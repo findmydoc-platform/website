@@ -26,6 +26,7 @@ export default async function CompleteResetPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<{ inquiry?: string }> }>) {
   const { inquiry } = await searchParams
+  const requestHeaders = await headers()
   let csrf: string | null = null
   let resume = false
   let inquiryContinuationPending = false
@@ -36,14 +37,14 @@ export default async function CompleteResetPage({
       environment,
       resolveRecoveryKeys(environment),
     )
-    if (context && context.stage !== 'pending' && (await recoveryAllowed(context.flow))) {
+    if (context && context.stage !== 'pending' && (await recoveryAllowed(context.flow, undefined, requestHeaders))) {
       csrf = context.csrf
       resume = context.stage !== 'confirmed'
       inquiryContinuationPending =
         inquiry === 'continue' && context.flow === 'patient-recovery' && context.stage === 'signed-out'
     }
   } catch {}
-  const locale = uiCopyLocaleFromHeaders(await headers())
+  const locale = uiCopyLocaleFromHeaders(requestHeaders)
   const copy = await recoveryCompletionCopy(locale)
   return (
     <RecoveryCompletionShell locale={locale}>

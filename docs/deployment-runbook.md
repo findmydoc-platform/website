@@ -75,8 +75,10 @@ through verification. A successful build, a provider change or a merged pull req
 1. Complete the joint sign-in acceptance on the release candidate in Development and protected Preview.
    Verify Google, email and password, the five manual aliases with their own roles and recovery flows, and
    the separate automation identity. Record the results privately. Keep those identities out of Production.
-2. Verify the current staff mapping and direct groups with the read-only [Ops check](https://github.com/findmydoc-platform/ops/issues/196).
-   Resolve missing, ambiguous or mismatched identities first. Record the existing primary administrator's staff
+2. Use the read-only [Ops check](https://github.com/findmydoc-platform/ops/issues/196) to verify the confirmed
+   Supabase email, identity binding and expected Payload role. Have the Workspace administrator independently
+   check direct membership of all three role groups. Compare the resulting role with Payload and resolve missing,
+   ambiguous or mismatched identities first. Record the existing primary administrator's staff
    ID, subject, role, capabilities and content relationships in the protected release evidence.
 3. Confirm the [Workspace eligibility interval](security/authentication-system.md#workspace-eligibility-during-a-session)
    with the owner of the Workspace standard. Verify the approved Website client and exact Production JavaScript

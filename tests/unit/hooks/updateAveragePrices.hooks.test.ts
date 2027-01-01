@@ -182,12 +182,14 @@ describe('Clinic treatment average price hooks', () => {
     expect(payload.update).not.toHaveBeenCalled()
   })
 
-  it('aborts before reading offers if the treatment lock fails', async () => {
+  it('discards the pending deletion when the treatment lock fails so finalization cannot replay it', async () => {
     const { req, payload } = fixture()
     const failure = new Error('Treatment lock failed')
     lock.mockRejectedValueOnce(failure)
 
     await expect(remove(req, offer)).rejects.toBe(failure)
+    await finish(req, 'deleteByID', offer)
+    expect(lock).toHaveBeenCalledTimes(1)
     expect(payload.find).not.toHaveBeenCalled()
     expect(payload.update).not.toHaveBeenCalled()
   })

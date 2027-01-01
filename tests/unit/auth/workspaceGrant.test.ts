@@ -3,7 +3,13 @@ import type { User } from '@supabase/supabase-js'
 import type { Payload, PayloadRequest } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { bindProtocolStorage, changeWorkspaceSession } from '@/auth/actions/protocol/storage'
+import {
+  bindProtocolStorage,
+  changeWorkspaceSession,
+  lockStaffGrants,
+  readGrantVersions,
+} from '@/auth/actions/protocol/storage'
+import { recordPlatformStaffGrants } from '@/collections/PlatformStaff/hooks/guardRoleChange'
 import {
   approvedStaff,
   approveSession,
@@ -130,6 +136,98 @@ afterEach(() => {
 })
 
 describe('Private per-session Workspace grant', () => {
+  const moderation = 'conversation-moderation'
+  const retention = 'inquiry-retention'
+  const recordRights = (before: string[], after: string[], id = staff.staffId, operation = 'update') =>
+    recordPlatformStaffGrants({
+      operation,
+      originalDoc: { id, capabilities: before },
+      data: { capabilities: after },
+      req: { payload, transactionID: randomUUID() },
+    } as never)
+
+  it('only versions new rights on updates and keeps one private entry per staff record without Google enabled', async () => {
+    vi.stubEnv('VERCEL_ENV', undefined)
+    await recordRights([], [retention], staff.staffId, 'create')
+    await recordRights([retention], [])
+    expect(records.size).toBe(0)
+    await recordRights([], [moderation, retention])
+    const first = await readGrantVersions(payload, staff.staffId)
+    expect(first).toEqual({ [moderation]: expect.any(Number), [retention]: expect.any(Number) })
+    expect(await readGrantVersions(payload, 13)).toEqual({})
+    await recordRights([moderation, retention], [retention, moderation])
+    expect(await readGrantVersions(payload, staff.staffId)).toEqual(first)
+    await recordRights([moderation], [moderation, retention])
+    const next = await readGrantVersions(payload, staff.staffId)
+    expect(next[retention]).not.toBe(first[retention])
+    expect(next[moderation]).toBe(first[moderation])
+    expect(records.size).toBe(1)
+    const serialized = JSON.stringify([...records.values()])
+    for (const value of [email, subject, provider.googleId, payload.secret]) expect(serialized).not.toContain(value)
+  })
+
+  it('requires an active, unchanged transaction to lock or grant staff rights', async () => {
+    const req = { payload } as PayloadRequest
+    await expect(lockStaffGrants(req, staff.staffId)).rejects.toThrow('Missing staff grant transaction.')
+    req.transactionID = randomUUID()
+    const pending = lockStaffGrants(req, staff.staffId)
+    req.transactionID = randomUUID()
+    await expect(pending).rejects.toThrow('Staff grant transaction changed.')
+  })
+
+  it('preserves new grants on a delayed removal and retires them after a later confirmed recheck', async () => {
+    const active = binding()
+    await approveSession(payload, active, staff, Date.now())
+    await recordRights([], [moderation, retention])
+    const grants = await readGrantVersions(payload, staff.staffId)
+    await recordRights([retention], [retention, moderation])
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention, moderation] })
+    await revokeWorkspaceAccess(payload, { ...active, grants }, staff, 'removed')
+    expect(payload.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [moderation] } }),
+    )
+    expect(await approvedStaff(payload, active)).toBeNull()
+    const next = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+    expect(await approveSession(payload, next, staff, Date.now())).toBe(true)
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [moderation] })
+    vi.advanceTimersByTime(1_800_000)
+    await provider.rotateWorkloadIdentity()
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    expect(await approvedStaff(payload, next)).toBeNull()
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
+    )
+  })
+
+  it('does not drop the earlier grant snapshot if a suspension follows failed removal', async () => {
+    const active = binding()
+    await recordRights([], [retention])
+    const grants = await readGrantVersions(payload, staff.staffId)
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention] })
+    vi.mocked(payload.update).mockRejectedValueOnce(new Error('Synthetic staff update failed'))
+    await expect(revokeWorkspaceAccess(payload, { ...active, grants }, staff, 'removed')).rejects.toThrow()
+    await recordRights([retention], [retention, moderation])
+    staffLookup.mockResolvedValue({ ...principal, capabilities: [retention, moderation] })
+    await revokeWorkspaceAccess(
+      payload,
+      { ...active, revision: await workspaceRevision(payload, subject) },
+      staff,
+      'suspended',
+    )
+    expect(
+      await approveSession(
+        payload,
+        { ...active, revision: await workspaceRevision(payload, subject) },
+        staff,
+        Date.now(),
+      ),
+    ).toBe(true)
+    expect(payload.update).toHaveBeenCalledTimes(2)
+    expect(payload.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: staff.staffId, data: { capabilities: [moderation] } }),
+    )
+  })
+
   it.each(['development', 'preview'] as const)(
     'limits %s session writers to the current runtime',
     async (environment) => {

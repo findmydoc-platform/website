@@ -221,7 +221,7 @@ describe('Staff Google sign-in request', () => {
     })
     storage.workspaceRevision.mockImplementationOnce(async () => {
       expect(provider.calls.directory).toBe(0)
-      return 31
+      return { version: 31, generation: 18 }
     })
     storage.approveSession.mockImplementationOnce(async () => {
       expect(provider.calls.directory).toBe(5)
@@ -231,7 +231,7 @@ describe('Staff Google sign-in request', () => {
     expect((await complete()).status).toBe(200)
     expect(storage.approveSession).toHaveBeenCalledWith(
       server,
-      expect.objectContaining({ subject, sessionId: provider.sessionId, revision: 31 }),
+      expect.objectContaining({ subject, sessionId: provider.sessionId, revision: { version: 31, generation: 18 } }),
       { staffId: 9, role: 'admin' },
       expect.any(Number),
     )
@@ -568,7 +568,16 @@ describe('Staff Google sign-in request', () => {
   it.each(['removed', 'suspended', 'unavailable', 'ambiguous'] as const)(
     'limits revocation to verified loss during a %s sign-in',
     async (problem) => {
-      storage.workspaceRevision.mockResolvedValueOnce(15)
+      storage.workspaceRevision.mockResolvedValueOnce({ version: 15, generation: 15 })
+      const grants = { 'conversation-moderation': 19 }
+      lookup.mockImplementation(async ({ collection }) => ({
+        docs:
+          collection === 'payload-kv'
+            ? [{ data: grants }]
+            : collection === 'platformStaff'
+              ? [{ id: 9, supabaseUserId: subject, email, role: 'admin' }]
+              : [],
+      }))
       if (problem === 'removed') provider.groups.set(provider.roleGroups.admin, { members: [] })
       if (problem === 'suspended') provider.account.suspended = true
       if (problem === 'unavailable') provider.groups.set(provider.roleGroups.support, {})
@@ -577,7 +586,12 @@ describe('Staff Google sign-in request', () => {
       if (problem === 'removed' || problem === 'suspended') {
         expect(storage.revokeWorkspaceAccess).toHaveBeenCalledExactlyOnceWith(
           server,
-          expect.objectContaining({ subject, sessionId: provider.sessionId, revision: 15 }),
+          expect.objectContaining({
+            subject,
+            sessionId: provider.sessionId,
+            revision: { version: 15, generation: 15 },
+            grants: problem === 'removed' ? grants : undefined,
+          }),
           { staffId: 9, role: 'admin' },
           problem,
         )

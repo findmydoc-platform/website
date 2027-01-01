@@ -71,7 +71,7 @@
       ]
     },
     "clinic-queue-retention": {
-      "mutate": "src/features/inquiryCommunication/service.ts:1571-1573",
+      "mutate": "src/features/inquiryCommunication/service.ts:1580-1582",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/features/inquiryAggregate/tombstones.ts",
@@ -83,7 +83,7 @@
       ]
     },
     "clinic-queue-attachment": {
-      "mutate": "src/features/inquiryCommunication/queue.ts:197-199",
+      "mutate": "src/features/inquiryCommunication/queue.ts:226-228",
       "tests": ["tests/unit/features/inquiryCommunication.queue.test.ts"],
       "dependencies": [
         "src/features/inquiryAggregate/tombstones.ts",

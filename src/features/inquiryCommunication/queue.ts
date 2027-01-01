@@ -1,6 +1,6 @@
 import type { PayloadRequest, SelectType, TransformCollectionWithSelect, TypedCollectionSelect, Where } from 'payload'
 
-import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
+import { inquiryPackageTombstoneKey, isInquiryHardDeleteOperation } from '@/features/inquiryAggregate/tombstones'
 import { readInquiryQueueModeration } from '@/features/inquiryModeration/service'
 
 type Id = number | string
@@ -26,6 +26,7 @@ export const readQueueRows = async <
   collection: Slug,
   where: Where,
   select: Select,
+  options?: { trash?: boolean },
 ) => {
   const rows: TransformCollectionWithSelect<Slug, Select>[] = []
   for (let page = 1; ; page++) {
@@ -38,6 +39,7 @@ export const readQueueRows = async <
       req,
       select,
       sort: 'id',
+      trash: options?.trash,
       where,
     })
     rows.push(...result.docs)
@@ -51,6 +53,31 @@ export const readQueueBatches = async <Row>(ids: Id[], read: (batch: Id[]) => Pr
     for (const row of await read(ids.slice(offset, offset + QUEUE_BATCH_SIZE))) rows.push(row)
   }
   return rows
+}
+
+export const readQueueTrashByInquiry = async (
+  req: PayloadRequest,
+  collection: 'inquiryMessages' | 'inquiryInternalNotes',
+  ids: Id[],
+  scope: Where,
+): Promise<Map<string, number[]>> => {
+  const rows = await readQueueBatches(ids, (batch) =>
+    readQueueRows(
+      req,
+      collection,
+      { and: [scope, { inquiry: { in: batch } }, { deletedAt: { exists: true } }] },
+      { inquiry: true },
+      { trash: true },
+    ),
+  )
+  const idsByInquiry = new Map<string, number[]>()
+  for (const row of rows) {
+    const inquiry = byInquiry(row)
+    const deleted = idsByInquiry.get(inquiry)
+    if (deleted) deleted.push(row.id)
+    else idsByInquiry.set(inquiry, [row.id])
+  }
+  return idsByInquiry
 }
 
 export const loadInquiryQueueEvidence = async (req: PayloadRequest, ids: Id[]) => {
@@ -78,7 +105,7 @@ export const loadInquiryQueueEvidence = async (req: PayloadRequest, ids: Id[]) =
   const proofKeys = new Set<string>()
   const deletionProofVersionsByInquiry = new Map<string, string[]>()
   for (const proof of proofs) {
-    if (proof.operation === 'hard-delete-pending' || proof.operation === 'hard-deleted') {
+    if (isInquiryHardDeleteOperation(proof.operation)) {
       hardDeleteTombstones.add(proof.tombstoneKey)
     }
     proofKeys.add(proof.tombstoneKey)
@@ -102,6 +129,8 @@ const groupBy = <Item, Key>(items: readonly Item[], key: (item: Item) => Key) =>
 }
 
 const queueId = (value: Id | { id: Id }): string => String(typeof value === 'object' ? value.id : value)
+
+const byInquiry = (row: { inquiry: Id | { id: Id } }) => queueId(row.inquiry)
 
 type ClinicQueueCandidate = { id: string; activitySequence: number; packageDeleted: boolean }
 
@@ -198,7 +227,6 @@ export const readClinicQueueActivities = async (
     if (!file.boundMessage || queueId(file.boundMessage) !== String(message.id)) continue
     attachmentsByMessage.set(message.id, file)
   }
-  const byInquiry = (row: { inquiry: Id | { id: Id } }) => queueId(row.inquiry)
   return {
     attachmentsByMessage,
     events: groupBy(events, byInquiry),

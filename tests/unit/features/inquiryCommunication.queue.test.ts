@@ -1,3 +1,4 @@
+import type { Where } from 'payload'
 import { describe, expect, it } from 'vitest'
 
 import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
@@ -6,6 +7,7 @@ import { mockUsers } from '../helpers/mockUsers'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 
 const input = { lifecycle: 'all', limit: 25, unreadOnly: false } as const
+const decisionAt = '2026-08-25T10:00:00.000Z'
 const inquiry = {
   activitySequence: 2,
   clinic: 8,
@@ -33,20 +35,46 @@ const file = {
   verifiedMimeType: 'application/pdf',
 }
 
-function clinicRequest(rows: Record<string, unknown[]>) {
+type QueueRow = Record<string, unknown>
+type QueueRecords = Record<string, readonly QueueRow[] | (() => readonly QueueRow[])>
+
+const matchesWhere = (row: QueueRow, where: Where): boolean =>
+  Object.entries(where).every(([field, condition]) => {
+    if (Array.isArray(condition)) {
+      if (field === 'and') return condition.every((clause) => matchesWhere(row, clause))
+      if (field === 'or') return condition.some((clause) => matchesWhere(row, clause))
+    }
+    const value = field
+      .split('.')
+      .reduce<unknown>((item, key) => (item && typeof item === 'object' ? Reflect.get(item, key) : undefined), row)
+    return Object.entries(condition).every(([operator, expected]) => {
+      if (operator === 'exists') return (value != null) === expected
+      if (operator === 'equals') return String(value) === String(expected)
+      if (operator === 'not_equals') return String(value) !== String(expected)
+      if (operator === 'in' && Array.isArray(expected)) return expected.map(String).includes(String(value))
+      throw new Error(`Unsupported queue predicate: ${operator}`)
+    })
+  })
+
+function clinicRequest(rows: QueueRecords) {
   const staff = mockUsers.clinic(5, 8)
   const payload = createMockPayload()
-  const records: Record<string, unknown[]> = {
+  const records: QueueRecords = {
     clinicStaff: [staff],
     clinics: [{ id: 8, name: 'Synthetic Clinic', status: 'approved' }],
     patientClinicInquiries: [inquiry],
     inquiryConversations: [{ inquiry: inquiry.id, id: 51 }],
     ...rows,
   }
-  payload.find.mockImplementation(async ({ collection }: { collection: string }) => ({
-    docs: records[collection] ?? [],
-    hasNextPage: false,
-  }))
+  payload.find.mockImplementation(
+    async ({ collection, where, trash }: { collection: string; where: Where; trash?: boolean }) => {
+      const source = records[collection] ?? []
+      const rows = typeof source === 'function' ? source() : source
+      const filter = trash || ['clinics', 'clinicGroups', 'clinicStaff', 'inquiryModerationCases'].includes(collection)
+      const docs = rows.filter((row) => (trash || !row.deletedAt) && (!filter || matchesWhere(row, where)))
+      return { docs, hasNextPage: false }
+    },
+  )
   return createMockReq(staff, payload)
 }
 
@@ -102,6 +130,7 @@ describe('clinic inquiry queue visibility', () => {
     const req = clinicRequest({
       inquiryModerationCases: [
         {
+          decisionAt,
           decisionOutcome: 'identity-messaging-suspended',
           inquiry: 54,
           affectedActorKind: 'clinic',
@@ -119,7 +148,13 @@ describe('clinic inquiry queue visibility', () => {
       inquiryMessages: [{ attachment: file.id, id: 33, inquiry: 42, sequence: 2 }],
       inquiryAttachments: [file],
       inquiryModerationCases: [
-        { decisionOutcome: 'content-restricted', inquiry: 42, targetAttachment: file.id, targetType: 'attachment' },
+        {
+          decisionAt,
+          decisionOutcome: 'content-restricted',
+          inquiry: 42,
+          targetAttachment: file.id,
+          targetType: 'attachment',
+        },
       ],
     })
     expect((await readClinicInquiryQueue(req, input)).items[0]?.preview).not.toBe(file.fileName)

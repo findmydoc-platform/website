@@ -1146,17 +1146,18 @@ describe('inquiry communication lifecycle', () => {
       unchanged: true,
       unreadCount: filtered.unreadCount,
     })
-    const expensiveProjectionCollections = new Set([
-      'inquiryAttachments',
-      'inquiryAuditEvents',
-      'inquiryInternalNotes',
-      'inquiryMessages',
-    ])
-    expect(
-      findSpy.mock.calls.some(([options]) =>
-        expensiveProjectionCollections.has(String((options as { collection?: unknown }).collection)),
-      ),
-    ).toBe(false)
+    const activityReads = findSpy.mock.calls
+      .map(([options]) => options)
+      .filter(({ collection }) =>
+        ['inquiryAttachments', 'inquiryAuditEvents', 'inquiryInternalNotes', 'inquiryMessages'].includes(collection),
+      )
+    expect(activityReads).toHaveLength(2)
+    for (const options of activityReads) {
+      expect(['inquiryInternalNotes', 'inquiryMessages']).toContain(options.collection)
+      expect(options.trash).toBe(true)
+      expect(options.select).toEqual({ inquiry: true })
+      expect(options.where?.and).toContainEqual({ deletedAt: { exists: true } })
+    }
     findSpy.mockRestore()
 
     await expect(

@@ -3,7 +3,7 @@ import type { Payload } from 'payload'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { unstable_cache } from 'next/cache'
-import type { City, Clinic, MedicalSpecialty, Treatment } from '@/payload-types'
+import { cache } from 'react'
 import { getTaxonomyDisplayName, getTaxonomySearchLabels } from '@/features/listingComparison/taxonomy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import {
@@ -12,8 +12,6 @@ import {
   buildSurfaceTag,
   LISTING_COMPARISON_COLLECTIONS,
 } from '@/utilities/cachePolicy'
-import { buildFreshnessSignals } from '@/utilities/freshness'
-import { findLatestIsoTimestampString } from '@/utilities/timestamps'
 import { slugify } from '@/utilities/slugify'
 import {
   buildListingComparisonHref,
@@ -34,15 +32,8 @@ import {
 import { applyPriceWindow, clamp, compareClinicRows } from './pricing'
 import { buildClinicPresentationMeta, buildScopedClinicRows, mapListingCardResults } from './presentation'
 import { extractRelationId } from './relations'
-import {
-  countApprovedReviewsByClinic,
-  findAllCities,
-  findAllSpecialties,
-  findAllTreatments,
-  findClinicTreatmentsForClinics,
-  findLatestApprovedReviewDateForClinics,
-  findListingComparisonCatalog,
-} from './repositories'
+import { readListingComparisonCatalog, type ListingComparisonCatalog } from './catalog'
+import { countApprovedReviewsByClinic, findAvailableClinicMediaFiles, findListingPageClinics } from './repositories'
 import { buildClinicThumbnailDescriptorsByClinicId } from '@/utilities/media/clinicThumbnail'
 import {
   buildSpecialtyFilterOptions,
@@ -54,33 +45,9 @@ import type { ListingComparisonServerData, SpecialtyMeta, TreatmentMeta } from '
 
 const LISTING_COMPARISON_CACHE_KEY_VERSION = '2026-11-28'
 
-type ListingComparisonCacheFacets = {
-  readonly cityDocs: readonly City[]
-  readonly treatmentDocs: readonly Treatment[]
-  readonly specialtyDocs: readonly MedicalSpecialty[]
-}
+class ListingCatalogChanged extends Error {}
 
-const getCachedListingComparisonCacheFacets = () =>
-  unstable_cache(
-    async (): Promise<ListingComparisonCacheFacets> => {
-      const payload = await getPayload({ config: configPromise })
-      const [cityDocs, treatmentDocs, specialtyDocs] = await Promise.all([
-        findAllCities(payload),
-        findAllTreatments(payload),
-        findAllSpecialties(payload),
-      ])
-
-      return {
-        cityDocs,
-        treatmentDocs,
-        specialtyDocs,
-      }
-    },
-    ['listing-comparison-cache-facets', LISTING_COMPARISON_CACHE_KEY_VERSION],
-    {
-      tags: [buildCollectionTag('cities'), buildCollectionTag('treatments'), buildCollectionTag('medical-specialties')],
-    },
-  )
+type ListingComparisonCacheFacets = Pick<ListingComparisonCatalog, 'cityDocs' | 'specialtyDocs' | 'treatmentDocs'>
 
 export const buildListingComparisonDataCacheTags = (): string[] => [
   buildSurfaceTag('listing-comparison'),
@@ -104,15 +71,23 @@ export function buildListingComparisonDataCacheKey(state: ParsedListingCompariso
 
 export function buildListingComparisonResolvedDataCacheKey(
   searchParams: ListingComparisonRawSearchParams = {},
-  { cityDocs, specialtyDocs, treatmentDocs }: ListingComparisonCacheFacets,
+  facets: ListingComparisonCacheFacets,
 ): string {
+  return buildListingComparisonDataCacheKey(resolveListingComparisonQuery(searchParams, facets).state)
+}
+
+function resolveListingComparisonQuery(
+  searchParams: ListingComparisonRawSearchParams,
+  { cityDocs, specialtyDocs, treatmentDocs }: ListingComparisonCacheFacets,
+) {
   const parsed = parseListingComparisonQueryState(searchParams)
-  const cityMeta = toCityMetaFromDocs([...cityDocs])
+  const cityMeta = toCityMetaFromDocs(cityDocs)
   const cityOptions = toBaseFilterOptions(cityMeta)
 
   const specialtiesMeta: SpecialtyMeta[] = specialtyDocs.map((specialty) => ({
     id: specialty.id,
     name: specialty.name,
+    displayName: specialty.displayName,
     slug: slugify(specialty.name),
     parentId: extractRelationId(specialty.parentSpecialty),
   }))
@@ -121,6 +96,7 @@ export function buildListingComparisonResolvedDataCacheKey(
   const treatmentsMeta: TreatmentMeta[] = treatmentDocs.map((treatment) => ({
     id: treatment.id,
     name: treatment.name,
+    displayName: treatment.displayName,
     slug: slugify(treatment.name),
     medicalSpecialtyId: extractRelationId(treatment.medicalSpecialty),
   }))
@@ -134,7 +110,7 @@ export function buildListingComparisonResolvedDataCacheKey(
     treatmentOptions,
   })
 
-  return buildListingComparisonDataCacheKey({
+  const state = {
     ...parsed.state,
     cities: resolveSelectedOptionValues({
       requestedValues: parsed.state.cities,
@@ -143,35 +119,43 @@ export function buildListingComparisonResolvedDataCacheKey(
     }),
     treatments: serviceFilters.treatments,
     specialties: serviceFilters.specialties,
-  })
+  }
+  return { state, cityMeta, specialtiesMeta, treatmentsMeta }
 }
 
-const resolveListingComparisonDataCacheKey = async (
-  searchParams: ListingComparisonRawSearchParams = {},
-): Promise<string> => {
-  const facets = await getCachedListingComparisonCacheFacets()()
+const getCachedListingComparisonCatalog = cache(
+  unstable_cache(
+    async () => readListingComparisonCatalog(await getPayload({ config: configPromise })),
+    ['listing-comparison-catalog', LISTING_COMPARISON_CACHE_KEY_VERSION],
+    { tags: buildListingComparisonDataCacheTags() },
+  ),
+)
 
-  return buildListingComparisonResolvedDataCacheKey(searchParams, facets)
+export async function getCachedListingComparisonFreshness() {
+  return (await getCachedListingComparisonCatalog()).freshness
 }
 
-export const getCachedListingComparisonServerData = async (
-  searchParams: ListingComparisonRawSearchParams = {},
-  locale: UiCopyLocale = 'en',
-): Promise<ListingComparisonServerData> => {
-  const cacheKey = await resolveListingComparisonDataCacheKey(searchParams)
+export const getCachedListingComparisonServerData = cache(
+  async (
+    searchParams: ListingComparisonRawSearchParams = {},
+    locale: UiCopyLocale = 'en',
+  ): Promise<ListingComparisonServerData> => {
+    const catalog = await getCachedListingComparisonCatalog()
+    const query = resolveListingComparisonQuery(searchParams, catalog)
+    const cacheKey = buildListingComparisonDataCacheKey(query.state)
 
-  return unstable_cache(
-    async () => {
-      const payload = await getPayload({ config: configPromise })
-
-      return getListingComparisonServerData(payload, searchParams, locale)
-    },
-    ['listing-comparison-server-data-v4', locale, cacheKey],
-    {
-      tags: buildListingComparisonDataCacheTags(),
-    },
-  )()
-}
+    try {
+      return await unstable_cache(
+        async () => assembleListingComparison(await getPayload({ config: configPromise }), catalog, query, locale),
+        ['listing-comparison-server-data-v4', locale, cacheKey],
+        { tags: buildListingComparisonDataCacheTags() },
+      )()
+    } catch (error) {
+      if (!(error instanceof ListingCatalogChanged)) throw error
+      return getListingComparisonServerData(await getPayload({ config: configPromise }), searchParams, locale)
+    }
+  },
+)
 
 type FilterOptionValue = {
   value: string
@@ -244,112 +228,37 @@ function resolveSingleSelectedOptionValue(selectedValues: string[]): string | nu
   return typeof first === 'string' && first.length > 0 ? first : null
 }
 
-function filterClinicsByMinimumRating(clinics: Clinic[], ratingMin: number | null) {
-  if (ratingMin === null) return clinics
-
-  return clinics.filter((clinic) => {
-    const rating = clinic.averageRating ?? 0
-    return rating >= ratingMin
-  })
-}
-
-function isVerifiedClinic(clinic: Clinic): boolean {
-  return clinic.verification === 'bronze' || clinic.verification === 'silver' || clinic.verification === 'gold'
-}
-
-function countApprovedClinicCities(clinics: Clinic[]): number {
-  const cityIds = new Set<number>()
-
-  clinics.forEach((clinic) => {
-    const cityId = extractRelationId(clinic.address?.city)
-    if (cityId) cityIds.add(cityId)
-  })
-
-  return cityIds.size
-}
-
-function countPriceEntries(
-  clinicTreatments: Awaited<ReturnType<typeof findClinicTreatmentsForClinics>>['offers'],
-): number {
-  const pricedClinicTreatments = new Set<string>()
-
-  clinicTreatments.forEach((entry) => {
-    const clinicId = extractRelationId(entry.clinic)
-    const treatmentId = extractRelationId(entry.treatment)
-    const price = entry.price
-
-    if (!clinicId || !treatmentId || typeof price !== 'number' || !Number.isFinite(price)) return
-
-    pricedClinicTreatments.add(`${clinicId}:${treatmentId}`)
-  })
-
-  return pricedClinicTreatments.size
-}
-
 export async function getListingComparisonServerData(
   payload: Payload,
   searchParams: ListingComparisonRawSearchParams = {},
   locale: UiCopyLocale = 'en',
 ): Promise<ListingComparisonServerData> {
-  const parsed = parseListingComparisonQueryState(searchParams)
-  const initialQueryState = parsed.state
+  const catalog = await readListingComparisonCatalog(payload)
+  return assembleListingComparison(payload, catalog, resolveListingComparisonQuery(searchParams, catalog), locale)
+}
 
-  const { cityDocs, treatmentDocs, specialtyDocs, approvedClinics, availableClinicMediaFiles } =
-    await findListingComparisonCatalog(payload, locale)
+async function assembleListingComparison(
+  payload: Payload,
+  { cityDocs, approvedClinics, metrics, freshness }: ListingComparisonCatalog,
+  {
+    state: initialQueryState,
+    cityMeta,
+    specialtiesMeta,
+    treatmentsMeta,
+  }: ReturnType<typeof resolveListingComparisonQuery>,
+  locale: UiCopyLocale,
+): Promise<ListingComparisonServerData> {
   const totalAvailableResults = approvedClinics.length
-  const verifiedClinics = approvedClinics.filter((clinic) => isVerifiedClinic(clinic)).length
-  const treatmentTypes = treatmentDocs.length
-  const cities = countApprovedClinicCities(approvedClinics)
-  const approvedClinicIds = approvedClinics.map((clinic) => clinic.id)
-  const [{ offers: catalogClinicTreatments, pairUpdates }, latestApprovedReviewAt] = await Promise.all([
-    findClinicTreatmentsForClinics(payload, approvedClinicIds),
-    findLatestApprovedReviewDateForClinics(payload, approvedClinicIds),
-  ])
-  const priceEntries = countPriceEntries(catalogClinicTreatments)
-  const freshness = buildFreshnessSignals({
-    updatedAt: findLatestIsoTimestampString([
-      ...approvedClinics.map((clinic) => clinic.updatedAt),
-      ...pairUpdates,
-      ...catalogClinicTreatments.map((entry) => entry.updatedAt),
-      ...cityDocs.map((city) => city.updatedAt),
-      ...treatmentDocs.map((treatment) => treatment.updatedAt),
-      ...specialtyDocs.map((specialty) => specialty.updatedAt),
-    ]),
-    latestPatientReviewAt: latestApprovedReviewAt,
-    sourceCollections: [
-      'clinics',
-      'clinictreatments',
-      'doctors',
-      'doctortreatments',
-      'reviews',
-      'cities',
-      'treatments',
-      'medical-specialties',
-    ],
-  })
-
-  const cityMeta = toCityMetaFromDocs(cityDocs)
-  const cityOptions = toBaseFilterOptions(cityMeta)
-
-  const selectedCityValues = resolveSelectedOptionValues({
-    requestedValues: initialQueryState.cities,
-    legacyFallbackValue: parsed.legacy.location ?? undefined,
-    options: cityOptions,
-  })
-
+  const {
+    cities: selectedCityValues,
+    specialties: selectedSpecialtyValues,
+    treatments: selectedTreatmentValues,
+  } = initialQueryState
   const cityIdByValue = new Map(cityMeta.map((city) => [String(city.id), city.id]))
   const localizedCityMeta = toCityMetaFromDocs(cityDocs, locale)
   const cityMetaById = new Map(localizedCityMeta.map((city) => [city.id, city]))
   const selectedCityIds = new Set(resolveSelectedIdsFromOptions(selectedCityValues, cityIdByValue))
 
-  const specialtiesMeta: SpecialtyMeta[] = specialtyDocs.map((specialty) => ({
-    id: specialty.id,
-    name: specialty.name,
-    displayName: specialty.displayName,
-    slug: slugify(specialty.name),
-    parentId: extractRelationId(specialty.parentSpecialty),
-  }))
-  const canonicalSpecialtyOptions = buildSpecialtyFilterOptions(specialtiesMeta)
   const localizedSpecialties = specialtiesMeta.map((specialty) => ({
     ...specialty,
     name: getTaxonomyDisplayName(specialty, locale),
@@ -361,24 +270,6 @@ export async function getListingComparisonServerData(
   const specialtyOptionByValue = new Map(specialtyOptions.map((specialty) => [specialty.value, specialty]))
   const specialtyTree = buildSpecialtyTree(specialtiesMeta)
 
-  const treatmentsMeta: TreatmentMeta[] = treatmentDocs.map((treatment) => ({
-    id: treatment.id,
-    name: treatment.name,
-    displayName: treatment.displayName,
-    slug: slugify(treatment.name),
-    medicalSpecialtyId: extractRelationId(treatment.medicalSpecialty),
-  }))
-  const allTreatmentOptions = toBaseFilterOptions(treatmentsMeta)
-
-  const serviceFilters = resolveServiceFilterValues({
-    requestedSpecialtyValues: initialQueryState.specialties,
-    requestedTreatmentValues: initialQueryState.treatments,
-    legacyServiceValue: parsed.legacy.service ?? undefined,
-    specialtyOptions: canonicalSpecialtyOptions,
-    treatmentOptions: allTreatmentOptions,
-  })
-  const selectedSpecialtyValues = serviceFilters.specialties
-  const selectedTreatmentValues = serviceFilters.treatments
   const selectedSpecialtyIds = resolveSelectedIdsFromOptions(selectedSpecialtyValues, specialtyIdByValue)
   const specialtyScope = collectDescendantSpecialties(selectedSpecialtyIds, specialtyTree)
 
@@ -394,30 +285,12 @@ export async function getListingComparisonServerData(
     })
   }
 
-  const ratingFilteredClinics = filterClinicsByMinimumRating(approvedClinics, initialQueryState.ratingMin)
-
-  const ratingFilteredClinicIds = new Set(ratingFilteredClinics.map((clinic) => clinic.id))
-  const clinicTreatments = catalogClinicTreatments.filter((entry) => {
-    const clinicId = extractRelationId(entry.clinic)
-    return typeof clinicId === 'number' && ratingFilteredClinicIds.has(clinicId)
-  })
-
-  const minPriceByTreatmentByClinicId = new Map<number, Map<number, number>>()
-
-  clinicTreatments.forEach((entry) => {
-    const clinicId = extractRelationId(entry.clinic)
-    const treatmentId = extractRelationId(entry.treatment)
-    const price = entry.price
-    if (!clinicId || !treatmentId || typeof price !== 'number' || !Number.isFinite(price)) return
-
-    const priceByTreatment = minPriceByTreatmentByClinicId.get(clinicId) ?? new Map<number, number>()
-    const existingPrice = priceByTreatment.get(treatmentId)
-    priceByTreatment.set(treatmentId, typeof existingPrice === 'number' ? Math.min(existingPrice, price) : price)
-    minPriceByTreatmentByClinicId.set(clinicId, priceByTreatment)
-  })
-
-  const presentationByClinicId = new Map(
-    ratingFilteredClinics.map((clinic) => [clinic.id, buildClinicPresentationMeta(clinic, cityMetaById, locale)]),
+  const { ratingMin } = initialQueryState
+  const ratingFilteredClinics = approvedClinics.filter(
+    (clinic) => ratingMin === null || (clinic.averageRating ?? 0) >= ratingMin,
+  )
+  const minPriceByTreatmentByClinicId = new Map(
+    ratingFilteredClinics.map((clinic) => [clinic.id, new Map(clinic.prices)]),
   )
 
   let scopedTreatmentIds: Set<number> | null = null
@@ -437,7 +310,6 @@ export async function getListingComparisonServerData(
       clinics: ratingFilteredClinics,
       selectedCityIds: cityIds,
       treatmentScope: scopedTreatmentIds,
-      presentationByClinicId,
       minPriceByTreatmentByClinicId,
     })
 
@@ -467,21 +339,28 @@ export async function getListingComparisonServerData(
   const pageStart = (page - 1) * LISTING_COMPARISON_PER_PAGE
   const pageRows = sortedRows.slice(pageStart, pageStart + LISTING_COMPARISON_PER_PAGE)
 
-  const reviewCounts = await countApprovedReviewsByClinic(
-    payload,
-    pageRows.map((row) => row.clinic.id),
-  )
-  const mediaByClinicId = await buildClinicThumbnailDescriptorsByClinicId({
-    payload,
-    clinics: pageRows.map((row) => row.clinic),
-    locale,
+  const pageIds = pageRows.map(({ clinic }) => clinic.id)
+  const [pageClinics, reviewCounts, availableClinicMediaFiles] = await Promise.all([
+    findListingPageClinics(payload, pageIds, locale),
+    countApprovedReviewsByClinic(payload, pageIds),
+    findAvailableClinicMediaFiles(),
+  ])
+  const byId = new Map(pageClinics.map((clinic) => [clinic.id, clinic]))
+  const cards = pageRows.map((row) => {
+    const clinic = byId.get(row.clinic.id)
+    if (
+      !clinic ||
+      clinic.name !== row.clinic.name ||
+      clinic.averageRating !== row.clinic.averageRating ||
+      clinic.verification !== row.clinic.verification ||
+      extractRelationId(clinic.address?.city) !== row.cityId
+    ) {
+      throw new ListingCatalogChanged()
+    }
+    return { clinic, priceFrom: row.priceFrom, ...buildClinicPresentationMeta(clinic, cityMetaById, locale) }
   })
-
-  const results = mapListingCardResults(pageRows, reviewCounts, {
-    availableClinicMediaFiles,
-    mediaByClinicId,
-    locale,
-  })
+  const mediaByClinicId = await buildClinicThumbnailDescriptorsByClinicId({ payload, clinics: pageClinics, locale })
+  const results = mapListingCardResults(cards, reviewCounts, { availableClinicMediaFiles, mediaByClinicId, locale })
 
   const cityFacetRows = applyPriceWindow(
     buildRowsForSelectedCities(new Set<number>()),
@@ -508,7 +387,6 @@ export async function getListingComparisonServerData(
     selectedSpecialtyIds,
     specialtyTreatmentIds,
     ratingFilteredClinics,
-    presentationByClinicId,
     selectedCityIds,
     minPriceByTreatmentByClinicId,
     effectivePriceMin,
@@ -566,12 +444,7 @@ export async function getListingComparisonServerData(
       totalAvailableResults,
     },
     specialtyContext,
-    metrics: {
-      verifiedClinics,
-      treatmentTypes,
-      cities,
-      priceEntries,
-    },
+    metrics,
     freshness,
   }
 }

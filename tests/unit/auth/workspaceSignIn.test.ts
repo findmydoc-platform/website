@@ -30,8 +30,18 @@ describe('Workspace sign-in availability', () => {
     vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', undefined)
     expect(workspaceConfiguration(localHeaders)?.clientId).toBe(workspaceClient)
   })
+  it('resolves the production reader only for the production host', async () => {
+    const production = await workspaceProvider(randomUUID(), email, 'production')
+    production.install()
+    expect(workspaceConfiguration(new Headers({ host: 'findmydoc.eu' }))).toMatchObject({
+      environment: 'production',
+      origin: production.origin,
+      clientId: workspaceClient,
+    })
+    expect(workspaceConfiguration(localHeaders)).toBeNull()
+  })
   it.each(['production', 'staging', undefined])(
-    'rejects an unsupported environment %s even with consistent deployment metadata',
+    'rejects an environment %s without a configured server origin',
     (target) => {
       for (const key of [
         'VERCEL_ENV',

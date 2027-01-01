@@ -185,6 +185,27 @@ it('rebinds a later release to Google only and removes access for the retired de
   await expect(publish(rebound, baseline)).rejects.toThrow()
 })
 
+it('cannot rebind an approved release to another identity provider', async () => {
+  const initial = await publish(null, baseline)
+  const release = { ...productionRelease, authOrigin: 'https://other.supabase.co' }
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', release.authOrigin)
+  await expect(publish(initial, { ...baseline, release })).rejects.toThrow('Unexpected staff identity provider.')
+})
+
+it('does not renew a previous Google approval during a later trial', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const initial = await publish(null, baseline)
+  const trial = await publish(initial, continuity())
+  expect((await signIn()).status).toBe(200)
+  vi.advanceTimersByTime(1800000)
+  await publish(trial, continuity())
+  const user = { ...production.auth.user, aud: 'authenticated', created_at: new Date().toISOString() }
+  const request = new Headers(headers)
+  request.set('x-vercel-oidc-token', await production.rotateWorkloadIdentity())
+  expect(await workspaceApproval(payload, request)!(user, production.sessionId)).toBeNull()
+  expect(production.calls.directory).toBe(5)
+})
+
 it.each([
   ['RELEASE_VERSION', 'v0.9.9'],
   ['DEPLOYMENT_COMMIT_SHA', 'b'.repeat(40)],

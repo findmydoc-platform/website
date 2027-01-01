@@ -70,6 +70,18 @@ describe('jwtValidation edge cases', () => {
   })
 
   describe('sign-in evidence', () => {
+    it('requires an explicit staff policy before returning a verified email session', async () => {
+      const { auth } = mockSupabaseClient
+      const user = makeSupabaseUser({ app_metadata: { user_type: 'platform' } })
+      auth.getUser.mockResolvedValue({ data: { user }, error: null })
+      expect(await readSupabaseSessionUser(auth)).toEqual({ user: null, error: null })
+      expect(await readSupabaseSessionUser(auth, undefined, undefined, async () => true)).toEqual({
+        user,
+        error: null,
+        sessionId: claims.session_id,
+      })
+    })
+
     it('never promotes a refreshed password session to staff access under conflicting release settings', async () => {
       try {
         vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production')

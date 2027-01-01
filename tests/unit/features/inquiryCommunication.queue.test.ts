@@ -1,5 +1,5 @@
 import type { Where } from 'payload'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { inquiryContentTombstoneKey, inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
 import { readClinicInquiryQueue, readPatientInquiryQueue } from '@/features/inquiryCommunication/service'
@@ -69,12 +69,29 @@ function queueRequest(rows: QueueRecords, audience: 'clinic' | 'patient') {
     ...rows,
   }
   payload.find.mockImplementation(
-    async ({ collection, where, trash }: { collection: string; where: Where; trash?: boolean }) => {
+    async ({
+      collection,
+      where,
+      trash,
+      page = 1,
+      limit,
+      pagination,
+    }: {
+      collection: string
+      where: Where
+      trash?: boolean
+      page?: number
+      limit?: number
+      pagination?: boolean
+    }) => {
       const source = records[collection] ?? []
       const rows = typeof source === 'function' ? source() : source
       const filter = trash || ['clinics', 'clinicGroups', 'clinicStaff', 'inquiryModerationCases'].includes(collection)
       const docs = rows.filter((row) => (trash || !row.deletedAt) && (!filter || matchesWhere(row, where)))
-      return { docs, hasNextPage: false }
+      return {
+        docs: limit ? docs.slice((page - 1) * limit, page * limit) : docs,
+        hasNextPage: pagination !== false && Boolean(limit && docs.length > page * limit),
+      }
     },
   )
   return createMockReq(audience === 'clinic' ? staff : patient, payload)
@@ -84,6 +101,25 @@ const clinicRequest = (rows: QueueRecords) => queueRequest(rows, 'clinic')
 const patientRequest = (rows: QueueRecords) => queueRequest(rows, 'patient')
 
 describe('clinic inquiry queue visibility', () => {
+  it('finds a match past a full batch without requesting counts for each page', async () => {
+    const marker = 'Synthetic second batch'
+    const req = clinicRequest({
+      patientClinicInquiries: Array.from({ length: 101 }, (_, index) => ({
+        ...inquiry,
+        id: index + 1,
+        message: index === 100 ? marker : inquiry.message,
+      })),
+    })
+    const queue = await readClinicInquiryQueue(req, { ...input, query: marker })
+    expect(queue.items).toMatchObject([{ id: '101', preview: marker }])
+    expect(queue.nextCursor).toBeUndefined()
+    const reads = vi.mocked(req.payload.find).mock.calls.map(([options]) => options)
+    expect(reads.filter(({ collection }) => collection === 'patientClinicInquiries')).toMatchObject([
+      { page: 1, limit: 100, pagination: false },
+      { page: 2, limit: 100, pagination: false },
+    ])
+  })
+
   it.each(['hard-delete-pending', 'hard-deleted'])('keeps restored package data hidden after %s', async (operation) => {
     const req = clinicRequest({
       inquiryDeletionProofs: [

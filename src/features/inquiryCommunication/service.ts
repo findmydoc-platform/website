@@ -1439,13 +1439,18 @@ const queueRetentionState = (inquiry: StoredRecord, evidence: Awaited<ReturnType
 
 type ClinicQueueProbeMetadata = Awaited<ReturnType<typeof loadClinicQueueProbeMetadata>>
 
-const loadClinicQueueProbeMetadata = async (req: PayloadRequest, inquiries: readonly StoredRecord[]) => {
-  const [interestFor, evidence] = await Promise.all([
+const loadClinicQueueProbeMetadata = async (
+  req: PayloadRequest,
+  inquiries: readonly StoredRecord[],
+  clinicId: RelationId,
+) => {
+  const ids = inquiries.map((inquiry) => inquiry.id)
+  const scope = { clinic: { equals: clinicId } }
+  const [interestFor, evidence, hiddenMessages, hiddenNotes] = await Promise.all([
     loadQueueInterest(req, inquiries, 'clinic'),
-    loadInquiryQueueEvidence(
-      req,
-      inquiries.map((inquiry) => inquiry.id),
-    ),
+    loadInquiryQueueEvidence(req, ids),
+    readQueueTrashByInquiry(req, 'inquiryMessages', ids, scope),
+    readQueueTrashByInquiry(req, 'inquiryInternalNotes', ids, scope),
   ])
   const interestByInquiry = new Map(
     inquiries.map((inquiry) => {
@@ -1456,7 +1461,7 @@ const loadClinicQueueProbeMetadata = async (req: PayloadRequest, inquiries: read
   const retentionByInquiry = new Map(
     inquiries.map((inquiry) => [String(inquiry.id), queueRetentionState(inquiry, evidence)]),
   )
-  return { ...evidence, interestByInquiry, retentionByInquiry }
+  return { ...evidence, interestByInquiry, retentionByInquiry, hiddenMessages, hiddenNotes }
 }
 
 const clinicQueueProbeCursor = (
@@ -1499,6 +1504,9 @@ const clinicQueueProbeCursor = (
         metadata.interestByInquiry.get(String(inquiry.id))?.label ?? 'General clinic inquiry',
         metadata.conversationIdsByInquiry.get(String(inquiry.id)) ?? null,
         metadata.deletionProofVersionsByInquiry.get(String(inquiry.id)) ?? [],
+        ...(metadata.hiddenMessages.has(String(inquiry.id)) || metadata.hiddenNotes.has(String(inquiry.id))
+          ? [metadata.hiddenMessages.get(String(inquiry.id)) ?? [], metadata.hiddenNotes.get(String(inquiry.id)) ?? []]
+          : []),
         clinicUnreadProjection(inquiry, positionsByInquiry.get(String(inquiry.id))),
       ])
       .sort((left, right) => String(left[0]).localeCompare(String(right[0]), undefined, { numeric: true })),
@@ -1747,7 +1755,7 @@ export const readClinicInquiryQueue = async (
     { ...queueInquiryFields, status: true },
   )
   const [metadata, positions] = await Promise.all([
-    loadClinicQueueProbeMetadata(req, matchingInquiries),
+    loadClinicQueueProbeMetadata(req, matchingInquiries, actor.clinicId),
     readQueueRows(
       req,
       'inquiryReadPositions',

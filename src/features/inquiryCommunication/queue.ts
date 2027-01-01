@@ -1,7 +1,7 @@
 import type { PayloadRequest, SelectType, TransformCollectionWithSelect, TypedCollectionSelect, Where } from 'payload'
 
 import { readStaffedClinicIds } from '@/auth/utilities/clinicPrincipalAccess'
-import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
+import { inquiryPackageTombstoneKey, isInquiryHardDeleteOperation } from '@/features/inquiryAggregate/tombstones'
 import { readInquiryQueueModeration } from '@/features/inquiryModeration/service'
 import type { InquiryClinicDTO } from './contracts'
 
@@ -39,6 +39,7 @@ export const readQueueRows = async <
       limit: QUEUE_BATCH_SIZE,
       overrideAccess: true,
       page,
+      pagination: false,
       req: options?.localization ? { ...req, query: { ...req.query } } : req,
       select,
       sort: options?.sort ?? 'id',
@@ -47,7 +48,7 @@ export const readQueueRows = async <
       ...options?.localization,
     })
     rows.push(...result.docs)
-    if (!result.hasNextPage) return rows
+    if (result.docs.length < QUEUE_BATCH_SIZE) return rows
   }
 }
 
@@ -116,7 +117,7 @@ export const loadInquiryQueueEvidence = async (req: PayloadRequest, ids: Id[], p
   const proofKeys = new Set<string>()
   const deletionProofVersionsByInquiry = new Map<string, string[]>()
   for (const proof of proofs) {
-    if (proof.operation === 'hard-delete-pending' || proof.operation === 'hard-deleted') {
+    if (isInquiryHardDeleteOperation(proof.operation)) {
       hardDeleteTombstones.add(proof.tombstoneKey)
     }
     proofKeys.add(proof.tombstoneKey)

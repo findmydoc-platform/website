@@ -144,6 +144,38 @@ describe('inquiry communication native trash and restore', () => {
     await cleanupClinicFixture(payload, clinicId)
   })
 
+  it('refreshes the queue and search after trashing and restoring only the latest note', async () => {
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const note = 'Synthetic note restored through native Payload trash.'
+    const search = { ...input, query: note }
+    const before = await readClinicInquiryQueue(clinicReq, input)
+    const matches = await readClinicInquiryQueue(clinicReq, search)
+    expect(before.items).toMatchObject([{ id: inquiryId, preview: note }])
+    expect(matches.items).toEqual(before.items)
+    const target = { collection: 'inquiryInternalNotes', id: noteId, depth: 0, overrideAccess: true } as const
+    await payload.update({ ...target, data: { deletedAt: new Date().toISOString() } })
+    const hidden = await readClinicInquiryQueue(clinicReq, { ...input, knownChangeCursor: before.changeCursor })
+    const excluded = await readClinicInquiryQueue(clinicReq, { ...search, knownChangeCursor: matches.changeCursor })
+    await payload.update({ ...target, data: { deletedAt: null }, trash: true })
+    expect(hidden).toMatchObject({
+      unchanged: false,
+      items: [{ id: inquiryId, preview: 'Synthetic message restored through native Payload trash.' }],
+    })
+    expect(excluded).toMatchObject({ unchanged: false, items: [] })
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...input, knownChangeCursor: hidden.changeCursor }),
+    ).resolves.toMatchObject({
+      unchanged: false,
+      items: before.items,
+    })
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...search, knownChangeCursor: excluded.changeCursor }),
+    ).resolves.toMatchObject({
+      unchanged: false,
+      items: matches.items,
+    })
+  })
+
   it('hides trashed domain records and restores the same records to normal reads', async () => {
     const records: Array<{ collection: TrashCollection; id: number | string }> = [
       { collection: 'inquiryMessages', id: messageId },

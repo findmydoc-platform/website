@@ -671,6 +671,203 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     },
   )
 
+  function pauseOnce() {
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let waiting = false
+    return {
+      async pause() {
+        if (waiting) return
+        waiting = true
+        await blocked
+      },
+      release,
+      reached: () => vi.waitFor(() => expect(waiting).toBe(true), { timeout: 5000 }),
+    }
+  }
+
+  it.each(['before', 'after'])(
+    'orders a grant committed %s the local grant read even when the response is delayed',
+    async (timing) => {
+      await setCapabilities(['inquiry-retention'])
+      await signIn()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const hooks = payload.collections['payload-kv'].config.hooks
+      const { beforeOperation, afterOperation } = hooks
+      const gate = pauseOnce()
+      const isGrantRead = (args: unknown) =>
+        JSON.stringify((args as { where?: unknown }).where ?? {}).includes(':capabilities:')
+      hooks.beforeOperation = [
+        ...beforeOperation,
+        async ({ operation, args }) => {
+          if (timing === 'before' && operation === 'read' && isGrantRead(args)) await gate.pause()
+        },
+      ]
+      hooks.afterOperation = [
+        ...afterOperation,
+        async ({ operation, args, result }) => {
+          if (timing === 'after' && operation === 'find' && isGrantRead(args)) await gate.pause()
+          return result
+        },
+      ]
+      const loss = attemptSignIn(randomUUID())
+      try {
+        await gate.reached()
+        await grantAsAdmin(staff.capabilities)
+      } finally {
+        gate.release()
+        hooks.beforeOperation = beforeOperation
+        hooks.afterOperation = afterOperation
+        await loss
+      }
+      expect((await loss).status).toBe(403)
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      await nextSession()
+      await signIn()
+      const capabilities = timing === 'before' ? [] : ['conversation-moderation']
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities })
+    },
+  )
+
+  it.each(['earlier loss', 'later loss', 'earlier loss with no rights', 'no later loss'])(
+    'applies overlapping group losses across an administrator grant when %s completes first',
+    async (order) => {
+      const empty = order === 'earlier loss with no rights'
+      const granted: PlatformStaff['capabilities'] = empty ? ['conversation-moderation'] : staff.capabilities
+      await setCapabilities(empty ? [] : ['inquiry-retention'])
+      await signIn()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const first = delaySignInConfirmation()
+      const earlier = attemptSignIn(randomUUID())
+      let later: typeof earlier | undefined
+      let second: ReturnType<typeof delaySignInConfirmation> | undefined
+      try {
+        await first.reached()
+        await grantAsAdmin(granted)
+        if (order !== 'no later loss') {
+          second = delaySignInConfirmation()
+          later = attemptSignIn(randomUUID())
+          await second.reached()
+        }
+        if (order === 'later loss') {
+          second!.release()
+          expect((await later!).status).toBe(403)
+          expect((await stored()).capabilities).toEqual([])
+        } else {
+          first.release()
+          expect((await earlier).status).toBe(403)
+          expect((await stored()).capabilities).toEqual(['conversation-moderation'])
+        }
+      } finally {
+        first.release()
+        second?.release()
+        await Promise.allSettled([earlier, later])
+      }
+      expect((await earlier).status).toBe(403)
+      if (later) expect((await later).status).toBe(403)
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      const capabilities = order === 'no later loss' ? ['conversation-moderation'] : []
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
+      await nextSession()
+      await signIn()
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities })
+    },
+  )
+
+  it.each(['suspension', 'loss'])(
+    'includes a new grant in the next removal while cleanup is pending and %s commits first',
+    async (first) => {
+      await setCapabilities(['inquiry-retention'])
+      await signIn()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const hooks = payload.collections.platformStaff.config.hooks
+      const before = hooks.beforeChange
+      hooks.beforeChange = [
+        ...before,
+        ({ data, originalDoc }) => {
+          if (originalDoc?.id === staff.id && data.capabilities?.length === 0)
+            throw new Error('Synthetic staff update failed')
+          return data
+        },
+      ]
+      try {
+        expect((await attemptSignIn(randomUUID())).status).toBe(503)
+        expect((await stored()).capabilities).toEqual(['inquiry-retention'])
+      } finally {
+        hooks.beforeChange = before
+      }
+      await grantAsAdmin(staff.capabilities)
+      const lookup = delaySignInConfirmation()
+      const loss = attemptSignIn(randomUUID())
+      try {
+        await lookup.reached()
+        if (first === 'suspension') await confirmSuspension()
+      } finally {
+        lookup.release()
+      }
+      expect((await loss).status).toBe(403)
+      if (first === 'loss') await confirmSuspension()
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      await nextSession()
+      await signIn()
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities: [] })
+    },
+  )
+
+  it.each(['addition', 'reduction', 'profile', 'profile with unchanged rights'])(
+    'prevents a stale %s PATCH from restoring capabilities after committed group loss',
+    async (intent) => {
+      if (intent === 'addition') await setCapabilities(['inquiry-retention'])
+      await signIn()
+      const hooks = payload.collections.platformStaff.config.hooks
+      const before = hooks.beforeChange
+      const gate = pauseOnce()
+      hooks.beforeChange = [
+        async ({ data, originalDoc, req }) => {
+          if (originalDoc?.id === staff.id && req.user) await gate.pause()
+          return data
+        },
+        ...before,
+      ]
+      const headers = new Headers(requestHeaders)
+      headers.set('authorization', 'Bearer ' + (await provider.session()))
+      headers.set('content-type', 'application/json')
+      const change = intent.startsWith('profile')
+        ? handleEndpoints({
+            config,
+            request: new Request(provider.origin + '/api/platformStaff/' + staff.id, {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({
+                profileImage: null,
+                ...(intent === 'profile' ? {} : { capabilities: staff.capabilities }),
+              }),
+            }),
+          })
+        : changeAsAdmin(intent === 'addition' ? staff.capabilities : ['inquiry-retention'])
+      try {
+        await gate.reached()
+        provider.groups.set(provider.roleGroups.admin, { members: [] })
+        expect((await attemptSignIn(randomUUID())).status).toBe(403)
+        expect(await stored()).toMatchObject({ id: staff.id, capabilities: [] })
+      } finally {
+        gate.release()
+        hooks.beforeChange = before
+        await change
+      }
+      const { status } = await change
+      expect([200, 409]).toContain(status)
+      const capabilities = status === 200 && intent === 'addition' ? ['conversation-moderation'] : []
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      await nextSession()
+      await signIn()
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities })
+    },
+  )
+
   it.each(['commit', 'rollback'])(
     'orders group removal against a concurrent administrator PATCH on %s',
     async (outcome) => {

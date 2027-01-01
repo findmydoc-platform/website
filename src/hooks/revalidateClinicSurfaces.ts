@@ -1,6 +1,10 @@
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, PayloadRequest } from 'payload'
 import { after } from 'next/server.js'
-import { hasSameReviewPublicCacheProjection, isReviewPubliclyVisible } from '@/collections/reviews/publicProjection'
+import {
+  hasSameReviewPublicCacheProjection,
+  isIncompleteReviewPublicCacheProjection,
+  isReviewPubliclyVisible,
+} from '@/collections/reviews/publicProjection'
 import { toLoggedError } from '@/utilities/logging/shared'
 
 import {
@@ -659,27 +663,6 @@ export const revalidateDoctorSpecialtyDelete = revalidateDoctorJoinDelete('docto
 export const revalidateDoctorTreatmentChange = revalidateDoctorJoinChange('doctortreatments')
 export const revalidateDoctorTreatmentDelete = revalidateDoctorJoinDelete('doctortreatments')
 
-const reviewProjectionFields = [
-  'withdrawalState',
-  'publicMeasure',
-  'deletedAt',
-  'clinic',
-  'doctor',
-  'treatment',
-  'starRating',
-  'reviewDate',
-  'publicAuthorName',
-] as const
-
-const isIncompleteReview = (review: ReviewRevalidatableDoc | undefined): boolean => {
-  if (!review?.status) return true
-  if (!isReviewPubliclyVisible(review)) return false
-  if (reviewProjectionFields.some((field) => review[field] === undefined)) return true
-  if (review.publicMeasure === 'placeholder') return false
-  if (review.publicMeasure === 'redaction') return review.publicComment === undefined
-  return review.comment === undefined || (review.publicMeasure === 'context' && review.publicNotice === undefined)
-}
-
 const reviewClinicLookups = (req: PayloadRequest) => {
   const identities = new Map<string, ClinicDependency>()
   const clinicIdentity = async (value: unknown) => {
@@ -713,7 +696,9 @@ const dispatchReviewRevalidation = async ({
   readonly previousDoc?: ReviewRevalidatableDoc
   readonly req: PayloadRequest
 }): Promise<void> => {
-  const incomplete = isIncompleteReview(doc) || (operation === 'update' && isIncompleteReview(previousDoc))
+  const incomplete =
+    isIncompleteReviewPublicCacheProjection(doc) ||
+    (operation === 'update' && isIncompleteReviewPublicCacheProjection(previousDoc))
   const current = operation !== 'delete' && isReviewPubliclyVisible(doc) ? doc : undefined
   const previous = previousDoc && isReviewPubliclyVisible(previousDoc) ? previousDoc : undefined
   if (!incomplete && hasSameReviewPublicCacheProjection(current, previous)) return

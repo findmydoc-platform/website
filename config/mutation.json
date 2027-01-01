@@ -65,7 +65,7 @@
       ]
     },
     "review-doctor-rating-impact": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:724-725",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:709-710",
       "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],
       "dependencies": [
         "src/collections/reviews/publicProjection.ts",
@@ -76,7 +76,7 @@
       ]
     },
     "review-unknown-dependencies": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:735-735",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:720-720",
       "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],
       "dependencies": [
         "src/collections/reviews/publicProjection.ts",
@@ -87,7 +87,7 @@
       ]
     },
     "tag-cache-hooks": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:864-865",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:849-850",
       "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
       "dependencies": [
         "src/collections/Tags.ts",

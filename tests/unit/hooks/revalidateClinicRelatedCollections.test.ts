@@ -397,19 +397,49 @@ describe('clinic related collection revalidation hooks', () => {
     },
   )
 
-  it('does not assume that a missing visibility field on a projected update is unchanged', async () => {
-    const projected: Partial<typeof visibleReview> = { ...visibleReview }
-    delete projected.deletedAt
+  it.each([
+    { publicMeasure: 'none', field: 'deletedAt' },
+    { publicMeasure: 'none', field: 'comment' },
+    { publicMeasure: 'context', field: 'publicNotice' },
+    { publicMeasure: 'redaction', field: 'publicComment' },
+  ] as const)(
+    'expires all profiles when a $publicMeasure projection omits $field',
+    async ({ publicMeasure, field }) => {
+      const previousDoc = { ...visibleReview, publicMeasure }
+      const projected: Partial<typeof visibleReview> = { ...previousDoc }
+      delete projected[field]
+      await revalidateReviewChange({
+        doc: projected,
+        previousDoc,
+        operation: 'update',
+        req: buildReq(),
+      } as ReviewChangeArgs)
+
+      expect(getTagCalls()).toEqual(
+        expect.arrayContaining([
+          'surface:clinic-detail',
+          'surface:clinic-detail:12',
+          'surface:listing-comparison',
+          'surface:sitemap:pages',
+        ]),
+      )
+    },
+  )
+
+  it('ignores edits to hidden text when a placeholder omits all text fields', async () => {
+    const placeholder: Partial<typeof visibleReview> = { ...visibleReview, publicMeasure: 'placeholder' }
+    delete placeholder.comment
+    delete placeholder.publicComment
+    delete placeholder.publicNotice
     await revalidateReviewChange({
-      doc: projected,
-      previousDoc: visibleReview,
+      doc: placeholder,
+      previousDoc: { ...visibleReview, publicMeasure: 'placeholder' },
       operation: 'update',
       req: buildReq(),
     } as ReviewChangeArgs)
 
-    expect(getTagCalls()).toEqual(
-      expect.arrayContaining(['surface:clinic-detail:12', 'surface:listing-comparison', 'surface:sitemap:pages']),
-    )
+    expect(getTagCalls()).toEqual([])
+    expect(getPathCalls()).toEqual([])
   })
 
   it.each([

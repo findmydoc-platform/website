@@ -240,6 +240,7 @@ describe('review public moderation and author withdrawal', () => {
     vi.mocked(revalidateTag).mockClear()
     const { id } = await payload.create({
       collection: 'reviews',
+      overrideAccess: true,
       depth: 0,
       data: {
         patient: patient.id,
@@ -254,13 +255,19 @@ describe('review public moderation and author withdrawal', () => {
     reviewIds.push(id)
     checkInvalidation([clinic, practice])
 
-    await payload.update({ collection: 'reviews', id, data: { comment: 'Updated review text' }, depth: 0 })
+    await payload.update({
+      collection: 'reviews',
+      overrideAccess: true,
+      id,
+      data: { comment: 'Updated review text' },
+      depth: 0,
+    })
     checkInvalidation([clinic])
 
-    await payload.update({ collection: 'reviews', id, data: { starRating: 3 }, depth: 0 })
+    await payload.update({ collection: 'reviews', overrideAccess: true, id, data: { starRating: 3 }, depth: 0 })
     checkInvalidation([clinic, practice])
 
-    await payload.delete({ collection: 'reviews', id, depth: 0 })
+    await payload.delete({ collection: 'reviews', overrideAccess: true, id, depth: 0 })
     reviewIds.pop()
     checkInvalidation([clinic, practice])
   }, 60000)
@@ -274,7 +281,7 @@ describe('review public moderation and author withdrawal', () => {
       emailPrefix: `${slugPrefix}-selected`,
       createdPatientIds: patientIds,
     })
-    const selected = { collection: 'reviews', depth: 0, select: { updatedAt: true } } as const
+    const selected = { collection: 'reviews', overrideAccess: true, depth: 0, select: { updatedAt: true } } as const
     const checkInvalidation = () => {
       expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)).toEqual(
         expect.arrayContaining(['surface:clinic-detail', 'surface:listing-comparison', 'surface:sitemap:pages']),

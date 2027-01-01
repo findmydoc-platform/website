@@ -179,7 +179,7 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       overrideAccess: true,
     })
 
-  async function grantAsAdmin(capabilities: PlatformStaff['capabilities'] = ['conversation-moderation']) {
+  async function changeAsAdmin(capabilities: PlatformStaff['capabilities']) {
     const prior = new Map(browser)
     browser.clear()
     const id = randomUUID()
@@ -215,13 +215,17 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
           body: JSON.stringify({ capabilities }),
         }),
       })
-      expect(change.status).toBe(200)
-      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
+      return change
     } finally {
       browser.clear()
       for (const [name, value] of prior) browser.set(name, value)
       await payload.delete({ collection: 'platformStaff', id: actor.id, overrideAccess: true })
     }
+  }
+
+  async function grantAsAdmin(capabilities: PlatformStaff['capabilities'] = ['conversation-moderation']) {
+    expect((await changeAsAdmin(capabilities)).status).toBe(200)
+    expect(await stored()).toMatchObject({ id: staff.id, capabilities })
   }
 
   it('rechecks on the first protected request at each deadline without extending it on token refresh', async () => {
@@ -660,6 +664,55 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       expect((await pending).status).toBe(403)
       expect([401, 403, 404]).toContain((await readStaff()).status)
       const capabilities = timing === 'before confirmation' ? [] : ['conversation-moderation']
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities })
+      await nextSession()
+      await signIn()
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities })
+    },
+  )
+
+  it.each(['commit', 'rollback'])(
+    'orders group removal against a concurrent administrator PATCH on %s',
+    async (outcome) => {
+      await setCapabilities(['inquiry-retention'])
+      await signIn()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const lookup = delaySignInConfirmation()
+      const removal = attemptSignIn(randomUUID())
+      await lookup.reached()
+      const hooks = payload.collections.platformStaff.config.hooks
+      const before = hooks.beforeChange
+      let writing = false
+      let release!: () => void
+      const blocked = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      hooks.beforeChange = [
+        ...before,
+        async ({ data, originalDoc, req }) => {
+          if (originalDoc?.id === staff.id && req.user && data.capabilities?.includes('conversation-moderation')) {
+            writing = true
+            await blocked
+            if (outcome === 'rollback') throw new Error('Synthetic grant rollback')
+          }
+          return data
+        },
+      ]
+      const change = changeAsAdmin(staff.capabilities)
+      try {
+        await vi.waitFor(() => expect(writing).toBe(true), { timeout: 5000 })
+        lookup.release()
+        await vi.waitFor(async () => expect([401, 403, 404]).toContain((await readStaff()).status), { timeout: 5000 })
+        expect((await stored()).capabilities).toEqual(['inquiry-retention'])
+      } finally {
+        lookup.release()
+        release()
+        hooks.beforeChange = before
+        await Promise.allSettled([change, removal])
+      }
+      expect((await change).ok).toBe(outcome === 'commit')
+      expect((await removal).status).toBe(403)
+      const capabilities = outcome === 'commit' ? ['conversation-moderation'] : []
       expect(await stored()).toMatchObject({ id: staff.id, capabilities })
       await nextSession()
       await signIn()

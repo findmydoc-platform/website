@@ -137,7 +137,7 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     })
   }
 
-  function delayAccountRead() {
+  function delayResponse(matches: (request: Request) => boolean) {
     const network = globalThis.fetch
     let release!: () => void
     const blocked = new Promise<void>((resolve) => {
@@ -147,13 +147,72 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init)
       const response = await network(request)
-      if (request.url.includes('/users/') && waiting === 0) {
+      if (waiting === 0 && matches(request)) {
         waiting++
         await blocked
       }
       return response
     })
     return { release, reached: () => vi.waitFor(() => expect(waiting).toBeGreaterThan(0)) }
+  }
+
+  const delayAccountRead = () => delayResponse((request) => request.url.includes('/users/'))
+  function delaySignInConfirmation() {
+    const before = provider.calls.directory
+    return delayResponse((request) => provider.calls.directory > before && request.url.endsWith('/auth/v1/user'))
+  }
+
+  async function confirmSuspension() {
+    provider.account.suspended = true
+    provider.groups.set(provider.roleGroups.admin, {})
+    expect((await attemptSignIn(randomUUID())).status).toBe(403)
+    provider.account.suspended = false
+    provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
+  }
+
+  async function grantAsAdmin() {
+    const prior = new Map(browser)
+    browser.clear()
+    const id = randomUUID()
+    const credentials = provider.registerAlias('admin-' + email, id, 'platform')
+    const actor = await payload.create({
+      collection: 'platformStaff',
+      context: { trustedPlatformStaffOps: true },
+      overrideAccess: true,
+      data: { email: credentials.email, supabaseUserId: id, role: 'admin' },
+    })
+    try {
+      const login = await loginWithPassword(
+        new NextRequest(provider.origin + '/api/auth/login', {
+          method: 'POST',
+          headers: {
+            ...Object.fromEntries(requestHeaders),
+            origin: provider.origin,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(credentials),
+        }),
+      )
+      expect(login.status).toBe(200)
+      expect(await principal()).toMatchObject({ id: actor.id, role: 'admin' })
+      const headers = new Headers(requestHeaders)
+      headers.set('content-type', 'application/json')
+      headers.set('cookie', Array.from(browser, ([name, value]) => name + '=' + value).join('; '))
+      const change = await handleEndpoints({
+        config,
+        request: new Request(provider.origin + '/api/platformStaff/' + staff.id, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ capabilities: ['conversation-moderation'] }),
+        }),
+      })
+      expect(change.status).toBe(200)
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities: ['conversation-moderation'] })
+    } finally {
+      browser.clear()
+      for (const [name, value] of prior) browser.set(name, value)
+      await payload.delete({ collection: 'platformStaff', id: actor.id, overrideAccess: true })
+    }
   }
 
   it('rechecks on the first protected request at each deadline without extending it on token refresh', async () => {
@@ -525,6 +584,68 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
       for (const prior of revoked) expect([401, 403, 404]).toContain((await readStaff(prior)).status)
     })
   })
+
+  it.each(['suspension', 'parallel approval'])(
+    'checks a positive sign-in started during suspension against a later %s',
+    async (result) => {
+      await confirmSuspension()
+      const lookup = delaySignInConfirmation()
+      const pending = attemptSignIn()
+      try {
+        await lookup.reached()
+        if (result === 'suspension') await confirmSuspension()
+        else await signIn(provider.secondSession)
+      } finally {
+        lookup.release()
+      }
+      if (result === 'suspension') {
+        expect((await pending).status).toBe(403)
+        expect([401, 403, 404]).toContain((await readStaff()).status)
+        expect(browser.size).toBe(0)
+      } else {
+        expect((await pending).status).toBe(200)
+        expect((await readStaff()).status).toBe(200)
+        expect((await readStaff(provider.secondSession)).status).toBe(200)
+      }
+      expect((await stored()).capabilities).toEqual(staff.capabilities)
+    },
+  )
+
+  it.each(['reactivation', 'suspension', 'grant alone'])(
+    'preserves an administrator grant after older removal evidence and %s',
+    async (intervening) => {
+      await payload.update({
+        collection: 'platformStaff',
+        id: staff.id,
+        data: { capabilities: [] },
+        context: { trustedPlatformStaffOps: true },
+        overrideAccess: true,
+      })
+      await signIn()
+      if (intervening === 'reactivation') await confirmSuspension()
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      const lookup = delaySignInConfirmation()
+      const pending = attemptSignIn(randomUUID())
+      try {
+        await lookup.reached()
+        provider.groups.set(provider.roleGroups.admin, { members: [provider.direct] })
+        if (intervening === 'reactivation') await signIn(provider.secondSession)
+        if (intervening === 'suspension') await confirmSuspension()
+        await grantAsAdmin()
+      } finally {
+        lookup.release()
+      }
+      expect((await pending).status).toBe(403)
+      expect([401, 403, 404]).toContain((await readStaff()).status)
+      if (intervening !== 'reactivation') await signIn(provider.secondSession)
+      expect((await readStaff(provider.secondSession)).status).toBe(200)
+      expect(await principal()).toMatchObject({ id: staff.id, capabilities: ['conversation-moderation'] })
+      provider.groups.set(provider.roleGroups.admin, { members: [] })
+      expect((await attemptSignIn(randomUUID())).status).toBe(403)
+      expect([401, 403, 404]).toContain((await readStaff(provider.secondSession)).status)
+      expect(await stored()).toMatchObject({ id: staff.id, capabilities: [] })
+    },
+  )
 
   it('rejects a late recheck after a newer sign-in revokes all access at the same timestamp', async () => {
     await signIn()

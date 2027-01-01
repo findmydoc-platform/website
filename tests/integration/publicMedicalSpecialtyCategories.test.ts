@@ -23,6 +23,7 @@ describe('public medical specialty categories', () => {
     const staff = await createPlatformTestUser(payload, { emailPrefix: 'public-specialty-categories' })
     staffIds.push(staff.id)
     const image = await payload.create({
+      overrideAccess: true,
       collection: 'platformContentMedia',
       data: { alt: 'Test card', createdBy: staff.id, storagePath: '' },
       file: createTinyPngFile('test-specialty.png'),
@@ -30,6 +31,7 @@ describe('public medical specialty categories', () => {
     })
     mediaIds.push(image.id)
     const root = await payload.create({
+      overrideAccess: true,
       collection: 'medical-specialties',
       data: { name: 'Test field', displayName: 'Testbereich', iconKey: 'dental' },
       locale: 'de',
@@ -38,6 +40,7 @@ describe('public medical specialty categories', () => {
     rootId = root.id
     specialtyIds.push(rootId)
     const child = await payload.create({
+      overrideAccess: true,
       collection: 'medical-specialties',
       data: {
         name: 'Test procedure',
@@ -114,7 +117,7 @@ describe('public medical specialty categories', () => {
   })
 
   it('keeps the English card and uses a placeholder after its image is trashed', async () => {
-    const target = { collection: 'platformContentMedia', id: mediaIds[0]!, depth: 0 } as const
+    const target = { collection: 'platformContentMedia', id: mediaIds[0]!, depth: 0, overrideAccess: true } as const
     await payload.update({ ...target, data: { deletedAt: new Date().toISOString() } })
     try {
       const result = await getLandingMedicalSpecialtyCategories(payload, 'en')

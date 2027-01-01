@@ -553,6 +553,41 @@ describe.each(['development', 'preview'] as const)('Platform staff eligibility i
   })
 
   describe.each(['recheck', 'sign-in'])('Concurrent Directory decisions on %s', (source) => {
+    it.each(['suspension', 'group loss'])(
+      'denies a waiting sign-in after confirmed %s even when there are no capabilities',
+      async (reason) => {
+        await setCapabilities([])
+        if (source === 'recheck') {
+          await signIn()
+          await advance(1_800_000)
+          browser.clear()
+        }
+        const directory = delayResponse((request) => request.url.endsWith(':generateAccessToken'))
+        const initial = source === 'recheck' ? readStaff() : attemptSignIn()
+        try {
+          await directory.reached()
+          await confirmSuspension()
+          const confirmation = delaySignInConfirmation()
+          const waiting = attemptSignIn(provider.secondSession)
+          try {
+            await confirmation.reached()
+            provider.account.suspended = reason === 'suspension'
+            provider.groups.set(provider.roleGroups.admin, reason === 'suspension' ? {} : { members: [] })
+            directory.release()
+            expect([401, 403, 404]).toContain((await initial).status)
+          } finally {
+            confirmation.release()
+          }
+          expect((await waiting).status).toBe(403)
+          expect(browser.size).toBe(0)
+          expect([401, 403, 404]).toContain((await readStaff(provider.secondSession)).status)
+        } finally {
+          directory.release()
+          await initial
+        }
+      },
+    )
+
     async function denyBoth(first: 'suspension' | 'removal', beforeLateResult?: () => Promise<void>) {
       const { sessionId, secondSession, groups, roleGroups } = provider
       if (source === 'recheck') {

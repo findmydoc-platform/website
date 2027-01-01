@@ -497,7 +497,24 @@ describe('Private per-session Workspace grant', () => {
     expect(await approvedStaff(payload, parallel)).toMatchObject(staff)
   })
 
-  it('ignores a repeated loss after a new grant even when the staff member was previously suspended', async () => {
+  it.each(['removed', 'suspended'] as const)(
+    'blocks a waiting approval after a second confirmed denial (%s) even without capabilities',
+    async (reason) => {
+      const active = binding()
+      staffLookup.mockResolvedValue({ ...principal, capabilities: [] })
+      await revokeWorkspaceAccess(payload, active, staff, 'suspended')
+      const pending = { ...active, revision: await workspaceRevision(payload, subject) }
+      await revokeWorkspaceAccess(payload, active, staff, reason)
+      expect(await approveSession(payload, pending, staff, Date.now())).toBe(false)
+      expect(await approvedStaff(payload, pending)).toBeNull()
+      expect(payload.update).not.toHaveBeenCalled()
+      const fresh = { ...active, sessionId: randomUUID(), revision: await workspaceRevision(payload, subject) }
+      expect(await approveSession(payload, fresh, staff, Date.now())).toBe(true)
+      expect(await approvedStaff(payload, fresh)).toMatchObject(staff)
+    },
+  )
+
+  it('preserves a later grant while blocking older approvals during suspension', async () => {
     const active = binding()
     staffLookup.mockResolvedValue({ ...principal, capabilities: ['inquiry-retention'] })
     await revokeWorkspaceAccess(payload, active, staff, 'suspended')
@@ -510,7 +527,6 @@ describe('Private per-session Workspace grant', () => {
     expect(payload.update).not.toHaveBeenCalled()
     const revision = await workspaceRevision(payload, subject)
     await revokeWorkspaceAccess(payload, { ...parallel, revision: undefined }, staff, 'removed')
-    await revokeWorkspaceAccess(payload, parallel, staff, 'suspended')
     await revokeWorkspaceAccess(
       payload,
       { ...parallel, identity: { ...parallel.identity, id: 'foreign' } },
@@ -519,6 +535,9 @@ describe('Private per-session Workspace grant', () => {
     )
     expect(await workspaceRevision(payload, subject)).toEqual(revision)
     expect(payload.update).not.toHaveBeenCalled()
+    await revokeWorkspaceAccess(payload, parallel, staff, 'suspended')
+    const waiting = { ...active, sessionId: randomUUID(), revision }
+    expect(await approveSession(payload, waiting, staff, Date.now())).toBe(false)
     await revokeWorkspaceAccess(payload, parallel, staff, 'removed')
     expect(payload.update).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: staff.staffId, data: { capabilities: [] } }),
@@ -661,7 +680,8 @@ describe('Private per-session Workspace grant', () => {
     await recordRights([], [moderation])
     staffLookup.mockResolvedValue({ ...current, capabilities: [moderation] })
     await revokeWorkspaceAccess(payload, removal, staff, 'removed')
-    expect(await workspaceRevision(payload, subject)).toEqual(revision)
+    const waiting = { ...active, sessionId: randomUUID(), revision }
+    expect(await approveSession(payload, waiting, staff, Date.now())).toBe(false)
     expect(payload.update).not.toHaveBeenCalled()
   })
 

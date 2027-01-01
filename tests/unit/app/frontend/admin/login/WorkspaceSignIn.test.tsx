@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom'
+import { randomUUID } from 'node:crypto'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -127,7 +128,7 @@ describe('Google sign-in inside the staff form', () => {
     ['https://outside.example.test', '/admin'],
   ] as const)('submits only staff credentials and navigates to a safe destination for %s', async (path, expected) => {
     const email = 'staff@findmydoc.eu'
-    const password = 'offline-only'
+    const password = randomUUID()
     const provider = await workspaceProvider('offline', email, 'development')
     provider.install()
     vi.stubGlobal('fetch', transport)

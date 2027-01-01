@@ -62,6 +62,95 @@ Keep schema changes safe and repeatable across local development, preview, and p
    calling Vercel. Its controlled Vercel-stub test verifies the build and runtime values actually passed to the CLI;
    it is not a replacement for validating a real Preview deployment.
 
+## Production staff access
+
+The [Production staff policy](security/authentication-system.md#production-staff-access) needs a decision for
+one exact Website deployment. The existing [release caller](../.github/workflows/platform-release-deploy.yml)
+does not establish that decision or verify the Directory reader before routing. **Keep the current release serving**
+until the approved joint Website and Clinic Dashboard workflow can withhold the Production domains and workers
+through verification. A successful build, a provider change or a merged pull request grants no release authority.
+
+### Before the first deployment
+
+1. Complete the joint sign-in acceptance on the release candidate in Development and protected Preview.
+   Verify Google, email and password, the five manual aliases with their own roles and recovery flows, and
+   the separate automation identity. Record the results privately. Keep those identities out of Production.
+2. Verify the current staff mapping and direct groups with the read-only [Ops check](https://github.com/findmydoc-platform/ops/issues/196).
+   Resolve missing, ambiguous or mismatched identities first. Record the existing primary administrator's staff
+   ID, subject, role, capabilities and content relationships in the protected release evidence.
+3. Confirm the [Workspace eligibility interval](security/authentication-system.md#workspace-eligibility-during-a-session)
+   with the owner of the Workspace standard. Verify the approved Website client and exact Production JavaScript
+   origin, the Production Supabase project and Google provider, and all three group addresses. Prepare a
+   separate keyless Directory reader that requires a Production request's workload identity. Keep Preview
+   and pull request deployments outside that trust.
+4. Rehearse the provider's controls for direct **Supabase** staff password recovery, existing links and password
+   changes with previously issued sessions. Keep pre-cutover access intact. Website enforcement and
+   [native mail suppression](security/supabase-native-mail-suppression.md)
+   alone cannot prove these controls. Require independent evidence for patient and clinic staff access as well.
+   Leave the switch blocked while any of these guarantees is unverified.
+5. Rehearse recovery through protected Operations access without a Payload Admin session or a new Google
+   sign-in. Verify access to the release records, the Website database through the Local API, prior compatible
+   artifacts and the independent identities needed to repair provider and reader configuration. Test how to
+   withhold traffic and mail during recovery. The release and the Google-only switch need separate approvals.
+
+### Publish a private decision
+
+The authorized Operations runner uses the frozen Website revision in a fresh process outside Next.js and
+Vercel. Check its release plan digest, repository, full commit, version, deployment, team, domains and database
+against the independently approved target. The current workflow does not pass a plan digest to the application.
+The runner needs the standard Payload runtime configuration and the matching Production values for
+`DEPLOYMENT_ENVIRONMENT`, `DEPLOYMENT_COMMIT_SHA`, `RELEASE_VERSION`, `NEXT_PUBLIC_SERVER_URL` and
+`NEXT_PUBLIC_SUPABASE_URL`. Never forward a request token or run this operation in the web process.
+
+Use the [private storage functions](../src/auth/actions/protocol/storage.ts) and the
+[validated decision type](../src/auth/workspace/staffRelease.ts) directly. No public endpoint, migration or startup
+task initializes this record.
+
+1. Initialize `getPayload({ config, disableOnInit: true })` with the frozen Website config. Call
+   `protectAuthActionProtocolStorage(payload)` once. This installs the normal write guards without other startup work.
+2. Read `readStaffRelease(payload)` and compare the entire decision and revision with the independently approved
+   previous state. Only the verified first baseline can start from `null`. Treat unexpected absence, a read
+   failure, a different revision or a restored pre-cutover database as a stop condition.
+3. Call `publishStaffRelease(payload, expectedRevision, decision)` with the approved revision. All phases require
+   `release` with `origin` set to `https://findmydoc.eu`, `commit` as the full lowercase SHA, `version` as
+   `vX.Y.Z`, the exact `deployment` ID and the Production Supabase `authOrigin`. The two Google phases also need
+   `workspace` with the approved `clientId`, `authOrigin`, `serviceAccount`, workload `audience` and `groups`
+   keyed by `admin`, `support` and `content-manager`. These settings must match the runtime.
+4. Compare the returned revision and a fresh read with the approved decision. Always close the process's
+   Payload instance with `payload.destroy()`. On uncertainty, inspect the committed state before another attempt.
+   Keep the approval, previous and new revisions and verification result in the private Operations record.
+   Avoid raw credentials, session material and account identifiers in logs or public reports.
+
+### Switch and recover
+
+- **Baseline.** Stage the protected pair, bind the Production reader to the exact approved deployment and verify
+  the binding. Before public routing, publish `phase: 'password'` and verify password access and recovery on the
+  approved release. Confirm unapproved Google sessions fail on every reachable version. Retire older versions,
+  aliases and workers that could bypass the policy.
+- **Continuity.** With explicit authorization, publish `phase: 'continuity'` on the same release. Supply the
+  current administrator's `admin.id` and `admin.subject`, and `expiresAt` as a future Unix timestamp in milliseconds
+  within 30 minutes. Verify a fresh Google sign-in with the original staff ID, role, permissions, content and
+  protected API access. Reconfirm independent Operations recovery. If either check is missing, leave the
+  password baseline in force. Let the trial expire or explicitly return to `password` before cutover.
+  Expiry ends only Google access. Another trial requires a new decision.
+- **Cutover.** Require a separate approval with the administrator and recovery evidence while the trial remains
+  valid. Pause staff traffic, account automation, mail acceptance and delivery. Drain older deployments, queued
+  work, retries, outstanding provider calls and recovery executions. Reconcile uncertain password operations
+  under [ADR 034](adrs/034-adr-website-recovery-execution-exclusion.md). Once the provider controls are verified,
+  publish `phase: 'google-only'` for that same release and Workspace configuration. This transaction records the
+  permanent cutover marker. Check Admin, Holding, draft and direct API access, rejection of prior staff password
+  sessions and resets, and patient and clinic access before resuming the joint release.
+- **Deployment change.** Stage the new compatible pair without public routing. Hold traffic and stop old workers
+  before replacing the sole decision. Rebind the reader and publish the approved phase for the new deployment.
+  After cutover this must remain `google-only`. Verify the new decision and deployment, switch both applications
+  and only then resume traffic and workers. A request to either deployment during a mismatch loses staff access.
+  Do not overlap public access to two deployments or restore an older, less restrictive build.
+- **Recovery.** Withhold traffic if the deployment, provider, reader, database or marker is inconsistent.
+  Restore the last verified compatible state from independent Operations evidence. A database restore can rewind
+  both records. Verify the cutover marker against that evidence before returning traffic. A compatible rollback
+  after cutover needs another approved Google-only decision and the corresponding reader binding. A failed
+  Google sign-in never authorizes switching back to passwords.
+
 ## Publish a protected Workspace Preview
 
 The [staff sign-in contract](security/authentication-system.md) requires the same Google checks and

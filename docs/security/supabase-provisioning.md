@@ -4,13 +4,17 @@ Supabase creates and manages external identities. Payload stores the direct appl
 
 ## Staff Provisioning
 
-The trusted operations workflow creates, repairs and deletes platform staff. It checks that no patient or clinic
+For approved test environments, the trusted operations workflow creates and repairs platform staff. It checks that no patient or clinic
 staff principal uses the Supabase ID, sets the Supabase classification to `platform` and creates or updates
 the matching `platformStaff` document. The default role for this workflow is `support`.
+Production rollout requires [Platform User Ensure](https://github.com/findmydoc-platform/ops/issues/196) to
+perform read-only checks. It must report missing, ambiguous or mismatched identities without changing a record
+or requesting access email. Deletion remains a separate operation.
 
 ### First Workspace sign-in
 
-In Development and protected Preview, the [Google sign-in handler](authentication-system.md#sign-in-and-role-check)
+In Development, protected Preview and the approved [Google-only phase](authentication-system.md#production-staff-access)
+of Production, the [Google sign-in handler](authentication-system.md#sign-in-and-role-check)
 can provision platform staff after the server verifies the identity and selects a
 [role from direct group memberships](authentication-system.md#workspace-role-changes).
 Password sign-in, ordinary API requests and the shared authentication strategy cannot create platform staff.
@@ -110,5 +114,6 @@ lifecycle state retries the same Supabase operation. Authorization fails closed 
 resolve to the same eligible principal. No runtime path promises immediate invalidation of an already-issued Supabase
 access token.
 
-The operations workflow still owns platform-staff production writes. Clinic staff creation and lifecycle synchronization
-are owned by the clinic onboarding service and Payload lifecycle hooks.
+Only the existing administrator can use the Production [continuity trial](authentication-system.md#production-staff-access).
+Regular Production onboarding starts after the Google-only cutover. The clinic onboarding service and Payload
+lifecycle hooks continue to own clinic staff creation and synchronization.

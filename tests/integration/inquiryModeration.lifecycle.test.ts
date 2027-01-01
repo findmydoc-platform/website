@@ -8,6 +8,7 @@ import {
   addClinicInquiryNote,
   createVerifiedPatientInquiry,
   readClinicInquiryDetail,
+  readClinicInquiryQueue,
   readPatientInquiryDetail,
   readPatientInquiryQueue,
   sendClinicInquiryMessage,
@@ -396,6 +397,14 @@ describe('inquiry moderation lifecycle', () => {
     expect(patientQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
       latestActivityKind: 'system-event',
     })
+    const clinicSearch = {
+      lifecycle: 'all',
+      limit: 25,
+      query: 'Synthetic message selected for restriction.',
+      unreadOnly: false,
+    } as const
+    const restrictedQueue = await readClinicInquiryQueue(clinicReq, clinicSearch)
+    expect(restrictedQueue.items).toEqual([])
     const affectedClinicDetail = await readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })
     expect(affectedClinicDetail.inquiry.timeline).toContainEqual(
       expect.objectContaining({
@@ -490,6 +499,12 @@ describe('inquiry moderation lifecycle', () => {
     expect(restoredDetail.timeline).toContainEqual(
       expect.objectContaining({ event: 'moderation-restored', kind: 'system-event' }),
     )
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...clinicSearch, knownChangeCursor: restrictedQueue.changeCursor }),
+    ).resolves.toMatchObject({
+      items: [{ id: created.inquiry.id, latestActivityKind: 'system-event' }],
+      unchanged: false,
+    })
     const restoredQueue = await readPatientInquiryQueue(patientReq, { lifecycle: 'all', limit: 50 })
     expect(restoredQueue.changeCursor).not.toBe(patientQueue.changeCursor)
     expect(restoredQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
@@ -645,6 +660,11 @@ describe('inquiry moderation lifecycle', () => {
 
     const patientDetail = await readPatientInquiryDetail(patientReq, { inquiryId: created.inquiry.id })
     const clinicDetail = await readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })
+    const clinicQueue = await readClinicInquiryQueue(clinicReq, { lifecycle: 'all', limit: 50, unreadOnly: false })
+    expect(clinicQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
+      binding: { canReply: false },
+      moderationBadge: { conversationRestricted: true },
+    })
     expect(patientDetail).toMatchObject({ actions: { canReply: false }, lifecycle: 'open' })
     expect(clinicDetail.inquiry).toMatchObject({ actions: { canReply: false }, lifecycle: 'open' })
     expect(patientDetail.moderation?.conversation).toMatchObject({

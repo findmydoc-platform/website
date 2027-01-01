@@ -6,6 +6,7 @@ import {
   addClinicInquiryNote,
   createVerifiedPatientInquiry,
   readClinicInquiryDetail,
+  readClinicInquiryQueue,
   sendClinicInquiryMessage,
 } from '@/features/inquiryCommunication/service'
 import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
@@ -174,6 +175,15 @@ describe('inquiry communication native trash and restore', () => {
     expect(whileTrashed.inquiry.timeline.map((item) => item.id)).not.toContain(`message:${String(messageId)}`)
     expect(whileTrashed.inquiry.timeline.map((item) => item.id)).not.toContain(`note:${String(noteId)}`)
 
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const queueWhileTrashed = await readClinicInquiryQueue(clinicReq, input)
+    expect(queueWhileTrashed.items).toMatchObject([
+      { id: inquiryId, binding: { kind: 'guest' }, latestActivityKind: 'system-event' },
+    ])
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...input, query: 'Synthetic note restored through native Payload trash.' }),
+    ).resolves.toMatchObject({ items: [] })
+
     for (const record of records) {
       const normal = await payload.find({
         collection: record.collection as never,
@@ -206,6 +216,20 @@ describe('inquiry communication native trash and restore', () => {
       expect(restored).toMatchObject({ deletedAt: null, id: record.id })
     }
 
+    const restoredQueue = await readClinicInquiryQueue(clinicReq, {
+      ...input,
+      knownChangeCursor: queueWhileTrashed.changeCursor,
+    })
+    expect(restoredQueue).toMatchObject({
+      items: [
+        {
+          id: inquiryId,
+          binding: { kind: 'patient' },
+          preview: 'Synthetic note restored through native Payload trash.',
+        },
+      ],
+      unchanged: false,
+    })
     const restoredDetail = await readClinicInquiryDetail(clinicReq, { inquiryId })
     expect(restoredDetail.inquiry.binding).toMatchObject({
       conversationId: String(conversationId),

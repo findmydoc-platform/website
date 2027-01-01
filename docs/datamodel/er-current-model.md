@@ -46,6 +46,11 @@ erDiagram
   [assigned offer](../integrations/clinic-dashboard-api.md#doctor-treatment-assignments) by that treatment
   and the doctor's clinic. A specialty record alone creates no assignment.
   [Treatment definitions](../../GLOSSARY.md#treatments)
+- Only platform staff can read a treatment's `averagePrice`. It includes every active offer with a valid EUR
+  price, including zero and offers from clinics awaiting publication. The mean can include fractions of a cent.
+  It is `null` when no offer qualifies. The [offer hooks](../../src/collections/ClinicTreatments/hooks/updateAveragePrices.ts)
+  recalculate each affected treatment once per write operation in the same transaction. An unchanged contribution
+  skips the calculation. An unchanged mean leaves the treatment record untouched.
 
 ## Patient interactions and reviews
 

@@ -13,6 +13,7 @@ describe('Clinic treatment average price hooks', () => {
   let payload: Payload
   let cityId: number
   let treatmentId: number
+  let replacementId: number
   const slugPrefix = testSlug('clinicTreatments.averagePrice.test.ts')
 
   beforeAll(async () => {
@@ -37,10 +38,21 @@ describe('Clinic treatment average price hooks', () => {
       },
     })
     treatmentId = isolated.id
+    const replacement = await payload.create({
+      collection: 'treatments',
+      depth: 0,
+      data: {
+        name: slugPrefix + '-replacement',
+        medicalSpecialty: treatmentDoc.medicalSpecialty,
+        description: treatmentDoc.description,
+      },
+    })
+    replacementId = replacement.id
   }, 60000)
 
   afterAll(async () => {
     if (treatmentId) await payload.delete({ collection: 'treatments', id: treatmentId })
+    if (replacementId) await payload.delete({ collection: 'treatments', id: replacementId })
   })
   afterEach(async () => {
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
@@ -195,6 +207,82 @@ describe('Clinic treatment average price hooks', () => {
         overrideAccess: true,
       }),
     ).resolves.toMatchObject({ averagePrice: 300 })
+  }, 60000)
+
+  it('keeps both averages correct when an offer moves to a different treatment', async () => {
+    const { clinic, doctor } = await createClinicFixture(payload, cityId, { slugPrefix: slugPrefix + '-move' })
+    const { offer } = await createClinicPair(payload, {
+      clinicId: clinic.id,
+      doctorId: doctor.id,
+      treatmentId,
+      price: 37.5,
+      active: 'offer',
+    })
+    const average = async (id: number) =>
+      (
+        await payload.findByID({
+          collection: 'treatments',
+          id,
+          depth: 0,
+          select: { averagePrice: true },
+        })
+      ).averagePrice
+    const target = { collection: 'clinictreatments', id: offer.id, depth: 0 } as const
+    await expect(payload.update({ ...target, data: { treatment: replacementId } })).rejects.toMatchObject({
+      status: 422,
+    })
+    expect(await average(treatmentId)).toBe(37.5)
+    expect(await average(replacementId)).toBeNull()
+
+    await payload.update({ ...target, data: { active: false, treatment: replacementId } })
+    await createClinicPair(payload, { clinicId: clinic.id, doctorId: doctor.id, offerId: offer.id, active: 'offer' })
+    expect(await average(treatmentId)).toBeNull()
+    expect(await average(replacementId)).toBe(37.5)
+  }, 60000)
+
+  it('keeps projected writes and bulk changes in sync without changing the response shape', async () => {
+    const ids: number[] = []
+    for (const [index, price] of [12.34, 12.35].entries()) {
+      const { clinic, doctor } = await createClinicFixture(payload, cityId, {
+        slugPrefix: `${slugPrefix}-projection-${index}`,
+      })
+      const { offer } = await createClinicPair(payload, {
+        clinicId: clinic.id,
+        doctorId: doctor.id,
+        treatmentId,
+        price,
+        active: 'neither',
+      })
+      ids.push(offer.id)
+    }
+
+    const read = () =>
+      payload.findByID({
+        collection: 'treatments',
+        id: treatmentId,
+        depth: 0,
+        select: { averagePrice: true, updatedAt: true },
+      })
+    const projection = { collection: 'clinictreatments', depth: 0, select: { updatedAt: true } } as const
+    const where = { id: { in: ids } }
+    const activation = await payload.update({ ...projection, where, data: { active: true } })
+    expect(activation.errors).toEqual([])
+    expect(activation.docs).toHaveLength(2)
+    expect(activation.docs[0]).not.toHaveProperty('price')
+    expect((await read()).averagePrice).toBe(12.345)
+
+    const changed = await payload.update({ ...projection, where, data: { price: 0 } })
+    expect(changed.errors).toEqual([])
+    const free = await read()
+    expect(free.averagePrice).toBe(0)
+
+    await payload.update({ ...projection, id: ids[0]!, data: { offerDetails: { summary: 'Updated offer' } } })
+    expect(await read()).toEqual(free)
+    await payload.delete({ ...projection, id: ids[0]! })
+    expect(await read()).toEqual(free)
+    const deleted = await payload.delete({ ...projection, id: ids[1]! })
+    expect(deleted).not.toHaveProperty('treatment')
+    expect((await read()).averagePrice).toBeNull()
   }, 60000)
 
   it('includes zero-priced clinic treatments in average calculation (integration)', async () => {

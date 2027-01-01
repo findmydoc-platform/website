@@ -1,69 +1,70 @@
-import type { Payload, PayloadRequest } from 'payload'
-import type { Clinictreatment as ClinicTreatment } from '@/payload-types'
+import type { PayloadRequest } from 'payload'
+import type { Clinictreatment } from '@/payload-types'
+import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 
-export function getEntityId(
-  entity: string | number | { id: string | number } | null | undefined,
-): string | number | null {
-  if (!entity) return null
-  if (typeof entity === 'string' || typeof entity === 'number') return entity
-  return entity.id || null
+const centsPerEuro = 100
+
+function priceInCents(price: number) {
+  if (!Number.isFinite(price) || price < 0) return null
+  const cents = Math.round(price * centsPerEuro)
+  return cents / centsPerEuro === price ? cents : null
 }
 
-export async function calculateAveragePrice(
-  payload: Payload,
-  treatmentId: string | number,
-  req: PayloadRequest,
-): Promise<number | null> {
-  try {
-    const clinicTreatments = await payload.find({
-      collection: 'clinictreatments',
-      where: {
-        and: [{ treatment: { equals: treatmentId } }, { active: { equals: true } }],
-      },
-      depth: 0,
-      pagination: false,
-      limit: 0,
-      select: { price: true },
-      overrideAccess: true,
-      req,
-    })
+type Offer = Pick<Clinictreatment, 'active' | 'price' | 'treatment'> & { deletedAt?: unknown }
 
-    if (!clinicTreatments.docs?.length) return null
+export function priceContribution(offer: Offer) {
+  const id = relationId(offer.treatment)
+  if (!id || !offer.active || offer.deletedAt) return null
+  const price = priceInCents(offer.price)
+  return price === null ? null : { id, price }
+}
 
-    const validPrices = clinicTreatments.docs
-      .map((ct) => (ct as ClinicTreatment).price)
-      .filter((price): price is number => typeof price === 'number' && !Number.isNaN(price) && price >= 0)
-
-    if (validPrices.length === 0) return null
-
-    const total = validPrices.reduce((sum: number, p: number) => sum + p, 0)
-    return total / validPrices.length
-  } catch (error) {
-    payload.logger.error(error, `Error calculating average price for treatment:${treatmentId}`)
-    return null
+function averagePriceOf(offers: Pick<Clinictreatment, 'price'>[]) {
+  let total = 0
+  let count = 0
+  for (const offer of offers) {
+    const cents = priceInCents(offer.price)
+    if (cents === null) continue
+    total += cents
+    count++
   }
+  return count === 0 ? null : total / (count * centsPerEuro)
 }
 
-export async function updateTreatmentAveragePrice(
-  payload: Payload,
-  treatmentId: string | number,
-  averagePrice: number | null,
-  context: Record<string, unknown>,
-  req: PayloadRequest,
-) {
+export async function updateTreatmentAveragePrice(req: PayloadRequest, id: number) {
+  const { docs } = await req.payload.find({
+    collection: 'clinictreatments',
+    where: { and: [{ treatment: { equals: id } }, { active: { equals: true } }] },
+    depth: 0,
+    pagination: false,
+    limit: 0,
+    select: { price: true },
+    overrideAccess: true,
+    req,
+  })
+  const averagePrice = averagePriceOf(docs)
+  const treatment = await req.payload.findByID({
+    collection: 'treatments',
+    id,
+    select: { averagePrice: true },
+    depth: 0,
+    overrideAccess: true,
+    req,
+  })
+  if ((treatment.averagePrice ?? null) === averagePrice) return
+
   const parentContext = req.context
   try {
-    req.context = { ...parentContext }
-    await payload.update({
+    await req.payload.update({
       collection: 'treatments',
-      id: treatmentId,
+      id,
       data: { averagePrice },
-      context: { ...context, skipHooks: true },
+      depth: 0,
+      select: { averagePrice: true },
+      context: { ...parentContext, skipHooks: true },
       overrideAccess: true,
       req,
     })
-  } catch (error) {
-    payload.logger.error(error, `Error updating treatment:${treatmentId} average price`)
   } finally {
     req.context = parentContext
   }

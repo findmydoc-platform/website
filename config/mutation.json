@@ -70,6 +70,27 @@
         "tests/unit/helpers/testHelpers.ts"
       ]
     },
+    "offer-price-contribution": {
+      "mutate": "src/collections/ClinicTreatments/hooks/updateAveragePrices.ts:15-56",
+      "tests": ["tests/unit/hooks/updateAveragePrices.hooks.test.ts"],
+      "dependencies": [
+        "src/access/nativeFinalOperation.ts",
+        "src/auth/utilities/clinicStaffAssignment.ts",
+        "src/collections/ClinicTreatments/hooks/averagePriceUtils.ts",
+        "src/collections/ClinicTreatments/index.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "treatment-average-price": {
+      "mutate": "src/collections/ClinicTreatments/hooks/averagePriceUtils.ts",
+      "tests": ["tests/unit/hooks/updateAveragePrices.hooks.test.ts"],
+      "dependencies": [
+        "src/auth/utilities/clinicStaffAssignment.ts",
+        "src/collections/ClinicTreatments/hooks/updateAveragePrices.ts",
+        "src/collections/ClinicTreatments/index.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "session-method": {
       "mutate": "src/auth/utilities/sessionAuthentication.ts:31-63",
       "tests": [
@@ -682,6 +703,7 @@
   "exclusions": {
     "src/collections/Accreditation.ts": "Adds an optional localized rich text field. The medical description integration tests cover the original and both translations.",
     "src/collections/ClinicMedia/index.ts": "Reuses existing localized field definitions. The clinic media access and publication rules are unchanged.",
+    "src/collections/ClinicTreatments/index.ts": "Registers the price hooks around the existing authorization checks. The clinicTreatments.averagePrice integration suite exercises the registered hooks on single, projected and bulk operations.",
     "src/collections/DoctorMedia/index.ts": "Reuses the localized alt field without modifying doctor media access or upload behavior.",
     "src/collections/Doctors.ts": "Adds an optional localized array. The clinic detail contract tests cover matching translations to original qualifications.",
     "src/collections/MedicalSpecialties.ts": "Adds an optional localized description. Integration tests cover the original text, both locales and the specialty hierarchy.",

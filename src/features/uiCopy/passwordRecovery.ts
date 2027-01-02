@@ -55,13 +55,14 @@ async function sharedRecoveryCopy(locale: UiCopyLocale) {
   const translate = await getTranslations({ locale, namespace: 'auth.passwordRecovery.shared' })
   const copy = translate('invalidLink')
   const [title, ...details] = authCopySentences(copy, locale)
+  const requestHref: string = localizedPatientAuthPath('/auth/password/reset', locale)
   return {
     invalidTitle: title ?? copy,
     invalidLink: details.join(' ') || copy,
     retry: translate('retry'),
     requestLink: {
       label: translate('requestLink'),
-      href: localizedPatientAuthPath('/auth/password/reset', locale),
+      href: requestHref,
     },
   }
 }

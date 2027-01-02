@@ -1390,15 +1390,11 @@ const contentProjection = (
   }
 }
 
-export const readInquiryModerationState = async (
+export const readInquiryIdentitySuspension = async (
   req: PayloadRequest,
-  inquiryId: RelationId,
   actor: { id: RelationId; kind: 'clinic' | 'patient' },
-): Promise<InquiryModerationState> => {
-  const now = Date.now()
-  const inquiryCases = await findMany(req, 'inquiryModerationCases', {
-    and: [{ inquiry: { equals: inquiryId } }, { decisionAt: { exists: true } }],
-  })
+  now: number,
+) => {
   const actorIdentityCases = await findMany(req, 'inquiryModerationCases', {
     and: [
       { decisionAt: { exists: true } },
@@ -1408,8 +1404,22 @@ export const readInquiryModerationState = async (
         : { affectedClinicStaff: { equals: actor.id } },
     ],
   })
+  return actorIdentityCases.find(
+    (moderationCase) => activeMeasure(moderationCase, now) && affectedCurrentActor(moderationCase, actor),
+  )
+}
+
+export const readInquiryModerationState = async (
+  req: PayloadRequest,
+  inquiryId: RelationId,
+  actor: { id: RelationId; kind: 'clinic' | 'patient' },
+): Promise<InquiryModerationState> => {
+  const now = Date.now()
+  const inquiryCases = await findMany(req, 'inquiryModerationCases', {
+    and: [{ inquiry: { equals: inquiryId } }, { decisionAt: { exists: true } }],
+  })
+  const identityCase = await readInquiryIdentitySuspension(req, actor, now)
   const cases = inquiryCases.filter((moderationCase) => activeMeasure(moderationCase, now))
-  const identityCases = actorIdentityCases.filter((moderationCase) => activeMeasure(moderationCase, now))
   const restrictedMessageIds = new Set<string>()
   const restrictedAttachmentIds = new Set<string>()
   const restrictedMessages = new Map<string, InquiryContentModerationDTO>()
@@ -1432,10 +1442,6 @@ export const readInquiryModerationState = async (
       (moderationCase) =>
         moderationCase.decisionOutcome === 'conversation-restricted' && affectedCurrentActor(moderationCase, actor),
     ) ?? cases.find((moderationCase) => moderationCase.decisionOutcome === 'conversation-restricted')
-  const identityCase = identityCases.find(
-    (moderationCase) =>
-      moderationCase.decisionOutcome === 'identity-messaging-suspended' && affectedCurrentActor(moderationCase, actor),
-  )
   const conversationAffected = conversationCase ? affectedCurrentActor(conversationCase, actor) : false
   return {
     moderation: {

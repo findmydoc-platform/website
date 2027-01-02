@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { readClinicNotifications, markClinicNotificationsRead } from '@/features/clinicNotifications/service'
+import { inquiryPackageTombstoneKey } from '@/features/inquiryAggregate/tombstones'
 import { createMockPayload, createMockReq } from '../helpers/testHelpers'
 
 vi.mock('payload', async (original) => ({
@@ -40,16 +41,17 @@ function matches(row: Row, where: Row = {}): boolean {
       const actual = row[key]
       if (operator === 'equals') return String(actual) === String(expected)
       if (operator === 'not_equals') return actual !== expected
-      if (operator === 'in') return (expected as unknown[]).includes(actual)
+      if (operator === 'in') return (expected as unknown[]).some((item) => String(item) === String(actual))
       if (operator === 'exists') return (actual != null) === expected
       if (operator === 'greater_than') return (actual as string) > (expected as string)
+      if (operator === 'less_than') return (actual as number) < (expected as number)
       if (operator === 'less_than_equal') return (actual as string) <= (expected as string)
       throw new Error(`Unsupported test database predicate ${operator}`)
     })
   })
 }
 
-function fixture() {
+function fixture(afterRead?: (collection: string, rows: Record<string, Row[]>, docs: Row[]) => void) {
   const now = Date.now()
   const occurrence = (id: number, clinic: string) => ({
     id,
@@ -91,7 +93,9 @@ function fixture() {
     else selected.sort((a, b) => Number(a.id) - Number(b.id))
     const limit = args.limit ?? 100
     const offset = ((args.page ?? 1) - 1) * limit
-    return { docs: selected.slice(offset, offset + limit), hasNextPage: selected.length > offset + limit } as never
+    const docs = selected.slice(offset, offset + limit)
+    afterRead?.(args.collection, rows, docs)
+    return { docs, hasNextPage: selected.length > offset + limit } as never
   })
   payload.create.mockImplementation(async (args) => {
     const row = { id: (rows[args.collection]?.length ?? 0) + 1, ...args.data }
@@ -103,6 +107,22 @@ function fixture() {
 }
 
 describe('current personal notification feed', () => {
+  it('keeps decimal reviews in the feed without rounding their score to whole stars', async () => {
+    const { req, rows } = fixture()
+    rows.reviews = [
+      { id: 1, clinic: 8, status: 'approved', starRating: 4.25, publicAuthorName: 'First author' },
+      { id: 2, clinic: 9, status: 'approved', starRating: 5, publicAuthorName: 'Second author' },
+    ]
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    if (page.mode !== 'page') throw new Error('Expected personal page')
+    expect(page.items).toMatchObject([
+      { destination: { reviewId: '1' }, display: { displayName: 'First author' } },
+      { destination: { reviewId: '2' }, display: { displayName: 'Second author', rating: 5 } },
+    ])
+    expect(page.items[0]?.display).not.toHaveProperty('rating')
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: page.items.length })
+  })
+
   it('projects the union of current eligible clinics with current clinic attribution and no foreign entries', async () => {
     const { req } = fixture()
     expect(await readClinicNotifications(req, { mode: 'page', view: 'unread' })).toMatchObject({
@@ -111,6 +131,263 @@ describe('current personal notification feed', () => {
         { clinic: { id: '8', name: 'Alpha current' }, members: [{ notificationId: 'notice-1' }] },
         { clinic: { id: '9', name: 'Beta current' }, members: [{ notificationId: 'notice-2' }] },
       ],
+    })
+  })
+
+  it('reads only relevant personal receipts and skips acknowledged sources for the bell', async () => {
+    const readAt = new Date().toISOString()
+    let receiptRows = 0
+    const { req, rows, payload } = fixture((collection, data, docs) => {
+      if (collection !== 'clinicNotificationReadReceipts') return
+      if (!receiptRows) data.clinicNotificationReadReceipts!.push({ id: 208, occurrence: 2, clinicStaff: 22, readAt })
+      receiptRows += docs.length
+    })
+    rows.clinicNotificationReadReceipts = [
+      { id: 1, occurrence: 1, clinicStaff: 22, readAt },
+      { id: 2, occurrence: 2, clinicStaff: 23, readAt },
+      ...Array.from({ length: 205 }, (_, index) => ({ id: index + 3, occurrence: index + 3, clinicStaff: 22, readAt })),
+    ]
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({
+      unreadCount: 1,
+      nextUnreadCountChangeAt: rows.clinicNotificationOccurrences![1]!.expiresAt,
+    })
+    expect(receiptRows).toBe(1)
+
+    payload.find.mockClear()
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({
+      unreadCount: 0,
+      nextUnreadCountChangeAt: null,
+    })
+    expect(payload.find.mock.calls.some(([args]) => args.collection === 'reviews')).toBe(false)
+    expect(await readClinicNotifications(req, { mode: 'page', view: 'all' })).toMatchObject({
+      unreadCount: 0,
+      items: [{ members: [{ readAt }] }, { members: [{ readAt }] }],
+    })
+  })
+
+  it('keeps new arrivals out of a bounded feed read across sparse occurrence IDs', async () => {
+    let append = true
+    const { req, rows, payload } = fixture((collection, data) => {
+      if (collection !== 'clinicNotificationOccurrences' || !append) return
+      append = false
+      data.clinicNotificationOccurrences!.push({
+        ...data.clinicNotificationOccurrences![0]!,
+        id: 501,
+        notificationId: 'new-arrival',
+        sourceRecordId: '501',
+        sourceOccurrenceId: '501',
+      })
+    })
+    const original = rows.clinicNotificationOccurrences![0]!
+    rows.clinicNotificationOccurrences = Array.from({ length: 101 }, (_, index) => {
+      const id = index * 2 + 5
+      return {
+        ...original,
+        id,
+        notificationId: `review-${id}`,
+        sourceRecordId: String(id),
+        sourceOccurrenceId: String(id),
+      }
+    })
+
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    expect(page).toMatchObject({
+      unreadCount: 101,
+      items: expect.arrayContaining([expect.objectContaining({ destination: { kind: 'review', reviewId: '205' } })]),
+    })
+    expect(
+      payload.find.mock.calls.filter(([args]) => args.collection === 'clinicNotificationOccurrences'),
+    ).toHaveLength(2)
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 102 })
+  })
+
+  it('applies a receipt written during a multi-batch read on the next poll', async () => {
+    const readAt = new Date().toISOString()
+    const { req, rows } = fixture((collection, data) => {
+      const receipts = data.clinicNotificationReadReceipts!
+      if (collection === 'clinicNotificationReadReceipts' && receipts.length === 1) {
+        receipts.push({ id: 2, occurrence: 101, clinicStaff: 22, readAt })
+      }
+    })
+    const original = rows.clinicNotificationOccurrences![0]!
+    rows.clinicNotificationOccurrences = Array.from({ length: 101 }, (_, index) => ({
+      ...original,
+      id: index + 1,
+      notificationId: `review-${index + 1}`,
+      sourceRecordId: String(index + 1),
+      sourceOccurrenceId: String(index + 1),
+    }))
+    rows.clinicNotificationReadReceipts = [{ id: 1, occurrence: 1, clinicStaff: 22, readAt }]
+
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 100 })
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({ unreadCount: 99 })
+  })
+
+  it('batches distinct reviews across the personal scope and hides nonpublic details or moved sources', async () => {
+    const { req, rows, payload } = fixture()
+    const original = rows.clinicNotificationOccurrences![0]!
+    rows.clinicNotificationOccurrences = Array.from({ length: 101 }, (_, index) => ({
+      ...original,
+      id: index + 1,
+      notificationId: `review-${index + 1}`,
+      sourceRecordId: String(index + 1),
+      sourceOccurrenceId: String(index + 1),
+      clinicScopeId: index % 2 ? '9' : '8',
+    }))
+    rows.reviews = Array.from({ length: 101 }, (_, index) => ({
+      id: index + 1,
+      clinic: index === 99 ? 8 : index % 2 ? 9 : 8,
+      status: 'approved',
+      starRating: 4,
+      publicAuthorName: `Author ${index + 1}`,
+      withdrawalState: index === 98 ? 'withdrawn' : 'active',
+    }))
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    if (page.mode !== 'page') throw new Error('Expected personal page')
+    expect(page).toMatchObject({ unreadCount: 100 })
+    expect(page.items[0]).toMatchObject({
+      destination: { kind: 'review', reviewId: '101' },
+      display: { rating: 4, displayName: 'Author 101' },
+    })
+    expect(page.items[1]?.destination).toEqual({ kind: 'review', reviewId: '99' })
+    expect(page.items[1]?.display).not.toHaveProperty('displayName')
+    expect(page.items[1]?.display).not.toHaveProperty('rating')
+    expect(payload.find.mock.calls.filter(([args]) => args.collection === 'reviews').length).toBeLessThanOrEqual(2)
+    expect(payload.find.mock.calls.filter(([args]) => args.collection === 'clinicStaff').length).toBeLessThanOrEqual(3)
+  })
+
+  it('batches distinct inquiries and protects names after deletion, anonymization or staff suspension', async () => {
+    const { req, rows, payload } = fixture()
+    const original = rows.clinicNotificationOccurrences![0]!
+    rows.clinicNotificationOccurrences = Array.from({ length: 100 }, (_, index) => ({
+      ...original,
+      id: index + 1,
+      notificationId: `message-${index + 1}`,
+      eventType: 'patient_message_received',
+      sourceRecordKind: 'inquiry',
+      sourceRecordId: String(index + 1),
+      sourceOccurrenceKind: 'patient_message',
+      sourceOccurrenceId: String(index + 1),
+      clinicScopeId: index % 2 ? '9' : '8',
+    }))
+    rows.patientClinicInquiries = Array.from({ length: 100 }, (_, index) => ({
+      id: index + 1,
+      clinic: index === 98 ? 9 : index % 2 ? 9 : 8,
+      fullName: `Patient ${index + 1}`,
+      retentionState: index === 97 ? 'anonymized' : 'available',
+    }))
+    rows.inquiryDeletionProofs = [
+      { id: 1, tombstoneKey: inquiryPackageTombstoneKey(97, 'anonymized'), operation: 'anonymized' },
+      { id: 2, tombstoneKey: inquiryPackageTombstoneKey(96, 'hard-deleted'), operation: 'hard-delete-pending' },
+      { id: 3, tombstoneKey: inquiryPackageTombstoneKey(95, 'hard-deleted'), operation: 'hard-deleted' },
+    ]
+    expect(await readClinicNotifications(req, { mode: 'summary' })).toMatchObject({
+      unreadCount: 99,
+      nextUnreadCountChangeAt: original.expiresAt,
+    })
+    expect(payload.find.mock.calls.length).toBeLessThanOrEqual(12)
+    payload.find.mockClear()
+    const page = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    if (page.mode !== 'page') throw new Error('Expected personal page')
+    expect(page).toMatchObject({ unreadCount: 99 })
+    expect(page.items.slice(0, 6).map((item) => item.destination)).toMatchObject([
+      { inquiryId: '100' },
+      { inquiryId: '98' },
+      { inquiryId: '97' },
+      { inquiryId: '96' },
+      { inquiryId: '95' },
+      { inquiryId: '94' },
+    ])
+    expect(page.items.slice(0, 6).map((item) => item.display.displayName)).toEqual([
+      'Patient 100',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'Patient 94',
+    ])
+    expect(payload.find.mock.calls.length).toBeLessThanOrEqual(12)
+    rows.inquiryModerationCases = [
+      {
+        id: 1,
+        inquiry: 1,
+        affectedActorKind: 'clinic',
+        affectedClinicStaff: 22,
+        decisionAt: new Date().toISOString(),
+        decisionOutcome: 'identity-messaging-suspended',
+      },
+    ]
+    const suspended = await readClinicNotifications(req, { mode: 'page', view: 'unread' })
+    if (suspended.mode !== 'page') throw new Error('Expected personal page')
+    expect(suspended).toMatchObject({ unreadCount: 99 })
+    expect(suspended.items.every((item) => !('displayName' in item.display))).toBe(true)
+  })
+
+  it('checks each appeal outcome against its exact case and original appellant in a shared inquiry', async () => {
+    const { req, rows, payload } = fixture()
+    const original = rows.clinicNotificationOccurrences![0]!
+    const cases = [1, 2, 3, 4, 5, 6, 7, 8]
+    rows.clinicNotificationOccurrences = cases.map((id) => ({
+      ...original,
+      id,
+      notificationId: `decision-${id}`,
+      eventType: 'inquiry_appeal_decided',
+      sourceRecordKind: 'inquiry',
+      sourceRecordId: '81',
+      sourceOccurrenceKind: 'inquiry_moderation_event',
+      sourceOccurrenceId: String(900 + id),
+      outcome: id === 2 || id === 7 ? 'lifted' : 'confirmed',
+    }))
+    rows.patientClinicInquiries = [{ id: 81, clinic: 8, fullName: 'Patient' }]
+    rows.inquiryModerationCases = cases.map((id) => ({
+      id,
+      inquiry: 81,
+      clinic: id === 6 ? 9 : 8,
+      affectedActorKind: 'clinic',
+      affectedClinicStaff: id === 3 ? 23 : 22,
+      appealActorKind: 'clinic',
+      appealClinicStaff: 22,
+      appealOutcome: id === 2 ? 'overturned' : 'upheld',
+    }))
+    rows.inquiryModerationEvents = cases.flatMap((id) => [
+      {
+        id: 900 + id,
+        inquiry: 81,
+        clinic: 8,
+        moderationCase: id === 8 ? null : id,
+        eventType: 'appeal-decided',
+        sequence: 3,
+      },
+      {
+        id: 100 + id,
+        inquiry: 81,
+        clinic: 8,
+        moderationCase: id,
+        eventType: 'appeal-submitted',
+        sequence: id === 5 ? 4 : 2,
+        actorKind: 'clinic',
+        actorId: id === 4 ? '23' : '22',
+      },
+    ])
+    expect(await readClinicNotifications(req, { mode: 'page', view: 'unread' })).toMatchObject({
+      unreadCount: 2,
+      items: [
+        { display: { outcome: 'lifted' }, members: [{ notificationId: 'decision-2' }] },
+        { display: { outcome: 'confirmed' }, members: [{ notificationId: 'decision-1' }] },
+      ],
+    })
+    expect(payload.find.mock.calls.length).toBeLessThanOrEqual(16)
+  })
+
+  it('drops revoked clinics and refreshes attribution when scope changes during source reads', async () => {
+    const { req } = fixture((collection, rows) => {
+      if (collection === 'reviews') {
+        rows.clinics = [{ id: 9, name: 'Updated Beta', group: 4, participationStatus: 'approved' }]
+      }
+    })
+    expect(await readClinicNotifications(req, { mode: 'page', view: 'unread' })).toMatchObject({
+      unreadCount: 1,
+      items: [{ clinic: { id: '9', name: 'Updated Beta' }, members: [{ notificationId: 'notice-2' }] }],
     })
   })
 

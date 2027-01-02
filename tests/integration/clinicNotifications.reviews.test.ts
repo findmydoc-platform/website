@@ -629,4 +629,21 @@ describe('native review transitions to personal authorized notification feed', (
     await payload.delete({ collection: 'reviews', id: review.id, overrideAccess: true, trash: true })
     expect(await entries(review.id)).toEqual(before)
   })
+
+  it('publishes the whole feed when one review has a fractional star rating', async () => {
+    const integral = await createReview('approved')
+    const fractional = await createReview()
+    const saved = await payload.update({
+      collection: 'reviews',
+      id: fractional.id,
+      req: await createLocalReq({ user: moderator.user! }, payload),
+      overrideAccess: false,
+      data: { status: 'approved', starRating: 4.25 },
+    })
+    expect(saved.starRating).toBe(4.25)
+    const notices = await entries(fractional.id)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]?.display).not.toHaveProperty('rating')
+    expect((await entries(integral.id))[0]?.display.rating).toBe(5)
+  })
 })

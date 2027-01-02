@@ -338,7 +338,7 @@ const findOne = async (
   return result.docs[0] ? asRecord(result.docs[0]) : null
 }
 
-const inquiryRetentionStateFromEvidence = (
+export const inquiryRetentionStateFromEvidence = (
   inquiry: StoredRecord,
   hardDeleteBarrier: boolean,
   anonymizationProof: boolean,
@@ -3850,28 +3850,6 @@ export const submitGuestClinicInquiry = async (
   })
 
   return { deduped: result.deduped, id: String(result.inquiry.id), status: 'submitted' }
-}
-
-export async function readClinicInquiryNotificationProjection(
-  req: PayloadRequest,
-  inquiryId: string,
-  clinicId?: string,
-): Promise<{ visible: false } | { visible: true; displayName?: string }> {
-  const actor = await resolveCurrentActor(req, clinicId).catch((error: unknown) => {
-    if (error instanceof InquiryCommunicationServiceError && error.kind === 'access-denied') return null
-    throw error
-  })
-  if (!actor || actor.kind !== 'clinic') return { visible: false }
-  const inquiry = await findOne(req, 'patientClinicInquiries', { id: { equals: payloadId(inquiryId) } })
-  if (!inquiry) return { visible: true }
-  if (String(relationId(inquiry.clinic)) !== String(actor.clinicId)) return { visible: false }
-  const retention = await effectiveInquiryRetentionState(req, inquiry)
-  const moderation = await readInquiryModerationState(req, inquiry.id, actor)
-  const displayName =
-    retention === 'available' && moderation.moderation.identity.state === 'available'
-      ? text(inquiry.fullName).trim()
-      : ''
-  return { visible: true, ...(displayName ? { displayName } : {}) }
 }
 
 const preparationEnvironment = () => resolveTransactionalEmailEnvironment()

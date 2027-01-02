@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { data, Evaluator, Lexer, Parser } from '@actions/expressions'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { publishPreview } from '../../../.github/scripts/deploy/publish-workspace-preview.mjs'
@@ -390,9 +391,29 @@ it('isolates unrelated label events from pending and running PR previews', () =>
   const workflow = parse(
     readFileSync(new URL('../../../.github/workflows/deploy-preview.yml', import.meta.url), 'utf8'),
   )
-  expect(workflow.concurrency.group).toContain(
-    "${{ github.event.action == 'labeled' && github.event.label.name != 'deploy-preview' && '-labels' || '' }}",
-  )
+  const template: string = workflow.concurrency.group
+
+  function group(action: string, label?: string, number = 7) {
+    const github = {
+      workflow: workflow.name,
+      event_name: 'pull_request',
+      ref: `refs/pull/${number}/merge`,
+      event: { action, pull_request: { number }, label: label ? { name: label } : undefined },
+    }
+    const context = JSON.parse(JSON.stringify({ github }), data.reviver)
+    return template
+      .replace(/\$\{\{(.*?)\}\}/g, (_, source: string) => {
+        const { tokens } = new Lexer(source.trim()).lex()
+        const expression = new Parser(tokens, ['github'], []).parse()
+        return new Evaluator(expression, context).evaluate().coerceString()
+      })
+      .toLowerCase()
+  }
+
+  const requested = group('labeled', 'deploy-preview')
+  expect(group('synchronize')).toBe(requested)
+  expect(group('labeled', 'feature')).not.toBe(requested)
+  expect(group('synchronize', undefined, 8)).not.toBe(requested)
 })
 
 it('requests trusted PR previews only with the deploy-preview label', () => {

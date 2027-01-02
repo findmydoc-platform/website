@@ -79,7 +79,9 @@ describe('populateAuthors', () => {
         id: 'post-1',
         depth: 0,
         select: { authors: true },
+        disableErrors: true,
         overrideAccess: true,
+        req,
         context: { skipPopulateAuthorsFallback: true },
       }),
     )

@@ -45,6 +45,7 @@ export const populateAuthors: FieldHook<Post, PopulatedAuthorsValue, Post> = asy
         id: data.id,
         depth: 0,
         select: POST_AUTHOR_FALLBACK_SELECT,
+        disableErrors: true,
         context: { ...requestContext, skipPopulateAuthorsFallback: true },
         overrideAccess: true,
         req,

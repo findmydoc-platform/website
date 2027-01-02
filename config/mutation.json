@@ -422,6 +422,11 @@
         "src/auth/actions/protocol/storage.ts"
       ]
     },
+    "post-author-fallback": {
+      "mutate": "src/collections/Posts/hooks/populateAuthors.ts:48-48",
+      "tests": ["tests/unit/hooks/populateAuthors.test.ts"],
+      "dependencies": ["src/collections/Posts/index.ts", "src/collections/Posts/mcpDraftWriteContext.ts"]
+    },
     "publication": {
       "mutate": "src/collections/common/localizedPublicationAccess.ts",
       "tests": ["tests/unit/collections/localizedPublicationAccess.test.ts"],

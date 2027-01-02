@@ -26,7 +26,7 @@ Test mode guidance:
 - With `TEST_DB_ALLOW_REMOTE=1`, the database lifecycle stays external. The harness still starts local S3Mock for the default local test endpoint; set `S3_TEST_ENDPOINT` to an isolated external endpoint when that storage lifecycle is external too.
 - If a test scenario needs Supabase endpoints, use `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - The Playwright admin smoke lane additionally expects `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD` for an already existing Supabase platform admin account.
-- The temporary-landing posts lane additionally requires `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, and `POSTHOG_FEATURE_FLAGS_SECURE_API_KEY`. It runs only the post lifecycle with production guard policy against `localhost`, while S3 remains the isolated test bucket.
+- The temporary-landing posts lane also requires `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` and `POSTHOG_FEATURE_FLAGS_SECURE_API_KEY` for local flag evaluation. Leave `PLAYWRIGHT_BASE_URL` unset. The lane starts its own Next.js development server on `localhost` and refuses hosted deployments or a release version.
 - Do not put blank `E2E_ADMIN_*` values into `.env.test`; that file overrides `.env.local` during test startup.
 
 A couple of notes about logging and test-time behavior:
@@ -152,7 +152,7 @@ Set `TEST_DB_REBUILD_TEMPLATES=1` when you need a manual repair run that discard
 - New journeys should compose reusable fragments from `adminJourneys/fragments.ts` before adding lower-level step sequences directly.
 - `pnpm tests:e2e:smoke:admin` keeps the small platform-admin smoke lane.
 - `pnpm tests:e2e:regression:admin` runs the heavier multi-step platform-admin journeys.
-- `pnpm tests:e2e:temporary-landing:posts` runs the isolated post lifecycle against the production guard policy on `localhost`.
+- `pnpm tests:e2e:temporary-landing:posts` uses one local server for the admin and public views of the post lifecycle. Both views share the same caches. The application and staff sign-in use the test environment and uploads use the isolated test bucket. Only the public Holding decision, including discovery, evaluates the [PostHog flag](../integrations/posthog.md#holding-mode-flag) with `feature_flag_environment` set to `production` for the configured local origin. The flag still determines whether visitors see Holding or Full.
 - Local screenshot capture for supported admin journeys uses `pnpm playwright:journey:capture -- --journey <id> --persona admin`.
 - Admin journey coverage uses `pnpm admin:journey:coverage` and writes JSON/Markdown reports to `output/playwright/journey-coverage/**`.
 - Capture-ready medical-network journeys now include:

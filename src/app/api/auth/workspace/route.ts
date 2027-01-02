@@ -8,6 +8,7 @@ import { challengeCookie, createChallenge, extendChallenge } from '@/auth/worksp
 import { challengeLifetimeSeconds } from '@/auth/workspace/timing'
 import { challengeConsumed } from '@/auth/workspace/approvals'
 import { signInWithWorkspace } from '@/auth/workspace/signIn'
+import { staffLoginMethods } from '@/auth/workspace/staffPolicy'
 
 const action = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('start') }),
@@ -55,7 +56,7 @@ function deny(status = 403) {
 function challengeResponse(response: NextResponse, value: string) {
   response.cookies.set(challengeCookie, value, {
     httpOnly: true,
-    secure: workspaceRuntime()?.environment === 'preview',
+    secure: workspaceRuntime()?.environment !== 'development',
     sameSite: 'strict',
     path: '/api/auth/workspace',
     maxAge: value ? challengeLifetimeSeconds : 0,
@@ -78,9 +79,10 @@ export async function POST(request: NextRequest) {
   const body = await readAction(request)
   if (typeof body === 'number') return deny(body)
   try {
-    const settings = workspaceConfiguration(request.headers)
-    if (!settings) return deny(404)
+    if (!workspaceConfiguration(request.headers)) return deny(404)
     const payload = await getPayload({ config })
+    const { google: settings, trial } = await staffLoginMethods(payload, request.headers)
+    if (!settings) return deny(404)
     if (body.action === 'start') {
       const { nonce, cookie } = createChallenge(payload.secret, settings.clientId)
       return challengeResponse(respond({ clientId: settings.clientId, nonce }), cookie)
@@ -98,6 +100,7 @@ export async function POST(request: NextRequest) {
       body.credential,
       request.signal,
       request.headers.get('x-vercel-oidc-token'),
+      trial,
     )
     return accepted ? challengeResponse(respond({ ok: true }), '') : deny()
   } catch {

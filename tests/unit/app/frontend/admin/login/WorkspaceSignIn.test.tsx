@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom'
+import { randomUUID } from 'node:crypto'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import LoginPage from '@/app/(frontend)/admin/login/page'
-import { workspaceProvider } from '../../../../../fixtures/workspaceSignIn'
+import { productionRelease, productionWorkspace, workspaceProvider } from '../../../../../fixtures/workspaceSignIn'
 import { WorkspaceSignIn } from '@/app/(frontend)/admin/login/WorkspaceSignIn'
 import { beginWorkspaceSignIn } from '@/auth/browser/workspaceSignIn'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
@@ -13,14 +14,15 @@ import { stubResizeNotifications } from '../../../../helpers/resizeObserver'
 const requestHeaders = vi.hoisted(() => vi.fn())
 vi.mock('next/headers', () => ({ headers: requestHeaders }))
 vi.mock('@payload-config', () => ({ default: {} }))
-vi.mock('payload', () => ({ getPayload: async () => ({ logger: {} }) }))
+const find = vi.hoisted(() => vi.fn())
+vi.mock('payload', () => ({ getPayload: async () => ({ logger: {}, find }) }))
 vi.mock('@/auth/utilities/firstAdminCheck', () => ({
   getLocalPlatformStaffUserState: async () => ({ status: 'has_platform_staff', hasPlatformAdmin: true }),
 }))
 vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: async () => null }))
 vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: vi.fn() }))
 vi.mock('@/app/(frontend)/_components/AuthFlashStatus', () => ({ AuthFlashStatus: () => null }))
-const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }))
 const script = vi.hoisted(() => ({ load: vi.fn(), ready: vi.fn(), fail: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('next/script', () => ({
@@ -114,12 +116,89 @@ describe('Google sign-in inside the staff form', () => {
       expect(await screen.findByRole('button', { name: 'Fixture identity' })).toBeVisible()
     } else {
       expect(script.load).not.toHaveBeenCalled()
-      expect(screen.queryByText(/Google sign-in/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Fixture identity' })).not.toBeInTheDocument()
     }
     expect(screen.getByLabelText('Email')).toBeVisible()
     expect(screen.getByLabelText('Password')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
+  it.each([
+    [undefined, '/admin'],
+    ['/posts/example', '/posts/example'],
+    ['https://outside.example.test', '/admin'],
+  ] as const)('submits only staff credentials and navigates to a safe destination for %s', async (path, expected) => {
+    const email = 'staff@findmydoc.eu'
+    const password = randomUUID()
+    const provider = await workspaceProvider('offline', email, 'development')
+    provider.install()
+    vi.stubGlobal('fetch', transport)
+    requestHeaders.mockResolvedValue(new Headers({ host: 'localhost:3000' }))
+    transport.mockReset().mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        redirectUrl: '/admin',
+        user: { id: 'offline', email, userType: 'platform' },
+      }),
+    )
+    render(await LoginPage({ searchParams: Promise.resolve({ next: path }) }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(expected))
+    expect(router.refresh).toHaveBeenCalledOnce()
+    expect(transport).toHaveBeenCalledExactlyOnceWith('/api/auth/login', expect.objectContaining({ method: 'POST' }))
+    expect(JSON.parse(String(transport.mock.calls[0]?.[1].body))).toEqual({
+      email,
+      password,
+      allowedUserTypes: ['platform'],
+    })
+  })
+
+  it.each(['ready', 'script failure', 'missing configuration', 'unreadable policy'] as const)(
+    'omits staff passwords and recovery throughout production Google sign-in with %s',
+    async (state) => {
+      const provider = await workspaceProvider('offline', 'staff@findmydoc.eu', 'production')
+      provider.install()
+      vi.stubGlobal('fetch', transport)
+      requestHeaders.mockResolvedValue(new Headers({ host: 'findmydoc.eu' }))
+      const scope = 'auth-workspace:v1:production:policy:'
+      const decision = { phase: 'google-only', release: productionRelease, workspace: productionWorkspace }
+      find.mockResolvedValueOnce({
+        docs:
+          state === 'unreadable policy'
+            ? []
+            : [
+                { key: scope + 'current', id: 3, data: decision },
+                { key: scope + 'cutover', id: 4, data: { revision: 3, authOrigin: productionRelease.authOrigin } },
+              ],
+      })
+      if (state === 'missing configuration') vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_ID', undefined)
+      const { container } = render(await LoginPage())
+      function expectNoPassword() {
+        expect(container.querySelector('input, form, fieldset, a[href="/auth/password/reset"]')).toBeNull()
+        expect(container.querySelector('button[type="submit"]')).toBeNull()
+      }
+      expectNoPassword()
+      if (state === 'ready') {
+        await act(async () => {
+          script.ready()
+        })
+        expect(await screen.findByRole('button', { name: 'Fixture identity' })).toBeVisible()
+        transport.mockResolvedValueOnce(new Response(null, { status: 403 }))
+        fireEvent.click(screen.getByRole('button', { name: 'Fixture identity' }))
+        expect(await screen.findByRole('alert')).toHaveFocus()
+      } else {
+        if (state === 'script failure')
+          await act(async () => {
+            script.fail()
+          })
+        else expect(script.load).not.toHaveBeenCalled()
+        expect(await screen.findByRole('alert')).toBeVisible()
+      }
+      expectNoPassword()
+    },
+  )
+
   it('requests English from both the Google script and the button renderer for the staff form', async () => {
     const button = await ready()
     expect(script.load).toHaveBeenCalledWith('https://accounts.google.com/gsi/client?hl=en')

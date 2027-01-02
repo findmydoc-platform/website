@@ -489,4 +489,55 @@ describe('personal notifications across current clinic assignments', () => {
       ).toBe(true)
     },
   )
+
+  it('rolls back both prepared receipts when one source no longer belongs to its clinic at the final decision', async () => {
+    const source = await createInquiry(first)
+    const selection = await selectionFor([source.id, (await createInquiry(second)).id])
+    const receipts = payload.collections.clinicNotificationReadReceipts.config.hooks
+    const inquiries = payload.collections.patientClinicInquiries.config.hooks
+    const previousWrite = receipts.afterChange
+    const previousRead = inquiries.afterRead
+    let prepared = 0
+    receipts.afterChange = [
+      ...(previousWrite ?? []),
+      ({ doc }) => {
+        prepared++
+        return doc
+      },
+    ]
+    inquiries.afterRead = [
+      ...(previousRead ?? []),
+      ({ doc }) => (prepared === 2 && String(doc.id) === source.id ? { ...doc, clinic: foreign } : doc),
+    ]
+    try {
+      await expect(markClinicNotificationsRead(manager, { notificationIds: selection })).rejects.toMatchObject({
+        code: 'CONTENT_ACCESS_DENIED',
+        writeOutcome: 'not_committed',
+      })
+    } finally {
+      receipts.afterChange = previousWrite
+      inquiries.afterRead = previousRead
+    }
+    const unread = (await page(manager, 'unread')).items.flatMap((item) =>
+      item.members.map((member) => member.notificationId),
+    )
+    expect(unread).toEqual(expect.arrayContaining(selection))
+  })
+
+  it('keeps a large selection atomic and ignores unrepresentable and missing IDs', async () => {
+    const firstId = (await createInquiry(first)).id
+    const secondId = (await createInquiry(second)).id
+    const [one, two] = await selectionFor([firstId, secondId])
+    const [later] = await selectionFor([(await createInquiry(first)).id])
+    const missing = Array.from({ length: 70_000 }, (_, index) => `missing-${index}`)
+    await expect(
+      markClinicNotificationsRead(manager, {
+        notificationIds: [one!, ...missing, `${later}\u0000`, two!],
+      }),
+    ).resolves.toMatchObject({ acknowledged: true })
+    const visible = (await page()).items.flatMap((item) => item.members)
+    expect(visible.find(({ notificationId }) => notificationId === one)?.readAt).toEqual(expect.any(String))
+    expect(visible.find(({ notificationId }) => notificationId === two)?.readAt).toEqual(expect.any(String))
+    expect(visible.find(({ notificationId }) => notificationId === later)?.readAt).toBeNull()
+  }, 60_000)
 })

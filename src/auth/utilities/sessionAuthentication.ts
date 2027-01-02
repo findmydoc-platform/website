@@ -2,7 +2,7 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { z } from 'zod'
 
 import type { WorkspaceGrant } from '@/auth/workspace/approvals'
-import { isTemporarySupabaseAuthError, type SupabaseAuthErrorLike } from './supabaseAuthPolicy'
+import { isPlatformUser, isTemporarySupabaseAuthError, type SupabaseAuthErrorLike } from './supabaseAuthPolicy'
 
 type SessionAuth = Pick<SupabaseClient['auth'], 'getClaims' | 'getSession' | 'getUser'>
 type SessionUser = {
@@ -75,6 +75,7 @@ export async function prepareSupabaseSessionUser(
   auth: SessionAuth,
   bearer?: string,
   approveOAuth?: ApproveOAuth,
+  allowStaffEmail?: () => Promise<boolean>,
 ): Promise<SessionUser & { confirmWorkspace?: () => Promise<SessionUser> }> {
   let token = bearer
   if (token === undefined) {
@@ -100,6 +101,7 @@ export async function prepareSupabaseSessionUser(
       },
     }
   }
+  if (isPlatformUser(data.user) && !(await allowStaffEmail?.())) return { user: null, error: null }
   return { user: data.user, error: null, sessionId: verification.sessionId }
 }
 
@@ -107,7 +109,8 @@ export async function readSupabaseSessionUser(
   auth: SessionAuth,
   bearer?: string,
   approveOAuth?: ApproveOAuth,
+  allowStaffEmail?: () => Promise<boolean>,
 ): Promise<SessionUser> {
-  const session = await prepareSupabaseSessionUser(auth, bearer, approveOAuth)
+  const session = await prepareSupabaseSessionUser(auth, bearer, approveOAuth, allowStaffEmail)
   return session.confirmWorkspace ? session.confirmWorkspace() : session
 }

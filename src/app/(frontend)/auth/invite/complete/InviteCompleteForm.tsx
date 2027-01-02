@@ -10,9 +10,9 @@ import { Input } from '@/components/atoms/input'
 import { Label } from '@/components/atoms/label'
 import { Button } from '@/components/atoms/button'
 import { Alert } from '@/components/atoms/alert'
-import { updateSupabasePassword } from '@/auth/utilities/supabasePassword'
+import { verifyInvitation } from './invitation'
 import { invitationBinding } from '@/auth/utilities/invitationSession'
-import { isSupabasePasswordRejection, isTemporarySupabaseAuthError } from '@/auth/utilities/supabaseAuthPolicy'
+import { isTemporarySupabaseAuthError } from '@/auth/utilities/supabaseAuthPolicy'
 import { createClient } from '@/auth/utilities/supaBaseClient'
 import { verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 import { prepareInvitationSession, InvitationVerificationUnavailable } from '@/auth/utilities/hydrateSessionFromHash'
@@ -41,7 +41,11 @@ const passwordSchema = z
 
 type PasswordState = z.infer<typeof passwordSchema>
 
-async function currentInviteSession(supabase: ReturnType<typeof createClient>, expected: string | undefined) {
+async function currentInviteSession(
+  supabase: ReturnType<typeof createClient>,
+  expected: string | undefined,
+  password?: string,
+) {
   try {
     const {
       data: { session },
@@ -53,9 +57,7 @@ async function currentInviteSession(supabase: ReturnType<typeof createClient>, e
     if (proof.status !== 'verified') return proof
     if ((await invitationBinding(proof)) !== expected) return { status: 'invalid' } as const
     return {
-      status: 'verified',
-      subject: proof.subject,
-      accessToken: session.access_token,
+      status: await verifyInvitation({ token: session.access_token, binding: expected, password }),
       userType: session.user.app_metadata?.user_type,
     } as const
   } catch {
@@ -104,7 +106,7 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
 
         let expected: string | undefined
         try {
-          sessionFromLink.current ??= prepareInvitationSession(supabase)
+          sessionFromLink.current ??= prepareInvitationSession(supabase, verifyInvitation)
           expected = await sessionFromLink.current()
         } catch (failure) {
           if (!active) return
@@ -172,29 +174,28 @@ function InviteCompleteForm({ clinicLoginHref, error }: { clinicLoginHref?: stri
 
     setFormState({ status: 'saving', error: null, success: false })
 
-    const current = await currentInviteSession(supabase, await sessionFromLink.current?.())
+    const current = await currentInviteSession(supabase, await sessionFromLink.current?.(), validation.data.password)
     if (current.status === 'unavailable') {
       setFormState({ status: 'idle', error: 'We could not verify your session. Please try again.', success: false })
       return
     }
-    if (current.status !== 'verified') {
+    if (current.status === 'invalid') {
       setSessionReady(false)
       router.replace(expiredRecoveryHref)
       return
     }
 
-    const result = await updateSupabasePassword(current.accessToken, validation.data.password).catch(() => null)
-    if (isSupabasePasswordRejection(result?.error)) {
+    if (current.status === 'weak_password' || current.status === 'same_password') {
       setFormState({ status: 'idle', error: null, success: false })
       formValidation.setCustomFieldError(
         'password',
-        result.error.code === 'weak_password'
+        current.status === 'weak_password'
           ? 'Choose a stronger password.'
           : 'Choose a password you have not used for this account.',
       )
       return
     }
-    if (result?.data.user?.id !== current.subject) {
+    if (current.status !== 'saved') {
       setFormState({ status: 'idle', error: 'Unable to set your password. Please try again.', success: false })
       return
     }

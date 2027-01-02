@@ -19,6 +19,13 @@ const supabaseAuthMock = vi.hoisted(() => ({
   updateUser: vi.fn(),
 }))
 
+const verifiedUser = vi.hoisted(() => vi.fn())
+const verifiedClaims = vi.hoisted(() => vi.fn())
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }))
+vi.mock('@/auth/utilities/supaBaseServer', () => ({
+  createVerificationClient: () => ({ auth: { getUser: verifiedUser, getClaims: verifiedClaims } }),
+}))
+
 const account = '6b10eab7-9e75-439e-90d9-75422c2187fc'
 const invitation = createHash('sha256')
   .update(JSON.stringify([account, '13dabbd1-57d5-4e56-8298-9254fb93c77d']))
@@ -43,6 +50,8 @@ vi.mock('@/auth/utilities/supaBaseClient', () => ({
 describe('InviteCompleteForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    verifiedUser.mockResolvedValue({ data: { user: { id: account, app_metadata: { user_type: 'patient' } } } })
+    verifiedClaims.mockResolvedValue(syntheticSessionClaims(account, 'invite'))
     vi.stubGlobal('crypto', webcrypto)
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co')
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'offline')
@@ -75,6 +84,62 @@ describe('InviteCompleteForm', () => {
     vi.unstubAllGlobals()
     window.history.replaceState({}, '', '/')
   })
+
+  it.each(['fragment', 'callback', 'submission'] as const)(
+    'rejects a stale staff invitation at %s even with a patient browser session',
+    async (step) => {
+      if (step === 'callback') window.history.replaceState({}, '', '/auth/invite/complete#invitation=' + invitation)
+      verifiedUser.mockResolvedValue({ data: { user: { id: account, app_metadata: { user_type: 'platform' } } } })
+      if (step !== 'submission') vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      render(<InviteCompleteForm />)
+      if (step === 'submission') {
+        await waitFor(() => expect(screen.getByLabelText('New password')).toBeEnabled())
+        vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+        setNewPassword()
+      }
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+      if (step !== 'submission') expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('New password')).toBeDisabled()
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  it('lets the same tab retry when the server cannot verify the email session', async () => {
+    verifiedClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } })
+    render(<InviteCompleteForm />)
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.getByLabelText('New password')).toBeEnabled())
+    expect(routerMock.replace).not.toHaveBeenCalled()
+  })
+
+  it('rejects a provider response that omits the account classification after staff password closure', async () => {
+    verifiedUser.mockResolvedValueOnce({ data: { user: { id: account } } })
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    render(<InviteCompleteForm />)
+    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+    expect(supabaseAuthMock.setSession).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['subject', 'session', 'oauth'])(
+    'requires the server to confirm the same invitation %s when saving',
+    async (change) => {
+      render(<InviteCompleteForm />)
+      await waitFor(() => expect(screen.getByLabelText('New password')).toBeEnabled())
+      verifiedClaims.mockResolvedValueOnce(
+        syntheticSessionClaims(
+          change === 'subject' ? 'different' : account,
+          change === 'oauth' ? 'oauth' : 'invite',
+          change === 'session' ? 'a2625a4a-7053-4329-b9ef-d3b9495e4d72' : undefined,
+        ),
+      )
+      setNewPassword()
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(expiredRecoveryHref))
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
 
   it('refuses to adopt the session installed in another tab before initialization', async () => {
     supabaseAuthMock.getClaims

@@ -4,7 +4,8 @@ import { preparationCookie } from '@/features/inquiryPreparations/context'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { openWebsiteRecovery, confirmWebsiteRecovery } from '@/auth/actions/websiteRecoveryHttp'
-import { createCodeExchangeClient } from '@/auth/utilities/supaBaseServer'
+import { createCodeExchangeClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
+import { emailAccountAllowed } from '@/auth/workspace/staffPolicy'
 import { invitationBinding } from '@/auth/utilities/invitationSession'
 import { tokenHashDestinations } from '@/auth/utilities/tokenHashDestinations'
 import { callbackErrorKeys, verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
@@ -96,6 +97,10 @@ export async function GET(request: NextRequest) {
       if (!session?.user?.id) return rejectCode()
       const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
       if (proof.status !== 'verified') return rejectCode()
+      if (!(await emailAccountAllowed(session.user.app_metadata?.user_type, request.headers))) {
+        await revokePendingSession(session.access_token)
+        return rejectCode()
+      }
       if (destination.pathname === tokenHashDestinations.invite)
         destination.hash = `invitation=${await invitationBinding(proof)}`
       await supabase.commitSession()

@@ -6,6 +6,7 @@ import {
   addClinicInquiryNote,
   createVerifiedPatientInquiry,
   readClinicInquiryDetail,
+  readClinicInquiryQueue,
   sendClinicInquiryMessage,
 } from '@/features/inquiryCommunication/service'
 import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
@@ -143,6 +144,38 @@ describe('inquiry communication native trash and restore', () => {
     await cleanupClinicFixture(payload, clinicId)
   })
 
+  it('refreshes the queue and search after trashing and restoring only the latest note', async () => {
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const note = 'Synthetic note restored through native Payload trash.'
+    const search = { ...input, query: note }
+    const before = await readClinicInquiryQueue(clinicReq, input)
+    const matches = await readClinicInquiryQueue(clinicReq, search)
+    expect(before.items).toMatchObject([{ id: inquiryId, preview: note }])
+    expect(matches.items).toEqual(before.items)
+    const target = { collection: 'inquiryInternalNotes', id: noteId, depth: 0, overrideAccess: true } as const
+    await payload.update({ ...target, data: { deletedAt: new Date().toISOString() } })
+    const hidden = await readClinicInquiryQueue(clinicReq, { ...input, knownChangeCursor: before.changeCursor })
+    const excluded = await readClinicInquiryQueue(clinicReq, { ...search, knownChangeCursor: matches.changeCursor })
+    await payload.update({ ...target, data: { deletedAt: null }, trash: true })
+    expect(hidden).toMatchObject({
+      unchanged: false,
+      items: [{ id: inquiryId, preview: 'Synthetic message restored through native Payload trash.' }],
+    })
+    expect(excluded).toMatchObject({ unchanged: false, items: [] })
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...input, knownChangeCursor: hidden.changeCursor }),
+    ).resolves.toMatchObject({
+      unchanged: false,
+      items: before.items,
+    })
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...search, knownChangeCursor: excluded.changeCursor }),
+    ).resolves.toMatchObject({
+      unchanged: false,
+      items: matches.items,
+    })
+  })
+
   it('hides trashed domain records and restores the same records to normal reads', async () => {
     const records: Array<{ collection: TrashCollection; id: number | string }> = [
       { collection: 'inquiryMessages', id: messageId },
@@ -173,6 +206,15 @@ describe('inquiry communication native trash and restore', () => {
     expect(whileTrashed.inquiry.binding).toEqual({ canReply: false, kind: 'guest' })
     expect(whileTrashed.inquiry.timeline.map((item) => item.id)).not.toContain(`message:${String(messageId)}`)
     expect(whileTrashed.inquiry.timeline.map((item) => item.id)).not.toContain(`note:${String(noteId)}`)
+
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const queueWhileTrashed = await readClinicInquiryQueue(clinicReq, input)
+    expect(queueWhileTrashed.items).toMatchObject([
+      { id: inquiryId, binding: { kind: 'guest' }, latestActivityKind: 'system-event' },
+    ])
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...input, query: 'Synthetic note restored through native Payload trash.' }),
+    ).resolves.toMatchObject({ items: [] })
 
     for (const record of records) {
       const normal = await payload.find({
@@ -206,6 +248,20 @@ describe('inquiry communication native trash and restore', () => {
       expect(restored).toMatchObject({ deletedAt: null, id: record.id })
     }
 
+    const restoredQueue = await readClinicInquiryQueue(clinicReq, {
+      ...input,
+      knownChangeCursor: queueWhileTrashed.changeCursor,
+    })
+    expect(restoredQueue).toMatchObject({
+      items: [
+        {
+          id: inquiryId,
+          binding: { kind: 'patient' },
+          preview: 'Synthetic note restored through native Payload trash.',
+        },
+      ],
+      unchanged: false,
+    })
     const restoredDetail = await readClinicInquiryDetail(clinicReq, { inquiryId })
     expect(restoredDetail.inquiry.binding).toMatchObject({
       conversationId: String(conversationId),

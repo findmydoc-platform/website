@@ -10,7 +10,7 @@ import { POST } from '@/app/api/auth/workspace/route'
 import { POST as passwordLogin } from '@/app/api/auth/login/route'
 import { workspaceApproval } from '@/auth/workspace/access'
 
-const { records, payload, staffById, staffLookup } = workspaceGrantStore(72)
+const { records, payload, beforeCreate, staffById, staffLookup } = workspaceGrantStore(72)
 const cookie = vi.hoisted(() => vi.fn())
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('@/auth/utilities/supabaseLogger', () => ({
@@ -27,10 +27,15 @@ vi.mock('payload', async (load) => ({
     snapshots.set(req, new Map(records))
     return true
   },
-  commitTransaction: vi.fn(),
+  commitTransaction: (req: PayloadRequest) => {
+    snapshots.delete(req)
+  },
   killTransaction: (req: PayloadRequest) => {
+    const snapshot = snapshots.get(req)
+    if (!snapshot) return
+    snapshots.delete(req)
     records.clear()
-    for (const [key, record] of snapshots.get(req)!) records.set(key, record)
+    for (const [key, record] of snapshot) records.set(key, record)
   },
 }))
 const headers = new Headers({ host: 'findmydoc.eu' })
@@ -40,6 +45,7 @@ let production: Awaited<ReturnType<typeof workspaceProvider>>
 
 beforeEach(async () => {
   records.clear()
+  beforeCreate.mockReset()
   staffById.mockReset()
   cookie.mockReset()
   production = await workspaceProvider(randomUUID(), 'staff@findmydoc.eu', 'production')
@@ -184,6 +190,26 @@ it('rejects an unverified, extended or stale trial and a change of identity at c
   await expect(publish(trial, cutover)).rejects.toThrow('Cutover requires the active staff continuity check.')
   expect(await staffPasswordAllowed(payload)).toBe(true)
 })
+
+it.each(['continuity', 'google-only'] as const)(
+  'rolls back %s if the trial expires during publication',
+  async (phase) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const initial = await publish(null, baseline)
+    const trial = { ...continuity(), expiresAt: Date.now() + 1 }
+    const switching = phase === 'google-only'
+    const revision = switching ? await publish(initial, trial) : initial
+    beforeCreate.mockImplementation((key: string) => {
+      if (key.endsWith(switching ? ':cutover' : ':current')) vi.setSystemTime(trial.expiresAt)
+    })
+
+    await expect(publish(revision, switching ? cutover : trial)).rejects.toThrow(
+      switching ? 'Cutover requires the active staff continuity check.' : 'Invalid staff continuity window.',
+    )
+    expect(await readStaffRelease(payload)).toEqual({ revision, decision: switching ? trial : baseline })
+    expect(await staffLoginMethods(payload, headers)).toEqual({ password: true, google: null })
+  },
+)
 
 it('rebinds a later release to Google only and removes access for the retired deployment', async () => {
   const revision = await switchToGoogle()

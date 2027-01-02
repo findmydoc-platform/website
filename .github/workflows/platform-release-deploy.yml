@@ -1,6 +1,6 @@
 name: Platform Release Deploy
 
-run-name: findmydoc ${{ inputs.platform_version }} · ${{ inputs.plan_digest }} · ${{ inputs.target_sha }}
+run-name: findmydoc stage-v1 ${{ inputs.platform_version }} · ${{ inputs.plan_digest }} · ${{ inputs.target_sha }}
 
 on:
   workflow_dispatch:
@@ -15,6 +15,10 @@ on:
         type: string
       plan_digest:
         description: Frozen platform release plan digest
+        required: true
+        type: string
+      stage_protocol:
+        description: Production staging protocol
         required: true
         type: string
 
@@ -42,11 +46,12 @@ jobs:
 
   deploy:
     needs: verify-dispatcher
-    uses: findmydoc-platform/platform-release/.github/workflows/reusable-deploy-website.yml@ec3fecb070c92b43727315e220b07af0829eb42a
+    uses: findmydoc-platform/platform-release/.github/workflows/reusable-deploy-website.yml@befb36ef661fbbfb84269bad90a441574af4bd24
     with:
       target_sha: ${{ inputs.target_sha }}
       platform_version: ${{ inputs.platform_version }}
       plan_digest: ${{ inputs.plan_digest }}
+      stage_protocol: ${{ inputs.stage_protocol }}
     secrets:
       DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
       DATABASE_DIRECT_URI: ${{ secrets.DATABASE_DIRECT_URI }}

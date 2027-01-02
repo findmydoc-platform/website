@@ -352,6 +352,7 @@ export async function publishStaffRelease(payload: Payload, expectedRevision: nu
       await store.append(cutoverKey, { revision: saved.id, authOrigin: decision.release.authOrigin })
     if ((await store.read(lockKey))?.id !== lock.id) throw new Error('Lost staff release transaction.')
     await store.remove(lock.id)
+    validateStaffTransition(current?.decision, decision)
     await commitTransaction(req)
     return saved.id
   } catch (error) {

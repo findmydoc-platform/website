@@ -1,13 +1,12 @@
-/**
- * JWT validation and Supabase authentication utilities.
- * Handles token extraction and user data validation.
- */
-
 import { createClient } from '@/auth/utilities/supaBaseServer'
+import type { Payload } from 'payload'
+import { workspaceApproval } from '@/auth/workspace/access'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 import type { AuthData } from '@/auth/types/authTypes'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
+import { readSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 import {
-  extractTokenFromHeader,
+  readBearerCredential,
   isTemporarySupabaseAuthError,
   type SupabaseAuthErrorLike,
   validateSupabaseUser,
@@ -45,16 +44,6 @@ const isExpectedMissingSessionError = (error: unknown): boolean => {
   )
 }
 
-/**
- * Extracts Bearer token from Authorization header.
- * @param headers - Request headers
- * @returns The token string or undefined if not found
- */
-/**
- * Transforms Supabase user data into AuthData format.
- * @param user - The user object from Supabase
- * @returns AuthData object with user information
- */
 export function transformSupabaseUser(user: User): AuthData {
   return {
     supabaseUserId: user.id,
@@ -65,26 +54,27 @@ export function transformSupabaseUser(user: User): AuthData {
   }
 }
 
-/**
- * Validates one explicit Supabase Bearer token without consulting cookie state.
- */
 export async function validateSupabaseBearerToken({
   token,
   headers,
   logger,
+  payload,
 }: {
   token: string
   headers?: Headers
   logger?: ServerLogger
+  payload?: Payload
 }): Promise<SupabaseBearerValidationResult> {
   const activeLogger = await getSupabaseLogger({ headers, logger })
 
   try {
     const supabaseClient = await createClient()
-    const {
-      data: { user },
-      error,
-    } = await supabaseClient.auth.getUser(token)
+    const { user, error, workspace } = await readSupabaseSessionUser(
+      supabaseClient.auth,
+      token,
+      workspaceApproval(payload, headers),
+      () => staffPasswordAllowed(payload, headers),
+    )
 
     if (error) {
       const unavailable = isTemporarySupabaseAuthError(error)
@@ -110,7 +100,7 @@ export async function validateSupabaseBearerToken({
       return { status: 'invalid' }
     }
 
-    return { status: 'authenticated', authData: transformSupabaseUser(user) }
+    return { status: 'authenticated', authData: { ...transformSupabaseUser(user), ...(workspace && { workspace }) } }
   } catch (error: unknown) {
     activeLogger.error(
       {
@@ -123,11 +113,6 @@ export async function validateSupabaseBearerToken({
   }
 }
 
-/**
- * Verifies the explicit Bearer token again and requires a recent first-factor
- * authentication event. Token issue time is deliberately ignored because a
- * silent refresh creates a new token without proving recent user presence.
- */
 export async function validateSupabaseFreshFirstFactor({
   token,
   expectedSubject,
@@ -197,35 +182,36 @@ export async function validateSupabaseFreshFirstFactor({
   }
 }
 
-/**
- * Extracts and validates user data from Supabase authentication.
- * Supports both header-based tokens (API calls) and cookie-based sessions (Admin UI).
- * @param headers - Request headers
- * @returns AuthData object or null if authentication fails
- */
 export async function extractSupabaseUserData({
   headers,
   logger,
+  payload,
 }: {
   headers?: Headers
   logger?: ServerLogger
+  payload?: Payload
 } = {}): Promise<AuthData | null> {
-  const token = extractTokenFromHeader(headers)
+  const { status, token } = readBearerCredential(headers)
+  if (status === 'invalid') return null
   const activeLogger = await getSupabaseLogger({ headers, logger })
 
   try {
     let user: User | null
+    let workspace: AuthData['workspace']
 
     if (token) {
-      const result = await validateSupabaseBearerToken({ token, headers, logger: activeLogger })
+      const result = await validateSupabaseBearerToken({ token, headers, logger: activeLogger, payload })
       return result.status === 'authenticated' ? result.authData : null
     } else {
-      // Fallback to session-based authentication (for Admin UI)
       const supabaseClient = await createClient()
       const {
-        data: { user: sessionUser },
+        user: sessionUser,
         error,
-      } = await supabaseClient.auth.getUser()
+        workspace: grant,
+      } = await readSupabaseSessionUser(supabaseClient.auth, undefined, workspaceApproval(payload, headers), () =>
+        staffPasswordAllowed(payload, headers),
+      )
+      workspace = grant
 
       if (error) {
         const logPayload = {
@@ -252,7 +238,6 @@ export async function extractSupabaseUserData({
       user = sessionUser
     }
 
-    // Validate user data
     if (!user || !validateSupabaseUser(user)) {
       activeLogger.warn(
         {
@@ -265,8 +250,7 @@ export async function extractSupabaseUserData({
       return null
     }
 
-    // Transform to AuthData format
-    return transformSupabaseUser(user)
+    return { ...transformSupabaseUser(user), ...(workspace && { workspace }) }
   } catch (error: unknown) {
     if (isExpectedMissingSessionError(error)) {
       activeLogger.debug(

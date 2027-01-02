@@ -9,7 +9,7 @@ const ADMIN_AUTH_ENV_VARS = {
   accessMessage:
     'The admin smoke lane expects an existing Supabase platform admin account, syncs the Payload test record, and does not provision or clean up auth users automatically.',
   email: 'E2E_ADMIN_EMAIL',
-  password: 'E2E_ADMIN_PASSWORD', // pragma: allowlist secret
+  password: 'E2E_ADMIN_PASSWORD',
 } as const
 
 const REQUIRED_ADMIN_AUTH_ENV_VARS = [

@@ -5,7 +5,7 @@ vi.mock('@/utilities/getURL', () => ({
 }))
 
 describe('socialPreview', () => {
-  it('keeps absolute http(s) URLs unchanged', async () => {
+  it('keeps an absolute HTTPS URL unchanged', async () => {
     const { getAbsoluteSiteURL } = await import('@/utilities/socialPreview')
 
     expect(getAbsoluteSiteURL('https://cdn.example.com/og.jpg')).toBe('https://cdn.example.com/og.jpg')

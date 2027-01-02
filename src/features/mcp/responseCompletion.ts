@@ -6,7 +6,6 @@ export function withMcpResponseCompletion<Args extends [Request, ...unknown[]]>(
     const request = args[0]
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/api/mcp' || !response.body) return response
 
-    // Next.js flushes pending revalidations when the route returns, before an unfinished MCP body completes.
     const body = await response.arrayBuffer()
     return new Response(body, {
       headers: response.headers,

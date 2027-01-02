@@ -20,9 +20,9 @@ All rights are reserved by findmydoc. See [LICENSE.md](./LICENSE.md) for the ful
 5. Start development with `docker compose up`, or run `docker compose run --rm postgres` and `pnpm run dev` in separate terminals.
 6. Open [http://localhost:3000](http://localhost:3000).
 
-## Environment variables
+## Authentication configuration
 
-- `NEXT_PUBLIC_SUPABASE_RESET_REDIRECT` — absolute URL that Supabase uses when sending password recovery emails. Point it to the public password reset completion page (for example, `https://example.com/auth/password/reset/complete`).
+[Auth actions](docs/security/auth-actions.md) resolve recovery callbacks from the action type and trusted application origin. See [setup](docs/setup.md) for environment configuration.
 
 ## Development
 
@@ -67,7 +67,7 @@ With pnpm 10.28.2, duplicate bins from the two packages select the higher `types
 Key quality commands:
 
 - `pnpm deadcode:check`
-- `pnpm deps:graph:check`
+- `pnpm deps:graph:check` runs after lint in `pnpm check` and the required CI Static Checks job. The deep lane also runs it.
 - `pnpm deps:dedupe:check`
 - `pnpm deps:audit`
 
@@ -75,7 +75,8 @@ Hook setup:
 
 - `pnpm install` configures `.githooks` automatically in local Git worktrees.
 - `pnpm hooks:install` reapplies hook setup manually if needed.
-- `pre-commit` runs `pnpm deps:dedupe:check` when `package.json` or `pnpm-lock.yaml` is staged. Only an explicit pnpm dedupe finding triggers `pnpm dedupe --lockfile-only --ignore-scripts`; the cleaned lockfile joins the same commit. Authentication, network, and other check failures stop the commit without attempting a repair. Partially staged files and unstaged manifest or lockfile changes must be staged or stashed first.
+- Stage `pnpm-lock.yaml` with `package.json` unless only the top-level `scripts` field changed. The hook compares the staged manifest with `HEAD` and rejects partially staged files before formatting.
+- When you stage `pnpm-lock.yaml`, `pre-commit` runs `pnpm deps:dedupe:check`. Stage or stash any remaining manifest or lockfile changes first. Only an explicit pnpm dedupe finding triggers `pnpm dedupe --lockfile-only --ignore-scripts`. The hook stages the cleaned lockfile in the same commit. Authentication, network, and other check failures stop the commit without attempting a repair.
 - `pre-push` runs `pnpm deadcode:check` on every push, including documentation-only changes. It does not inspect changed paths or remote refs first. Findings and configuration or loader errors stop the push.
 - Knip analyzes the Payload config and admin importmap statically to avoid executing server and JSX modules during configuration loading.
 - `pnpm deadcode:report:production` is advisory. When it reports a finding, check for operator scripts, tests, and

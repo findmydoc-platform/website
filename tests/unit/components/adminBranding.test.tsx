@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import React from 'react'
 import '@testing-library/jest-dom'
 import { render, screen } from '@testing-library/react'
@@ -13,7 +12,6 @@ describe('Admin branding components', () => {
     render(<AdminNavIcon />)
 
     const icon = screen.getByRole('img', { name: 'findmydoc icon' })
-    expect(icon).toBeInTheDocument()
     expect(icon).toHaveAttribute('src', '/fmd-icon-1-white.png')
     expect(icon).toHaveAttribute('width', '18')
     expect(icon).toHaveAttribute('height', '18')
@@ -25,7 +23,6 @@ describe('Admin branding components', () => {
     render(<AdminLoginLogo />)
 
     const logo = screen.getByRole('img', { name: 'findmydoc icon' })
-    expect(logo).toBeInTheDocument()
     expect(logo).toHaveAttribute('src', '/fmd-icon-1-white.png')
     expect(logo).toHaveAttribute('width', '56')
     expect(logo).toHaveAttribute('height', '56')

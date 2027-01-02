@@ -175,7 +175,6 @@ export async function runPublicDiscoveryHealthCheck({
     }
   }
 
-  // The documented Holding sitemap lists exactly these pages and intentionally omits the index.
   const unexpectedFailures = hasHoldingPagesSitemap
     ? failures.filter(
         ({ kind, path, status }) => kind !== 'discovery-surface' || path !== '/sitemap.xml' || status !== 404,

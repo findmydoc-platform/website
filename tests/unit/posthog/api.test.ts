@@ -74,7 +74,7 @@ describe('PostHog API facade', () => {
       ...oldEnv,
       NEXT_PUBLIC_POSTHOG_HOST: 'https://eu.i.posthog.com',
       NEXT_PUBLIC_POSTHOG_KEY: 'phc_test',
-      POSTHOG_FEATURE_FLAGS_SECURE_API_KEY: 'feature-flags-secure-key-for-test', // pragma: allowlist secret
+      POSTHOG_FEATURE_FLAGS_SECURE_API_KEY: 'feature-flags-secure-key-for-test',
     }
   })
 
@@ -285,7 +285,7 @@ describe('PostHog API facade', () => {
       'phc_test',
       expect.not.objectContaining({
         enableLocalEvaluation: true,
-        personalApiKey: 'feature-flags-secure-key-for-test', // pragma: allowlist secret
+        personalApiKey: 'feature-flags-secure-key-for-test',
       }),
     )
   })
@@ -306,7 +306,7 @@ describe('PostHog API facade', () => {
       expect.objectContaining({
         enableLocalEvaluation: true,
         featureFlagsPollingInterval: 120_000,
-        personalApiKey: 'feature-flags-secure-key-for-test', // pragma: allowlist secret
+        personalApiKey: 'feature-flags-secure-key-for-test',
         strictLocalEvaluation: true,
       }),
     )
@@ -335,18 +335,23 @@ describe('PostHog API facade', () => {
   it('registers business events with static snake_case names', async () => {
     const { POSTHOG_EVENT_REGISTRY } = await import('@/posthog/events')
 
-    expect(Object.keys(POSTHOG_EVENT_REGISTRY).every((eventName) => /^[a-z0-9_]+$/.test(eventName))).toBe(true)
+    const eventNames = Object.keys(POSTHOG_EVENT_REGISTRY)
+
+    expect(eventNames).toEqual(expect.arrayContaining(['clinic_profile_viewed', 'clinic_search_result_viewed']))
+    expect(eventNames.every((eventName) => /^[a-z0-9_]+$/.test(eventName))).toBe(true)
   })
 
   it('derives the clinic reporting query catalog from the registered event taxonomy', async () => {
     const { CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG } = await import('@/posthog/api')
     const { POSTHOG_EVENT_REGISTRY } = await import('@/posthog/events')
 
-    expect(
-      Object.values(CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG.events).every((eventName) =>
-        Object.hasOwn(POSTHOG_EVENT_REGISTRY, eventName),
-      ),
-    ).toBe(true)
+    const events = CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG.events
+
+    expect(events).toMatchObject({
+      profileViewed: 'clinic_profile_viewed',
+      searchResultViewed: 'clinic_search_result_viewed',
+    })
+    expect(Object.values(events).every((eventName) => Object.hasOwn(POSTHOG_EVENT_REGISTRY, eventName))).toBe(true)
     expect(Object.isFrozen(CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG)).toBe(true)
     expect(Object.isFrozen(CLINIC_DASHBOARD_REPORTING_QUERY_CATALOG.events)).toBe(true)
   })

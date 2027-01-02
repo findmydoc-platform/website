@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
@@ -6,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { RegistrationForm } from '@/components/organisms/Auth/RegistrationForm'
 
-const registrationPassword = 'DemoPass123' // pragma: allowlist secret
+const registrationPassword = 'DemoPass123'
 
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
@@ -72,13 +71,13 @@ describe('RegistrationForm', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({
         email: 'hello@example.com',
-        password: registrationPassword, // pragma: allowlist secret
+        password: registrationPassword,
       })
     })
 
     expect(onSuccess).toHaveBeenCalledWith({
       email: 'hello@example.com',
-      password: registrationPassword, // pragma: allowlist secret
+      password: registrationPassword,
     })
     await waitFor(() => {
       expect(screen.queryByRole('form')).not.toBeInTheDocument()
@@ -86,7 +85,7 @@ describe('RegistrationForm', () => {
     })
   })
 
-  it('preserves authored field order while stacking paired fields for mobile', () => {
+  it('preserves authored field order and the responsive field grid', () => {
     const { container } = render(
       <RegistrationForm
         title="Create account"
@@ -104,10 +103,12 @@ describe('RegistrationForm', () => {
 
     const clinicNameInput = screen.getByLabelText('Clinic Name')
     const firstNameInput = screen.getByLabelText('First Name')
+    const lastNameInput = screen.getByLabelText('Last Name')
     const emailInput = screen.getByLabelText('Email')
 
     expect(clinicNameInput.compareDocumentPosition(firstNameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(firstNameInput.compareDocumentPosition(emailInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(firstNameInput.compareDocumentPosition(lastNameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(lastNameInput.compareDocumentPosition(emailInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     expect(container.querySelector('.grid.grid-cols-1.gap-4.sm\\:grid-cols-2')).toBeInTheDocument()
   })

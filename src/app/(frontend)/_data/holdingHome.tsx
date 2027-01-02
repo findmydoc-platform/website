@@ -45,7 +45,6 @@ export function generateHoldingHomeMetadata(locale: TemporaryLandingLocale): Met
     ...createSiteMetadata({ title: searchSnapshot.metaTitle, description: searchSnapshot.metaDescription, path }),
     alternates: {
       canonical: absolute(path),
-      // The Turkish landing page addresses clinics rather than the same audience as the other variants.
       ...(locale !== 'tr'
         ? {
             languages: {

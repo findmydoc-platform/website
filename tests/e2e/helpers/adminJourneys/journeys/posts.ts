@@ -244,7 +244,6 @@ export const postPublishingJourney: AdminJourneyDefinition<PostState> = {
           await page.reload()
           await assertFields('published', revisedTitle)
           await assertPublic(revisedTitle)
-          // Payload exposes document actions in its unlabeled dots popup.
           await page.locator('.doc-controls__popup button').first().click()
           await page.getByRole('button', { name: /^Unpublish$/i }).click()
           await page.getByRole('button', { name: /^Confirm$/i }).click()

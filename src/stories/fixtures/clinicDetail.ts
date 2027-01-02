@@ -192,6 +192,7 @@ export const clinicDetailFixture: ClinicDetailData = {
   treatments: [
     {
       id: 'treatment-1',
+      doctorIds: ['doctor-1', 'doctor-2', 'doctor-9'],
       name: 'Routine Checkup',
       category: 'Preventive Care',
       priceFrom: 120,
@@ -199,6 +200,7 @@ export const clinicDetailFixture: ClinicDetailData = {
     },
     {
       id: 'treatment-2',
+      doctorIds: ['doctor-2', 'doctor-5'],
       name: 'Developmental Screening',
       category: 'Diagnostics',
       priceFrom: 180,
@@ -206,6 +208,7 @@ export const clinicDetailFixture: ClinicDetailData = {
     },
     {
       id: 'treatment-3',
+      doctorIds: ['doctor-2', 'doctor-12'],
       name: 'Vaccination Package',
       category: 'Preventive Care',
       priceFrom: 230,
@@ -213,6 +216,7 @@ export const clinicDetailFixture: ClinicDetailData = {
     },
     {
       id: 'treatment-4',
+      doctorIds: ['doctor-6'],
       name: 'Asthma Management Plan',
       category: 'Chronic Care',
       priceFrom: 310,
@@ -220,6 +224,7 @@ export const clinicDetailFixture: ClinicDetailData = {
     },
     {
       id: 'treatment-5',
+      doctorIds: ['doctor-3'],
       name: 'Neurology Consultation',
       category: 'Specialist Care',
       priceFrom: 380,
@@ -227,6 +232,7 @@ export const clinicDetailFixture: ClinicDetailData = {
     },
     {
       id: 'treatment-6',
+      doctorIds: ['doctor-1'],
       name: 'Pediatric Cardiology Review',
       category: 'Specialist Care',
       priceFrom: 460,
@@ -234,12 +240,14 @@ export const clinicDetailFixture: ClinicDetailData = {
     },
     {
       id: 'treatment-7',
+      doctorIds: ['doctor-4', 'doctor-7', 'doctor-10', 'doctor-11'],
       name: 'Genetic Counseling',
       category: 'Specialist Care',
       comparisonLink: buildTreatmentComparisonLink('treatment-7', 'Genetic Counseling'),
     },
     {
       id: 'treatment-8',
+      doctorIds: ['doctor-8', 'doctor-12'],
       name: 'Family Nutrition Coaching',
       category: 'Supportive Care',
       priceFrom: 150,

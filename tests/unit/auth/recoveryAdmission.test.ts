@@ -3,7 +3,7 @@ import type { Payload, PayloadRequest, CollectionConfig } from 'payload'
 import { AuthActions } from '@/collections/AuthActions'
 import { RecoveryRequestEvents } from '@/collections/RecoveryRequestEvents'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
-import { websiteRecoveryContext } from '@/auth/actions/recoveryContext'
+import { inspectRecoveryContext, websiteRecoveryContext } from '@/auth/actions/recoveryContext'
 import { bindRecoveryRequests } from '@/auth/actions/recoveryRequests'
 
 vi.mock('payload', async (load) => ({
@@ -18,6 +18,36 @@ vi.mock('payload', async (load) => ({
 afterEach(() => vi.unstubAllEnvs())
 const start = Date.parse('2026-10-02T10:00:00Z')
 const key = { version: 'v1', secret: 'synthetic-recovery-counting-material-for-tests' }
+
+it.each([
+  ['production', 'https://findmydoc.eu', 'findmydoc.eu', 'findmydoc.eu'],
+  ['production', 'https://retired.vercel.app', 'findmydoc.eu', ''],
+  ['production', 'http://findmydoc.eu', 'findmydoc.eu', ''],
+  ['production', 'https://findmydoc.eu', '', ''],
+  ['preview', 'https://branch.vercel.app', 'preview.findmydoc.eu', 'preview.findmydoc.eu'],
+  ['preview', 'https://branch.vercel.app', '', ''],
+] as const)(
+  'limits %s recovery context to the effective host at %s with host %s',
+  (environment, url, host, expected) => {
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_ENV', environment)
+    const context = websiteRecoveryContext(
+      new Request(url, {
+        headers: {
+          ...(host ? { host } : {}),
+          origin: 'https://findmydoc.eu',
+          'x-forwarded-host': 'findmydoc.eu',
+          'x-vercel-forwarded-for': '198.51.100.8',
+          cookie: 'fixture=private',
+        },
+      }),
+    )
+    const client = inspectRecoveryContext(context, environment, 'staff@findmydoc.eu', start)
+    expect(client?.ip).toBe('198.51.100.8')
+    expect(client?.headers.get('host') ?? '').toBe(expected)
+    expect([...client!.headers.keys()].filter((name) => name !== 'host')).toEqual([])
+  },
+)
 
 function matches(doc: Record<string, unknown>, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([field, clause]) => {
@@ -44,7 +74,6 @@ function matches(doc: Record<string, unknown>, where: Record<string, unknown>): 
   })
 }
 
-// Database boundary fake: Local API documents and production hooks; no admission or eligibility policy.
 function storage() {
   const rows: Record<string, Record<string, unknown>[]> = {
     authActions: [],
@@ -124,12 +153,33 @@ function storage() {
   const req = { payload, context: {}, user: null } as PayloadRequest
   vi.stubEnv('VERCEL', '1')
   vi.stubEnv('VERCEL_ENV', 'preview')
+  vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_preview')
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://preview.findmydoc.eu')
   const context = (ip = '198.51.100.8') =>
     websiteRecoveryContext(new Request('https://example.test/auth', { headers: { 'x-vercel-forwarded-for': ip } }))!
   return { rows, payload, req, db, context }
 }
 
 describe('recovery admission through the owned Auth command', () => {
+  it('returns the neutral public response for barred staff and keeps both counters', async () => {
+    const fixture = storage()
+    const email = 'staff@findmydoc.eu'
+    fixture.rows.platformStaff!.push({ id: 64, email, supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0' })
+    vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+    const authority = bindRecoveryRequests(fixture.req, {
+      environment: 'preview',
+      now: () => start,
+      recoveryKeys: [key],
+    })
+    const response = await authority.request({ email, context: fixture.context() })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ ok: true })
+    expect(fixture.rows.authActions).toHaveLength(0)
+    expect(fixture.rows.recoveryRequestEvents).toHaveLength(2)
+  })
+
   it('acknowledges valid known, unknown, limited and unavailable requests identically without response caching', async () => {
     const fixture = storage()
     fixture.rows.patients!.push({
@@ -206,10 +256,13 @@ describe('recovery admission through the owned Auth command', () => {
   })
 
   it.each([
-    { status: 'blocked', authSync: { status: 'synced' } },
-    { status: 'approved', authSync: { status: 'failed' } },
-    { status: 'approved', authSync: { status: 'synced' }, supabaseUserId: null },
-  ])('counts ineligible clinic targets without preparing recovery', async (fields) => {
+    { reason: 'blocked status', fields: { status: 'blocked', authSync: { status: 'synced' } } },
+    { reason: 'failed identity sync', fields: { status: 'approved', authSync: { status: 'failed' } } },
+    {
+      reason: 'missing identity',
+      fields: { status: 'approved', authSync: { status: 'synced' }, supabaseUserId: null },
+    },
+  ])('counts ineligible clinic targets with $reason without preparing recovery', async ({ fields }) => {
     const fixture = storage()
     fixture.rows.clinicStaff!.push({
       id: 75,
@@ -223,16 +276,28 @@ describe('recovery admission through the owned Auth command', () => {
     expect(fixture.rows.authActions).toHaveLength(0)
   })
 
-  it('does not choose a principal when an address belongs to multiple authoritative collections', async () => {
+  it.each([
+    {
+      scenario: 'a patient and a platform staff member share an email address and identity',
+      collection: 'platformStaff',
+      staff: { supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0' },
+    },
+    {
+      scenario: 'a patient and a clinic staff member share an email address with distinct identities',
+      collection: 'clinicStaff',
+      staff: {
+        supabaseUserId: '25196744-bfa8-4947-b341-93df2879220f',
+        status: 'approved',
+        authSync: { status: 'synced' },
+      },
+    },
+  ])('does not route recovery when $scenario', async ({ collection, staff }) => {
     const fixture = storage()
-    for (const collection of ['patients', 'platformStaff'])
-      fixture.rows[collection]!.push({
-        id: 75,
-        email: 'person@example.test',
-        supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0',
-      })
+    const email = 'person@example.test'
+    fixture.rows.patients!.push({ id: 75, email, supabaseUserId: 'ddbbd37e-d44b-4d56-8038-234b8e6fa6d0' })
+    fixture.rows[collection]!.push({ id: 75, email, ...staff })
     const actions = bindAuthActions(fixture.req, { environment: 'preview', now: () => start, recoveryKeys: [key] })
-    expect(await actions.reserveRecovery({ email: 'person@example.test', context: fixture.context() })).toBeNull()
+    expect(await actions.reserveRecovery({ email, context: fixture.context() })).toBeNull()
     expect(fixture.rows.authActions).toHaveLength(0)
   })
 
@@ -336,6 +401,7 @@ describe('recovery admission through the owned Auth command', () => {
       expect(fixture.rows.recoveryRequestEvents).toHaveLength(2)
     },
   )
+
   it('supersedes the prior action after a new admitted request while retaining immutable recipient evidence', async () => {
     const fixture = storage()
     fixture.rows.patients!.push({

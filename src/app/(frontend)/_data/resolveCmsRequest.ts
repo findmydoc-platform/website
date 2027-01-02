@@ -14,7 +14,6 @@ export async function resolveCmsRequest(
   const rules = await getCachedRedirects()()
   const rule = rules.find((item) => item.from === pathname)
 
-  // Manually configured temporary redirects still run in the page as before.
   if (rule && rule.type !== '301') return null
   const history = rule?.to?.type === 'reference' ? rule.to.reference : null
   if (!history && locale !== 'en') return null
@@ -25,7 +24,6 @@ export async function resolveCmsRequest(
     if (destination && destination !== pathname && allows(destination)) return { status: 301, path: destination }
     if (locale !== 'en' || destination) return null
 
-    // A dormant system redirect identifies a URL that was public before withdrawal.
     const germanPath = await resolveSameLocaleRedirectTargetPath(history, collection, 'de')
     return germanPath && allows(germanPath) ? { status: 200, path: germanPath } : null
   }

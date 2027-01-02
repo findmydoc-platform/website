@@ -23,18 +23,6 @@ export type RelatedPostsProps = {
   introContent?: SerializedEditorState
 }
 
-/**
- * RelatedPosts Block Component
- *
- * Displays a grid of related blog posts below the main post content.
- * Uses BlogCard.Overview variant (compact 16:10 aspect ratio cards).
- *
- * Features:
- * - Grid layout (2 columns on desktop)
- * - Category pills below images
- * - Date and read time with icons
- * - Normalized post data from Payload
- */
 export const RelatedPosts: React.FC<RelatedPostsProps> = (props) => {
   const { aiImageDisclosureSettings, className, contentLocale, dateLocale, docs, introContent } = props
 
@@ -46,7 +34,6 @@ export const RelatedPosts: React.FC<RelatedPostsProps> = (props) => {
         {docs?.map((doc) => {
           if (typeof doc === 'string') return null
 
-          // Normalize Payload Post to presentational props
           const postProps = normalizePost(doc, { aiImageDisclosureSettings, contentLocale })
 
           return (

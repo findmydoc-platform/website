@@ -1,4 +1,6 @@
-import type { AdminJourneyDefinition } from '../types'
+import { expect } from '@playwright/test'
+import { openAdminDocumentPage, saveAdminDocumentForCollection } from '../../adminUI'
+import type { AdminJourneyDefinition, AdminJourneyStep } from '../types'
 import {
   createCollectionCreateFragment,
   createJoinDrawerRelationFragment,
@@ -191,6 +193,20 @@ export const clinicTreatmentLinkJourney: AdminJourneyDefinition<ClinicTreatmentJ
   ),
 }
 
+const prepareClinicOffer: AdminJourneyStep<DoctorTreatmentJourneyState> = {
+  stepId: 'prepare-clinic-offer',
+  kind: 'api-fixture',
+  collections: ['clinictreatments'],
+  label: 'Prepare an inactive offer for the selected clinic and treatment',
+  requiresState: ['clinicId', 'treatmentId'],
+  run: async ({ request, state }) => {
+    const offer = await request.post('/api/clinictreatments', {
+      data: { clinic: state.clinicId, treatment: state.treatmentId, price: 250, active: false },
+    })
+    expect(offer.ok()).toBeTruthy()
+  },
+}
+
 export const doctorTreatmentLinkJourney: AdminJourneyDefinition<DoctorTreatmentJourneyState> = {
   createState: () => ({
     clinicId: undefined,
@@ -207,7 +223,7 @@ export const doctorTreatmentLinkJourney: AdminJourneyDefinition<DoctorTreatmentJ
   description: 'Link a doctor to a treatment through the doctor treatment collection.',
   journeyId: 'admin.doctortreatments.create-link',
   metadata: {
-    collections: ['clinics', 'doctors', 'doctortreatments', 'medical-specialties', 'treatments'],
+    collections: ['clinics', 'clinictreatments', 'doctors', 'doctortreatments', 'medical-specialties', 'treatments'],
     consumers: ['capture'],
     entrypoints: ['collection-create'],
     riskTags: ['doctor-treatment', 'medical-network'],
@@ -229,6 +245,7 @@ export const doctorTreatmentLinkJourney: AdminJourneyDefinition<DoctorTreatmentJ
         reuseExisting: false,
         stepId: 'ensure-treatment-fixture',
       }),
+      prepareClinicOffer,
     ],
     createCollectionCreateFragment<DoctorTreatmentJourneyState, 'doctorTreatmentId'>({
       collectionSlug: 'doctortreatments',
@@ -358,7 +375,7 @@ export const treatmentJoinDoctorJourney: AdminJourneyDefinition<DoctorTreatmentJ
   description: 'Open a treatment document and add a doctor treatment from the join drawer.',
   journeyId: 'admin.treatments.add-doctortreatment-from-join',
   metadata: {
-    collections: ['clinics', 'doctors', 'doctortreatments', 'medical-specialties', 'treatments'],
+    collections: ['clinics', 'clinictreatments', 'doctors', 'doctortreatments', 'medical-specialties', 'treatments'],
     consumers: ['capture'],
     entrypoints: ['document-page', 'join-drawer'],
     riskTags: ['doctor-treatment', 'join-drawer', 'medical-network'],
@@ -380,6 +397,7 @@ export const treatmentJoinDoctorJourney: AdminJourneyDefinition<DoctorTreatmentJ
         reuseExisting: false,
         stepId: 'ensure-treatment-fixture',
       }),
+      prepareClinicOffer,
     ],
     createJoinDrawerRelationFragment<DoctorTreatmentJourneyState, 'treatmentId'>({
       capture: createCaptureDoctorTreatmentIdStep({
@@ -396,6 +414,7 @@ export const treatmentJoinDoctorJourney: AdminJourneyDefinition<DoctorTreatmentJ
         },
       },
       fill: createFillDoctorTreatmentStep({
+        fromTreatment: true,
         stepId: 'fill-doctor-treatment-form',
         checkpoint: {
           label: 'Doctor treatment drawer filled',
@@ -444,8 +463,7 @@ export const treatmentMedicalNetworkJourney: AdminJourneyDefinition<MedicalNetwo
     treatmentId: undefined,
     treatmentName: `E2E Treatment ${Date.now()}`,
   }),
-  description:
-    'Create a treatment in the UI, link a clinic from the treatment join tab, verify average price, and then link a doctor.',
+  description: 'Create a treatment, link a clinic and a doctor, activate both entries and verify the average price.',
   journeyId: 'admin.medical-network.create-treatment-and-link-clinic-and-doctor',
   metadata: {
     collections: ['clinics', 'clinictreatments', 'doctors', 'doctortreatments', 'medical-specialties', 'treatments'],
@@ -537,24 +555,6 @@ export const treatmentMedicalNetworkJourney: AdminJourneyDefinition<MedicalNetwo
         tabLabel: 'Associated Clinics',
       },
     }),
-    createOpenDocumentFragment<MedicalNetworkTreatmentJourneyState, 'treatmentId'>({
-      collectionSlug: 'treatments',
-      label: 'Reload the treatment document for derived fields',
-      recordIdField: 'treatmentId',
-      stepId: 'reload-treatment-document-for-average-price',
-    }),
-    [
-      createAssertFieldValueStep({
-        expectedValue: (state) => state.price,
-        fieldLabel: 'Average Price',
-        label: 'Verify average price matches the first clinic treatment price',
-        stepId: 'assert-average-price',
-        checkpoint: {
-          label: 'Average price updated',
-          screenshotSlug: 'medical-network-average-price-updated',
-        },
-      }),
-    ],
     createJoinDrawerRelationFragment<MedicalNetworkTreatmentJourneyState, 'treatmentId'>({
       capture: createCaptureDoctorTreatmentIdStep({
         label: 'Resolve the created doctor treatment id',
@@ -570,6 +570,7 @@ export const treatmentMedicalNetworkJourney: AdminJourneyDefinition<MedicalNetwo
         },
       },
       fill: createFillDoctorTreatmentStep({
+        fromTreatment: true,
         stepId: 'fill-doctor-treatment-form',
         checkpoint: {
           label: 'Medical network doctor drawer filled',
@@ -590,5 +591,44 @@ export const treatmentMedicalNetworkJourney: AdminJourneyDefinition<MedicalNetwo
         tabLabel: 'Associated Doctors',
       },
     }),
+    [
+      {
+        stepId: 'activate-doctor-and-offer',
+        kind: 'save',
+        label: 'Activate the linked doctor and clinic offer',
+        requiresState: ['doctorId', 'clinicTreatmentId', 'doctorTreatmentId'],
+        run: async ({ page, state }) => {
+          for (const [collection, id, label] of [
+            ['doctors', state.doctorId, 'Active'],
+            ['clinictreatments', state.clinicTreatmentId, 'Publicly Offered'],
+          ] as const) {
+            if (!id) throw new Error(`Missing ${collection} ID`)
+            await openAdminDocumentPage(page, collection, id)
+            const active = page.getByRole('checkbox', { name: label })
+            await expect(active).not.toBeChecked()
+            await active.check()
+            await saveAdminDocumentForCollection(page, collection)
+          }
+        },
+      },
+    ],
+    createOpenDocumentFragment<MedicalNetworkTreatmentJourneyState, 'treatmentId'>({
+      collectionSlug: 'treatments',
+      label: 'Reload the treatment document for derived fields',
+      recordIdField: 'treatmentId',
+      stepId: 'reload-treatment-document-for-average-price',
+    }),
+    [
+      createAssertFieldValueStep({
+        expectedValue: (state) => state.price,
+        fieldLabel: 'Average Price',
+        label: 'Verify average price matches the first clinic treatment price',
+        stepId: 'assert-average-price',
+        checkpoint: {
+          label: 'Average price updated',
+          screenshotSlug: 'medical-network-average-price-updated',
+        },
+      }),
+    ],
   ),
 }

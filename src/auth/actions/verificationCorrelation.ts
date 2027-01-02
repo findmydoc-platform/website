@@ -10,7 +10,6 @@ export const verificationDailyLimit = 5
 const keySchema = z.object({ version: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/), secret: z.string().min(32) }).strict()
 export type VerificationCorrelationKey = z.infer<typeof keySchema>
 
-/** Current key first; retain every previous key until its last correlation window ends. */
 export function verificationCorrelations(
   email: string,
   environment: (typeof authActionEnvironments)[number],

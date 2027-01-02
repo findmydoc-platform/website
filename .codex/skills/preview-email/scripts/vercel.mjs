@@ -44,7 +44,6 @@ function vercelApi(path, method = 'GET', body) {
     })
     if (!body) return JSON.parse(result)
   } catch (error) {
-    // The CLI reports API errors on stderr. Only propagate the operation and resource.
     const message = stripVTControlCharacters(String(error.stderr ?? ''))
     if (error.status === 1 && /\(403\)\s*$/m.test(message)) {
       if (path.startsWith('/v1/env?')) throw new SettingsAccessDenied('shared-settings', 'read')

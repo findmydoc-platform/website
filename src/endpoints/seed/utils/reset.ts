@@ -1,4 +1,7 @@
 import { createLocalReq } from 'payload'
+import { deactivateClinicDoctor } from '@/features/clinicPairs/changes'
+import { pendingSelectionWhere } from '@/features/inquiryPreparations/deletionGuard'
+import { withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { revokeResetClinicAssignment } from '@/features/clinicGroups/staffAssignments'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 import fs from 'node:fs'
@@ -278,6 +281,91 @@ const collectResettablePlatformContentMediaStableIds = async (): Promise<string[
     .sort()
 }
 
+async function activeClinicOffers(payload: Payload) {
+  const { docs } = await payload.find({
+    collection: 'clinictreatments',
+    where: { active: { equals: true } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { active: true },
+  })
+  return docs
+}
+
+async function checkPendingSelections(payload: Payload, kind: SeedKind) {
+  const req = await createLocalReq({}, payload)
+  const selections: Where[] = [{ doctor: { exists: true } }]
+  if (kind === 'baseline') selections.push({ treatment: { exists: true } })
+  const { docs } = await withPreparationStorage(req, () =>
+    payload.find({
+      collection: 'inquiryPreparations',
+      req,
+      overrideAccess: true,
+      depth: 0,
+      limit: 1,
+      select: { expiresAt: true },
+      where: pendingSelectionWhere({ or: selections }),
+    }),
+  )
+  if (docs.length) throw new Error('Seed reset preflight failed: a pending inquiry protects a selected record.')
+}
+
+async function preparePairRetirement(payload: Payload, caller?: Partial<PayloadRequest>) {
+  const clinics = await payload.find({
+    collection: 'clinics',
+    where: { status: { equals: 'approved' } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { status: true },
+  })
+  const activeDoctors = await payload.find({
+    collection: 'doctors',
+    where: { active: { equals: true } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { clinic: true },
+  })
+  const doctors = activeDoctors.docs.map(({ id, clinic }) => {
+    const clinicId = clinicAssignmentRelationId(clinic)
+    if (!clinicId) throw new Error('Seed reset preflight failed: missing clinic for active doctor')
+    return { doctorId: id, clinicId }
+  })
+  const offers = doctors.length ? undefined : await activeClinicOffers(payload)
+  if (!clinics.docs.length && !doctors.length && !offers?.length) return
+
+  let user = caller?.user
+  if (!caller) {
+    const { docs } = await payload.find({
+      collection: 'platformStaff',
+      where: { stableId: { equals: 'seed-platform-admin' } },
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    })
+    if (docs[0]) user = { ...docs[0], collection: 'platformStaff' }
+  }
+  if (user?.collection !== 'platformStaff') throw new Error('Seed reset requires a platform operator for clinic pairs.')
+  return { user, clinics: clinics.docs, doctors, offers }
+}
+
+async function retireClinicPairs(payload: Payload, plan: Awaited<ReturnType<typeof preparePairRetirement>>) {
+  if (!plan) return
+  const options = { user: plan.user, depth: 0, context: { disableRevalidate: true }, overrideAccess: false } as const
+  for (const { id } of plan.clinics) {
+    await payload.update({ collection: 'clinics', id, data: { status: 'pending' }, ...options })
+  }
+  for (const doctor of plan.doctors) {
+    await deactivateClinicDoctor({ payload, user: plan.user, ...doctor, disableRevalidate: true })
+  }
+  const remainingOffers = plan.offers ?? (await activeClinicOffers(payload))
+  for (const { id } of remainingOffers) {
+    await payload.update({ collection: 'clinictreatments', id, data: { active: false }, ...options })
+  }
+}
+
 const clearDoctorProfileImages = async (payload: Payload, req: Partial<PayloadRequest>): Promise<void> => {
   const doctors = await payload.find({
     collection: 'doctors',
@@ -329,6 +417,7 @@ const deleteCollection = async (
       'doctortreatments',
       'clinicProfileDrafts',
       'clinictreatments',
+      'treatments',
     ].includes(collection)
   ) {
     const media = await payload.find({
@@ -341,7 +430,6 @@ const deleteCollection = async (
       req,
     })
     for (const { id } of media.docs) {
-      // Each record deletion retains its own native transaction instead of sharing a parallel bulk client.
       await payload.delete({
         collection,
         id,
@@ -358,8 +446,6 @@ const deleteCollection = async (
     .delete({
       collection,
       where,
-      // Payload bulk deletes run document lifecycle work in parallel. A shared transaction
-      // would make those operations compete for the same PostgreSQL client.
       disableTransaction: true,
       depth: 0,
       overrideAccess: true,
@@ -411,19 +497,23 @@ export async function resetCollections(
   }
 
   await preflightSeedInputs(kind)
+  await checkPendingSelections(payload, kind)
   const platformContentMediaStableIds = await collectResettablePlatformContentMediaStableIds()
   const plannedUserUpdates = await planProtectedUserRelationCleanup(payload, kind)
   const affectedPostSlugs = await collectPostSlugsBeforeReset(payload)
-  const req = buildResetRequest(payload, options.req)
+  const retirement = await preparePairRetirement(payload, options.req)
+  const req = buildResetRequest(payload, options.req ?? { user: retirement?.user })
   const result = { affectedPostSlugs }
 
   await options.onPrepared?.(result)
 
   await resetInquiryAttachmentFiles(payload, req)
   await clearProtectedUserRelations(payload, plannedUserUpdates, req)
-  await clearDoctorProfileImages(payload, req)
-
   for (const collection of resetOrder) {
+    if (collection === 'doctortreatments') {
+      await retireClinicPairs(payload, retirement)
+      await clearDoctorProfileImages(payload, req)
+    }
     if (collection === 'platformContentMedia' && platformContentMediaStableIds.length === 0) continue
     payload.logger.info(`Resetting ${collection} (${kind})`)
     await deleteCollection(payload, collection, buildResetWhere(collection, platformContentMediaStableIds), req)

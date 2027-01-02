@@ -62,46 +62,50 @@ export async function ProductCopyPreview({
       ? (alternateLocale === 'en' ? '/en/' : '/') + cmsSlug
       : localizedPatientAuthPath('/auth/password/reset', alternateLocale) + (expired ? '/expired' : '')
   let content: ReactNode
-  switch (target.kind) {
-    case 'clinic-profile':
-      content = await renderClinicCopyPreview(target.locale, target.slug, root)
-      break
-    case 'listing-comparison':
-      content = await renderListingComparisonPreview({ locale: target.locale, root, searchParams })
-      break
-    case 'informational-page':
-      content = await renderInformationalCopyPreview(target, root)
-      break
-    case 'imprint': {
-      const route = await loadPublishedPageRoute(cmsSlug, target.locale)
-      content = route ? (
-        <CmsPageArticle
-          layout={route.page.layout}
-          locale={route.locale}
-          copyPreview={{ mapLinkHref: (href) => copyPreviewHref(href, root) }}
-          aiImageDisclosureSettings={await loadCmsPageDisclosureSettings(route.page.layout, route.locale, true)}
-        />
-      ) : (
-        <CopyPreviewNotice>
-          {en
-            ? 'The published legal notice is unavailable.'
-            : 'Das veröffentlichte Impressum ist gerade nicht verfügbar.'}
-        </CopyPreviewNotice>
-      )
-      break
-    }
-    default:
-      content = patient ? (
-        <PatientAccountCopyPreview root={root} target={patient} />
-      ) : (
-        <PublicAuthRouteShell>
-          <ResetPasswordRequestForm
-            copy={(await recoveryRequestCopy()).form}
-            reason={expired ? 'expired' : undefined}
-            preview
+  if ('scope' in target) {
+    content = <PatientAccountCopyPreview root={root} target={target} />
+  } else {
+    switch (target.kind) {
+      case 'clinic-profile':
+        content = await renderClinicCopyPreview(target.locale, target.slug, root)
+        break
+      case 'listing-comparison':
+        content = await renderListingComparisonPreview({ locale: target.locale, root, searchParams })
+        break
+      case 'informational-page':
+        content = await renderInformationalCopyPreview(target, root)
+        break
+      case 'imprint': {
+        const route = await loadPublishedPageRoute(cmsSlug, target.locale)
+        content = route ? (
+          <CmsPageArticle
+            layout={route.page.layout}
+            locale={route.locale}
+            copyPreview={{ mapLinkHref: (href) => copyPreviewHref(href, root) }}
+            aiImageDisclosureSettings={await loadCmsPageDisclosureSettings(route.page.layout, route.locale, true)}
           />
-        </PublicAuthRouteShell>
-      )
+        ) : (
+          <CopyPreviewNotice>
+            {en
+              ? 'The published legal notice is unavailable.'
+              : 'Das veröffentlichte Impressum ist gerade nicht verfügbar.'}
+          </CopyPreviewNotice>
+        )
+        break
+      }
+      case 'password-reset-request':
+      case 'password-reset-expired':
+        content = (
+          <PublicAuthRouteShell>
+            <ResetPasswordRequestForm
+              copy={(await recoveryRequestCopy()).form}
+              reason={expired ? 'expired' : undefined}
+              preview
+            />
+          </PublicAuthRouteShell>
+        )
+        break
+    }
   }
   return (
     <>

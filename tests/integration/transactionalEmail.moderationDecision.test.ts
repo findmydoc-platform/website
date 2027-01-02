@@ -29,7 +29,8 @@ import { createTransactionalEmailWorker } from '@/features/transactionalEmail/wo
 import type { DeliveryAdapter, DeliveryLog } from '@/features/transactionalEmail/delivery'
 import { runOwnedTransaction } from '@/features/transactionalEmail/transactions'
 import { openStorageCapability } from '@/features/transactionalEmail/capability'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactionalEmailFixtures'
 import { loseConfirmationAfterRollbackOnce } from '../fixtures/rollbackConfirmationFailure'
@@ -66,7 +67,7 @@ describe('authoritative initial moderation decision mail', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected baseline city')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: prefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: prefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     const clinic = await createClinicTestUser(payload, { createdStaffIds: staffIds, emailPrefix: `${prefix}-clinic` })
@@ -148,8 +149,7 @@ describe('authoritative initial moderation decision mail', () => {
     for (const id of inquiryIds)
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds, staffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   async function report(

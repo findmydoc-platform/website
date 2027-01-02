@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 
 import { Heading } from '@/components/atoms/Heading'
@@ -61,17 +61,22 @@ const TeamProfileLinks: React.FC<{ className?: string; member: AboutTeamMember; 
         'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm motion-safe:delay-100 motion-safe:duration-200 motion-reduce:animate-none',
         className,
       )}
-      aria-label={`${member.name} links`}
+      role="group"
+      aria-label={`${member.name} · ${contact.label}`}
     >
       {socialLinks.length > 0 ? (
-        <div className="flex items-center gap-2" aria-label={`${member.name} social profiles`}>
+        <div
+          className="flex items-center gap-2"
+          role="group"
+          aria-label={socialLinks.map((link) => link.label).join(', ')}
+        >
           {socialLinks.map((link) => {
             const opensCurrentPage = link.href.startsWith('#')
 
             return (
               <SocialLink
                 key={link.platform}
-                aria-label={`${member.name} on ${link.label}`}
+                aria-label={`${member.name} · ${link.label}`}
                 className="h-11 w-11 rounded-full text-secondary/58 hover:bg-primary/8 hover:text-primary focus-visible:ring-primary/35 focus-visible:ring-offset-site-canvas sm:h-9 sm:w-9"
                 href={link.href}
                 platform={link.platform}
@@ -108,17 +113,16 @@ const TeamSpotlight: React.FC<{
   copy: TeamCopy
   contact: ContactLink
 }> = ({ member, index, id, labelledBy, spotlightRef, copy, contact }) => {
-  const [imageReady, setImageReady] = useState(false)
+  const [image, setImage] = useState({ src: member.image.src, ready: false })
+  if (image.src !== member.image.src) setImage({ src: member.image.src, ready: false })
+  const imageReady = image.src === member.image.src && image.ready
+  const revealImage = () => setImage((current) => ({ ...current, ready: true }))
   const details = copy.members[index] ?? {
     label: copy.defaultRole,
     owns: member.whatWeDo,
     decisionBoundary: copy.decision,
     protects: copy.protection,
   }
-
-  useEffect(() => {
-    setImageReady(false)
-  }, [member.image.src])
 
   return (
     <article
@@ -148,8 +152,8 @@ const TeamSpotlight: React.FC<{
                   sizes={spotlightImageSizes}
                   quality={member.image.quality ?? 75}
                   loading={index === 0 ? undefined : 'eager'}
-                  onError={() => setImageReady(true)}
-                  onLoad={() => setImageReady(true)}
+                  onError={revealImage}
+                  onLoad={revealImage}
                   priority={index === 0}
                   style={resolveImageObjectPositionStyle(member.image)}
                 />

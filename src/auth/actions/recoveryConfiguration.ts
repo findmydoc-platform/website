@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { authActionEnvironments } from './contracts'
 import { validatedRecoveryKeys, type RecoveryKey } from './recoveryContext'
 
-/** Resolved lazily so disabled recovery cannot affect unrelated commands. */
 export function resolveRecoveryKeys(
   environment: (typeof authActionEnvironments)[number],
   env: Record<string, string | undefined> = process.env,

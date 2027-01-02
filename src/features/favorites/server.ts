@@ -95,7 +95,7 @@ function mapFavoriteToListItem(
     location: resolveClinicLocation(clinic),
     media: {
       src: resolvedMedia?.url ?? PLACEHOLDER_MEDIA_SRC,
-      alt: resolvedMedia?.alt?.trim() ?? '',
+      alt: mediaByClinicId.get(clinic.id)?.alt?.trim() ?? resolvedMedia?.alt?.trim() ?? '',
     },
     verification: {
       variant: normalizeVerification(clinic.verification),
@@ -214,6 +214,7 @@ export async function findPatientFavoriteClinicListItems({
   const mediaByClinicId = await buildClinicThumbnailDescriptorsByClinicId({
     payload,
     clinics: loadedClinics,
+    locale,
   })
 
   return result.docs.flatMap((favorite) => {

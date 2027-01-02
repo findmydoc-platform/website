@@ -96,8 +96,10 @@ describe('frontend about page route', () => {
     const german = await import('@/app/(frontend)/about/page')
     const english = await import('@/app/(frontend)/en/about/page')
 
-    expect(await german.generateMetadata()).toMatchObject({ alternates: { canonical: '/about' } })
-    expect((await german.generateMetadata()).alternates?.languages).toBeUndefined()
+    const germanMetadata = await german.generateMetadata()
+
+    expect(germanMetadata).toMatchObject({ alternates: { canonical: '/about' } })
+    expect(germanMetadata.alternates?.languages).toBeUndefined()
     expect(await english.generateMetadata()).toMatchObject({ robots: { index: false, follow: false } })
   })
 })

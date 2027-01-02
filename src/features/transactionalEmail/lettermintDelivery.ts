@@ -90,9 +90,7 @@ async function normalizeResponse(response: Response, signal: AbortSignal): Promi
   try {
     const parsed: unknown = await readResponse(response, signal)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
-  } catch {
-    // A provider message is never an internal outcome code.
-  }
+  } catch {}
   if (status === 409) {
     if (body.code === 'invalid_idempotent_request')
       return { type: 'permanent', outcomeCode: 'provider-idempotency-conflict', alert: 'invariant' }

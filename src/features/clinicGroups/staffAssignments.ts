@@ -43,7 +43,6 @@ function isResetRevocation(
 
 const fields = ['assignmentScope', 'clinic', 'group'] as const
 
-/** Ordinary Admin saves must submit the complete replacement, not independently edit access relationships. */
 export async function guardClinicStaffAssignmentInput({
   req,
   args,
@@ -62,7 +61,6 @@ export async function guardClinicStaffAssignmentInput({
     : undefined
   if (current && isPersonalGroupInvitationWrite(req, { ...current, ...input.data } as ClinicStaff)) return
   if (input.id && isResetRevocation(req, input.id, input.data, current)) return
-  // An onboarding clinic reference without explicit scope grants no access before trusted activation.
   if (
     current &&
     !hasClinicActivationReadiness(current) &&
@@ -114,7 +112,6 @@ export const validateClinicStaffAssignment: CollectionBeforeChangeHook<ClinicSta
   return data
 }
 
-/** Existing identities keep their lifecycle and immutable activation evidence when their assignment changes. */
 export async function replaceClinicStaffAssignment(
   req: PayloadRequest,
   id: number,
@@ -147,7 +144,6 @@ export async function replaceClinicStaffAssignment(
   })
 }
 
-/** Internal reset revokes only the exact clinic reference selected by reset preflight, never a grant. */
 export async function revokeResetClinicAssignment(
   req: PayloadRequest,
   id: number,

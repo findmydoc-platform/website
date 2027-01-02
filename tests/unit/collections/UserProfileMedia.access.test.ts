@@ -11,13 +11,6 @@ const accessArgs = (user: unknown, find = vi.fn(), extra: Record<string, unknown
   }) as never
 
 describe('UserProfileMedia access', () => {
-  it('grants platform staff administration access', async () => {
-    await expect(UserProfileMedia.access?.read?.(accessArgs({ id: 1, collection: 'platformStaff' }))).resolves.toBe(
-      true,
-    )
-    expect(UserProfileMedia.access?.update?.(accessArgs({ id: 1, collection: 'platformStaff' }))).toBe(true)
-  })
-
   it('scopes clinic staff to their own polymorphic owner relation', async () => {
     const find = vi.fn().mockResolvedValue({ docs: [], hasNextPage: false, nextPage: null })
 

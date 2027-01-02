@@ -1,6 +1,7 @@
 import type { PlatformStaff, PlatformStaffSelect, Post, PostsSelect } from '@/payload-types'
 import type { FieldHook } from 'payload'
 import { resolveMediaDescriptorFromRelation } from '@/utilities/media/relationMedia'
+import { mcpPostDraftTransactionKey } from '../mcpDraftWriteContext'
 
 type PopulatedAuthorsValue = Post['populatedAuthors']
 type PopulatedAuthor = NonNullable<NonNullable<PopulatedAuthorsValue>[number]>
@@ -27,20 +28,16 @@ const buildAuthorName = (authorDoc: Pick<PlatformStaff, 'firstName' | 'lastName'
   return 'Unknown Author'
 }
 
-// Platform staff principals are not publicly readable, so we project only safe author metadata
-// into a dedicated virtual field consumed by frontend cards and post detail.
 export const populateAuthors: FieldHook<Post, PopulatedAuthorsValue, Post> = async ({
   data,
   req,
   req: { payload },
 }) => {
-  if (!data) return []
+  if (!data || req.context?.[mcpPostDraftTransactionKey] !== undefined) return []
 
   let rawAuthors: RawAuthorRelation[] | undefined = Array.isArray(data.authors) ? data.authors : undefined
   const requestContext = req.context ?? {}
 
-  // Some frontend list queries select populatedAuthors but not authors.
-  // In that case, fetch the minimal relation data so cards still render author info.
   if ((!rawAuthors || rawAuthors.length === 0) && data.id && !requestContext.skipPopulateAuthorsFallback) {
     try {
       const postWithAuthors = await payload.findByID({
@@ -58,9 +55,7 @@ export const populateAuthors: FieldHook<Post, PopulatedAuthorsValue, Post> = asy
       if (postWithAuthors && typeof postWithAuthors === 'object' && Array.isArray(postWithAuthors.authors)) {
         rawAuthors = postWithAuthors.authors
       }
-    } catch (_e) {
-      // swallow - we keep an empty populatedAuthors fallback
-    }
+    } catch (_e) {}
   }
 
   if (!rawAuthors || rawAuthors.length === 0) {
@@ -96,18 +91,14 @@ export const populateAuthors: FieldHook<Post, PopulatedAuthorsValue, Post> = asy
           overrideAccess: true,
         })
         avatar = mediaDescriptor?.url ?? undefined
-      } catch (_e) {
-        // swallow - keep fallback fields
-      }
+      } catch (_e) {}
 
       populatedAuthors.push({
         id: String(authorDoc.id),
         name: buildAuthorName(authorDoc),
         avatar,
       })
-    } catch (_e) {
-      // ignore invalid/stale relation ids
-    }
+    } catch (_e) {}
   }
 
   return populatedAuthors

@@ -8,14 +8,6 @@ export type Props = {
   posts: Partial<BlogCardBaseProps>[]
 }
 
-/**
- * CollectionArchive Component
- *
- * Generic archive layout for displaying a collection of blog posts in a grid.
- * Uses BlogCard.Simple variant for consistent presentation.
- *
- * @deprecated Consider using BlogCard variants directly in page components for better flexibility
- */
 export const CollectionArchive: React.FC<Props> = (props) => {
   const { posts } = props
 

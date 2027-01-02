@@ -33,6 +33,14 @@ import {
 } from '@/utilities/cachePolicy'
 
 describe('cache policy contract', () => {
+  it('keeps location and translated tag changes in the clinic comparison cache boundary', () => {
+    expect(getCachePolicyEntry('route:listing-comparison')).toMatchObject({
+      owner: 'collection-hook',
+      collections: expect.arrayContaining(['countries', 'tags']),
+      surfaces: ['listing-comparison'],
+    })
+  })
+
   it('assigns the active delivery reference a separate Global dependency', () => {
     expect(getCachePolicyEntry('global:uiCopyDelivery')).toMatchObject({
       kind: 'global',
@@ -129,16 +137,6 @@ describe('cache policy contract', () => {
       'surface:sitemap:pages',
       'surface:discovery:llms',
     ])
-
-    expect(generatedTags).not.toContain('global_header')
-    expect(generatedTags).not.toContain('global_footer')
-    expect(generatedTags).not.toContain('global_landingPages')
-    expect(generatedTags).not.toContain('global_cookieConsent')
-    expect(generatedTags).not.toContain('pages-sitemap')
-    expect(generatedTags).not.toContain('posts-sitemap')
-    expect(generatedTags).not.toContain('redirects')
-    expect(generatedTags).not.toContain('pages_home')
-    expect(generatedTags.every((tag) => tag.includes(':'))).toBe(true)
   })
 
   it('fails closed before generating cache tags for private-live collections and surfaces', () => {

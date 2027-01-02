@@ -22,6 +22,10 @@ import type {
 } from '@/features/inquiryModeration/contracts'
 import type { InquiryTranslator } from '@/features/uiCopy/inquiry'
 
+function focusSubmittedHeading(heading: HTMLHeadingElement | null) {
+  heading?.focus()
+}
+
 export type InquiryReportTarget = Pick<InquiryModerationReportInput, 'inquiryId' | 'targetId' | 'targetType'> & {
   preview: string
 }
@@ -76,7 +80,6 @@ export function InquiryReportDialog({
   const reasonRef = React.useRef<HTMLSelectElement>(null)
   const descriptionRef = React.useRef<HTMLTextAreaElement>(null)
   const returnFocusRef = React.useRef<HTMLElement>(null)
-  const submittedHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const locale = useLocale()
   const t = useTranslations('website.inquiry')
   const formValidation = usePublicFormValidation({
@@ -88,10 +91,6 @@ export function InquiryReportDialog({
       },
     },
   })
-
-  React.useEffect(() => {
-    if (status === 'submitted') submittedHeadingRef.current?.focus()
-  }, [status])
 
   const handleOpenChange = (nextOpen: boolean) => {
     onOpenChange(nextOpen)
@@ -152,7 +151,7 @@ export function InquiryReportDialog({
         {status === 'submitted' ? (
           <>
             <DialogHeader className="min-h-10 pr-10 text-left">
-              <DialogTitle ref={submittedHeadingRef} tabIndex={-1}>
+              <DialogTitle ref={focusSubmittedHeading} tabIndex={-1}>
                 {t('inbox.moderation.report.confirmation')}
               </DialogTitle>
               <DialogDescription>{t('inbox.moderation.report.confirmationHelp')}</DialogDescription>
@@ -276,7 +275,6 @@ export function InquiryAppealDialog({
   const [status, setStatus] = React.useState<'editing' | 'submitting' | 'submitted'>('editing')
   const appealRef = React.useRef<HTMLTextAreaElement>(null)
   const returnFocusRef = React.useRef<HTMLElement>(null)
-  const submittedHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const submittedOnCloseRef = React.useRef(false)
   const locale = useLocale()
   const t = useTranslations('website.inquiry')
@@ -288,10 +286,6 @@ export function InquiryAppealDialog({
       },
     },
   })
-
-  React.useEffect(() => {
-    if (status === 'submitted') submittedHeadingRef.current?.focus()
-  }, [status])
 
   const handleOpenChange = (nextOpen: boolean) => {
     submittedOnCloseRef.current = !nextOpen && status === 'submitted'
@@ -345,7 +339,7 @@ export function InquiryAppealDialog({
         {status === 'submitted' ? (
           <>
             <DialogHeader className="min-h-10 pr-10 text-left">
-              <DialogTitle ref={submittedHeadingRef} tabIndex={-1}>
+              <DialogTitle ref={focusSubmittedHeading} tabIndex={-1}>
                 {t('inbox.moderation.appeal.confirmation')}
               </DialogTitle>
               <DialogDescription>{t('inbox.moderation.appeal.confirmationHelp')}</DialogDescription>

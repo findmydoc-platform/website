@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +11,6 @@ vi.mock('@/auth/utilities/loginHandler', () => ({ handleLogin: vi.fn() }))
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()
-  // Keep the installed SDK implementation, with a fresh instance for each browser lifecycle.
   vi.doMock('posthog-js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('posthog-js')>()
     return { ...actual, default: new actual.PostHog() }
@@ -210,7 +207,6 @@ describe('inquiry starts through the rendered clinic form and installed SDK', ()
       fireEvent.input(message, { target: { value: 'Please corect this' } })
       act(() => message.focus())
       expect(starts).toHaveLength(0)
-      // W3C Input Events defines replacement text for accepted spelling/writing suggestions.
       fireEvent(
         message,
         new InputEvent('beforeinput', {
@@ -238,7 +234,6 @@ describe('inquiry starts through the rendered clinic form and installed SDK', ()
       const form = getForm()
       const email = form.getByRole('textbox', { name: 'Email' })
       act(() => email.focus())
-      // jsdom has no native autofill; substitute only the browser's observable marker.
       vi.spyOn(email, 'matches').mockImplementation((selector) => selector === autofillSelector)
       fireEvent.input(email, {
         target: { value: 'autofilled@example.test' },

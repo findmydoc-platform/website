@@ -23,7 +23,6 @@ vi.mock('payload', async (importOriginal) => {
 
 type Control = { id: number; key: string; nonce: string; active: boolean; activatedAt: string | null }
 
-/** Controlled Local API stand-in uses the installed native hook phase names; real ordering remains integration-owned. */
 function captureRuntime(options: { cold?: boolean; loseOwner?: boolean; revokeOperator?: boolean } = {}) {
   let control: Control | undefined = options.cold
     ? undefined

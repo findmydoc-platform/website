@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,7 +10,8 @@ function mockLoginRequest(locale: UiCopyLocale) {
   headers.mockResolvedValue(new Headers({ [UI_COPY_LOCALE_HEADER]: locale }))
 }
 
-;(globalThis as unknown as { React: typeof React }).React = React
+const jsxRuntime = { createElement, Fragment }
+;(globalThis as unknown as { React: typeof jsxRuntime }).React = jsxRuntime
 vi.mock('next/headers', () => ({ headers }))
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
@@ -78,7 +79,7 @@ describe('Patient LoginPage', () => {
     ['en', '/listing-comparison?from=login#results', '/en/listing-comparison?from=login#results'],
     ['en', '/patient/favorites?from=login', '/en/patient/favorites?from=login'],
     ['en', '/en/login/patient?next=/', '/en'],
-  ] as const)('opens the %s destination after a successful sign-in with next=%s', async (locale, next, target) => {
+  ] as const)('passes the redirect destination to the %s login form for next=%s', async (locale, next, target) => {
     mockLoginRequest(locale)
     const LoginPage = await getLoginPage()
 

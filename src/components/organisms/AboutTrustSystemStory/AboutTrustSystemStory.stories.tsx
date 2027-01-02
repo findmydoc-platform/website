@@ -52,7 +52,7 @@ export const Default: Story = {
     if (!firstCard) return
 
     await expect(firstCard.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true')
-    await expect(firstCard).toHaveAttribute('data-active', 'true')
+    await waitFor(() => expect(firstCard).toHaveAttribute('data-active', 'true'))
   },
 }
 
@@ -67,7 +67,7 @@ export const FinalRing: Story = {
     const finalLabel = story.querySelector<HTMLElement>('[data-ring-label="2"]')
     const progressBar = story.querySelector<HTMLElement>('[data-progress-bar]')
 
-    await expect(finalCard).toHaveAttribute('data-active', 'true')
+    await waitFor(() => expect(finalCard).toHaveAttribute('data-active', 'true'))
     await expect(finalLabel).toHaveAttribute('data-visible')
     expect(Number.parseFloat(progressBar?.style.width ?? '0')).toBe(100)
   },

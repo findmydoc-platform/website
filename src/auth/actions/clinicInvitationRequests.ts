@@ -16,7 +16,6 @@ function activeEnvironment() {
     : null
 }
 
-/** An approval hook owns an uncommitted transaction. Its persisted source is the scheduler's handoff. */
 export async function requestInitialClinicInvitation(req: PayloadRequest, clinicStaffId: number | string) {
   const environment = activeEnvironment()
   if (!environment) return 'inactive'
@@ -48,7 +47,6 @@ async function acceptClinicInvitationCommand(
   return !acceptance.deduplicated
 }
 
-/** Explicit privileged renewal; ordinary preparation never clears or bypasses its durable authorization marker. */
 export async function renewExpiredClinicInvitation(
   req: PayloadRequest,
   input: { clinicStaffId: number; expiredActionId: number; dryRun: boolean },
@@ -82,7 +80,6 @@ export async function renewExpiredClinicInvitation(
   }
 }
 
-/** Reads committed candidates only. Failed preparation leaves approval and its retry marker untouched. */
 export async function prepareCommittedClinicInvitations(
   req: PayloadRequest,
   options: { deadline: number; now?: () => number },

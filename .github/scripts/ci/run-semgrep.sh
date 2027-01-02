@@ -5,7 +5,6 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 semgrep_bin="${SEMGREP_BIN:-semgrep}"
 
-# Keep this list to low-noise packs that already pass on this repository.
 configs=(
   p/javascript
   p/owasp-top-ten

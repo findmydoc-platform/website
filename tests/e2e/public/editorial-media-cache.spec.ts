@@ -7,7 +7,6 @@ import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 import { buildRichText } from '../../fixtures/richText'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 
-// Give the editorial suite its own origin, separate from the clinic cache suite.
 const clinicBaseURL = new URL(resolvePlaywrightBaseURL({ E2E_PORT: '3000', ...process.env }))
 const origin = `http://localhost:${Number(clinicBaseURL.port || 80) + 1}`
 test.use({ baseURL: origin })
@@ -138,7 +137,6 @@ test('a warmed public Post serves current image bytes after a same-name replacem
       for (const [label, url] of Object.entries(links)) {
         const { channels } = await sharp(await readImage(url)).stats()
         for (const [channel, expected] of expectedColor.entries()) {
-          // The optimizer can re-encode the rendered image.
           expect(Math.abs(channels[channel]!.mean - expected), `${label} RGB channel ${channel}`).toBeLessThan(3)
         }
       }
@@ -152,7 +150,6 @@ test('a warmed public Post serves current image bytes after a same-name replacem
     await expectStatus(updated, 200, 'Replace synthetic editorial image')
     expect((await updated.json()).doc.id).toBe(media.id)
 
-    // Reload the same published URL without republishing the Post or bypassing the cache.
     await expectPublicImages(replacement, [0, 0, 255])
   } finally {
     const post = postPath ? await request.delete(postPath, { headers }) : undefined

@@ -42,8 +42,17 @@ erDiagram
   [Clinic groups](../security/clinic-groups.md) ·
   [Staff assignments](../security/clinic-staff-assignments.md)
 - A treatment is a shared definition. Each clinic treatment offering carries that clinic's price and availability.
-  Doctor treatment and specialty records describe a doctor's practice independently of a clinic's offers.
+  A doctor treatment assignment links the doctor to a catalogue treatment. The Website resolves the
+  [assigned offer](../integrations/clinic-dashboard-api.md#doctor-treatment-assignments) by that treatment
+  and the doctor's clinic. A specialty record alone creates no assignment.
   [Treatment definitions](../../GLOSSARY.md#treatments)
+- Only platform staff can read a treatment's `averagePrice`. It includes every active offer with a valid EUR
+  price, including zero and offers from clinics awaiting publication. The mean can include fractions of a cent.
+  It is `null` when no offer qualifies. The [offer hooks](../../src/collections/ClinicTreatments/hooks/updateAveragePrices.ts)
+  lock the affected [catalogue entries](../../src/features/clinicPairs/catalogue.ts) in a consistent order before
+  reading prices. They recalculate each mean once per write in the same transaction. Prices follow the
+  [field normalization rules](../../src/collections/ClinicTreatments/priceValidation.ts). An unchanged contribution
+  skips the calculation. An unchanged mean leaves the treatment record untouched.
 
 ## Patient interactions and reviews
 

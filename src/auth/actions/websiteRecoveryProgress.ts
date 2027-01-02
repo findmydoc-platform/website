@@ -16,7 +16,6 @@ const schema = z
   .strict()
 type Progress = z.infer<typeof schema>
 
-/** One bounded, server-written progress slot per environment; no credentials, identity or action journal. */
 export function websiteRecoveryProgress(action: AuthAction, environment: string, keys: readonly RecoveryKey[]) {
   const field = `findmydoc_recovery_progress_v1_${environment}`
   const expiresAt = Date.parse(action.expiresAt)
@@ -48,7 +47,6 @@ export function websiteRecoveryProgress(action: AuthAction, environment: string,
       execution.assertActive()
       const admin = await createAdminClient(execution.signal)
       execution.assertActive()
-      // Send only our reserved key. GoTrue merges top-level metadata; never send a copied role/metadata object.
       const result = await admin.auth.admin.updateUserById(action.supabaseSubject!, {
         app_metadata: { [field]: schema.parse({ operation: operations[0]!, expiresAt, state, attempt }) },
       })

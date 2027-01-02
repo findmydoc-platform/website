@@ -59,7 +59,6 @@ function visibleLabel(value: string): string {
 }
 
 export async function authorizeUiCopyPreview(req: PayloadRequest): Promise<Response | z.infer<typeof catalog>> {
-  // Bearer credentials go through the Website's Supabase authentication strategy.
   const token = req.headers.get('authorization')?.match(/^GitHubOIDC (\S+)$/)?.[1]
   const workflowSha = process.env.UI_COPY_PREVIEW_WORKFLOW_SHA
   const operatorId = process.env.UI_COPY_PREVIEW_OPERATOR_ID
@@ -106,7 +105,6 @@ export function compatibleWithPreviewBuild({ de, en }: { de: string; en: string 
   try {
     const german: unknown = JSON.parse(de)
     const english: unknown = JSON.parse(en)
-    // The shared layout keeps the consent controls mounted when visitors leave the reset route.
     return (
       compatible(german, packagedGerman) &&
       compatible(english, packagedEnglish) &&

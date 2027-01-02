@@ -3,7 +3,6 @@ import type { CollectionConfig } from 'payload'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 
-/** Patient intake for platform moderation. A report does not update the review. */
 export const ReviewReports: CollectionConfig = {
   slug: 'reviewReports',
   labels: { singular: 'Review report', plural: 'Review reports' },

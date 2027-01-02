@@ -5,14 +5,20 @@ import {
   clinicTreatmentUpdateAccess,
   clinicTreatmentReadAccess,
   guardClinicTreatmentOperation,
+  guardOfferDelete,
   guardClinicTreatmentChange,
   verifyClinicTreatmentOperation,
 } from '@/features/clinicDashboard/treatments/authorization'
-import { updateAveragePriceAfterChange } from './hooks/updateAveragePriceAfterChange'
-import { updateAveragePriceAfterDelete } from './hooks/updateAveragePriceAfterDelete'
+import {
+  prepareAveragePrices,
+  collectPriceChange,
+  collectPriceDeletion,
+  updateAveragePrices,
+} from './hooks/updateAveragePrices'
 import { stableIdBeforeChangeHook, stableIdField } from '@/collections/common/stableIdField'
 import { revalidateClinicTreatmentChange, revalidateClinicTreatmentDelete } from '@/hooks/revalidateClinicSurfaces'
 import { normalizeClinicTreatmentPrice, validateClinicTreatmentPrice } from './priceValidation'
+import { offerDetails } from './offerDetails'
 
 export const ClinicTreatments: CollectionConfig = {
   slug: 'clinictreatments',
@@ -22,7 +28,7 @@ export const ClinicTreatments: CollectionConfig = {
   },
   admin: {
     group: 'Medical Network',
-    description: 'Treatments offered by clinics with EUR prices and public activation status',
+    description: 'Clinic offers, estimated costs in EUR and public availability',
     useAsTitle: 'id',
     defaultColumns: ['clinic', 'treatment', 'price', 'active'],
   },
@@ -30,15 +36,16 @@ export const ClinicTreatments: CollectionConfig = {
     read: clinicTreatmentReadAccess,
     create: clinicTreatmentCreateAccess,
     update: clinicTreatmentUpdateAccess,
-    delete: isPlatformStaff, // Only Platform can delete
+    delete: isPlatformStaff,
   },
   timestamps: true,
   hooks: {
-    beforeOperation: [guardClinicTreatmentOperation],
+    beforeOperation: [guardClinicTreatmentOperation, prepareAveragePrices],
     beforeChange: [stableIdBeforeChangeHook, guardClinicTreatmentChange],
-    afterOperation: [verifyClinicTreatmentOperation],
-    afterChange: [updateAveragePriceAfterChange, revalidateClinicTreatmentChange],
-    afterDelete: [updateAveragePriceAfterDelete, revalidateClinicTreatmentDelete],
+    beforeDelete: [guardOfferDelete],
+    afterOperation: [verifyClinicTreatmentOperation, updateAveragePrices],
+    afterChange: [collectPriceChange, revalidateClinicTreatmentChange],
+    afterDelete: [collectPriceDeletion, revalidateClinicTreatmentDelete],
   },
   fields: [
     stableIdField(),
@@ -53,9 +60,11 @@ export const ClinicTreatments: CollectionConfig = {
         beforeValidate: [({ value }) => normalizeClinicTreatmentPrice(value)],
       },
       admin: {
-        description: 'Price the clinic charges in EUR, with at most two decimal places',
+        description:
+          "Enter the clinic's non-binding estimate for a typical case in EUR. Use zero or more, with up to two decimal places.",
       },
     },
+    offerDetails,
     {
       name: 'active',
       label: 'Publicly Offered',

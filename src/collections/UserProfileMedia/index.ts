@@ -63,14 +63,6 @@ const ownerFilter = (req: PayloadRequest): Where | null => {
   const user = req?.user
   if (!user) return null
   if (!['platformStaff', 'clinicStaff', 'patients'].includes(user.collection)) return null
-  // NOTE: The `user` field on this collection is a polymorphic relationship stored
-  // by Payload as an object with `{ relationTo, value }`. To scope queries to
-  // media owned by the current authenticated user, we must match BOTH:
-  // - `user.relationTo`: the underlying principal collection
-  // - `user.value`: the related document id
-  // Using an `and` condition here ensures the filter shape aligns with how Payload
-  // persists polymorphic relationships in the database and avoids returning media
-  // from other collections or users that might share the same numeric id.
   const filter: Where = {
     and: [{ 'user.relationTo': { equals: user.collection } }, { 'user.value': { equals: user.id } }],
   }
@@ -205,9 +197,6 @@ export const UserProfileMedia: CollectionConfig = {
         | number
         | { relationTo?: string; collection?: string; value?: string | number; id?: string | number }
 
-      // NOTE: When creating media via an `upload` field (for example a profile image),
-      // Payload can submit the file before `user` is present. In that case we allow
-      // the create and rely on the beforeChange hook to set `user` to the requester.
       if (incomingOwner == null) return true
 
       return ownerMatches(req, incomingOwner)
@@ -232,7 +221,6 @@ export const UserProfileMedia: CollectionConfig = {
         message: 'createdBy cannot be changed once set',
         extractId: extractPolymorphicRelationKey,
       }),
-      // Default owner (user) for self-service uploads when omitted by the client.
       async ({ data, operation, req }) => {
         const draft = { ...(data || {}) } as Partial<UserProfileMediaType>
 
@@ -255,7 +243,6 @@ export const UserProfileMedia: CollectionConfig = {
 
         return draft
       },
-      // Stamp createdBy from every direct principal and prevent client-side spoofing.
       async ({ data, operation, req }) => {
         const draft = { ...(data || {}) } as Partial<UserProfileMediaType>
         if (
@@ -263,7 +250,6 @@ export const UserProfileMedia: CollectionConfig = {
           req?.user &&
           ['platformStaff', 'clinicStaff', 'patients'].includes(req.user.collection)
         ) {
-          // Always overwrite on create to prevent client-side spoofing.
           draft.createdBy = {
             relationTo: req.user.collection as 'platformStaff' | 'clinicStaff' | 'patients',
             value: req.user.id,
@@ -271,7 +257,6 @@ export const UserProfileMedia: CollectionConfig = {
         }
         return draft
       },
-      // Compute storage using hashed folder key under the owning user id
       beforeChangeComputeStorage({
         ownerField: 'user',
         key: { type: 'hash' },

@@ -15,7 +15,8 @@ import {
 } from '@/features/inquiryCommunication/service'
 import type { InquiryAttachmentStorageGateway } from '@/features/inquiryCommunication/storage'
 import { deriveDatabaseConfig } from '../../scripts/test-database-harness.mjs'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -69,7 +70,6 @@ describe('inquiry attachment quotas with PostgreSQL', { concurrent: false }, () 
   let foreignClinicActor: ActorFixture
   let concurrencyTarget: ActorFixture
   const createdClinicIds: number[] = []
-  const createdDoctorIds: number[] = []
   const createdInquiryIds: Array<number | string> = []
   const createdPatientIds: Array<number | string> = []
   const createdStaffIds: Array<number | string> = []
@@ -168,17 +168,10 @@ describe('inquiry attachment quotas with PostgreSQL', { concurrent: false }, () 
 
     const clinicFixtures = []
     for (let index = 0; index < 4; index += 1) {
-      const fixture = await createClinicFixture(payload, city.id, {
+      const fixture = await createPublicClinicFixture(payload, city.id, {
         clinicIndex: index,
         doctorIndex: index,
         slugPrefix: `${slugPrefix}-${index + 1}`,
-      })
-      await payload.update({
-        collection: 'clinics',
-        data: { status: 'approved' },
-        depth: 0,
-        id: fixture.clinic.id,
-        overrideAccess: true,
       })
       const clinicStaff = await createClinicTestUser(payload, {
         createdStaffIds,
@@ -188,7 +181,6 @@ describe('inquiry attachment quotas with PostgreSQL', { concurrent: false }, () 
       })
       await asClinicScopedPayloadUser(payload, clinicStaff, fixture.clinic.id)
       createdClinicIds.push(fixture.clinic.id)
-      createdDoctorIds.push(fixture.doctor.id)
       clinicFixtures.push(fixture)
     }
 
@@ -245,11 +237,8 @@ describe('inquiry attachment quotas with PostgreSQL', { concurrent: false }, () 
         await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true, trash: true })
       }
       await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-      for (const id of createdDoctorIds) {
-        await payload.delete({ collection: 'doctors', id, overrideAccess: true, trash: true })
-      }
       for (const id of createdClinicIds) {
-        await payload.delete({ collection: 'clinics', id, overrideAccess: true, trash: true })
+        await cleanupClinicFixture(payload, id)
       }
     }
     await sqlClient?.end().catch(() => undefined)

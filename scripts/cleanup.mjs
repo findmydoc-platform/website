@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-// Remove only generated artifacts and caches so archived worktrees stay small.
 const cleanupTargets = [
   'node_modules',
   '.next',

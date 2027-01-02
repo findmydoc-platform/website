@@ -11,6 +11,7 @@ import { candidate, stubPreviewWorkflow, stubWorkflowIssuer, workflowHeaders } f
 import { previewStorage } from '../fixtures/uiCopyStorage'
 import { mockUsers } from '../unit/helpers/mockUsers'
 import { PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
+import { listOpenCopyDraftReferences } from '@/features/uiCopy/author/drafts'
 import { personalRuntimeMessages, runtimeMessages, teamRuntimeMessages } from '@/i18n/runtimeCatalog'
 import {
   collectCopyArtifacts,
@@ -116,7 +117,6 @@ it('activates only a complete immutable catalog and rejects a second initializat
     expect((await read()).activeCommit).toBeUndefined()
 
     const competitor = { ...candidate('Parallelversand'), commit: 'b'.repeat(40), pull: 92 }
-    // The competing initialization cannot replace the first immutable catalog.
     vi.mocked(revalidateTag).mockClear()
     const attempts = await Promise.all([submit(), submit(competitor)])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
@@ -175,7 +175,7 @@ const submitReview = (body: ReturnType<typeof candidate> & { draft: string; pull
   })
 
 const editorOrigin = 'https://editor-fixture.findmydoc.eu'
-const websiteOrigin = 'https://website.example.test'
+const websiteOrigin = 'https://preview.findmydoc.eu'
 
 function editorRequest(
   path: string,
@@ -199,6 +199,7 @@ function editorRequest(
       request: new Request(websiteOrigin + '/api/ui-copy/editor/' + path, {
         method: body === undefined ? 'GET' : 'POST',
         headers: {
+          host: new URL(websiteOrigin).host,
           origin,
           'content-type': 'application/json',
           ...(lease && { 'x-findmydoc-editor-lease': lease }),
@@ -236,6 +237,13 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   stubPreviewWorkflow()
   stubReviewWorkflow()
   vi.stubEnv('VERCEL', '1')
+  vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_offlinepreview')
+  vi.stubEnv('VERCEL_TARGET_ENV', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_SERVER_URL', websiteOrigin)
+  vi.stubEnv('RELEASE_VERSION', undefined)
+  vi.stubEnv('UI_COPY_EDITOR_SERVICE_ORIGIN', undefined)
   vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', randomUUID())
   const serviceToken = randomUUID()
@@ -266,8 +274,14 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const exp = Math.floor(Date.now() / 1000) + 86400
   const user = { id, email, app_metadata: { user_type: 'platform' }, user_metadata: {} }
   const accessTokens = new Map<string, typeof user>()
-  async function signIn(account = user) {
-    const token = await new SignJWT({ sub: account.id, session_id: randomUUID(), role: 'authenticated' })
+  async function signIn(account = user, method: 'password' | 'oauth' = 'password') {
+    const token = await new SignJWT({
+      sub: account.id,
+      session_id: randomUUID(),
+      role: 'authenticated',
+      aud: 'authenticated',
+      amr: [{ method, timestamp: Math.floor(Date.now() / 1000) }],
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime(exp)
@@ -306,8 +320,10 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const englishCommit = 'd'.repeat(40)
   const sharedGermanCommit = '1'.repeat(40)
   const sharedCommit = 'ab'.repeat(20)
+  const moderationCommit = 'cd'.repeat(20)
   const resetKey = 'auth.passwordRecovery.request.submit'
   const sharedKey = 'website.chrome.navigation.clinicPartners'
+  const moderationKey = 'website.inquiry.inbox.moderation.category.harassment-threats'
   const sharedLabel = 'Explore our partner clinics'
   const germanShared = 'Unser Partnernetz finden'
   function copyCandidate(label: string) {
@@ -395,6 +411,15 @@ it('shows only successfully prepared saves to the author, fixes team review and 
             placeholders: [],
           },
           {
+            key: moderationKey,
+            values: {
+              de: JSON.parse(source.de).website.inquiry.inbox.moderation.category['harassment-threats'],
+              en: JSON.parse(source.en).website.inquiry.inbox.moderation.category['harassment-threats'],
+            },
+            description: 'Moderation category',
+            placeholders: [],
+          },
+          {
             key: 'website.test.withoutPreview',
             values: { de: 'Test ohne Ziel', en: 'Text without a target' },
             description: 'Fixture placeholder',
@@ -413,6 +438,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
         const bundle = JSON.parse(prior[locale as 'de' | 'en'])
         if (key === resetKey) bundle.auth.passwordRecovery.request.submit = label
         if (key === sharedKey) bundle.website.chrome.navigation.clinicPartners = label
+        if (key === moderationKey) bundle.website.inquiry.inbox.moderation.category['harassment-threats'] = label
         catalog.files[locale as 'de' | 'en'] = JSON.stringify(bundle)
         if (key === sharedKey && locale === 'de') {
           const fallback = JSON.parse(prior.en)
@@ -434,7 +460,9 @@ it('shows only successfully prepared saves to the author, fixes team review and 
               ? englishCommit
               : expectedCommit === englishCommit
                 ? sharedGermanCommit
-                : sharedCommit
+                : expectedCommit === sharedGermanCommit
+                  ? sharedCommit
+                  : moderationCommit
       preparedCatalogs.set(commit, catalog.files)
       return Response.json({ ...catalog, commit })
     }
@@ -445,7 +473,6 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   const active = { ...fixture, commit: previous.activeCommit ?? fixture.commit }
   try {
     if (previous.activeCommit) {
-      // The initialization test already exercised the Global. This test has its own private storage fixture.
       for (const locale of ['de', 'en'] as const) {
         storage.files.set(`/private-copy/catalogs/${active.commit}/${locale}.json`, active.files[locale])
       }
@@ -464,6 +491,8 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       ).toBe(200)
     }
 
+    const unapproved = await editorRequest('active', { cookie: await signIn(user, 'oauth') })
+    expect(unapproved.status).toBe(401)
     const view = await editorRequest('active', { cookie })
     expect(view.status).toBe(200)
     expect(await view.json()).toEqual({ commit: active.commit, label: 'Aktiver Reset-Text' })
@@ -481,7 +510,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       previewPath: `/ui-copy-preview/${draft.id}/session/${draft.lease}`,
     })
 
-    const originalIdentity = `${draft.id}/session/${draft.lease}`
+    let originalIdentity = `${draft.id}/session/${draft.lease}`
     const draftMessages = (login = cookie, identity = originalIdentity, locale: 'de' | 'en' = 'de') =>
       sessions.run(login, () =>
         requestHeaders.run(new Headers({ [PERSONAL_COPY_PREVIEW_HEADER]: identity }), () =>
@@ -570,6 +599,47 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     storage.blocked.clear()
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
     expect(await (await submitReview(review, await reviewHeaders(review))).json()).toEqual(preparedReview)
+
+    const retentionReq = await createLocalReq({}, payload)
+    const day = 86_400_000
+    const retentionStart = Date.now()
+    const otherReviews = evidencePulls(await copyArtifacts(retentionReq))
+      .filter((pull) => pull !== review.pull)
+      .map((pull) => ({ pull, head: active.commit, state: 'open' as const }))
+    const closedReview = (at: number) => [
+      ...otherReviews,
+      {
+        pull: review.pull,
+        head: firstCommit,
+        state: 'closed' as const,
+        closedAt: retentionStart - day,
+        closureId: 1,
+        observedAt: at,
+      },
+    ]
+    expect((await editorRequest(`drafts/${draft.id}/end`, { cookie, lease: draft.lease, body: {} })).status).toBe(204)
+    await collectCopyArtifacts(
+      retentionReq,
+      closedReview(retentionStart),
+      await listOpenCopyDraftReferences(retentionReq),
+      retentionStart,
+    )
+    const reopenedOnce = await editorRequest(`drafts/${draft.id}/open`, { cookie, body: {} })
+    expect(reopenedOnce.status).toBe(200)
+    draft.lease = (await reopenedOnce.json()).lease
+    expect((await editorRequest(`drafts/${draft.id}/end`, { cookie, lease: draft.lease, body: {} })).status).toBe(204)
+    await collectCopyArtifacts(
+      retentionReq,
+      closedReview(retentionStart + 30 * day),
+      await listOpenCopyDraftReferences(retentionReq),
+      retentionStart + 30 * day,
+    )
+    expect(label(await teamMessages())).toBe('Erste Fassung')
+    const reopenedTwice = await editorRequest(`drafts/${draft.id}/open`, { cookie, body: {} })
+    expect(reopenedTwice.status).toBe(200)
+    draft.lease = (await reopenedTwice.json()).lease
+    originalIdentity = `${draft.id}/session/${draft.lease}`
+
     const delivery = await editorRequest(`drafts/${draft.id}/delivery-status`, {
       cookie,
       lease: draft.lease,
@@ -730,6 +800,7 @@ it('shows only successfully prepared saves to the author, fixes team review and 
     const saveShared = (key = sharedKey) =>
       editCopy({ expectedCommit: sharedGermanCommit, locale: 'en', key, label: sharedLabel })
     expect((await saveShared('cookieConsent.settings.title')).status).toBe(422)
+    expect((await saveShared('website.__proto__.title')).status).toBe(422)
     expect((await saveShared('website.inquiry.form.consent')).status).toBe(422)
     expect((await saveShared('website.chrome.footer.disclaimer')).status).toBe(422)
     expect((await saveShared('website.chrome.footer.copyright')).status).toBe(422)
@@ -759,6 +830,17 @@ it('shows only successfully prepared saves to the author, fixes team review and 
       ]),
     )
     expect(label(await teamMessages(otherSession))).toBe('Erste Fassung')
+
+    const moderation = await editCopy({
+      expectedCommit: sharedCommit,
+      locale: 'en',
+      key: moderationKey,
+      label: 'Report harassment',
+    })
+    expect(await moderation.json()).toEqual({ commit: moderationCommit, label: 'Report harassment' })
+    expect(await draftMessages(cookie, `${draft.id}/session/${reopenedAgain.lease}`, 'en')).toMatchObject({
+      website: { inquiry: { inbox: { moderation: { category: { 'harassment-threats': 'Report harassment' } } } } },
+    })
 
     preparedCatalogs.set(published.commit, published.files)
     vi.stubEnv('UI_COPY_PRODUCTION_READ_TOKEN', productionReader)
@@ -830,10 +912,15 @@ it('shows only successfully prepared saves to the author, fixes team review and 
 
     vi.stubEnv('VERCEL', undefined)
     vi.stubEnv('UI_COPY_EDITOR_ORIGIN', localEditor)
-    expect(
-      (await editorRequest('library', { cookie, origin: localEditor, oidcToken: 'local-header-fixture' })).status,
-    ).toBe(200)
-    expect(editorRequests.at(-1)).toEqual({ path: '/internal/catalog', token: null })
+    const inconsistent = await editorRequest('library', {
+      cookie,
+      origin: localEditor,
+      oidcToken: 'local-header-fixture',
+    })
+    expect(inconsistent.status).toBe(401)
+    expect(await inconsistent.json()).toEqual({ error: 'sign_in_required' })
+    expect(editorRequests).toHaveLength(callsBeforeDeniedRequests)
+    vi.stubEnv('VERCEL', '1')
     vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
 
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()
@@ -974,7 +1061,6 @@ it('activates verified exact review bytes, serializes competing requests, and re
       submit(activate(competing, '102', afterFirst), 'activate', '102'),
     ])
     expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409])
-    // A replay of a completed run cannot use a newer snapshot to write again.
     const reissued = await state('100')
     expect(reissued.completed).toBe(true)
     expect((await submit(activate(first, '100', reissued), 'activate', '100')).status).toBe(409)
@@ -1273,11 +1359,9 @@ it('retires a closed team review only after an uninterrupted observed window and
     })
     expect(kept()).toBe(true)
 
-    // GitHub was reopened and closed again between sweeps.
     await collectCopyArtifacts(req, closed(20, at(33), at(35)), [], at(35))
     expect(kept()).toBe(true)
     await collectCopyArtifacts(req, open, [], at(40))
-    // The closed team review is also the latest successfully prepared revision of a separate open draft.
     await collectCopyArtifacts(req, closed(30, at(41), at(42)), [authored], at(42))
     await collectCopyArtifacts(req, closed(30, at(41), at(80)), [authored], at(80))
     expect(kept()).toBe(true)
@@ -1298,7 +1382,6 @@ it('retires a closed team review only after an uninterrupted observed window and
     allowRemoval.resolve()
     expect(await deleting).toMatchObject({ removed: 1 })
 
-    // A GitHub reopen after the app has committed retirement does not resurrect this immutable link.
     expect(evidencePulls(await copyArtifacts(req))).not.toContain(pull)
     expect(await collectCopyArtifacts(req, open, [], at(112))).toBeNull()
     expect(await collectCopyArtifacts(req, otherReviews, [authored], at(112))).not.toBeNull()

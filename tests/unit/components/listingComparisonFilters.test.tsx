@@ -1,9 +1,9 @@
-// @vitest-environment jsdom
 import englishMessages from '@findmydoc-platform/ui-copy/en.json'
 import { getListingFilterMessages } from '@/features/listingComparison/filterCopy'
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { stubResizeObserver } from '../helpers/resizeObserver'
 
 import { ListingComparisonFilters } from '@/app/(frontend)/listing-comparison/ListingComparisonFilters.client'
 
@@ -49,19 +49,7 @@ const openMedicalSpecialtyAndTreatmentSections = {
 
 describe('ListingComparisonFilters', () => {
   beforeAll(() => {
-    class ResizeObserverMock {
-      observe() {
-        return undefined
-      }
-      unobserve() {
-        return undefined
-      }
-      disconnect() {
-        return undefined
-      }
-    }
-
-    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+    stubResizeObserver()
   })
 
   afterAll(() => {
@@ -210,6 +198,25 @@ describe('ListingComparisonFilters', () => {
       expect(lastCall?.specialty).toBe('dental')
       expect(lastCall?.treatments).toEqual(['dental-implant'])
     })
+  })
+
+  it('announces an empty treatment search and clears the status when matches return', () => {
+    render(
+      <ListingComparisonFilters
+        messages={{ ...filterMessages, noMatchingTreatments: 'No match in this list' }}
+        specialtyOptions={specialtyOptions}
+        treatmentGroups={treatmentGroups}
+        defaultOpenSections={openTreatmentSection}
+      />,
+    )
+
+    const search = screen.getByRole('textbox')
+    const status = screen.getByRole('status')
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(status).toHaveTextContent('No match in this list')
+    fireEvent.change(search, { target: { value: 'dental' } })
+    expect(status).toBeEmptyDOMElement()
+    expect(screen.getByRole('checkbox', { name: 'Dental implant' })).toBeVisible()
   })
 
   it('keeps selected treatments visible even when search text does not match them', () => {

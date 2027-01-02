@@ -31,7 +31,8 @@ import {
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 import type { InquiryAttachment } from '@/payload-types'
 import { cleanupSyntheticInquiryAttachmentObjects } from '../fixtures/cleanupSyntheticInquiryAttachmentObjects'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createTinyPngFile } from '../fixtures/mediaFile'
 import { testSlug } from '../fixtures/testSlug'
@@ -150,7 +151,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
     const city = cities.docs[0]
     if (!city) throw new Error('Expected baseline city')
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
 
@@ -229,8 +230,7 @@ describe('inquiry communication storage with Payload and S3Mock', () => {
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
   }, 60_000)
 
   it('uploads to a private draft key, seals once, binds, and grants only participant read access', async () => {

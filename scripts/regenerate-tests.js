@@ -6,15 +6,12 @@ const path = require('path')
 const COLLECTIONS_DIR = path.join(__dirname, '../src/collections')
 const TESTS_DIR = path.join(__dirname, '../tests/unit/access-matrix')
 
-// Map of access function names to their behavior patterns
 const ACCESS_PATTERNS = {
-  // Simple boolean functions
   isPlatformStaff: { type: 'boolean', platform: true, others: false },
   isClinicStaff: { type: 'boolean', clinic: true, others: false },
   isPatient: { type: 'boolean', patient: true, others: false },
   anyone: { type: 'boolean', all: true },
 
-  // Scope filter functions
   platformOnlyOrPublished: {
     type: 'mixed',
     platform: true,
@@ -42,7 +39,6 @@ function extractAccessPattern(collectionContent, operation) {
 
   const accessCode = match[1].trim()
 
-  // Handle inline functions
   if (accessCode === '() => false') {
     return { type: 'boolean', all: false }
   }
@@ -50,14 +46,12 @@ function extractAccessPattern(collectionContent, operation) {
     return { type: 'boolean', all: true }
   }
 
-  // Handle function calls with req parameter
   const funcCallMatch = accessCode.match(/\(\{\s*req\s*\}\)\s*=>\s*(\w+)\(\{\s*req\s*\}\)/)
   if (funcCallMatch) {
     const funcName = funcCallMatch[1]
     return ACCESS_PATTERNS[funcName] || null
   }
 
-  // Handle direct function references
   const directFuncMatch = accessCode.match(/^(\w+)$/)
   if (directFuncMatch) {
     const funcName = directFuncMatch[1]
@@ -81,7 +75,6 @@ function generateTestAssertions(pattern, operation) {
     } else if (pattern.all === false) {
       assertions.push('expect(result).toBe(false)')
     } else {
-      // Conditional boolean
       const conditions = []
       if (pattern.platform) conditions.push("userType === 'platform'")
       if (pattern.clinic) conditions.push("userType === 'clinic'")
@@ -110,7 +103,6 @@ function generateTestAssertions(pattern, operation) {
   } else if (pattern.type === 'scope') {
     assertions.push('if (user) {')
     if (typeof pattern.authenticated === 'object') {
-      // Replace placeholders with actual values
       const expected = JSON.stringify(pattern.authenticated).replace('"USER_ID"', 'user.id')
       assertions.push(`  expect(result).toEqual(${expected})`)
     } else {
@@ -194,7 +186,6 @@ function main() {
   for (const [slug, row] of Object.entries(matrix.collections)) {
     const collectionName = row.displayName
 
-    // Find the collection file
     const possiblePaths = [
       path.join(COLLECTIONS_DIR, `${collectionName}.ts`),
       path.join(COLLECTIONS_DIR, `${collectionName}/index.ts`),
@@ -216,7 +207,6 @@ function main() {
 
     const collectionContent = fs.readFileSync(collectionPath, 'utf8')
 
-    // Extract access patterns
     const accessPatterns = {
       create: extractAccessPattern(collectionContent, 'create'),
       read: extractAccessPattern(collectionContent, 'read'),
@@ -224,7 +214,6 @@ function main() {
       delete: extractAccessPattern(collectionContent, 'delete'),
     }
 
-    // Generate test file
     const testContent = generateTestFile(slug, collectionName, accessPatterns)
     const testPath = path.join(TESTS_DIR, `${slug}.permission.test.ts`)
 

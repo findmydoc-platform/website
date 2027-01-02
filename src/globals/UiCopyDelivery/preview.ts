@@ -26,7 +26,6 @@ export async function activeUiCopyCommit(payload: Payload, req?: PayloadRequest)
     select: { activeCommit: true },
     req,
   })
-  // An uninitialized Payload Global has no row yet. A malformed stored reference must fail closed.
   if (id == null && activeCommit == null) return null
   if (typeof activeCommit !== 'string' || !/^[a-f0-9]{40}$/.test(activeCommit)) {
     throw new Error('Invalid active Product UI Copy reference')

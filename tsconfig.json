@@ -58,6 +58,7 @@
     },
     "types": [
       "vitest/globals",
+      "@vitest/browser-playwright",
       "node"
     ]
   },
@@ -73,6 +74,7 @@
   ],
   "exclude": [
     "node_modules",
+    ".stryker-tmp",
     ".next/types",
     "tmp"
   ]

@@ -48,7 +48,6 @@ async function find(req: PayloadRequest, collection: string, recordId: unknown):
   return (result.docs[0] as Source | undefined) ?? null
 }
 
-/** Final appeal events address only their stored participants, never their platform decision actor. */
 export function createModerationAppealDecidedCatalogEntry(req: PayloadRequest): CatalogEntry<Command> {
   async function load(command: Command, actor?: string | null) {
     const event = await find(req, 'inquiryModerationEvents', command.moderationEventId)

@@ -34,7 +34,11 @@ import {
 import { copyDraftBaseArtifact, readCopyDraftBase } from '@/features/uiCopy/author/base'
 import { currentCopyAuthor, type CopyAuthor } from '@/features/uiCopy/author/session'
 import { withUiCopyDeliveryGuard } from '@/features/uiCopy/delivery/guard'
-import { expiredCopyArtifact, registerCopyArtifact } from '@/features/uiCopy/delivery/retention'
+import {
+  expiredCopyArtifact,
+  protectExistingTeamCopyArtifact,
+  registerCopyArtifact,
+} from '@/features/uiCopy/delivery/retention'
 import { readProductionCopy } from '@/features/uiCopy/delivery/published'
 import { copyDraftDeliveryStatus } from '@/features/uiCopy/delivery/status'
 import { copyEditorBrowserMode } from '@/features/uiCopy/editorOrigins'
@@ -235,12 +239,10 @@ async function save(req: PayloadRequest, author: CopyAuthor) {
     const { expectedCommit, key, label, locale } = edit.data
     if (locale && locale !== current.locale) return failure(409)
     const saved = await latestCopySave(req, id)
-    // Keep requests from the pilot editor compatible with drafts that now contain several messages.
     const mappedKey = key ?? (saved?.digests ? resetSubmitKey : undefined)
     const editLocale = mappedKey ? (locale ?? 'de') : locale
     if (mappedKey && (editLocale !== current.locale || !editableCopyKey(mappedKey))) return failure(422)
     if ((saved?.commit ?? current.baseCommit) !== expectedCommit) {
-      // A retry can recover a successful response that the browser did not receive.
       const prior = await latestCopySave(req, id, expectedCommit)
       if (!prior || prior.commit !== saved?.commit) return failure(409)
       const sameEdit = mappedKey
@@ -327,7 +329,6 @@ async function editorLibrary(req: PayloadRequest) {
 async function createDraft(req: PayloadRequest, author: CopyAuthor) {
   const body = await req.json?.().catch(() => undefined)
   const choice = baseRequest.safeParse(body)
-  // Older editor clients had no base field and only supported the isolated Preview pilot.
   const legacy = (!req.headers.has('content-type') && body === undefined) || z.strictObject({}).safeParse(body).success
   if (!choice.success && !legacy) return failure(400)
   const selected = choice.success ? choice.data : undefined
@@ -394,7 +395,10 @@ async function openDraft(req: PayloadRequest, author: CopyAuthor) {
         )
         const baseLabel = activeResetLabel(base)
         await registerCopyArtifact(req, baseArtifact)
-        if (saved) await registerCopyArtifact(req, { draft: id, commit: saved.commit })
+        if (saved) {
+          await registerCopyArtifact(req, { draft: id, commit: saved.commit })
+          await protectExistingTeamCopyArtifact(req, saved.commit)
+        }
         const lease = await reopenCopyDraft(req, current, author)
         return Response.json({
           id,

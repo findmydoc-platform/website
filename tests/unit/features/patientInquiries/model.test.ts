@@ -116,6 +116,26 @@ describe('patient inquiries model', () => {
     expect(appended.queue.data?.nextCursor).toBeUndefined()
   })
 
+  it.each([
+    { type: 'read-position-updated', inquiryId: 'inquiry-1', unread: { count: 0, isUnread: false } },
+    { type: 'send-succeeded', inquiry: detail({ revision: 3 }) },
+  ] as const)('keeps pagination pending when $type arrives during a queue refresh', (action) => {
+    const scope = { filter: 'all', limit: 25 } as const
+    const firstPage = queue({ nextCursor: 'page-2' })
+    let state = patientInquiriesReducer(createInitialPatientInquiriesState('inquiry-1'), {
+      type: 'queue-loaded',
+      scope,
+      queue: firstPage,
+    })
+    state = patientInquiriesReducer(state, { type: 'queue-load-more-started', scope })
+    state = patientInquiriesReducer(state, { type: 'queue-loading', scope })
+    state = patientInquiriesReducer(state, action)
+    expect(state.queue.loadingMore).toBe(true)
+
+    state = patientInquiriesReducer(state, { type: 'queue-loaded', scope, queue: firstPage })
+    expect(state.queue.loadingMore).toBe(false)
+  })
+
   it('skips visible queue churn when a refetch returns the same change cursor', () => {
     const ready = patientInquiriesReducer(createInitialPatientInquiriesState(), {
       queue: queue(),

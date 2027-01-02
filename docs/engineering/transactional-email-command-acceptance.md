@@ -21,14 +21,15 @@ for the selected command. Auth commands use a positive numeric `authActionId`, C
 The module derives the durable reference centrally. Auth uses `v1|auth-action|<id>`, Conversation uses
 `v1|conversation-message|<id>`, and Moderation uses `v1|moderation-event|<id>|<slot>`. Clinic Registration keeps its
 already deployed `String(registrationId)` reference so existing outbox records remain valid. Extra properties,
-invalid identity shapes, cross-command recipient slots, and unknown command types fail before persistence. The runtime
-catalog contains `clinic.registration-received`, which loads the current application, and `auth.email-verification`,
-which reads an active AuthAction and its bound unconfirmed Supabase patient identity. The latter uses only the
-package-owned verification template and fixed Website callback. Its hosted activation remains separate. The catalog also contains `auth.invitation` for the authorized initial clinic principal and one
-`auth.password-recovery` entry for the three closed recovery principal variants. Their action-owned link preparation
-uses the same delivery platform and exact template package. Hosted auth activation remains separate. The other
-five command types remain valid variants without production product entries. Tests use a complete typed catalog with one entry
-for every command variant and resolve only addresses under `example.test`.
+invalid identity shapes, cross-command recipient slots and unknown types fail before persistence. The
+[runtime catalog](../../src/features/transactionalEmail/payloadCatalog.ts) handles nine commands.
+
+- `clinic.registration-received` loads the current application.
+- `auth.email-verification`, `auth.invitation` and `auth.password-recovery` resolve an eligible action and identity.
+- `conversation.external-message-received` resolves the external message recipient.
+- `moderation.report-received`, `moderation.report-decided`, `moderation.appeal-received` and `moderation.appeal-decided` resolve the recipient for the relevant event.
+
+The typed test catalog covers all variants with synthetic addresses under `example.test`.
 
 Each catalog entry owns acceptance authorization, recipient resolution, worker revalidation, link creation when the
 flow needs one, typed prop projection, and renderer selection. Revalidation returns either one eligible preparation
@@ -143,11 +144,10 @@ Lettermint credential evidence before opening the transaction. Missing, malforme
 fails closed and never falls back to application-only intake. Preview and Production have separate declarations,
 bindings, credentials, schedulers, and failure domains.
 
-[Website #1893](https://github.com/findmydoc-platform/website/issues/1893) commits the Preview declaration and real
-Lettermint binding. [Website #1910](https://github.com/findmydoc-platform/website/issues/1910) commits the separate
-Production declaration and binding for `clinic.registration-received` only. All other commands remain disabled. The
-shared delivery runtime and private worker described in [worker processing](transactional-email-worker.md) become
-available for that command only when the matching release artifact and hosted secrets are present.
+[Website #1893](https://github.com/findmydoc-platform/website/issues/1893) and [#1910](https://github.com/findmydoc-platform/website/issues/1910)
+record the initial Preview and Production registration bindings. The [activation registry](../../src/features/transactionalEmail/activationRegistry.json)
+now declares all nine commands separately in each environment. Delivery requires a matching deployment, credentials,
+recipient eligibility and a running [worker](transactional-email-worker.md). A registry entry alone cannot prove delivery.
 
 The public registration handler independently limits a request body to 32 KiB, clinic names to 160 characters,
 contact first and last names to 100 characters each, contact email to 254 characters, clinic website input to 2,048

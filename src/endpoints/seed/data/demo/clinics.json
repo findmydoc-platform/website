@@ -4,6 +4,66 @@
     "participationStatus": "approved",
     "groupStableId": "seed-group-coastal",
     "name": "Istanbul Smile Center",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Full-service dental and implant center in central Istanbul.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Zahn- und Implantatzentrum mit umfassendem Behandlungsangebot im Zentrum von Istanbul.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -45,13 +105,41 @@
       "website": "https://istanbulsmile.example"
     },
     "openingHours": {
-      "monday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "tuesday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "wednesday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "thursday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "friday": { "isClosed": false, "opensAt": "09:00", "closesAt": "18:00" },
-      "saturday": { "isClosed": false, "opensAt": "10:00", "closesAt": "14:00" },
-      "sunday": { "isClosed": true, "opensAt": null, "closesAt": null }
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
     },
     "internalPrimaryContact": {
       "firstName": "Aylin",
@@ -73,6 +161,66 @@
     "participationStatus": "approved",
     "groupStableId": "seed-group-coastal",
     "name": "Bosphorus Aesthetic Hospital",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Aesthetic surgery clinic focused on facial harmony and recovery programs.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Klinik für ästhetische Chirurgie mit Schwerpunkt auf harmonischen Gesichtszügen und Programmen zur Erholung nach dem Eingriff.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -133,6 +281,66 @@
     "participationStatus": "approved",
     "groupStableId": "seed-group-capital",
     "name": "Ankara Harmony Dental Clinic",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Dental and orthodontic treatments tailored for international patients.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Zahnmedizinische und kieferorthopädische Behandlungen für internationale Patientinnen und Patienten.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -186,7 +394,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["cccccccc-cccc-cccc-cccc-cccccccccccc", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-3"]
+    "profileGalleryStableIds": ["seed-clinic-media-3"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-ankara-capital",
@@ -194,6 +439,66 @@
     "group": null,
     "groupStableId": null,
     "name": "Capital Hair and Skin Clinic",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Skin-focused clinic with minimally invasive dermatology interventions.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Hautklinik mit Schwerpunkt auf minimalinvasiven dermatologischen Eingriffen.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -247,13 +552,110 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["55555555-5555-5555-5555-555555555555", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-4"]
+    "profileGalleryStableIds": ["seed-clinic-media-4"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-izmir-coast",
     "participationStatus": "approved",
     "groupStableId": "seed-group-coastal",
     "name": "Izmir Coast Dental and Derm",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Combination clinic for restorative dentistry and skin rejuvenation.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Klinik für restaurative Zahnmedizin und Hautverjüngung.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -307,7 +709,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["55555555-5555-5555-5555-555555555555", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-5"]
+    "profileGalleryStableIds": ["seed-clinic-media-5"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-izmir-ege",
@@ -315,6 +754,66 @@
     "group": null,
     "groupStableId": null,
     "name": "Ege Surgical Center",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "A surgical center covering facial and body contouring procedures.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Chirurgisches Zentrum für Eingriffe zur Gesichts- und Körperformung.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -368,7 +867,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["cccccccc-cccc-cccc-cccc-cccccccccccc", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-6"]
+    "profileGalleryStableIds": ["seed-clinic-media-6"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-antalya-medvista",
@@ -376,6 +912,66 @@
     "group": null,
     "groupStableId": null,
     "name": "Antalya MedVista Clinic",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Dermatology and facial enhancement clinic near Antalya coast.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Klinik für Dermatologie und ästhetische Gesichtsbehandlungen nahe der Küste von Antalya.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -429,7 +1025,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["55555555-5555-5555-5555-555555555555", "dddddddd-dddd-dddd-dddd-dddddddddddd"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-7"]
+    "profileGalleryStableIds": ["seed-clinic-media-7"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-antalya-riviera",
@@ -437,6 +1070,66 @@
     "group": null,
     "groupStableId": null,
     "name": "Riviera Body Contour Clinic",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Body contouring center with comprehensive surgery and aftercare tracks.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Zentrum für Körperformung mit umfassenden Programmen für Operationen und Nachsorge.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -490,7 +1183,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "dddddddd-dddd-dddd-dddd-dddddddddddd"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-8"]
+    "profileGalleryStableIds": ["seed-clinic-media-8"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-bursa-nova",
@@ -498,6 +1228,66 @@
     "group": null,
     "groupStableId": null,
     "name": "Bursa Nova Oral and Implant Clinic",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Implantology and orthodontic care with transparent treatment planning.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Implantologie und Kieferorthopädie mit transparenter Behandlungsplanung.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -551,7 +1341,44 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["cccccccc-cccc-cccc-cccc-cccccccccccc", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-9"]
+    "profileGalleryStableIds": ["seed-clinic-media-9"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   },
   {
     "stableId": "seed-clinic-bursa-green",
@@ -559,6 +1386,66 @@
     "group": null,
     "groupStableId": null,
     "name": "Green Bursa Reconstructive Center",
+    "localizedDescription": {
+      "en": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Reconstructive and aesthetic center with integrated post-op follow-up.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      },
+      "de": {
+        "root": {
+          "type": "root",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "detail": 0,
+                  "format": 0,
+                  "mode": "normal",
+                  "style": "",
+                  "text": "Zentrum für rekonstruktive und ästhetische Eingriffe mit integrierter Nachsorge.",
+                  "version": 1
+                }
+              ],
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "version": 1
+            }
+          ],
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "version": 1
+        }
+      }
+    },
     "description": {
       "root": {
         "type": "root",
@@ -612,6 +1499,43 @@
     "countryStableId": "11111111-1111-1111-1111-111111111111",
     "tagsStableIds": ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"],
     "accreditationsStableIds": ["66666666-6666-6666-6666-666666666666"],
-    "profileGalleryStableIds": ["seed-clinic-media-10"]
+    "profileGalleryStableIds": ["seed-clinic-media-10"],
+    "openingHours": {
+      "monday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "tuesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "wednesday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "thursday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "friday": {
+        "isClosed": false,
+        "opensAt": "09:00",
+        "closesAt": "18:00"
+      },
+      "saturday": {
+        "isClosed": false,
+        "opensAt": "10:00",
+        "closesAt": "14:00"
+      },
+      "sunday": {
+        "isClosed": true,
+        "opensAt": null,
+        "closesAt": null
+      }
+    }
   }
 ]

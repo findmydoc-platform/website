@@ -43,6 +43,7 @@ export type ClinicDetailMappingArgs = {
   approvedClinicReviews: Review[]
   reviewResponses: ReviewResponse[]
   doctorReviewCounts: Map<number, number>
+  reviewPairs: ReadonlyMap<number, ReadonlySet<number>>
   accreditations: Accreditation[]
   cities: City[]
 }
@@ -71,12 +72,21 @@ export type ClinicTreatmentData = Omit<ClinicDetailTreatment, 'name' | 'comparis
   comparisonHref?: string
 }
 
-/** Published data cache shape. Missing CMS labels are resolved with the request's Copy after the read. */
 export type ClinicDetailSourceData = Omit<
   ClinicDetailData,
-  'breadcrumbs' | 'heroImage' | 'galleryImages' | 'doctors' | 'treatments'
+  | 'breadcrumbs'
+  | 'heroImage'
+  | 'galleryImages'
+  | 'doctors'
+  | 'treatments'
+  | 'facilities'
+  | 'arrival'
+  | 'internationalCare'
 > &
   Pick<ClinicDetailMappingArgs, 'heroImage' | 'galleryImages'> & {
+    arrival?: NonNullable<Clinic['visitInformation']>['arrival']
+    internationalCare?: NonNullable<Clinic['visitInformation']>['internationalCare']
+    facilities?: NonNullable<Clinic['visitInformation']>['facilities']
     doctors: ClinicDoctorData[]
     treatments: ClinicTreatmentData[]
   }

@@ -15,6 +15,7 @@ import {
   buildSurfaceInstanceTag,
   buildSurfaceTag,
   getCachePolicyEntry,
+  LISTING_COMPARISON_COLLECTIONS,
 } from '@/utilities/cachePolicy'
 import type {
   CategoryRevalidationEvent,
@@ -306,9 +307,23 @@ const isPublicRelatedEvent = (event: ClinicSurfaceRevalidationEvent): boolean =>
 
   switch (event.collection) {
     case 'reviews':
-      return status === APPROVED_REVIEW_STATUS || previousStatus === APPROVED_REVIEW_STATUS
+      return (
+        status === APPROVED_REVIEW_STATUS ||
+        previousStatus === APPROVED_REVIEW_STATUS ||
+        ((!status || !previousStatus) && event.subject.globalDetailImpact === true)
+      )
     case 'reviewResponses':
       return status === 'public' || previousStatus === 'public'
+    case 'accreditation':
+    case 'cities':
+    case 'clinictreatments':
+    case 'countries':
+    case 'doctors':
+    case 'doctorspecialties':
+    case 'doctortreatments':
+    case 'medical-specialties':
+    case 'tags':
+    case 'treatments':
     default:
       return true
   }
@@ -395,16 +410,6 @@ const CLINIC_DETAIL_RELATED_COLLECTIONS = [
   'countries',
 ] as const satisfies readonly ClinicSurfaceRevalidationCollection[]
 
-const LISTING_COMPARISON_COLLECTIONS = [
-  'clinics',
-  'clinictreatments',
-  'reviews',
-  'treatments',
-  'medical-specialties',
-  'cities',
-  'countries',
-] as const satisfies readonly ClinicSurfaceRevalidationCollection[]
-
 const HOME_DEPENDENCY_COLLECTIONS = ['cities', 'medical-specialties'] as const
 const PARTNER_DEPENDENCY_COLLECTIONS = ['treatments', 'medical-specialties'] as const
 
@@ -440,16 +445,22 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
   const allClinicIds = unique([...clinicIds, ...previousClinicIds])
   const allClinicSlugs = unique([...clinicSlugs, ...previousClinicSlugs])
 
-  const scopedDoctorTreatment =
-    collection === 'doctortreatments' && event.subject.globalDetailImpact === false && allClinicIds.length > 0
+  const scopedReview =
+    collection === 'reviews' &&
+    clinicIds.length === clinicSlugs.length &&
+    previousClinicIds.length === previousClinicSlugs.length
+  const scopedDetail =
+    (collection === 'doctortreatments' || scopedReview) &&
+    event.subject.globalDetailImpact === false &&
+    allClinicIds.length > 0
   const tags = [buildEntityTag(collection, id)]
   const surfaceIds: string[] = []
   const paths: string[] = []
 
-  if (!scopedDoctorTreatment) tags.push(buildCollectionTag(collection))
+  if (!scopedDetail) tags.push(buildCollectionTag(collection))
 
   if (includesCollection(CLINIC_DETAIL_RELATED_COLLECTIONS, collection)) {
-    if (!scopedDoctorTreatment) tags.push(buildSurfaceTag('clinic-detail'))
+    if (!scopedDetail) tags.push(buildSurfaceTag('clinic-detail'))
     surfaceIds.push('clinic-detail')
 
     for (const clinicId of allClinicIds) {
@@ -499,7 +510,7 @@ const buildClinicSurfacePlan = (event: ClinicSurfaceRevalidationEvent): Revalida
       ...(previousClinicIds.length > 0 ? { previousClinicIds } : {}),
       ...(previousClinicSlugs.length > 0 ? { previousClinicSlugs } : {}),
     },
-    cacheClasses: collection === 'doctortreatments' ? ['critical-public'] : ['critical-public', 'aggregated-public'],
+    cacheClasses: ['critical-public', 'aggregated-public'],
     surfaceIds,
     tags,
     paths,

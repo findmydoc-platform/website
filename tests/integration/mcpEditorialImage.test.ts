@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 import sharp from 'sharp'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -7,30 +7,19 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import config from '@payload-config'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { createTinyPngFile } from '../fixtures/mediaFile'
+import { sendMcpRequest } from '../fixtures/mcpRequest'
 import { cleanupTrackedUsers, createPlatformTestUser } from '../fixtures/testUsers'
 
 const uploadLimitBytes = 3_100_000
 const mcpBodyLimitBytes = 4 * 1024 * 1024
 
-const requestBody = (args: Record<string, unknown>, name = 'uploadEditorialImage') =>
-  JSON.stringify({
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'tools/call',
-    params: { name, arguments: args },
-  })
+const toolRequest = (args: Record<string, unknown>, name = 'uploadEditorialImage') => ({
+  method: 'tools/call' as const,
+  params: { name, arguments: args },
+})
 
-const responseMessage = (body: string) => {
-  const eventData = body.split('\n').find((line) => line.startsWith('data:'))
-  const reply = JSON.parse(eventData ? eventData.slice(5) : body) as {
-    error?: { message: string }
-    result?: { isError?: boolean; content: Array<{ text: string }> }
-  }
-  return {
-    isError: Boolean(reply.error || reply.result?.isError),
-    text: reply.error?.message ?? reply.result?.content[0]?.text,
-  }
-}
+const requestBytes = (args: Record<string, unknown>) =>
+  Buffer.byteLength(JSON.stringify({ jsonrpc: '2.0', id: 1, ...toolRequest(args) }))
 
 describe('MCP editorial image upload', () => {
   let payload: Payload
@@ -68,8 +57,7 @@ describe('MCP editorial image upload', () => {
           label: `Editorial image test ${suffix}`,
           enableAPIKey: true,
           apiKey: token,
-          posts: { find: true, create: true, update: true },
-          ...(grantUpload ? { blogMedia: { upload: true } } : {}),
+          postEditorial: grantUpload ? { uploadImage: true } : { read: true, editDraft: true },
         },
       })
       keyIds.push(key.id)
@@ -85,27 +73,6 @@ describe('MCP editorial image upload', () => {
     await cleanupTrackedUsers(payload, { staffIds })
   })
 
-  const call = async (body: string, token = grantedToken) => {
-    const endpoint = payload.config.endpoints.find(({ path, method }) => path === '/mcp' && method === 'post')
-    if (!endpoint) throw new Error('Expected the MCP POST endpoint')
-    const request = new Request('http://localhost:3000/api/mcp', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
-      body,
-    })
-    const req = await createLocalReq(
-      { req: { method: request.method, url: request.url, headers: request.headers, body: request.body } },
-      payload,
-    )
-    const response = await endpoint.handler(req)
-    expect(response.status).toBe(200)
-    return responseMessage(await response.text())
-  }
-
   const countUploads = async () =>
     (
       await payload.count({
@@ -115,35 +82,35 @@ describe('MCP editorial image upload', () => {
       })
     ).totalDocs
 
-  it('denies image creation for a key with only Post grants', async () => {
+  it('advertises upload to the upload-only key and denies it to the draft key', async () => {
     const before = await countUploads()
-    expect(await call(requestBody(upload), draftOnlyToken)).toMatchObject({
-      isError: true,
-      text: expect.stringContaining('uploadEditorialImage not found'),
-    })
+    const { result } = await sendMcpRequest(payload, grantedToken, { method: 'tools/list' })
+    expect(result?.tools?.map(({ name }) => name)).toEqual(['uploadEditorialImage'])
+    const denied = await sendMcpRequest(payload, draftOnlyToken, toolRequest(upload))
+    expect(denied.result?.isError).toBe(true)
     expect(await countUploads()).toBe(before)
   })
 
   it.each([
-    ['blank alt text', { alt: '  ' }, 'Enter alternative text'],
-    ['invalid base64', { base64: 'not-an-image!' }, 'valid Base64'],
-    ['invalid file content', { base64: Buffer.from('not an image').toString('base64') }, 'Unsupported image format'],
-    ['unsupported MIME type', { mimeType: 'text/plain' }, 'Unsupported image format'],
-  ])('rejects %s without creating media', async (_case, change, message) => {
+    ['blank alt text', { alt: '  ' }],
+    ['invalid base64', { base64: 'not-an-image!' }],
+    ['invalid file content', { base64: Buffer.from('not an image').toString('base64') }],
+    ['unsupported MIME type', { mimeType: 'text/plain' }],
+  ])('rejects %s without creating media', async (_case, change) => {
     const before = await countUploads()
-    expect(await call(requestBody({ ...upload, ...change }))).toMatchObject({
-      isError: true,
-      text: expect.stringContaining(message),
+    await expect(sendMcpRequest(payload, grantedToken, toolRequest({ ...upload, ...change }))).resolves.toMatchObject({
+      result: { isError: true, structuredContent: { code: 'invalid_input' } },
     })
     expect(await countUploads()).toBe(before)
   })
 
   it('rejects a file over the MCP limit even when the complete HTTP body fits', async () => {
     const before = await countUploads()
-    const base64 = Buffer.alloc(uploadLimitBytes + 1).toString('base64')
-    const body = requestBody({ ...upload, base64 })
-    expect(Buffer.byteLength(body)).toBeLessThan(mcpBodyLimitBytes)
-    expect(await call(body)).toMatchObject({ isError: true, text: expect.stringContaining('3.1 MB') })
+    const args = { ...upload, base64: Buffer.alloc(uploadLimitBytes + 1).toString('base64') }
+    expect(requestBytes(args)).toBeLessThan(mcpBodyLimitBytes)
+    await expect(sendMcpRequest(payload, grantedToken, toolRequest(args))).resolves.toMatchObject({
+      result: { isError: true, structuredContent: { code: 'invalid_input' } },
+    })
     expect(await countUploads()).toBe(before)
   })
 
@@ -162,39 +129,50 @@ describe('MCP editorial image upload', () => {
     expect(image.length).toBeGreaterThan(uploadLimitBytes - 16_384)
     expect(image.length).toBeLessThanOrEqual(uploadLimitBytes)
     const alt = 'ä'.repeat(2_000)
-    const body = requestBody({ ...upload, alt, base64: image.toString('base64') })
-    expect(Buffer.byteLength(body)).toBeLessThan(mcpBodyLimitBytes)
+    const args = { ...upload, alt, base64: image.toString('base64') }
+    expect(requestBytes(args)).toBeLessThan(mcpBodyLimitBytes)
 
     vi.mocked(revalidateTag).mockClear()
     vi.mocked(revalidatePath).mockClear()
-    const result = await call(body)
-    expect(result).toMatchObject({ isError: false, text: expect.any(String) })
-    const reference = JSON.parse(result.text!) as { id: number }
-    mediaIds.push(reference.id)
+    const { result } = await sendMcpRequest(payload, grantedToken, toolRequest(args))
+    expect(result?.isError).not.toBe(true)
+    const mediaId = result?.structuredContent?.id
+    if (typeof mediaId !== 'number') throw new Error('Expected an editorial image ID')
+    mediaIds.push(mediaId)
     expect(revalidateTag).not.toHaveBeenCalled()
     expect(revalidatePath).not.toHaveBeenCalled()
     expect(
-      await payload.findByID({ collection: 'platformContentMedia', id: reference.id, overrideAccess: false, depth: 0 }),
+      await payload.findByID({ collection: 'platformContentMedia', id: mediaId, overrideAccess: false, depth: 0 }),
     ).toMatchObject({
-      id: reference.id,
+      id: mediaId,
       mimeType: 'image/png',
       alt,
       createdBy: staffId,
     })
 
-    expect(
-      await call(requestBody({ id: post.id, data: { heroImage: reference.id }, locale: 'de' }, 'updatePostDraft')),
-    ).toMatchObject({
-      isError: false,
-      text: expect.stringContaining('"status":"draft"'),
-    })
+    const { result: draft } = await sendMcpRequest(
+      payload,
+      draftOnlyToken,
+      toolRequest({ action: 'read', id: post.id, locale: 'de' }, 'readPosts'),
+    )
+    const expectedRevision = draft?.structuredContent?.revision
+    await expect(
+      sendMcpRequest(
+        payload,
+        draftOnlyToken,
+        toolRequest(
+          { action: 'edit', id: post.id, data: { heroImage: mediaId }, locale: 'de', expectedRevision },
+          'managePostDraft',
+        ),
+      ),
+    ).resolves.toMatchObject({ result: { structuredContent: { id: post.id, locale: 'de', status: 'draft' } } })
     expect(revalidateTag).not.toHaveBeenCalled()
     expect(revalidatePath).not.toHaveBeenCalled()
     expect(
       await payload.findByID({ collection: 'posts', id: post.id, draft: true, locale: 'de', depth: 0 }),
     ).toMatchObject({
       _status: 'draft',
-      heroImage: reference.id,
+      heroImage: mediaId,
     })
     expect(
       (

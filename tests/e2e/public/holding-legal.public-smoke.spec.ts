@@ -63,7 +63,6 @@ for (const slug of ['imprint', 'privacy-policy']) {
       const response = await request.get(germanPath, { maxRedirects: 0 })
       expect(response.headers()['x-robots-tag']).toContain('noindex')
       if (response.ok()) {
-        // Existing English legal documents may still answer their legacy unprefixed URL.
         await page.goto(germanPath)
         await expect(page.locator('html')).toHaveAttribute('lang', 'en')
         await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`${englishPath}$`))

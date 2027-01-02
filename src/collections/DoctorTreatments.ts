@@ -1,8 +1,9 @@
 import {
   doctorSourceAccess,
   doctorCreateAccess,
-  doctorRelatedPublicRead,
+  doctorAssignmentPublicRead,
   guardDoctorOperation,
+  guardDoctorPairDelete,
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
@@ -24,13 +25,14 @@ export const DoctorTreatments: CollectionConfig = {
     defaultColumns: ['doctor', 'treatment', 'specializationLevel'],
   },
   access: {
-    read: doctorRelatedPublicRead, // Public read access
-    create: doctorCreateAccess, // Platform: all, Clinic: assigned clinic only
-    update: doctorSourceAccess('doctor.clinic'), // Platform: all, Clinic: only doctors from their clinic
-    delete: isPlatformStaff, // Only Platform can delete
+    read: doctorAssignmentPublicRead,
+    create: doctorCreateAccess,
+    update: doctorSourceAccess('doctor.clinic'),
+    delete: isPlatformStaff,
   },
   hooks: {
     beforeOperation: [guardDoctorOperation],
+    beforeDelete: [guardDoctorPairDelete],
     afterOperation: [verifyDoctorOperation],
     beforeChange: [stableIdBeforeChangeHook, guardDoctorChange],
     afterChange: [revalidateDoctorTreatmentChange],
@@ -81,7 +83,7 @@ export const DoctorTreatments: CollectionConfig = {
       admin: {
         readOnly: true,
         description: 'How many times the doctor has performed this treatment',
-        condition: () => false, // Hides the field from the edit view by default but shows in list view if in defaultColumns
+        condition: () => false,
       },
       access: {
         create: () => false,

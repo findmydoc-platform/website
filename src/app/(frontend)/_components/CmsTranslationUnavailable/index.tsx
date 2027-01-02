@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 
 import { Button } from '@/components/atoms/button'
 import type { BreadcrumbItem } from '@/components/molecules/Breadcrumb'
@@ -21,8 +21,7 @@ export function CmsTranslationUnavailable({
   copy: Pick<Awaited<ReturnType<typeof getPublicErrorCopy>>, 'germanAvailable' | 'readGerman'>
 }) {
   return (
-    <div lang="en">
-      <CmsDocumentLanguage locale="en" />
+    <CmsDocumentLanguage locale="en">
       <CmsLanguageSwitchRoute locale="en" targets={{ de: germanPath }} />
       <BlogHero
         title={copy.germanAvailable}
@@ -30,12 +29,12 @@ export function CmsTranslationUnavailable({
         breadcrumbs={breadcrumbs}
         action={
           <Button asChild size="lg" className="hover:bg-primary-hover">
-            <Link href={germanPath} hrefLang="de" prefetch={false}>
+            <Link href={germanPath} hrefLang="de">
               {copy.readGerman}
             </Link>
           </Button>
         }
       />
-    </div>
+    </CmsDocumentLanguage>
   )
 }

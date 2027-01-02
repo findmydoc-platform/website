@@ -71,7 +71,6 @@ const createPostHogServerClient = ({ enableFeatureFlags }: { enableFeatureFlags:
 
   return new PostHog(posthogKey, {
     host: posthogHost,
-    // For server-side in Next.js, flush immediately to avoid losing events.
     flushAt: 1,
     flushInterval: 0,
     ...(shouldEnableFeatureFlags
@@ -94,9 +93,6 @@ const clearPostHogFeatureFlagShutdownTimer = (): void => {
   }
 }
 
-/**
- * Server-side PostHog client for error tracking, identify, and analytics capture.
- */
 export function getPostHogServer(): PostHog {
   if (!posthogServerClient) {
     posthogServerClient = createPostHogServerClient({ enableFeatureFlags: false })
@@ -105,9 +101,6 @@ export function getPostHogServer(): PostHog {
   return posthogServerClient
 }
 
-/**
- * Server-side PostHog client dedicated to local feature flag evaluation.
- */
 export function getPostHogFeatureFlagServer(): PostHog {
   clearPostHogFeatureFlagShutdownTimer()
 
@@ -162,10 +155,6 @@ export function resetPostHogServerForTests(): void {
   posthogFeatureFlagClient = null
 }
 
-/**
- * Safely send an exception to PostHog if configured.
- * This will never throw if PostHog is not configured or if sending fails.
- */
 export async function sendExceptionToPostHog(
   err: unknown,
   props?: {
@@ -216,7 +205,6 @@ export async function sendExceptionToPostHog(
     try {
       client = getPostHogServer()
     } catch (_err) {
-      // Missing config or initialization failure; bail quietly
       logger.warn(
         {
           event: 'telemetry.posthog.exception_skipped_unconfigured',
@@ -235,7 +223,6 @@ export async function sendExceptionToPostHog(
 
     await withTimeout(
       (async () => {
-        // Prefer captureException if available, else fallback to generic capture
         if (hasCaptureException(client)) {
           await client.captureException(err, POSTHOG_SERVER_EXCEPTION_DISTINCT_ID, additionalProperties)
         } else if (typeof client.capture === 'function') {
@@ -251,7 +238,6 @@ export async function sendExceptionToPostHog(
       POSTHOG_EXCEPTION_SEND_TIMEOUT_MS,
     )
   } catch (sendErr) {
-    // Never allow telemetry failures to bubble up
     logger.error(
       {
         err: toLoggedError(sendErr),

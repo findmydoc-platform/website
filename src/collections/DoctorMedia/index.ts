@@ -20,6 +20,7 @@ import { beforeOperationPrepareUploadFilename } from '@/hooks/media/prepareUploa
 import { beforeOperationValidateMediaUpload } from '@/hooks/media/validateMediaUpload'
 import {
   buildMediaAltField,
+  buildLocalizedMediaAltField,
   buildMediaCaptionField,
   buildMediaCreatedByField,
   buildMediaPrefixField,
@@ -70,13 +71,7 @@ export const DoctorMedia: CollectionConfig = {
     stableIdField(),
     buildMediaAltField(),
     buildMediaCaptionField(),
-    {
-      name: 'localizedAlt',
-      label: 'Alt text',
-      type: 'text',
-      localized: true,
-      admin: { description: 'Image description for screen readers in the selected language' },
-    },
+    buildLocalizedMediaAltField(),
     {
       name: 'doctor',
       type: 'relationship',

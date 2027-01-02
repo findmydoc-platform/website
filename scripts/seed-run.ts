@@ -1,13 +1,3 @@
-/**
- * Script: seed-run
- * Usage:
- *   pnpm seed:run -- --type <baseline|demo> [--runtime-env <production|preview|development|test>] [--reset]
- *
- * Runs baseline or demo seeds through a single, policy-aware entrypoint.
- * - Use the Developer Dashboard for baseline seeds in preview or production.
- * - Demo: blocked in production.
- * - Reset: blocked in production for both baseline and demo.
- */
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { config as dotenvConfig } from 'dotenv'

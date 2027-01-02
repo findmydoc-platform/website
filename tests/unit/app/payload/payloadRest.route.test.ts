@@ -60,6 +60,19 @@ describe('Payload REST route database availability', () => {
     expect(routeMocks.payloadHandler).not.toHaveBeenCalled()
   })
 
+  it('keeps the dashboard bootstrap private when the database cannot initialize', async () => {
+    routeMocks.getPayload.mockRejectedValueOnce(Object.assign(new Error('private connection'), { code: '53300' }))
+    const route = await import('@/app/(payload)/api/[...slug]/route')
+    const response = await route.GET(new Request('https://preview.findmydoc.eu/api/clinic-dashboard/bootstrap'), {
+      params: Promise.resolve({ slug: ['clinic-dashboard', 'bootstrap'] }),
+    })
+
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ error: { code: 'DATABASE_TEMPORARILY_UNAVAILABLE' } })
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(routeMocks.payloadHandler).not.toHaveBeenCalled()
+  })
+
   it('passes a healthy request through to the native Payload handler', async () => {
     const payloadResponse = Response.json({ docs: [{ id: 1 }] })
     routeMocks.payloadHandler.mockResolvedValueOnce(payloadResponse)

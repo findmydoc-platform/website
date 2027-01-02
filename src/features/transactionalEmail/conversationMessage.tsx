@@ -45,7 +45,6 @@ async function available<Source>(read: () => Promise<Source>): Promise<Source | 
   }
 }
 
-/** Message identity is the only input; recipient and protected link remain Website-owned. */
 export function createConversationMessageCatalogEntry(
   req: PayloadRequest,
   environment: EmailEnvironment,

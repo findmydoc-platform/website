@@ -1,15 +1,29 @@
-import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
+import {
+  commitTransaction,
+  initTransaction,
+  killTransaction,
+  type CollectionSlug,
+  type Payload,
+  type PayloadRequest,
+  type Where,
+} from 'payload'
+import { CONTENT_LOCALES, DEFAULT_CONTENT_LOCALE, type ContentLocale } from '@/utilities/contentLocalization'
 import { resolveS3StorageBucket } from '@/plugins/storageConfig'
 import { cloneSeedOperationRequest as cloneOperationReq } from './operation-request'
+
+export type LocalizedSeedUpdates = Partial<Record<ContentLocale, Record<string, unknown>>>
 
 export type UpsertResult = {
   created: boolean
   updated: boolean
+  replacementId?: string | number
   previousSlug?: string
   nextSlug?: string
 }
 
 export type SeedUpsertPolicy = {
+  initialState?: { status: 'pending' } | { active: false }
+  updateOnlyField?: 'status' | 'active' | 'profileGallery' | 'profileImage'
   reconcileByUniqueFields?: string[]
   recreateUploadOnRelationDrift?: string[]
   skipIfCurrentMatches?: boolean
@@ -291,7 +305,6 @@ async function clearTrashedUploadFilenames(options: {
     for (const doc of result.docs as Array<{ id: string | number }>) {
       const recoveryContext = {
         ...((req.context as Record<string, unknown> | undefined) ?? {}),
-        // This metadata-only repair must not ask the cloud adapter to upload a file.
         skipCloudStorage: true,
       }
       await payload.update({
@@ -303,8 +316,6 @@ async function clearTrashedUploadFilenames(options: {
         data: {
           filename: null,
         },
-        // Payload hooks can extend request context. Keep this one-off cloud
-        // suppression out of the following upload operation.
         req: cloneOperationReq(buildOperationReq(req, recoveryContext)),
       })
       cleared += 1
@@ -357,6 +368,7 @@ async function updateWithNoSuchKeyRecovery(
     req: Partial<PayloadRequest>
     filePath?: string
     includeTrashed?: boolean
+    replacementFields?: LocalizedSeedUpdates
   },
 ) {
   const maxRetries = 3
@@ -385,11 +397,37 @@ async function updateWithNoSuchKeyRecovery(
       }
 
       payload.logger.warn(`Seed media replacement fallback for missing object key: ${missingKey}`)
-      await replaceSeedUploadDocument(payload, {
-        ...params,
-        filePath: params.filePath,
-      })
-      return
+      const upload = { ...params, filePath: params.filePath }
+      const retained = params.replacementFields
+      if (!retained || !Object.keys(retained).length) return replaceSeedUploadDocument(payload, upload)
+      const req = { ...cloneOperationReq(params.req), payload }
+      const ownsTransaction = await initTransaction(req)
+      if (!(await req.transactionID)) throw new Error('Cannot restore seed media translations without a transaction')
+      try {
+        const doc = await replaceSeedUploadDocument(payload, {
+          ...upload,
+          data: { ...params.data, ...retained[DEFAULT_CONTENT_LOCALE] },
+          req,
+        })
+        for (const locale of CONTENT_LOCALES) {
+          const data = retained[locale]
+          if (locale === DEFAULT_CONTENT_LOCALE || !data) continue
+          await payload.update({
+            collection: params.collection,
+            id: doc.id,
+            locale,
+            data,
+            overrideAccess: true,
+            context: params.context,
+            req: cloneOperationReq({ ...req, locale }),
+          })
+        }
+        if (ownsTransaction) await commitTransaction(req)
+        return doc
+      } catch (restoreError) {
+        if (ownsTransaction) await killTransaction(req)
+        throw restoreError
+      }
     }
   }
 }
@@ -405,8 +443,6 @@ async function replaceSeedUploadDocument(
     filePath: string
   },
 ) {
-  // Delete through Payload so its lifecycle hooks remove the previous S3 object
-  // before the replacement claims the same stable ID and filename.
   await payload.delete({
     collection: params.collection,
     id: params.id,
@@ -416,7 +452,7 @@ async function replaceSeedUploadDocument(
     req: cloneOperationReq(params.req),
   })
 
-  await withTransientUploadRetry(
+  return withTransientUploadRetry(
     () =>
       payload.create({
         collection: params.collection,
@@ -439,6 +475,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     context?: Record<string, unknown>
     req?: Partial<PayloadRequest>
     policy?: SeedUpsertPolicy
+    replacementFields?: LocalizedSeedUpdates
   },
 ): Promise<UpsertResult> {
   if (!hasStableId(data)) {
@@ -446,14 +483,12 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
   }
 
   const stableId = data.stableId
+  const { initialState, updateOnlyField } = options?.policy ?? {}
   let existing = await payload.find({
     collection,
     ...(options?.policy?.skipIfCurrentMatches ? { depth: 0 } : {}),
     where: { stableId: { equals: stableId } },
     limit: 1,
-    // If the document was soft-deleted (Trash), it may still exist and still
-    // hold a unique stableId. Include trashed docs so we update/restore instead
-    // of trying to create a duplicate that would violate unique constraints.
     trash: true,
     overrideAccess: true,
   })
@@ -495,12 +530,14 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
   const operationReq = buildOperationReq(options?.req, operationContext)
 
   if (existing.totalDocs === 0) {
+    if (updateOnlyField) throw new Error(`Missing ${collection}:${stableId} for ${updateOnlyField} update`)
+    const createData = initialState ? { ...data, ...initialState } : data
     try {
       await withTransientUploadRetry(
         () =>
           payload.create({
             collection,
-            data,
+            data: createData,
             overrideAccess: true,
             context: operationContext,
             req: cloneOperationReq(operationReq),
@@ -531,7 +568,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
         () =>
           payload.create({
             collection,
-            data,
+            data: createData,
             overrideAccess: true,
             context: operationContext,
             req: cloneOperationReq(operationReq),
@@ -553,7 +590,11 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     slug?: unknown
     stableId?: unknown
   }
-  const nextData: Record<string, unknown> = { ...data }
+  if (updateOnlyField && (current.deletedAt || data[updateOnlyField] === undefined)) {
+    throw new Error(`Cannot update ${updateOnlyField} for ${collection}:${stableId}`)
+  }
+  const nextData: Record<string, unknown> = updateOnlyField ? { [updateOnlyField]: data[updateOnlyField] } : { ...data }
+  for (const field of Object.keys(initialState ?? {})) delete nextData[field]
 
   if (reconciledByUniqueFields) {
     if (typeof current.stableId !== 'string' || current.stableId.length === 0) {
@@ -563,7 +604,6 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     nextData.stableId = current.stableId
   }
 
-  // If found doc is trashed, restore it by clearing deletedAt.
   if (current.deletedAt) {
     nextData.deletedAt = null
   }
@@ -609,10 +649,11 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
     }
   }
 
-  await updateWithNoSuchKeyRecovery(payload, {
+  const replacement = await updateWithNoSuchKeyRecovery(payload, {
     collection,
     id: current.id,
     data: nextData,
+    replacementFields: options?.replacementFields,
     context: operationContext,
     req: operationReq,
     filePath: options?.filePath,
@@ -621,6 +662,7 @@ export async function upsertByStableId<T extends Record<string, unknown>>(
   return {
     created: false,
     updated: true,
+    ...(replacement ? { replacementId: replacement.id } : {}),
     ...(collection === 'posts' && typeof current.slug === 'string' ? { previousSlug: current.slug } : {}),
     ...(collection === 'posts' && typeof data.slug === 'string' ? { nextSlug: data.slug } : {}),
   }

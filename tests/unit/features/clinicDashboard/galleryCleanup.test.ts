@@ -24,27 +24,32 @@ const buildPayload = (deleteImplementation: (id: unknown) => Promise<unknown>) =
 describe('clinic gallery draft cleanup', () => {
   beforeEach(() => vi.clearAllMocks())
   it('caps a batch at twelve IDs and deletes at most three objects concurrently', async () => {
-    let active = 0
-    let peak = 0
-    const deleted: string[] = []
-    const payload = buildPayload(async (id) => {
-      active += 1
-      peak = Math.max(peak, active)
-      await new Promise((resolve) => setTimeout(resolve, 2))
-      deleted.push(String(id))
-      active -= 1
-      return {}
+    const pending: Array<() => void> = []
+    const started: string[] = []
+    const payload = buildPayload((id) => {
+      started.push(String(id))
+      return new Promise<void>((resolve) => pending.push(resolve))
     })
+    const ids = Array.from({ length: CLINIC_GALLERY_CLEANUP_BATCH_SIZE + 1 }, (_, index) => String(index + 1))
 
-    await cleanupClinicGalleryDraftMedia(
-      payload,
-      1,
-      Array.from({ length: 20 }, (_, index) => String(index + 1)),
-      'gallery-read',
-    )
+    vi.useFakeTimers()
+    try {
+      const cleanup = cleanupClinicGalleryDraftMedia(payload, 1, ids, 'gallery-read')
+      for (let completed = 0; completed < 12; completed += 1) {
+        await vi.advanceTimersByTimeAsync(0)
+        if (completed === 0) expect(started).toHaveLength(CLINIC_GALLERY_CLEANUP_CONCURRENCY)
+        expect(started.length - completed).toBeLessThanOrEqual(3)
+        expect(pending.length).toBeGreaterThan(0)
+        pending.shift()!()
+      }
 
-    expect(deleted).toHaveLength(CLINIC_GALLERY_CLEANUP_BATCH_SIZE)
-    expect(peak).toBeLessThanOrEqual(CLINIC_GALLERY_CLEANUP_CONCURRENCY)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(started).toHaveLength(12)
+      expect(new Set(started)).toEqual(new Set(ids.slice(0, 12)))
+      await cleanup
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rechecks eligibility for every attempt and uses the two retry delays', async () => {

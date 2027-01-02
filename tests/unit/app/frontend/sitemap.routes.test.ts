@@ -5,7 +5,7 @@ const routeMocks = vi.hoisted(() => ({
   findPageSitemapDocs: vi.fn(),
   findGlobal: vi.fn(),
   findPostSitemapDocs: vi.fn(),
-  getListingComparisonServerData: vi.fn(),
+  getCachedListingComparisonFreshness: vi.fn(),
   getPayload: vi.fn(),
   resolveSitemapIndexingAccessForRequest: vi.fn(),
   unstableCache: vi.fn((callback: () => unknown) => callback),
@@ -29,7 +29,7 @@ vi.mock('@/utilities/content/serverData', () => ({
 }))
 
 vi.mock('@/utilities/listingComparison/serverData', () => ({
-  getListingComparisonServerData: routeMocks.getListingComparisonServerData,
+  getCachedListingComparisonFreshness: routeMocks.getCachedListingComparisonFreshness,
 }))
 
 vi.mock('@/features/searchIndexing/sitemapGuards', () => ({
@@ -64,11 +64,9 @@ describe('frontend sitemap routes', () => {
     vi.clearAllMocks()
     routeMocks.getPayload.mockResolvedValue({ findGlobal: routeMocks.findGlobal })
     routeMocks.findGlobal.mockResolvedValue({ _status: 'published' })
-    routeMocks.getListingComparisonServerData.mockResolvedValue({
-      freshness: {
-        updatedAt: '2026-01-06T00:00:00.000Z',
-        sourceCollections: ['clinics'],
-      },
+    routeMocks.getCachedListingComparisonFreshness.mockResolvedValue({
+      updatedAt: '2026-01-06T00:00:00.000Z',
+      sourceCollections: ['clinics'],
     })
     routeMocks.resolveSitemapIndexingAccessForRequest.mockResolvedValue({ allowed: true })
   })
@@ -90,6 +88,7 @@ describe('frontend sitemap routes', () => {
 
     expect(routeMocks.resolveSitemapIndexingAccessForRequest).toHaveBeenCalledWith(request)
     expect(routeMocks.findPageSitemapDocs).not.toHaveBeenCalled()
+    expect(routeMocks.getCachedListingComparisonFreshness).not.toHaveBeenCalled()
     expect(body.entries).toEqual([])
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow, noarchive')
   })
@@ -129,6 +128,7 @@ describe('frontend sitemap routes', () => {
       { loc: 'https://findmydoc.eu/posts' },
     ])
     expect(routeMocks.findPageSitemapDocs).not.toHaveBeenCalled()
+    expect(routeMocks.getCachedListingComparisonFreshness).not.toHaveBeenCalled()
   })
 
   it('includes fixed public routes in the pages sitemap', async () => {
@@ -158,9 +158,10 @@ describe('frontend sitemap routes', () => {
     expect(locs).not.toContain('https://findmydoc.eu/search')
     expect(locs.some((loc: string) => loc.includes('?'))).toBe(false)
     expect(body.entries.find((entry: { loc: string }) => entry.loc.endsWith('/contact'))).not.toHaveProperty('lastmod')
-    expect(body.entries.find((entry: { loc: string }) => entry.loc.endsWith('/listing-comparison'))).toMatchObject({
-      lastmod: '2026-01-06T00:00:00.000Z',
-    })
+    expect(body.entries.filter(({ loc }) => loc.endsWith('/listing-comparison'))).toEqual([
+      { loc: 'https://findmydoc.eu/listing-comparison', lastmod: '2026-01-06T00:00:00.000Z' },
+      { loc: 'https://findmydoc.eu/en/listing-comparison', lastmod: '2026-01-06T00:00:00.000Z' },
+    ])
     expect(routeMocks.unstableCache).toHaveBeenCalledWith(
       expect.any(Function),
       ['pages-sitemap', 'published-editorial-landings'],
@@ -203,7 +204,6 @@ describe('frontend sitemap routes', () => {
     expect(body.entries.find((entry: { loc: string }) => entry.loc === 'https://findmydoc.eu/')).toMatchObject({
       lastmod: '2026-01-01T00:00:00.000Z',
     })
-    // A CMS catch-all document cannot supply freshness for the dedicated About route.
     expect(
       body.entries.find((entry: { loc: string }) => entry.loc === 'https://findmydoc.eu/about'),
     ).not.toHaveProperty('lastmod')

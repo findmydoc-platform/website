@@ -6,7 +6,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${CODEX_BOOTSTRAP_ENV_FILE:-$ROOT_DIR/.codex/environments/bootstrap.env}"
 
 if [ -f "$ENV_FILE" ]; then
-  # shellcheck disable=SC1090
   . "$ENV_FILE"
 fi
 
@@ -70,7 +69,6 @@ seed_worktree_env() {
       trap 'rm -f -- "$staged"' EXIT
       cat "$primary_source" > "$staged"
 
-      # Publish the complete file without replacing a concurrently provisioned one.
       if link "$staged" "$destination" 2>/dev/null; then
         echo "Seeded worktree .env from main repository."
       elif [ ! -f "$destination" ]; then

@@ -1,10 +1,3 @@
-/**
- * Test Helper Utilities
- *
- * Simple test utilities following existing project patterns.
- * Extends existing mock patterns from userProfileManagement.test.ts
- */
-
 import type { Payload, PayloadRequest } from 'payload'
 import { vi, expect } from 'vitest'
 import type { mockUsers } from './mockUsers'
@@ -63,9 +56,6 @@ const cloneValue = <T>(value: T): T => {
   }
 }
 
-/**
- * Create a mock Payload instance with common methods
- */
 export const createMockPayload = (): MockPayload => {
   const kvStore = new Map<string, unknown>()
   const jobStore = new Map<
@@ -134,10 +124,6 @@ export const createMockPayload = (): MockPayload => {
   }
 }
 
-/**
- * Create a mock request object for access control testing
- * Follows the existing pattern from userProfileManagement.test.ts
- */
 export const createMockReq = (
   user?: TestUser,
   payload?: MockPayload,
@@ -222,10 +208,6 @@ export type CreateAccessArgsOptions<T extends AccessArgsBase> = {
   extra?: Omit<T, 'req'>
 }
 
-/**
- * Create access function arguments with user
- * For testing access control functions that expect { req: { user } }
- */
 export const createAccessArgs = <T extends AccessArgsBase = { req: MockRequest }>(
   user?: TestUser,
   options?: CreateAccessArgsOptions<T>,
@@ -239,16 +221,10 @@ export const createAccessArgs = <T extends AccessArgsBase = { req: MockRequest }
   } as unknown as T
 }
 
-/**
- * Simple assertion utilities for access control testing
- */
 export const expectAccess = {
   full: (result: unknown) => expect(result).toBe(true),
   none: (result: unknown) => expect(result).toBe(false),
   scoped: (result: unknown, expectedFilter: unknown) => expect(result).toEqual(expectedFilter),
 }
 
-/**
- * Mock cleanup utility - follows existing pattern from userProfileManagement.test.ts
- */
 export const clearAllMocks = () => vi.clearAllMocks()

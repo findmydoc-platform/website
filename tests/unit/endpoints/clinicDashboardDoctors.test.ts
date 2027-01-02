@@ -1,3 +1,4 @@
+import { AssignmentRequired } from '@/features/clinicPairs/activation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PayloadRequest } from 'payload'
 import { clinicDashboardDoctorEndpoints } from '@/endpoints/clinicDashboardDoctors'
@@ -10,6 +11,24 @@ describe('Explicit clinic doctor endpoint', () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
+  it('distinguishes a missing assignment from a failed doctor save', async () => {
+    authorize.mockResolvedValue({ status: 'authorized', clinicId: '11' })
+    const req = {
+      routeParams: { clinicId: '11', id: '37' },
+      headers: new Headers(),
+      data: { active: true },
+      payload: {
+        find: vi.fn().mockResolvedValue({ docs: [{ id: 37, clinic: 11 }] }),
+        update: vi.fn().mockRejectedValue(new AssignmentRequired('doctors')),
+      },
+    } as unknown as PayloadRequest
+    const response = await clinicDashboardDoctorEndpoints
+      .find(({ path, method }) => method === 'patch' && path.endsWith('/doctors/:id'))!
+      .handler(req)
+    expect(response.status).toBe(422)
+    await expect(response.json()).resolves.toEqual({ error: { code: 'ASSIGNMENT_REQUIRED' } })
+  })
+
   it('adds the actual clinic constraint to a caller-supplied record query', async () => {
     authorize.mockResolvedValue({ status: 'authorized', clinicId: '11' })
     const find = vi.fn().mockResolvedValue({ docs: [], totalDocs: 0 })

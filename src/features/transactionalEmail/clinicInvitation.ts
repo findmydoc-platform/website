@@ -49,7 +49,6 @@ function sameIdentity(user: User | null, staff: ClinicStaff, action: AuthAction,
   )
 }
 
-/** Auth supplies the private action authority; delivery resolves only its current clinic principal. */
 export function createClinicInvitationCatalogEntry(dependencies: Dependencies): CatalogEntry<Command> {
   const now = dependencies.now ?? Date.now
   async function load(

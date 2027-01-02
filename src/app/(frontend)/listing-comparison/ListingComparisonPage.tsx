@@ -7,6 +7,7 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 
+import { CookieConsentLauncherSlot } from '@/features/cookieConsent/CookieConsentLauncherSlot.client'
 import { favoriteClinicActionMessageKeys, pickSavedClinicsMessages } from '@/features/favorites/copy'
 import { formatListingComparisonResults, getListingComparisonPageCopy } from '@/features/listingComparison/copy'
 import { findFavoriteClinicStateRecord, resolveFavoriteClinicAuthContext } from '@/features/favorites/server'
@@ -100,7 +101,7 @@ async function renderComparison({
       href: (previewRoot ?? '') + item.href,
     })),
   ]
-  const results = formatListingComparisonResults(listingData.results, locale, t)
+  const results = formatListingComparisonResults(listingData.results, locale, t, messages.cookieConsent.newTab)
   const primarySpecialty = selected[0]
   const specialtySuffix = primarySpecialty
     ? t(selected.length > 1 ? 'specialtyFocusRelated' : 'specialtyFocus', { specialty: primarySpecialty.label })
@@ -154,6 +155,7 @@ async function renderComparison({
         }}
         trust={{
           title: t('trustTitle'),
+          detailsLabel: t('details'),
           subtitle: t('trustDescription'),
           stats: trustStats,
           badges: [t('verifiedProfiles'), t('treatmentTypesBadge'), t('locations'), t('availablePrices')],
@@ -167,6 +169,7 @@ async function renderComparison({
           },
         }}
       />
+      <CookieConsentLauncherSlot />
     </>
   )
 }

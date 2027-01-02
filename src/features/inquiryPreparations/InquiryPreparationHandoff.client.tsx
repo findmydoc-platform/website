@@ -1,10 +1,11 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { InquiryPreparationNoticesProps } from '@/components/organisms/InquiryPreparationNotices/Component'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { PreparationReceipt } from './contracts'
+import { readPreparations, submitPreparation } from './browserGateway'
+import type { PreparationReceipt } from './responses'
 
 const ATTEMPT_STORAGE_PREFIX = 'patient-inquiries:submission-attempt:'
 
@@ -20,9 +21,7 @@ function readPendingAttempts(): Record<string, string> {
         attemptKey?: unknown
         expiresAt?: unknown
       } | null
-    } catch {
-      // An invalid presentation marker cannot authorize a request.
-    }
+    } catch {}
     if (
       typeof stored?.attemptKey === 'string' &&
       typeof stored.expiresAt === 'string' &&
@@ -43,79 +42,17 @@ function rememberAttempt(reference: string, attemptKey: string, expiresAt: strin
 function forgetAttempt(reference: string) {
   try {
     window.sessionStorage.removeItem(ATTEMPT_STORAGE_PREFIX + reference)
-  } catch {
-    // A retained marker can only require another authoritative status read.
-  }
+  } catch {}
 }
 
 function settlesAttempt(result: PreparationReceipt, attemptKey?: string) {
   return (
     result.status === 'submitted' ||
-    (result.status === 'try-again' && (!attemptKey || result.attemptKey === attemptKey))
+    ((result.status === 'selection-invalid' || result.status === 'try-again') &&
+      (!attemptKey || result.attemptKey === attemptKey))
   )
 }
 
-async function readPreparations(
-  signal?: AbortSignal,
-  accepts: (items: PreparationReceipt[]) => boolean = () => true,
-): Promise<PreparationReceipt[]> {
-  let latest: PreparationReceipt[] = []
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise<void>((resolve) => setTimeout(resolve, attempt * 1000))
-    signal?.throwIfAborted()
-    try {
-      const items: PreparationReceipt[] = []
-      let cursor: number | null = null
-      do {
-        const response = await fetch(`/api/patient/inquiry-preparations${cursor ? `?cursor=${cursor}` : ''}`, {
-          cache: 'no-store',
-          signal,
-        })
-        if (!response.ok) throw new Error('Could not read inquiry preparations.')
-        const page = (await response.json()) as { preparations: PreparationReceipt[]; nextCursor: number | null }
-        items.push(...page.preparations)
-        cursor = page.nextCursor
-      } while (cursor)
-      latest = items
-      if (accepts(items)) return items
-    } catch (error) {
-      if (signal?.aborted || attempt === 2) throw error
-    }
-  }
-  return latest
-}
-
-async function reconcile(
-  reference: string,
-  attemptKey?: string,
-  signal?: AbortSignal,
-): Promise<PreparationReceipt | null> {
-  const matches = (item: PreparationReceipt) => item.reference === reference && settlesAttempt(item, attemptKey)
-  try {
-    return (await readPreparations(signal, (items) => items.some(matches))).find(matches) ?? null
-  } catch {
-    return null
-  }
-}
-
-async function submit(reference: string, retry: boolean, attemptKey: string): Promise<PreparationReceipt> {
-  const response = await fetch('/api/patient/inquiry-preparations/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reference, retry, attemptKey }),
-  })
-  if (!response.ok) throw new Error('Submission outcome needs reconciliation.')
-  const result = (await response.json()) as PreparationReceipt
-  if (
-    result?.reference !== reference ||
-    !['saved-not-sent', 'sign-in-required', 'try-again', 'outcome-unknown', 'submitted'].includes(result.status) ||
-    (result.status === 'submitted' && !result.inquiryId)
-  )
-    throw new Error('Submission outcome needs reconciliation.')
-  return result
-}
-
-/** The account return owns the first POST. Reads and subsequent remounts never retry an earlier attempt. */
 export function useInquiryPreparationHandoff({
   initialItems,
   initialError,
@@ -129,21 +66,28 @@ export function useInquiryPreparationHandoff({
   const [items, setItems] = useState(initialItems ?? [])
   const itemsRef = useRef(items)
   itemsRef.current = items
-  const [announcement, setAnnouncement] = useState('')
-  // SSR and hydration stay conservative until the tab's earlier POST markers have been read.
+  const [announcements, setAnnouncements] = useState<{ reference: string; message: string }[]>([])
+  const pendingAnnouncements = useRef<typeof announcements>([])
+  useLayoutEffect(() => {
+    pendingAnnouncements.current = []
+  }, [announcements])
   const initialUnresolved = (initialItems ?? [])
-    .filter((item) => !['submitted', 'sign-in-required'].includes(item.status))
+    .filter((item) => !['submitted', 'selection-invalid', 'sign-in-required'].includes(item.status))
     .map((item) => item.reference)
   const [loading, setLoading] = useState<string[]>(initialUnresolved)
   const pendingAttempts = useRef<Record<string, string>>({})
+  const submitted = useRef(new Map<string, PreparationReceipt>())
   const storageReady = useRef(false)
   const statusReads = useRef<AbortController | null>(null)
   const refreshing = useRef(false)
   const [unknown, setUnknown] = useState<string[]>(initialUnresolved)
+  const unknownRef = useRef(unknown)
+  unknownRef.current = unknown
   const [error, setError] = useState<string>()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const applyResult = useCallback(
     (reference: string, result: PreparationReceipt | null) => {
+      if (submitted.current.has(reference)) return
       setUnknown((current) =>
         result && result.status !== 'outcome-unknown'
           ? current.filter((item) => item !== reference)
@@ -167,20 +111,50 @@ export function useInquiryPreparationHandoff({
         ),
       )
       if (result.status === 'submitted') {
+        submitted.current.set(reference, result)
+        setErrors((current) => (current[reference] ? { ...current, [reference]: '' } : current))
+        setLoading((current) => current.filter((item) => item !== reference))
         const clinic = result.clinicName || itemsRef.current.find((item) => item.reference === reference)?.clinicName
-        setAnnouncement(clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic'))
+        const message = clinic ? t('handoff.sentAnnouncement', { clinic }) : t('handoff.sentAnnouncementWithoutClinic')
+        pendingAnnouncements.current = [...pendingAnnouncements.current, { reference, message }]
+        setAnnouncements(pendingAnnouncements.current)
         window.dispatchEvent(new Event('patient-inquiries-updated'))
       }
     },
     [t],
   )
+  const applyConfirmations = useCallback(
+    (prepared: PreparationReceipt[]) => {
+      const visible = new Set(itemsRef.current.map((item) => item.reference))
+      for (const item of prepared) {
+        if (item.status === 'submitted' && visible.has(item.reference)) applyResult(item.reference, item)
+      }
+    },
+    [applyResult],
+  )
+  const reconcile = useCallback(
+    async (reference: string, attemptKey?: string, signal?: AbortSignal): Promise<PreparationReceipt | null> => {
+      const matches = (item: PreparationReceipt) => item.reference === reference && settlesAttempt(item, attemptKey)
+      try {
+        const prepared = await readPreparations(signal, (items) => {
+          if (!signal?.aborted) applyConfirmations(items)
+          return items.some(matches)
+        })
+        return prepared.find(matches) ?? null
+      } catch {
+        return null
+      }
+    },
+    [applyConfirmations],
+  )
   const send = useCallback(
-    async (reference: string, retry: boolean, expiresAt: string) => {
+    async (item: PreparationReceipt, retry: boolean) => {
+      const { reference, expiresAt } = item
+      if (submitted.current.has(reference)) return
       setErrors((current) => ({ ...current, [reference]: '' }))
       setLoading((current) => [...current, reference])
       const attemptKey = crypto.randomUUID()
       try {
-        // Retain correlation before any request can escape this tab, including pre-admission failures.
         rememberAttempt(reference, attemptKey, expiresAt)
       } catch {
         applyResult(reference, null)
@@ -191,7 +165,8 @@ export function useInquiryPreparationHandoff({
       pendingAttempts.current[reference] = attemptKey
       let result: PreparationReceipt | null
       try {
-        result = await submit(reference, retry, attemptKey)
+        result = await submitPreparation({ reference, retry, attemptKey, hold: item.status === 'selection-invalid' })
+        if (submitted.current.has(reference)) return
         if (result.status === 'outcome-unknown' && result.attemptKey) {
           pendingAttempts.current[reference] = result.attemptKey
           rememberAttempt(reference, result.attemptKey, expiresAt)
@@ -199,10 +174,11 @@ export function useInquiryPreparationHandoff({
         if (result.status === 'outcome-unknown')
           result = await reconcile(reference, pendingAttempts.current[reference], statusReads.current?.signal)
       } catch {
+        if (submitted.current.has(reference)) return
         applyResult(reference, null)
         result = await reconcile(reference, attemptKey, statusReads.current?.signal)
       }
-      if (statusReads.current?.signal.aborted) return
+      if (statusReads.current?.signal.aborted || submitted.current.has(reference)) return
       applyResult(reference, result)
       if (retry && result?.status === 'try-again')
         setErrors((current) => ({
@@ -211,79 +187,95 @@ export function useInquiryPreparationHandoff({
         }))
       setLoading((current) => current.filter((item) => item !== reference))
     },
-    [applyResult, t],
+    [applyResult, reconcile, t],
   )
-  useEffect(() => {
-    if (!initialItems) return
-    let disposed = false
-    const reads = new AbortController()
-    statusReads.current = reads
-    try {
-      pendingAttempts.current = readPendingAttempts()
-      storageReady.current = true
-    } catch {
-      setError(t('handoff.storageError'))
-      setLoading([])
-      return
-    }
-    void readPreparations(reads.signal)
-      .then(async (prepared) => {
+  const reconcileInitialPreparations = useCallback(
+    (inbox: HTMLDivElement | null) => {
+      if (!inbox || !initialItems) return
+      let disposed = false
+      const reads = new AbortController()
+      statusReads.current = reads
+      try {
+        pendingAttempts.current = readPendingAttempts()
+        storageReady.current = true
+      } catch {
+        setError(t('handoff.storageError'))
+        setLoading([])
+        return () => reads.abort()
+      }
+      queueMicrotask(() => {
         if (disposed) return
-        // Keep this handoff's completed slots, without resurfacing old receipts on a later visit.
-        const reconciled = prepared.map((item) => {
-          const attemptKey = pendingAttempts.current[item.reference]
-          if (settlesAttempt(item, attemptKey)) {
-            delete pendingAttempts.current[item.reference]
-            forgetAttempt(item.reference)
-          } else if (attemptKey) {
-            return { ...item, status: 'outcome-unknown' as const }
-          }
-          return item
-        })
-        const visible = reconciled.filter(
-          (item) => item.status !== 'submitted' || initialItems.some((initial) => initial.reference === item.reference),
-        )
-        setUnknown(visible.filter((item) => item.status === 'outcome-unknown').map((item) => item.reference))
-        setLoading(
-          visible
-            .filter(
-              (item) => item.status === 'outcome-unknown' || (item.status === 'saved-not-sent' && !item.firstAttemptAt),
-            )
-            .map((item) => item.reference),
-        )
-        setItems(
-          visible.map((item) => ({
-            ...item,
-            clinicName:
-              item.clinicName || initialItems.find((initial) => initial.reference === item.reference)?.clinicName,
-          })),
-        )
-        for (const item of visible) {
-          if (disposed) return
-          if (item.status === 'submitted') applyResult(item.reference, item)
-          else if (item.status === 'saved-not-sent' && !item.firstAttemptAt)
-            await send(item.reference, false, item.expiresAt)
-          else if (item.status === 'outcome-unknown') {
-            const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey
-            if (attemptKey) pendingAttempts.current[item.reference] = attemptKey
-            const result = await reconcile(item.reference, attemptKey, reads.signal)
+        void readPreparations(reads.signal)
+          .then(async (prepared) => {
             if (disposed) return
-            applyResult(item.reference, result)
-            setLoading((current) => current.filter((reference) => reference !== item.reference))
-          }
-        }
+            const reconciled = prepared.map((item) => {
+              const confirmed = submitted.current.get(item.reference)
+              if (confirmed) return confirmed
+              const attemptKey = pendingAttempts.current[item.reference]
+              if (settlesAttempt(item, attemptKey)) {
+                delete pendingAttempts.current[item.reference]
+                forgetAttempt(item.reference)
+              } else if (attemptKey) {
+                return { ...item, status: 'outcome-unknown' as const }
+              }
+              if (item.status === 'saved-not-sent') {
+                const initial = initialItems.find((entry) => entry.reference === item.reference)
+                if (initial?.status === 'selection-invalid') return initial
+              }
+              return item
+            })
+            const visible = reconciled
+              .filter(
+                (item) =>
+                  item.status !== 'submitted' || initialItems.some((initial) => initial.reference === item.reference),
+              )
+              .map((item) => ({
+                ...item,
+                clinicName:
+                  item.clinicName || initialItems.find((initial) => initial.reference === item.reference)?.clinicName,
+              }))
+            setUnknown(visible.filter((item) => item.status === 'outcome-unknown').map((item) => item.reference))
+            setLoading(
+              visible
+                .filter(
+                  (item) =>
+                    item.status === 'outcome-unknown' ||
+                    ((item.status === 'saved-not-sent' || item.status === 'selection-invalid') && !item.firstAttemptAt),
+                )
+                .map((item) => item.reference),
+            )
+            itemsRef.current = visible
+            setItems(visible)
+            applyConfirmations(visible)
+            for (const item of visible) {
+              if (disposed) return
+              if (submitted.current.has(item.reference)) continue
+              if ((item.status === 'saved-not-sent' || item.status === 'selection-invalid') && !item.firstAttemptAt)
+                await send(item, false)
+              else if (item.status === 'outcome-unknown') {
+                const attemptKey = pendingAttempts.current[item.reference] ?? item.attemptKey
+                if (attemptKey) pendingAttempts.current[item.reference] = attemptKey
+                const result = await reconcile(item.reference, attemptKey, reads.signal)
+                if (disposed) return
+                applyResult(item.reference, result)
+                setLoading((current) => current.filter((reference) => reference !== item.reference))
+              }
+            }
+          })
+          .catch(() => {
+            if (!disposed) {
+              setError(initialError || t('handoff.readError'))
+              setLoading([])
+            }
+          })
       })
-      .catch(() => {
-        if (!disposed) {
-          setError(initialError || t('handoff.readError'))
-          setLoading([])
-        }
-      })
-    return () => {
-      disposed = true
-      reads.abort()
-    }
-  }, [initialItems, initialError, send, applyResult, t])
+      return () => {
+        disposed = true
+        reads.abort()
+      }
+    },
+    [initialItems, initialError, send, applyResult, applyConfirmations, reconcile, t],
+  )
 
   async function checkStatus(reference: string) {
     setLoading((current) => [...current, reference])
@@ -302,23 +294,27 @@ export function useInquiryPreparationHandoff({
   }
   const refresh = useCallback(async () => {
     if (refreshing.current || !storageReady.current || statusReads.current?.signal.aborted) return
-    const pending = items.filter((item) => item.status === 'outcome-unknown' || unknown.includes(item.reference))
+    const pending = itemsRef.current.filter(
+      (item) => item.status === 'outcome-unknown' || unknownRef.current.includes(item.reference),
+    )
     if (!pending.length) return
     refreshing.current = true
     try {
-      const prepared = await readPreparations(statusReads.current?.signal)
+      const signal = statusReads.current?.signal
+      const prepared = await readPreparations(signal)
+      if (signal?.aborted) return
       setError(undefined)
+      applyConfirmations(prepared)
       for (const item of pending) {
         const result = prepared.find((entry) => entry.reference === item.reference)
         if (result && settlesAttempt(result, pendingAttempts.current[item.reference] ?? item.attemptKey))
           applyResult(item.reference, result)
       }
     } catch {
-      // Keep the last known state when a passive status read is unavailable.
     } finally {
       refreshing.current = false
     }
-  }, [items, unknown, applyResult])
+  }, [applyConfirmations, applyResult])
   return {
     locale,
     items,
@@ -326,14 +322,21 @@ export function useInquiryPreparationHandoff({
     unknown,
     error,
     errors,
-    announcement,
+    announcement: announcements.map((item) => item.message).join(' '),
+    announcementKey: announcements.at(-1)?.reference,
+    reconcileInitialPreparations,
     refresh,
     onRetry: (reference) => {
       const item = items.find((entry) => entry.reference === reference)
-      if (item) void send(reference, true, item.expiresAt)
+      if (item?.status === 'try-again') void send(item, true)
     },
     onCheckStatus: (reference) => {
       void checkStatus(reference)
     },
-  } satisfies InquiryPreparationNoticesProps & { announcement: string; refresh: () => Promise<void> }
+  } satisfies InquiryPreparationNoticesProps & {
+    announcement: string
+    announcementKey?: string
+    reconcileInitialPreparations: (inbox: HTMLDivElement | null) => void | (() => void)
+    refresh: () => Promise<void>
+  }
 }

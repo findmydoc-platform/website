@@ -18,7 +18,6 @@ import {
 import { testSlug } from '../fixtures/testSlug'
 
 const identity = vi.hoisted(() => ({ validate: vi.fn() }))
-// External identity and analytics are isolated; current source authorization uses native Payload/Postgres.
 vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
   ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
   validateSupabaseBearerToken: identity.validate,

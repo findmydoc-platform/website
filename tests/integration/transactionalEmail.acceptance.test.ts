@@ -6,7 +6,6 @@ import https from 'node:https'
 import { configToSchema } from '@payloadcms/graphql'
 import { createRequire } from 'node:module'
 
-// Payload's native dependency uses GraphQL's CommonJS instance; Vite otherwise loads its separate ESM instance.
 const { graphql } = createRequire(import.meta.url)('graphql') as typeof import('graphql')
 import { CACHE_TAGGABLE_COLLECTIONS, buildCollectionTag, getCachePolicyEntry } from '@/utilities/cachePolicy'
 import { selectTransactionalEmailRuntime } from '@/features/transactionalEmail/environment'
@@ -484,8 +483,6 @@ describe('transactional email command acceptance', () => {
       }
     }
     const resolved = await config
-    // Existing unrelated relationships prevent the repository-wide GraphQL schema from building.
-    // Use real sanitized mail configs and Countries as a positive query/mutation control.
     const { schema } = configToSchema({
       ...resolved,
       collections: resolved.collections.filter((entry) =>
@@ -525,7 +522,6 @@ describe('transactional email command acceptance', () => {
     const command = commandFor()
     await (await port()).accept(command)
     const before = await persisted(referenceFor(command))
-    // The database rejects an insertion outside Payload too; application validation is not the unique authority.
     const copyOperation = `INSERT INTO transactional_email_outbox
       (command_type, operation_reference, command_payload, runtime_environment, state, provider_idempotency_key, recipient_address, recipient_digest, latest_event_sequence)
       SELECT command_type, $2, command_payload, runtime_environment, state, $3, recipient_address, recipient_digest, latest_event_sequence

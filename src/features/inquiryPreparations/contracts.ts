@@ -14,13 +14,4 @@ export const preparationInputSchema = verifiedInquiryCreateInputSchema.safeExten
   accountAuthorization: z.literal(true),
 })
 export type PreparationInput = z.infer<typeof preparationInputSchema>
-export type PreparationReceipt = {
-  reference: string
-  authorizedAt: string
-  expiresAt: string
-  status: 'saved-not-sent' | 'sign-in-required' | 'try-again' | 'outcome-unknown' | 'submitted'
-  clinicName?: string
-  inquiryId?: string
-  firstAttemptAt?: string
-  attemptKey?: string
-}
+export type { PreparationReceipt } from './responses'

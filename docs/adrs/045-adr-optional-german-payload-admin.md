@@ -4,7 +4,7 @@
 
 | Date | Status |
 | --- | --- |
-| 17.12.2026 | Draft |
+| 22.12.2026 | Approved |
 
 ## Context
 

@@ -31,10 +31,12 @@ export type ListingComparisonProps = {
   totalResultsCount?: number
   trust?: ListingComparisonTrust | null
   emptyState?: React.ReactNode
+  activeFilter?: React.ReactNode
   sortControl?: React.ReactNode
   resultsContext?: React.ReactNode
   resultsFooter?: React.ReactNode
   renderResultCornerAction?: (data: ListingCardData) => React.ReactNode
+  resultsRef?: React.Ref<HTMLElement>
   onResultElement?: (id: string | number, element: HTMLElement | null) => void
 }
 
@@ -47,11 +49,13 @@ export function ListingComparison({
   totalResultsCount,
   trust,
   emptyState,
+  activeFilter,
   sortControl,
   resultsContext,
   resultsFooter,
   renderResultCornerAction,
   onResultElement,
+  resultsRef,
 }: ListingComparisonProps) {
   const filtersContainerId = 'listing-comparison-filters'
   const visibleCount = results.length
@@ -64,6 +68,7 @@ export function ListingComparison({
         subtitle: trust.subtitle,
         stats: trust.stats,
         badges: trust.badges,
+        detailsLabel: trust.detailsLabel,
         numberLocale: trust.numberLocale,
         className: trust.className,
       }
@@ -74,9 +79,12 @@ export function ListingComparison({
       <p className="text-sm text-supporting-foreground" role="status" aria-live="polite" aria-atomic="true">
         {copy?.resultCount ?? `Showing ${visibleCount} of ${totalCount} ${resultsLabel}`}
       </p>
-      <div className="flex items-center gap-2">
-        <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-        {sortControl}
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        {activeFilter}
+        <div className="flex max-w-full min-w-0 items-center gap-2">
+          <ArrowUpDown className="size-4 shrink-0 text-supporting-foreground" />
+          {sortControl}
+        </div>
       </div>
     </div>
   ) : null
@@ -92,8 +100,11 @@ export function ListingComparison({
       <FeatureHero {...hero} />
 
       <main>
-        <section className="bg-site-section py-12" aria-label={copy?.filtersAndResults ?? 'Clinic filters and results'}>
-          <Container>
+        <section
+          className="@container bg-site-section py-12"
+          aria-label={copy?.filtersAndResults ?? 'Clinic filters and results'}
+        >
+          <Container className="@max-2xs:px-3">
             <div className="grid gap-8 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start">
               <div
                 id={filtersContainerId}
@@ -107,6 +118,7 @@ export function ListingComparison({
 
               <section
                 id="clinic-results"
+                ref={resultsRef}
                 className="order-2 min-w-0 space-y-4 lg:order-2"
                 aria-label={copy?.results ?? 'Clinic results'}
               >

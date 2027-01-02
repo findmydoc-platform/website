@@ -8,7 +8,6 @@ import {
   notificationClinicAuthorizationKey,
 } from '@/features/clinicNotifications/authorizationBarrier'
 
-/** The source target stays fixed throughout a command and its database-confirmed retries. */
 export async function readInquiryClinicAccess(req: PayloadRequest, explicitTarget?: string) {
   if (req.user?.collection !== 'clinicStaff') return null
   let target = explicitTarget ?? req.context?.inquiryClinicTargetId
@@ -28,7 +27,6 @@ export async function readInquiryClinicAccess(req: PayloadRequest, explicitTarge
   return readClinicTargetAccess(req.payload, req.user.id, targetId, req)
 }
 
-/** Direct native writes use their stored clinic and the same owned transaction as command writers. */
 export async function authorizeStoredInquiryWrite(req: PayloadRequest, clinic: unknown): Promise<void> {
   const target = typeof clinic === 'object' && clinic && 'id' in clinic ? clinic.id : clinic
   if (typeof target !== 'number' && typeof target !== 'string') throw new APIError('Inquiry access denied.', 403)

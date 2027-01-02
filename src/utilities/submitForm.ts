@@ -1,19 +1,3 @@
-/**
- * Submit form data to PayloadCMS forms API.
- * Transforms flat key-value pairs into Payload's expected submission format.
- *
- * @param params - Form submission parameters
- * @param params.formId - ID of the form to submit to
- * @param params.values - Form field values as key-value pairs
- * @returns API response from form submission
- * @throws Error if submission fails
- *
- * @example
- * await submitFormData({
- *   formId: 'contact-form-id',
- *   values: { name: 'John Doe', email: 'john@example.com' }
- * })
- */
 export class FormSubmissionError extends Error {
   status: number
   lang?: string
@@ -44,7 +28,6 @@ export async function submitFormData({
   requestContext?: SameOriginRequestContext
   values: Record<string, unknown>
 }) {
-  // Transform the flat key-value pairs into Payload's expected format
   const submissionData = Object.entries(values).map(([field, value]) => ({
     field,
     value: value == null ? '' : String(value),

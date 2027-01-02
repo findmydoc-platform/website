@@ -37,6 +37,7 @@ describe('patientSupabaseCreateHook', () => {
       context: emptyContext,
       originalDoc: undefined,
     })
+    expect(inviteSupabaseAccount).not.toHaveBeenCalled()
     expect(result).toBe(data)
   })
 
@@ -51,6 +52,7 @@ describe('patientSupabaseCreateHook', () => {
       context: emptyContext,
       originalDoc: undefined,
     })
+    expect(inviteSupabaseAccount).not.toHaveBeenCalled()
     expect(result).toBe(data)
   })
 

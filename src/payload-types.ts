@@ -664,6 +664,10 @@ export interface Tag {
    */
   name: string;
   /**
+   * Label patients see in the selected language. Leave empty to show the tag name.
+   */
+  displayName?: string | null;
+  /**
    * When enabled, the slug will auto-generate from the title field on save and autosave.
    */
   generateSlug?: boolean | null;
@@ -777,7 +781,7 @@ export interface Clinic {
    */
   thumbnail?: (number | null) | ClinicMedia;
   /**
-   * Public clinic images in display order. The first image is the main image.
+   * Public clinic images in display order. The first image is the main image. Required for approval.
    */
   profileGallery?: (number | ClinicMedia)[] | null;
   /**
@@ -855,7 +859,7 @@ export interface Clinic {
     role?: ('Medical Director' | 'Clinic Management' | 'International Office') | null;
   };
   /**
-   * Local opening hours for each day. Leave the whole week empty until it is configured.
+   * Local opening hours for the complete week. Required for approval.
    */
   openingHours?: {
     monday?: {
@@ -957,12 +961,80 @@ export interface Clinic {
       closesAt?: string | null;
     };
   };
+  visitInformation?: {
+    facilities?: {
+      attributes?: ('wifi' | 'privateRooms' | 'companions')[] | null;
+      accessibility?: ('stepFreeEntrance' | 'lift' | 'accessibleToilet')[] | null;
+      /**
+       * Leave blank if the clinic has not provided a bed count.
+       */
+      inpatientBeds?: number | null;
+    };
+    arrival?: {
+      airportTravelMinutes?: number | null;
+      airportTransfer?: boolean | null;
+      transferConditions?: string | null;
+      directions?: string | null;
+    };
+    internationalCare?: {
+      coordinationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      writtenPlanLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      interpretationAvailable?: boolean | null;
+      interpretationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      supportNotes?: string | null;
+    };
+  };
   /**
    * Clinic accreditations
    */
   accreditations?: (number | Accreditation)[] | null;
   /**
-   * Public publication status
+   * To approve this clinic, add opening hours and a published gallery image. Link an active doctor to an active treatment offer at this clinic.
    */
   status?: ('draft' | 'pending' | 'approved' | 'rejected') | null;
   /**
@@ -1014,7 +1086,7 @@ export interface ClinicGroup {
   createdAt: string;
 }
 /**
- * Treatments offered by clinics with EUR prices and public activation status
+ * Clinic offers, estimated costs in EUR and public availability
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "clinictreatments".
@@ -1023,9 +1095,37 @@ export interface Clinictreatment {
   id: number;
   stableId?: string | null;
   /**
-   * Price the clinic charges in EUR, with at most two decimal places
+   * Enter the clinic's non-binding estimate for a typical case in EUR. Use zero or more, with up to two decimal places.
    */
   price: number;
+  /**
+   * Describe this clinic’s offer. These details appear separately from the catalogue description.
+   */
+  offerDetails?: {
+    summary?: string | null;
+    /**
+     * List the items in the order patients should see them.
+     */
+    includedServices?:
+      | {
+          text: string;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * List the items in the order patients should see them.
+     */
+    processSteps?:
+      | {
+          text: string;
+          id?: string | null;
+        }[]
+      | null;
+    duration?: string | null;
+    careCoordination?: string | null;
+    aftercare?: string | null;
+    exclusions?: string | null;
+  };
   /**
    * Show this treatment publicly and include it in prices and patient inquiries.
    */
@@ -1063,7 +1163,7 @@ export interface Treatment {
    */
   tags?: (number | Tag)[] | null;
   /**
-   * Explain what the treatment is
+   * Original explanation of the treatment, shared across languages.
    */
   description: {
     root: {
@@ -1081,11 +1181,29 @@ export interface Treatment {
     [k: string]: unknown;
   };
   /**
+   * Explain the treatment in the selected language.
+   */
+  localizedDescription?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
    * Specialty this treatment belongs to
    */
   medicalSpecialty: number | MedicalSpecialty;
   /**
-   * Average EUR price across active clinic offerings
+   * Internal average across active offers, including clinics and doctors awaiting publication
    */
   averagePrice?: number | null;
   /**
@@ -1130,9 +1248,13 @@ export interface MedicalSpecialty {
    */
   displayName?: string | null;
   /**
-   * Short explanation of this specialty
+   * Original explanation of the specialty, shared across languages.
    */
   description?: string | null;
+  /**
+   * Explain the specialty in the selected language.
+   */
+  localizedDescription?: string | null;
   /**
    * Icon shown for this specialty in public category cards
    */
@@ -1182,6 +1304,28 @@ export interface PlatformContentMedia {
    * Optional caption for the media
    */
   caption?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Image description for screen readers in the selected language
+   */
+  localizedAlt?: string | null;
+  /**
+   * Optional image caption in the selected language
+   */
+  localizedCaption?: {
     root: {
       type: string;
       children: {
@@ -1678,6 +1822,22 @@ export interface Doctor {
    * Degrees and certifications
    */
   qualifications: string[];
+  /**
+   * Translate descriptive wording only. Keep official degrees and certificate names unchanged.
+   */
+  qualificationTranslations?:
+    | {
+        /**
+         * Copy the exact qualification from the list above.
+         */
+        original: string;
+        /**
+         * Enter the wording patients should see in this language.
+         */
+        label: string;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * How many years the doctor has practiced
    */
@@ -2293,7 +2453,7 @@ export interface Accreditation {
    */
   country: string;
   /**
-   * What this accreditation covers
+   * Original description of the accreditation, shared across languages.
    */
   description: {
     root: {
@@ -2310,6 +2470,24 @@ export interface Accreditation {
     };
     [k: string]: unknown;
   };
+  /**
+   * Explain what the accreditation covers in the selected language.
+   */
+  localizedDescription?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
   /**
    * Logo or symbol for this accreditation
    */
@@ -2797,6 +2975,74 @@ export interface ClinicProfileDraft {
        * Local time in 24-hour HH:mm format.
        */
       closesAt?: string | null;
+    };
+  };
+  visitInformation?: {
+    facilities?: {
+      attributes?: ('wifi' | 'privateRooms' | 'companions')[] | null;
+      accessibility?: ('stepFreeEntrance' | 'lift' | 'accessibleToilet')[] | null;
+      /**
+       * Leave blank if the clinic has not provided a bed count.
+       */
+      inpatientBeds?: number | null;
+    };
+    arrival?: {
+      airportTravelMinutes?: number | null;
+      airportTransfer?: boolean | null;
+      transferConditions?: string | null;
+      directions?: string | null;
+    };
+    internationalCare?: {
+      coordinationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      writtenPlanLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      interpretationAvailable?: boolean | null;
+      interpretationLanguages?:
+        | (
+            | 'german'
+            | 'english'
+            | 'french'
+            | 'spanish'
+            | 'italian'
+            | 'turkish'
+            | 'russian'
+            | 'arabic'
+            | 'chinese'
+            | 'japanese'
+            | 'korean'
+            | 'portuguese'
+          )[]
+        | null;
+      supportNotes?: string | null;
     };
   };
   updatedAt: string;
@@ -3880,7 +4126,7 @@ export interface Import {
   focalY?: number | null;
 }
 /**
- * API keys control which collections, resources, tools, and prompts MCP clients can access
+ * API keys grant access to specific MCP tasks.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-mcp-api-keys".
@@ -3900,32 +4146,109 @@ export interface PayloadMcpApiKey {
    */
   description?: string | null;
   pages?: {
-    /**
-     * Allow clients to find pages.
-     */
+    find?: boolean | null;
+  };
+  clinicGroups?: {
+    find?: boolean | null;
+  };
+  clinicMedia?: {
+    find?: boolean | null;
+  };
+  doctorMedia?: {
+    find?: boolean | null;
+  };
+  cities?: {
+    find?: boolean | null;
+  };
+  reviews?: {
     find?: boolean | null;
   };
   posts?: {
-    /**
-     * Find posts and read available drafts.
-     */
     find?: boolean | null;
-    /**
-     * Start a German draft or create a post directly.
-     */
     create?: boolean | null;
-    /**
-     * Revise drafts and publish the selected language.
-     */
+    update?: boolean | null;
+  };
+  clinics?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  doctors?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  treatments?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  medicalSpecialties?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  accreditation?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  categories?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  tags?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  countries?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  clinictreatments?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  doctortreatments?: {
+    find?: boolean | null;
+    create?: boolean | null;
+    update?: boolean | null;
+  };
+  doctorspecialties?: {
+    find?: boolean | null;
+    create?: boolean | null;
     update?: boolean | null;
   };
   blogMedia?: {
-    /**
-     * Upload an image with alt text. Limit of 3.1 MB per file.
-     */
     upload?: boolean | null;
   };
   clinicOnboarding?: {
+    read?: boolean | null;
+    create?: boolean | null;
+    correct?: boolean | null;
+    decide?: boolean | null;
+  };
+  'payload-mcp-tool'?: {
+    trashClinic?: boolean | null;
+    trashDoctor?: boolean | null;
+    deleteClinicTreatment?: boolean | null;
+    deleteDoctorTreatment?: boolean | null;
+    deleteDoctorSpecialty?: boolean | null;
+    publishClinicGalleryImage?: boolean | null;
+    uploadClinicGalleryImage?: boolean | null;
+    uploadDoctorImage?: boolean | null;
+    readDoctorImage?: boolean | null;
+    updateDoctorImage?: boolean | null;
+    deleteClinicImage?: boolean | null;
+    deleteDoctorImage?: boolean | null;
+    readClinicGallery?: boolean | null;
+    saveClinicGallery?: boolean | null;
+  };
+  clinicOnboardingTasks?: {
     /**
      * View intake and status. Find eligible existing staff accounts.
      */
@@ -3943,247 +4266,201 @@ export interface PayloadMcpApiKey {
      */
     decide?: boolean | null;
   };
-  clinics?: {
+  clinicGallery?: {
     /**
-     * View profile details and public listing status.
+     * Read the ordered selection, draft metadata and selected image files.
      */
-    find?: boolean | null;
+    read?: boolean | null;
     /**
-     * Create a standalone profile. Use Onboarding to include the first staff member.
+     * Add image files to the clinic as drafts.
+     */
+    upload?: boolean | null;
+    /**
+     * Edit the selection, order, alternative text and captions.
+     */
+    update?: boolean | null;
+    /**
+     * Use with Edit gallery to add images to the visible selection.
+     */
+    publish?: boolean | null;
+    /**
+     * Permanently remove an unreferenced clinic image file.
+     */
+    delete?: boolean | null;
+  };
+  clinicProfiles?: {
+    /**
+     * Find clinics and read profile fields and accreditation labels.
+     */
+    read?: boolean | null;
+    /**
+     * Edit address, hours, public contact, languages, and description.
+     */
+    edit?: boolean | null;
+    /**
+     * Assign or remove an existing accreditation for the selected clinic.
+     */
+    accreditation?: boolean | null;
+  };
+  clinicTreatmentOfferings?: {
+    /**
+     * See current prices, availability and revisions.
+     */
+    read?: boolean | null;
+    /**
+     * Add an existing Treatment to one clinic as inactive.
      */
     create?: boolean | null;
     /**
-     * Change address, opening hours, website and other public details.
+     * Set the EUR price for an existing offering.
      */
-    update?: boolean | null;
+    updatePrice?: boolean | null;
+    /**
+     * Make an existing offering available to the public.
+     */
+    activate?: boolean | null;
+    /**
+     * Hide an offering and retain its price.
+     */
+    deactivate?: boolean | null;
   };
-  clinicGroups?: {
+  doctorProfiles?: {
     /**
-     * Allow clients to find clinicGroups.
+     * See the clinic team and scoped doctor profiles.
      */
-    find?: boolean | null;
-  };
-  doctors?: {
+    read?: boolean | null;
     /**
-     * Allow clients to find doctors.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create doctors.
+     * Add a doctor to a selected clinic as inactive.
      */
     create?: boolean | null;
     /**
-     * Allow clients to update doctors.
+     * Update identity, qualifications, biography or spoken languages.
      */
-    update?: boolean | null;
+    edit?: boolean | null;
+    /**
+     * Activate or deactivate an existing doctor profile.
+     */
+    visibility?: boolean | null;
   };
-  clinicMedia?: {
+  doctorAssignments?: {
     /**
-     * Allow clients to find clinicMedia.
+     * See current assignments within a selected clinic and doctor.
      */
-    find?: boolean | null;
+    read?: boolean | null;
+    /**
+     * Maintain the specialty assigned to a doctor.
+     */
+    manageSpecialty?: boolean | null;
+    /**
+     * Maintain the Treatment assigned to a doctor.
+     */
+    manageTreatment?: boolean | null;
+    /**
+     * Unlink a medical specialty from a doctor.
+     */
+    removeSpecialty?: boolean | null;
+    /**
+     * Unlink a Treatment from a doctor.
+     */
+    removeTreatment?: boolean | null;
   };
-  doctorMedia?: {
+  doctorImages?: {
     /**
-     * Allow clients to find doctorMedia.
+     * See image metadata, profile image selection and file exposure.
      */
-    find?: boolean | null;
+    read?: boolean | null;
+    /**
+     * Retrieve image bytes for the selected doctor and clinic.
+     */
+    readFile?: boolean | null;
+    /**
+     * Assign or remove the profile image.
+     */
+    select?: boolean | null;
+    /**
+     * Edit the localized alt text of an owned image.
+     */
+    editAlt?: boolean | null;
+    /**
+     * Create a doctor-owned image file.
+     */
+    upload?: boolean | null;
+    /**
+     * Permanently remove an unreferenced doctor-owned image file.
+     */
+    delete?: boolean | null;
   };
-  treatments?: {
+  postEditorial?: {
     /**
-     * Allow clients to find treatments.
+     * Find posts and read the selected draft language.
      */
-    find?: boolean | null;
+    read?: boolean | null;
     /**
-     * Allow clients to create treatments.
+     * Start a new German draft.
      */
-    create?: boolean | null;
+    createDraft?: boolean | null;
     /**
-     * Allow clients to update treatments.
+     * Save a German or English draft on an existing post.
      */
-    update?: boolean | null;
+    editDraft?: boolean | null;
+    /**
+     * Publish the selected language of a post.
+     */
+    publish?: boolean | null;
+    /**
+     * Upload an image with alt text, up to 3.1 MB.
+     */
+    uploadImage?: boolean | null;
   };
-  medicalSpecialties?: {
+  referenceData?: {
     /**
-     * Allow clients to find medical-specialties.
+     * Find existing countries by name, ISO code or ID.
      */
-    find?: boolean | null;
+    countries?: boolean | null;
     /**
-     * Allow clients to create medical-specialties.
+     * Find existing cities by name or ID, optionally within a country and by localized name.
      */
-    create?: boolean | null;
+    cities?: boolean | null;
     /**
-     * Allow clients to update medical-specialties.
+     * Find existing accreditations by name, abbreviation, country or ID.
      */
-    update?: boolean | null;
+    accreditations?: boolean | null;
+    /**
+     * Find medical specialty IDs for clinic applications and doctor assignments.
+     */
+    specialties?: boolean | null;
+    /**
+     * Find existing Treatments by ID or name.
+     */
+    treatments?: boolean | null;
+    /**
+     * Find existing post categories by ID or title in the selected language.
+     */
+    categories?: boolean | null;
+    /**
+     * Find existing post tags by ID or name.
+     */
+    tags?: boolean | null;
+    /**
+     * Find existing editorial images by ID, filename, or alternative text.
+     */
+    editorialImages?: boolean | null;
+    /**
+     * Find Post author references by ID or display name.
+     */
+    authors?: boolean | null;
   };
-  accreditation?: {
+  reviewSearch?: {
     /**
-     * Allow clients to find accreditation.
+     * Read review status and their public website content.
      */
-    find?: boolean | null;
-    /**
-     * Allow clients to create accreditation.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update accreditation.
-     */
-    update?: boolean | null;
+    read?: boolean | null;
   };
-  categories?: {
+  reviewCases?: {
     /**
-     * Allow clients to find categories.
+     * Read case numbers, statuses, clinics, and structured categories.
      */
-    find?: boolean | null;
-    /**
-     * Allow clients to create categories.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update categories.
-     */
-    update?: boolean | null;
-  };
-  tags?: {
-    /**
-     * Allow clients to find tags.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create tags.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update tags.
-     */
-    update?: boolean | null;
-  };
-  countries?: {
-    /**
-     * Allow clients to find countries.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create countries.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update countries.
-     */
-    update?: boolean | null;
-  };
-  cities?: {
-    /**
-     * Allow clients to find cities.
-     */
-    find?: boolean | null;
-  };
-  clinictreatments?: {
-    /**
-     * Allow clients to find clinictreatments.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create clinictreatments.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update clinictreatments.
-     */
-    update?: boolean | null;
-  };
-  doctortreatments?: {
-    /**
-     * Allow clients to find doctortreatments.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create doctortreatments.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update doctortreatments.
-     */
-    update?: boolean | null;
-  };
-  doctorspecialties?: {
-    /**
-     * Allow clients to find doctorspecialties.
-     */
-    find?: boolean | null;
-    /**
-     * Allow clients to create doctorspecialties.
-     */
-    create?: boolean | null;
-    /**
-     * Allow clients to update doctorspecialties.
-     */
-    update?: boolean | null;
-  };
-  reviews?: {
-    /**
-     * Allow clients to find reviews.
-     */
-    find?: boolean | null;
-  };
-  'payload-mcp-tool'?: {
-    /**
-     * Move one Clinic to the trash using the current staff member’s access rights.
-     */
-    trashClinic?: boolean | null;
-    /**
-     * Move one Doctor to the trash using the current staff member’s access rights.
-     */
-    trashDoctor?: boolean | null;
-    /**
-     * Delete one Clinic treatment link using the current staff member’s access rights.
-     */
-    deleteClinicTreatment?: boolean | null;
-    /**
-     * Delete one Doctor treatment link using the current staff member’s access rights.
-     */
-    deleteDoctorTreatment?: boolean | null;
-    /**
-     * Delete one Doctor specialty link using the current staff member’s access rights.
-     */
-    deleteDoctorSpecialty?: boolean | null;
-    /**
-     * Add one owned clinic image to its clinic profile gallery.
-     */
-    publishClinicGalleryImage?: boolean | null;
-    /**
-     * Upload a clinic-owned draft image for its profile gallery.
-     */
-    uploadClinicGalleryImage?: boolean | null;
-    /**
-     * Upload an image owned by one doctor.
-     */
-    uploadDoctorImage?: boolean | null;
-    /**
-     * Read a doctor-owned image as base64 bytes and a MIME type.
-     */
-    readDoctorImage?: boolean | null;
-    /**
-     * Update the alternative text of a doctor-owned image.
-     */
-    updateDoctorImage?: boolean | null;
-    /**
-     * Permanently delete one unreferenced image using the current staff member’s access rights.
-     */
-    deleteClinicImage?: boolean | null;
-    /**
-     * Permanently delete one unreferenced image using the current staff member’s access rights.
-     */
-    deleteDoctorImage?: boolean | null;
-    /**
-     * Read the ordered gallery and revision, or pass a gallery media ID to receive its base64 image and MIME type.
-     */
-    readClinicGallery?: boolean | null;
-    /**
-     * Save the ordered clinic gallery using its current revision.
-     */
-    saveClinicGallery?: boolean | null;
+    read?: boolean | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -5433,6 +5710,34 @@ export interface ClinicProfileDraftsSelect<T extends boolean = true> {
               closesAt?: T;
             };
       };
+  visitInformation?:
+    | T
+    | {
+        facilities?:
+          | T
+          | {
+              attributes?: T;
+              accessibility?: T;
+              inpatientBeds?: T;
+            };
+        arrival?:
+          | T
+          | {
+              airportTravelMinutes?: T;
+              airportTransfer?: T;
+              transferConditions?: T;
+              directions?: T;
+            };
+        internationalCare?:
+          | T
+          | {
+              coordinationLanguages?: T;
+              writtenPlanLanguages?: T;
+              interpretationAvailable?: T;
+              interpretationLanguages?: T;
+              supportNotes?: T;
+            };
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -6022,6 +6327,34 @@ export interface ClinicsSelect<T extends boolean = true> {
               closesAt?: T;
             };
       };
+  visitInformation?:
+    | T
+    | {
+        facilities?:
+          | T
+          | {
+              attributes?: T;
+              accessibility?: T;
+              inpatientBeds?: T;
+            };
+        arrival?:
+          | T
+          | {
+              airportTravelMinutes?: T;
+              airportTransfer?: T;
+              transferConditions?: T;
+              directions?: T;
+            };
+        internationalCare?:
+          | T
+          | {
+              coordinationLanguages?: T;
+              writtenPlanLanguages?: T;
+              interpretationAvailable?: T;
+              interpretationLanguages?: T;
+              supportNotes?: T;
+            };
+      };
   accreditations?: T;
   status?: T;
   verification?: T;
@@ -6050,6 +6383,13 @@ export interface DoctorsSelect<T extends boolean = true> {
   profileImage?: T;
   clinic?: T;
   qualifications?: T;
+  qualificationTranslations?:
+    | T
+    | {
+        original?: T;
+        label?: T;
+        id?: T;
+      };
   experienceYears?: T;
   languages?: T;
   treatments?: T;
@@ -6070,6 +6410,7 @@ export interface AccreditationSelect<T extends boolean = true> {
   abbreviation?: T;
   country?: T;
   description?: T;
+  localizedDescription?: T;
   icon?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -6083,6 +6424,7 @@ export interface MedicalSpecialtiesSelect<T extends boolean = true> {
   name?: T;
   displayName?: T;
   description?: T;
+  localizedDescription?: T;
   iconKey?: T;
   featureImage?: T;
   parentSpecialty?: T;
@@ -6109,6 +6451,7 @@ export interface TreatmentsSelect<T extends boolean = true> {
   displayName?: T;
   tags?: T;
   description?: T;
+  localizedDescription?: T;
   medicalSpecialty?: T;
   averagePrice?: T;
   averageRating?: T;
@@ -6125,6 +6468,27 @@ export interface TreatmentsSelect<T extends boolean = true> {
 export interface ClinictreatmentsSelect<T extends boolean = true> {
   stableId?: T;
   price?: T;
+  offerDetails?:
+    | T
+    | {
+        summary?: T;
+        includedServices?:
+          | T
+          | {
+              text?: T;
+              id?: T;
+            };
+        processSteps?:
+          | T
+          | {
+              text?: T;
+              id?: T;
+            };
+        duration?: T;
+        careCoordination?: T;
+        aftercare?: T;
+        exclusions?: T;
+      };
   active?: T;
   clinic?: T;
   treatment?: T;
@@ -6294,6 +6658,7 @@ export interface CitiesSelect<T extends boolean = true> {
 export interface TagsSelect<T extends boolean = true> {
   stableId?: T;
   name?: T;
+  displayName?: T;
   generateSlug?: T;
   slug?: T;
   posts?: T;
@@ -6311,6 +6676,8 @@ export interface PlatformContentMediaSelect<T extends boolean = true> {
   stableId?: T;
   alt?: T;
   caption?: T;
+  localizedAlt?: T;
+  localizedCaption?: T;
   createdBy?: T;
   storagePath?: T;
   aiOriginSuggestion?: T;
@@ -6682,44 +7049,10 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
     | {
         find?: T;
       };
-  posts?:
-    | T
-    | {
-        find?: T;
-        create?: T;
-        update?: T;
-      };
-  blogMedia?:
-    | T
-    | {
-        upload?: T;
-      };
-  clinicOnboarding?:
-    | T
-    | {
-        read?: T;
-        create?: T;
-        correct?: T;
-        decide?: T;
-      };
-  clinics?:
-    | T
-    | {
-        find?: T;
-        create?: T;
-        update?: T;
-      };
   clinicGroups?:
     | T
     | {
         find?: T;
-      };
-  doctors?:
-    | T
-    | {
-        find?: T;
-        create?: T;
-        update?: T;
       };
   clinicMedia?:
     | T
@@ -6730,6 +7063,37 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
     | T
     | {
         find?: T;
+      };
+  cities?:
+    | T
+    | {
+        find?: T;
+      };
+  reviews?:
+    | T
+    | {
+        find?: T;
+      };
+  posts?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  clinics?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  doctors?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
       };
   treatments?:
     | T
@@ -6773,11 +7137,6 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         create?: T;
         update?: T;
       };
-  cities?:
-    | T
-    | {
-        find?: T;
-      };
   clinictreatments?:
     | T
     | {
@@ -6799,10 +7158,18 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         create?: T;
         update?: T;
       };
-  reviews?:
+  blogMedia?:
     | T
     | {
-        find?: T;
+        upload?: T;
+      };
+  clinicOnboarding?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        correct?: T;
+        decide?: T;
       };
   'payload-mcp-tool'?:
     | T
@@ -6821,6 +7188,98 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         deleteDoctorImage?: T;
         readClinicGallery?: T;
         saveClinicGallery?: T;
+      };
+  clinicOnboardingTasks?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        correct?: T;
+        decide?: T;
+      };
+  clinicGallery?:
+    | T
+    | {
+        read?: T;
+        upload?: T;
+        update?: T;
+        publish?: T;
+        delete?: T;
+      };
+  clinicProfiles?:
+    | T
+    | {
+        read?: T;
+        edit?: T;
+        accreditation?: T;
+      };
+  clinicTreatmentOfferings?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        updatePrice?: T;
+        activate?: T;
+        deactivate?: T;
+      };
+  doctorProfiles?:
+    | T
+    | {
+        read?: T;
+        create?: T;
+        edit?: T;
+        visibility?: T;
+      };
+  doctorAssignments?:
+    | T
+    | {
+        read?: T;
+        manageSpecialty?: T;
+        manageTreatment?: T;
+        removeSpecialty?: T;
+        removeTreatment?: T;
+      };
+  doctorImages?:
+    | T
+    | {
+        read?: T;
+        readFile?: T;
+        select?: T;
+        editAlt?: T;
+        upload?: T;
+        delete?: T;
+      };
+  postEditorial?:
+    | T
+    | {
+        read?: T;
+        createDraft?: T;
+        editDraft?: T;
+        publish?: T;
+        uploadImage?: T;
+      };
+  referenceData?:
+    | T
+    | {
+        countries?: T;
+        cities?: T;
+        accreditations?: T;
+        specialties?: T;
+        treatments?: T;
+        categories?: T;
+        tags?: T;
+        editorialImages?: T;
+        authors?: T;
+      };
+  reviewSearch?:
+    | T
+    | {
+        read?: T;
+      };
+  reviewCases?:
+    | T
+    | {
+        read?: T;
       };
   updatedAt?: T;
   createdAt?: T;

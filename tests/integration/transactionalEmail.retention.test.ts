@@ -127,7 +127,6 @@ describe('transactional email safety sweep and retention', () => {
       const { req, id } = await accept()
       const now = Date.now()
       const terminal = new Date(now - 86400000)
-      // Model interrupted/legacy persistence containing transient data despite a recorded outcome.
       await observer.query(
         "UPDATE transactional_email_outbox SET state = $2, terminal_at = $3, provider_message_id = 'fake-message', prepared_subject = 'synthetic subject', prepared_html = '<p>synthetic</p>', prepared_text = 'synthetic', lease_token = 'stale', lease_expires_at = $4, next_attempt_at = $4 WHERE id = $1",
         [id, state, terminal, new Date(now + 60000)],
@@ -185,7 +184,6 @@ describe('transactional email safety sweep and retention', () => {
     })
     const claim = await worker.claim(id)
     expect(claim).not.toBeNull()
-    // Simulate process loss after preparation while the original lease is still valid.
     await observer.query(
       "UPDATE transactional_email_outbox SET state = 'prepared', prepared_subject = 'synthetic', prepared_html = '<p>synthetic</p>', prepared_text = 'synthetic', prepared_at = $2 WHERE id = $1",
       [id, new Date(clock)],
@@ -338,7 +336,6 @@ describe('transactional email safety sweep and retention', () => {
     }).run(id)
     const original = await row(id)
     const now = original.terminal_at.getTime() + 86400000
-    // Legacy unsanitized content makes this a valid sweep target; its recorded terminal clock remains immutable.
     await observer.query(
       "UPDATE transactional_email_outbox SET prepared_text = 'synthetic remainder', scrubbed_at = NULL WHERE id = $1",
       [id],
@@ -503,7 +500,6 @@ describe('transactional email safety sweep and retention', () => {
         })
     const id = receipt.operationId
     const control = await accept()
-    // Model rows preserved by the nullable deadline migration, with prepared data from an interrupted worker.
     const legacy = async (operationId: string, createdAt: number) =>
       observer.query(
         "UPDATE transactional_email_outbox SET delivery_deadline = NULL, created_at = $2, state = $3, prepared_at = $2, prepared_subject = 'synthetic', prepared_html = '<p>synthetic</p>', prepared_text = 'synthetic' WHERE id = $1",

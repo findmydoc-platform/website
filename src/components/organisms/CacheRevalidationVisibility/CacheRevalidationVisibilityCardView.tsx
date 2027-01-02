@@ -11,6 +11,7 @@ import type {
 } from '@/features/adminDashboard/cacheRevalidationViewModel'
 
 export type CacheRevalidationVisibilityCardViewProps = {
+  cardRef?: React.Ref<HTMLElement>
   loading: boolean
   accessDenied: boolean
   error: string | null
@@ -157,7 +158,7 @@ export const CacheRevalidationVisibilityCardView: React.FC<CacheRevalidationVisi
           : null
 
   return (
-    <section style={cardStyle} aria-label="Cache revalidation visibility">
+    <section ref={props.cardRef} style={cardStyle} aria-label="Cache revalidation visibility">
       <style>{`
         .cache-visibility-touch-action {
           min-height: 44px !important;

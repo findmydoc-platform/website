@@ -46,6 +46,5 @@ export function copyEditorOrigin() {
 }
 
 export function copyEditorDeploymentToken(headers: Headers) {
-  // Vercel injects the invocation identity separately from an incoming Trusted Sources credential.
   return process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'preview' ? headers.get('x-vercel-oidc-token') : null
 }

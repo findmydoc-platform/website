@@ -171,7 +171,7 @@ export const createSelectClinicApprovedStep = <TState extends Record<string, unk
     label: 'Select the approved clinic status',
     run: async ({ page }) => {
       await selectComboboxOption(page, 'Status', 'Approved')
-      await expect(page.getByText('10 requirements are incomplete.')).toBeVisible()
+      await expect(page.locator('.requirements-checklist--warning [aria-live=polite]')).toBeVisible()
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -193,11 +193,19 @@ export const createAssertClinicApprovalValidationStep = <TState extends Record<s
           response.status() === 400,
       )
       await saveButton.click()
-      await validationResponse
+      const body = await (await validationResponse).json()
+      const fields: Array<{ path: string; message: string }> = body.errors[0].data.errors
+      const messageFor = (path: string) => {
+        const message = fields.find((field) => field.path === path)?.message
+        if (!message?.trim()) throw new Error(`Missing validation message for ${path}`)
+        return message
+      }
+      const checklist = page.getByRole('region', { name: 'Approval requirements' })
+      const messages = ['status', 'openingHours', 'profileGallery'].map(messageFor)
+      expect(new Set(messages).size).toBe(3)
+      for (const message of messages) await expect(checklist).toContainText(message)
       await openAdminTab(page, 'Address')
-      const countryError = page.getByText('Country is required before this clinic can be approved.')
-      await expect(countryError).toBeVisible()
-      await expect(page.getByText('Something went wrong.')).toHaveCount(0)
+      await expect(page.getByText(messageFor('address.country'))).toBeVisible()
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -211,7 +219,7 @@ export const createFillClinicApprovalRequirementsStep = <TState extends Record<s
     kind: 'form-fill',
     label: 'Fill every clinic approval requirement',
     run: async ({ page }) => {
-      await page.getByLabel('Country').fill('Türkiye')
+      await selectComboboxOption(page, 'Country', 'Türkiye')
       await page.getByLabel('Street').fill('Approval Street')
       await page.getByLabel('House Number').fill('12A')
       await page.getByLabel('Zip Code').fill('34000')
@@ -374,6 +382,7 @@ export const createAssertFieldValueStep = <TState extends Record<string, unknown
   }) satisfies AdminJourneyStep<TState>
 
 export const CANONICAL_NAME_FIELD_LABEL = /^Name(?:\s*\*)?$/
+export const MEDICAL_SPECIALTY_DESCRIPTION_LABEL = /^Description$/
 
 export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: string }>(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
@@ -394,7 +403,7 @@ export const createFillMedicalSpecialtyStep = <TState extends { specialtyName: s
       await expect(seedingGuide).toBeVisible()
 
       await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(specialtyName)
-      await page.getByLabel('Description').fill('Created during Playwright admin journey')
+      await page.getByLabel(MEDICAL_SPECIALTY_DESCRIPTION_LABEL).fill('Created during Playwright admin journey')
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>
@@ -717,6 +726,7 @@ export const createFillDoctorTreatmentStep = <
   },
 >(options: {
   checkpoint?: AdminJourneyStep<TState>['checkpoint']
+  fromTreatment?: boolean
   stepId: string
 }) =>
   ({
@@ -728,19 +738,8 @@ export const createFillDoctorTreatmentStep = <
       const specializationLevel = state.specializationLevel || 'Specialist'
       state.specializationLevel = specializationLevel
 
-      if (state.doctorFullName) {
-        await selectComboboxOptionIfVisible(page, 'Doctor', state.doctorFullName)
-      }
-
-      if (state.treatmentName) {
-        await selectComboboxOptionIfVisible(page, 'Treatment', state.treatmentName)
-      } else {
-        const selectedTreatmentName = await selectFirstComboboxOptionIfVisible(page, 'Treatment')
-        if (selectedTreatmentName) {
-          state.treatmentName = selectedTreatmentName
-        }
-      }
-
+      await selectComboboxOption(page, 'Doctor', state.doctorFullName)
+      if (!options.fromTreatment) await selectComboboxOption(page, 'Treatment', state.treatmentName)
       await selectComboboxOption(page, 'Specialization Level', specializationLevel)
     },
     stepId: options.stepId,
@@ -801,7 +800,7 @@ export const createFillTagStep = <TState extends { tagName: string }>(options: {
     run: async ({ page, state }) => {
       const tagName = state.tagName || `e2e-tag-${Date.now()}`
       state.tagName = tagName
-      await page.getByLabel('Name').fill(tagName)
+      await page.getByLabel(CANONICAL_NAME_FIELD_LABEL).fill(tagName)
     },
     stepId: options.stepId,
   }) satisfies AdminJourneyStep<TState>

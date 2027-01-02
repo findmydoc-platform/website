@@ -83,8 +83,6 @@ const preview: Preview = {
     },
     options: {
       storySort: (a, b) => {
-        // Storybook evaluates this comparator in isolation when it builds the index.
-        // Keep the established title order independent of where the files live.
         const titleOrder = [
           'Domain/Landing/Templates/Landing',
           'Domain/Auth/Pages/PatientVerification',
@@ -225,9 +223,6 @@ const preview: Preview = {
     },
 
     a11y: {
-      // 'todo' - show a11y violations in the test UI only
-      // 'error' - fail CI on a11y violations
-      // 'off' - skip a11y checks entirely
       test: 'todo',
     },
   },

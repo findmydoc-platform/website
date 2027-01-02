@@ -1,12 +1,13 @@
 import React from 'react'
-import Link from 'next/link'
 import { Button, type ButtonProps } from '@/components/atoms/button'
 import { cn } from '@/utilities/ui'
 
-// This folder is atomic UI. Keep it Payload-free.
+import NavigationLink, { type NavigationLinkProps } from './NavigationLink'
+
 export type UiLinkProps = {
   href: string
   ariaLabel?: string
+  ariaCurrent?: NavigationLinkProps['aria-current']
   hrefLang?: string
   appearance?: 'inline' | ButtonProps['variant']
   children?: React.ReactNode
@@ -14,7 +15,7 @@ export type UiLinkProps = {
   hoverEffect?: ButtonProps['hoverEffect']
   label?: string | null
   newTab?: boolean
-  prefetch?: boolean
+  prefetchApproval?: NavigationLinkProps['prefetchApproval']
   ref?: React.Ref<HTMLAnchorElement>
   size?: ButtonProps['size'] | null
   shape?: ButtonProps['shape']
@@ -25,6 +26,7 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
   const {
     href,
     ariaLabel,
+    ariaCurrent,
     hrefLang,
     appearance = 'inline',
     children,
@@ -32,7 +34,7 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
     hoverEffect,
     label,
     newTab,
-    prefetch,
+    prefetchApproval,
     ref,
     size: sizeFromProps,
     shape,
@@ -49,35 +51,37 @@ export const UiLink: React.FC<UiLinkProps> = (props) => {
 
   if (appearance === 'inline') {
     return (
-      <Link
+      <NavigationLink
         className={cn(className, inlineClasses)}
         href={href}
         aria-label={ariaLabel}
+        aria-current={ariaCurrent}
         hrefLang={hrefLang}
-        prefetch={prefetch}
+        prefetchApproval={prefetchApproval}
         ref={ref}
         {...newTabProps}
       >
         {label && label}
         {children && children}
-      </Link>
+      </NavigationLink>
     )
   }
 
   return (
     <Button asChild className={className} hoverEffect={hoverEffect} size={size} shape={shape} variant={appearance}>
-      <Link
+      <NavigationLink
         className={cn(className, variantClasses)}
         href={href}
         aria-label={ariaLabel}
+        aria-current={ariaCurrent}
         hrefLang={hrefLang}
-        prefetch={prefetch}
+        prefetchApproval={prefetchApproval}
         ref={ref}
         {...newTabProps}
       >
         {label && label}
         {children && children}
-      </Link>
+      </NavigationLink>
     </Button>
   )
 }

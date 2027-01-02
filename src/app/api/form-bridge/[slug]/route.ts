@@ -1,3 +1,4 @@
+import { isObject } from '@/utilities/deepMerge'
 import { getForm } from '@/utilities/getForm'
 import { getServerLogger } from '@/utilities/logging/serverLogger'
 import { createScopedLogger, getRequestLogContext, toLoggedError } from '@/utilities/logging/shared'
@@ -113,7 +114,6 @@ const getInternalRequestContext = (request: NextRequest) => {
 
   const authorization = request.headers.get('authorization')
   const cookie = request.headers.get('cookie')
-  // Vercel injects this Website invocation's identity, independently of the caller's trusted-source token.
   const deploymentToken = request.headers.get('x-vercel-oidc-token')
   return {
     headers: {
@@ -162,10 +162,6 @@ const captureFormBridgePostHogEvent = async ({
   }
 }
 
-/**
- * Slug-based bridge for marketing/contact forms.
- * Uses a non-conflicting API namespace so Payload's native /api/forms/:id routes remain untouched.
- */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const logger = createScopedLogger(await getServerLogger(), {
     scope: 'api.formBridge',
@@ -180,9 +176,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const { slug } = await params
     const formData: unknown = await request.json()
-    const isObjectPayload = typeof formData === 'object' && formData !== null && !Array.isArray(formData)
 
-    if (!isObjectPayload) {
+    if (!isObject(formData)) {
       return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 })
     }
 
@@ -195,14 +190,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const result = await submitFormData({
       formId: String(form.id),
       requestContext,
-      values: stripInternalFormBridgeFields(formData as FormBridgePayload),
+      values: stripInternalFormBridgeFields(formData),
     })
 
     await captureFormBridgePostHogEvent({
       request,
       result,
       slug,
-      values: formData as FormBridgePayload,
+      values: formData,
     })
 
     return NextResponse.json({

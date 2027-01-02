@@ -14,8 +14,9 @@ import {
   usePublicFormValidation,
   type NativeValidationMessageOverridesByField,
 } from '@/components/molecules/PublicFormValidation'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { cn } from '@/utilities/ui'
+import { useAuthFormDisabled } from './useAuthFormDisabled'
 
 interface FormField {
   name: string
@@ -72,6 +73,7 @@ export function RegistrationForm({
   onSuccess,
 }: RegistrationFormProps) {
   const [isLoading, setIsLoading] = useState(false)
+  const controlsDisabled = useAuthFormDisabled(isLoading)
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const headingId = useId()
@@ -137,7 +139,7 @@ export function RegistrationForm({
           placeholder={field.placeholder}
           autoComplete={field.autoComplete}
           required={field.required}
-          disabled={isLoading}
+          disabled={controlsDisabled}
           minLength={field.minLength}
           defaultValue={initialValues?.[field.name]}
           onChange={(event) => {
@@ -154,7 +156,6 @@ export function RegistrationForm({
     )
   }
 
-  // Preserve the authored field order while still grouping adjacent paired fields responsively.
   const fieldGroups = fields.reduce<FieldGroup[]>((groups, field) => {
     if (field.gridCol === '2') {
       const lastGroup = groups.at(-1)
@@ -175,19 +176,19 @@ export function RegistrationForm({
   return (
     <div className={cn('flex items-start justify-center px-0 py-8 sm:px-4 sm:py-12', containerClassName)}>
       <Card className="w-full max-w-md">
-        <CardHeader className="space-y-2 p-5 pb-4 sm:p-6 sm:pb-5">
+        <CardHeader className="space-y-2 p-5 px-[min(1.25rem,20px)] pb-4 sm:p-6 sm:pb-5">
           <Heading
             as="h1"
             id={headingId}
             align="center"
             size="h4"
-            className="text-[1.65rem] leading-tight text-balance sm:text-2xl"
+            className="text-[1.65rem] leading-tight text-balance break-words hyphens-auto sm:text-2xl"
           >
             {title}
           </Heading>
-          <CardDescription className="text-center leading-6 text-balance">{description}</CardDescription>
+          <CardDescription className="text-center leading-6 text-balance break-words">{description}</CardDescription>
         </CardHeader>
-        <CardContent className="p-5 pt-0 sm:p-6 sm:pt-0">
+        <CardContent className="p-5 px-[min(1.25rem,20px)] pt-0 sm:p-6 sm:pt-0">
           <div className="space-y-5">
             {error && (
               <Alert variant="error" className="text-left break-words">
@@ -201,6 +202,7 @@ export function RegistrationForm({
             ) : (
               <form
                 ref={formRef}
+                method="post"
                 aria-labelledby={headingId}
                 onSubmit={handleSubmit}
                 onInvalid={formValidation.handleInvalid}
@@ -220,7 +222,11 @@ export function RegistrationForm({
                   ),
                 )}
 
-                <Button type="submit" className="w-full" disabled={isLoading}>
+                <Button
+                  type="submit"
+                  className="h-auto min-h-11 w-full px-[min(1.5rem,24px)] py-2 wrap-anywhere hyphens-auto whitespace-normal"
+                  disabled={controlsDisabled}
+                >
                   {isLoading ? pendingText : submitButtonText}
                 </Button>
               </form>

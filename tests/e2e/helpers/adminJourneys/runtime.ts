@@ -91,6 +91,7 @@ export const createJourneyCaptureHandler = async <TState extends Record<string, 
     const screenshotPath = path.join(options.outputDir, screenshotFileName)
 
     await page.screenshot({
+      caret: 'initial',
       path: screenshotPath,
     })
 

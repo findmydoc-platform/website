@@ -208,7 +208,6 @@ export async function claimCopyDraftSave(req: PayloadRequest, id: string) {
   if (lock) {
     const expires = z.object({ expires: z.number() }).parse(lock.data).expires
     if (expires > Date.now()) return null
-    // A replacement has a different native document ID and cannot be removed by a delayed request.
     await req.payload
       .delete({ collection: 'payload-kv', req, overrideAccess: true, depth: 0, id: lock.id })
       .catch(async (error: unknown) => {

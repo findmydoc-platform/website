@@ -1,16 +1,9 @@
-# PostHog Integration Rules
-
-## Critical Rules
+# PostHog
 
 - Product code outside `src/posthog/**` must import PostHog only through `@/posthog/api` for server code or `@/posthog/client-api` for client code.
 - Do not import `posthog-node`, `posthog-js`, `@/posthog/server`, `@/posthog/client`, `@/posthog/identify`, `@/posthog/telemetry`, or `@/posthog/analytics` outside this folder.
-- Every feature flag must be registered in `POSTHOG_FLAG_REGISTRY` with a code default before use.
-- Server-side feature flag reads must use `evaluatePostHogFlags()` and branch on the returned snapshot.
-- Event capture must pass the same snapshot that the code branched on; do not use PostHog `sendFeatureFlags`.
 - Browser-side PostHog remains consent-controlled and may only use `@/posthog/client-api`.
-- Every custom PostHog business event must be registered in `POSTHOG_EVENT_REGISTRY` before use.
-- Do not call raw `posthog.capture(...)`, `client.capture(...)`, or literal custom event names outside `src/posthog/**`.
-- Custom event names and custom property names must be static lowercase `snake_case`; never build them dynamically.
-- New event proposals must define owner, trigger, required payload, optional payload, privacy note, and target analysis system before implementation.
-- PostHog Actions, dashboards, and insights must reference registry events; do not introduce alternate event names there.
-- Follow [ADR 019](../../docs/adrs/019-adr-posthog-event-taxonomy-and-usage-governance.md) for PostHog event taxonomy and privacy governance.
+- Register flags with code defaults in `POSTHOG_FLAG_REGISTRY` before use. On the server, call `evaluatePostHogFlags()` and branch on its snapshot. Pass that same snapshot to event capture. Never use `sendFeatureFlags`.
+- Before implementing events, specify owner, trigger, required and optional payload, privacy note and target analysis system. Register every custom business event in `POSTHOG_EVENT_REGISTRY` before use.
+- Outside this folder, never call `posthog.capture(...)` or `client.capture(...)` or use literal custom event names. Use only static lowercase `snake_case` for custom events and properties.
+- Actions, dashboards and insights must use registry events exclusively. Follow [ADR 019](../../docs/adrs/019-adr-posthog-event-taxonomy-and-usage-governance.md) for taxonomy and privacy.

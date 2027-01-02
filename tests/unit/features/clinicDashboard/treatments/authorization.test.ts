@@ -30,8 +30,30 @@ describe('Clinic treatment current source access', () => {
     await expect(ClinicTreatments.access!.read!({ req: request() })).resolves.toBe(false)
   })
 
-  it('keeps anonymous public reads restricted to active offerings', async () => {
-    expect(await ClinicTreatments.access!.read!({ req: { payload: {} } as PayloadRequest })).toEqual({
+  it('limits anonymous reads to active offers with an active doctor', async () => {
+    const rows: Record<string, unknown[]> = {
+      clinics: [{ id: 12, status: 'approved' }],
+      doctors: [
+        { id: 21, clinic: 12, active: true },
+        { id: 22, clinic: 12, active: false },
+      ],
+      clinictreatments: [
+        { id: 41, clinic: 12, treatment: 8, active: true },
+        { id: 42, clinic: 12, treatment: 9, active: true },
+      ],
+      treatments: [{ id: 8 }, { id: 9 }],
+      doctortreatments: [
+        { id: 31, doctor: 21, treatment: 8 },
+        { id: 32, doctor: 22, treatment: 9 },
+      ],
+    }
+    const req = {
+      payload: {
+        find: async ({ collection }: { collection: string }) => ({ docs: rows[collection], hasNextPage: false }),
+      },
+    } as unknown as PayloadRequest
+    expect(await ClinicTreatments.access!.read!({ req })).toEqual({
+      id: { in: [41] },
       active: { equals: true },
     })
   })
@@ -44,6 +66,7 @@ describe('Clinic treatment current source access', () => {
       Object.assign(req.payload, {
         db: { sessions: { 'native-owner': {} } },
         findByID: vi.fn(async () => ({ id: 12, group: 30 })),
+        find: vi.fn(async () => ({ docs: [{ id: 8 }], hasNextPage: false })),
       })
       source.principal.mockResolvedValue({ staff: { assignmentScope: 'group' }, clinics: [{ id: 11 }, { id: 12 }] })
       source.target.mockResolvedValue({ clinic: { id: 12 } })
@@ -79,6 +102,7 @@ describe('Clinic treatment current source access', () => {
         payload: {
           db: { sessions: { 'native-owner': {} } },
           findByID: vi.fn(async () => ({ id: 12, group: 30 })),
+          find: vi.fn(async () => ({ docs: [{ id: 8 }], hasNextPage: false })),
         },
       } as unknown as PayloadRequest
       const hook = ClinicTreatments.hooks!.beforeChange!.at(-1)!
@@ -98,6 +122,38 @@ describe('Clinic treatment current source access', () => {
         'notification-authorization:group:30',
       ])
       expect(source.session).toHaveBeenCalledWith({ req })
+    },
+  )
+
+  it.each([
+    { target: 9, expected: [8, 9] },
+    { target: 8, expected: [] },
+    { target: null, expected: [] },
+  ])(
+    'protects the old and new catalogue entries together only when moving to $target',
+    async ({ target, expected }) => {
+      const req = {
+        transactionID: Promise.resolve('native-owner'),
+        payload: {
+          db: { sessions: { 'native-owner': {} } },
+          findByID: vi.fn(async () => ({ id: 12 })),
+          find: vi.fn(async ({ collection }) => ({ docs: collection === 'treatments' ? [{ id: target }] : [] })),
+        },
+      } as unknown as PayloadRequest
+      const hook = ClinicTreatments.hooks!.beforeChange!.at(-1)!
+      await hook({
+        req,
+        data: { active: false, treatment: target },
+        originalDoc: { id: 43, clinic: 12, treatment: 8, active: true },
+        operation: 'update',
+        context: {},
+        collection: ClinicTreatments,
+      } as unknown as Parameters<typeof hook>[0])
+      const keys = expected.map((id) => 'notification-authorization:treatment:' + id)
+      expect(source.barrier.mock.calls.map(([, held]) => held)).toEqual([
+        ['notification-authorization:clinic:12'],
+        ...(keys.length ? [keys] : []),
+      ])
     },
   )
 

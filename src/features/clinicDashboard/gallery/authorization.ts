@@ -6,7 +6,6 @@ import {
   notificationClinicAuthorizationKey,
 } from '@/features/clinicNotifications/authorizationBarrier'
 
-/** Stored ownership and current personal access share the native writer's transaction. */
 export async function authorizeClinicGalleryTarget(req: PayloadRequest, clinicId: string | number, write = false) {
   if (write) {
     await guardClinicAuthorizationKeys(req, [

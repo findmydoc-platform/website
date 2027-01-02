@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import '@testing-library/jest-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -16,7 +14,12 @@ import { serializeCookieConsentState } from '@/features/cookieConsent/cookie'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 
+import {
+  CookieConsentLauncherSlot,
+  CookieConsentLauncherSlotProvider,
+} from '@/features/cookieConsent/CookieConsentLauncherSlot.client'
 import { CookieConsentClientAdapter } from '@/features/cookieConsent/CookieConsentClientAdapter.client'
+import { CmsDocumentLanguage, DocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 
 const posthogClientMocks = vi.hoisted(() => ({
   setPostHogAnalyticsConsent: vi.fn(),
@@ -33,10 +36,11 @@ vi.mock('@/posthog/client-api', () => ({
   }),
 }))
 
-const navigation = vi.hoisted(() => ({ pathname: '/' }))
+const navigation = vi.hoisted(() => ({ pathname: '/', search: new URLSearchParams() }))
 
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
+  useSearchParams: () => navigation.search,
 }))
 
 const config: CookieConsentConfig = DEFAULT_COOKIE_CONSENT_CONFIG
@@ -52,7 +56,93 @@ describe('CookieConsentManager', () => {
     Reflect.deleteProperty(document, 'cookie')
     clearConsentCookie()
     navigation.pathname = '/'
+    navigation.search = new URLSearchParams()
+    document.documentElement.lang = ''
     vi.clearAllMocks()
+  })
+
+  it('preserves a search entered before the page registers its cookie settings slot', async () => {
+    const content = (
+      <main>
+        <input aria-label="Treatment" />
+        <CookieConsentLauncherSlot />
+      </main>
+    )
+    const host = document.createElement('div')
+    host.innerHTML = renderToString(content)
+    const input = host.querySelector('input')!
+    input.value = 'implant'
+    const onRecoverableError = vi.fn()
+    let root: ReturnType<typeof hydrateRoot> | undefined
+    try {
+      await act(async () => {
+        root = hydrateRoot(host, <CookieConsentLauncherSlotProvider>{content}</CookieConsentLauncherSlotProvider>, {
+          onRecoverableError,
+        })
+      })
+      expect(host.querySelector('input')).toHaveValue('implant')
+      expect(onRecoverableError).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => root?.unmount())
+    }
+  })
+
+  it('uses the rendered article language on legacy URLs and keeps consent across navigations', async () => {
+    const configs = { de: { ...config, locale: 'de' as const }, en: { ...config, locale: 'en' as const } }
+    const page = (locale: 'de' | 'en') => (
+      <DocumentLanguage initialLocale="de">
+        <CmsDocumentLanguage locale={locale} as="article">
+          Article
+        </CmsDocumentLanguage>
+        <CookieConsentClientAdapter config={configs} initialConsent={null} />
+      </DocumentLanguage>
+    )
+    navigation.pathname = '/posts/other'
+    const view = render(page('de'))
+    expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'de')
+    navigation.pathname = '/posts/legacy'
+    view.rerender(page('en'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'en'))
+    navigation.pathname = '/posts/other'
+    view.rerender(page('de'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'de'))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    const decision = document.cookie
+    navigation.pathname = '/posts/legacy'
+    view.rerender(page('en'))
+    fireEvent.click(screen.getByRole('button', { name: config.reopenLabel }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'en'))
+    expect(document.cookie).toBe(decision)
+  })
+
+  it('follows confirmation type changes on the same path and preserves the Holding language policy', () => {
+    const configs = { de: { ...config, locale: 'de' as const }, en: { ...config, locale: 'en' as const } }
+    const page = () => (
+      <DocumentLanguage>
+        <CookieConsentClientAdapter config={configs} initialConsent={null} />
+      </DocumentLanguage>
+    )
+    navigation.pathname = '/auth/confirm'
+    navigation.search = new URLSearchParams({ type: 'invite' })
+    const view = render(page())
+    expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'en')
+    for (const type of ['patient-verification', 'recovery']) {
+      navigation.search = new URLSearchParams({ type })
+      view.rerender(page())
+      expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'de')
+    }
+    navigation.pathname = '/auth/en/confirm'
+    view.rerender(page())
+    expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'en')
+    navigation.pathname = '/tr'
+    view.rerender(
+      <DocumentLanguage>
+        <CmsDocumentLanguage locale="tr">Holding</CmsDocumentLanguage>
+        <CookieConsentClientAdapter config={configs} initialConsent={null} />
+      </DocumentLanguage>,
+    )
+    expect(document.documentElement.lang).toBe('tr')
+    expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'en')
   })
 
   it('offers a named modal with visible explanation and dismisses without optional consent', async () => {
@@ -262,15 +352,6 @@ describe('CookieConsentManager', () => {
     },
   )
 
-  it('shows the privacy policy link in the settings dialog', async () => {
-    render(<CookieConsentClientAdapter config={config} initialConsent={null} />)
-
-    fireEvent.click(screen.getByRole('button', { name: config.banner.customizeLabel }))
-
-    expect(screen.getByRole('dialog', { name: 'Cookie settings' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy-policy')
-  })
-
   it('can switch from accepted to rejected and disables analytics again', async () => {
     render(<CookieConsentClientAdapter config={config} initialConsent={null} />)
 
@@ -313,6 +394,7 @@ describe('CookieConsentManager', () => {
     fireEvent.click(screen.getByRole('button', { name: config.banner.customizeLabel }))
 
     expect(screen.getByRole('dialog', { name: 'Cookie settings' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy-policy')
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Functional cookies' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save preferences' }))

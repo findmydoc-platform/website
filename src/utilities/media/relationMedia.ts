@@ -145,6 +145,7 @@ async function findMediaDescriptorsByIds({
   req,
   overrideAccess = true,
   locale,
+  fallbackToDefaultAlt = false,
   chunkSize = 200,
   pageSize = 500,
 }: {
@@ -154,6 +155,7 @@ async function findMediaDescriptorsByIds({
   req?: PayloadRequest
   overrideAccess?: boolean
   locale?: UiCopyLocale
+  fallbackToDefaultAlt?: boolean
   chunkSize?: number
   pageSize?: number
 }): Promise<Map<number, MediaDescriptor>> {
@@ -183,7 +185,7 @@ async function findMediaDescriptorsByIds({
 
       const docs = result.docs as MediaDocument[]
       docs.forEach((doc) => {
-        const alt = typeof doc.alt === 'string' && locale !== 'de' ? doc.alt : null
+        const alt = typeof doc.alt === 'string' && (locale !== 'de' || fallbackToDefaultAlt) ? doc.alt : null
         const localizedAlt = locale ? doc.localizedAlt?.trim() : undefined
         descriptorsById.set(doc.id, {
           url:
@@ -211,6 +213,7 @@ export async function buildMediaDescriptorsByOwnerId<TItem>({
   req,
   overrideAccess = true,
   locale,
+  fallbackToDefaultAlt,
   chunkSize,
   pageSize,
 }: {
@@ -222,6 +225,7 @@ export async function buildMediaDescriptorsByOwnerId<TItem>({
   req?: PayloadRequest
   overrideAccess?: boolean
   locale?: UiCopyLocale
+  fallbackToDefaultAlt?: boolean
   chunkSize?: number
   pageSize?: number
 }): Promise<Map<number, MediaDescriptor>> {
@@ -244,6 +248,7 @@ export async function buildMediaDescriptorsByOwnerId<TItem>({
     req,
     overrideAccess,
     locale,
+    fallbackToDefaultAlt,
     chunkSize,
     pageSize,
   })

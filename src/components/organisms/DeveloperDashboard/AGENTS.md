@@ -1,18 +1,11 @@
-# Payload Developer Dashboard UI
+# Payload developer dashboard
 
-## Critical Rules
-
-- Keep custom admin components lightweight and presentational; avoid business logic there.
-- Prefer existing `var(--theme-*)` tokens in widgets and custom admin components.
+- Keep custom admin components lightweight and presentational. Avoid business logic. Prefer existing `var(--theme-*)` tokens for widgets and custom admin components.
+- Widgets and subcomponents must tolerate default Payload spacing, typography and elevations. Styling should use Payload admin theme variables (`--theme-*`).
 - New widget controls should be typed and normalized at component boundaries.
 
-## Dashboard Widgets
+## Validation
 
-- Dashboard widgets and their subcomponents must remain resilient with default Payload spacing, typography, and elevations.
-- Widget styling should continue to rely on Payload admin theme variables (`--theme-*`) to avoid regressions when tokens evolve.
-
-## Validation Expectations
-
-- For runtime-affecting admin UI changes run: `pnpm check` and `pnpm build`.
-- Verify key admin screens visually (login + dashboard) with Playwright screenshots in ignored artifacts directories.
-- For local verification behind admin login, prefer the shared Playwright session `output/playwright/sessions/admin.local.json` and refresh it with `pnpm playwright:session:record -- --persona admin` if needed.
+- Run `pnpm check` and `pnpm build` for runtime-affecting admin UI changes.
+- Inspect login and dashboard Playwright screenshots in ignored artifact directories.
+- For local authenticated admin checks, prefer `output/playwright/sessions/admin.local.json`. Refresh with `pnpm playwright:session:record -- --persona admin` if needed.

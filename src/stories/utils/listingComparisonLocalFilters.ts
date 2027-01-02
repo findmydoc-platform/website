@@ -26,10 +26,6 @@ function matchesWaitTime(waitTime: ListingWaitTime, filters: ListingComparisonFi
   })
 }
 
-/**
- * Story/Test helper: apply local filtering to listing cards.
- * Production listing pages rely on server-side filtering and do not use this helper.
- */
 export function applyListingComparisonLocalFilters(
   list: ListingCardData[],
   filters: ListingComparisonFilterState,

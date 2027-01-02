@@ -4,7 +4,6 @@ type AdminNavIconProps = Record<string, unknown>
 
 const AdminNavIcon: React.FC<AdminNavIconProps> = () => {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       alt="findmydoc icon"
       src="/fmd-icon-1-white.png"

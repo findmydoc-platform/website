@@ -48,7 +48,7 @@ describe('Collection contract coverage gate', () => {
     expect(registrySlugs).toEqual(sourceSlugs)
   })
 
-  it('references existing integration tests for each registered collection', () => {
+  it('references files whose text contains test call syntax and the registered collection slug', () => {
     for (const [slug, entry] of Object.entries(collectionContractRegistry)) {
       expect(entry.baseline.length, `${slug} requires at least one baseline test reference`).toBeGreaterThan(0)
 
@@ -58,10 +58,10 @@ describe('Collection contract coverage gate', () => {
         expect(fs.existsSync(absolutePath), `${slug} references missing test: ${relativePath}`).toBe(true)
 
         const source = fs.readFileSync(absolutePath, 'utf8')
-        expect(source, `${slug} references a test file without an executable test: ${relativePath}`).toMatch(
+        expect(source, `${slug} references a file without test call syntax: ${relativePath}`).toMatch(
           /\b(?:it|test)(?:\.(?:each|only|skip))?\s*\(/u,
         )
-        expect(source, `${slug} is not exercised by its registered test: ${relativePath}`).toContain(slug)
+        expect(source, `${slug} is missing from the source text of: ${relativePath}`).toContain(slug)
       }
     }
   })

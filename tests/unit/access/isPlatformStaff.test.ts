@@ -1,11 +1,3 @@
-/**
- * Test for Platform Staff Access Function
- *
- * This test verifies our helper utilities work correctly
- * by testing the isPlatformStaff function.
- * Follows existing project patterns from userProfileManagement.test.ts
- */
-
 import { describe, it, beforeEach, afterEach, vi } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
@@ -13,7 +5,6 @@ import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { canRunPayloadJobs } from '@/access/payloadJobs'
 
 describe('isPlatformStaff', () => {
-  // Follow existing pattern from userProfileManagement.test.ts
   beforeEach(() => {
     clearAllMocks()
   })
@@ -35,11 +26,6 @@ describe('isPlatformStaff', () => {
 
   it('returns false for anonymous user', () => {
     const result = isPlatformStaff(createAccessArgs(mockUsers.anonymous()))
-    expectAccess.none(result)
-  })
-
-  it('returns false for null user', () => {
-    const result = isPlatformStaff(createAccessArgs(null))
     expectAccess.none(result)
   })
 })

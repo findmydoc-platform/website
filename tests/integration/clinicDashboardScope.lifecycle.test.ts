@@ -17,7 +17,6 @@ import { clinicDashboardReportingGetHandler } from '@/endpoints/clinicDashboardR
 import { revalidateClinicDashboardRequest } from '@/features/clinicDashboard/authorization'
 
 const mocks = vi.hoisted(() => ({ validate: vi.fn() }))
-// Identity and analytics are external systems; assignment and reporting use the real Payload/Postgres source.
 vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
   ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
   validateSupabaseBearerToken: mocks.validate,

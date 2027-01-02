@@ -17,7 +17,6 @@ const inputSchema = z
   })
   .strict()
 
-/** Reserves a personal identity before provider effects; repeats reconcile the same durable invitation origin. */
 export async function invitePersonalGroupManager(
   req: PayloadRequest,
   input: { groupId: number; email: string; firstName: string; lastName: string },
@@ -72,7 +71,6 @@ export async function invitePersonalGroupManager(
         }),
       )
     } catch (error) {
-      // A concurrent reservation may have won; only its exact committed source is reusable.
       matches = await find()
       staff = matches.docs[0]
       if (!staff) throw error

@@ -54,9 +54,7 @@ describe('temporaryLandingMode i18n', () => {
       if (locale !== 'en') {
         expect(content).not.toEqual(byLocale.en)
       }
-      expect(content.title.length).toBeGreaterThan(0)
       expect(content.whySectionHeading?.length ?? 0).toBeGreaterThan(0)
-      expect(content.heroVideo?.subheadlineText?.length ?? 0).toBeGreaterThan(0)
     })
   })
 

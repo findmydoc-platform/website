@@ -58,7 +58,6 @@ const createPayload = ({ failClinicStaffCreate = false }: { failClinicStaffCreat
 
       if (failClinicStaffCreate) throw new Error('Clinic staff create failed')
 
-      // Payload 3.88 create passes an empty original document and materializes group defaults.
       const normalizedData: Record<string, unknown> = {
         accountCompletion: {},
         legacyAccess: { initialParticipant: false },

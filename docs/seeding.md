@@ -34,6 +34,18 @@ Demo units (current):
 - Reviews
 - Review responses and appeals, including native-version history fixtures
 
+The demo plan creates clinics with pending publication and approved Dashboard participation. It uploads
+clinic images, attaches the profile galleries, creates inactive doctors and sets their portraits. It then
+creates inactive clinic offers and links doctors to catalogue treatments offered by their own clinic.
+The platform seed operator activates doctors first and offers second. The last clinic step applies the
+publication status from the fixture before reviews are imported. Nine clinics have weekly hours, a
+published gallery image and at least one active pair. Bosphorus remains pending.
+
+The initial writes leave existing publication and activation states alone. Each follow-up looks up the
+live record by stable ID and updates only its gallery, portrait, activation or publication field. Missing
+records fail the follow-up. A repeated import skips matching follow-up values. A queued import includes
+both clinic details and the listing comparison in its final cache flush after doctor or assignment writes.
+
 Review workflow fixtures run in dependency order: reviews, safe interim review moderations, response end states,
 initial appeals, final review moderations, and final appeals. This keeps private source text non-public before related
 workflow records are created, preserves the required Review versions, and records an audited moderation after
@@ -58,6 +70,15 @@ Demo reset deletes collections in this order. Every phase runs sequentially and 
 | Other demo content | `posts` → `userProfileMedia` |
 | Baseline reset only | `treatments` → `categories` → `tags` → `accreditation` → `medical-specialties` → `cities` → `countries` |
 | Shared media, last | Demo-only `platformContentMedia`; baseline seed IDs are excluded |
+
+Before deleting doctor assignments, the reset moves approved clinics to pending. For each active doctor,
+the platform operation previews and confirms which offers must also be deactivated. The reset then
+deactivates any remaining active offers. A baseline reset deletes each catalog treatment in its own
+transaction after removing the offers and assignments.
+
+A queued reset uses the requesting platform operator. A direct reset with public clinics or active entries
+requires the baseline platform seed operator. The reset checks for an operator and a clinic for every
+active doctor before deleting files.
 
 Clinic media follows clinics because the media deletion guard rejects images still used by a clinic thumbnail or profile
 gallery. Doctor media precedes doctors because its owner relationship is required. Gallery entries precede gallery media.
@@ -156,6 +177,10 @@ is deleted. Both reset types validate the baseline and demo platform media lists
 relations. Missing or invalid lists fail preflight; a valid empty deletion set does not. A failed preflight leaves the
 stored data unchanged.
 
+Both reset types stop during preflight if an unexpired, unsubmitted inquiry preparation references a doctor.
+A baseline reset also checks for selected treatments because it removes the treatment catalogue.
+Retry after the pending inquiries have been submitted or expired.
+
 After preflight and the queued job's preparation callback, the reset reads inquiry attachments in pages and deletes
 both stored draft and ready objects before changing principal relations or deleting any collection. It skips empty keys
 and `deleted/` placeholders. This cleanup uses the existing attachment storage gateway, without scanning or clearing the
@@ -186,6 +211,27 @@ image references. Global documents are not deleted. Keeping baseline media IDs p
 references from becoming invalid between reset and seeding.
 
 ## Idempotency
+
+The initial collection steps import both languages for category titles, tag display names, clinic introductions,
+descriptive doctor qualifications, image alternatives and the descriptions of specialties, treatments and
+accreditations. The medical catalogs keep their shared source descriptions. Later gallery, portrait and activation steps reuse the same
+records. The shared source values identify the original qualifications and remain available for untranslated fields.
+These fixtures describe the seed data. Applying the schema migration does not translate existing editorial records.
+
+For records matched by stable ID, the collection importer reads both locales without fallback and fills only
+missing translations. It keeps existing text, nonempty qualification lists and explicitly empty image alternatives.
+If a missing storage object forces the importer to recreate an upload, it restores the saved translations in
+the same database transaction. The demo importer preserves existing localized post URLs. It skips deleted posts
+and posts with a draft in either locale, including the step that assigns related posts.
+When updating a medical catalog, the importer preserves existing source descriptions, names, treatment tags
+and specialties, including specialties that an editor moved to the root. It only uses a fixture translation if
+the source description is unchanged or missing.
+The importer writes English explicitly before applying German values, independent of the requesting user's
+locale. For the two-level specialty tree, children of active parents receive their translations first.
+The importer restores deleted parents before adding their children.
+This keeps a parent update from copying German breadcrumb IDs into an empty English translation when Payload
+resaves its children. For new trees, the parent still has to exist before its children can reference it.
+
 Baseline upserts ensure second run yields `{ created: 0 }` for each unit unless new reference data is added. Demo units skip creating duplicates using slug / unique lookups.
 
 Versioned review workflow fixtures additionally match each intended snapshot against native Payload versions before
@@ -286,7 +332,7 @@ operator workflow has run.
 - **L2 families**: Dental Implants; Orthodontics; Cosmetic Dentistry; Restorative Dentistry; Lens Surgery; Laser Vision Correction; Cataract Surgery; Cornea; Scalp Hair Transplant; Facial Hair Transplant; Hair Loss Therapy; Injectables; Skin Conditions; Laser Dermatology; Facial Surgery; Breast Surgery; Body Contouring
 - **Implementation**: Two-pass upsert (L1 first, then L2 with `parentSpecialty` references)
 - **Feature images**: Specialty images are seeded through baseline `platformContentMedia` and attached in a second specialty pass when a platform user is available for media attribution.
-- **Asset preparation**: Keep seed images as high-quality source-prepared assets, then let Payload generate deterministic variants and Next/Image handle final browser delivery. Use `pnpm images:optimize` only when raw source exports exceed storage limits or need deterministic seed derivatives. The active online Supabase-compatible bucket has a `1 MB` object limit, so raw photo exports can fail in hosted environments even when Payload accepts the request. Local development always seeds into S3Mock.
+- **Asset preparation**. Keep the high-quality source images and use `pnpm images:optimize` when an export exceeds the [media upload limit](./integrations/storage.md#hosted-object-limits) or needs a reproducible seed variant. Payload generates the image sizes and Next/Image handles browser delivery. Local development seeds into S3Mock.
 
 #### Specialty Image Optimization Workflow
 - Default preset for category or taxonomy imagery: `pnpm images:optimize -- --input src/endpoints/seed/assets/baseline/medical-specialties --output tmp/medical-specialties --preset category`

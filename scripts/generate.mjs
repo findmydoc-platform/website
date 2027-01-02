@@ -8,7 +8,6 @@ const run = (cmd, args, env) => {
 
   if (res.error) throw res.error
   if (typeof res.status === 'number' && res.status !== 0) {
-    // Mirror common CLI behavior
     process.exit(res.status)
   }
 }
@@ -20,7 +19,6 @@ const baseEnv = {
 
 const generationEnv = {
   ...baseEnv,
-  // Keep generated Payload artifacts independent from deployment-only S3 credentials.
   DEPLOYMENT_ENVIRONMENT: 'development',
   NODE_ENV: 'development',
 }

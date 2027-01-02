@@ -13,7 +13,6 @@ import motion from './ClinicProfileMotion.module.css'
 
 type PhotoSlot = 'lead' | 'side' | 'half-side'
 
-// These widths mirror the max width and responsive padding of ClinicProfile.
 const profileWidths = [
   { minWidth: '96rem', width: 'min(100vw, 1620px) - 16rem' },
   { minWidth: '80rem', width: '100vw - 10rem' },
@@ -34,7 +33,6 @@ function photoSizes(slot: PhotoSlot, photoCount: number) {
     if (slot === 'half-side') return `${condition} calc((${side} - 0.5rem) / 2)`
     return `${condition} calc(${side})`
   })
-  // Below 600px only the lead photo is visible.
   return [...widths, slot === 'lead' ? 'calc(100vw - 3rem)' : '1px'].join(', ')
 }
 
@@ -216,13 +214,21 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
   const [failedKey, setFailedKey] = React.useState<number | null>(null)
   const thumbnailStrip = React.useRef<HTMLDivElement>(null)
 
-  React.useEffect(() => {
-    if (!previous) return
-    const timeout = window.setTimeout(() => setPrevious(null), 180)
-    return () => window.clearTimeout(timeout)
-  }, [previous])
+  const releaseFadedPhoto = React.useCallback((layer: HTMLDivElement | null) => {
+    if (!layer) return
+    const release = (event: AnimationEvent) => {
+      if (event.target === layer) setPrevious(null)
+    }
+    layer.addEventListener('animationend', release)
+    layer.addEventListener('animationcancel', release)
+    return () => {
+      layer.removeEventListener('animationend', release)
+      layer.removeEventListener('animationcancel', release)
+    }
+  }, [])
 
-  React.useEffect(() => {
+  const watchPhotoMotion = React.useCallback((viewer: HTMLDivElement | null) => {
+    if (!viewer) return
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
     const releasePreviousPhoto = () => {
       if (motionPreference.matches) setPrevious(null)
@@ -265,8 +271,8 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
   const current = images[shown.index]
   const failed = failedKey === shown.key
 
-  React.useEffect(() => {
-    const dialog = thumbnailStrip.current?.closest('[role="dialog"]')
+  const listenForGalleryNavigation = (stage: HTMLDivElement | null) => {
+    const dialog = stage?.closest('[role="dialog"]')
     if (!dialog) return
     const navigate = (event: Event) => {
       if (!(event instanceof KeyboardEvent) || event.altKey || event.ctrlKey || event.metaKey) return
@@ -276,11 +282,12 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
     }
     dialog.addEventListener('keydown', navigate)
     return () => dialog.removeEventListener('keydown', navigate)
-  })
+  }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8">
+    <div ref={watchPhotoMotion} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-9 sm:py-8">
       <div
+        ref={images.length > 1 ? listenForGalleryNavigation : undefined}
         aria-busy={!initialReady || Boolean(pending)}
         className="relative h-[50dvh] min-h-24 overflow-hidden rounded-xl bg-site-canvas min-[600px]:h-[52dvh]"
       >
@@ -291,6 +298,7 @@ function GalleryViewer({ initial, images }: { initial: number; images: ClinicDet
           return (
             <div
               key={layer.key}
+              ref={currentLayer && previous ? releaseFadedPhoto : undefined}
               aria-hidden={!currentLayer || failed}
               className={`absolute inset-0 bg-site-canvas ${layer.key === pending?.key ? 'opacity-0' : ''} ${currentLayer && previous ? motion.photoEntry : ''}`}
             >

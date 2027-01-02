@@ -48,6 +48,7 @@ export type TrustQualitySectionProps = {
   subtitle?: string
   stats: TrustQualityStat[]
   badges?: string[]
+  detailsLabel?: string
   numberLocale?: string
   className?: string
 }
@@ -57,12 +58,13 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
   subtitle,
   stats,
   badges,
+  detailsLabel,
   numberLocale,
   className,
 }) => {
   return (
-    <section className={cn('bg-accent py-16', className)} aria-labelledby="trust-quality-title">
-      <Container className="flex flex-col gap-12">
+    <section className={cn('@container bg-accent py-16', className)} aria-labelledby="trust-quality-title">
+      <Container className="flex flex-col gap-12 wrap-anywhere hyphens-auto @max-2xs:px-3">
         <header className="flex flex-col items-center gap-4 text-center">
           <Heading
             id="trust-quality-title"
@@ -80,10 +82,10 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
 
         <ul
           className={cn(
-            'grid grid-cols-1 gap-6 sm:grid-cols-2',
-            stats.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
+            'grid grid-cols-1 gap-6 @min-[40rem]:grid-cols-2',
+            stats.length === 3 ? '@min-[64rem]:grid-cols-3' : '@min-[64rem]:grid-cols-4',
           )}
-          aria-label="Key metrics"
+          aria-labelledby="trust-quality-title"
         >
           {stats.map((stat, index) => (
             <li key={`${stat.label}-${index}`} className="min-h-40 rounded-xl border border-border bg-card shadow-xs">
@@ -109,7 +111,7 @@ export const TrustQualitySection: React.FC<TrustQualitySectionProps> = ({
         </ul>
 
         {badges && badges.length > 0 ? (
-          <ul className="flex flex-wrap justify-center gap-4" aria-label="Comparison details">
+          <ul className="flex flex-wrap justify-center gap-4" aria-label={detailsLabel}>
             {badges.map((badge) => (
               <li key={badge}>
                 <div className="inline-flex items-center gap-2 rounded-md bg-background px-4 py-2">

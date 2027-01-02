@@ -7,7 +7,8 @@ import { readClinicInquiryDetail, sendClinicInquiryMessage } from '../src/featur
 import { createLocalReq, getPayload } from 'payload'
 import config from '../src/payload.config'
 import { createClinicReviewBrowserFixture } from '../tests/fixtures/createClinicReviewBrowserFixture'
-import { createClinicFixture } from '../tests/fixtures/createClinicFixture'
+import { createClinicPair } from '../tests/fixtures/clinicPair'
+import { createPublicClinicFixture } from '../tests/fixtures/createPublicClinicFixture'
 import { createTransactionalEmailWorker } from '../src/features/transactionalEmail/worker'
 
 const payload = await getPayload({ config })
@@ -20,14 +21,8 @@ try {
     result = { completed: true }
   } else if (command === 'create') {
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const fixture = await createClinicFixture(payload, city.id, {
+    const fixture = await createPublicClinicFixture(payload, city.id, {
       slugPrefix: `preparation-browser${id ? `-${id}` : ''}-${randomUUID().slice(0, 8)}`,
-    })
-    await payload.update({
-      collection: 'clinics',
-      id: fixture.clinic.id,
-      data: { status: 'approved' },
-      overrideAccess: true,
     })
     result = {
       id: fixture.clinic.id,
@@ -36,6 +31,17 @@ try {
       doctorId: fixture.doctor.id,
     }
   } else if (command === 'treatment' && id) {
+    const clinicId = Number(id)
+    const clinic = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0 })
+    if (process.env.NODE_ENV !== 'test' || !clinic.slug?.startsWith('preparation-browser-'))
+      throw new Error('Expected an isolated browser clinic fixture.')
+    const { docs } = await payload.find({
+      collection: 'doctors',
+      where: { clinic: { equals: clinicId } },
+      depth: 0,
+      limit: 2,
+    })
+    if (docs.length !== 1 || !docs[0]) throw new Error('Expected one doctor for the inquiry fixture.')
     const specialty = (await payload.find({ collection: 'medical-specialties', depth: 0, limit: 1 })).docs[0]
     if (!specialty) throw new Error('Expected a synthetic fixture specialty.')
     const labels = { de: 'Synthetische Behandlung B289', en: 'Synthetic treatment E734' }
@@ -50,9 +56,12 @@ try {
       },
     })
     await payload.update({ collection: 'treatments', id: treatment.id, locale: 'en', data: { displayName: labels.en } })
-    await payload.create({
-      collection: 'clinictreatments',
-      data: { treatment: treatment.id, clinic: Number(id), active: true, price: 120 },
+    await createClinicPair(payload, {
+      clinicId,
+      doctorId: docs[0].id,
+      treatmentId: treatment.id,
+      price: 120,
+      active: 'offer',
     })
     result = { id: treatment.id, labels }
   } else if (command === 'clinic-message' && id) {

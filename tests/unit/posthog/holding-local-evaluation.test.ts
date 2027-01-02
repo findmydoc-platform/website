@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { PostHog } from 'posthog-node'
 import { NextRequest } from 'next/server'
 import type { CookieConsent } from '@/payload-types'
+import { syntheticSessionClaims } from '../../fixtures/supabaseSession'
 
 const state = vi.hoisted(() => ({ client: null as import('posthog-node').PostHog | null }))
 vi.mock('@supabase/ssr', () => ({
@@ -15,8 +16,12 @@ vi.mock('@supabase/ssr', () => ({
     }
     return {
       auth: {
-        getUser: async () => {
+        getSession: async () => {
           const session = options.cookies.getAll().find((cookie) => cookie.name === 'test-session')?.value
+          return { data: { session: session ? { access_token: session } : null }, error: null }
+        },
+        getClaims: async (session: string) => syntheticSessionClaims(session),
+        getUser: async (session: string) => {
           if (session === 'outage') throw new Error('authentication unavailable')
           const user =
             session === 'selected-user'
@@ -38,7 +43,6 @@ vi.mock('@/posthog/server', () => ({
   schedulePostHogFeatureFlagServerIdleShutdown: () => undefined,
 }))
 
-// Keep concurrent dynamic CMS imports on the same mocked module exports.
 vi.mock('@/utilities/getGlobals', { spy: true })
 
 vi.mock('@/utilities/routing/requestCmsRedirect', () => ({ requestCmsRedirect: vi.fn(async () => null) }))

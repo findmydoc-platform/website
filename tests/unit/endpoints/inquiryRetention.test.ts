@@ -115,7 +115,7 @@ describe('inquiry retention endpoints', () => {
     expect(mocks.releaseHold).toHaveBeenCalledWith(releaseReq, { holdId: 'hold-1' })
   })
 
-  it('hard deletes only an explicitly scoped message or attachment', async () => {
+  it('hard deletes only an explicitly scoped message', async () => {
     const body = {
       inquiryId: 'inquiry-1',
       reasonCategory: 'authorized-erasure' as const,

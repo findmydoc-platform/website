@@ -63,7 +63,6 @@ export function previewRecipientPolicy(binding: HostedLettermintBinding, env: Re
         matches &&
         (savedUnknown.size !== activeUnknown.size || [...savedUnknown].some((value) => !activeUnknown.has(value)))
       ) {
-        // Unmatched digests under different keys could still represent the same recipient.
         const versions = new Set([...savedUnknown, ...activeUnknown].map((value) => value.split(':')[0]))
         if (savedUnknown.size && activeUnknown.size && versions.size > 1)
           throw new TransactionalEmailError('environment-unavailable')

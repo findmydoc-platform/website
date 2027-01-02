@@ -15,7 +15,7 @@ function dockerComposeCommand() {
   return `docker compose -p ${project} -f docker-compose.test.yml`
 }
 const TEST_S3MOCK_SERVICE = 's3mock'
-const DEFAULT_CONN = 'postgresql://postgres:password@localhost:5433/findmydoc-test' // pragma: allowlist secret
+const DEFAULT_CONN = 'postgresql://postgres:password@localhost:5433/findmydoc-test'
 const DEFAULT_TEST_S3_ENDPOINT = 'http://localhost:9091'
 const LOCAL_DATABASE_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 const SAFE_TEST_DATABASE_NAME_PATTERN = /^findmydoc-test(?:[-_][a-z0-9][a-z0-9_-]*)?$/
@@ -49,10 +49,6 @@ const quoteIdentifier = (value) => `"${value.replaceAll('"', '""')}"`
 
 const toPosixPath = (value) => value.split(path.sep).join('/')
 
-/**
- * @typedef {'empty' | 'baseline'} TemplateKind
- */
-
 const collectFilesRecursively = (directoryPath, rootDir) => {
   const entries = fs.readdirSync(directoryPath, { withFileTypes: true })
   const files = []
@@ -74,10 +70,6 @@ const collectFilesRecursively = (directoryPath, rootDir) => {
   return files
 }
 
-/**
- * @param {TemplateKind | undefined | null} templateKind
- * @returns {TemplateKind}
- */
 export function resolveTemplateKind(templateKind) {
   if (templateKind == null) {
     return DEFAULT_TEMPLATE_KIND
@@ -90,11 +82,6 @@ export function resolveTemplateKind(templateKind) {
   return templateKind
 }
 
-/**
- * @param {string} targetDatabaseName
- * @param {TemplateKind | undefined | null} templateKind
- * @returns {string}
- */
 export function deriveTemplateDatabaseName(targetDatabaseName, templateKind) {
   const resolvedTemplateKind = resolveTemplateKind(templateKind)
   const suffix = TEMPLATE_SUFFIXES[resolvedTemplateKind]
@@ -161,28 +148,16 @@ export function deriveDatabaseConfig(connectionString = DEFAULT_CONN, { allowRem
   }
 }
 
-/**
- * @param {TemplateKind | undefined | null} templateKind
- * @returns {TemplateKind[]}
- */
 export function resolveRequiredTemplateKinds(templateKind) {
   const resolvedTemplateKind = resolveTemplateKind(templateKind)
   return [...TEMPLATE_DEPENDENCIES[resolvedTemplateKind]]
 }
 
-/**
- * @param {TemplateKind | undefined | null} templateKind
- * @returns {string[]}
- */
 export function getTemplateFingerprintInputPaths(templateKind) {
   const resolvedTemplateKind = resolveTemplateKind(templateKind)
   return [...TEMPLATE_FINGERPRINT_INPUTS[resolvedTemplateKind]]
 }
 
-/**
- * @param {{ rootDir?: string; templateKind?: TemplateKind }} [options]
- * @returns {string}
- */
 export function computeTestDatabaseFingerprint({ rootDir = process.cwd(), templateKind } = {}) {
   const fingerprintInputs = getTemplateFingerprintInputPaths(templateKind)
   const files = fingerprintInputs
@@ -499,7 +474,6 @@ function runDockerCompose(command, options = {}) {
   if (command === 'stop') {
     for (const teardownCommand of getTestServiceTeardownCommands(options)) {
       try {
-        // Keep the stopped S3Mock container aligned with the preserved Postgres templates.
         execSync(teardownCommand, { stdio: 'pipe' })
       } catch (error) {
         if (options.strict) throw error
@@ -626,7 +600,6 @@ export async function setupTestDatabase(options = {}) {
     }
 
     if (options.seedBaseline) {
-      // The serial runner owns cleanup even when Docker starts only part of the requested services.
       managesLocalTestDatabaseContainer = isLocalTarget
       managesLocalTestStorageContainer = usesLocalTestStorage
     }
@@ -729,7 +702,6 @@ export async function assertIntegrationBaseline() {
     throw new Error('Working integration database is not a current baseline copy.')
 }
 
-/** Replace only the local test working database before an isolated integration file imports Payload. */
 export async function restoreIntegrationBaseline() {
   const config = integrationBaselineDatabaseConfig()
   const fingerprint = computeTestDatabaseFingerprint({ templateKind: 'baseline' })

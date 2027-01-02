@@ -12,7 +12,7 @@ afterEach(() => {
 test('retries real SDK global logout after provider failure without deleting local session cookies', async () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co')
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'offline-publishable-key')
-  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'offline-service-role-key') // pragma: allowlist secret
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'offline-service-role-key')
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ msg: 'offline-unavailable' }), { status: 503 }))
@@ -34,7 +34,7 @@ test.each(['identity', 'logout'])(
   async (operation) => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co')
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'offline-publishable-key')
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'offline-service-role-key') // pragma: allowlist secret
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'offline-service-role-key')
     const controller = new AbortController()
     let entered!: () => void
     const fetching = new Promise<void>((resolve) => {

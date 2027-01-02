@@ -96,8 +96,6 @@ const CACHE_REVALIDATION_VISIBILITY_WIDGET: DashboardWidgetConfig = {
 }
 
 export const createAdminDashboardConfig = (_env: NodeJS.ProcessEnv = process.env): PayloadDashboardConfig => {
-  // Keep widget definitions stable across environments so generated payload-types
-  // always include the developer seeding and cache visibility widget contracts.
   return {
     widgets: [DEVELOPER_SEEDING_WIDGET, CACHE_REVALIDATION_VISIBILITY_WIDGET],
     defaultLayout: [

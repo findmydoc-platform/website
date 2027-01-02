@@ -30,7 +30,6 @@ export async function patientLoginCopy(locale: UiCopyLocale, inquiryExpiresAt?: 
         })
       : undefined
 
-  // The shared catalog supplies the saved state, sign-in instruction, and deadline as one message.
   const [savedStatus, , ...deadline] = inquirySaved ? authCopySentences(inquirySaved, locale) : []
   const inquiryConfirmation =
     verificationCopy && inquiryExpiresAt && savedStatus && deadline.length

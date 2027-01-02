@@ -51,9 +51,7 @@ describe('private recovery admission with real Payload transactions', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
     now = start + 3600000
-    while ((await (await actions()).sweepRecovery()).deleted === 100) {
-      /* drain bounded batches */
-    }
+    while ((await (await actions()).sweepRecovery()).deleted === 100) {}
     now = start + 365 * 86400000
     const system = await actions()
     for (const id of actionIDs) if (!(await system.read(id))?.terminalAt) await system.transition({ id, to: 'revoked' })

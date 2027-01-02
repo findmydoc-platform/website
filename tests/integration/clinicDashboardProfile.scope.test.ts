@@ -59,7 +59,16 @@ describe('clinic profile current source scope', () => {
       },
       payload,
     )
-    const city = (await payload.find({ collection: 'cities', limit: 1, depth: 0, overrideAccess: true })).docs[0]!
+    const {
+      docs: [city],
+    } = await payload.find({
+      collection: 'cities',
+      where: { 'country.isoCode': { equals: 'TR' } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (!city) throw new Error('Expected a baseline city in Türkiye')
     clinicId = (await createClinicFixture(payload, city.id, { slugPrefix })).clinic.id
     secondClinicId = (await createClinicFixture(payload, city.id, { slugPrefix: `${slugPrefix}-second` })).clinic.id
     groupId = (
@@ -74,7 +83,7 @@ describe('clinic profile current source scope', () => {
       await payload.update({
         collection: 'clinics',
         id,
-        data: { group: groupId, status: 'approved', participationStatus: 'approved' },
+        data: { group: groupId, participationStatus: 'approved' },
         req: operator,
         overrideAccess: true,
       })
@@ -298,8 +307,8 @@ describe('clinic profile current source scope', () => {
       const clinic = await payload.findByID({ collection: 'clinics', id: clinicId, depth: 0, overrideAccess: true })
       const draft = await draftFor(clinicId)
       if (writer === 'publication') {
+        expect(clinic.status).toBe('pending')
         if (change === 'membership') {
-          // The last clinic writer is the membership command, including its existing revision hooks.
           const revoked = (order === 'business-first' ? outcome.value : firstOutcome.value) as {
             profileRevision: number
           }

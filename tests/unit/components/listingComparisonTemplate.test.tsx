@@ -1,9 +1,9 @@
-// @vitest-environment jsdom
 import * as React from 'react'
 import '@testing-library/jest-dom'
 import { render, screen } from '@testing-library/react'
 import { Hospital } from 'lucide-react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { stubResizeObserver } from '../helpers/resizeObserver'
 
 import type { ListingCardData } from '@/components/organisms/Listing'
 import { ListingComparison } from '@/components/templates/ListingComparison/Component'
@@ -60,20 +60,8 @@ describe('ListingComparison template header', () => {
       }
     }
 
-    class ResizeObserverMock {
-      observe() {
-        return undefined
-      }
-      unobserve() {
-        return undefined
-      }
-      disconnect() {
-        return undefined
-      }
-    }
-
     vi.stubGlobal('IntersectionObserver', IntersectionObserverMock)
-    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+    stubResizeObserver()
   })
 
   afterAll(() => {

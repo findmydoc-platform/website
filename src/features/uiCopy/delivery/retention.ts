@@ -68,6 +68,16 @@ export async function expiredCopyArtifact(req: PayloadRequest, input: Artifact) 
   return row ? registeredArtifact.parse(row.data).state !== 'ready' : false
 }
 
+export async function protectExistingTeamCopyArtifact(req: PayloadRequest, commit: string) {
+  const key = artifactKey({ commit: commitSha.parse(commit) })
+  const row = await findCopyRecord(req, key)
+  if (!row) return
+  const artifact = registeredArtifact.parse(row.data)
+  if (artifact.state === 'ready' && artifact.unprotectedSince !== null) {
+    await setCopyRecord(req, key, { ...artifact, unprotectedSince: null })
+  }
+}
+
 function newlyDiscoveredArtifact(input: Artifact): Registered {
   return { ...input, unprotectedSince: null, state: 'ready' }
 }
@@ -85,7 +95,6 @@ export async function copyArtifacts(req: PayloadRequest) {
       return [key, artifact]
     }),
   )
-  // The first retention run also accounts for prepared artifacts that predate the registry.
   for (const { key, data } of reviews) {
     const [, draft, suffix] = key.split(':')
     const { pull, commit } = z.object({ pull: z.int().positive(), commit: commitSha }).parse(data)
@@ -170,7 +179,6 @@ export async function collectCopyArtifacts(
       artifact.state === 'ready' &&
       (observation?.state === 'open' ||
         (observation?.state === 'merged' && observation.head === artifact.commit && !activated.has(artifact.commit)))
-    // A personal draft can protect a matching ready team artifact without reviving an expired review.
     const sharedWithDraft = artifact.state === 'ready' && !artifact.draft && preparedCommits.has(artifact.commit)
     if (protectedKeys.has(key) || reviewProtected || sharedWithDraft) {
       if (artifact.state !== 'ready') throw new Error('A protected Copy artifact had already entered retirement')
@@ -183,14 +191,12 @@ export async function collectCopyArtifacts(
     if (artifact.state === 'ready') {
       const reviewClosureId = observation?.state === 'closed' ? observation.closureId : undefined
       if (artifact.unprotectedSince === null || artifact.reviewClosureId !== reviewClosureId) {
-        // A later GitHub closure proves a reopen took place, even if the Website never observed the open state.
         await setCopyRecord(req, key, { ...artifact, reviewClosureId, unprotectedSince: now })
         marked++
         continue
       }
       if (now - artifact.unprotectedSince < interval) continue
     }
-    // Commit expiration under the same guard as publication. GitHub cannot recreate a retired Website reference.
     await setCopyRecord(req, key, { ...artifact, state: 'retiring' })
     await removeCopyCatalogFiles(artifact.commit, artifact.draft)
     await setCopyRecord(req, key, { ...artifact, state: 'removed' })

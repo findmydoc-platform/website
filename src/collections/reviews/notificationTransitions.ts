@@ -216,7 +216,6 @@ export const captureReviewNotificationTransitions: CollectionAfterChangeHook = a
   const state = await active(req)
   const transitions = state.transitions.get(operation === 'create' ? 'create' : String(previousDoc.id)) ?? []
   if (!transitions.length) return doc
-  // Read persisted source in the same transaction; the afterChange document may be field-filtered.
   const source = await req.payload.findByID({
     collection: 'reviews',
     id: doc.id,

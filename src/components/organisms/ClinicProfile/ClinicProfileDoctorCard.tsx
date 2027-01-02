@@ -13,12 +13,14 @@ import { visibleSpecialty } from './clinicProfileDisplay'
 export function ClinicProfileDoctorCard({
   item,
   selected,
+  incompatible,
   compact = false,
   onOpen,
   onSelect,
 }: {
   item: ClinicDetailDoctor
   selected: boolean
+  incompatible?: boolean
   compact?: boolean
   onOpen: (element: HTMLElement) => void
   onSelect: () => void
@@ -126,27 +128,33 @@ export function ClinicProfileDoctorCard({
             {copy.doctors.viewProfile}{' '}
             <ArrowRight className="size-[18px] shrink-0" strokeWidth={1.7} aria-hidden="true" />
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className={cn(
-              'min-h-11 px-0 text-left whitespace-normal motion-reduce:transition-none',
-              'h-auto gap-1.5 py-0 text-[13px] font-normal hover:bg-transparent',
-              selected ? 'text-foreground/75 hover:text-foreground/75' : 'text-secondary hover:underline',
-            )}
-            aria-label={selected ? copy.inquiry.selectedFor(item.name) : copy.inquiry.chooseForName(item.name)}
-            aria-pressed={selected}
-            onClick={onSelect}
-          >
-            {selected ? (
-              <>
-                <Check className={compact ? undefined : 'size-4 shrink-0'} aria-hidden="true" />
-                {copy.inquiry.selected}
-              </>
-            ) : (
-              copy.inquiry.chooseFor
-            )}
-          </Button>
+          {incompatible ? (
+            <p className="max-w-56 py-2 text-xs leading-relaxed text-foreground/80">
+              {copy.directory.incompatibleDoctor}
+            </p>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              className={cn(
+                'min-h-11 px-0 text-left whitespace-normal motion-reduce:transition-none',
+                'h-auto gap-1.5 py-0 text-[13px] font-normal hover:bg-transparent',
+                selected ? 'text-foreground/75 hover:text-foreground/75' : 'text-secondary hover:underline',
+              )}
+              aria-label={selected ? copy.inquiry.selectedFor(item.name) : copy.inquiry.chooseForName(item.name)}
+              aria-pressed={selected}
+              onClick={onSelect}
+            >
+              {selected ? (
+                <>
+                  <Check className={compact ? undefined : 'size-4 shrink-0'} aria-hidden="true" />
+                  {copy.inquiry.selected}
+                </>
+              ) : (
+                copy.inquiry.chooseFor
+              )}
+            </Button>
+          )}
         </div>
       </div>
     </article>

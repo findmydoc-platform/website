@@ -14,7 +14,6 @@ vi.mock('@findmydoc-platform/ui-copy/de.json', () => ({
 vi.mock('next/headers', () => ({ headers: vi.fn() }))
 vi.mock('next-intl/server', () => ({ getRequestConfig: (configure: typeof getRequestConfig) => configure }))
 
-// Vitest runs outside the Server Components dispatcher. Model React's per-render cache here only.
 const renderCache = new AsyncLocalStorage<Map<unknown, Map<string, unknown>>>()
 const render = <T>(lookup: () => T) => renderCache.run(new Map(), lookup)
 
@@ -33,7 +32,6 @@ vi.mock('react', async (importOriginal) => ({
     },
 }))
 
-// Keep successful Next.js Data Cache reads across renders within a single test.
 const dataCache = new Map<string, unknown>()
 vi.mock('next/cache', () => ({
   unstable_cache:

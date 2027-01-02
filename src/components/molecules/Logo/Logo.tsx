@@ -29,7 +29,6 @@ export const Logo = (props: Props) => {
 
   return (
     <span className="relative inline-flex w-fit">
-      {/* eslint-disable @next/next/no-img-element */}
       <img
         alt={alt}
         width={200}

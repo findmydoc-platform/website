@@ -77,7 +77,6 @@ export default async function RootLayout({
       ? null
       : parseCookieConsentState(requestCookies.get(COOKIE_CONSENT_COOKIE_NAME)?.value ?? null, consentVersion)
 
-  const cmsLocale = frontendLocale?.cmsLocale
   const documentLanguage = holdingLocale ?? frontendLocale?.locale
 
   return (
@@ -101,22 +100,21 @@ export default async function RootLayout({
             <LanguageSwitchRouteProvider>
               <PatientAuthFormHandoffProvider>
                 <TreatmentSearchHandoffProvider>
-                  <DocumentLanguage initialLocale={holdingLocale ?? cmsLocale}>
+                  <DocumentLanguage initialLocale={documentLanguage}>
                     <PublicErrorCopyProvider
                       copy={errorCopy}
                       previewLocale={copyPreview ? frontendLocale?.locale : undefined}
                     >
-                      {/* Full-path slots render new chrome even when the root layout is reused. */}
                       {siteHeader}
                       <main className="min-w-0 flex-1">{children}</main>
                       {siteFooter}
                     </PublicErrorCopyProvider>
+                    <CookieConsentClientAdapter config={cookieConsent} initialConsent={initialConsent} />
                   </DocumentLanguage>
                 </TreatmentSearchHandoffProvider>
               </PatientAuthFormHandoffProvider>
             </LanguageSwitchRouteProvider>
           </div>
-          <CookieConsentClientAdapter config={cookieConsent} initialConsent={initialConsent} />
         </CookieConsentLauncherSlotProvider>
         {!copyPreview && isPreviewRuntime(process.env) ? <VercelToolbar /> : null}
       </body>

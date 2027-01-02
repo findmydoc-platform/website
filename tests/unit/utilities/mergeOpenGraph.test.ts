@@ -1,12 +1,7 @@
-/**
- * Unit tests for mergeOpenGraph utility
- */
-
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import type { Metadata } from 'next'
 
-// Mock getServerSideURL
 vi.mock('@/utilities/getURL', () => ({
   getServerSideURL: vi.fn(() => 'https://example.com'),
 }))
@@ -82,12 +77,12 @@ describe('mergeOpenGraph', () => {
   it('should preserve empty images array when explicitly provided', () => {
     const customOg: Metadata['openGraph'] = {
       title: 'Custom Title',
-      images: [], // Empty array is truthy, so it gets preserved
+      images: [],
     }
 
     const result = mergeOpenGraph(customOg)
 
-    expect(result!.images).toEqual([]) // Function preserves the empty array
+    expect(result!.images).toEqual([])
   })
 
   it('should use default images when custom images are undefined', () => {
@@ -168,7 +163,7 @@ describe('mergeOpenGraph', () => {
       tags: ['tag1', 'tag2'],
       publishedTime: '2023-01-01T00:00:00.000Z',
       authors: ['Author Name'],
-    } as unknown as Metadata['openGraph'] // Using unknown to test additional properties
+    } as unknown as Metadata['openGraph']
 
     const result = mergeOpenGraph(customOg)
 
@@ -191,7 +186,6 @@ describe('mergeOpenGraph', () => {
     expect(result!.title).toBe('')
     expect(result!.description).toBe(null)
     expect(result!.url).toBe(undefined)
-    // Other defaults should still be present
     expect((result as unknown as Record<string, unknown>).type).toBe('website')
     expect((result as unknown as Record<string, unknown>).siteName).toBe('findmydoc')
   })

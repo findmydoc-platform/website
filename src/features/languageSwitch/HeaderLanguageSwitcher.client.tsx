@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { usePathname, useRouter } from 'next/navigation'
 
 import { PublicLanguageSwitcher } from '@/components/molecules/PublicLanguageSwitcher'
@@ -64,7 +64,6 @@ export function HeaderLanguageSwitcher({
         <Link
           href={href}
           hrefLang={targetLocale}
-          prefetch={false}
           className="flex min-h-11 items-center rounded-sm px-3 text-sm font-medium text-foreground hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
           onNavigate={(event) => {
             if (shouldNavigate()) {

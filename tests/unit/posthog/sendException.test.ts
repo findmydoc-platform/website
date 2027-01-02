@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-// Hoisted fake client so the mocked factory (which is hoisted) can reference
-// the per-test instance safely. See other tests using `vi.hoisted` in this repo.
 const fakeClient = vi.hoisted(() => ({
   captureException: vi.fn(() => Promise.resolve()),
   flush: vi.fn(() => Promise.resolve()),
@@ -46,13 +44,11 @@ describe('sendExceptionToPostHog', () => {
     const posthog = await import('../../../src/posthog/server')
     await expect(posthog.sendExceptionToPostHog(new Error('test'))).resolves.not.toThrow()
 
-    // Ensure the client was not called when PostHog is not configured
     expect(fakeClient.captureException).not.toHaveBeenCalled()
     expect(fakeClient.flush).not.toHaveBeenCalled()
   })
 
   it('calls client.captureException with trusted deployment metadata when client available', async () => {
-    // Ensure getPostHogServer will construct a client that returns our fakeClient
     process.env.NEXT_PUBLIC_POSTHOG_KEY = 'x'
     process.env.NEXT_PUBLIC_POSTHOG_HOST = 'https://ph'
     process.env = {
@@ -72,20 +68,20 @@ describe('sendExceptionToPostHog', () => {
         distinctId: 'user-1',
         properties: {
           application: 'caller-value',
-          authorization: 'sensitive', // pragma: allowlist secret
-          cookie: 'sensitive', // pragma: allowlist secret
-          credential: 'sensitive', // pragma: allowlist secret
+          authorization: 'sensitive',
+          cookie: 'sensitive',
+          credential: 'sensitive',
           deployment_commit_sha: 'b'.repeat(40),
           deployment_environment: 'preview',
-          detail: 'Bearer secret-token', // pragma: allowlist secret
+          detail: 'Bearer secret-token',
           error: 'caller-value',
           headers: 'sensitive',
-          password: 'sensitive', // pragma: allowlist secret
+          password: 'sensitive',
           query: 'sensitive',
           release_version: 'v9.9.9',
-          request_url: '/private?token=sensitive', // pragma: allowlist secret
-          secret: 'sensitive', // pragma: allowlist secret
-          token: 'sensitive', // pragma: allowlist secret
+          request_url: '/private?token=sensitive',
+          secret: 'sensitive',
+          token: 'sensitive',
         },
         url: '/test?access_token=sensitive',
       }),

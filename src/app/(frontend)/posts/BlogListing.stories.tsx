@@ -18,7 +18,6 @@ const meta: Meta = {
 
 export default meta
 
-// Extended mock data for the listing page (6 posts total)
 const extendedPosts: BlogCardBaseProps[] = [
   {
     ...collectionPosts[0],
@@ -89,27 +88,22 @@ export const Default: StoryObj = {
 
     return (
       <div className="flex min-h-screen flex-col">
-        {/* Blog Hero Section */}
         <BlogHero
           title="Our Blog"
           subtitle="Explore expert articles, health tips, and current medical topics from our team."
         />
 
-        {/* Main Content */}
         <Container className="py-12 md:py-16">
-          {/* Featured Post - Large Overlay Card */}
           <div className="mb-8 md:mb-12">
             <BlogCard.Overlay {...featuredPost} />
           </div>
 
-          {/* Grid of Posts */}
           <div className="grid gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-3">
             {gridPosts.map((post, index) => (
               <BlogCard.Simple key={index} {...post} />
             ))}
           </div>
 
-          {/* Pagination */}
           <div className="mt-12 md:mt-16">
             <Pagination page={1} totalPages={2} />
           </div>
@@ -128,7 +122,6 @@ export const WithoutFeaturedPost: StoryObj = {
       />
 
       <Container className="py-12 md:py-16">
-        {/* Grid of Posts - No Featured */}
         <div className="grid gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-3">
           {extendedPosts.map((post, index) => (
             <BlogCard.Simple key={index} {...post} />
@@ -152,7 +145,6 @@ export const SecondPage: StoryObj = {
       />
 
       <Container className="py-12 md:py-16">
-        {/* Grid Only - No Featured on Page 2+ */}
         <div className="grid gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-3">
           {extendedPosts.map((post, index) => (
             <BlogCard.Simple key={index} {...post} />

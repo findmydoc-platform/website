@@ -2,7 +2,6 @@ import type { Payload, PayloadRequest } from 'payload'
 import { createS3InquiryAttachmentStorage } from '@/features/inquiryCommunication/storage'
 import type { InquiryRetentionObjectDeletionPort } from '@/features/inquiryRetention/storagePort'
 
-/** Keep metadata until every object is removed so a failed reset can retry safely. */
 export async function resetInquiryAttachmentFiles(
   payload: Payload,
   req: Partial<PayloadRequest>,
@@ -42,7 +41,6 @@ export async function resetInquiryAttachmentFiles(
         storage ??= createStorage()
         await storage.deleteObjects(keys)
       } catch {
-        // Storage errors can include private object keys or signed request URLs.
         throw new Error(`Seed reset failed during file cleanup of inquiryAttachments:${String(attachment.id)}`)
       }
     }

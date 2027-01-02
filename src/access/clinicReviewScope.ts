@@ -3,7 +3,6 @@ import { isPlatformStaff } from './isPlatformStaff'
 import { readClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { clinicAssignmentRelationId } from '@/auth/utilities/clinicStaffAssignment'
 
-/** Review-only conversion. Other domains retain their own conversion gates and authorization rules. */
 export async function currentClinicReviewScope(req: PayloadRequest, path = 'clinic'): Promise<Where | false> {
   if (req.user?.collection !== 'clinicStaff') return false
   const principal = await readClinicPrincipalAccess(req.payload, req.user.id, req)

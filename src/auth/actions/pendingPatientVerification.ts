@@ -38,16 +38,13 @@ async function reconcile(admin: Admin, email: string): Promise<User> {
     const { data, error } = await admin.listUsers({ page, perPage })
     if (error || !data) unavailable()
     matches.push(...data.users.filter((user) => normalizeEmail(user.email) === email))
-    // The SDK truncates multi-digit Link header page numbers. Advance using the requested page size instead.
     if (data.users.length < perPage) break
-    // Never bind from a partial inventory or let a public request walk an unbounded directory.
     if (page === maxPages) unavailable()
   }
   if (matches.length !== 1 || !eligible(matches[0]!, email)) unavailable()
   return matches[0]!
 }
 
-/** Internal preparation only. The trusted Auth caller authorizes resends before entering this boundary. */
 export function bindPendingPatientVerification(
   req: PayloadRequest,
   options: Parameters<typeof bindAuthActions>[1] & {
@@ -69,7 +66,6 @@ export function bindPendingPatientVerification(
         fresh = true
       })
       if (!['pending', 'active'].includes(current.state)) unavailable()
-      // Email-only requests never create an identity or replace its password.
       let user: User
       if (current.supabaseSubject) {
         const result = await options.admin.getUserById(current.supabaseSubject)
@@ -104,7 +100,6 @@ export function bindPendingPatientVerification(
       }
       let user: User | null = null
       let passwordEstablished = false
-      // External identity effects must never run inside an automatically retried database transaction.
       try {
         const result = await options.admin.createUser({
           email,
@@ -120,9 +115,7 @@ export function bindPendingPatientVerification(
           user = result.data.user
           passwordEstablished = true
         }
-      } catch {
-        // A missing response does not prove that creation failed. Reconcile without replacing a password.
-      }
+      } catch {}
       if (!user) {
         try {
           user = await reconcile(options.admin, email)

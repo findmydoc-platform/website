@@ -10,11 +10,12 @@ describe('summary molecules', () => {
     const markup = renderToStaticMarkup(
       React.createElement(PriceSummary, {
         priceFrom: { label: 'From', value: 7500, currency: 'EUR' },
+        locale: 'de-DE',
       }),
     )
 
     expect(markup).toContain('From')
-    expect(markup).toContain('€')
+    expect(markup.replace(/[\u00a0\u202f]/g, ' ')).toContain('7.500 €')
   })
 
   it('renders RatingSummary with value and count', () => {

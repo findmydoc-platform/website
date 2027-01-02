@@ -1,6 +1,6 @@
 import type { AdminJourneyDefinition } from '../types'
 import { createCollectionCreateFragment } from '../fragments'
-import { createAssertFieldValueStep, createFillTagStep } from '../steps'
+import { CANONICAL_NAME_FIELD_LABEL, createAssertFieldValueStep, createFillTagStep } from '../steps'
 
 type TagJourneyState = {
   tagId?: string
@@ -25,7 +25,7 @@ export const tagCreateJourney: AdminJourneyDefinition<TagJourneyState> = {
     afterSave: [
       createAssertFieldValueStep({
         expectedValue: (state) => state.tagName,
-        fieldLabel: 'Name',
+        fieldLabel: CANONICAL_NAME_FIELD_LABEL,
         label: 'Verify the tag stays visible after save',
         stepId: 'assert-tag-name',
       }),

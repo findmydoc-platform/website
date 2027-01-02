@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
-// Only the coordinator sets the repository and revision. Tool calls can name a tracked path or search term.
 const [repository, commit] = process.argv.slice(2)
 if (!repository || !/^[0-9a-f]{40}$/.test(commit ?? '')) {
   throw new Error('Expected a trusted repository path and a full commit SHA')

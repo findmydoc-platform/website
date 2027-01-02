@@ -43,8 +43,6 @@ describe('media image editing through Payload and cloud storage', () => {
     })
     staffIds.push(staff.id)
     user = { ...staff, collection: 'platformStaff' }
-    // Route only the in-process application's HTTP boundary to the real REST handler.
-    // S3 and Postgres use the repository's isolated integration services.
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       if (url.startsWith(new URL('/api/platformContentMedia/file/', payload.config.serverURL).toString())) {
@@ -211,7 +209,6 @@ describe('media image editing through Payload and cloud storage', () => {
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })
-    // A left-edge marker survives only when the existing zero focus drives the square crop.
     expect(pixels[0]).toBeGreaterThan(240)
     expect(pixels[1]).toBeLessThan(20)
   })
@@ -223,7 +220,6 @@ describe('media image editing through Payload and cloud storage', () => {
     const rejectMetadata: CollectionBeforeChangeHook = ({ req, data }) => {
       if (req.context.skipCloudStorage) {
         internalRequest = req
-        // Cloud storage restores the outer query after this metadata operation.
         expect(req.query.uploadEdits).toBeUndefined()
         expect(req.query.locale).toBe('en')
         throw new Error('Metadata persistence failed')

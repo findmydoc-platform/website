@@ -111,6 +111,27 @@ export function createMatrixAccessTest(
   return async (_description: string, user: TestUser, userType: UserType) => {
     const req = createMockReq(user)
     const scenario = getConditionalScenarioFor(collectionSlug, operation, expectation)
+    if (scenario?.kind === 'clinic-source-public' && (userType === 'anonymous' || userType === 'patient')) {
+      const payload = req.payload as unknown as MockPayload
+      payload.find.mockImplementation(async ({ collection }: { collection: string }) => ({
+        docs: (
+          {
+            clinics: [{ id: 11, status: 'approved' }],
+            treatments: [{ id: 34 }],
+            doctors: [
+              { id: 17, active: true, clinic: 11 },
+              { id: 18, active: true, clinic: 11 },
+            ],
+            clinictreatments: [{ id: 27, treatment: 34, active: true, clinic: 11 }],
+            doctortreatments: [
+              { id: 49, treatment: 34, doctor: 17 },
+              { id: 50, treatment: 35, doctor: 18 },
+            ],
+          } as Record<string, unknown[]>
+        )[collection],
+        hasNextPage: false,
+      }))
+    }
     if (scenario?.kind === 'platform-staff-role' && userType === 'platform') {
       const payload = req.payload as unknown as MockPayload
       payload.find.mockResolvedValue({ docs: [{ id: 10, role: 'admin' }] })
@@ -212,9 +233,6 @@ export interface OperationArgs {
 
 let _matrix: PermissionMatrix | null = null
 
-/**
- * Load the permission matrix from JSON file
- */
 export function getMatrix(): PermissionMatrix {
   if (!_matrix) {
     const tmpPath = resolve(process.cwd(), 'tmp/permission-matrix.json')
@@ -226,9 +244,6 @@ export function getMatrix(): PermissionMatrix {
   return _matrix!
 }
 
-/**
- * Get matrix row for a collection
- */
 export function getMatrixRow(collectionSlug: string): MatrixRow {
   const matrix = getMatrix()
   const row = matrix.collections[collectionSlug]
@@ -429,9 +444,6 @@ function getConditionalScenario(ctx: ValidationContext): ConditionalScenario | u
   return getConditionalScenarioFor(ctx.collectionSlug, ctx.operation, ctx.expectation)
 }
 
-/**
- * Determine if access result should be boolean true for this user/expectation combo
- */
 export function expectsTrue(
   expectation: AccessExpectation,
   userType: 'platform' | 'clinic' | 'patient' | 'anonymous',
@@ -450,9 +462,6 @@ export function expectsTrue(
   }
 }
 
-/**
- * Determine if access result should be boolean false for this user/expectation combo
- */
 export function expectsFalse(
   expectation: AccessExpectation,
   userType: 'platform' | 'clinic' | 'patient' | 'anonymous',
@@ -471,9 +480,6 @@ export function expectsFalse(
   }
 }
 
-/**
- * Check if the access result should be a scope filter object
- */
 export function expectsScopeFilter(
   expectation: AccessExpectation,
   userType: 'platform' | 'clinic' | 'patient' | 'anonymous',
@@ -492,9 +498,6 @@ export function expectsScopeFilter(
   }
 }
 
-/**
- * Validate that the access result matches expectations
- */
 export function validateAccessResult(ctx: ValidationContext): Promise<void> {
   return validateAsync(ctx)
 }
@@ -586,10 +589,24 @@ function validateConditional(ctx: ValidationContext, value: unknown) {
     case 'clinic-source-public':
       if (ctx.userType === 'platform') expect(value).toBe(true)
       else if (ctx.userType === 'clinic') expectFilter(value, scenario.path, getClinicIdFromUser(ctx.user), ctx)
-      else if (scenario.activePath) expectFilter(value, scenario.activePath, true, ctx)
-      else expect(value).toBe(true)
+      else {
+        const ids: Record<string, number> = {
+          doctors: 17,
+          clinictreatments: 27,
+          doctorspecialties: 17,
+          doctortreatments: 49,
+        }
+        const key = ctx.collectionSlug === 'doctorspecialties' ? 'doctor' : 'id'
+        expect(value).toMatchObject({ [key]: { in: [ids[ctx.collectionSlug]] } })
+        if (scenario.activePath) expect(value).toMatchObject({ [scenario.activePath]: { equals: true } })
+      }
       return
     case 'clinic-scope':
+      if (ctx.collectionSlug === 'doctorMedia' && ctx.operation === 'read' && ctx.userType === 'clinic') {
+        const clinicId = getClinicIdFromUser(ctx.user)
+        expect(value).toEqual({ clinic: { equals: clinicId }, 'doctor.clinic': { equals: clinicId } })
+        return
+      }
       validateClinicScoped(ctx, value, scenario.path)
       return
     case 'clinic-staff-update':
@@ -647,6 +664,15 @@ function validateConditional(ctx: ValidationContext, value: unknown) {
       expect(value).toBe(false)
       return
     case 'doctor-media-create':
+      if (
+        ctx.collectionSlug === 'doctorMedia' &&
+        ctx.operation === 'create' &&
+        ctx.userType === 'clinic' &&
+        ctx.args?.data?.doctor === undefined
+      ) {
+        expect(value).toBe(false)
+        return
+      }
       if (ctx.userType === 'platform') {
         expect(value).toBe(true)
       } else if (ctx.userType === 'clinic') {
@@ -814,6 +840,22 @@ function validateClinicScoped(ctx: ValidationContext, value: unknown, field: str
 function validateUserProfileMediaAccess(ctx: ValidationContext, value: unknown) {
   if (ctx.userType === 'platform') {
     expect(value).toBe(true)
+    return
+  }
+
+  if (ctx.collectionSlug === 'userProfileMedia' && ctx.operation === 'read' && ctx.args?.id === undefined) {
+    if (ctx.userType === 'anonymous') {
+      expect(value).toEqual({ id: { in: [] } })
+      return
+    }
+
+    const ownerCollection = ctx.userType === 'clinic' ? 'clinicStaff' : 'patients'
+    expect(value).toEqual({
+      or: [
+        { and: [{ 'user.relationTo': { equals: ownerCollection } }, { 'user.value': { equals: ctx.user?.id } }] },
+        { id: { in: [] } },
+      ],
+    })
     return
   }
 

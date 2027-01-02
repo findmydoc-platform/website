@@ -2,6 +2,7 @@ import { resolveCmsRequest } from '@/app/(frontend)/_data/resolveCmsRequest'
 import { SEARCH_ROBOTS_HEADER, SEARCH_ROBOTS_HEADER_VALUE } from '@/features/searchIndexing'
 import { isTemporaryLandingIndexablePath } from '@/features/temporaryLandingMode'
 import { parseCmsRedirectPath } from '@/utilities/content/cmsRedirectPaths'
+import { isObject } from '@/utilities/deepMerge'
 import { isCmsRedirectRequestAuthorized } from '@/utilities/routing/cmsRedirectRequest'
 
 const headers = {
@@ -13,8 +14,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!isCmsRedirectRequestAuthorized(request)) return new Response(null, { status: 404, headers })
 
   try {
-    const input = (await request.json()) as { pathname?: unknown; holding?: unknown } | null
-    if (typeof input?.pathname !== 'string' || typeof input.holding !== 'boolean') {
+    const input: unknown = await request.json()
+    if (!isObject(input) || typeof input.pathname !== 'string' || typeof input.holding !== 'boolean') {
       return new Response(null, { status: 400, headers })
     }
 

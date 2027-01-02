@@ -9,7 +9,7 @@ it('rejects a hosted process with unbound credentials during Payload initializat
   vi.stubEnv('VERCEL_ENV', 'preview')
   vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
   vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('LETTERMINT_PROJECT_TOKEN', 'lm_preview_unbound_synthetic_token') // pragma: allowlist secret
+  vi.stubEnv('LETTERMINT_PROJECT_TOKEN', 'lm_preview_unbound_synthetic_token')
   const resolved = await config
   if (!resolved.onInit) throw new Error('Expected Payload initialization hook')
   const create = vi.fn<Parameters<typeof resolved.onInit>[0]['create']>()

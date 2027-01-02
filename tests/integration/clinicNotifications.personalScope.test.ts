@@ -15,7 +15,8 @@ import {
 import { replaceClinicStaffAssignment } from '@/features/clinicGroups/staffAssignments'
 import { changeClinicGroup } from '@/features/clinicGroups/membership'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import {
   asClinicScopedPayloadUser,
   asPayloadStaffUser,
@@ -27,9 +28,7 @@ import { testSlug } from '../fixtures/testSlug'
 
 const identity = vi.hoisted(() => ({ validate: vi.fn() }))
 const afterMock = vi.hoisted(() => vi.fn())
-// Direct native endpoint fixtures have no Next request scope for its external post-response scheduler.
 vi.mock('next/server.js', () => ({ after: afterMock }))
-// External Bearer identity is isolated; current principal, clinic rights and receipts use native Payload/Postgres.
 vi.mock('@/auth/utilities/jwtValidation', async (original) => ({
   ...(await original<typeof import('@/auth/utilities/jwtValidation')>()),
   validateSupabaseBearerToken: identity.validate,
@@ -96,7 +95,7 @@ describe('personal notifications across current clinic assignments', () => {
     ).id
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
     const clinic = async (name: string, group: number) => {
-      const fixture = await createClinicFixture(payload, city.id, { slugPrefix: `${prefix}-${name}` })
+      const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: `${prefix}-${name}` })
       doctors.set(fixture.clinic.id, fixture.doctor.id)
       return (
         await payload.update({
@@ -121,6 +120,7 @@ describe('personal notifications across current clinic assignments', () => {
   }, 60_000)
 
   afterAll(async () => {
+    for (const id of doctors.keys()) await cleanupPublicClinicImages(payload, id)
     await payload?.db.destroy?.()
   })
 
@@ -428,7 +428,6 @@ describe('personal notifications across current clinic assignments', () => {
         const filtered = await readClinicReviewPage(filteredRequest, String(second))
         expect(filtered.docs.map((item) => item.id)).not.toContain(exactId)
       }
-      // A local Payload user never substitutes for the endpoint's independently verified personal identity.
       for (const bearer of [null, foreignBearer]) {
         const denied = await detail(second, exactId, bearer)
         expect(denied.status).toBe(401)
@@ -439,7 +438,6 @@ describe('personal notifications across current clinic assignments', () => {
       expect(opened.headers.get('Cache-Control')).toContain('no-store')
       const body = await opened.json()
       expect(kind === 'inquiry' ? body.inquiry.id : body.data.id).toBe(exactId)
-      // Browser selection and an authorized fetch do not create notification receipts.
       expect(
         (await page()).items
           .find((item) => item.presentationId === fixed.presentationId)
@@ -452,8 +450,6 @@ describe('personal notifications across current clinic assignments', () => {
       await replaceClinicStaffAssignment(operator, Number(manager.user!.id), { scope: 'local', clinicId: first })
       try {
         expect((await detail(second, exactId)).status).toBe(403)
-        // The personal command filters inaccessible IDs while another clinic remains eligible.
-        // Its success envelope does not grant the exact target or create any receipt for it.
         await expect(markClinicNotificationsRead(manager, { notificationIds: selection })).resolves.toEqual({
           contractVersion: 'clinic-notifications-v1',
           serverTime: expect.any(String),
@@ -493,4 +489,55 @@ describe('personal notifications across current clinic assignments', () => {
       ).toBe(true)
     },
   )
+
+  it('rolls back both prepared receipts when one source no longer belongs to its clinic at the final decision', async () => {
+    const source = await createInquiry(first)
+    const selection = await selectionFor([source.id, (await createInquiry(second)).id])
+    const receipts = payload.collections.clinicNotificationReadReceipts.config.hooks
+    const inquiries = payload.collections.patientClinicInquiries.config.hooks
+    const previousWrite = receipts.afterChange
+    const previousRead = inquiries.afterRead
+    let prepared = 0
+    receipts.afterChange = [
+      ...(previousWrite ?? []),
+      ({ doc }) => {
+        prepared++
+        return doc
+      },
+    ]
+    inquiries.afterRead = [
+      ...(previousRead ?? []),
+      ({ doc }) => (prepared === 2 && String(doc.id) === source.id ? { ...doc, clinic: foreign } : doc),
+    ]
+    try {
+      await expect(markClinicNotificationsRead(manager, { notificationIds: selection })).rejects.toMatchObject({
+        code: 'CONTENT_ACCESS_DENIED',
+        writeOutcome: 'not_committed',
+      })
+    } finally {
+      receipts.afterChange = previousWrite
+      inquiries.afterRead = previousRead
+    }
+    const unread = (await page(manager, 'unread')).items.flatMap((item) =>
+      item.members.map((member) => member.notificationId),
+    )
+    expect(unread).toEqual(expect.arrayContaining(selection))
+  })
+
+  it('keeps a large selection atomic and ignores unrepresentable and missing IDs', async () => {
+    const firstId = (await createInquiry(first)).id
+    const secondId = (await createInquiry(second)).id
+    const [one, two] = await selectionFor([firstId, secondId])
+    const [later] = await selectionFor([(await createInquiry(first)).id])
+    const missing = Array.from({ length: 70_000 }, (_, index) => `missing-${index}`)
+    await expect(
+      markClinicNotificationsRead(manager, {
+        notificationIds: [one!, ...missing, `${later}\u0000`, two!],
+      }),
+    ).resolves.toMatchObject({ acknowledged: true })
+    const visible = (await page()).items.flatMap((item) => item.members)
+    expect(visible.find(({ notificationId }) => notificationId === one)?.readAt).toEqual(expect.any(String))
+    expect(visible.find(({ notificationId }) => notificationId === two)?.readAt).toEqual(expect.any(String))
+    expect(visible.find(({ notificationId }) => notificationId === later)?.readAt).toBeNull()
+  }, 60_000)
 })

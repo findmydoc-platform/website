@@ -37,26 +37,18 @@ export type NormalizePostOptions = {
   contentLocale?: ContentLocaleContext
 }
 
-/**
- * Normalize a Payload Post to presentational BlogCard props
- * Handles complex Payload types (relationships, uploads) and converts to simple props
- *
- * Works with both full Post objects and partial selections from queries
- */
 export function normalizePost(
   post: Partial<Post> & Pick<Post, 'title' | 'slug'> & { categoryLabel?: PostCategoryLabel },
   options: NormalizePostOptions = {},
 ): BlogCardBaseProps {
   const { contentLocale, aiImageDisclosureSettings } = options
 
-  // Normalize hero image
   const heroImage = typeof post.heroImage === 'object' && post.heroImage !== null ? post.heroImage : null
   const imageProps: BlogCardImageProps | undefined = resolveMediaImage(heroImage, {
     fallbackAlt: post.title,
     usage: 'blogCard',
   })
 
-  // Normalize author (use first populated author from populatedAuthors)
   let authorProps: BlogCardAuthorProps | undefined
 
   if (post.populatedAuthors && post.populatedAuthors.length > 0) {
@@ -70,7 +62,6 @@ export function normalizePost(
     }
   }
 
-  // Normalize category (use first category only)
   let categoryName: string | undefined
   if (post.categories && Array.isArray(post.categories) && post.categories.length > 0) {
     const firstCategory = post.categories[0]
@@ -79,11 +70,9 @@ export function normalizePost(
     }
   }
 
-  // Format date
   const dateLocale = 'de-DE'
   const dateLabel = post.publishedAt ? formatDate(post.publishedAt, dateLocale) : ''
 
-  // Calculate read time
   const readTime = calculateReadTime(post.content)
 
   return {

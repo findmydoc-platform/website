@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,6 +25,13 @@ const mocks = vi.hoisted(() => ({
   normalizePostMock: vi.fn((post: unknown) => post),
   temporaryLandingPageComponent: vi.fn(() => null),
   copyRevision: 'one',
+}))
+
+vi.mock('gsap/ScrollTrigger', () => ({
+  ScrollTrigger: {
+    create: () => ({ progress: 0, kill() {} }),
+    refresh() {},
+  },
 }))
 
 vi.mock('next-intl/server', async (importOriginal) => ({
@@ -471,7 +476,6 @@ describe('frontend home page route', () => {
         title: 'Review fixture',
       })
 
-      // Render the server tree first, then mount the actual client form it supplies.
       for (const page of [preview, portal]) {
         mocks.captureCmsForm.mockClear()
         await new Response(await renderToReadableStream(page)).text()

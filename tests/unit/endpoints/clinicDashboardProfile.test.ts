@@ -75,7 +75,7 @@ describe('Clinic Dashboard profile endpoints', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(response.headers.get('vary')).toBe(
-      'Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract',
+      'Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract, X-Findmydoc-Clinic-Profile-Contract',
     )
     expect(mocks.read).toHaveBeenCalledWith(expect.anything(), '42')
   })
@@ -92,6 +92,24 @@ describe('Clinic Dashboard profile endpoints', () => {
     req.headers.delete('X-Findmydoc-Clinic-Scope-Contract')
     expect((await clinicDashboardProfileGetHandler(req)).status).toBe(400)
     expect(mocks.read).not.toHaveBeenCalled()
+  })
+
+  it('only shows visit information to callers that support the extended profile contract', async () => {
+    const visitInformation = { facilities: { attributes: ['wifi'], accessibility: [] } }
+    const published = { ...snapshot.published, visitInformation }
+    const draft = { ...published, basePublishedRevision: 0, revision: 1 }
+    mocks.read.mockResolvedValue({ ...snapshot, draft, published })
+
+    const legacy = await clinicDashboardProfileGetHandler(request())
+    await expect(legacy.json()).resolves.toEqual({
+      ...snapshot,
+      draft: { ...snapshot.published, basePublishedRevision: 0, revision: 1 },
+    })
+    const req = request()
+    req.headers.set('X-Findmydoc-Clinic-Profile-Contract', 'clinic-profile-v2')
+    const current = await clinicDashboardProfileGetHandler(req)
+    await expect(current.json()).resolves.toEqual({ ...snapshot, draft, published })
+    expect(current.headers.get('vary')).toContain('X-Findmydoc-Clinic-Profile-Contract')
   })
 
   it('does not accept a caller-provided clinic id', async () => {
@@ -139,6 +157,70 @@ describe('Clinic Dashboard profile endpoints', () => {
       error: { code: 'CLINIC_PROFILE_CONFLICT' },
     })
   })
+
+  it.each([
+    ['clinic-profile-v2', ['wifi'], 0, 200],
+    [undefined, ['wifi'], 0, 400],
+    ['unknown-version', ['wifi'], 0, 400],
+    ['clinic-profile-v2', ['airportTransfer'], 0, 400],
+    ['clinic-profile-v2', ['wifi', 'wifi'], 0, 400],
+    ['clinic-profile-v2', [], 1.5, 400],
+    ['clinic-profile-v2', [], -1, 400],
+  ] as const)(
+    'checks the facilities contract for %s, %j, %s beds',
+    async (version, attributes, inpatientBeds, status) => {
+      const req = request({
+        draft: {
+          address: { houseNumber: '', street: '', zipCode: '' },
+          descriptionText: '',
+          name: '',
+          supportedLanguages: [],
+          visitInformation: {
+            facilities: { attributes, accessibility: ['stepFreeEntrance', 'accessibleToilet'], inpatientBeds },
+          },
+        },
+        expectedDraftRevision: 1,
+        expectedPublishedRevision: 0,
+      })
+      if (version) req.headers.set('X-Findmydoc-Clinic-Profile-Contract', version)
+      const response = await clinicDashboardProfileDraftPutHandler(req)
+      expect(response.status).toBe(status)
+    },
+  )
+
+  it.each([
+    [0, ['arabic'], 200],
+    [-1, [], 400],
+    [1.5, [], 400],
+    [35, ['invalid'], 400],
+    [35, ['french', 'french'], 400],
+  ] as const)(
+    'checks travel time %s and written plan languages %j',
+    async (airportTravelMinutes, writtenPlanLanguages, status) => {
+      const req = request({
+        draft: {
+          address: { houseNumber: '', street: '', zipCode: '' },
+          descriptionText: '',
+          name: '',
+          supportedLanguages: ['english'],
+          visitInformation: {
+            arrival: { airportTransfer: true, airportTravelMinutes, transferConditions: 'Reserve ahead' },
+            internationalCare: {
+              coordinationLanguages: [],
+              writtenPlanLanguages,
+              interpretationAvailable: true,
+              interpretationLanguages: ['spanish'],
+            },
+          },
+        },
+        expectedDraftRevision: 1,
+        expectedPublishedRevision: 0,
+      })
+      req.headers.set('X-Findmydoc-Clinic-Profile-Contract', 'clinic-profile-v2')
+      const response = await clinicDashboardProfileDraftPutHandler(req)
+      expect(response.status).toBe(status)
+    },
+  )
 
   it('reuses bootstrap authorization failures', async () => {
     mocks.bootstrap.mockResolvedValue({ status: 'access-denied' })

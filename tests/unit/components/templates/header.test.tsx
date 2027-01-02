@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import React from 'react'
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -18,12 +17,6 @@ vi.mock('next/link', () => ({
 describe('Header template', () => {
   const navItems: HeaderNavItem[] = [{ href: '/about', label: 'About', newTab: false }]
 
-  it('renders menu items', () => {
-    render(<Header navItems={navItems} />)
-
-    expect(screen.getByRole('link', { name: 'About' })).toBeInTheDocument()
-  })
-
   it('does not render the mobile menu button without nav items', () => {
     render(<Header navItems={[]} />)
 
@@ -31,14 +24,41 @@ describe('Header template', () => {
     expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument()
   })
 
-  it('opens the mobile navigation when nav items are available', () => {
+  it('renders desktop links and opens and closes mobile navigation', () => {
     render(<Header navItems={navItems} />)
 
+    expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about')
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
 
     const mobileNavigation = screen.getByRole('navigation', { name: 'Mobile navigation' })
     expect(screen.getByRole('button', { name: 'Close menu' })).toBeInTheDocument()
-    expect(within(mobileNavigation).getByRole('link', { name: 'About' })).toBeInTheDocument()
+    expect(within(mobileNavigation).getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about')
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }))
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the menu closed when the mobile layout returns immediately after a focused link is hidden', async () => {
+    const previousOverflow = document.body.style.overflow
+    render(<Header navItems={navItems} />)
+    const trigger = screen.getByRole('button', { name: 'Open menu' })
+    const home = screen.getByRole('link', { name: 'findmydoc' })
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('navigation', { name: 'Mobile navigation' })
+    const link = within(menu).getByRole('link', { name: 'About' })
+    link.focus()
+    expect(link).toHaveFocus()
+    expect(document.body.style.overflow).toBe('hidden')
+
+    trigger.style.display = 'none'
+    menu.style.display = 'none'
+    fireEvent.blur(link, { relatedTarget: null })
+    trigger.style.removeProperty('display')
+    menu.style.removeProperty('display')
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).not.toBeInTheDocument()
+    expect(document.body.style.overflow).toBe(previousOverflow)
+    await waitFor(() => expect(home).toHaveFocus())
   })
 
   it('clears mobile scroll lock and moves focus to the logo when nav items become unavailable', async () => {

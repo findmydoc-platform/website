@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,11 +60,20 @@ describe('frontend logout pages', () => {
   })
 
   it('clears draft mode through the exit-preview route after admin logout', async () => {
+    let completeSignOut: (() => void) | undefined
+    mocks.signOutMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        completeSignOut = () => resolve({ error: null })
+      }),
+    )
     render(<AdminLogoutPage />)
 
-    await finishLogout()
-
     expect(mocks.signOutMock).toHaveBeenCalledOnce()
+    expect(mocks.resetIdentityMock).not.toHaveBeenCalled()
+    expect(mocks.replaceMock).not.toHaveBeenCalled()
+
+    await act(async () => completeSignOut?.())
+
     expect(mocks.resetIdentityMock).toHaveBeenCalledOnce()
     expect(mocks.replaceMock).toHaveBeenCalledWith('/next/exit-preview?redirect=%2Fadmin%2Flogin')
   })

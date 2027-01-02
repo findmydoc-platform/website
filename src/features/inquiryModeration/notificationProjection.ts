@@ -1,80 +1,84 @@
 import type { PayloadRequest } from 'payload'
-import { readClinicTargetAccess } from '@/auth/utilities/clinicPrincipalAccess'
-import { readClinicInquiryNotificationProjection } from '@/features/inquiryCommunication/service'
 import type { NotificationMember } from '@/features/clinicNotifications/contracts'
 
-type Stored = Record<string, unknown> & { id: string | number }
-const idOf = (value: unknown): string | null => {
-  if (typeof value === 'number' || typeof value === 'string') return String(value)
-  return value && typeof value === 'object' && 'id' in value ? idOf(value.id) : null
-}
-const payloadId = (value: string): string | number =>
-  /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : value
-async function findOne(
-  req: PayloadRequest,
-  collection: string,
-  where: Record<string, unknown>,
-): Promise<Stored | undefined> {
-  const result = await req.payload.find({
-    collection: collection as never,
-    depth: 0,
-    limit: 1,
-    pagination: false,
-    overrideAccess: true,
-    req,
-    where,
-  } as never)
-  return result.docs[0] as Stored | undefined
-}
+const idOf = (value: number | { id: number } | null) => (typeof value === 'number' ? value : value?.id)
 
-/** Final appeal outcomes require the exact current affected actor and original appeal evidence. */
-export async function readInquiryModerationNotificationProjection(
+export async function readPersonalInquiryAppeals(
   req: PayloadRequest,
-  member: NotificationMember,
-  clinicId: string,
-): Promise<{ visible: false } | { visible: true; displayName?: string }> {
-  if (member.sourceRecord.kind !== 'inquiry') return { visible: false }
-  const projection = await readClinicInquiryNotificationProjection(req, member.sourceRecord.id, clinicId)
-  if (!projection.visible || member.eventType !== 'inquiry_appeal_decided') return projection
-  if (req.user?.collection !== 'clinicStaff') return { visible: false }
-  const access = await readClinicTargetAccess(req.payload, req.user.id, clinicId, req)
-  if (!access) return { visible: false }
-  const event = await findOne(req, 'inquiryModerationEvents', {
-    and: [
-      { id: { equals: payloadId(member.sourceOccurrence.id) } },
-      { eventType: { equals: 'appeal-decided' } },
-      { inquiry: { equals: payloadId(member.sourceRecord.id) } },
-      { clinic: { equals: access.clinic.id } },
-    ],
+  sources: readonly { member: NotificationMember; clinicId: string }[],
+  staffId: number,
+) {
+  const personal = new Set<string>()
+  const appeals = sources.filter(({ member }) => member.eventType === 'inquiry_appeal_decided')
+  if (!appeals.length) return personal
+  const options = { depth: 0, overrideAccess: true, pagination: false, req }
+  const decisions = await req.payload.find({
+    ...options,
+    collection: 'inquiryModerationEvents',
+    limit: appeals.length,
+    where: {
+      and: [
+        { id: { in: appeals.map(({ member }) => member.sourceOccurrence.id) } },
+        { eventType: { equals: 'appeal-decided' } },
+      ],
+    },
+    select: { moderationCase: true, inquiry: true, clinic: true, sequence: true },
   })
-  const caseId = idOf(event?.moderationCase)
-  if (!event || !caseId) return { visible: false }
-  const moderationCase = await findOne(req, 'inquiryModerationCases', { id: { equals: payloadId(caseId) } })
-  if (
-    !moderationCase ||
-    idOf(moderationCase.inquiry) !== member.sourceRecord.id ||
-    idOf(moderationCase.clinic) !== String(access.clinic.id) ||
-    moderationCase.affectedActorKind !== 'clinic' ||
-    idOf(moderationCase.affectedClinicStaff) !== String(access.staff.id) ||
-    moderationCase.appealActorKind !== 'clinic' ||
-    idOf(moderationCase.appealClinicStaff) !== String(access.staff.id)
+  const caseIds = [...new Set(decisions.docs.map(({ moderationCase }) => idOf(moderationCase)))].filter(
+    (id) => id !== undefined,
   )
-    return { visible: false }
-  const outcome =
-    moderationCase.appealOutcome === 'upheld'
-      ? 'confirmed'
-      : moderationCase.appealOutcome === 'overturned'
-        ? 'lifted'
-        : null
-  if (outcome !== member.outcome) return { visible: false }
-  const submitted = await findOne(req, 'inquiryModerationEvents', {
-    and: [
-      { moderationCase: { equals: payloadId(caseId) } },
-      { eventType: { equals: 'appeal-submitted' } },
-      { sequence: { less_than: event.sequence } },
-    ],
+  if (!caseIds.length) return personal
+  const cases = await req.payload.find({
+    ...options,
+    collection: 'inquiryModerationCases',
+    limit: caseIds.length,
+    where: {
+      and: [
+        { id: { in: caseIds } },
+        { affectedActorKind: { equals: 'clinic' } },
+        { affectedClinicStaff: { equals: staffId } },
+        { appealActorKind: { equals: 'clinic' } },
+        { appealClinicStaff: { equals: staffId } },
+      ],
+    },
+    select: { inquiry: true, clinic: true, appealOutcome: true },
   })
-  return submitted?.actorKind === 'clinic' && submitted.actorId === String(access.staff.id)
-    ? projection
-    : { visible: false }
+  if (!cases.docs.length) return personal
+  const submissions = await req.payload.find({
+    ...options,
+    collection: 'inquiryModerationEvents',
+    limit: cases.docs.length,
+    where: {
+      and: [
+        { moderationCase: { in: cases.docs.map(({ id }) => id) } },
+        { eventType: { equals: 'appeal-submitted' } },
+        { actorKind: { equals: 'clinic' } },
+        { actorId: { equals: String(staffId) } },
+      ],
+    },
+    select: { moderationCase: true, sequence: true },
+  })
+  const decisionsById = new Map(decisions.docs.map((event) => [String(event.id), event]))
+  const casesById = new Map(cases.docs.map((record) => [record.id, record]))
+  const submissionsByCase = new Map(submissions.docs.map((event) => [idOf(event.moderationCase), event]))
+  for (const { member, clinicId } of appeals) {
+    if (member.eventType !== 'inquiry_appeal_decided') continue
+    const decision = decisionsById.get(member.sourceOccurrence.id)
+    if (
+      !decision ||
+      String(idOf(decision.clinic)) !== clinicId ||
+      String(idOf(decision.inquiry)) !== member.sourceRecord.id
+    )
+      continue
+    const caseId = idOf(decision.moderationCase)
+    if (caseId === undefined) continue
+    const record = casesById.get(caseId)
+    const submission = submissionsByCase.get(caseId)
+    if (!record || !submission || submission.sequence >= decision.sequence) continue
+    if (idOf(record.clinic) !== idOf(decision.clinic) || idOf(record.inquiry) !== idOf(decision.inquiry)) continue
+    if (record.appealOutcome === (member.outcome === 'confirmed' ? 'upheld' : 'overturned')) {
+      personal.add(member.notificationId)
+    }
+  }
+  return personal
 }

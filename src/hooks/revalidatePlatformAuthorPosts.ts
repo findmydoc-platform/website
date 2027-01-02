@@ -10,10 +10,6 @@ const relationId = (value: RelationValue): number | string | null => {
   return null
 }
 
-/**
- * Reuses the existing Posts revalidation contract for only the published posts
- * whose public author projection depends on a platform staff principal.
- */
 export async function revalidatePublishedPostsForPlatformAuthors(
   req: PayloadRequest,
   platformStaffIds: readonly (number | string)[],

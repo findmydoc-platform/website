@@ -2,6 +2,7 @@ import { describe, expect, it, beforeAll, afterEach } from 'vitest'
 import { getPayload } from 'payload'
 import type { Payload } from 'payload'
 import config from '@payload-config'
+import { createPublicClinicFixture } from '../../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../../fixtures/ensureBaseline'
 import { cleanupTestEntities } from '../../fixtures/cleanupTestEntities'
 import {
@@ -29,7 +30,6 @@ const buildClinicData = (
   suffix: string,
   cityId: number,
   countryId: number,
-  status: 'approved' | 'draft' | 'pending',
 ): Pick<
   Clinic,
   'name' | 'slug' | 'address' | 'contact' | 'internalPrimaryContact' | 'supportedLanguages' | 'status'
@@ -55,7 +55,7 @@ const buildClinicData = (
     role: 'Clinic Management',
   },
   supportedLanguages: ['english'] as Clinic['supportedLanguages'],
-  status,
+  status: 'draft',
 })
 
 describe('Clinics access', () => {
@@ -89,23 +89,16 @@ describe('Clinics access', () => {
 
     await cleanupTrackedUsers(payload, { staffIds: createdStaffIds, patientIds: createdPatientIds })
     await cleanupTestEntities(payload, 'clinics', slugPrefix)
-    await cleanupTestEntities(payload, 'doctors', slugPrefix)
   })
 
   it('limits non-platform reads to approved clinics', async () => {
     const approvedSlug = `${slugPrefix}-approved`
     const draftSlug = `${slugPrefix}-draft`
 
-    const approved = await payload.create({
-      collection: 'clinics',
-      data: buildClinicData(approvedSlug, cityId, countryId, 'approved'),
-      draft: false,
-      overrideAccess: true,
-      depth: 0,
-    })
+    const { clinic: approved } = await createPublicClinicFixture(payload, cityId, { slugPrefix: approvedSlug })
     const draft = await payload.create({
       collection: 'clinics',
-      data: buildClinicData(draftSlug, cityId, countryId, 'draft'),
+      data: buildClinicData(draftSlug, cityId, countryId),
       draft: false,
       overrideAccess: true,
       depth: 0,
@@ -159,20 +152,8 @@ describe('Clinics access', () => {
   })
 
   it('allows clinic staff to update their clinic only while platform can manage all', async () => {
-    const clinicA = await payload.create({
-      collection: 'clinics',
-      data: buildClinicData(`${slugPrefix}-own`, cityId, countryId, 'approved'),
-      draft: false,
-      overrideAccess: true,
-      depth: 0,
-    })
-    const clinicB = await payload.create({
-      collection: 'clinics',
-      data: buildClinicData(`${slugPrefix}-other`, cityId, countryId, 'approved'),
-      draft: false,
-      overrideAccess: true,
-      depth: 0,
-    })
+    const { clinic: clinicA } = await createPublicClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-own` })
+    const { clinic: clinicB } = await createPublicClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-other` })
 
     const { staffUser: clinicUser, clinicStaff } = await createClinicStaffFixture(payload, {
       slugPrefix,
@@ -211,7 +192,7 @@ describe('Clinics access', () => {
     await expect(
       payload.create({
         collection: 'clinics',
-        data: buildClinicData(`${slugPrefix}-blocked-create`, cityId, countryId, 'draft'),
+        data: buildClinicData(`${slugPrefix}-blocked-create`, cityId, countryId),
         draft: false,
         user: clinicPayloadUser,
         overrideAccess: false,
@@ -226,7 +207,7 @@ describe('Clinics access', () => {
 
     const platformCreated = await payload.create({
       collection: 'clinics',
-      data: buildClinicData(`${slugPrefix}-platform-create`, cityId, countryId, 'draft'),
+      data: buildClinicData(`${slugPrefix}-platform-create`, cityId, countryId),
       draft: false,
       user: asPayloadStaffUser(platformUser),
       overrideAccess: false,
@@ -248,7 +229,7 @@ describe('Clinics access', () => {
 
     await payload.delete({
       collection: 'clinics',
-      id: clinicB.id,
+      id: platformCreated.id,
       user: asPayloadStaffUser(platformUser),
       overrideAccess: false,
     })

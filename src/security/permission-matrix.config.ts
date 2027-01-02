@@ -1,32 +1,7 @@
-/**
- * Permission Matrix – Single Source of Truth
- *
- * This file defines, in a typed and well documented format, the access expectations
- * for every Payload collection in the project. The goal is to maintain one
- * deterministic configuration that tooling, automated tests, and the markdown
- * documentation can all derive from.
- *
- * How to use this file:
- * - Update the structures below when access behaviour changes or a new
- *   collection/role is introduced.
- * - Run `pnpm matrix:derive` afterwards to regenerate the derived JSON snapshot
- *   and the printable markdown table.
- * - Run `pnpm matrix:verify` (or `pnpm check`) to ensure the implemented access
- *   rules and documentation stay aligned with this configuration.
- */
-
 export type AccessType = 'platform' | 'anyone' | 'published' | 'conditional'
 
 export interface AccessExpectation {
-  /**
-   * High-level classification used by tests and tooling to assert behaviour.
-   * - `platform`: unrestricted platform-staff access.
-   * - `anyone`: available to everyone without authentication.
-   * - `published`: world readable, but only when the entry is published/approved.
-   * - `conditional`: requires additional checks (see `details`).
-   */
   type: AccessType
-  /** Human readable explanation of the conditional behaviour or scope. */
   details?: string
 }
 
@@ -44,38 +19,22 @@ export type OperationKey = keyof OperationMatrix
 export type UserType = 'platform' | 'clinic' | 'patient' | 'anonymous'
 
 export type ConditionalScenarioKind =
-  // Always false: access should consistently return false regardless of user context.
   | 'always-false'
-  // Clinic reads: current eligible clinics for clinic staff, approved public records for public users.
   | 'clinic-approved'
-  // Clinic scope: response must scope by clinic identifier for non-platform users.
   | 'clinic-scope'
   | 'clinic-source-public'
-  // Clinic staff update: clinic staff can target only their own profile; field access protects authorization data.
   | 'clinic-staff-update'
-  // Patient scope: restricts non-platform reads/writes to documents owned by the patient user.
   | 'patient-scope'
-  // Patient update self: patient boolean response should reflect whether they target their own record.
   | 'patient-update-self'
-  // Role allow: only explicitly listed roles receive boolean true, others false.
   | 'role-allow'
-  // Platform staff role: platform users need a specific PlatformStaff role, modeled in focused tests.
   | 'platform-staff-role'
-  // Clinic media create: ensure clinic uploads are allowed solely when payload data references the staff clinic.
   | 'clinic-media-create'
-  // Doctor media create: clinic staff result depends on doctor ownership; others denied.
   | 'doctor-media-create'
-  // User profile media own: expect filters tying asset ownership back to the requesting user.
   | 'user-profile-media-own'
-  // User profile media create: clinic/patient uploads must target their own profile relation.
   | 'user-profile-media-create'
-  // Clinic gallery read: non-platform users must receive a filter enforcing the clinic scope for gallery access.
   | 'clinic-gallery-read'
-  // Doctor public state: clinic staff also see their own inactive doctors; everyone else sees active doctors only.
   | 'clinic-or-active'
-  // Review visibility: clinic staff see approved reviews for their clinic; public users see all approved reviews.
   | 'clinic-approved-review'
-  // Review response visibility: clinic staff see their own workflow; public users see only the public projection.
   | 'clinic-public-response'
 
 export interface ConditionalScenarioMeta {
@@ -98,19 +57,10 @@ export interface CollectionMeta {
 }
 
 export interface MatrixRow {
-  /** Payload collection slug */
   slug: string
-  /** Display name used in documentation */
   displayName: string
-  /**
-   * Expected permissions for each CRUD/admin action. The config deliberately
-   * mirrors the shape consumed by the Vitest permission suite so that the same
-   * data drives both documentation and automated verification.
-   */
   operations: OperationMatrix
-  /** Optional notes shown in documentation. */
   notes?: string
-  /** Optional metadata powering automated verification helpers. */
   meta?: CollectionMeta
 }
 
@@ -314,7 +264,11 @@ export const permissionMatrix: PermissionMatrix = {
       displayName: 'Doctors',
       operations: {
         create: { type: 'conditional', details: 'platform full + clinic allowed (hook assigns clinic ownership)' },
-        read: { type: 'conditional', details: 'platform all + current eligible clinic scope + public active doctors' },
+        read: {
+          type: 'conditional',
+          details:
+            'platform all + current eligible clinic scope + public doctors with active offers in approved clinics',
+        },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
         admin: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
@@ -328,7 +282,7 @@ export const permissionMatrix: PermissionMatrix = {
         },
       },
       notes:
-        'Platform RWDA, including targetless permanent cleanup of trashed clinicless doctors in an active native transaction; clinic RWA current eligible local/group clinics including inactive doctors; public active doctors; averageRating is computed-only; native deletion dependencies remain enforced',
+        'Platform RWDA, including targetless permanent cleanup of trashed clinicless doctors in an active native transaction; clinic RWA current eligible local/group clinics including inactive doctors; public doctors with active offers in approved clinics; averageRating is computed-only; native deletion dependencies remain enforced',
     },
     clinicGroups: {
       slug: 'clinicGroups',
@@ -370,7 +324,7 @@ export const permissionMatrix: PermissionMatrix = {
         },
       },
       notes:
-        'Platform admin/support create. Platform staff manage profiles and ordinary deletion. Clinic staff read and update their current eligible assignment. Public readers see approved clinics. Average ratings are computed. Hooks block trash and hard delete while MCP onboarding is submitted. The workflow owns participation decisions and the first contact. Generic MCP responses omit the internal primary contact while the linked application is submitted. Native reads and generic MCP query predicates keep their existing authorization. Payload Admin owns public status for staged profiles.',
+        'Platform admin/support create. Platform staff manage profiles and ordinary deletion. Clinic staff read and update their current eligible assignment. Public readers see approved clinics. Average ratings are computed. Hooks block trash and hard delete while MCP onboarding is submitted. The workflow owns participation decisions and the first contact. MCP clinic profile reads omit the internal primary contact. Authorized MCP onboarding reads include the first contact. Payload Admin owns public status for staged profiles.',
     },
     doctorspecialties: {
       slug: 'doctorspecialties',
@@ -380,7 +334,11 @@ export const permissionMatrix: PermissionMatrix = {
           type: 'conditional',
           details: 'platform full + clinic allowed (hook enforces doctor clinic ownership)',
         },
-        read: { type: 'conditional', details: 'current eligible clinic doctors for staff; public read for others' },
+        read: {
+          type: 'conditional',
+          details:
+            'current eligible clinic doctors for staff; public specialties of paired doctors in approved clinics',
+        },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
         admin: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
@@ -393,7 +351,8 @@ export const permissionMatrix: PermissionMatrix = {
           admin: { kind: 'clinic-scope', path: 'doctor.clinic' },
         },
       },
-      notes: 'Platform RWDA, clinic RWA own clinic, patients/anonymous R',
+      notes:
+        'Platform RWDA, clinic RWA own clinic, patients and anonymous visitors read only active pairs in approved clinics and their specialties',
     },
     doctortreatments: {
       slug: 'doctortreatments',
@@ -403,7 +362,10 @@ export const permissionMatrix: PermissionMatrix = {
           type: 'conditional',
           details: 'platform full + clinic allowed (hook enforces doctor clinic ownership)',
         },
-        read: { type: 'conditional', details: 'current eligible clinic doctors for staff; public read for others' },
+        read: {
+          type: 'conditional',
+          details: 'current eligible clinic doctors for staff; public active pairs in approved clinics',
+        },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
         admin: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
@@ -416,7 +378,8 @@ export const permissionMatrix: PermissionMatrix = {
           admin: { kind: 'clinic-scope', path: 'doctor.clinic' },
         },
       },
-      notes: 'Platform RWDA, clinic RWA own clinic, patients/anonymous R',
+      notes:
+        'Platform RWDA, clinic RWA own clinic, patients and anonymous visitors read only active pairs in approved clinics and their specialties',
     },
     clinictreatments: {
       slug: 'clinictreatments',
@@ -425,7 +388,8 @@ export const permissionMatrix: PermissionMatrix = {
         create: { type: 'conditional', details: 'platform full + clinic allowed (hook assigns clinic ownership)' },
         read: {
           type: 'conditional',
-          details: 'platform all + current eligible clinic offerings + public active offerings',
+          details:
+            'platform all + current eligible clinic offerings + public offers with active doctors in approved clinics',
         },
         update: { type: 'conditional', details: 'platform full + clinic scoped to own clinic' },
         delete: { type: 'platform' },
@@ -440,7 +404,7 @@ export const permissionMatrix: PermissionMatrix = {
         },
       },
       notes:
-        'Platform RWDA; clinic RWA current eligible local/group clinics including inactive offerings; public active offerings; clinic staff cannot delete records or edit the master catalogue',
+        'Platform RWDA; clinic RWA current eligible local/group clinics including inactive offerings; public offers with active doctors in approved clinics; clinic staff cannot delete records or edit the master catalogue',
     },
     favoriteclinics: {
       slug: 'favoriteclinics',

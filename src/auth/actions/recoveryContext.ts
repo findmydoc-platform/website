@@ -8,7 +8,7 @@ type Environment = (typeof authActionEnvironments)[number]
 export type RecoveryKey = { version: string; secret: string }
 declare const trustedClient: unique symbol
 export type RecoveryContext = { readonly [trustedClient]: true }
-type Client = { environment: Environment; ip: string; email?: string; expiresAt?: number }
+type Client = { environment: Environment; ip: string; email?: string; expiresAt?: number; headers?: Headers }
 
 const contextKey = Symbol.for('findmydoc.recovery-client-context.v1')
 const clients: WeakMap<object, Client> = (() => {
@@ -37,7 +37,6 @@ function remember(client: Client): RecoveryContext {
   return identity
 }
 
-/** Internal Auth admission only. Plain objects and serialized contexts are not trusted. */
 export function inspectRecoveryContext(context: unknown, environment: Environment, email: string, now: number) {
   if (!context || typeof context !== 'object') return null
   const client = clients.get(context)
@@ -48,15 +47,20 @@ export function inspectRecoveryContext(context: unknown, environment: Environmen
     (client.expiresAt != null && now >= client.expiresAt)
   )
     return null
-  return client.ip
+  return { ip: client.ip, headers: new Headers(client.headers) }
 }
 
-/** Only the Vercel-controlled header is accepted; there is no local or proxy-header fallback. */
+export function websiteRecoveryHeaders(request: Request) {
+  const host = request.headers.get('host') ?? ''
+  if (process.env.VERCEL_ENV === 'production' && new URL(request.url).origin !== 'https://' + host) return new Headers()
+  return new Headers({ host })
+}
+
 export function websiteRecoveryContext(request: Request): RecoveryContext | null {
   const environment = process.env.VERCEL_ENV
   if (process.env.VERCEL !== '1' || (environment !== 'preview' && environment !== 'production')) return null
   const ip = canonicalRecoveryIP(request.headers.get('x-vercel-forwarded-for') ?? '')
-  return ip ? remember({ environment, ip }) : null
+  return ip ? remember({ environment, ip, headers: websiteRecoveryHeaders(request) }) : null
 }
 
 export function validatedRecoveryKeys(keys: readonly RecoveryKey[]): RecoveryKey[] | null {
@@ -75,7 +79,6 @@ export function validatedRecoveryKeys(keys: readonly RecoveryKey[]): RecoveryKey
   return ring.data
 }
 
-/** Authentication primitive for the future Dashboard requestRecovery adapter, not an HTTP endpoint. */
 export function dashboardRecoveryContext(
   input: {
     method: string

@@ -31,7 +31,7 @@ We keep media collections separated by “who owns this file” because ownershi
   - Create/update/delete are restricted to Platform Staff.
 - Clinic-owned uploads go to `clinicMedia`.
   - Read is scoped by access rules.
-  - Clinic Staff can create/update/delete only for their assigned clinic.
+  - Only platform staff may write directly to the collection. Clinic staff use the [focused gallery operations](clinic-dashboard-api.md), which verify the target clinic, capability and media ownership.
 
 This separation helps prevent cross-tenant leakage and keeps permissions easy to reason about.
 
@@ -85,15 +85,24 @@ The S3 adapter is active in every runtime. There is no local filesystem fallback
 
 The test harness starts and stops its isolated S3Mock alongside Postgres. S3Mock retains files in the `s3mock-test-data` volume at `/s3root`, so baseline media records keep matching objects across container restarts. `TEST_DB_REBUILD_TEMPLATES=1` removes both the Postgres and S3Mock volumes before rebuilding. With `TEST_DB_ALLOW_REMOTE=1`, the harness still starts local S3Mock for the default local endpoint; an explicit external `S3_TEST_ENDPOINT` keeps both remote lifecycles external.
 
-## Current Online Storage Constraint
+## Hosted object limits
 
-In the active Supabase-compatible online storage setup, the bucket is currently constrained to `1 MB` per object. This is stricter than the app-level Payload upload guard and is the effective limit for seed and admin uploads in preview/production.
+On 2026-12-23, each hosted Supabase project contained one private bucket. The [project limit](https://supabase.com/docs/reference/api/v1-get-storage-config) and the bucket's `storage.buckets.file_size_limit` both apply to each object. The [lower limit](https://supabase.com/docs/guides/storage/uploads/file-limits) determines the maximum stored object size.
 
-Practical consequence:
-- large original photos can fail with `413 EntityTooLarge` even when the Payload request itself is accepted
-- seed assets should be source-prepared before upload without making the final browser-delivery compression decision
-- the repo includes a small CLI around `sharp` for this: `pnpm images:optimize -- --input <path> --output <path>`
-- image delivery policy is documented in `docs/frontend/image-pipeline.md`
+| Environment | Project limit | Private bucket limit | Effective storage limit per object |
+| --- | --- | --- | --- |
+| Preview | 50 MiB | 15 MiB | 15,728,640 bytes |
+| Production | 50 MiB | 15 MiB | 15,728,640 bytes |
+
+These are configured limits. The Website applies smaller limits to incoming files.
+
+- [Payload media](../../src/config/mediaUploadPolicy.ts) and [clinic gallery images](../../src/features/clinicDashboard/gallery/contracts.ts) accept up to 4 MiB per file.
+- [Inquiry attachments](../../src/features/inquiryCommunication/contracts.ts) accept up to 5 MiB. The [upload service](../../src/features/inquiryCommunication/storage.ts) signs a direct upload and checks the stored size before accepting the attachment. The [Preview test](https://github.com/findmydoc-platform/website/issues/2525#issuecomment-7635791333) verified a 5 MiB attachment.
+- [MCP image uploads](mcp.md) accept up to 3,100,000 bytes before Base64 encoding.
+
+Recheck the project and bucket settings after a storage change. Each generated image variant is a separate object.
+
+Storage may return `413 EntityTooLarge` after Payload accepts the request. Prepare seed photos with `pnpm images:optimize -- --input <path> --output <path>`. The [image pipeline](../frontend/image-pipeline.md) controls browser delivery independently.
 
 ### Environment variables (what they mean)
 

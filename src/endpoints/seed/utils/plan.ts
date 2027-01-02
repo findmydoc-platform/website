@@ -1,5 +1,6 @@
 import type { CollectionSlug } from 'payload'
 import type { RelationMapping } from './import-collection'
+import { specialtyParentSource } from './specialty-order'
 import type { SeedUpsertPolicy } from './upsert'
 
 type CollectionPlanStep = {
@@ -37,6 +38,7 @@ export const baselinePlan: SeedPlanStep[] = [
     name: 'platform-content-media',
     collection: 'platformContentMedia',
     fileName: 'platformContentMedia',
+    localizedFields: ['localizedAlt', 'localizedCaption'],
     requiresPlatformUser: true,
   },
   { kind: 'globals', name: 'globals', fileName: 'globals' },
@@ -61,10 +63,10 @@ export const baselinePlan: SeedPlanStep[] = [
     name: 'medical-specialties',
     collection: 'medical-specialties',
     fileName: 'medicalSpecialties',
-    localizedFields: ['displayName'],
+    localizedFields: ['displayName', 'localizedDescription'],
     mapping: [
       {
-        sourceField: 'parentSpecialtyStableId',
+        sourceField: specialtyParentSource,
         targetField: 'parentSpecialty',
         collection: 'medical-specialties',
       },
@@ -75,7 +77,7 @@ export const baselinePlan: SeedPlanStep[] = [
     name: 'medical-specialties-feature-images',
     collection: 'medical-specialties',
     fileName: 'medicalSpecialties',
-    localizedFields: ['displayName'],
+    localizedFields: ['displayName', 'localizedDescription'],
     mapping: [
       {
         sourceField: 'featureImageStableId',
@@ -85,15 +87,27 @@ export const baselinePlan: SeedPlanStep[] = [
     ],
     requiresPlatformUser: true,
   },
-  { kind: 'collection', name: 'accreditations', collection: 'accreditation', fileName: 'accreditations' },
-  { kind: 'collection', name: 'tags', collection: 'tags', fileName: 'tags' },
-  { kind: 'collection', name: 'categories', collection: 'categories', fileName: 'categories' },
+  {
+    kind: 'collection',
+    name: 'accreditations',
+    collection: 'accreditation',
+    fileName: 'accreditations',
+    localizedFields: ['localizedDescription'],
+  },
+  { kind: 'collection', name: 'tags', collection: 'tags', fileName: 'tags', localizedFields: ['displayName'] },
+  {
+    kind: 'collection',
+    name: 'categories',
+    collection: 'categories',
+    fileName: 'categories',
+    localizedFields: ['title'],
+  },
   {
     kind: 'collection',
     name: 'treatments',
     collection: 'treatments',
     fileName: 'treatments',
-    localizedFields: ['displayName'],
+    localizedFields: ['displayName', 'localizedDescription'],
     mapping: [
       {
         sourceField: 'medicalSpecialtyStableId',
@@ -168,6 +182,7 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'platform-content-media',
     collection: 'platformContentMedia',
     fileName: 'platformContentMedia',
+    localizedFields: ['localizedAlt', 'localizedCaption'],
     reqUserStableId: 'seed-platform-admin',
   },
   {
@@ -222,7 +237,9 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'clinics',
     collection: 'clinics',
     fileName: 'clinics',
+    localizedFields: ['localizedDescription'],
     reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { initialState: { status: 'pending' } },
     mapping: [
       {
         sourceField: 'groupStableId',
@@ -262,6 +279,7 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'clinic-media',
     collection: 'clinicMedia',
     fileName: 'clinicMedia',
+    localizedFields: ['localizedAlt', 'localizedCaption'],
     mapping: [
       {
         sourceField: 'clinicStableId',
@@ -278,6 +296,7 @@ export const demoPlan: SeedPlanStep[] = [
     collection: 'clinics',
     fileName: 'clinics',
     reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'profileGallery', skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'profileGalleryStableIds',
@@ -292,6 +311,9 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctors',
     collection: 'doctors',
     fileName: 'doctors',
+    localizedFields: ['qualificationTranslations'],
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { initialState: { active: false } },
     mapping: [
       {
         sourceField: 'clinicStableId',
@@ -306,6 +328,7 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-media',
     collection: 'doctorMedia',
     fileName: 'doctorMedia',
+    localizedFields: ['localizedAlt'],
     mapping: [
       {
         sourceField: 'doctorStableId',
@@ -327,6 +350,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-profile-images',
     collection: 'doctors',
     fileName: 'doctors',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'profileImage', skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'profileImageStableId',
@@ -340,6 +365,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'clinic-treatments',
     collection: 'clinictreatments',
     fileName: 'clinicTreatments',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { initialState: { active: false } },
     mapping: [
       {
         sourceField: 'clinicStableId',
@@ -360,6 +387,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-specialties',
     collection: 'doctorspecialties',
     fileName: 'doctorSpecialties',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'doctorStableId',
@@ -380,6 +409,8 @@ export const demoPlan: SeedPlanStep[] = [
     name: 'doctor-treatments',
     collection: 'doctortreatments',
     fileName: 'doctorTreatments',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { skipIfCurrentMatches: true },
     mapping: [
       {
         sourceField: 'doctorStableId',
@@ -394,6 +425,30 @@ export const demoPlan: SeedPlanStep[] = [
         required: true,
       },
     ],
+  },
+  {
+    kind: 'collection',
+    name: 'doctor-activation',
+    collection: 'doctors',
+    fileName: 'doctors',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'active', skipIfCurrentMatches: true },
+  },
+  {
+    kind: 'collection',
+    name: 'clinic-treatment-activation',
+    collection: 'clinictreatments',
+    fileName: 'clinicTreatments',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'active', skipIfCurrentMatches: true },
+  },
+  {
+    kind: 'collection',
+    name: 'clinic-publication',
+    collection: 'clinics',
+    fileName: 'clinics',
+    reqUserStableId: 'seed-platform-admin',
+    upsertPolicy: { updateOnlyField: 'status', skipIfCurrentMatches: true },
   },
   {
     kind: 'collection',

@@ -1,8 +1,3 @@
-/**
- * User lookup utilities for Supabase authentication strategy.
- * Handles finding existing users in PayloadCMS collections.
- */
-
 import type { AuthData } from '@/auth/types/authTypes'
 import { getUserConfig as getAuthConfig } from '@/auth/config/authConfig'
 import { AUTH_FLOW_ERROR_CODES, AuthFlowError, isAuthFlowError, toErrorMessage } from '@/auth/errors/authFlowError'
@@ -12,12 +7,6 @@ import type { ClinicStaff, Patient, PlatformStaff } from '@/payload-types'
 import { createScopedLogger, getRequestLogContext, hashLogValue, type ServerLogger } from '@/utilities/logging/shared'
 import { readClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
 
-/**
- * Finds an existing user by Supabase ID in the appropriate collection.
- * @param payload - The PayloadCMS instance
- * @param authData - The authentication data containing user details
- * @returns The user document if found, null otherwise
- */
 export async function findUserBySupabaseId(
   payload: Payload,
   authData: AuthData,
@@ -36,13 +25,26 @@ export async function findUserBySupabaseId(
       collection,
       depth: 0,
       where: { supabaseUserId: { equals: authData.supabaseUserId } },
-      limit: 1,
+      limit: 2,
       overrideAccess: true,
       req,
     })
 
-    if (userBySupabaseId.docs.length !== 1) {
+    if (userBySupabaseId.docs.length !== 1 || userBySupabaseId.totalDocs > 1) {
       return null
+    }
+
+    if (authData.workspace) {
+      const current = userBySupabaseId.docs[0]
+      if (
+        collection !== 'platformStaff' ||
+        current?.id !== authData.workspace.staffId ||
+        !('role' in current) ||
+        current.role !== authData.workspace.role ||
+        current.supabaseUserId !== authData.supabaseUserId ||
+        normalizeEmail(current.email) !== authData.userEmail
+      )
+        return null
     }
 
     const otherCollections = (['platformStaff', 'clinicStaff', 'patients'] as const).filter(
@@ -96,12 +98,6 @@ export async function findUserBySupabaseId(
   }
 }
 
-/**
- * Checks if a clinic user is approved for business access.
- * @param payload - The PayloadCMS instance
- * @param userId - The user ID to check
- * @returns true if approved, false otherwise
- */
 export async function isClinicUserApproved(
   payload: Payload,
   userId: string,

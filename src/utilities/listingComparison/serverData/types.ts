@@ -97,13 +97,13 @@ export type SpecialtyMeta = {
   parentId: number | null
 }
 
-export type ClinicRow = {
-  clinic: Clinic
+export type ScopedClinicRow = {
+  clinic: Pick<Clinic, 'id' | 'name' | 'averageRating' | 'verification'>
   cityId: number | null
-  location: string
-  locationHref?: string
   priceFrom: number | null
 }
+
+export type ClinicRow = ScopedClinicRow & ClinicPresentationMeta & { clinic: Clinic }
 
 export type ClinicPresentationMeta = {
   cityId: number | null

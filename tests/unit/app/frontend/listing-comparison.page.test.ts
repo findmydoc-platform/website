@@ -211,19 +211,6 @@ describe('listing comparison page route metadata', () => {
     }
   })
 
-  it('keeps the canonical base route indexable', async () => {
-    const pageModule = await import('@/app/(frontend)/listing-comparison/page')
-
-    await expect(
-      pageModule.generateMetadata({
-        searchParams: Promise.resolve({}),
-      }),
-    ).resolves.toMatchObject({
-      alternates: { canonical: '/listing-comparison' },
-      openGraph: { locale: 'de_DE' },
-    })
-  })
-
   it('canonicalizes query variants and marks them noindex, follow', async () => {
     const pageModule = await import('@/app/(frontend)/listing-comparison/page')
 
@@ -247,24 +234,28 @@ describe('listing comparison page route metadata', () => {
   it.each([
     ['/listing-comparison', () => import('@/app/(frontend)/listing-comparison/page')],
     ['/en/listing-comparison', () => import('@/app/(frontend)/en/listing-comparison/page')],
-  ] as const)('publishes reciprocal discovery metadata for %s', async (canonical, loadPage) => {
-    const { generateMetadata } = await loadPage()
+  ] as const)(
+    'publishes reciprocal discovery metadata without a robots override for %s',
+    async (canonical, loadPage) => {
+      const { generateMetadata } = await loadPage()
 
-    const metadata = await generateMetadata({ searchParams: Promise.resolve({}) })
-    expect(metadata.robots).toBeUndefined()
-    expect(metadata.alternates).toEqual({
-      canonical,
-      languages: {
-        de: '/listing-comparison',
-        en: '/en/listing-comparison',
-        'x-default': '/listing-comparison',
-      },
-    })
+      const metadata = await generateMetadata({ searchParams: Promise.resolve({}) })
+      expect(metadata.robots).toBeUndefined()
+      if (canonical === '/listing-comparison') expect(metadata.openGraph?.locale).toBe('de_DE')
+      expect(metadata.alternates).toEqual({
+        canonical,
+        languages: {
+          de: '/listing-comparison',
+          en: '/en/listing-comparison',
+          'x-default': '/listing-comparison',
+        },
+      })
 
-    const variant = await generateMetadata({ searchParams: Promise.resolve({ city: 'berlin', sort: 'price-asc' }) })
-    expect(variant.alternates).toEqual({ canonical })
-    expect(variant.robots).toEqual({ index: false, follow: true })
-  })
+      const variant = await generateMetadata({ searchParams: Promise.resolve({ city: 'berlin', sort: 'price-asc' }) })
+      expect(variant.alternates).toEqual({ canonical })
+      expect(variant.robots).toEqual({ index: false, follow: true })
+    },
+  )
 
   it('renders canonical listing comparison JSON-LD from listing server data', async () => {
     routeMocks.copyRevision = 'Test'

@@ -1,33 +1,14 @@
-import { APIError, type CollectionBeforeOperationHook, type CollectionSlug, type PayloadRequest } from 'payload'
-import { AsyncLocalStorage } from 'node:async_hooks'
+import { APIError, type CollectionBeforeOperationHook, type CollectionSlug } from 'payload'
 
-type TrashTarget = { req: PayloadRequest; collection: 'clinics' | 'doctors'; id: string | number }
-const authorizedTrash = new AsyncLocalStorage<TrashTarget>()
-
-export async function withAuthorizedMcpTrash<T>(target: TrashTarget, action: () => Promise<T>): Promise<T> {
-  return authorizedTrash.run(target, action)
-}
-
-export const guardMcpTrash =
-  <T extends CollectionSlug>(collection: 'clinics' | 'doctors'): CollectionBeforeOperationHook<T> =>
-  ({ args, operation, req }) => {
-    if (req.payloadAPI !== 'MCP' || operation !== 'update') return args
-    const input = args as unknown as { data?: unknown; id?: unknown; where?: unknown }
-    if (input.data && typeof input.data === 'object' && Object.hasOwn(input.data, 'deletedAt')) {
-      const target = authorizedTrash.getStore()
-      if (
-        !target ||
-        target.req !== req ||
-        target.collection !== collection ||
-        input.id == null ||
-        String(input.id) !== String(target.id) ||
-        input.where != null
-      ) {
-        throw new APIError('Use the explicitly authorized trash tool to change deletion state.', 403)
-      }
+export const guardMcpTrash: CollectionBeforeOperationHook<CollectionSlug> = ({ args, operation, req }) => {
+  if (req.payloadAPI === 'MCP' && operation === 'update') {
+    const { data } = args as { data?: unknown }
+    if (data && typeof data === 'object' && Object.hasOwn(data, 'deletedAt')) {
+      throw new APIError('MCP cannot change deletion state.', 403)
     }
-    return args
   }
+  return args
+}
 
 export const guardMcpClinicGallery: CollectionBeforeOperationHook<'clinics'> = ({ args, operation, req }) => {
   if (req.payloadAPI !== 'MCP' || (operation !== 'create' && operation !== 'update')) return args

@@ -1,7 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { notificationStorageAccess, requireNotificationTransaction } from './clinicNotifications/common'
 
-/** Source facts survive native review/version deletion without retaining review content. */
 export const ReviewPublicationTransitions: CollectionConfig = {
   slug: 'reviewPublicationTransitions',
   admin: { hidden: true, description: 'Immutable review publication facts without patient or review content' },

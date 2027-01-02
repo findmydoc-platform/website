@@ -283,7 +283,6 @@ async function loadPostCategoryLabels<T extends Pick<Post, 'categories'>>(
     where: { id: { in: ids } },
   })
 
-  // Payload returns the native locale map for localized fields with locale: 'all'.
   const categoriesById = new Map(
     docs.map(({ id, title, titleSearch }) => [id, { titles: title as unknown as CategoryTitles, titleSearch }]),
   )
@@ -454,8 +453,6 @@ async function readPostArchiveIndex(payload: Payload, limit = 0): Promise<Archiv
     return result.docs.filter(({ slug }) => slug && isValidPublicPostSlug(slug))
   }
   const [german, english] = await Promise.all([readIndex('de', limit), readIndex('en', limit)])
-  // A bounded result can omit an existing German rendition or a German slug
-  // that claims an English post's historical canonical. Check only those candidates.
   if (limit > 0 && english.length) {
     const knownIds = new Set(german.map(({ id }) => id))
     const knownSlugs = new Set(german.map(({ slug }) => slug))
@@ -589,7 +586,6 @@ export async function getCachedPostArchivePage(
   } catch (error) {
     if (!(error instanceof PostArchiveIndexChanged)) throw error
 
-    // A rejected card read is never cached. Rebuild the selection once from the current publication state.
     const payload = await getPayload({ config: configPromise })
     return assemblePostArchivePage(await readPostArchiveIndex(payload), options, (publications) =>
       readPostArchiveCards(payload, publications),

@@ -133,7 +133,6 @@ export function localizedPublicationRevalidation<T extends { id: number }>(colle
       const previousSlug = before[locale]
       const publishedSlug = after[locale]
       if (!previousSlug && !publishedSlug) continue
-      // A withdrawn URL can resolve again when this locale is republished.
       if (previousSlug && previousSlug !== publishedSlug) {
         await recordPublishedSlugRedirect(req, doc.id, locale, previousSlug)
       }

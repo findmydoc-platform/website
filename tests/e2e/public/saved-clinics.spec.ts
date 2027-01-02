@@ -19,7 +19,7 @@ const languages = [
     alternatePrefix: '/en',
     submit: 'Anmelden',
     emailLabel: 'E-Mail',
-    passwordLabel: 'Passwort', // pragma: allowlist secret
+    passwordLabel: 'Passwort',
     save: (clinic: string) => `${clinic} speichern`,
     remove: (clinic: string) => `${clinic} aus gespeicherten Kliniken entfernen`,
   },
@@ -31,7 +31,7 @@ const languages = [
     alternatePrefix: '',
     submit: 'Sign in',
     emailLabel: 'Email',
-    passwordLabel: 'Password', // pragma: allowlist secret
+    passwordLabel: 'Password',
     save: (clinic: string) => `Save ${clinic} to saved clinics`,
     remove: (clinic: string) => `Remove ${clinic} from saved clinics`,
   },
@@ -74,7 +74,7 @@ for (const {
 
     const login = page.getByRole('main')
     await login.getByLabel(emailLabel, { exact: true }).fill(email)
-    await login.getByLabel(passwordLabel, { exact: true }).fill('SyntheticPatient123') // pragma: allowlist secret
+    await login.getByLabel(passwordLabel, { exact: true }).fill('SyntheticPatient123')
     await login.getByRole('button', { name: submit, exact: true }).click()
     await expect(page).toHaveURL(entry)
 

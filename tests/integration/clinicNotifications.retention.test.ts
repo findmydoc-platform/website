@@ -16,7 +16,8 @@ import {
 import { submitGuestClinicInquiry } from '@/features/inquiryCommunication/service'
 import { runClinicNotificationRetention } from '@/features/clinicNotifications/retention'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { createClinicTestUser, asClinicScopedPayloadUser } from '../fixtures/testUsers'
 import { testSlug } from '../fixtures/testSlug'
 vi.mock('@payloadcms/storage-s3', () => ({ s3Storage: () => (incoming: unknown) => incoming }))
@@ -31,7 +32,7 @@ describe('independent notification retention with native storage', () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
     const cities = await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })
-    const fixture = await createClinicFixture(payload, cities.docs[0]!.id, {
+    const fixture = await createPublicClinicFixture(payload, cities.docs[0]!.id, {
       slugPrefix: testSlug('clinicNotifications.retention.test.ts'),
     })
     clinicId = fixture.clinic.id
@@ -48,6 +49,7 @@ describe('independent notification retention with native storage', () => {
     vi.unstubAllEnvs()
   })
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.db.destroy?.()
   })
   async function occurrence(label: string) {

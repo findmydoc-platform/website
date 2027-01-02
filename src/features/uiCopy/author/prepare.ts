@@ -25,7 +25,7 @@ const labelSchema = z
 const keySchema = z
   .string()
   .max(200)
-  .regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/)
+  .regex(/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/)
   .refine((key) => key.split('.').every((part) => !['__proto__', 'prototype', 'constructor'].includes(part)))
 const messageSchema = z
   .string()
@@ -159,7 +159,6 @@ export async function originalLabelsForCopyEdit(
     for (const locale of copyLocales) {
       const comparable: unknown = JSON.parse(files[locale])
       if (activeResetLabel(comparable) !== expected[locale]) return null
-      // Only the pilot's mapped field may differ, in either of the two prepared files.
       const candidate = comparable as z.infer<typeof recoveryCatalog>
       candidate.auth.passwordRecovery.request.submit = original[locale]
       if (!isDeepStrictEqual(candidate, catalogs[locale])) return null

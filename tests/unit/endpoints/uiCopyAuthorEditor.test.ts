@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { uiCopyAuthorEditorEndpoints } from '@/endpoints/uiCopyAuthorEditor'
+import { syntheticSessionClaims } from '../../fixtures/supabaseSession'
 
 const websiteOrigin = 'https://findmydoc-portal-abcde1234-findmydoc.vercel.app'
 const crossOriginEditor = 'https://editor.findmydoc.eu'
@@ -15,9 +16,8 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   createClient: async () => ({
     auth: {
       getSession: async () => ({ data: { session: { access_token: 'test-auth-token' } } }),
-      getClaims: async () => ({
-        data: { claims: { sub: authorSubject, session_id: authorSessionId, role: 'authenticated' } },
-      }),
+      getClaims: async (token: string) =>
+        syntheticSessionClaims(authorSubject, token === 'google' ? 'oauth' : 'password', authorSessionId),
     },
   }),
 }))
@@ -60,6 +60,14 @@ function draftRequest({
     }) as unknown as PayloadRequest,
   )
 }
+
+it.each(['Bearer google', 'Bearer invalid extra'])(
+  'does not substitute the cookie session for an unauthorized draft request (%s)',
+  async (authorization) => {
+    const response = await draftRequest({ headers: { 'Sec-Fetch-Site': 'same-origin', authorization } })
+    expect(response.status).toBe(401)
+  },
+)
 
 it('allows a same-origin Website browser to list its drafts without an Origin header', async () => {
   const response = await draftRequest({ headers: { 'Sec-Fetch-Site': 'same-origin' } })

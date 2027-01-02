@@ -54,6 +54,76 @@ rejection. Only approved reviews can enter the clinic response or appeal workflo
 Public output requires an approved, non-deleted, active review and a public measure other than `removed`. A pending or
 rejected review is not public, regardless of its moderation fields.
 
+## Public rating averages
+
+A public review contributes its exact star value to the linked clinic, doctor and treatment. Placeholder reviews
+still count. Approval, withdrawal, removal, deletion and changes to stars or links update the affected averages in
+the review transaction. A change to the text alone leaves them unchanged. A batch groups up to 25 affected records
+and reads their public reviews in ascending ID order, 500 at a time. Each review counts once for each matching
+clinic, doctor or treatment. The stored average is null only when no public review remains. A failed read or write
+aborts the operation.
+
+A clinic, doctor or treatment in the trash still receives rating updates. Reviews in the trash never count.
+Updating a rating preserves the deletion date. Staff must restore the record explicitly before it can appear
+again. When Payload hides a trashed relation in a populated response, the hook uses the previous ID for an
+unchanged link and reads the saved review for a changed link. If the deletion response could omit a link,
+the hook captures the IDs before Payload deletes the review. The response still hides the trashed relation.
+
+During a doctor's rating update, the authorization checks can read the group ID of the doctor's trashed clinic.
+This lookup applies only to that doctor and transaction. Public cache lookups continue to exclude trashed
+profiles. A missing profile does not abort the review transaction.
+
+### Reconcile historical ratings
+
+Only a current platform administrator can run the reconciliation. Use an authenticated request from the configured
+Website origin. The operation has no schedule. Obtain permission for the specific environment before correcting
+real data. Send a JSON body of up to 2,048 bytes to `POST /api/reviews/reconcile-ratings` and keep each response private.
+
+1. Check each of `clinics`, `doctors` and `treatments` separately. Start with a dry run. The example checks ten
+   records starting at the first ID.
+
+   ```json
+   { "collection": "clinics", "afterId": 0, "batchSize": 10 }
+   ```
+
+2. Review `checked`, `written` and `differences`. Each difference lists the target ID and the old and calculated
+   averages. The scan includes records in the trash and records without reviews. For the next batch pass
+   `nextAfterId` as `afterId`. A null cursor ends this collection. Valid batch sizes are 1 to 25.
+3. To correct approved batches, repeat the requests with `"mode": "apply"`. The server rereads the current public
+   contributions. It accepts no supplied average. Use the same starting cursor and a smaller batch to limit a run.
+4. Save the last successful cursor for each collection and mode. On a 503 or lost response, repeat the same batch
+   before advancing. A write may have committed even if the cache refresh failed. The next apply request retries a
+   pending refresh before scanning, without rewriting correct ratings.
+5. Repeat the dry run starting at zero. Unchanged data should yield an empty `differences` list. A second apply
+   should write zero records. If results diverge, stop the run and check public review visibility and links.
+   After correcting the underlying issue, recompute from those reviews.
+
+The server checks a batch inside one serializable review command. Before writing any differences, it takes the
+same transaction barrier as native review changes. On a serialization conflict it retries the batch with fresh
+inputs, up to three attempts. A successful correction stores the public identities needed for refresh in
+`payload-kv` in the same transaction. Corrections to records in the trash do not trigger a public cache refresh.
+After commit the existing clinic cache planner refreshes the affected profiles and shared pages. The server
+clears the pending record only after the executor reports success.
+
+## Public clinic review directory
+
+The public profile caches the first six published reviews, the clinic total and public doctor and treatment
+references with the clinic data. Review and response changes use the existing
+[clinic cache invalidation flow](./engineering/cache-revalidation-runtime.md#surface-ownership).
+
+The Reviews tab shows six results per page. The overview panel appends results as the reader scrolls. For larger
+directories, the browser sends the search and filters in a JSON body to `POST /clinics/[slug]/reviews` or
+`POST /en/clinics/[slug]/reviews`. The route resolves the public clinic by slug and returns a private, uncached
+page. The same query determines the page and its filtered total. Equal ratings sort by newest review date, then
+by descending review ID.
+
+Search covers the public author name, readable review text, public notices and linked doctor and treatment names.
+For a redaction, only the published replacement and its notice are searchable alongside the public author name.
+A placeholder contributes its notice and public author name. Neither exposes the original text or its doctor and
+treatment references. A review stays readable if a referenced profile becomes unavailable. Only current public
+targets appear as links and filter choices. The doctor filter includes current assignments and earlier public
+review pairs for the selected treatment.
+
 ## Patient Reports
 
 Signed-in patients can report a review with readable text on an approved clinic profile. The report command checks
@@ -204,6 +274,7 @@ reads and workflow writes:
 
 | Endpoint | Process role |
 | --- | --- |
+| `POST /api/reviews/reconcile-ratings` | Current platform administrators only. [Check and correct stored rating averages](#reconcile-historical-ratings). |
 | `POST /api/reviews/:id/moderation` | Platform-only public measure command. |
 | `POST /api/reviews/:id/report` | Patient-only report intake for readable published reviews. |
 | `POST /api/reviews/:id/withdraw` | Owning-patient or platform-documented author withdrawal command. |

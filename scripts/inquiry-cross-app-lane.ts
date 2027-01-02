@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
+import { createCrossAppTokens, subjects } from './inquiry-cross-app-sessions'
 import { loadLocalAndTestEnv } from './test-env.mjs'
 import { setupTestDatabase, teardownTestDatabase } from './test-database-harness.mjs'
 import { createReviewNotificationControl } from './review-notification-cross-app-control'
@@ -18,7 +19,7 @@ const authOrigin = `http://127.0.0.1:${authPort}`
 const controlOrigin = 'http://127.0.0.1:3201'
 const databaseUri =
   process.env.INQUIRY_ACCEPTANCE_DATABASE_URI ??
-  'postgresql://postgres:password@127.0.0.1:5433/findmydoc-test-cross-app' // pragma: allowlist secret
+  'postgresql://postgres:password@127.0.0.1:5433/findmydoc-test-cross-app'
 const dashboardDirectory = process.env.INQUIRY_ACCEPTANCE_DASHBOARD_DIR
 
 if (!dashboardDirectory) throw new Error('INQUIRY_ACCEPTANCE_DASHBOARD_DIR is required')
@@ -30,34 +31,8 @@ if (dashboardPackage.name !== 'clinic-dashboard') {
   throw new Error('INQUIRY_ACCEPTANCE_DASHBOARD_DIR must point to the Clinic Dashboard checkout')
 }
 
-const subjects = {
-  clinic: '00000000-0000-4000-8000-000000000001',
-  secondClinic: '00000000-0000-4000-8000-000000000004',
-  foreignClinic: '00000000-0000-4000-8000-000000000002',
-  patient: '00000000-0000-4000-8000-000000000003',
-} as const
 const controlToken = 'cross-app-control-token-0001'
-
-function syntheticJwt(subject: string, email: string, type: 'clinic' | 'patient') {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({
-    app_metadata: { provider: 'email', providers: ['email'], user_type: type },
-    aud: 'authenticated',
-    email,
-    exp: 4_102_444_800,
-    iat: 1_787_616_000,
-    role: 'authenticated',
-    sub: subject,
-    user_metadata: {},
-  })}.synthetic`
-}
-
-const tokens = {
-  clinic: syntheticJwt(subjects.clinic, 'clinic-staff@example.com', 'clinic'),
-  secondClinic: syntheticJwt(subjects.secondClinic, 'second-clinic-staff@example.com', 'clinic'),
-  foreignClinic: syntheticJwt(subjects.foreignClinic, 'foreign-clinic@example.com', 'clinic'),
-  patient: syntheticJwt(subjects.patient, 'cross-app-ada@example.com', 'patient'),
-} as const
+const tokens = await createCrossAppTokens(authOrigin, crypto.getRandomValues(new Uint8Array(32)))
 
 type SyntheticUser = {
   email: string
@@ -183,7 +158,7 @@ async function seedSyntheticInquiry() {
     await Promise.all([
       import('payload'),
       import('@payload-config'),
-      import('../tests/fixtures/createClinicFixture'),
+      import('../tests/fixtures/createPublicClinicFixture'),
       import('../tests/fixtures/testUsers'),
       import('../src/features/inquiryCommunication/service'),
       import('../src/features/clinicNotifications/service'),
@@ -194,24 +169,14 @@ async function seedSyntheticInquiry() {
     const city = cities.docs[0]
     if (!city) throw new Error('Expected the baseline city fixture')
 
-    const clinicFixture = await fixtures.createClinicFixture(payload, city.id, {
+    const clinicFixture = await fixtures.createPublicClinicFixture(payload, city.id, {
       slugPrefix: 'cross-app-acceptance',
     })
-    const foreignFixture = await fixtures.createClinicFixture(payload, city.id, {
+    const foreignFixture = await fixtures.createPublicClinicFixture(payload, city.id, {
       clinicIndex: 1,
       doctorIndex: 1,
       slugPrefix: 'cross-app-acceptance-foreign',
     })
-    for (const clinicId of [clinicFixture.clinic.id, foreignFixture.clinic.id]) {
-      await payload.update({
-        collection: 'clinics',
-        data: { status: 'approved' },
-        depth: 0,
-        id: clinicId,
-        overrideAccess: true,
-      })
-    }
-
     const patient = await users.createPatientTestUser(payload, {
       emailPrefix: 'cross-app-ada',
       firstName: 'Ada',

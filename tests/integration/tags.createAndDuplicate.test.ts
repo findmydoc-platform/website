@@ -23,32 +23,53 @@ describe('Tags integration - create and duplicate behavior', () => {
     await cleanupTestEntities(payload, 'tags', slugPrefix)
   })
 
-  it('creates tags and attempts a duplicate (accept success or expected validation error)', async () => {
+  it('stores the public label per locale and keeps the shared tag identity', async () => {
+    const name = `${slugPrefix} shared`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: { name, slug: slugify(name), displayName: 'Sample service' },
+      locale: 'en',
+      depth: 0,
+    })
+    const translated = await payload.update({
+      collection: 'tags',
+      id: tag.id,
+      locale: 'de',
+      data: { displayName: 'Beispielangebot' },
+      depth: 0,
+    })
+    expect(translated).toMatchObject({ name, slug: tag.slug, displayName: 'Beispielangebot' })
+    const english = await payload.findByID({
+      collection: 'tags',
+      id: tag.id,
+      locale: 'en',
+      fallbackLocale: false,
+      depth: 0,
+    })
+    expect(english).toMatchObject({ name, slug: tag.slug, displayName: 'Sample service' })
+  })
+
+  it('creates distinct tag slugs and rejects a duplicate tag', async () => {
     const nameA = `${slugPrefix} alpha`
     const nameB = `${slugPrefix} beta`
-    const nameDup = `${slugPrefix} alpha` // same as nameA
+    const nameDup = `${slugPrefix} alpha`
 
-    // create first tag
     const a = (await payload.create({
       collection: 'tags',
       data: { name: nameA },
       overrideAccess: true,
       depth: 0,
     } as PayloadCreateArgs)) as Tag
-    expect(a).toBeDefined()
     expect(a.slug).toBe(slugify(nameA))
 
-    // create second tag with a different name
     const b = (await payload.create({
       collection: 'tags',
       data: { name: nameB },
       overrideAccess: true,
       depth: 0,
     } as PayloadCreateArgs)) as Tag
-    expect(b).toBeDefined()
     expect(b.slug).toBe(slugify(nameB))
 
-    // attempt to create duplicate - for now we expect this to fail with a slug/unique constraint error
     await expect(async () => {
       await payload.create({
         collection: 'tags',

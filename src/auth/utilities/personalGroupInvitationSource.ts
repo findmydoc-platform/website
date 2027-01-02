@@ -23,7 +23,6 @@ function origin(value: ClinicStaff['personalGroupInvitation']): string {
   )
 }
 
-/** Only the short-lived operator command can create or synchronize an unactivated group principal. */
 export function isPersonalGroupInvitationWrite(req: PayloadRequest, candidate: ClinicStaff): boolean {
   const capability = req.context.personalGroupInvitationCapability
   const binding = capability && typeof capability === 'object' ? invitations.get(capability) : undefined
@@ -71,7 +70,6 @@ export const guardPersonalGroupInvitationSource: CollectionBeforeChangeHook<Clin
   return data
 }
 
-/** Provider effects occur outside this capability and outside native database transactions. */
 export async function withPersonalGroupInvitationWrite<T>(
   req: PayloadRequest,
   binding: InvitationBinding,

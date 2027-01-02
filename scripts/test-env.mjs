@@ -9,7 +9,7 @@ const E2E_TEST_STORAGE = {
   accessKeyId: 's3mock-access-key',
   bucket: 'findmydoc-test',
   region: 'us-east-1',
-  secretAccessKey: 's3mock-secret-key', // pragma: allowlist secret
+  secretAccessKey: 's3mock-secret-key',
 }
 
 const normalizeBaseUrl = (value) => {
@@ -25,7 +25,6 @@ export function loadLocalAndTestEnv({ cwd = process.cwd() } = {}) {
   dotenvConfig({ path: path.resolve(cwd, '.env.test'), override: true, quiet: true })
   dotenvConfig({ path: path.resolve(cwd, '.env.test.local'), override: true, quiet: true })
 
-  // Test infrastructure must not inherit a development storage backend from a local env file.
   process.env.DEPLOYMENT_ENVIRONMENT = 'test'
   process.env.NEXT_PUBLIC_DEPLOYMENT_ENV = 'test'
 
@@ -64,8 +63,8 @@ export function applyE2ERuntimeDefaults(env = process.env) {
   const temporaryLandingMode = env.E2E_RUNTIME_POLICY === TEMPORARY_LANDING_E2E_RUNTIME_POLICY
 
   if (temporaryLandingMode) {
-    if (new URL(baseUrl).hostname !== 'localhost') {
-      throw new Error('Temporary landing E2E policy requires a localhost base URL.')
+    if (env.PLAYWRIGHT_BASE_URL || env.VERCEL || env.VERCEL_DEPLOYMENT_ID || env.RELEASE_VERSION !== undefined) {
+      throw new Error('Temporary landing E2E policy requires the local test server.')
     }
 
     const missingPostHogConfig = [
@@ -80,19 +79,15 @@ export function applyE2ERuntimeDefaults(env = process.env) {
       )
     }
 
-    env.DEPLOYMENT_ENVIRONMENT = 'production'
-    env.NEXT_PUBLIC_DEPLOYMENT_ENV = 'production'
-    env.VERCEL_ENV = 'production'
-    env.NEXT_PUBLIC_VERCEL_ENV = 'production'
+    env.VERCEL_ENV = 'test'
+    env.VERCEL_TARGET_ENV = 'test'
+    env.NEXT_PUBLIC_VERCEL_ENV = 'test'
     env.S3_ACCESS_KEY_ID = E2E_TEST_STORAGE.accessKeyId
     env.S3_BUCKET = E2E_TEST_STORAGE.bucket
     env.S3_ENDPOINT = env.S3_TEST_ENDPOINT ?? 'http://localhost:9091'
     env.S3_REGION = E2E_TEST_STORAGE.region
     env.S3_SECRET_ACCESS_KEY = E2E_TEST_STORAGE.secretAccessKey
   } else {
-    env.DEPLOYMENT_ENVIRONMENT = 'test'
-    env.NEXT_PUBLIC_DEPLOYMENT_ENV = 'test'
-    // Regular E2E flows cover the full public experience; the dedicated temporary landing lane evaluates PostHog.
     env.PUBLIC_SITE_FALLBACK_MODE ??= 'full'
     if (!env.PLAYWRIGHT_BASE_URL) {
       const authEnvironment = resolveE2EAuthEnvironment(env)
@@ -100,9 +95,7 @@ export function applyE2ERuntimeDefaults(env = process.env) {
         let hasMatchingKeys = false
         try {
           hasMatchingKeys = JSON.parse(env[key] ?? '').environment === authEnvironment
-        } catch {
-          // Generate an ephemeral key ring for the local Playwright server.
-        }
+        } catch {}
         if (!hasMatchingKeys) {
           env[key] = JSON.stringify({
             environment: authEnvironment,
@@ -113,6 +106,8 @@ export function applyE2ERuntimeDefaults(env = process.env) {
     }
   }
 
+  env.DEPLOYMENT_ENVIRONMENT = 'test'
+  env.NEXT_PUBLIC_DEPLOYMENT_ENV = 'test'
   env.NEXT_PUBLIC_SERVER_URL = baseUrl
   env.NEXT_PUBLIC_SUPABASE_URL ??= 'http://127.0.0.1:54321'
   env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= 'e2e-anon-key'

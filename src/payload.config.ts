@@ -4,7 +4,6 @@ import { ClinicGroups } from './collections/ClinicGroups'
 import { transactionalEmailEventSchema } from './features/transactionalEmail/eventSchema'
 import { validateTransactionalEmailStartup } from './features/transactionalEmail/environment'
 import { protectAuthActionProtocolStorage } from './auth/actions/protocol/storage'
-// storage-adapter-import-placeholder
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { de } from '@payloadcms/translations/languages/de'
 import { en } from '@payloadcms/translations/languages/en'
@@ -107,7 +106,6 @@ import { createAdminDashboardConfig } from './dashboard/adminDashboard'
 import { TransactionalEmailOutbox } from './collections/TransactionalEmailOutbox'
 import { TransactionalEmailEvents } from './collections/TransactionalEmailEvents'
 
-// Import Collections
 import { AuthActions } from './collections/AuthActions'
 import { RecoveryRequestEvents } from './collections/RecoveryRequestEvents'
 import { Categories } from './collections/Categories'
@@ -179,7 +177,6 @@ import { ClinicGalleryMedia } from './collections/ClinicGalleryMedia'
 import { ClinicGalleryEntries } from './collections/ClinicGalleryEntries'
 import { ClinicProfileDrafts } from './collections/ClinicProfileDrafts'
 
-// Import Globals
 import { Footer } from './globals/Footer/config'
 import { CookieConsent } from './globals/CookieConsent/config'
 import { Header } from './globals/Header/config'
@@ -187,7 +184,6 @@ import { UiCopyDelivery } from './globals/UiCopyDelivery/config'
 import { AboutLanding, LandingPages, PartnerLanding } from './globals/LandingPages/config'
 import { ensureManagedLegalContent } from './collections/Pages/legalPages'
 
-// Import Plugins & Utilities
 import { plugins } from './plugins'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { getServerSideURL } from './utilities/getURL'
@@ -199,7 +195,6 @@ const dirname = path.dirname(filename)
 
 const adminDashboardConfig = createAdminDashboardConfig(process.env)
 
-// Load only when running tests
 if (process.env.NODE_ENV === 'test') {
   dotenvConfig({ path: path.resolve(dirname, '../.env.test') })
 }
@@ -215,9 +210,7 @@ const silentEmailAdapter: EmailAdapter<void> = () => ({
 })
 
 export default buildConfig({
-  // Keep production behavior unchanged while network-isolated tests run real Payload initialization.
   telemetry: process.env.VITEST !== 'true',
-  // Keep the complete multipart request below Vercel's 4.5 MB request limit.
   upload: {
     limits: {
       fileSize: MEDIA_UPLOAD_MAX_BYTES,
@@ -603,7 +596,6 @@ export default buildConfig({
     },
     routes: {
       login: '/login',
-      // Keep Payload's empty-user redirect on the normal login route; public bootstrap paths are blocked separately.
       createFirstUser: '/login',
       logout: '/logout',
     },
@@ -635,12 +627,9 @@ export default buildConfig({
       ],
     },
   },
-  // This config helps us configure global or default features that the other editors can inherit
   editor: defaultLexical,
   db: postgresAdapter({
     afterSchemaInit: [transactionalEmailEventSchema],
-    // Keep schema push disabled by default so all shared schema changes flow through migrations.
-    // Opt in only for throwaway local experiments with PAYLOAD_DB_PUSH=true.
     push: isDbPushEnabled,
     pool: createPayloadRuntimePoolConfig(),
   }),
@@ -699,7 +688,6 @@ export default buildConfig({
     Countries,
     Cities,
     Tags,
-    // Payload renders collections before globals within each navigation group.
     PlatformContentMedia,
     AuthActions,
     RecoveryRequestEvents,

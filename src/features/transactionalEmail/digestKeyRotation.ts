@@ -49,10 +49,6 @@ function countPreviewAllowlistReferences(binding: HostedLettermintBinding, versi
   }
 }
 
-/**
- * Returns only non-secret usage counts. Removing a key is permitted only when this proof succeeds.
- * There is deliberately no force option; forced retirement needs a separate approved migration.
- */
 async function requireDigestKeyRetirementSafety(
   req: PayloadRequest,
   binding: HostedLettermintBinding,
@@ -75,10 +71,6 @@ async function requireDigestKeyRetirementSafety(
   return evidence
 }
 
-/**
- * The only supported retirement path. It proves zero live references against the active hosted
- * configuration before allowing the caller to remove the reviewed fingerprint.
- */
 export async function retireDigestKey(
   req: PayloadRequest,
   environment: 'preview' | 'production',

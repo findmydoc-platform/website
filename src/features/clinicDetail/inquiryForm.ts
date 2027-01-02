@@ -10,4 +10,4 @@ export type ContactFormFields = {
   accountAuthorization?: boolean
 }
 
-export type ContactFormSelectionError = 'doctor' | 'selection' | 'treatment' | null
+export type ContactFormSelectionError = 'pair' | 'doctor' | 'selection' | 'treatment' | null

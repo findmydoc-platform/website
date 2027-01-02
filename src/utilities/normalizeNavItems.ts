@@ -17,16 +17,16 @@ function resolveLinkType(value: unknown): SupportedLinkType | null {
   return null
 }
 
-/** A single submenu link inside a header nav item. */
 export type HeaderSubItem = {
+  current?: boolean
   href: string
   label: string | null
   hrefLang?: string
   newTab: boolean
 }
 
-/** A top-level header navigation item, optionally containing submenu links. */
 export type HeaderNavItem = {
+  current?: boolean
   href?: string
   label: string | null
   hrefLang?: string
@@ -184,10 +184,6 @@ export function normalizeFooterNavGroups(
   ]
 }
 
-/**
- * Normalises header CMS data into a flat-friendly shape that supports optional subItems.
- * Resolves references against the populated documents in the requested locale.
- */
 export function normalizeHeaderNavItems(
   data: HeaderData | null | undefined,
   locale?: ContentLocale,

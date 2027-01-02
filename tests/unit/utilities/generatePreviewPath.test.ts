@@ -1,7 +1,3 @@
-/**
- * Unit tests for generatePreviewPath utility
- */
-
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
 import type { PayloadRequest } from 'payload'
@@ -23,10 +19,9 @@ describe('generatePreviewPath', () => {
     const result = generatePreviewPath({
       collection: 'posts',
       slug: 'hello-world',
-      req: {} as unknown as PayloadRequest, // Mock request object (not used in function)
+      req: {} as unknown as PayloadRequest,
     })
 
-    // Should generate URL with correct parameters
     expect(result).toBe(
       '/next/preview?slug=hello-world&collection=posts&path=%2Fposts%2Fhello-world&previewSecret=test-secret-123',
     )
@@ -69,7 +64,6 @@ describe('generatePreviewPath', () => {
       req: {} as unknown as PayloadRequest,
     })
 
-    // Pages collection has empty prefix, so path should be just /about-us
     expect(result).toBe('/next/preview?slug=about-us&collection=pages&path=%2Fabout-us&previewSecret=my-preview-secret')
   })
 
@@ -82,7 +76,6 @@ describe('generatePreviewPath', () => {
       req: {} as unknown as PayloadRequest,
     })
 
-    // Should use empty string when no preview secret
     expect(result).toBe('/next/preview?slug=test-post&collection=posts&path=%2Fposts%2Ftest-post&previewSecret=')
   })
 
@@ -95,7 +88,6 @@ describe('generatePreviewPath', () => {
       req: {} as unknown as PayloadRequest,
     })
 
-    // URLSearchParams properly encodes special characters - ! becomes %21
     expect(result).toContain('slug=hello-world-2023%21')
     expect(result).toContain('path=%2Fposts%2Fhello-world-2023%21')
   })
@@ -109,7 +101,6 @@ describe('generatePreviewPath', () => {
       req: {} as unknown as PayloadRequest,
     })
 
-    // URLSearchParams handles spaces
     expect(result).toContain('slug=hello+world')
     expect(result).toContain('path=%2Fposts%2Fhello+world')
   })
@@ -136,7 +127,6 @@ describe('generatePreviewPath', () => {
       req: {} as unknown as PayloadRequest,
     })
 
-    // URLSearchParams should encode special characters
     expect(result).toContain('slug=test%26param%3Dvalue')
     expect(result).toContain('previewSecret=secret%2Fwith%2Fslashes')
   })

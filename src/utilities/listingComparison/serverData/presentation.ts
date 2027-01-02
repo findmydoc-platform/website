@@ -1,4 +1,5 @@
 import type { VerificationBadgeVariant } from '@/components/atoms/verification-badge'
+import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import { clinicProfilePath } from '@/i18n/clinicProfilePath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { Clinic } from '@/payload-types'
@@ -9,7 +10,7 @@ import { slugify } from '@/utilities/slugify'
 import { splitUrlQuery } from '@/utilities/urlParts'
 import { resolveScopedPriceFrom } from './pricing'
 import { extractRelationId } from './relations'
-import type { CityMeta, ClinicPresentationMeta, ClinicRow, ListingComparisonResult } from './types'
+import type { CityMeta, ClinicPresentationMeta, ClinicRow, ListingComparisonResult, ScopedClinicRow } from './types'
 
 const PLACEHOLDER_MEDIA = {
   src: '/images/placeholders/clinic-placeholder.webp',
@@ -104,18 +105,15 @@ export function buildScopedClinicRows({
   clinics,
   selectedCityIds,
   treatmentScope,
-  presentationByClinicId,
   minPriceByTreatmentByClinicId,
 }: {
-  clinics: Clinic[]
+  clinics: Array<ScopedClinicRow['clinic'] & { cityId: number | null }>
   selectedCityIds: Set<number>
   treatmentScope: Set<number> | null
-  presentationByClinicId: Map<number, ClinicPresentationMeta>
   minPriceByTreatmentByClinicId: Map<number, Map<number, number>>
-}): ClinicRow[] {
-  return clinics.flatMap<ClinicRow>((clinic) => {
-    const presentation = presentationByClinicId.get(clinic.id)
-    const cityId = presentation?.cityId ?? null
+}): ScopedClinicRow[] {
+  return clinics.flatMap<ScopedClinicRow>((clinic) => {
+    const { cityId } = clinic
 
     if (selectedCityIds.size > 0 && (!cityId || !selectedCityIds.has(cityId))) {
       return []
@@ -131,8 +129,6 @@ export function buildScopedClinicRows({
       {
         clinic,
         cityId,
-        location: presentation?.location ?? '',
-        locationHref: presentation?.locationHref,
         priceFrom,
       },
     ]
@@ -161,13 +157,13 @@ export function mapListingCardResults(
       [resolvedImage?.src, resolvedMedia?.url],
       options.availableClinicMediaFiles,
     )
-    const mediaAltCandidate = resolvedImage?.alt ?? resolvedMedia?.alt
+    const mediaAltCandidate = descriptorFromLookup?.alt ?? resolvedImage?.alt ?? resolvedMedia?.alt
     const mediaAlt =
       typeof mediaAltCandidate === 'string' && mediaAltCandidate.trim().length > 0 ? mediaAltCandidate : undefined
     const tags =
       clinic.tags?.flatMap((tag) => {
         if (typeof tag === 'object' && tag !== null && 'name' in tag && typeof tag.name === 'string') {
-          return [tag.name]
+          return [getTaxonomyDisplayName(tag, locale)]
         }
         return []
       }) ?? []
@@ -186,7 +182,7 @@ export function mapListingCardResults(
       },
       verification: { variant: verification },
       rating: { value: ratingValue, count: ratingCount },
-      tags,
+      tags: [...new Set(tags)],
       priceFrom: priceFrom !== null ? { value: priceFrom, currency: 'EUR' } : undefined,
       actions: { details: { href: clinicProfilePath(slug, locale) } },
     }

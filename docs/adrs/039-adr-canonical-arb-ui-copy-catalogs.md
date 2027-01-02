@@ -9,6 +9,10 @@
 | Date    | 06.11.2026         |
 | Status  | accepted           |
 
+## Superseded by
+
+[ADR 045](./045-adr-optional-german-payload-admin.md) supersedes only the English-only Payload Admin rule.
+
 ## Background
 
 [ADR 021](./021-adr-localization-source-ownership-and-readiness-governance.md) requires a Git-backed, vendor-neutral source for Product UI Copy using ICU-compatible messages and translation metadata. It does not select a catalog file format. [ADR 038](./038-adr-native-payload-locale-publication.md) retains that requirement while keeping CMS publication native to Payload.

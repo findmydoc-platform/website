@@ -74,7 +74,6 @@ async function readRawBody(request: Request, deadline: WebhookDeadline): Promise
       })(),
     )
   } finally {
-    // A client-controlled stream must not delay rejection by hanging in cancel().
     void reader.cancel().catch(() => {})
     reader.releaseLock()
   }
@@ -167,7 +166,6 @@ async function verifyLettermintWebhook(
       }),
     }
   } catch {
-    // Never forward stream, parsing, or configuration exceptions to request telemetry.
     return webhookResult(503, 'webhook-unavailable', environment)
   }
 }
@@ -206,9 +204,7 @@ export async function receiveLettermintWebhook(
         outcomeCode: completed.outcomeCode,
         ...completed.signalDetails,
       })
-    } catch {
-      // Operational telemetry must not alter an already-decided webhook response.
-    }
+    } catch {}
   }
   return completed.response
 }
@@ -220,7 +216,6 @@ async function processWebhook(
   deadline: WebhookDeadline,
 ): Promise<WebhookResult> {
   deadline.check()
-  // Verification returns only projected fields. Its raw bytes and parsed body never reach storage or logging.
   const verified = await verifyLettermintWebhook(request, routeEnvironment, environment, deadline)
   if ('response' in verified) return verified
   try {

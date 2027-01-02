@@ -1,6 +1,10 @@
 'use client'
 
 import { useState, type Ref } from 'react'
+import {
+  patientVerificationResendAction,
+  requestPatientVerificationResend,
+} from '@/auth/browser/requestPatientVerificationResend'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/atoms/card'
@@ -13,20 +17,9 @@ import type { PatientVerificationResendCopy } from '@/features/uiCopy/patientVer
 
 export const PATIENT_VERIFICATION_RESEND_ID = 'patient-verification-resend'
 
-async function requestVerification(email: string) {
-  const response = await fetch('/api/auth/register/patient/resend', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-    redirect: 'error',
-  })
-  if (!response.ok) throw new Error('REQUEST_UNAVAILABLE')
-}
-
 export function PatientVerificationResendForm({
   copy,
-  onRequest = requestVerification,
+  onRequest = requestPatientVerificationResend,
   initialEmail,
   formRef,
 }: Readonly<{
@@ -61,17 +54,24 @@ export function PatientVerificationResendForm({
   }
   return (
     <Card className="w-full max-w-md">
-      <CardHeader>
-        <Heading as="h2" size="h5" align="left" id={PATIENT_VERIFICATION_RESEND_ID} tabIndex={-1}>
+      <CardHeader className="px-[min(1.5rem,24px)] sm:px-6">
+        <Heading
+          as="h2"
+          size="h5"
+          align="left"
+          id={PATIENT_VERIFICATION_RESEND_ID}
+          tabIndex={-1}
+          className="break-words hyphens-auto"
+        >
           {copy.title}
         </Heading>
         <CardDescription className="text-foreground">{copy.description}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-[min(1.5rem,24px)] sm:px-6">
         <form
           ref={formRef}
           method="post"
-          action="/api/auth/register/patient/resend"
+          action={patientVerificationResendAction}
           onSubmit={submit}
           onInvalid={validation.handleInvalid}
           noValidate
@@ -111,7 +111,7 @@ export function PatientVerificationResendForm({
           <Button
             type="submit"
             variant="outline"
-            className="h-auto min-h-11 w-full border-primary whitespace-normal text-primary hover:bg-muted hover:text-primary-hover"
+            className="h-auto min-h-11 w-full border-primary px-[min(1.5rem,24px)] wrap-anywhere hyphens-auto whitespace-normal text-primary hover:bg-muted hover:text-primary-hover"
             disabled={state === 'pending'}
           >
             {state === 'pending' ? copy.requesting : copy.submit}

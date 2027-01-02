@@ -140,7 +140,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     })
     observer = new pg.Client({ connectionString: process.env.DATABASE_URI })
     await observer.connect()
-    // Warm the two PostgreSQL connections needed by coordinated races through the exact test-database allowance.
     const transactions = await Promise.all([payload.db.beginTransaction(), payload.db.beginTransaction()])
     for (const id of transactions) if (id !== null) await payload.db.rollbackTransaction(id)
     route = new AppRouteRouteModule({
@@ -152,7 +151,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
         bundlePath: 'app/api/internal/transactional-email/lettermint/[environment]/route',
       },
       userland: async () =>
-        // Next's generic dispatcher type omits this route's required environment parameter.
         (await import('@/app/api/internal/transactional-email/lettermint/[environment]/route')) as unknown as AppRouteUserlandModule,
       resolvedPagePath: 'src/app/api/internal/transactional-email/lettermint/[environment]/route.ts',
       distDir: '.next',
@@ -194,7 +192,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
 
   afterEach(async () => {
     try {
-      // Release every participant before awaiting any of them, including after a test timeout.
       for (const cleanup of raceCleanup) cleanup()
       await Promise.allSettled(raceWork)
       raceWork.clear()
@@ -291,7 +288,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
     environment: 'preview' | 'production' = 'preview',
     initialOutcome: 'ambiguous' | 'permanent' = 'ambiguous',
   ) {
-    // Build durable provider bytes through the real worker with synthetic dependencies only.
     vi.unstubAllEnvs()
     vi.stubEnv('CI', 'false')
     const req = await createLocalReq({}, payload)
@@ -322,7 +318,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       delivery: { deliver: async () => ({ type: initialOutcome }) },
       log: () => {},
     }).run(operationId)
-    // Only fixture setup changes deployment identity; the request uses unmodified collection guards.
     await observer.query('UPDATE transactional_email_outbox SET runtime_environment = $1 WHERE id = $2', [
       environment,
       operationId,
@@ -809,7 +804,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
 
   function trackRaceWork<Result>(work: Promise<Result>): Promise<Result> {
     raceWork.add(work)
-    // The test awaits the original promise; this handler also covers rejection before its barrier wait starts.
     void work.catch(() => {})
     return work
   }
@@ -874,7 +868,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       }).run(operationId),
     )
     await reachBarrier(received.promise, completion)
-    // The test worker prepares real provider bytes without activating a hosted runtime.
     await observer.query('UPDATE transactional_email_outbox SET runtime_environment = $1 WHERE id = $2', [
       'preview',
       operationId,
@@ -1044,7 +1037,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
       let webhook: ReturnType<typeof sendEvent> | undefined
       mutationExpected = true
       try {
-        // The first read is reached only after the controlled HTTP acceptance was parsed.
         worker.resume()
         await reachBarrier(coordination.reads[0]!.promise, worker.completion)
         webhook = trackRaceWork(sendEvent(messageEvent(id, 'message.delivered')))
@@ -1091,14 +1083,11 @@ describe('Lettermint webhook Next.js request boundary', () => {
     const secondId = await preparedOperation()
     const newerSent = { ...messageEvent(secondId, 'message.sent'), timestamp: '2026-09-26T12:01:00.000Z' }
     expect(await (await sendEvent(newerSent)).json()).toEqual({ outcomeCode: 'provider-event-applied' })
-    // The second callback may change the delivery state while its older timestamp leaves the observation alone.
-    // This puts the uniqueness conflict on the receipt insert rather than the outbox observation update.
     beforeState = await state()
     const beforeSecond = await stored(secondId)
     const beforeHistory = await history(secondId)
     const firstEvent = messageEvent(firstId, 'message.delivered')
     const secondEvent = { ...messageEvent(secondId, 'message.spam_complaint'), id: firstEvent.id }
-    // READ COMMITTED isolates native unique-constraint translation from SERIALIZABLE's earlier conflict.
     const begin = payload.db.beginTransaction.bind(payload.db)
     const attempts = vi
       .spyOn(payload.db, 'beginTransaction')
@@ -1572,7 +1561,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
         const stream = new ReadableStream<Uint8Array>(
           {
             pull(controller) {
-              // Streaming has consumed most of the one request budget before storage starts.
               bodyElapsed = 4600
               controller.enqueue(Buffer.from(body))
               controller.close()
@@ -1621,7 +1609,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
         )
         const started = performance.now()
         const webhook = trackRaceWork(sendEvent(event))
-        // A sequence increment is visible before commit; the observer holds the lock until the response arrives.
         await reachBarrier(
           vi.waitFor(
             async () => {
@@ -1641,7 +1628,6 @@ describe('Lettermint webhook Next.js request boundary', () => {
         expect(await state()).toEqual(beforeState)
       } finally {
         await observer.query('SELECT pg_advisory_unlock(2557, 1)')
-        // Taking the table lock proves the blocked transaction finished. Bound the wait if PostgreSQL stalls.
         await observer.query('BEGIN')
         try {
           await observer.query(`SET LOCAL lock_timeout = '2500ms'; SET LOCAL statement_timeout = '2500ms';
@@ -1860,7 +1846,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
 
   it('authenticates before parsing malformed JSON or decoding invalid UTF-8', async () => {
     for (const body of ['{synthetic-private-invalid-json', new Uint8Array([0xff, 0xfe])]) {
-      expect((await send({ body, secret: 'whsec_synthetic_wrong_secret' })).status).toBe(401) // pragma: allowlist secret
+      expect((await send({ body, secret: 'whsec_synthetic_wrong_secret' })).status).toBe(401)
       const response = await send({ body })
       expect(response.status).toBe(400)
       expect(await response.json()).toEqual({ outcomeCode: 'webhook-invalid' })
@@ -1933,7 +1919,7 @@ describe('Lettermint webhook Next.js request boundary', () => {
   })
 
   const rotate = () => {
-    const previous = 'whsec_synthetic_preview_previous' // pragma: allowlist secret
+    const previous = 'whsec_synthetic_preview_previous'
     vi.stubEnv('LETTERMINT_PREVIOUS_WEBHOOK_SECRET', previous)
     const overlap = {
       startsAt: new Date(webhookNow - 300_000).toISOString(),

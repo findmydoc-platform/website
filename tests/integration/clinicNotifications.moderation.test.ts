@@ -24,7 +24,8 @@ import {
 } from '@/features/clinicNotifications/service'
 import activationRegistry from '@/features/transactionalEmail/activationRegistry.json'
 import * as posthog from '@/posthog/api'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupPublicClinicImages } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -51,7 +52,7 @@ describe('clinic inquiry moderation notifications', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected baseline city')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
 
@@ -76,6 +77,7 @@ describe('clinic inquiry moderation notifications', () => {
   }, 60_000)
 
   afterAll(async () => {
+    if (clinicId) await cleanupPublicClinicImages(payload, clinicId)
     await payload?.db.destroy?.()
   })
   beforeEach(() => {

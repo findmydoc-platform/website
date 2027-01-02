@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import React from 'react'
 import '@testing-library/jest-dom'
 import { render, screen } from '@testing-library/react'
@@ -80,7 +79,6 @@ describe('AdminAccountAvatar', () => {
     render(<AdminAccountAvatar />)
 
     const avatarImage = screen.getByRole('img', { name: 'account avatar' })
-    expect(avatarImage).toBeInTheDocument()
     expect(avatarImage).toHaveAttribute('src', '/api/userProfileMedia/file/profile.jpg')
     expect(avatarImage).not.toHaveClass('fmd-admin-account-avatar--active')
   })

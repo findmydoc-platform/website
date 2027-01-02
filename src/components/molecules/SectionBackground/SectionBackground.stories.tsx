@@ -216,13 +216,10 @@ export const ScrollParallax: Story = {
     expect(win).not.toBeNull()
     if (!win || !media) return
 
-    // Capture the current value (it may already be non-zero due to initial positioning).
     const before = media.style.getPropertyValue('--fmd-section-bg-y')
 
-    // Scroll enough that the section's center meaningfully changes relative to the viewport.
     win.scrollTo(0, Math.max(0, win.document.documentElement.scrollHeight - win.innerHeight))
 
-    // Wait a couple frames for scroll->rAF->spring updates to flush.
     await new Promise<void>((resolve) => {
       win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve()))
     })
@@ -290,7 +287,6 @@ export const PointerParallax: Story = {
     expect(win).not.toBeNull()
     if (!win || !root || !media) return
 
-    // Pointer parallax intentionally disables itself on coarse pointers.
     const supportsFinePointer = win.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches ?? false
     if (!supportsFinePointer) return
 
@@ -298,7 +294,6 @@ export const PointerParallax: Story = {
     expect(rect.width).toBeGreaterThan(0)
     expect(rect.height).toBeGreaterThan(0)
 
-    // Ensure the parallax effect hook has initialized before dispatching pointer events.
     await waitFor(() => {
       expect(media.style.getPropertyValue('--fmd-section-bg-scale')).toBeTruthy()
     })

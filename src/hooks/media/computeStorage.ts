@@ -13,28 +13,10 @@ import { createScopedLogger, getRequestLogContext, type ServerLogger } from '@/u
 import { extractFileSizeFromRequest } from '@/utilities/requestFileUtils'
 import type { CollectionBeforeChangeHook, PayloadRequest } from 'payload'
 
-/**
- * Returns a short deterministic hash used when storage keys must be derived.
- */
 function shortHash(input: string): string {
   return createHash('sha1').update(input).digest('hex').slice(0, 10)
 }
 
-/**
- * Computes a storage path and nested filename for media documents using an owner relation and a folder key.
- *
- * Inputs:
- * - ownerField: name of the relation field whose id becomes the first subfolder (e.g., 'clinic').
- * - key: either the document id (`{ type: 'docId' }`) or another field like `storageKey` (`{ type: 'field', name: 'storageKey' }`).
- * - storagePrefix: top-level prefix, e.g. 'clinics' or 'clinics-gallery'.
- * - overwriteFilename: predicate deciding when to write nested filename to `draft.filename`.
- * - ownerRequired: defaults to `true`. Set to `false` for collections without an owner relation.
- *
- * Behavior:
- * - On create: throws if required values (owner when `ownerRequired`, folder key, filename) cannot be resolved.
- * - On update: returns previous storagePath if inputs are missing.
- * - Returns `{ filename?, storagePath? }` where fields are omitted when not changed.
- */
 export function computeStorage({
   operation,
   draft,
@@ -60,9 +42,6 @@ export function computeStorage({
   const incomingFileSize = isInternalCloudStorageUpdate ? undefined : extractFileSizeFromRequest(req)
   const hasIncomingUploadName =
     !isInternalCloudStorageUpdate && Boolean(getIncomingUploadFilename(req as unknown as Record<string, unknown>))
-  // Payload can normalize a local upload before this hook observes its file size.
-  // A request file name still proves that this is an upload; the internal cloud
-  // metadata update is excluded by the guard above.
   const hasIncomingUpload = typeof incomingFileSize === 'number' || hasIncomingUploadName
   const logger = req
     ? createScopedLogger(req.payload.logger as ServerLogger, {
@@ -124,7 +103,6 @@ export function computeStorage({
       return existingStoragePath ? { storagePath: existingStoragePath } : {}
     }
 
-    // Always derive a hash-based folder key
     const ownerSegment = owner ?? 'platform'
     const filenameSegment = base ?? 'unknown'
     const raw = `${ownerSegment}:${filenameSegment}${incomingFileSize ? `:${incomingFileSize}` : ''}`
@@ -132,7 +110,6 @@ export function computeStorage({
     keySource = 'hash'
   }
 
-  // Ensure a stable key even when the configured source is missing.
   if (!folderKey && operation === 'create') {
     const ownerSegment = owner ?? 'platform'
     const filenameSegment = base ?? 'unknown'
@@ -181,9 +158,7 @@ export function computeStorage({
       keySource,
       operation,
     })
-  } catch (_error) {
-    // best-effort logging only
-  }
+  } catch (_error) {}
 
   const shouldOverwrite =
     typeof overwriteFilename === 'function'
@@ -196,9 +171,6 @@ export function computeStorage({
   }
 }
 
-/**
- * Reusable beforeChange hook to compute storage fields for media-like collections.
- */
 export function beforeChangeComputeStorage(options: {
   ownerField?: string
   key: { type: 'field'; name: string } | { type: 'docId' } | { type: 'hash' }

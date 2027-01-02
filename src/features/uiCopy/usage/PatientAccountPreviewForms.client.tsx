@@ -8,7 +8,7 @@ import { PatientVerificationView } from '@/app/(frontend)/auth/confirm/PatientVe
 import { RecoveryPasswordView } from '@/app/(frontend)/auth/password/reset/complete/ResetPasswordCompleteForm'
 import { PatientVerificationResendForm } from '@/app/(frontend)/register/patient/PatientVerificationResendForm'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
-import { PatientRegistrationFormContent } from '@/features/patientRegistration/PatientRegistrationFormContent'
+import { PatientRegistrationFormContent } from '@/features/patientRegistration/components/PatientRegistrationFormContent'
 import type { PatientRegistrationCopy } from '@/features/uiCopy/patientRegistration'
 import type { PatientVerificationCopy, PatientVerificationResendCopy } from '@/features/uiCopy/patientVerification'
 import type { RecoveryCompletionCopy, RecoveryConfirmationCopy } from '@/features/uiCopy/passwordRecovery'

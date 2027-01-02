@@ -68,7 +68,6 @@ function clinicRegistrationPreparation(source: ClinicApplicationSource): Eligibl
     status: 'eligible',
     recipient: {
       address,
-      // The digest binds the exact recipient and rendered package props without storing a snapshot.
       binding: JSON.stringify([source.id, fullName, clinicName]),
     },
     prepare: () => renderClinicRegistrationReceipt(address, { fullName, clinicName }),

@@ -7,7 +7,7 @@ export function createWebhookConfiguration() {
   const environments = ['preview', 'production'] as const
   const credentials = (environment: (typeof environments)[number]): Record<string, string> => ({
     LETTERMINT_PROJECT_TOKEN: `lm_synthetic_${environment}_token`,
-    LETTERMINT_WEBHOOK_SECRET: `whsec_synthetic_${environment}_current`, // pragma: allowlist secret
+    LETTERMINT_WEBHOOK_SECRET: `whsec_synthetic_${environment}_current`,
     LETTERMINT_RECIPIENT_DIGEST_KEY: `synthetic_${environment}_digest_key`,
   })
   const secrets = { preview: credentials('preview'), production: credentials('production') }

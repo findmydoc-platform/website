@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 
 import { ClinicReviewSubmissionForm } from '@/components/organisms/ClinicDetail/ClinicReviewSubmissionForm'
 import { UiLink } from '@/components/molecules/Link'
@@ -17,15 +17,16 @@ import { buildOpenStreetMapDirectionsHref, buildOpenStreetMapViewHref } from '@/
 import { getServerSideURL } from '@/utilities/getURL'
 
 import { ClinicProfileOpenStreetMap, ClinicProfilePreviewMap } from './ClinicProfileOpenStreetMap.client'
-import {
-  ClinicContactRequestError,
-  type ClinicDetailAnalyticsPort,
-  type ClinicContactRequestSubmitter,
-  type ClinicDetailData,
-  type PatientInquiryCreationContext,
+import { submitClinicContactRequest } from '@/features/clinicDetail/contactRequest'
+import type {
+  ClinicDetailAnalyticsPort,
+  ClinicContactRequestSubmitter,
+  ClinicDetailData,
+  PatientInquiryCreationContext,
 } from '@/features/clinicDetail/contracts'
 import { submitClinicReview } from '@/features/clinicDetail/reviewSubmission'
 import { reportClinicReview } from '@/features/clinicDetail/reviewReport'
+import { loadClinicReviews } from '@/features/clinicDetail/reviewDirectory'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
 const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
@@ -41,56 +42,6 @@ const clinicDetailAnalytics: Omit<ClinicDetailAnalyticsPort, 'isReady'> = {
       verification_tier: verificationTier,
     })
   },
-}
-
-export const submitClinicContactRequest: ClinicContactRequestSubmitter = async (payload, authenticated) => {
-  if (!authenticated && !navigator.locks) throw new ClinicContactRequestError('unsupportedBrowser')
-  const send = () =>
-    fetch(authenticated ? '/api/patient/inquiries' : '/api/patient/inquiry-preparations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-  // Let the first response establish its HttpOnly group before another tab saves.
-  const response = await (authenticated ? send() : navigator.locks.request('findmydoc-inquiry-preparations', send))
-
-  if (!response.ok) {
-    const failure = (await response.json().catch(() => null)) as {
-      error?: { code?: string; field?: unknown }
-      field?: unknown
-    } | null
-    if (
-      authenticated &&
-      (response.status === 401 ||
-        failure?.error?.code === 'INQUIRY_UNAUTHORIZED' ||
-        failure?.error?.code === 'INQUIRY_ACCESS_DENIED')
-    )
-      throw new ClinicContactRequestError('sessionExpired')
-    const field = failure?.error?.field ?? failure?.field
-    if (field === 'doctor') throw new ClinicContactRequestError('doctorUnavailable')
-    if (field === 'treatment') throw new ClinicContactRequestError('treatmentUnavailable')
-    throw new ClinicContactRequestError('failed')
-  }
-
-  const responseBody = (await response.json().catch(() => ({}))) as {
-    id?: unknown
-    reference?: string
-    expiresAt?: string
-    status?: string
-    inquiry?: { id?: unknown }
-  }
-  if (!authenticated && responseBody.status === 'saved-not-sent' && responseBody.reference && responseBody.expiresAt)
-    return {
-      id: responseBody.reference,
-      preparation: { reference: responseBody.reference, expiresAt: responseBody.expiresAt },
-    }
-  if (!authenticated) throw new ClinicContactRequestError('unconfirmedSave')
-  const id = responseBody.inquiry?.id ?? responseBody.id
-  if (typeof id !== 'string' && typeof id !== 'number') {
-    throw new ClinicContactRequestError('unconfirmedSend')
-  }
-
-  return { id: String(id) }
 }
 
 const guestInquiry: PatientInquiryCreationContext = { kind: 'guest' }
@@ -119,6 +70,7 @@ type ClinicDetailClientAdapterProps = {
   }
   inquiryCreation?: PatientInquiryCreationContext
   reviewSubmissionAccess?: { isPatient: boolean; loginHref: string }
+  reviewDirectoryEnabled?: boolean
   cookieConsentConfig?: CookieConsentConfig | null
   cookieConsentInitialConsent?: CookieConsentState | null
 }
@@ -133,11 +85,13 @@ export function ClinicDetailClientAdapter({
   favorite,
   inquiryCreation = guestInquiry,
   reviewSubmissionAccess,
+  reviewDirectoryEnabled,
   cookieConsentConfig,
   cookieConsentInitialConsent,
 }: ClinicDetailClientAdapterProps) {
   const { clinicId, clinicName, clinicSlug, doctors, treatments, trust } = data
   const pagePath = clinicProfilePath(clinicSlug, locale)
+  const reviewLoader = useMemo(() => loadClinicReviews(pagePath), [pagePath])
   const shareUrl = new URL(pagePath, getServerSideURL()).href
   const loginHref = favorite?.loginHref ?? buildPatientLoginHref(pagePath, locale)
   const profileCopy = createClinicProfileCopy(locale, copyInput)
@@ -148,20 +102,24 @@ export function ClinicDetailClientAdapter({
   const hasTreatments = treatments.length > 0
   const verification = trust.verification
 
-  useEffect(() => {
-    const key = `${clinicId}:${clinicSlug}`
-    if (preview || !isAnalyticsReady || trackedProfile.current === key) return
+  const trackProfileView = useCallback(
+    (profile: HTMLDivElement | null) => {
+      if (!profile) return
+      const key = `${clinicId}:${clinicSlug}`
+      if (preview || !isAnalyticsReady || trackedProfile.current === key) return
 
-    const accepted = clinicDetailAnalytics.onProfileViewed({
-      clinicId: String(clinicId),
-      clinicSlug,
-      hasDoctors,
-      hasTreatments,
-      pagePath,
-      verificationTier: verification,
-    })
-    if (accepted) trackedProfile.current = key
-  }, [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, preview, verification])
+      const accepted = clinicDetailAnalytics.onProfileViewed({
+        clinicId: String(clinicId),
+        clinicSlug,
+        hasDoctors,
+        hasTreatments,
+        pagePath,
+        verificationTier: verification,
+      })
+      if (accepted) trackedProfile.current = key
+    },
+    [clinicId, clinicSlug, hasDoctors, hasTreatments, isAnalyticsReady, pagePath, preview, verification],
+  )
 
   const isMapAllowed = useCookieConsentToolAllowed('openstreetmap', cookieConsentConfig, cookieConsentInitialConsent)
   const viewMapHref = isMapAllowed ? buildOpenStreetMapViewHref(data.location) : undefined
@@ -179,6 +137,7 @@ export function ClinicDetailClientAdapter({
   return (
     <ClinicProfileAdapter
       key={clinicId}
+      profileRef={trackProfileView}
       data={data}
       locale={locale}
       copy={profileCopy}
@@ -190,9 +149,7 @@ export function ClinicDetailClientAdapter({
         if (preview || !isAnalyticsReady) return
         try {
           clinicDetailAnalytics.onInquiryStarted({ clinicId: String(clinicId) })
-        } catch {
-          // Analytics must never prevent a field edit or an operational submission.
-        }
+        } catch {}
       }}
       favorite={{
         isPatient: isPatient && !requiresLogin,
@@ -255,6 +212,7 @@ export function ClinicDetailClientAdapter({
           standalone
         />
       }
+      reviewLoader={reviewDirectoryEnabled && data.reviews.hasMore ? reviewLoader : undefined}
       reviewReporting={
         preview
           ? { submit: async () => 'received', loginHref: '#' }

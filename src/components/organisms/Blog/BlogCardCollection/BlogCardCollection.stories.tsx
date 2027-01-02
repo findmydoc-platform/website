@@ -6,14 +6,6 @@ import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
 import { getStoryImageSrc, storyClinicImages, storyPortraits } from '@/stories/fixtures/assets'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
-/**
- * BlogCardCollection Component
- *
- * Section wrapper for displaying a collection of blog posts.
- * Features: 3-column grid, background image support, CTA button.
- *
- * Used on: Homepage blog section
- */
 const meta = {
   title: 'Domain/Blog/Organisms/BlogCardCollection',
   component: BlogCardCollection,
@@ -78,11 +70,6 @@ const mockPosts: BlogCardBaseProps[] = [
   },
 ]
 
-/**
- * Default Variant
- *
- * White background with 3 blog cards in light variant.
- */
 export const Default: Story = {
   args: {
     posts: mockPosts,
@@ -97,11 +84,6 @@ export const Default: Story = {
   },
 }
 
-/**
- * Blue Variant
- *
- * Blue background with 3 blog cards in dark variant.
- */
 export const BlueVariant: Story = {
   args: {
     ...Default.args,
@@ -114,11 +96,6 @@ export const BlueVariant: Story = {
   },
 }
 
-/**
- * With Background Image
- *
- * Background image with overlay and parallax effect.
- */
 export const WithBackground: Story = {
   args: {
     posts: mockPosts,

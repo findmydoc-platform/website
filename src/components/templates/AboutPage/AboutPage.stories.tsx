@@ -145,7 +145,7 @@ export const Default: Story = {
 
     expect(teamSpotlight).not.toBeNull()
     await expect(within(teamSpotlight!).getByRole('heading', { name: 'Volkan Kablan' })).toBeInTheDocument()
-    await expect(within(teamSpotlight!).getByRole('link', { name: 'Volkan Kablan on LinkedIn' })).toBeInTheDocument()
+    await expect(within(teamSpotlight!).getByRole('link', { name: 'Volkan Kablan · LinkedIn' })).toBeInTheDocument()
     await expect(within(teamSpotlight!).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/en/contact')
     const volkanTab = canvas.getByRole('tab', { name: /Volkan Kablan/i })
     const sebastianTab = canvas.getByRole('tab', { name: /Sebastian Schütze/i })
@@ -158,7 +158,7 @@ export const Default: Story = {
 
       expect(activeSpotlight).not.toBeNull()
       expect(within(activeSpotlight!).getByRole('heading', { name: 'Sebastian Schütze' })).toBeInTheDocument()
-      expect(within(activeSpotlight!).getByRole('link', { name: 'Sebastian Schütze on GitHub' })).toBeInTheDocument()
+      expect(within(activeSpotlight!).getByRole('link', { name: 'Sebastian Schütze · GitHub' })).toBeInTheDocument()
       expect(sebastianTab).toHaveAttribute('aria-selected', 'true')
       expect(volkanTab).toHaveAttribute('aria-selected', 'false')
     })

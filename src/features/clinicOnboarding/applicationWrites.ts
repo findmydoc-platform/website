@@ -69,7 +69,6 @@ export async function writeStagedApplication(
   })
   try {
     const write = { collection: 'clinicApplications' as const, depth: 0, overrideAccess: false, req: nativeReq }
-    // The beforeOperation hook resolves and supplies the contact under the native transaction.
     return id === undefined
       ? await req.payload.create({ ...write, data: {} as RequiredDataFromCollectionSlug<'clinicApplications'> })
       : await req.payload.update({ ...write, id, data: {} })

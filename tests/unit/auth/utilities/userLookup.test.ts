@@ -19,9 +19,34 @@ beforeEach(() => {
 })
 
 describe('userLookup utilities', () => {
+  it('only accepts the current staff principal named in the workspace approval', async () => {
+    const user = { id: 12, supabaseUserId: 'subject', email: 'staff@findmydoc.eu', role: 'support' }
+    const input = {
+      supabaseUserId: user.supabaseUserId,
+      userType: 'platform' as const,
+      userEmail: user.email,
+      workspace: { staffId: user.id, role: 'support' as const, sessionId: 'session', expiresAt: Date.now() + 1000 },
+    }
+    const payload = mockPayload as unknown as Payload
+    mockPayload.find.mockResolvedValueOnce({ docs: [user], totalDocs: 1 }).mockResolvedValue({ docs: [] })
+    expect(await findUserBySupabaseId(payload, input)).toEqual(user)
+    for (const changed of [
+      { role: 'admin' },
+      { id: 13 },
+      { supabaseUserId: 'other' },
+      { email: 'other@findmydoc.eu' },
+    ]) {
+      mockPayload.find.mockResolvedValueOnce({ docs: [{ ...user, ...changed }], totalDocs: 1 })
+      expect(await findUserBySupabaseId(payload, input)).toBeNull()
+    }
+    mockPayload.find.mockResolvedValueOnce({ docs: [user], totalDocs: 1 })
+    expect(await findUserBySupabaseId(payload, { ...input, userType: 'clinic' })).toBeNull()
+    mockPayload.find.mockResolvedValueOnce({ docs: [null], totalDocs: 1 })
+    expect(await findUserBySupabaseId(payload, input)).toBeNull()
+  })
   it('looks up a clinic principal in clinicStaff and checks the other direct collections', async () => {
     const clinicPrincipal = { id: 12, supabaseUserId: 'supabase-123', collection: 'clinicStaff' }
-    mockPayload.find.mockResolvedValueOnce({ docs: [clinicPrincipal] }).mockResolvedValue({ docs: [] })
+    mockPayload.find.mockResolvedValueOnce({ docs: [clinicPrincipal], totalDocs: 1 }).mockResolvedValue({ docs: [] })
 
     await expect(
       findUserBySupabaseId(mockPayload as unknown as Payload, {
@@ -46,6 +71,20 @@ describe('userLookup utilities', () => {
     expect(mockPayload.find).toHaveBeenNthCalledWith(3, expect.objectContaining({ collection: 'patients', depth: 0 }))
   })
 
+  it('rejects a second staff record with the same subject even when the query is paginated', async () => {
+    mockPayload.find.mockImplementation(async ({ collection, limit }) => ({
+      docs: collection === 'platformStaff' ? [{ id: 21 }, { id: 22 }].slice(0, limit) : [],
+      totalDocs: collection === 'platformStaff' ? 2 : 0,
+    }))
+    await expect(
+      findUserBySupabaseId(mockPayload as unknown as Payload, {
+        supabaseUserId: 'duplicate',
+        userType: 'platform',
+        userEmail: 'staff@example.com',
+      }),
+    ).resolves.toBeNull()
+  })
+
   it('fails closed when the identity also resolves in another principal collection', async () => {
     mockPayload.find.mockImplementation(async ({ collection }) => ({
       docs: collection === 'clinicStaff' ? [{ id: 12 }] : collection === 'platformStaff' ? [{ id: 13 }] : [],
@@ -68,6 +107,20 @@ describe('userLookup utilities', () => {
       'platformStaff',
       'patients',
     ])
+  })
+
+  it.each([
+    { docs: [], totalDocs: 0 },
+    { docs: [{ id: 21 }], totalDocs: 2 },
+  ])('does not resolve a missing or ambiguous identity from a partial response (%j)', async (result) => {
+    mockPayload.find.mockResolvedValueOnce(result).mockResolvedValue({ docs: [], totalDocs: 0 })
+    await expect(
+      findUserBySupabaseId(mockPayload as unknown as Payload, {
+        supabaseUserId: 'missing-or-unresolved',
+        userType: 'platform',
+        userEmail: 'staff@example.com',
+      }),
+    ).resolves.toBeNull()
   })
 
   it('requires synced clinic staff assigned to an approved clinic', async () => {

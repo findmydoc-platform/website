@@ -39,8 +39,8 @@ export const Password: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Update password' }))
     await expect(canvas.getByLabelText('New password')).toHaveAttribute('aria-invalid', 'true')
-    await userEvent.type(canvas.getByLabelText('New password'), 'OfflinePassword123') // pragma: allowlist secret
-    await userEvent.type(canvas.getByLabelText('Confirm password'), 'OfflinePassword123') // pragma: allowlist secret
+    await userEvent.type(canvas.getByLabelText('New password'), 'OfflinePassword123')
+    await userEvent.type(canvas.getByLabelText('Confirm password'), 'OfflinePassword123')
     await userEvent.click(canvas.getByRole('button', { name: 'Update password' }))
     await expect(args.onComplete).toHaveBeenCalledOnce()
     await expect(canvas.getByRole('status')).toBeVisible()

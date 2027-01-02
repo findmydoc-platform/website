@@ -181,9 +181,7 @@ export function createDeliveryEdgeSignals({
     const parsed = parseMetric(value)
     try {
       metric?.(parsed)
-    } catch {
-      // Operational telemetry must not alter a completed delivery decision.
-    }
+    } catch {}
   }
 
   return {
@@ -191,9 +189,7 @@ export function createDeliveryEdgeSignals({
       const signal = parseLog(value)
       try {
         log(signal)
-      } catch {
-        // Operational telemetry must not alter a completed delivery decision.
-      }
+      } catch {}
       recordMetric({
         name: 'transactional-email.delivery-edge.events',
         dimensions: {

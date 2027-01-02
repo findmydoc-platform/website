@@ -5,8 +5,12 @@ import type { PayloadRequest } from 'payload'
 const afterMock = vi.hoisted(() => vi.fn())
 vi.mock('next/server', () => ({ after: afterMock }))
 
+import { Tags } from '@/collections/Tags'
 import {
+  dispatchClinicPairChangeRevalidation,
   dispatchClinicTreatmentChangeRevalidation,
+  dispatchDoctorJoinChangeRevalidation,
+  dispatchReviewChangeRevalidation,
   revalidateClinicChange,
   revalidateClinicDelete,
   revalidateClinicMediaChange,
@@ -57,6 +61,71 @@ describe('clinic surface revalidation hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     afterMock.mockImplementation((callback: () => unknown) => callback())
+  })
+
+  it.each(['clinics', 'doctors'] as const)(
+    'treats a missing profile in %s as optional and leaves trashed records hidden',
+    async (collection) => {
+      const req = buildReq()
+      req.transactionID = 'tx'
+      const findByID = vi.fn().mockResolvedValue(null)
+      req.payload.findByID = findByID
+      if (collection === 'clinics') {
+        await dispatchReviewChangeRevalidation({ req, doc: { id: 8, clinic: 9, status: 'approved', starRating: 3.75 } })
+      } else {
+        await dispatchDoctorJoinChangeRevalidation({
+          req,
+          collection: 'doctorspecialties',
+          operation: 'create',
+          doc: { id: 8, doctor: 9 },
+        })
+      }
+      expect(findByID).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ collection, id: 9, req, disableErrors: true }),
+      )
+      expect(findByID.mock.calls[0]?.[0].trash).not.toBe(true)
+      expect(getPathCalls()).toEqual([])
+      expect(getTagCalls()).not.toContain('surface:clinic-detail:9')
+    },
+  )
+
+  it('refreshes both locales, directory entries and listing after a confirmed unlink', () => {
+    const clinic = { id: 52, slug: 'test-clinic' }
+    const changes = [
+      { collection: 'doctortreatments', id: 12 },
+      { collection: 'doctors', id: 34 },
+      { collection: 'clinictreatments', id: 56 },
+    ] as const
+    dispatchClinicPairChangeRevalidation(buildReq({ disableRevalidate: true }), clinic, changes)
+    expect(getTagCalls()).toHaveLength(0)
+    dispatchClinicPairChangeRevalidation(buildReq(), clinic, changes)
+    expect(getPathCalls()).toEqual(expect.arrayContaining(['/clinics/test-clinic', '/en/clinics/test-clinic']))
+    expect(getTagCalls()).toEqual(
+      expect.arrayContaining([
+        'entity:doctortreatments:12',
+        'entity:doctors:34',
+        'entity:clinictreatments:56',
+        'surface:clinic-detail:52',
+        'surface:listing-comparison',
+      ]),
+    )
+  })
+
+  it('invalidates comparison results after a translated tag changes or disappears', async () => {
+    const doc = { id: 61, name: 'Shared', displayName: 'Test' }
+    const req = buildReq()
+    const collection = { slug: 'tags' } as unknown as AfterChangeArgs['collection']
+    const base = { doc, req, collection, context: req.context }
+    for (const hook of Tags.hooks?.afterChange ?? []) {
+      await hook({ ...base, data: doc, operation: 'update', previousDoc: doc })
+    }
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:tags', 'surface:listing-comparison']))
+    vi.clearAllMocks()
+    for (const hook of Tags.hooks?.afterDelete ?? []) {
+      await hook({ ...base, id: doc.id })
+    }
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:tags', 'surface:listing-comparison']))
+    expect(getPathCalls()).toEqual([])
   })
 
   it('revalidates approved clinic detail paths and listing tags', () => {
@@ -118,6 +187,24 @@ describe('clinic surface revalidation hooks', () => {
     expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toContain('surface:clinic-detail:12')
     expect(getTagCalls()).toContain('surface:listing-comparison')
+  })
+
+  it('retains the old clinic when the moved offer changes again before invalidation', async () => {
+    const callbacks: Array<() => Promise<void>> = []
+    afterMock.mockImplementation((callback: () => Promise<void>) => callbacks.push(callback))
+    const req = buildReq()
+    req.transactionID = 'tx'
+    req.payload.findByID = vi.fn().mockResolvedValue({ updatedAt: '2026-01-03T00:00:00Z' })
+    const previous = { id: 99, clinic: { id: 11, slug: 'old', status: 'approved' } }
+    const moved = { id: 99, clinic: { id: 12, slug: 'new', status: 'approved' }, updatedAt: '2026-01-02T00:00:00Z' }
+    await dispatchClinicTreatmentChangeRevalidation({ req, previousDoc: previous, doc: moved })
+    await dispatchClinicTreatmentChangeRevalidation({
+      req,
+      previousDoc: moved,
+      doc: { ...moved, updatedAt: '2026-01-03T00:00:00Z' },
+    })
+    for (const run of callbacks) await run()
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['surface:clinic-detail:11', 'surface:clinic-detail:12']))
   })
 
   it('defers direct clinic media revalidation until the post-response callback', async () => {

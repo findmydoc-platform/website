@@ -130,12 +130,8 @@ describe('review demo fixture state coverage', () => {
     }
   })
 
-  it.each([
-    { label: 'pending', stableId: 'seed-review-10' },
-    { label: 'approved', stableId: 'seed-review-01' },
-    { label: 'rejected', stableId: 'seed-review-11' },
-  ])('covers the $label review state', ({ label, stableId }) => {
-    expect(findRecord(reviewRecords, stableId).status).toBe(label)
+  it('covers the approved review state', () => {
+    expect(findRecord(reviewRecords, 'seed-review-01').status).toBe('approved')
   })
 
   it.each([

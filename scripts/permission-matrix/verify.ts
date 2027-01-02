@@ -87,10 +87,8 @@ async function loadMatrix(): Promise<PermissionMatrix> {
 }
 
 async function getCollectionSlugs(): Promise<string[]> {
-  // Read the payload config to get the actual collection list
   const configContent = readFileSync(CONFIG_FILE, 'utf8')
 
-  // Extract collection imports and usage
   const collections: string[] = []
   const lines = configContent.split('\n')
 
@@ -189,15 +187,12 @@ async function main() {
   let hasErrors = false
 
   try {
-    // Load the permission matrix
     const matrix = await loadMatrix()
     console.log(`✅ Loaded permission matrix (v${matrix.version})`)
 
-    // Get collection names from payload config
     const configCollections = await getCollectionSlugs()
     console.log(`✅ Found ${configCollections.length} collections in payload.config.ts`)
 
-    // Get collection files
     const { files: collectionFiles, indexFiles } = await walkCollections(COLLECTIONS_DIR)
 
     const collectionSlugs = new Set<string>()
@@ -231,7 +226,6 @@ async function main() {
     console.log(`✅ Found ${sourceCollectionCount} collection definitions in src/collections/`)
     console.log(`✅ Found ${managedPluginCollectionSlugs.length} managed plugin collections`)
 
-    // Verify matrix completeness
     console.log('\n📋 Matrix Coverage Analysis:')
 
     const matrixSlugs = new Set(Object.keys(matrix.collections))
@@ -269,7 +263,6 @@ async function main() {
       console.log(`✅ Perfect alignment: ${matrixSlugs.size} collections covered`)
     }
 
-    // Check test coverage
     console.log('\n🧪 Test Coverage Analysis:')
 
     if (!existsSync(TEST_DIR)) {

@@ -183,7 +183,6 @@ describe('Clinic Dashboard treatment service', () => {
     req.payload.update = vi.fn(async () => {
       expect(req.context.retainedSourceFlag).toBe(true)
       if (!req.context.skipHooks) averagePrice = 120
-      // Native createLocalReq merges the average-price hook's nested skipHooks context into this request.
       req.context = { ...req.context, skipHooks: true }
       return { docs: [{ ...offering, price: 120 }] }
     }) as unknown as typeof req.payload.update
@@ -224,6 +223,22 @@ describe('Clinic Dashboard treatment service', () => {
     expect(req.payload.update).toHaveBeenCalledTimes(3)
     expect(cache.dispatch).not.toHaveBeenCalled()
     expect(req.transactionID).toBeUndefined()
+  })
+
+  it('keeps duration on one line after direct Payload edits without flattening the summary', async () => {
+    const stored = {
+      ...offering,
+      offerDetails: { duration: ' Two visits\r\nover three days ', summary: 'Plan\nVisit' },
+    }
+    const find = vi.fn(async ({ collection }: { collection: string }) => ({
+      docs: collection === 'clinictreatments' ? [stored] : [treatment],
+      hasNextPage: false,
+    }))
+    const snapshot = await readClinicTreatmentSnapshot(request({ find }), 7)
+    expect(snapshot.offerings[0]?.offerDetails).toEqual({
+      duration: 'Two visits over three days',
+      summary: 'Plan\nVisit',
+    })
   })
 
   it('returns complete paginated snapshots with full treatment descriptions', async () => {

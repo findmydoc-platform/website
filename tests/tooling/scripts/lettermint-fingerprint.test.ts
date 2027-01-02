@@ -63,7 +63,7 @@ describe('Lettermint fingerprint setup', () => {
         environment: 'preview',
         kind: 'project-token',
         bindingId: 'project-token-preview',
-        sha256: 'b2fc7233eb6d2693f4dc619d4060757312da5422ab75e630c8c138c728676089', // pragma: allowlist secret
+        sha256: 'b2fc7233eb6d2693f4dc619d4060757312da5422ab75e630c8c138c728676089',
         teamId: 'preview-team',
         projectId: 'preview-project',
         routeId: 'preview-route',

@@ -1,3 +1,4 @@
+import { projectClinicPairs } from '@/features/clinicPairs/projection'
 import type {
   Accreditation,
   City,
@@ -11,6 +12,7 @@ import type {
   Treatment,
 } from '@/payload-types'
 import { clinicDetailWeekdays } from '@/features/clinicDetail/contracts'
+import { readOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import type {
   ClinicDetailLocation,
   ClinicDetailOpeningHours,
@@ -34,9 +36,9 @@ import {
 import { normalizeOpeningHours, validateOpeningHours } from '@/collections/clinics/openingHours'
 import { getRelationshipName } from '@/utilities/relationships'
 import {
-  getReviewPublicMeasure,
-  isVisibleReviewResponsePubliclyReadable,
-  projectVisiblePublicReviewText,
+  canShowPublicReviewReferences,
+  projectVisiblePublicReviewContent,
+  projectVisiblePublicReviewResponse,
 } from '@/collections/reviews/publicProjection'
 
 import type {
@@ -69,6 +71,16 @@ const locationLabels = {
 const languageLabels = {
   de: new Intl.DisplayNames('de', { type: 'language', fallback: 'none' }),
   en: new Intl.DisplayNames('en', { type: 'language', fallback: 'none' }),
+}
+
+function isOfficialQualification(value: string) {
+  const title = value.trim().replaceAll('.', '')
+  return (
+    /^(?:[A-Z]{2,}|[A-Z][a-z]+[A-Z]+|Dr med)$/.test(title) ||
+    title === 'MSc' ||
+    title === 'MSc Implant Dentistry' ||
+    title === 'European Board of Plastic Surgery'
+  )
 }
 
 const DOCTOR_SPECIALTY_PRIORITY: Record<string, number> = {
@@ -126,7 +138,7 @@ function extractLexicalPlainText(content: unknown): string {
   return normalizeWhitespace(walk(content).join(' '))
 }
 
-function toLanguageLabel(value: unknown, locale: UiCopyLocale = 'en'): string | null {
+export function toLanguageLabel(value: unknown, locale: UiCopyLocale = 'en'): string | null {
   const code = typeof value === 'string' && Object.hasOwn(LANGUAGE_CODES, value) ? LANGUAGE_CODES[value] : undefined
   return code ? (languageLabels[locale].of(code) ?? null) : null
 }
@@ -144,13 +156,6 @@ function resolveMedicalSpecialtyName(value: unknown): string | null {
 
   const specialty = value as Partial<MedicalSpecialty>
   return specialty.displayName?.trim() || specialty.name?.trim() || null
-}
-
-function resolveTreatmentCategory(value: unknown): string | undefined {
-  if (!value || typeof value !== 'object') return undefined
-
-  const treatment = value as Partial<Treatment>
-  return resolveMedicalSpecialtyName(treatment.medicalSpecialty) ?? undefined
 }
 
 function buildTreatmentComparisonHref(treatmentId: number, locale: UiCopyLocale): string {
@@ -269,16 +274,20 @@ function mapTreatments(
   return treatments.map((entry) => {
     const treatment = entry.treatment as number | Treatment
     const treatmentRelationId = extractRelationId(treatment)
-    const treatmentId = treatmentRelationId ?? entry.id
+    const treatmentId = treatmentRelationId
+    if (treatmentId === null) throw new Error('Public clinic offers require a catalogue treatment.')
     const doctorIds = treatmentRelationId === null ? undefined : doctorIdsByTreatment.get(treatmentRelationId)
 
     const name = typeof treatment === 'object' ? treatment?.displayName?.trim() || treatment?.name?.trim() : undefined
+    const specialty = typeof treatment === 'object' ? treatment?.medicalSpecialty : undefined
 
     return {
       id: String(treatmentId),
       name: name || undefined,
+      offerDetails: readOfferDetails(entry.offerDetails),
       priceFrom: Number.isFinite(entry.price) ? entry.price : undefined,
-      category: resolveTreatmentCategory(treatment),
+      category: resolveMedicalSpecialtyName(specialty) ?? undefined,
+      specialtyId: extractRelationId(specialty) ?? undefined,
       ...(doctorIds ? { doctorIds } : {}),
       comparisonHref:
         typeof treatmentRelationId === 'number' ? buildTreatmentComparisonHref(treatmentRelationId, locale) : undefined,
@@ -339,7 +348,14 @@ function mapDoctors({
       specialty: specialtyByDoctorId.get(doctor.id),
       ratingValue: typeof doctor.averageRating === 'number' ? doctor.averageRating : undefined,
       reviewCount: typeof reviewCount === 'number' ? reviewCount : undefined,
-      qualifications: doctor.qualifications,
+      qualifications: doctor.qualifications.map((qualification) => {
+        const credentials = qualification.split(/[,;/+&]/)
+        if (credentials.some(isOfficialQualification)) return qualification
+        return (
+          doctor.qualificationTranslations?.find(({ original }) => original === qualification)?.label.trim() ||
+          qualification
+        )
+      }),
       yearsExperience: typeof doctor.experienceYears === 'number' ? doctor.experienceYears : undefined,
       languages,
       description: doctor.localizedBiography?.trim() || (locale === 'en' ? doctor.biography?.trim() : undefined),
@@ -412,7 +428,7 @@ function publicReviewReference(
   return id !== null && publicIds.has(id) ? { id: String(id) } : undefined
 }
 
-function mapReviews({
+export function mapReviews({
   clinicReviewCount,
   approvedClinicReviews,
   reviewResponses,
@@ -435,36 +451,20 @@ function mapReviews({
 
   const items: ClinicDetailReview[] = approvedClinicReviews
     .map((review): ClinicDetailReview | null => {
-      const publicText = projectVisiblePublicReviewText(review)
-      const reviewDate = typeof review.reviewDate === 'string' ? review.reviewDate : ''
-      if (!publicText || !reviewDate) return null
+      const content = projectVisiblePublicReviewContent(review)
+      if (!content) return null
       if (typeof review.starRating !== 'number' || !Number.isFinite(review.starRating)) {
         throw new Error(`Review ${review.id} is missing a star rating.`)
       }
 
-      const base = {
+      const item: ClinicDetailReview = {
+        ...content,
         id: String(review.id),
-        reviewDate,
+        reviewDate: review.reviewDate,
         ratingValue: review.starRating,
       }
 
-      const isRedacted = getReviewPublicMeasure(review) === 'redaction'
-      const item: ClinicDetailReview =
-        publicText.kind === 'placeholder'
-          ? { ...base, kind: 'placeholder' }
-          : {
-              ...base,
-              kind: 'text',
-              comment: publicText.text,
-              ...(isRedacted
-                ? { notice: { kind: 'redaction' } }
-                : publicText.notice
-                  ? { notice: { kind: 'context', text: publicText.notice } }
-                  : {}),
-            }
-
-      if (item.kind === 'text' && !isRedacted) {
-        // Current public listings are the only verified source for these related names.
+      if (item.kind === 'text' && canShowPublicReviewReferences(content)) {
         const doctor = publicReviewReference(review.doctor, publicDoctorIds)
         const treatment = publicReviewReference(review.treatment, publicTreatmentIds)
         if (doctor) item.doctor = doctor
@@ -478,23 +478,12 @@ function mapReviews({
         }
       }
 
-      const response = responseByReviewId.get(review.id)
-      const responseBody = typeof response?.publishedResponse?.body === 'string' ? response.publishedResponse.body : ''
-      const approvedAt =
-        typeof response?.publishedResponse?.approvedAt === 'string' ? response.publishedResponse.approvedAt : ''
-
-      if (
-        item.kind === 'text' &&
-        isVisibleReviewResponsePubliclyReadable(review) &&
-        responseBody.trim() &&
-        approvedAt &&
-        response?.publishedResponse?.isBlocked !== true
-      ) {
-        item.response = {
-          body: responseBody,
-          clinicName,
-          approvedAt,
-        }
+      if (item.kind === 'text') {
+        const response = projectVisiblePublicReviewResponse(
+          review,
+          responseByReviewId.get(review.id)?.publishedResponse,
+        )
+        if (response) item.response = { ...response, clinicName }
       }
 
       return item
@@ -584,6 +573,7 @@ export function mapClinicToClinicDetailSourceData({
   approvedClinicReviews,
   reviewResponses,
   doctorReviewCounts,
+  reviewPairs,
   accreditations,
   cities,
 }: ClinicDetailMappingArgs): ClinicDetailSourceData {
@@ -591,17 +581,18 @@ export function mapClinicToClinicDetailSourceData({
   const description = clinic.localizedDescription ?? (locale === 'en' ? clinic.description : undefined)
   const cityNameById = mapCitiesToNameMap(cities)
   const openingHours = mapOpeningHours(clinic.openingHours)
-  const publicDoctorIds = new Set(doctors.map((doctor) => doctor.id))
-  const publicTreatmentIds = new Set(
-    clinicTreatments.map((entry) => extractRelationId(entry.treatment)).filter((id) => id !== null),
+  const pairs = projectClinicPairs(doctors, clinicTreatments, doctorTreatmentAssignments).filter(
+    (pair) => pair.active && pair.clinicId === clinic.id,
   )
-  const visibleAssignments = doctorTreatmentAssignments.filter((assignment) => {
-    const doctorId = extractRelationId(assignment.doctor)
-    const treatmentId = extractRelationId(assignment.treatment)
-    return (
-      doctorId !== null && treatmentId !== null && publicDoctorIds.has(doctorId) && publicTreatmentIds.has(treatmentId)
-    )
-  })
+  const publicDoctorIds = new Set(pairs.map((pair) => pair.doctorId))
+  const publicTreatmentIds = new Set(pairs.map((pair) => pair.treatmentId))
+  const publicOfferIds = new Set(pairs.map((pair) => pair.offerId))
+  const visibleAssignments = pairs.map((pair) => pair.assignment)
+  const publicDoctors = doctors.filter((doctor) => publicDoctorIds.has(doctor.id))
+  const publicOffers = clinicTreatments.filter((offer) => publicOfferIds.has(offer.id))
+  const publicSpecialties = doctorSpecialties.filter((specialty) =>
+    publicDoctorIds.has(extractRelationId(specialty.doctor) ?? 0),
+  )
 
   return {
     clinicId: clinic.id,
@@ -616,30 +607,44 @@ export function mapClinicToClinicDetailSourceData({
       clinicReviewCount,
       accreditations,
     }),
-    reviews: mapReviews({
-      clinicReviewCount,
-      approvedClinicReviews,
-      reviewResponses,
-      clinicName: clinic.name,
-      publicDoctorIds,
-      publicTreatmentIds,
-    }),
-    treatments: mapTreatments(clinicTreatments, visibleAssignments, locale),
+    reviews: {
+      doctorsByTreatment: Object.fromEntries(
+        Array.from(reviewPairs).flatMap(([treatmentId, doctorIds]) => {
+          if (!publicTreatmentIds.has(treatmentId)) return []
+          const visible = Array.from(doctorIds)
+            .filter((id) => publicDoctorIds.has(id))
+            .map(String)
+          return visible.length ? [[String(treatmentId), visible]] : []
+        }),
+      ),
+      ...mapReviews({
+        clinicReviewCount,
+        approvedClinicReviews,
+        reviewResponses,
+        clinicName: clinic.name,
+        publicDoctorIds,
+        publicTreatmentIds,
+      }),
+    },
+    treatments: mapTreatments(publicOffers, visibleAssignments, locale),
     doctors: mapDoctors({
-      doctors,
+      doctors: publicDoctors,
       locale,
-      doctorSpecialties,
+      doctorSpecialties: publicSpecialties,
       doctorReviewCounts,
       doctorMediaByDoctorId,
       contactHref,
     }),
     location: buildLocation(clinic, cityNameById, locale),
     ...(openingHours ? { openingHours } : {}),
+    arrival: clinic.visitInformation?.arrival,
+    internationalCare: clinic.visitInformation?.internationalCare,
+    facilities: clinic.visitInformation?.facilities,
     freshness: mapClinicFreshness({
       clinic,
-      clinicTreatments,
-      doctors,
-      doctorSpecialties,
+      clinicTreatments: publicOffers,
+      doctors: publicDoctors,
+      doctorSpecialties: publicSpecialties,
       doctorTreatmentAssignments: visibleAssignments,
       approvedClinicReviews,
       reviewResponses,

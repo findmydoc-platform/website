@@ -3,7 +3,6 @@ import { vi } from 'vitest'
 import type { PayloadRequest, SanitizedCollectionConfig, RequestContext } from 'payload'
 import { createMockReq } from '../helpers/testHelpers'
 
-// Stable crypto mock
 vi.mock('crypto', () => {
   const impl = {
     createHash: () => ({ update: () => ({ digest: () => '112233aabb112233aabb112233aabb112233aabb' }) }),
@@ -134,7 +133,6 @@ describe('beforeChangeComputeStorage hook', () => {
       }),
     )
 
-    // No incoming upload — we should not overwrite filename (leave draft value intact)
     expect(result.storagePath).toBe('clinics/11-55-pic.png')
     expect(result.filename).toBe('11-77-pic.png')
   })

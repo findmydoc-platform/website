@@ -40,6 +40,8 @@ function useCarousel() {
   return context
 }
 
+const unavailable = () => false
+
 const Carousel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & CarouselProps>(
   ({ orientation = 'horizontal', opts, setApi, plugins, className, children, tabIndex, ...props }, ref) => {
     const [carouselRef, api] = useEmblaCarousel(
@@ -49,17 +51,35 @@ const Carousel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
       },
       plugins,
     )
-    const [canScrollPrev, setCanScrollPrev] = React.useState(false)
-    const [canScrollNext, setCanScrollNext] = React.useState(false)
-
-    const onSelect = React.useCallback((api: CarouselApi) => {
-      if (!api) {
-        return
-      }
-
-      setCanScrollPrev(api.canScrollPrev())
-      setCanScrollNext(api.canScrollNext())
-    }, [])
+    const subscribe = React.useCallback(
+      (onChange: () => void) => {
+        if (!api) return () => undefined
+        api.on('reInit', onChange)
+        api.on('select', onChange)
+        return () => {
+          api.off('reInit', onChange)
+          api.off('select', onChange)
+        }
+      },
+      [api],
+    )
+    const canScrollPrev = React.useSyncExternalStore(subscribe, () => api?.canScrollPrev() ?? false, unavailable)
+    const canScrollNext = React.useSyncExternalStore(subscribe, () => api?.canScrollNext() ?? false, unavailable)
+    const notifyApi = React.useCallback(
+      (root: HTMLDivElement | null) => {
+        const cleanup: unknown = typeof ref === 'function' ? ref(root) : undefined
+        if (ref && typeof ref !== 'function') ref.current = root
+        if (!root) return
+        if (api) setApi?.(api)
+        return () => {
+          if (typeof ref === 'function') {
+            if (typeof cleanup === 'function') cleanup()
+            else ref(null)
+          } else if (ref) ref.current = null
+        }
+      },
+      [api, ref, setApi],
+    )
 
     const scrollPrev = React.useCallback(() => {
       api?.scrollPrev()
@@ -90,29 +110,6 @@ const Carousel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
       [orientation, scrollPrev, scrollNext],
     )
 
-    React.useEffect(() => {
-      if (!api || !setApi) {
-        return
-      }
-
-      setApi(api)
-    }, [api, setApi])
-
-    React.useEffect(() => {
-      if (!api) {
-        return
-      }
-
-      onSelect(api)
-      api.on('reInit', onSelect)
-      api.on('select', onSelect)
-
-      return () => {
-        api?.off('reInit', onSelect)
-        api?.off('select', onSelect)
-      }
-    }, [api, onSelect])
-
     return (
       <CarouselContext.Provider
         value={{
@@ -127,12 +124,11 @@ const Carousel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
         }}
       >
         <div
-          ref={ref}
+          ref={notifyApi}
           onKeyDownCapture={handleKeyDown}
           className={cn('relative', className)}
           tabIndex={tabIndex ?? 0}
           role="region"
-          aria-roledescription="carousel"
           {...props}
         >
           {children}
@@ -168,7 +164,6 @@ const CarouselItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLD
       <div
         ref={ref}
         role="group"
-        aria-roledescription="slide"
         className={cn('min-w-0 shrink-0 grow-0 basis-full', orientation === 'horizontal' ? 'pl-4' : 'pt-4', className)}
         {...props}
       />
@@ -177,7 +172,9 @@ const CarouselItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLD
 )
 CarouselItem.displayName = 'CarouselItem'
 
-const CarouselPrevious = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof Button>>(
+type CarouselButtonProps = React.ComponentProps<typeof Button> & { 'aria-label': string }
+
+const CarouselPrevious = React.forwardRef<HTMLButtonElement, CarouselButtonProps>(
   ({ className, variant = 'outline', size = 'icon', disabled, onClick, ...props }, ref) => {
     const { orientation, scrollPrev, canScrollPrev } = useCarousel()
     const isDisabled = Boolean(disabled) || !canScrollPrev
@@ -211,14 +208,13 @@ const CarouselPrevious = React.forwardRef<HTMLButtonElement, React.ComponentProp
         onClick={handleClick}
       >
         <ArrowLeft className="h-4 w-4" />
-        <span className="sr-only">Previous slide</span>
       </Button>
     )
   },
 )
 CarouselPrevious.displayName = 'CarouselPrevious'
 
-const CarouselNext = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof Button>>(
+const CarouselNext = React.forwardRef<HTMLButtonElement, CarouselButtonProps>(
   ({ className, variant = 'outline', size = 'icon', disabled, onClick, ...props }, ref) => {
     const { orientation, scrollNext, canScrollNext } = useCarousel()
     const isDisabled = Boolean(disabled) || !canScrollNext
@@ -252,7 +248,6 @@ const CarouselNext = React.forwardRef<HTMLButtonElement, React.ComponentProps<ty
         onClick={handleClick}
       >
         <ArrowRight className="h-4 w-4" />
-        <span className="sr-only">Next slide</span>
       </Button>
     )
   },

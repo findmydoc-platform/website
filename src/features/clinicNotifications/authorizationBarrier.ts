@@ -10,7 +10,6 @@ export const clinicStaffAuthorizationKey = (staffId: Id): string => key('staff',
 export const clinicGroupAuthorizationKey = (groupId: Id): string => key('group', groupId)
 export const notificationClinicAuthorizationKey = (clinicId: Id): string => key('clinic', clinicId)
 
-/** Clinic and staff keys are independent of the environment capture and retention controls. */
 export async function lockNotificationAuthorization(req: PayloadRequest, keys: readonly string[]): Promise<void> {
   const transactionID = await req.transactionID
   requireNotificationTransaction(req, transactionID)
@@ -57,7 +56,6 @@ async function discardCompletedAuthorizationGuard(req: PayloadRequest): Promise<
   }
 }
 
-/** Shared native authorization barrier for clinic structure and business writers. */
 export async function guardClinicAuthorizationKeys(req: PayloadRequest, keys: readonly string[]): Promise<void> {
   await discardCompletedAuthorizationGuard(req)
   await lockNotificationAuthorization(req, keys)
@@ -117,7 +115,6 @@ export async function guardNotificationAuthorizationChange({
   }
 }
 
-/** Bulk native operations must never continue without the transaction that owns their authorization locks. */
 export async function guardNotificationAuthorizationSession({ req }: { req: PayloadRequest }): Promise<void> {
   if (isSeedReset(req)) return
   if (req.context?.clinicNotificationAuthorizationGuard === true) {
@@ -174,7 +171,6 @@ export async function guardNotificationInquiryMembershipChange({
   }
 }
 
-/** Reader deletion removes only its receipts inside the existing native staff-deletion transaction. */
 export async function deleteNotificationReaderReceipts({ id, req }: { id: Id; req: PayloadRequest }): Promise<void> {
   const transactionID = await req.transactionID
   requireNotificationTransaction(req, transactionID)

@@ -26,20 +26,17 @@ type InquiryInputFields = Omit<ContactFormFields, 'consentAccepted' | 'accountAu
 
 function focusInquiryFeedback(target: HTMLElement | null) {
   if (!target) return
-  const frame = window.requestAnimationFrame(() => {
-    target.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      block: 'center',
-    })
-    target.focus({ preventScroll: true })
+  target.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'center',
   })
-  return () => window.cancelAnimationFrame(frame)
+  target.focus({ preventScroll: true })
 }
 
 export type ClinicProfileInquiryProps = {
   clinicName: string
   sectionId: string
-  sectionRef: React.RefObject<HTMLElement | null>
+  sectionRef: React.Ref<HTMLElement>
   headingRef?: React.Ref<HTMLHeadingElement>
   fields: InquiryInputFields
   consentAccepted: boolean
@@ -48,6 +45,7 @@ export type ClinicProfileInquiryProps = {
   reauthenticationHref: string | null
   submittedInquiryHref: string | null
   preparationRegistrationHref?: string | null
+  clearedDoctor?: string
   selectedDoctorId: string
   selectedTreatmentId: string
   doctors: ClinicDetailDoctor[]
@@ -78,9 +76,7 @@ function isAutofilled(element: Element): boolean {
   for (const selector of [':autofill', ':-webkit-autofill']) {
     try {
       if (element.matches(selector)) return true
-    } catch {
-      // An engine can support only one of the standard and prefixed selectors.
-    }
+    } catch {}
   }
   return false
 }
@@ -88,7 +84,6 @@ function isAutofilled(element: Element): boolean {
 function isUserEdit(target: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, event: Event): boolean {
   if (isAutofilled(target)) return false
   if (target instanceof HTMLSelectElement) return true
-  // Autofill can present as a replacement without the text supplied by a writing suggestion.
   return (
     event instanceof InputEvent &&
     Boolean(event.inputType) &&
@@ -108,6 +103,7 @@ export function ClinicProfileInquiry({
   reauthenticationHref,
   submittedInquiryHref,
   preparationRegistrationHref,
+  clearedDoctor,
   selectedDoctorId,
   selectedTreatmentId,
   doctors,
@@ -133,11 +129,21 @@ export function ClinicProfileInquiry({
   const consentExplanationId = `${sectionId}-consent-explanation`
   const submitHintId = `${sectionId}-submit-hint`
   const estimatedPriceId = `${sectionId}-estimated-price`
-  const selectedPrice = treatments.find((treatment) => treatment.id === selectedTreatmentId)?.priceFrom
+  const selectedTreatment = treatments.find((treatment) => treatment.id === selectedTreatmentId)
+  const selectedPrice = selectedTreatment?.priceFrom
+  const removalNotice =
+    clearedDoctor && selectedTreatment ? copy.inquiry.doctorCleared(clearedDoctor, selectedTreatment.name) : null
   const selectionInstructionId = `${sectionId}-selection-instruction`
-  const doctorHasError = selectionError === 'selection' || selectionError === 'doctor'
-  const treatmentHasError = selectionError === 'selection' || selectionError === 'treatment'
-  const doctorDescribedBy = doctorHasError ? `${selectionInstructionId} ${feedbackId}` : selectionInstructionId
+  const doctorHasError = selectionError === 'pair' || selectionError === 'selection' || selectionError === 'doctor'
+  const treatmentHasError =
+    selectionError === 'pair' || selectionError === 'selection' || selectionError === 'treatment'
+  const doctorDescribedBy = [
+    selectionInstructionId,
+    removalNotice && `${sectionId}-doctor-cleared`,
+    doctorHasError && feedbackId,
+  ]
+    .filter(Boolean)
+    .join(' ')
   const treatmentDescribedBy = [
     selectionInstructionId,
     ...(treatmentHasError ? [feedbackId] : []),
@@ -162,24 +168,26 @@ export function ClinicProfileInquiry({
     },
   })
 
-  React.useEffect(() => {
-    if (!message) return
-    if (selectionError === 'selection') {
-      return focusInquiryFeedback(treatmentSelectRef.current || doctorSelectRef.current)
-    }
-
-    const target =
-      selectionError === 'doctor'
-        ? doctorSelectRef.current || treatmentSelectRef.current
-        : selectionError === 'treatment'
-          ? treatmentSelectRef.current
-          : feedbackRef.current
-    return focusInquiryFeedback(target)
-  }, [feedbackRef, message, selectionError])
-
-  React.useEffect(() => {
-    if (reauthenticationHref) return focusInquiryFeedback(feedbackRef.current)
-  }, [feedbackRef, reauthenticationHref])
+  const focusInquiryResult = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      feedbackRef.current = node
+      if (!node || (!message && !reauthenticationHref)) return
+      let target: HTMLElement | null = node
+      if (!reauthenticationHref && selectionError) {
+        target =
+          selectionError === 'doctor'
+            ? doctorSelectRef.current || treatmentSelectRef.current
+            : selectionError === 'selection'
+              ? treatmentSelectRef.current || doctorSelectRef.current
+              : treatmentSelectRef.current
+      }
+      focusInquiryFeedback(target)
+      return () => {
+        feedbackRef.current = null
+      }
+    },
+    [feedbackRef, message, reauthenticationHref, selectionError],
+  )
 
   const handleSubmit = React.useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -325,6 +333,14 @@ export function ClinicProfileInquiry({
                   invalid={doctorHasError}
                   describedBy={doctorDescribedBy}
                 />
+                {removalNotice ? (
+                  <p
+                    id={`${sectionId}-doctor-cleared`}
+                    className="text-xs leading-relaxed [overflow-wrap:anywhere] text-secondary"
+                  >
+                    {removalNotice}
+                  </p>
+                ) : null}
                 {selectedDoctorId ? (
                   <Button
                     type="button"
@@ -607,7 +623,7 @@ export function ClinicProfileInquiry({
           </Field>
 
           <Alert
-            ref={feedbackRef}
+            ref={focusInquiryResult}
             variant={hasError ? 'error' : 'success'}
             role={hasError ? 'alert' : 'status'}
             tabIndex={hasFeedback ? -1 : undefined}

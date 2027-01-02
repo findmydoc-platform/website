@@ -1,23 +1,15 @@
-# Payload Admin UI Design
+# Payload Admin
 
-## Critical Rules
-
-- Do not edit generated files under `src/app/(payload)/admin/**`.
-- Inject branding through `admin.components.graphics` and related documented admin component hooks.
-- Use `admin.components.providers` for global admin token tweaks; avoid broad CSS overrides or selector-heavy hacks.
-- Keep `admin.theme` behavior explicit and compatible with the configured mode.
-- Prefer existing `var(--theme-*)` tokens in widgets and custom admin components.
-- Keep custom admin components lightweight and presentational; avoid business logic there.
+- Never edit generated `src/app/(payload)/admin/**` files. Use `admin.components.graphics` and documented admin hooks for branding. Use `admin.components.providers` for global token changes. Avoid broad CSS and selector hacks.
+- Keep `admin.theme` explicit and compatible with the configured mode. Keep custom admin components light and presentational. Avoid business logic. Prefer `var(--theme-*)` tokens for them and widgets.
 - For admin-triggered, user-actionable failures (validation, business rules), throw public Payload errors (`APIError` / `ValidationError`) with clear messages so notifications show actionable text instead of generic failures.
 
-## Dashboard Widgets
+## Widgets
 
 - Dashboard widgets and their subcomponents must remain resilient with default Payload spacing, typography, and elevations.
 - Widget styling should continue to rely on Payload admin theme variables (`--theme-*`) to avoid regressions when tokens evolve.
 - New widget controls should be typed and normalized at component boundaries.
 
-## Validation Expectations
+## Validation
 
-- For runtime-affecting admin UI changes run: `pnpm check` and `pnpm build`.
-- Verify key admin screens visually (login + dashboard) with Playwright screenshots in ignored artifacts directories.
-- For local admin verification behind login, prefer the shared Playwright session `output/playwright/sessions/admin.local.json`; if it is missing or stale, rerun `pnpm playwright:session:record -- --persona admin` before capturing screenshots.
+- Run `pnpm check` and `pnpm build` for runtime-affecting admin UI changes. Inspect login and dashboard Playwright screenshots in ignored artifacts. Prefer `output/playwright/sessions/admin.local.json` locally behind login. If missing or stale, rerun `pnpm playwright:session:record -- --persona admin` before capture.

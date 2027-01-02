@@ -169,7 +169,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
         ) : null}
 
         <Container className="relative z-10 flex flex-col items-center gap-8 text-center md:gap-10">
-          <div className="w-full">
+          <div className={cn('w-full', isHomepage && '@container')}>
             <SectionHeading
               className="w-full"
               title={title}
@@ -178,7 +178,11 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               align="center"
               headingAs="h1"
               spacing={isHomepage ? 'editorial' : undefined}
-              titleClassName={cn('font-semibold', isHomepage && 'text-3xl md:text-6xl lg:text-7xl')}
+              titleClassName={cn(
+                'font-semibold',
+                isHomepage &&
+                  'text-[clamp(1.5rem,0.5rem+6cqi,3rem)] leading-[1.14] text-balance wrap-anywhere md:text-[clamp(3rem,1rem+3.6cqi,var(--text-6xl))]',
+              )}
             />
           </div>
 

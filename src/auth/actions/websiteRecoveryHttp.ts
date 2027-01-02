@@ -6,6 +6,7 @@ import { applyPrivateAuthHeaders } from '@/auth/utilities/tokenHashCallback'
 import { supabaseEmailTokenHashSchema } from '@/auth/utilities/supabaseEmailTokenHash'
 import { AUTH_CONFIRMATION_PATH, localizedPatientAuthPath, RECOVERY_COMPLETION_PATH } from '@/i18n/patientAuthPath'
 import { patientAuthLocaleSchema } from './patientAuthLocale'
+import { websiteRecoveryHeaders } from './recoveryContext'
 import { preparationCookie } from '@/features/inquiryPreparations/context'
 import { InvalidWebsiteRecovery, RecoveryPasswordRejected, websiteRecoveryAuthority } from './websiteRecoveryCompletion'
 import {
@@ -41,7 +42,7 @@ export async function openWebsiteRecovery(request: NextRequest) {
   )
     return applyPrivateAuthHeaders(response)
   try {
-    const authority = await websiteRecoveryAuthority()
+    const authority = await websiteRecoveryAuthority(websiteRecoveryHeaders(request))
     let subject: string = randomUUID()
     let flow: WebsiteRecoveryContext['flow'] = 'patient-recovery'
     try {
@@ -50,17 +51,13 @@ export async function openWebsiteRecovery(request: NextRequest) {
         subject = action.supabaseSubject!
         flow = action.actionType as WebsiteRecoveryContext['flow']
       }
-    } catch {
-      /* Decoy context conceals unknown or ineligible actions. */
-    }
+    } catch {}
     setWebsiteRecoveryContext(
       response,
       pendingWebsiteRecovery(Number(id), subject, flow, authority.environment, token),
       authority.keys,
     )
-  } catch {
-    /* All invalid or unavailable links share the same public state. */
-  }
+  } catch {}
   return applyPrivateAuthHeaders(response)
 }
 
@@ -88,7 +85,7 @@ async function recoveryPost(request: NextRequest, complete: boolean) {
     return applyPrivateAuthHeaders(NextResponse.json({ code: 'REQUEST_REJECTED' }, { status: 403 }))
   const response = applyPrivateAuthHeaders(NextResponse.json({ code: 'INVALID_OR_EXPIRED_LINK' }, { status: 400 }))
   try {
-    const authority = await websiteRecoveryAuthority()
+    const authority = await websiteRecoveryAuthority(websiteRecoveryHeaders(request))
     const context = readWebsiteRecoveryContext(
       request.cookies.get(WEBSITE_RECOVERY_COOKIE)?.value,
       authority.environment,
@@ -121,7 +118,6 @@ async function recoveryPost(request: NextRequest, complete: boolean) {
       try {
         preparationBinding = await authority.restorePreparation(context)
       } catch {
-        // Password change and sign-out already succeeded. Keep the signed-out receipt for inquiry continuation.
         inquiryContinuationPending = true
       }
     }

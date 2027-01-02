@@ -32,7 +32,6 @@ import { guardClinicAccountEvidence } from '@/auth/utilities/clinicAccountComple
 import { guardClinicInvitationAuthorization } from '@/auth/actions/lifecycle'
 import { groupAssignmentRequirement, groupAssignmentRequirementSet } from './clinicStaff/groupAssignmentRequirements'
 
-// Direct authentication principal for clinic dashboard and API access, never Payload Admin.
 export const ClinicStaff: CollectionConfig = {
   slug: 'clinicStaff',
   auth: {
@@ -53,7 +52,6 @@ export const ClinicStaff: CollectionConfig = {
     read: async ({ req }) => {
       if (isPlatformStaff({ req })) return true
 
-      // Clinic Staff: Can only see ClinicStaff from their own clinic
       if (isClinicStaff({ req })) {
         const assignedClinicId = await getUserAssignedClinicId(req.user, req.payload)
         if (!assignedClinicId) return false
@@ -331,10 +329,9 @@ export const ClinicStaff: CollectionConfig = {
       name: 'clinic',
       type: 'relationship',
       relationTo: 'clinics',
-      required: false, // Allow staff registration without immediate clinic assignment (assigned by Platform staff)
+      required: false,
       hasMany: false,
       access: {
-        // Clinic assignment defines tenant access and may only be changed by Platform Staff.
         create: platformOnlyFieldAccess,
         update: platformOnlyFieldAccess,
       },
@@ -351,7 +348,6 @@ export const ClinicStaff: CollectionConfig = {
       defaultValue: 'pending',
       required: true,
       access: {
-        // Only Platform Staff can change staff approval status
         create: platformOnlyFieldAccess,
         update: platformOnlyFieldAccess,
       },
@@ -361,7 +357,6 @@ export const ClinicStaff: CollectionConfig = {
         },
         description: 'Staff approval status',
         condition: (data, siblingData, { user }) => {
-          // Hide status field from non-platform users in admin UI
           return Boolean(user && user.collection === 'platformStaff')
         },
       },

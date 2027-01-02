@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { UiLink } from '@/components/molecules/Link'
 import { Header } from '@/components/templates/Header/Component'
 import { PreviewDataNotice } from '@/components/templates/PreviewDataNotice/Component'
 import { headerData, headerDataWithSubmenus } from '@/stories/fixtures/siteNavigation'
@@ -46,7 +47,11 @@ const runMobileDenseNavigationFlow: NonNullable<Story['play']> = async ({ canvas
 
   await userEvent.click(canvas.getByRole('button', { name: /open menu/i }))
 
-  const mobileNav = canvas.getByLabelText('Mobile navigation')
+  const header = canvas.getByRole('banner')
+  const mobileNav = canvas.getByRole('navigation', { name: 'Mobile navigation' })
+  await waitFor(() => {
+    expect(mobileNav.getBoundingClientRect().top).toBeCloseTo(header.getBoundingClientRect().bottom, 0)
+  })
   const mobileCanvas = within(mobileNav)
   const clinicsTrigger = mobileCanvas.getByRole('button', { name: 'Compare international clinics' })
 
@@ -81,10 +86,8 @@ const previewDataNoticeChromeBase: Story = {
   },
 }
 
-/** Header with flat navigation items (no submenus). */
 export const Default: Story = {}
 
-/** Header with only two navigation items. */
 export const CompactNav: Story = {
   args: {
     navItems: navItems.slice(0, 2),
@@ -103,20 +106,40 @@ const emptyNavigationBase: Story = {
   },
 }
 
-/** Header without CMS navigation items on mobile. */
 export const EmptyNavigation: Story = withViewportStory(emptyNavigationBase, 'public375', 'Empty navigation / 375')
 
-/** Header with submenu items on selected top-level entries. */
 export const WithSubmenus: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
 }
 
-/** Header stress case with longer mobile labels and nested links. */
 export const DenseNavigation: Story = {
   args: {
     navItems: denseNavItems,
+  },
+}
+
+const shortDenseNavigation: Story = {
+  ...DenseNavigation,
+  render: (args) => (
+    <>
+      <Header {...args} />
+      <main className="p-6">
+        <UiLink href="/listing-comparison" label="Compare clinics" variant="content" />
+      </main>
+    </>
+  ),
+  play: async (context) => {
+    await runMobileDenseNavigationFlow(context)
+    const canvas = within(context.canvasElement)
+    const pageLink = within(canvas.getByRole('main')).getByRole('link')
+    await userEvent.click(canvas.getByRole('button', { name: /open menu/i }))
+    const menu = canvas.getByRole('navigation', { name: 'Mobile navigation' })
+    within(menu).getByRole('link', { name: 'Contact' }).focus()
+    await userEvent.tab()
+    await expect(pageLink).toHaveFocus()
+    await waitFor(() => expect(menu).not.toBeInTheDocument())
   },
 }
 
@@ -127,12 +150,12 @@ export const DenseNavigation768: Story = withViewportStory(DenseNavigation, 'pub
 export const DenseNavigation1024: Story = withViewportStory(DenseNavigation, 'public1024', 'Dense navigation / 1024')
 export const DenseNavigation1280: Story = withViewportStory(DenseNavigation, 'public1280', 'Dense navigation / 1280')
 export const DenseNavigation320Short: Story = withViewportStory(
-  DenseNavigation,
+  shortDenseNavigation,
   'public320Short',
   'Dense navigation / 320 short',
 )
 export const DenseNavigation375Short: Story = withViewportStory(
-  DenseNavigation,
+  shortDenseNavigation,
   'public375Short',
   'Dense navigation / 375 short',
 )
@@ -141,8 +164,6 @@ DenseNavigation320.play = runMobileDenseNavigationFlow
 DenseNavigation375.play = runMobileDenseNavigationFlow
 DenseNavigation640.play = runMobileDenseNavigationFlow
 DenseNavigation768.play = runMobileDenseNavigationFlow
-DenseNavigation320Short.play = runMobileDenseNavigationFlow
-DenseNavigation375Short.play = runMobileDenseNavigationFlow
 
 export const PreviewDataNoticeChrome320: Story = withViewportStory(
   previewDataNoticeChromeBase,

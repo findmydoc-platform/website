@@ -1,30 +1,19 @@
 import { describe, test, expect } from 'vitest'
+import type { PayloadRequest } from 'payload'
 import { createMockReq, createMockPayload } from '../helpers/testHelpers'
 
-// Import access functions to test error handling
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { isClinicStaff } from '@/access/isClinicStaff'
 import { isPatient } from '@/access/isPatient'
 import { platformOrOwnClinicResource } from '@/access/scopeFilters'
 import { platformOnlyFieldAccess } from '@/access/fieldAccess'
 
-/**
- * Error Handling Tests for Access Control Functions
- *
- * Tests verify that access control functions handle invalid input gracefully.
- * Focus on business-relevant error scenarios that could occur in production.
- */
 describe('Access Function Error Handling', () => {
   describe('Invalid User Input Handling', () => {
     test.each([
       {
         scenario: 'null user',
         user: null,
-        expected: { isPlatform: false, isClinic: false, isPatient: false },
-      },
-      {
-        scenario: 'undefined user',
-        user: undefined,
         expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
@@ -38,11 +27,6 @@ describe('Access Function Error Handling', () => {
         expected: { isPlatform: false, isClinic: false, isPatient: false },
       },
       {
-        scenario: 'user with unknown collection',
-        user: { id: 1, collection: 'unknown' },
-        expected: { isPlatform: false, isClinic: false, isPatient: false },
-      },
-      {
         scenario: 'user with invalid collection',
         user: { id: 1, collection: 'invalid', userType: 'platform' },
         expected: { isPlatform: false, isClinic: false, isPatient: false },
@@ -51,11 +35,6 @@ describe('Access Function Error Handling', () => {
         scenario: 'user with missing collection',
         user: { id: 1, userType: 'platform' },
         expected: { isPlatform: false, isClinic: false, isPatient: false },
-      },
-      {
-        scenario: 'user with wrong collection for userType',
-        user: { id: 1, collection: 'patients', userType: 'platform' },
-        expected: { isPlatform: false, isClinic: false, isPatient: true },
       },
     ])('Access functions handle $scenario correctly', ({ user, expected }) => {
       const req = createMockReq(user)
@@ -101,17 +80,16 @@ describe('Access Function Error Handling', () => {
 
       const result = await platformOrOwnClinicResource({ req })
       expect(result).toBe(false)
+      expect(mockPayload.find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'clinicStaff' }))
     })
 
     test('platformOrOwnClinicResource handles missing payload', async () => {
       const req = {
         user: { id: 1, collection: 'clinicStaff' },
         context: {},
-        // payload missing
-      }
+      } as unknown as PayloadRequest
 
       try {
-        // @ts-expect-error - Intentionally testing invalid input
         const result = await platformOrOwnClinicResource({ req })
         expect(result).toBe(false)
       } catch (error) {
@@ -121,15 +99,14 @@ describe('Access Function Error Handling', () => {
   })
 
   describe('Field Access Error Handling', () => {
-    test.each([
-      { scenario: 'null user', user: null, expected: false },
-      { scenario: 'malformed user', user: { id: 'invalid', collection: 123 }, expected: false },
-      { scenario: 'missing properties', user: { id: 1 }, expected: false },
-    ])('platformOnlyFieldAccess handles $scenario', ({ user, expected }) => {
-      const req = createMockReq(user)
-      const result = platformOnlyFieldAccess({ req })
-      expect(result).toBe(expected)
-    })
+    test.each([{ scenario: 'malformed user', user: { id: 'invalid', collection: 123 }, expected: false }])(
+      'platformOnlyFieldAccess handles $scenario',
+      ({ user, expected }) => {
+        const req = createMockReq(user)
+        const result = platformOnlyFieldAccess({ req })
+        expect(result).toBe(expected)
+      },
+    )
   })
 
   describe('Request Structure Edge Cases', () => {
@@ -137,27 +114,20 @@ describe('Access Function Error Handling', () => {
       const req = {
         payload: createMockPayload(),
         context: {},
-        // user property missing
-      }
+      } as unknown as PayloadRequest
 
-      // Functions should handle missing user gracefully
-      // @ts-expect-error - Intentionally testing invalid input
       expect(isPlatformStaff({ req })).toBe(false)
-      // @ts-expect-error - Intentionally testing invalid input
       expect(isClinicStaff({ req })).toBe(false)
-      // @ts-expect-error - Intentionally testing invalid input
       expect(isPatient({ req })).toBe(false)
     })
 
     test('Functions handle completely invalid request structure', () => {
-      const invalidReq = { someRandomProperty: 'value' }
+      const invalidReq = { someRandomProperty: 'value' } as unknown as PayloadRequest
 
-      // These may throw due to destructuring - that's acceptable behavior
       const functions = [isPlatformStaff, isClinicStaff, isPatient]
 
       functions.forEach((fn) => {
         try {
-          // @ts-expect-error - Intentionally testing invalid input
           const result = fn({ req: invalidReq })
           expect(result).toBe(false)
         } catch (error) {

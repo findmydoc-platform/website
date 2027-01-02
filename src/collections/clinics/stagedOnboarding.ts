@@ -35,7 +35,6 @@ export const readClinicPrimaryContact: FieldAccess<Clinic> = async (args) => {
   const { doc, id, req } = args
   if (req.payloadAPI !== 'MCP' || id === undefined) return true
 
-  // An MCP projection can omit the internal binding that identifies the staged application.
   const clinic = doc?.onboardingKey
     ? doc
     : await req.payload.findByID({

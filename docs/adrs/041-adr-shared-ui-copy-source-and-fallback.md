@@ -11,7 +11,7 @@
 
 ## Superseded by
 
-[ADR 044](./044-adr-website-runtime-product-ui-copy.md) supersedes the Website delivery and adoption decision. The remaining decisions in this record continue to apply.
+[ADR 044](./044-adr-website-runtime-product-ui-copy.md) supersedes the Website delivery and adoption decision. [ADR 045](./045-adr-optional-german-payload-admin.md) supersedes only the English-only Payload Admin rule. The remaining decisions continue to apply.
 
 ## Background
 

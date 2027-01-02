@@ -1,6 +1,6 @@
 import React from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 
 import type { AiImageDisclosureDisplay } from '@/components/molecules/AiImageDisclosureBadge'

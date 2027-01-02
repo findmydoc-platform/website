@@ -44,6 +44,46 @@ describe('seedChunkTask', () => {
     vi.unstubAllEnvs()
   })
 
+  it('refuses to activate demo doctors when the configured platform operator is missing', async () => {
+    const payload = createMockPayload()
+    const runId = 'missing-operator'
+    const queue = `seed:${runId}`
+    const input: SeedQueueJobInput = {
+      runId,
+      type: 'demo',
+      reset: false,
+      queue,
+      kind: 'collection',
+      collection: 'doctors',
+      fileName: 'doctors',
+      stepName: 'doctor-activation',
+      reqUserStableId: 'seed-platform-admin',
+    }
+    const api = payload as unknown as Payload
+    await saveSeedRunRecord(api, createSeedRunRecord({ ...input, totalJobs: 1 }))
+    await registerSeedRunJob(api, runId, {
+      ...input,
+      id: '1',
+      order: 1,
+      status: 'queued',
+      input,
+      createdAt: new Date().toISOString(),
+      created: 0,
+      updated: 0,
+      warnings: [],
+      failures: [],
+    })
+    payload.find.mockResolvedValue({ docs: [], totalDocs: 0 })
+    await expect(
+      seedChunkTask.handler({
+        input,
+        job: { id: '1' },
+        req: createMockReq(mockUsers.platform(), payload) as PayloadRequest,
+      }),
+    ).rejects.toThrow('Missing platformStaff')
+    expect(importCollection).not.toHaveBeenCalled()
+  })
+
   it('passes localized field metadata to collection imports', async () => {
     const payload = createMockPayload()
     const runId = 'seed-run-localized-posts'

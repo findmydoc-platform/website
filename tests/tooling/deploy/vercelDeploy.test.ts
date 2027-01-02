@@ -58,7 +58,7 @@ fi
         VERCEL_ORG_ID: 'org-test',
         VERCEL_PROJECT_ID: 'project-test',
         VERCEL_STUB_LOG: commandLog,
-        VERCEL_TOKEN: 'test-token', // pragma: allowlist secret
+        VERCEL_TOKEN: 'test-token',
       },
     }),
   }

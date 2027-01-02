@@ -86,15 +86,19 @@ describe('POST /api/form-bridge/[slug]', () => {
     vi.unstubAllEnvs()
   })
 
-  it('returns 400 for invalid request payload', async () => {
-    const response = await POST(makeRequest(['invalid']), { params: Promise.resolve({ slug: 'contact' }) })
-    const json = await response.json()
+  it.each([{ body: ['invalid'] }, { body: null }, { body: 'invalid' }, { body: 42 }, { body: false }])(
+    'returns 400 before looking up a form for payload $body',
+    async ({ body }) => {
+      const response = await POST(makeRequest(body), { params: Promise.resolve({ slug: 'contact' }) })
+      const json = await response.json()
 
-    expect(response.status).toBe(400)
-    expect(json.error).toMatch(/\S/)
-    expect(mockedGetForm).not.toHaveBeenCalled()
-    expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
-  })
+      expect(response.status).toBe(400)
+      expect(json.error).toMatch(/\S/)
+      expect(mockedGetForm).not.toHaveBeenCalled()
+      expect(mockedSubmitFormData).not.toHaveBeenCalled()
+      expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
+    },
+  )
 
   it('returns 404 when the form does not exist', async () => {
     mockedGetForm.mockResolvedValueOnce(null)
@@ -416,30 +420,21 @@ describe('POST /api/form-bridge/[slug]', () => {
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
   })
 
-  it('does not track form bridge events when PostHog analytics consent is missing', async () => {
+  it('submits the partner form without tracking when analytics consent is denied', async () => {
     postHogMocks.resolveAnalyticsConsent.mockResolvedValueOnce({ isAllowed: false })
     mockedGetForm.mockResolvedValueOnce({ id: 'form-123' } as unknown as Awaited<ReturnType<typeof getForm>>)
     mockedSubmitFormData.mockResolvedValueOnce({ id: 'submission-9' })
 
     const response = await POST(
-      makeRequest(
-        {
-          clinic_id: '42',
-          clinic_slug: 'berlin-health-clinic',
-          email: 'jane@example.com',
-          form_context: 'clinic_profile_inquiry',
-          message: 'I need help with treatment details.',
-          name: 'Jane Doe',
-          phone_number: '+49 30 123',
-        },
-        '/clinics/berlin-health-clinic',
-      ),
+      makeRequest({ email: 'clinic@example.com', form_context: 'clinic_partner_landing' }, '/partners/clinics'),
       {
         params: Promise.resolve({ slug: 'public-contact' }),
       },
     )
 
     expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toMatchObject({ success: true, data: { id: 'submission-9' } })
+    expect(postHogMocks.resolveAnalyticsConsent).toHaveBeenCalledOnce()
     expect(postHogMocks.resolveAnonymousPostHogActor).not.toHaveBeenCalled()
     expect(postHogMocks.clinicOnboardingInterestCreated).not.toHaveBeenCalled()
   })

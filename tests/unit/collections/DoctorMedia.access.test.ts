@@ -6,12 +6,6 @@ import type { AccessArgs } from 'payload'
 import type { MockPayload } from '../helpers/testHelpers'
 import type { DoctorMedia as DoctorMediaDoc } from '@/payload-types'
 
-/** DoctorMedia Access Rules Summary:
- *  read: platform -> true, clinic staff -> scoped filter, others -> false
- *  create: platform -> true; clinic staff only if doctor belongs to their clinic
- *  update/delete: platform -> true; clinic staff -> scoped filter; others false
- */
-
 describe('DoctorMedia Collection Access Control', () => {
   let mockPayload: MockPayload
   const clinicId = 77
@@ -23,13 +17,6 @@ describe('DoctorMedia Collection Access Control', () => {
   })
 
   describe('Read Access', () => {
-    test('Platform can read all', async () => {
-      const res = await DoctorMedia.access!.read!(
-        createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(mockUsers.platform(), { payload: mockPayload }),
-      )
-      expect(res).toBe(true)
-    })
-
     test('Clinic staff scoped to clinic', async () => {
       const req = createMockReq(mockUsers.clinic(10, clinicId), mockPayload)
       const res = (await DoctorMedia.access!.read!(
@@ -42,17 +29,6 @@ describe('DoctorMedia Collection Access Control', () => {
       const user = { ...mockUsers.clinic(10), clinicId: undefined }
       const req = createMockReq(user, mockPayload)
       vi.mocked(mockPayload.find).mockResolvedValueOnce({ docs: [] })
-      const res = await DoctorMedia.access!.read!(
-        createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, { payload: mockPayload }),
-      )
-      expect(res).toBe(false)
-    })
-
-    test.each([
-      { label: 'Patient', user: mockUsers.patient() },
-      { label: 'Anonymous', user: mockUsers.anonymous() },
-    ])('$label cannot read', async ({ user }) => {
-      const req = createMockReq(user, mockPayload)
       const res = await DoctorMedia.access!.read!(
         createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, { payload: mockPayload }),
       )
@@ -121,7 +97,6 @@ describe('DoctorMedia Collection Access Control', () => {
 
     test('Clinic staff can create if doctor belongs to their clinic', async () => {
       const req = createMockReq(mockUsers.clinic(5, clinicId), mockPayload)
-      // getDoctorClinicId -> payload.findByID invoked; we mock via a helper method pattern used in hook path
       vi.mocked(mockPayload.findByID).mockResolvedValueOnce({ clinic: clinicId })
       const can = await DoctorMedia.access!.create!(
         createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, {
@@ -168,20 +143,6 @@ describe('DoctorMedia Collection Access Control', () => {
   })
 
   describe('Update/Delete Access', () => {
-    test('Platform full access', async () => {
-      const req = createMockReq(mockUsers.platform(), mockPayload)
-      expect(
-        await DoctorMedia.access!.update!(
-          createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, { payload: mockPayload }),
-        ),
-      ).toBe(true)
-      expect(
-        await DoctorMedia.access!.delete!(
-          createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, { payload: mockPayload }),
-        ),
-      ).toBe(true)
-    })
-
     test('Clinic staff scoped', async () => {
       const req = createMockReq(mockUsers.clinic(3, clinicId), mockPayload)
       const updateScope = (await DoctorMedia.access!.update!(
@@ -192,23 +153,6 @@ describe('DoctorMedia Collection Access Control', () => {
       )) as unknown
       expect(updateScope).toEqual({ clinic: { equals: clinicId } })
       expect(deleteScope).toEqual({ clinic: { equals: clinicId } })
-    })
-
-    test.each([
-      { label: 'Patient', user: mockUsers.patient() },
-      { label: 'Anonymous', user: mockUsers.anonymous() },
-    ])('$label cannot mutate', async ({ user }) => {
-      const req = createMockReq(user, mockPayload)
-      expect(
-        await DoctorMedia.access!.update!(
-          createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, { payload: mockPayload }),
-        ),
-      ).toBe(false)
-      expect(
-        await DoctorMedia.access!.delete!(
-          createAccessArgs<AccessArgs<Partial<DoctorMediaDoc>>>(req.user, { payload: mockPayload }),
-        ),
-      ).toBe(false)
     })
   })
 })

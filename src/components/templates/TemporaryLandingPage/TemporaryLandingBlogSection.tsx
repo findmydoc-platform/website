@@ -28,9 +28,9 @@ export function TemporaryLandingBlogSection({
   return (
     <section
       aria-labelledby="temporary-landing-blog-heading"
-      className="mt-6 rounded-[24px] border border-white/74 bg-white/84 p-4 shadow-[0_28px_90px_-48px_rgba(15,23,42,0.26)] backdrop-blur-xl sm:p-5 lg:p-6"
+      className="@container mt-6 rounded-[24px] border border-white/74 bg-white/84 p-4 wrap-anywhere shadow-[0_28px_90px_-48px_rgba(15,23,42,0.26)] backdrop-blur-xl sm:p-5 lg:p-6"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+      <div className="flex flex-col gap-4 @lg:flex-row @lg:items-end @lg:justify-between @lg:gap-6">
         <div className="max-w-2xl">
           <Heading
             id="temporary-landing-blog-heading"
@@ -45,13 +45,13 @@ export function TemporaryLandingBlogSection({
         </div>
         <UiLink
           appearance="outline"
-          className="w-full shrink-0 border-slate-300 bg-white/80 sm:w-auto"
+          className="h-auto min-h-11 w-full shrink-0 border-slate-300 bg-white/80 whitespace-normal @lg:w-auto"
           href={ctaHref}
           label={ctaLabel}
         />
       </div>
 
-      <div className="mt-6 grid gap-6 sm:grid-cols-2 sm:gap-8 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 @lg:grid-cols-2 @lg:gap-8 @5xl:grid-cols-3">
         {posts.map((post) => (
           <BlogCard.Simple key={post.href} {...post} lang={postsLanguage} />
         ))}

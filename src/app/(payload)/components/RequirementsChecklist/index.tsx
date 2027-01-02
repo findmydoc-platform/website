@@ -12,13 +12,20 @@ export type RequirementsChecklistItem = Readonly<{
 }>
 
 type RequirementsChecklistProps = Readonly<{
+  completeSummary?: string
   inactiveSummary: string
   isEnforced: boolean
   items: readonly RequirementsChecklistItem[]
   title: string
 }>
 
-export function RequirementsChecklist({ inactiveSummary, isEnforced, items, title }: RequirementsChecklistProps) {
+export function RequirementsChecklist({
+  completeSummary = 'All requirements are complete.',
+  inactiveSummary,
+  isEnforced,
+  items,
+  title,
+}: RequirementsChecklistProps) {
   const titleId = useId()
   const hasError = items.some((item) => item.status === 'error')
   const isLoading = items.some((item) => item.status === 'loading')
@@ -39,7 +46,7 @@ export function RequirementsChecklist({ inactiveSummary, isEnforced, items, titl
       : isLoading
         ? 'Checking requirements…'
         : isReady
-          ? 'All requirements are complete.'
+          ? completeSummary
           : `${missingCount} ${missingCount === 1 ? 'requirement is' : 'requirements are'} incomplete.`
     : inactiveSummary
 

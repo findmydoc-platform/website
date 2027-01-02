@@ -82,21 +82,41 @@ export const Combobox: React.FC<ComboboxProps> = ({
       </PopoverTrigger>
       <PopoverContent
         className={cn(
-          'w-[--radix-popover-trigger-width] p-0',
-          fitViewport && 'flex max-h-[var(--radix-popover-content-available-height)] flex-col',
+          'p-0',
+          fitViewport
+            ? 'flex max-h-[var(--radix-popover-content-available-height)] w-[max(16rem,var(--radix-popover-trigger-width))] max-w-[var(--radix-popover-content-available-width)] flex-col wrap-anywhere'
+            : 'w-[--radix-popover-trigger-width]',
           contentClassName,
         )}
         align="start"
         collisionPadding={fitViewport ? 8 : undefined}
       >
-        <Command className={cn(fitViewport && 'min-h-0', className)}>
-          <CommandInput aria-label={searchAriaLabel ?? searchPlaceholder} placeholder={searchPlaceholder} />
-          <CommandList className={fitViewport ? 'min-h-0 overscroll-contain' : undefined}>
+        <Command className={cn(fitViewport && '@container min-h-0 overflow-y-auto overscroll-contain', className)}>
+          {fitViewport && (
+            <span
+              aria-hidden="true"
+              className="hidden px-3 pt-1 text-sm leading-tight text-supporting-foreground @max-[14rem]:block"
+            >
+              {searchPlaceholder}
+            </span>
+          )}
+          <CommandInput
+            aria-label={searchAriaLabel ?? searchPlaceholder}
+            placeholder={searchPlaceholder}
+            className={
+              fitViewport ? 'h-auto min-h-[44px] min-w-0 py-1 @max-[14rem]:placeholder:text-transparent' : undefined
+            }
+          />
+          <CommandList
+            label={ariaLabel ?? searchAriaLabel ?? searchPlaceholder}
+            className={fitViewport ? 'min-h-[44px]' : undefined}
+          >
             <CommandEmpty>{emptyLabel}</CommandEmpty>
-            <CommandGroup>
+            <CommandGroup className={fitViewport ? 'py-1' : undefined}>
               {options.map((opt) => (
                 <CommandItem
                   key={opt.value}
+                  className={fitViewport ? 'min-h-11' : undefined}
                   value={opt.value}
                   keywords={opt.keywords ?? [opt.label]}
                   onSelect={(nextValue) => {

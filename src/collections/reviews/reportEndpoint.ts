@@ -107,7 +107,6 @@ export const reviewReportPostHandler: PayloadHandler = async (req) => {
       return accepted(201)
     })
   } catch {
-    // The unique index arbitrates concurrent submissions. Read only the receipt identity after rollback.
     if (attemptedCreate && (await reportExists(req, where).catch(() => false))) return accepted(200)
     req.payload.logger.error({ event: 'review_report.submission_failed' }, 'Review report submission failed')
     return rejected('UNAVAILABLE', 503)

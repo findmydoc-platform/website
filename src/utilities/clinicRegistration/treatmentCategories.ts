@@ -47,11 +47,13 @@ export async function getClinicRegistrationTreatmentCategories(
   const specialtiesResult = await payload.find({
     collection: 'medical-specialties',
     depth: 0,
+    joins: false,
     locale,
     fallbackLocale: false,
     limit: 1000,
     overrideAccess: false,
     pagination: false,
+    where: { parentSpecialty: { exists: false } },
     select: {
       displayName: true,
       iconKey: true,

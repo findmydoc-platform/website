@@ -6,14 +6,18 @@ import { ArrowRight, Check, ChevronsUpDown, Search, SlidersHorizontal, Stethosco
 import { Button } from '@/components/atoms/button'
 import { Heading } from '@/components/atoms/Heading'
 import type { ClinicDetailDoctor, ClinicDetailTreatment } from '@/features/clinicDetail/contracts'
+import { ClinicMatchContext, ClinicMatchFilter } from './ClinicMatchFilter'
 import { ClinicProfileDoctorCard } from './ClinicProfileDoctorCard'
 import { ClinicProfilePagination } from './ClinicProfilePagination'
 import motion from './ClinicProfileMotion.module.css'
-import { visibleSpecialty } from './clinicProfileDisplay'
+import { matchesClinicSearch, visibleSpecialty } from './clinicProfileDisplay'
 import { cancelClinicMotionOnReduce, clinicMotionPreference } from './clinicProfileMotion'
 
 const treatmentCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor | undefined) =>
   item && 'category' in item ? item.category : undefined
+
+const directoryCategory = (item: ClinicDetailTreatment | ClinicDetailDoctor) =>
+  'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
 
 type ClinicProfileDirectoryProps = {
   selectedId: string | null
@@ -28,26 +32,43 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
   const [page, setPage] = React.useState(1)
   const [filterCue, setFilterCue] = React.useState(0)
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const resultsRef = React.useRef<HTMLParagraphElement>(null)
-  React.useEffect(() => cancelClinicMotionOnReduce(() => setFilterCue(0)), [])
+  const pendingPageFocus = React.useRef<number | null>(null)
+  const observeMotion = React.useCallback((directory: HTMLDivElement | null) => {
+    if (directory) return cancelClinicMotionOnReduce(() => setFilterCue(0))
+  }, [])
   const { type, items, selectedId, onSelect, onOpen, inPanel } = props
-  const categories = [
-    ...new Set(
-      items.map((item) => ('image' in item ? visibleSpecialty(item.specialty) : item.category || '')).filter(Boolean),
-    ),
-  ].sort((a, b) => a.localeCompare(b, copy.locale))
+  const filter = React.useContext(ClinicMatchContext)[type === 'doctors' ? 'doctor' : 'treatment']
+  const [referenceId, setReferenceId] = React.useState(filter?.referenceId)
+  if (referenceId !== filter?.referenceId) {
+    setReferenceId(filter?.referenceId)
+    setPage(1)
+    if (filter && category !== 'all') {
+      const available = items.filter((item) => filter.matches(item.id))
+      if (available.length && !available.some((item) => directoryCategory(item) === category)) setCategory('all')
+    }
+  }
+  const categories = [...new Set(items.map(directoryCategory).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, copy.locale),
+  )
   const filtered = items.filter((item) => {
-    const field = 'image' in item ? visibleSpecialty(item.specialty) : item.category || ''
+    const field = directoryCategory(item)
     const languages = 'languages' in item ? item.languages?.join(' ') || '' : ''
     return (
+      (!filter || filter.expanded || filter.matches(item.id)) &&
       (category === 'all' || category === field) &&
-      `${item.name} ${field} ${languages}`
-        .toLocaleLowerCase(copy.locale)
-        .includes(query.trim().toLocaleLowerCase(copy.locale))
+      matchesClinicSearch([item.name, field, languages], query, copy.locale)
     )
   })
   const pages = Math.ceil(filtered.length / 6)
   const currentPage = Math.min(page, Math.max(1, pages))
+  const focusPageResults = React.useCallback(
+    (results: HTMLParagraphElement | null) => {
+      if (!results || pendingPageFocus.current !== currentPage) return
+      pendingPageFocus.current = null
+      results.focus()
+    },
+    [currentPage],
+  )
   const shown = inPanel ? filtered : filtered.slice((currentPage - 1) * 6, currentPage * 6)
   const label = type === 'doctors' ? copy.doctors.tab : copy.treatments.heading
   const confirmFilter = () => {
@@ -61,7 +82,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
     searchRef.current?.focus({ preventScroll: true })
   }
   return (
-    <div>
+    <div ref={observeMotion}>
       {!inPanel ? (
         <Heading
           as="h2"
@@ -79,7 +100,18 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
         </p>
       ) : (
         <>
-          <div className={`flex flex-col gap-3 sm:flex-row ${inPanel ? '' : 'mt-6'}`}>
+          {filter && (
+            <div className={inPanel ? undefined : 'mt-6'}>
+              <ClinicMatchFilter
+                filter={filter}
+                onToggle={() => {
+                  setPage(1)
+                  confirmFilter()
+                }}
+              />
+            </div>
+          )}
+          <div className={`flex flex-col gap-3 sm:flex-row ${inPanel || filter ? '' : 'mt-6'}`}>
             <div className="relative flex-1">
               <label>
                 <Search
@@ -150,7 +182,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
             </label>
           </div>
           <p
-            ref={resultsRef}
+            ref={focusPageResults}
             tabIndex={-1}
             role="status"
             className="mt-4 text-[11px] leading-relaxed text-foreground/80"
@@ -176,6 +208,7 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                     key={item.id}
                     item={item}
                     compact
+                    incompatible={filter && !filter.matches(item.id)}
                     selected={selectedId === item.id}
                     onOpen={(element) => onOpen(item.id, element)}
                     onSelect={() => onSelect(item.id)}
@@ -213,6 +246,13 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
                               {item.name}
                             </Button>
                           </Heading>
+                          {item.offerDetails?.summary ? (
+                            <p
+                              className={`${motion.quietText} mt-1 line-clamp-3 text-sm leading-[1.6] [overflow-wrap:anywhere]`}
+                            >
+                              {item.offerDetails.summary}
+                            </p>
+                          ) : null}
                         </div>
                         {item.priceFrom != null ? (
                           <strong className="text-sm text-secondary @min-[480px]:pt-2 @min-[480px]:text-[15px]">
@@ -272,8 +312,8 @@ export function ClinicProfileDirectory(props: ClinicProfileDirectoryProps) {
               pageCount={pages}
               label={type === 'doctors' ? copy.directory.doctorPages : copy.directory.treatmentPages}
               onChange={(nextPage) => {
+                pendingPageFocus.current = nextPage
                 setPage(nextPage)
-                requestAnimationFrame(() => resultsRef.current?.focus())
               }}
             />
           ) : null}

@@ -3,25 +3,24 @@ import type { StaticImageData } from 'next/image'
 import type { ElementType, Ref } from 'react'
 
 export interface Props {
-  /** Optional disclosure for the rendered image. */
   aiDisclosure?: AiImageDisclosureDisplay
   alt?: string
   className?: string
-  fill?: boolean // for NextImage only
+  fill?: boolean
   htmlElement?: ElementType | null
   imgClassName?: string
   onClick?: () => void
   onError?: () => void
   onLoad?: () => void
-  loading?: 'lazy' | 'eager' // for NextImage only
-  preload?: boolean // for NextImage only
-  priority?: boolean // for NextImage only
-  quality?: number // for NextImage only
+  loading?: 'lazy' | 'eager'
+  preload?: boolean
+  priority?: boolean
+  quality?: number
   ref?: Ref<HTMLImageElement | HTMLVideoElement | null>
   src?: StaticImageData | string
   width?: number
   height?: number
-  size?: string // for NextImage only
+  size?: string
   videoClassName?: string
   type?: 'video' | 'image'
 }

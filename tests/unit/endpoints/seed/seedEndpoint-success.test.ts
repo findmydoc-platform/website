@@ -275,6 +275,28 @@ describe('seed endpoints success paths', () => {
       expectedTags: ['collection:posts'],
     },
     {
+      label: 'clinic media',
+      job: {
+        kind: 'collection' as const,
+        stepName: 'clinic-media',
+        title: 'Seed clinic media',
+        collection: 'clinicMedia' as const,
+        fileName: 'clinicMedia',
+      },
+      expectedTags: ['surface:clinic-detail', 'surface:listing-comparison'],
+    },
+    {
+      label: 'doctor media',
+      job: {
+        kind: 'collection' as const,
+        stepName: 'doctor-media',
+        title: 'Seed doctor media',
+        collection: 'doctorMedia' as const,
+        fileName: 'doctorMedia',
+      },
+      expectedTags: ['surface:clinic-detail'],
+    },
+    {
       label: 'globals',
       job: {
         kind: 'globals' as const,
@@ -890,6 +912,36 @@ describe('seed endpoints success paths', () => {
     expect(revalidatePath).not.toHaveBeenCalledWith('/pages-sitemap.xml')
   })
 
+  it.each(['doctors', 'doctortreatments'] as const)(
+    'refreshes listings after a partial %s import',
+    async (collection) => {
+      const { payload } = makePayloadReq({})
+      const runId = `seed-run-${collection}`
+      const api = payload as unknown as Payload
+      await createActiveSeedRun(payload, runId, '1', {
+        kind: 'collection',
+        collection,
+        stepName: collection,
+        title: collection,
+      })
+      const record = (await loadSeedRunRecord(api, runId))!
+      record.status = 'partial'
+      record.jobs[0]!.status = 'failed'
+      record.jobs[0]!.updated = 1
+      await saveSeedRunRecord(api, record)
+      await finalizeSeedRunPublicCaches(api, {
+        ...record,
+        progress: { completed: 1, total: 1, percent: 100 },
+        jobIds: ['1'],
+        hasActiveJob: false,
+      })
+      expect(revalidateTag).toHaveBeenCalledWith('surface:clinic-detail', { expire: 0 })
+      expect(revalidateTag).toHaveBeenCalledWith('surface:listing-comparison', { expire: 0 })
+      expect(revalidatePath).toHaveBeenCalledWith('/listing-comparison')
+      expect(revalidatePath).toHaveBeenCalledWith('/pages-sitemap.xml')
+    },
+  )
+
   it('flushes published platform content media consumers after a seed write', async () => {
     const { payload } = makePayloadReq({})
     const runId = 'seed-run-platform-content-media'
@@ -1291,7 +1343,7 @@ describe('seed endpoints success paths', () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it('does not flush rejected or cancelled seed runs with no public-affecting work', async () => {
+  it('does not flush a cancelled seed run with no public-affecting work', async () => {
     const { payload } = makePayloadReq({})
     const runId = 'seed-run-cancelled-private'
     const queue = `seed:${runId}`

@@ -107,9 +107,6 @@ is_import_export_plugin_index_runtime_only_change() {
   return 0
 }
 
-# Generated plugin collection access changes runtime authorization only. Keep
-# this allowlist deliberately narrow so field or plugin-option changes still
-# reach Payload's migration alignment check.
 is_plugin_collection_access_only_change() {
   local diff
   local diff_line
@@ -148,9 +145,6 @@ is_plugin_collection_access_only_change() {
   return 0
 }
 
-# This dedicated module may change only the target allowlist and runtime access
-# wiring. Any other plugin option remains schema-relevant and reaches Payload's
-# migration alignment check.
 is_import_export_plugin_module_runtime_only_change() {
   local diff
   local diff_line
@@ -218,9 +212,6 @@ is_runtime_only_collection_change() {
   return 0
 }
 
-# Prettier-only changes do not affect the persisted Payload schema. The
-# whitespace check handles simple changes without starting Prettier; the second
-# comparison recognizes formatter upgrades that also reflow lines.
 is_format_only_change() {
   local file_path="$1"
 
@@ -233,7 +224,6 @@ is_format_only_change() {
     cmp -s - "${file_path}"
 }
 
-# Payload's top-level upload parser limit controls request handling, not persisted fields.
 is_upload_policy_only_payload_config_change() {
   local diff
   local diff_line
@@ -263,7 +253,6 @@ is_upload_policy_only_payload_config_change() {
   return 0
 }
 
-# Endpoint registrations change Payload runtime routing, not the persisted database schema.
 is_endpoint_only_payload_config_change() {
   local diff
   local diff_line

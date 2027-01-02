@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
+import { confirmTokenHash } from '@/auth/browser/confirmTokenHash'
+import type { TokenHashFlow } from '@/auth/utilities/tokenHashDestinations'
 import { Alert } from '@/components/atoms/alert'
 import { Button } from '@/components/atoms/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/atoms/card'
-
-type TokenHashFlow = 'invite' | 'recovery'
 
 export function ConfirmTokenHashForm({ type }: Readonly<{ type: TokenHashFlow }>) {
   const [pending, setPending] = useState(false)
@@ -16,19 +16,12 @@ export function ConfirmTokenHashForm({ type }: Readonly<{ type: TokenHashFlow }>
     setPending(true)
     setError(false)
     try {
-      const response = await fetch('/api/auth/callback', {
-        body: '{}',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-        redirect: 'error',
-      })
-      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>
-      if (!response.ok || typeof body.redirectTo !== 'string' || !body.redirectTo.startsWith('/')) {
+      const result = await confirmTokenHash(type)
+      if (!result) {
         setError(true)
         return
       }
-      window.location.assign(body.redirectTo)
+      window.location.assign(result)
     } catch {
       setError(true)
     } finally {
@@ -53,7 +46,7 @@ export function ConfirmTokenHashForm({ type }: Readonly<{ type: TokenHashFlow }>
               This link is invalid or has expired. Request a new email to continue.
             </Alert>
           ) : null}
-          <Button className="w-full" disabled={pending} onClick={confirm}>
+          <Button className="w-full" disabled={pending} onClick={() => void confirm()}>
             {pending ? 'Confirming...' : type === 'invite' ? 'Continue invitation' : 'Continue password reset'}
           </Button>
           <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline" href="/">

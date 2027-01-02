@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test'
 import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import type { LoginResponse, LoginError, LoginRequest } from '@/components/organisms/Auth/types/loginTypes'
 import { withMockRouter } from '@/stories/utils/routerDecorator'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { withViewportStory } from '@/stories/utils/viewportMatrix'
 
 const mockPendingLoginHandler = (_data: LoginRequest): Promise<LoginResponse> => new Promise(() => undefined)
@@ -42,7 +42,7 @@ type Story = StoryObj<typeof meta>
 export const PlatformLogin: Story = {
   args: {
     loginHandler: mockPendingLoginHandler,
-    children: null, // Satisfy required prop
+    children: null,
   },
   render: (args) => (
     <LoginForm.Root {...args}>
@@ -82,7 +82,7 @@ export const PlatformLogin: Story = {
 export const InvalidCredentials: Story = {
   args: {
     loginHandler: mockInvalidCredentials,
-    children: null, // Satisfy required prop
+    children: null,
   },
   render: (args) => (
     <LoginForm.Root {...args}>
@@ -150,7 +150,7 @@ export const ValidationAndSubmit: Story = {
 
 export const MaintenanceBanner: Story = {
   args: {
-    children: null, // Satisfy required prop
+    children: null,
   },
   render: (args) => (
     <LoginForm.Root {...args}>

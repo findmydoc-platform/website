@@ -5,9 +5,7 @@ import { CircleCheck, CircleX, ExternalLink, Info, TriangleAlert, type LucideIco
 
 import './index.scss'
 
-const ADMIN_NOTICE_VARIANTS = ['info', 'success', 'warning', 'error'] as const
-
-export type AdminNoticeVariant = (typeof ADMIN_NOTICE_VARIANTS)[number]
+export type AdminNoticeVariant = 'info' | 'success' | 'warning' | 'error'
 
 export type AdminNoticeGuideLink = Readonly<{
   href: string

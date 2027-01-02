@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { setCookieConsent } from '../helpers/cookieConsent'
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { confirmInquiryPreparationEmail } from '../helpers/confirmInquiryPreparationEmail'
+import { expectInquiryCorrection } from '../helpers/inquiryPreparationNotices'
 import { registerInquiryPreparationRuntime } from '../helpers/inquiryPreparationRuntime'
 import { resolvePlaywrightBaseURL } from '../../../scripts/test-env.mjs'
 
@@ -45,7 +46,7 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         }
         const registered = await context.request.post('/api/auth/register/patient', {
           headers: { Origin: origin },
-          data: { email, password: 'SyntheticPatient123', firstName: 'Layout', lastName: 'Patient' }, // pragma: allowlist secret
+          data: { email, password: 'SyntheticPatient123', firstName: 'Layout', lastName: 'Patient' },
         })
         expect(registered.status()).toBe(200)
         await runtime.fixtureCommand('worker')
@@ -53,7 +54,6 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         expect(link).toBeTruthy()
         const failingClinic = fails ? destinations.at(-1)! : undefined
         if (failingClinic) await runtime.fixtureCommand('pending', failingClinic.id)
-        // Record layout entries in the real browser, with the request owners left intact.
         await page.addInitScript(() => {
           const shifts: Array<{ value: number; time: number; recentInput: boolean; sources: string[] }> = []
           Object.assign(window, { inquiryLayoutShifts: shifts })
@@ -90,8 +90,7 @@ test('keeps the inquiry return stable for single and multiple outcomes on mobile
         await expect(heading).toBeVisible()
         const before = (await heading.boundingBox())!.y + (await page.evaluate(() => window.scrollY))
         await expect.poll(() => posts).toBe(count)
-        if (failingClinic)
-          await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible()
+        if (failingClinic) await expectInquiryCorrection(page, failingClinic.name)
         else await expect(page.getByText(destinations[0]!.name, { exact: true }).last()).toBeVisible()
         await page.waitForTimeout(1800)
         const after = (await heading.boundingBox())!.y + (await page.evaluate(() => window.scrollY))

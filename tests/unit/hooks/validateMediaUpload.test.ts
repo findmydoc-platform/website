@@ -1,6 +1,6 @@
 import { beforeOperationValidateMediaUpload } from '@/hooks/media/validateMediaUpload'
 import { galleryMediaImageMimeTypes, standardMediaImageMimeTypes } from '@/collections/common/mediaCollection'
-import { MEDIA_UPLOAD_MAX_BYTES, MEDIA_UPLOAD_TOO_LARGE_MESSAGE } from '@/config/mediaUploadPolicy'
+import { MEDIA_UPLOAD_TOO_LARGE_MESSAGE } from '@/config/mediaUploadPolicy'
 import { describe, expect, it } from 'vitest'
 
 const TINY_PNG = Buffer.from(
@@ -21,10 +21,11 @@ const runValidation = (
 }
 
 describe('beforeOperationValidateMediaUpload', () => {
-  it('rejects files larger than 4 MB with HTTP 413', async () => {
-    await expect(runValidation({ mimetype: 'image/png', size: MEDIA_UPLOAD_MAX_BYTES + 1 })).rejects.toThrowError(
-      expect.objectContaining({ message: MEDIA_UPLOAD_TOO_LARGE_MESSAGE, status: 413 }),
-    )
+  it('rejects files larger than 4 MiB with HTTP 413', async () => {
+    await expect(runValidation({ mimetype: 'image/png', size: 4194305 })).rejects.toMatchObject({
+      message: MEDIA_UPLOAD_TOO_LARGE_MESSAGE,
+      status: 413,
+    })
   })
 
   it('rejects unsupported gallery formats with HTTP 400 and the gallery format list', async () => {

@@ -1,7 +1,7 @@
 import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React, { useId } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { Heading } from '@/components/atoms/Heading'
 import { FallbackImage } from '@/components/atoms/FallbackImage'
 import { resolveAvatarPlaceholder } from '@/utilities/placeholders/avatar'
@@ -15,11 +15,6 @@ export type OverlayProps = BlogCardBaseProps & {
   overlayOpacity?: number
 }
 
-/**
- * Overlay variant: Featured card with full-bleed image and gradient overlay (21:9 aspect ratio)
- * Used for: Featured/latest article at top of blog listing page
- * Visual: Category badge top-left, large title over image with gradient, author info at bottom
- */
 export const Overlay: React.FC<OverlayProps> = ({
   title,
   excerpt,

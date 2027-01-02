@@ -58,6 +58,7 @@ user-facing UI, mobile behavior, accessibility, SEO, web vitals, or complex busi
 - [ ] `pnpm check`:
 - [ ] `pnpm build`:
 - [ ] Focused tests:
+- [ ] Mutation testing: Generate this row with `pnpm test:mutation:report`.
 - [ ] UI/mobile QA:
 - [ ] Security/privacy review:
 - [ ] Migration/schema check:

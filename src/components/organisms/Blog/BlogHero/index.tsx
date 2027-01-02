@@ -13,17 +13,6 @@ export type BlogHeroProps = {
   className?: string
 }
 
-/**
- * BlogHero Component
- *
- * Hero banner for blog listing page with a calm clinic interior photo.
- * Features:
- * - Compact editorial title area
- * - Washed photo background kept secondary behind the copy
- * - Centered narrow copy with a left-anchored desktop copy block
- *
- * Used on: Blog listing page (/posts)
- */
 export const BlogHero: React.FC<BlogHeroProps> = ({
   title = 'Our Blog',
   subtitle = 'Expert insights, practical guidance, and the latest updates in health and medicine.',
@@ -57,7 +46,6 @@ export const BlogHero: React.FC<BlogHeroProps> = ({
       >
         <div className="absolute inset-0 z-0 bg-white/70" aria-hidden="true" />
 
-        {/* Content */}
         <Container
           className={cn(
             'relative z-10 flex flex-col items-center justify-center py-12 text-center sm:py-14 lg:items-start lg:text-left',

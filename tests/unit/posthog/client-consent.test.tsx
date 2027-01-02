@@ -1,7 +1,6 @@
-// @vitest-environment jsdom
-
 import '@testing-library/jest-dom'
 import React from 'react'
+import { gunzipSync } from 'node:zlib'
 import { locks } from 'node:worker_threads'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ usePathname: () => '/clinics/synthetic-clinic', useRouter: () => router }))
 vi.mock('@/auth/utilities/loginHandler', () => ({ handleLogin: vi.fn() }))
+
+const fetchTransport = vi.fn<typeof fetch>()
 
 const profile = {
   clinic_id: '42',
@@ -20,7 +21,6 @@ const profile = {
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()
-  // Keep the installed SDK implementation, with a fresh instance for each browser lifecycle.
   vi.doMock('posthog-js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('posthog-js')>()
     return { ...actual, default: new actual.PostHog() }
@@ -51,10 +51,8 @@ beforeEach(() => {
   )
   vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_synthetic_consent_test')
   vi.stubEnv('NEXT_PUBLIC_POSTHOG_HOST', 'https://analytics.example.test')
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response('{}', { status: 200 })),
-  )
+  fetchTransport.mockReset().mockImplementation(async () => new Response('{}', { status: 200 }))
+  vi.stubGlobal('fetch', fetchTransport)
   vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(() => {})
   Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: vi.fn(() => true) })
   Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
@@ -391,8 +389,7 @@ describe('browser consent with the installed PostHog SDK', () => {
     async (authenticated) => {
       const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
       const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
-      const { submitClinicContactRequest } =
-        await import('@/app/(frontend)/clinics/[slug]/ClinicDetailClientAdapter.client')
+      const { submitClinicContactRequest } = await import('@/features/clinicDetail/contactRequest')
 
       const { default: sdk } = await import('posthog-js')
       const requests: { endpoint: string; payload: Record<string, unknown> }[] = []
@@ -402,7 +399,11 @@ describe('browser consent with the installed PostHog SDK', () => {
           JSON.stringify(
             authenticated
               ? { id: 'synthetic-inquiry' }
-              : { status: 'saved-not-sent', reference: 'synthetic-inquiry', expiresAt: '2026-11-14T12:00:00.000Z' },
+              : {
+                  status: 'saved-not-sent',
+                  reference: 'd2a4b456-80eb-4f3d-a6bf-6c8fe8106b9a',
+                  expiresAt: '2026-11-14T12:00:00.000Z',
+                },
           ),
           { status: 200 },
         )
@@ -503,13 +504,34 @@ describe('browser consent with the installed PostHog SDK', () => {
     const { CookieConsentClientAdapter } = await import('@/features/cookieConsent/CookieConsentClientAdapter.client')
     const { DEFAULT_COOKIE_CONSENT_CONFIG } = await import('@/features/cookieConsent')
 
+    const { readCookieConsentFromDocument } = await import('@/features/cookieConsent/cookie')
+    const { postHogBrowserEvents } = await import('@/posthog/client-api')
     const { default: sdk } = await import('posthog-js')
     const view = render(<CookieConsentClientAdapter config={DEFAULT_COOKIE_CONSENT_CONFIG} initialConsent={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Accept all' }))
+    const consent = readCookieConsentFromDocument(DEFAULT_COOKIE_CONSENT_CONFIG.consentVersion)
     const session = sdk.get_session_id()
     view.unmount()
     render(<CookieConsentClientAdapter config={DEFAULT_COOKIE_CONSENT_CONFIG} initialConsent={null} />)
+    expect(consent?.choice).toBe('accepted')
+    expect(readCookieConsentFromDocument(DEFAULT_COOKIE_CONSENT_CONFIG.consentVersion)).toEqual(consent)
     expect(sdk.get_session_id()).toBe(session)
+
+    const deliveredEvents: { event?: string }[] = []
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
+      const body = init?.body
+      const json = body instanceof ArrayBuffer ? gunzipSync(new Uint8Array(body)).toString() : body
+      if (typeof json === 'string' && json.startsWith('{')) {
+        const payload = JSON.parse(json) as { batch?: { event: string }[]; event?: string }
+        deliveredEvents.push(...(payload.batch ?? [payload]))
+      }
+      return new Response('{}', { status: 200 })
+    })
+
+    postHogBrowserEvents.clinicProfileViewed(profile)
+    await act(async () => vi.advanceTimersByTimeAsync(10_000))
+
+    expect(deliveredEvents.filter(({ event }) => event === 'clinic_profile_viewed')).toHaveLength(1)
   })
 
   it('restores accepted consent through the real consent controller', async () => {

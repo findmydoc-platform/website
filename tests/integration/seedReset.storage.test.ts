@@ -23,13 +23,14 @@ import {
 } from '@/features/inquiryCommunication/service'
 import { createS3InquiryAttachmentStorage } from '@/features/inquiryCommunication/storage'
 import { createInquiryModerationReport } from '@/features/inquiryModeration/service'
+import { withPreparationStorage } from '@/features/inquiryPreparations/context'
 import { placeInquiryLegalHold } from '@/features/inquiryRetention/service'
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 import { runDemoSeeds } from '@/endpoints/seed/demo'
 import { runBaselineSeeds } from '@/endpoints/seed/baseline'
 import * as provisioning from '@/auth/utilities/supabaseProvision'
 import { createTinyPngFile } from '../fixtures/mediaFile'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import {
   asClinicScopedPayloadUser,
@@ -55,7 +56,7 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
 
   it('removes complete demo aggregates and files, preserves accounts, and supports reseeding', async () => {
     const city = (await payload.find({ collection: 'cities', limit: 1, overrideAccess: true })).docs[0]!
-    const { clinic, doctor } = await createClinicFixture(payload, city.id, { slugPrefix: 'seed-reset' })
+    const { clinic, doctor } = await createPublicClinicFixture(payload, city.id, { slugPrefix: 'seed-reset' })
     const patient = await createPatientTestUser(payload, { emailPrefix: 'seed-reset-patient' })
     const req = await createLocalReq({ user: asPayloadPatientUser(patient) }, payload)
     const created = await createVerifiedPatientInquiry(req, {
@@ -177,7 +178,6 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       showHiddenFields: true,
       depth: 0,
     })
-    // Upload hooks populate required storage paths and gallery storage keys.
     const gallery = await payload.create({
       collection: 'clinicGalleryMedia',
       overrideAccess: true,
@@ -315,6 +315,41 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
     ).docs[0]!
     vi.clearAllMocks()
 
+    const storageReq = await createLocalReq({}, payload)
+    const preparation = await withPreparationStorage(storageReq, () =>
+      payload.create({
+        collection: 'inquiryPreparations',
+        req: storageReq,
+        overrideAccess: true,
+        data: {
+          environment: 'test',
+          reference: crypto.randomUUID(),
+          submissionKey: crypto.randomUUID(),
+          originAttemptKey: crypto.randomUUID(),
+          groupBinding: crypto.randomUUID(),
+          authorizedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          doctor: doctor.id,
+        },
+      }),
+    )
+    const onPrepared = vi.fn()
+    await expect(resetCollections(payload, 'demo', { onPrepared })).rejects.toThrow(/pending inquiry/i)
+    expect(onPrepared).not.toHaveBeenCalled()
+    expect(
+      await payload.findByID({ collection: 'doctors', id: doctor.id, depth: 0, overrideAccess: true }),
+    ).toBeDefined()
+    for (const key of removedKeys) expect((await fetch(objectUrl(key))).status).toBe(200)
+
+    await withPreparationStorage(storageReq, () =>
+      payload.update({
+        collection: 'inquiryPreparations',
+        req: storageReq,
+        overrideAccess: true,
+        id: preparation.id,
+        data: { expiresAt: new Date(Date.now() - 1000).toISOString() },
+      }),
+    )
     await resetCollections(payload, 'demo')
 
     for (const collection of [
@@ -333,6 +368,8 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       'clinicGalleryEntries',
       'clinicGalleryMedia',
       'clinics',
+      'doctortreatments',
+      'clinictreatments',
       'doctors',
       'doctorMedia',
       'clinicMedia',
@@ -444,7 +481,6 @@ describe('complete seed reset with PostgreSQL and test storage', () => {
       },
       data: { alt: 'Outdated hero' },
     })
-    // Simulate a legacy record without a document prefix after uploading under the collection prefix.
     const changedMedia = await payload.update({
       collection: 'platformContentMedia',
       id: heroId,

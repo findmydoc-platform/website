@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import {
   consumeAuthFlash,
   getAuthFlashMessage,
@@ -10,12 +10,8 @@ import {
 import { Alert } from '@/components/atoms/alert'
 
 export function AuthFlashStatus({ messages }: { messages?: Record<AuthFlashKind, string> }) {
-  const [flash, setFlash] = useState<AuthFlashPayload | null>(null)
-
-  useEffect(() => {
-    const nextFlash = consumeAuthFlash()
-    if (nextFlash) setFlash(nextFlash)
-  }, [])
+  const [reader] = useState(createAuthFlashReader)
+  const flash = useSyncExternalStore(reader.subscribe, reader.getSnapshot, () => null)
 
   if (!flash) return null
   const message = messages?.[flash.kind] ?? getAuthFlashMessage(flash)
@@ -27,4 +23,22 @@ export function AuthFlashStatus({ messages }: { messages?: Record<AuthFlashKind,
       </Alert>
     </div>
   )
+}
+
+function createAuthFlashReader() {
+  let flash: AuthFlashPayload | null = null
+  let consumed = false
+
+  return {
+    getSnapshot: () => flash,
+    subscribe(onFlashReady: () => void) {
+      if (!consumed) {
+        consumed = true
+        flash = consumeAuthFlash()
+        if (flash) onFlashReady()
+      }
+
+      return () => {}
+    },
+  }
 }

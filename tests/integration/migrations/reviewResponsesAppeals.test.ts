@@ -15,17 +15,26 @@ describe('reviewResponses and reviewAppeals migration', () => {
     expect(migrationSource).toContain('CREATE UNIQUE INDEX "review_appeals_review_idx"')
   })
 
-  it('anonymizes deleted staff actors in current and version relation tables', () => {
+  it('defines cascading staff foreign keys in the current and version relation tables', () => {
+    const relationTables = [
+      'review_responses_rels',
+      '_review_responses_v_rels',
+      'review_appeals_rels',
+      '_review_appeals_v_rels',
+    ]
+    const staffTables = ['platform_staff', 'clinic_staff']
     const actorForeignKeys = migrationSource
       .split('\n')
-      .filter(
-        (line) => line.includes('_rels_') && (line.includes('platform_staff_fk') || line.includes('clinic_staff_fk')),
-      )
+      .map((line) => line.trim())
+      .filter((line) => line.includes('_rels_') && /_(?:platform|clinic)_staff_fk"/u.test(line))
 
-    expect(actorForeignKeys).toHaveLength(8)
-    for (const foreignKey of actorForeignKeys) {
-      expect(foreignKey).toContain('ON DELETE cascade')
-    }
+    const expectedForeignKeys = relationTables.flatMap((relationTable) =>
+      staffTables.map(
+        (staffTable) =>
+          `ALTER TABLE "${relationTable}" ADD CONSTRAINT "${relationTable}_${staffTable}_fk" FOREIGN KEY ("${staffTable}_id") REFERENCES "public"."${staffTable}"("id") ON DELETE cascade ON UPDATE no action;`,
+      ),
+    )
+    expect(actorForeignKeys.sort()).toEqual(expectedForeignKeys.sort())
   })
 
   it('keeps the migration additive for existing review and clinic data', () => {

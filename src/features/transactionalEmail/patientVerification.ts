@@ -53,7 +53,6 @@ function sameIdentity(user: User | null, action: AuthAction, observedAt: number,
   )
 }
 
-/** Auth supplies the private action authority; delivery resolves only its current bound identity. */
 export function createPatientVerificationCatalogEntry(dependencies: Dependencies): CatalogEntry<Command> {
   const now = dependencies.now ?? Date.now
   async function load(command: Command): Promise<{ action: AuthAction; email: string; admin: Admin } | null> {

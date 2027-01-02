@@ -12,9 +12,9 @@ import { LandingFeatures } from '@/components/organisms/Landing/LandingFeatures'
 import { LandingTestimonials } from '@/components/organisms/Landing/LandingTestimonials'
 import { ScrollReveal } from '@/components/molecules/ScrollReveal'
 import { LocalizedPublicContactSection } from '@/features/contactRequests/LocalizedPublicContactSection'
+import { CookieConsentLauncherSlot } from '@/features/cookieConsent/CookieConsentLauncherSlot.client'
 import { CmsLanguageSwitchRoute } from '@/features/languageSwitch/CmsLanguageSwitchRoute.client'
 import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
-import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { BLOG_ARCHIVE_PATHS } from '@/i18n/blogArchivePath'
 import { HOME_PATHS, informationalCopyHref, informationalLanguageTargets } from '@/i18n/informationalCopyPaths'
 import { LISTING_COMPARISON_PATHS } from '@/i18n/listingComparisonPath'
@@ -86,8 +86,7 @@ export async function renderFullHome(
   const normalizedPosts = await localizeArchiveCards(posts, locale, blog, { previewRoot, aiImageDisclosureSettings })
 
   return (
-    <article lang={locale}>
-      <CmsDocumentLanguage locale={locale} />
+    <article lang={locale} data-document-language={locale}>
       <CmsLanguageSwitchRoute
         locale={locale}
         targets={informationalLanguageTargets(
@@ -260,6 +259,7 @@ export async function renderFullHome(
           />
         </ScrollReveal>
       )}
+      <CookieConsentLauncherSlot />
     </article>
   )
 }

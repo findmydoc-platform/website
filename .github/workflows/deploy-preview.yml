@@ -3,7 +3,7 @@ name: Deploy Preview
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'deploy-preview' && '-labels' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NODE_VERSION: 24.22.3
@@ -90,12 +90,15 @@ jobs:
   deploy-preview:
     name: Deploy Preview
     needs: paths
+    outputs:
+      deploymentUrl: ${{ steps.vercel_preview.outputs.deploymentUrl }}
+      publishWorkspace: ${{ steps.vercel_preview.outputs.publishWorkspace }}
     # Preview deploys need Vercel secrets, so only trusted sources may run them.
     if: >-
       always() &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref_name == 'main') ||
-      (github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) &&
+      (github.event_name == 'pull_request' && github.event.pull_request.draft == false && contains(github.event.pull_request.labels.*.name, 'deploy-preview') && (github.event.action != 'labeled' || github.event.label.name == 'deploy-preview') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) &&
       (needs.paths.result != 'success' || needs.paths.outputs.deployable != 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -148,6 +151,8 @@ jobs:
           DATABASE_URI: ${{ secrets.DATABASE_URI }}
           DEPLOYMENT_COMMIT_SHA: ${{ steps.deployment_metadata.outputs.commit_sha }}
           DEPLOYMENT_ENVIRONMENT: preview
+          PREVIEW_ALIAS_RESERVED: ${{ vars.PREVIEW_ALIAS_RESERVATION != '' }}
+          WORKSPACE_PREVIEW_PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PREVIEW_ALIAS_RESERVATION == '' && vars.WEBSITE_PREVIEW_FEDERATION != '' }}
           EXPECTED_VERCEL_PROJECT_ID: ${{ env.EXPECTED_VERCEL_PROJECT_ID }}
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_READ_TOKEN }}
           PAYLOAD_SECRET: ${{ secrets.PAYLOAD_SECRET }}
@@ -158,7 +163,7 @@ jobs:
 
       - name: Set Preview Alias
         id: preview_alias
-        if: github.event_name == 'push' && github.ref_name == 'main' && vars.PREVIEW_ALIAS_RESERVATION == ''
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PREVIEW_ALIAS_RESERVATION == '' && steps.vercel_preview.outputs.publishWorkspace == 'false'
         env:
           DEPLOYMENT_URL: ${{ steps.vercel_preview.outputs.deploymentUrl }}
           EXPECTED_VERCEL_PROJECT_ID: ${{ env.EXPECTED_VERCEL_PROJECT_ID }}
@@ -189,3 +194,43 @@ jobs:
           if [[ "$SOURCE_EVENT" == "push" && "$SOURCE_BRANCH" == "main" && "$PREVIEW_ALIAS_RESERVED" == "true" ]]; then
             echo '- **Alias**: unchanged; reserved for Preview acceptance (PREVIEW_ALIAS_RESERVATION).' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  publish-workspace:
+    name: Publish protected Website Preview
+    needs: deploy-preview
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'findmydoc-platform/website' &&
+      needs.deploy-preview.outputs.publishWorkspace == 'true' &&
+      vars.PREVIEW_ALIAS_RESERVATION == ''
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: Preview
+      url: https://preview.findmydoc.eu
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/deploy/publish-workspace-preview.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Bind the reader to the verified main deployment and publish the shared alias
+        env:
+          DEPLOYMENT_URL: ${{ needs.deploy-preview.outputs.deploymentUrl }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PREVIEW_ALIAS_RESERVED: ${{ vars.PREVIEW_ALIAS_RESERVATION != '' }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          WEBSITE_PREVIEW_FEDERATION: ${{ vars.WEBSITE_PREVIEW_FEDERATION }}
+        run: node .github/scripts/deploy/publish-workspace-preview.mjs

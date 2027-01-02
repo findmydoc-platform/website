@@ -20,7 +20,7 @@ describe('getClinicDashboardOrigin', () => {
     'dashboard.example.com',
     'ftp://dashboard.example.com',
     'https://dashboard.example.com/path',
-    'https://user:password@dashboard.example.com', // pragma: allowlist secret
+    'https://user:password@dashboard.example.com',
   ])('rejects an unsafe Dashboard origin: %s', (value) => {
     if (value === undefined) Reflect.deleteProperty(process.env, 'CLINIC_DASHBOARD_URL')
     else process.env.CLINIC_DASHBOARD_URL = value

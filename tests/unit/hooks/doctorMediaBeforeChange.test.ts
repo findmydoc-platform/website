@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest'
 import type { SanitizedCollectionConfig, PayloadRequest, RequestContext } from 'payload'
 import type { Doctor, DoctorMedia } from '@/payload-types'
 
-// Mock crypto to produce a stable, predictable short-hash for tests.
 vi.mock('crypto', () => {
   const impl = {
     createHash: () => ({
@@ -48,14 +47,12 @@ describe('beforeChangeDoctorMedia', () => {
       context: emptyContext,
     })) as Record<string, unknown>
 
-    // Accept either numeric or string doctor id in spy arguments
     const callArgs = vi.mocked(req.payload.findByID).mock.calls[0]?.[0]
     expect(callArgs).toBeDefined()
     expect(callArgs?.collection).toBe('doctors')
     expect(callArgs?.depth).toBe(0)
     expect(callArgs?.req).toBe(req)
     expect(String(callArgs?.id)).toBe('3')
-    // shortHash is mocked to 'aaaaaaaaaaaaaaaa...' so shortHash().slice(0,10) === 'aaaaaaaaaa'
     expect(result.createdBy).toEqual({ relationTo: 'platformStaff', value: 5 })
     expect(result.clinic).toBe(8)
     expect(result.filename).toBe('3-aaaaaaaaaa-doc.png')

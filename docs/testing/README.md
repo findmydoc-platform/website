@@ -6,7 +6,7 @@ Use this folder as the entry point for our Payload/Next testing story. Each page
 
 ```bash
 pnpm tests                 # full suite
-pnpm tests --project=unit
+pnpm tests --project='unit*'
 pnpm tests --project=integration
 pnpm tests --coverage
 pnpm tests --watch         # iterate locally

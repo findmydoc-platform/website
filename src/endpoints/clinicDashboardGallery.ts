@@ -299,7 +299,6 @@ export const clinicDashboardGalleryImageGetHandler: PayloadHandler = async (req)
       mediaId,
       size as 'original' | 'thumbnail',
     )
-    // The service has validated the stored origin/path and current clinic access.
     const deploymentToken = req.headers.get('x-vercel-oidc-token')
     const upstream = await fetch(source, {
       cache: 'no-store',

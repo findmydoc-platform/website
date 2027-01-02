@@ -3,7 +3,6 @@ import type { CollectionBeforeChangeHook, PayloadRequest, SanitizedCollectionCon
 import { ClinicMedia } from '@/collections/ClinicMedia'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 
-// Metadata hooks use the real native-session guard; only the database lock writer is a unit boundary.
 vi.mock('@/features/clinicNotifications/authorizationBarrier', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/features/clinicNotifications/authorizationBarrier')>()
   return {

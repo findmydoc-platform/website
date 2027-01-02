@@ -8,7 +8,6 @@ import {
   notificationClinicAuthorizationKey,
 } from '@/features/clinicNotifications/authorizationBarrier'
 
-/** Source ownership and current access remain inside the native writer's transaction. */
 export async function authorizeClinicProfileTarget(req: PayloadRequest, clinicId: string | number, write = false) {
   const target = String(clinicId)
   const explicit = req.context?.clinicProfileTargetId ?? req.routeParams?.clinicId

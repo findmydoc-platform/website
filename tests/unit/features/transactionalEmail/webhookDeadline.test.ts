@@ -2,7 +2,6 @@ import type { PayloadRequest } from 'payload'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebhookDeadline } from '@/features/transactionalEmail/webhookDeadline'
 
-// Capture the external SQL tag boundary; real PostgreSQL controls are exercised by the route integration suite.
 vi.mock('@payloadcms/db-postgres', () => ({
   sql: (strings: TemplateStringsArray, ...parameters: unknown[]) => ({
     text: strings.join('?').replace(/\s+/g, ' ').trim(),

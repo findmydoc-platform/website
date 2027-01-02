@@ -1,28 +1,54 @@
-import type { Payload } from 'payload'
-import { describe, expect, it, vi } from 'vitest'
+import { publicPairAccess } from '@/features/clinicPairs/eligibility'
+import { planRevalidation } from '@/utilities/cacheRevalidation/planner'
+import type { Payload, PayloadRequest } from 'payload'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('node:fs/promises', () => ({
-  default: {
-    readdir: async () => {
-      throw Object.assign(new Error('No static clinic media fixture directory'), { code: 'ENOENT' })
-    },
-  },
+const { cacheEntries, getPayload, readdir } = vi.hoisted(() => ({
+  cacheEntries: new Map<string, { body: string; tags: string[] }>(),
+  getPayload: vi.fn(),
+  readdir: vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('No static clinic media fixture directory'), { code: 'ENOENT' })),
 }))
+
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', () => ({ getPayload }))
+vi.mock('next/cache', () => ({
+  unstable_cache:
+    (read: (...args: unknown[]) => Promise<unknown>, parts: string[], { tags }: { tags: string[] }) =>
+    async (...args: unknown[]) => {
+      const key = JSON.stringify([parts, args])
+      const entry = cacheEntries.get(key)
+      if (entry) return JSON.parse(entry.body)
+      const value = await read(...args)
+      cacheEntries.set(key, { body: JSON.stringify(value), tags })
+      return value
+    },
+}))
+
+vi.mock('node:fs/promises', () => ({ default: { readdir } }))
 
 import {
   buildListingComparisonDataCacheKey,
   buildListingComparisonResolvedDataCacheKey,
   buildListingComparisonDataCacheTags,
 } from '@/utilities/listingComparison/serverData/getListingComparisonServerData'
-import { getListingComparisonServerData } from '@/utilities/listingComparison/serverData'
+import {
+  getCachedListingComparisonFreshness,
+  getCachedListingComparisonServerData,
+  getListingComparisonServerData,
+} from '@/utilities/listingComparison/serverData'
 
 type MockCollectionData = {
+  doctors?: Array<Record<string, unknown>>
+  doctortreatments?: Array<Record<string, unknown>>
   cities: Array<Record<string, unknown>>
   treatments: Array<Record<string, unknown>>
   'medical-specialties': Array<Record<string, unknown>>
   clinics: Array<Record<string, unknown>>
   clinictreatments: Array<Record<string, unknown>>
   reviews: Array<Record<string, unknown>>
+  clinicMedia?: Array<Record<string, unknown>>
 }
 
 const baseData: MockCollectionData = {
@@ -193,12 +219,21 @@ function createMockPayload(data: MockCollectionData): MockPayload {
   const find = vi.fn(
     async (args: {
       collection: keyof MockCollectionData
+      context?: Record<string, unknown>
+      overrideAccess?: boolean
       page?: number
       limit?: number
       sort?: string
       where?: Record<string, unknown>
     }) => {
-      const source = data[args.collection] ?? []
+      let source = data[args.collection] ?? []
+      if (data.doctors && args.collection === 'clinictreatments' && !args.overrideAccess) {
+        const access = await publicPairAccess(
+          { payload: { find }, context: args.context } as unknown as PayloadRequest,
+          'clinictreatments',
+        )
+        source = source.filter((doc) => matchesClause(doc, access))
+      }
       const filtered = args.where ? source.filter((doc) => matchesClause(doc, args.where ?? {})) : source
       const sorted =
         args.sort === '-reviewDate'
@@ -234,7 +269,320 @@ function createMockPayload(data: MockCollectionData): MockPayload {
   } as unknown as MockPayload
 }
 
+function expireTags(tags: readonly string[]) {
+  for (const [key, entry] of cacheEntries) {
+    if (entry.tags.some((tag) => tags.includes(tag))) cacheEntries.delete(key)
+  }
+}
+
+describe('cached listing comparison', () => {
+  beforeEach(() => {
+    cacheEntries.clear()
+  })
+
+  it('shares assignment freshness with discovery before loading any cards or review counts', async () => {
+    const updatedAt = '2026-03-02T00:00:00.000Z'
+    const payload = createMockPayload({
+      ...baseData,
+      doctors: [{ id: 44, clinic: 201, active: true }],
+      doctortreatments: [{ id: 55, doctor: 44, treatment: 101, updatedAt }],
+    })
+    getPayload.mockResolvedValue(payload)
+    const freshness = await getCachedListingComparisonFreshness()
+    expect(freshness).toMatchObject({ updatedAt, latestPatientReviewAt: '2026-01-12T00:00:00.000Z' })
+    expect(payload.find.mock.calls.filter(([args]) => args.depth > 0 || args.collection === 'clinicMedia')).toEqual([])
+    expect(payload.find.mock.calls.filter(([args]) => args.collection === 'reviews')).toMatchObject([
+      [{ limit: 1, sort: '-reviewDate' }],
+    ])
+
+    payload.find.mockClear()
+    const listing = await getCachedListingComparisonServerData({ city: '10' }, 'de')
+    expect(listing.freshness).toEqual(freshness)
+    expect(payload.find).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'doctortreatments' }))
+  })
+
+  it('reuses the public catalog across filters, sort orders and equivalent legacy links', async () => {
+    const payload = createMockPayload(baseData)
+    getPayload.mockResolvedValue(payload)
+
+    const all = await getCachedListingComparisonServerData()
+    expect(all.results.map(({ id }) => id)).toEqual([203, 201, 202])
+    const filtered = await getCachedListingComparisonServerData({ city: '11', treatment: '101' })
+    expect(filtered.results).toMatchObject([{ id: 202, priceFrom: { value: 5200 }, rating: { count: 1 } }])
+    expect(filtered.metrics).toEqual(all.metrics)
+    expect(filtered.pagination).toMatchObject({ totalResults: 1, totalAvailableResults: 3 })
+    const sorted = await getCachedListingComparisonServerData({ sort: 'price-desc' })
+    expect(sorted.results.map(({ id }) => id)).toEqual([202, 201, 203])
+
+    for (const collection of ['cities', 'treatments', 'medical-specialties', 'clinictreatments']) {
+      expect(
+        payload.find.mock.calls.filter(([args]) => args.collection === collection),
+        collection,
+      ).toHaveLength(1)
+    }
+
+    payload.find.mockClear()
+    const legacy = await getCachedListingComparisonServerData({ location: 'Munich', service: 'Nose job' })
+    expect(legacy).toEqual(filtered)
+    expect(payload.find).not.toHaveBeenCalled()
+  })
+
+  it('keeps a late result from replacing new prices after catalog invalidation at the same timestamp', async () => {
+    const data = structuredClone(baseData)
+    const payload = createMockPayload(data)
+    getPayload.mockResolvedValue(payload)
+    const freshness = await getCachedListingComparisonFreshness()
+    const read = () => getCachedListingComparisonServerData({ city: '10', treatment: '101' })
+
+    getPayload.mockImplementationOnce(async () => {
+      data.clinictreatments[0]!.price = 5800
+      const plan = planRevalidation({
+        kind: 'clinic-surface',
+        collection: 'clinictreatments',
+        operation: 'related-update',
+        source: { kind: 'payload-hook', id: 'clinictreatments:301' },
+        subject: { id: 301, clinicIds: [201], clinicSlugs: ['alpha-clinic'] },
+      })
+      expireTags(plan.tags)
+      return payload
+    })
+    await read()
+
+    const refreshed = await read()
+    expect(refreshed.freshness).toEqual(freshness)
+    expect(refreshed.results).toMatchObject([{ id: 201, priceFrom: { value: 5800 } }])
+    expect(refreshed.priceBounds.max).toBe(5800)
+    payload.find.mockClear()
+    expect(await read()).toEqual(refreshed)
+    expect(payload.find).not.toHaveBeenCalled()
+  })
+
+  it('rechecks publication for a new page and never caches a mixed revision', async () => {
+    const data = structuredClone(baseData)
+    const payload = createMockPayload(data)
+    getPayload.mockResolvedValue(payload)
+    await getCachedListingComparisonFreshness()
+
+    data.clinics[1]!.status = 'pending'
+    const unpublished = await getCachedListingComparisonServerData({ city: '11' })
+    expect(unpublished.results).toEqual([])
+    expect(unpublished.pagination.totalAvailableResults).toBe(2)
+
+    data.clinics[1]!.status = 'approved'
+    data.clinics[1]!.averageRating = 2
+    data.clinics[1]!.updatedAt = '2026-03-15T00:00:00.000Z'
+    const republished = await getCachedListingComparisonServerData({ city: '11' })
+    expect(republished.results).toMatchObject([{ id: 202, rating: { value: 2 } }])
+    expect(republished.freshness.updatedAt).toBe('2026-03-15T00:00:00.000Z')
+  })
+
+  it('keeps the catalog when a gallery edit leaves the main image and comparison fields unchanged', async () => {
+    const data = structuredClone(baseData)
+    const payload = createMockPayload(data)
+    getPayload.mockResolvedValue(payload)
+    await getCachedListingComparisonServerData()
+
+    data.clinics[0]!.updatedAt = '2026-04-15T00:00:00.000Z'
+    data.clinics[0]!.profileGallery = [501, 502]
+    payload.find.mockClear()
+    const filtered = await getCachedListingComparisonServerData({ treatment: '101' })
+    expect(filtered.results.map(({ id }) => id)).toEqual([201, 202])
+    expect(payload.find).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'clinictreatments' }))
+  })
+
+  it('refreshes both locales after a tag edit without sharing card translations', async () => {
+    const data = structuredClone(baseData)
+    const tag = { name: 'Shared', displayName: { de: 'Testplanung', en: 'Test planning' } }
+    data.clinics[0]!.tags = [tag]
+    getPayload.mockResolvedValue(createMockPayload(data))
+    const read = (locale: 'de' | 'en') => getCachedListingComparisonServerData({ city: '10', treatment: '101' }, locale)
+    expect((await read('de')).results).toMatchObject([{ tags: ['Testplanung'] }])
+    expect((await read('en')).results).toMatchObject([{ tags: ['Test planning'] }])
+
+    tag.displayName = { de: '', en: 'Planning' }
+    const plan = planRevalidation({
+      kind: 'clinic-surface',
+      collection: 'tags',
+      operation: 'related-update',
+      source: { kind: 'payload-hook', id: 'tags:1' },
+      subject: { id: 1 },
+    })
+    for (const { tags } of cacheEntries.values()) {
+      expect(tags).toEqual(
+        expect.arrayContaining(['collection:tags', 'surface:listing-comparison', 'surface:sitemap:pages']),
+      )
+    }
+    expireTags(plan.tags)
+
+    expect((await read('de')).results).toMatchObject([{ tags: ['Shared'] }])
+    expect((await read('en')).results).toMatchObject([{ tags: ['Planning'] }])
+  })
+
+  it('refreshes prices and sitemap freshness when a doctor moves to a different treatment', async () => {
+    const assignment = { id: 55, doctor: 44, treatment: 101, updatedAt: '2026-03-02T00:00:00.000Z' }
+    getPayload.mockResolvedValue(
+      createMockPayload({
+        ...baseData,
+        doctors: [{ id: 44, clinic: 201, active: true }],
+        doctortreatments: [assignment],
+      }),
+    )
+    const before = await getCachedListingComparisonServerData({ treatment: '101' })
+    expect(before.results).toMatchObject([{ id: 201, priceFrom: { value: 5000 } }])
+    expect(before.metrics.priceEntries).toBe(1)
+
+    assignment.treatment = 102
+    assignment.updatedAt = '2026-04-04T00:00:00.000Z'
+    const plan = planRevalidation({
+      kind: 'clinic-surface',
+      collection: 'doctortreatments',
+      operation: 'related-update',
+      source: { kind: 'payload-hook', id: 'doctortreatments:55' },
+      subject: { id: 55, clinicIds: [201], clinicSlugs: ['alpha-clinic'], globalDetailImpact: false },
+    })
+    expireTags(plan.tags)
+    expect((await getCachedListingComparisonFreshness()).updatedAt).toBe('2026-04-04T00:00:00.000Z')
+    expect((await getCachedListingComparisonServerData({ treatment: '101' })).results).toEqual([])
+    expect((await getCachedListingComparisonServerData({ treatment: '102' })).results).toMatchObject([
+      { id: 201, priceFrom: { value: 7000 } },
+    ])
+  })
+
+  it('keeps failures out of the cache and checks local media availability on each new result', async () => {
+    const payload = createMockPayload(baseData)
+    getPayload.mockResolvedValue(payload)
+    payload.find.mockRejectedValueOnce(new Error('Catalog unavailable'))
+    await expect(getCachedListingComparisonServerData()).rejects.toThrow('Catalog unavailable')
+    readdir.mockRejectedValueOnce(new Error('Media unavailable'))
+    await expect(getCachedListingComparisonServerData()).rejects.toThrow('Media unavailable')
+    readdir.mockResolvedValueOnce([])
+    const missing = await getCachedListingComparisonServerData()
+    expect(missing.results.find(({ id }) => id === 201)?.media.src).toBe('/images/placeholders/clinic-placeholder.webp')
+    readdir.mockResolvedValueOnce([{ name: 'test-clinics-creation-test-thumbnail.png', isFile: () => true }])
+    const available = await getCachedListingComparisonServerData({ treatment: '101' })
+    expect(available.results[0]?.media.src).toBe('/api/clinicMedia/file/test-clinics-creation-test-thumbnail.png')
+  })
+
+  it('keeps 1,000 clinics with 40,000 prices cacheable and hydrates only the visible page', async () => {
+    const treatments = Array.from({ length: 40 }, (_, index) => ({
+      id: index + 101,
+      name: `Treatment ${index}`,
+      medicalSpecialty: 1,
+      averagePrice: 3_654.32,
+    }))
+    const clinics = Array.from({ length: 1_000 }, (_, index) => {
+      const id = 1_000 - index
+      return {
+        ...baseData.clinics[0],
+        id,
+        name: `Clinic ${id}`,
+        slug: `clinic-${id}`,
+        address: { city: id === 1_000 ? 11 : 10 },
+        internalPrimaryContact: { firstName: 'private-projection' },
+        tags: Array.from({ length: 6 }, (_, tag) => ({ id: tag, name: `Test tag ${tag}` })),
+        thumbnail: {
+          id,
+          filename: `clinic-${id}.webp`,
+          sizes: Object.fromEntries(
+            ['thumbnail', 'small', 'medium', 'large', 'xlarge', 'og'].map((size) => [
+              size,
+              {
+                width: 900,
+                height: 600,
+                url: `/api/clinicMedia/file/clinic-${id}-${size}.webp`,
+                mimeType: 'image/webp',
+              },
+            ]),
+          ),
+        },
+      }
+    })
+    const payload = createMockPayload({
+      ...baseData,
+      clinics,
+      treatments,
+      clinictreatments: clinics.flatMap(({ id }) =>
+        treatments.map((treatment) => ({
+          id: id * 100 + treatment.id,
+          clinic: id,
+          treatment: treatment.id,
+          active: true,
+          price: id * 100 + treatment.id,
+          updatedAt: '2026-02-01T00:00:00.000Z',
+        })),
+      ),
+    })
+    getPayload.mockResolvedValue(payload)
+    const first = await getCachedListingComparisonServerData({ ignored: 'private-projection' })
+    expect(first.metrics).toEqual({ cities: 2, verifiedClinics: 1_000, treatmentTypes: 40, priceEntries: 40_000 })
+    expect(first.pagination).toMatchObject({ totalPages: 42, totalResults: 1_000 })
+    expect(first.results[0]).toMatchObject({ id: 1, media: { src: '/api/clinicMedia/file/clinic-1-medium.webp' } })
+    expect(first.results[0]?.tags).toHaveLength(6)
+
+    payload.find.mockClear()
+    const second = await getCachedListingComparisonServerData({ page: '2' })
+    expect(second.results).toHaveLength(24)
+    expect(second.results[0]).toMatchObject({ id: 25, priceFrom: { value: 2601 } })
+    const filtered = await getCachedListingComparisonServerData({ city: '11', treatment: '140' })
+    expect(filtered.results).toMatchObject([{ id: 1_000, priceFrom: { value: 100_140 } }])
+    expect(filtered.metrics).toEqual(first.metrics)
+    expect(payload.find.mock.calls.filter(([args]) => args.collection === 'clinics')).toMatchObject([
+      [{ limit: 24, where: { id: { in: second.results.map(({ id }) => id) } } }],
+      [{ limit: 1, where: { id: { in: [1_000] } } }],
+    ])
+    expect(payload.find).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'clinictreatments' }))
+    for (const [key, { body }] of cacheEntries) {
+      expect(key).not.toContain('private-projection')
+      expect(body.includes('private-projection')).toBe(false)
+      expect(body.includes('averagePrice')).toBe(false)
+      expect(Buffer.byteLength(JSON.stringify({ kind: 'FETCH', data: { body } }))).toBeLessThan(2 * 1024 * 1024)
+    }
+  })
+})
+
 describe('getListingComparisonServerData (contract)', () => {
+  it.each(['de', 'en'] as const)('shows localized tag names and keeps shared-only tags in %s', async (locale) => {
+    const displayName = { de: 'Testplanung', en: 'Test planning' }
+    const payload = createMockPayload({
+      ...baseData,
+      clinics: baseData.clinics.map((clinic) =>
+        clinic.id === 201
+          ? {
+              ...clinic,
+              tags: [
+                { name: 'Shared', displayName: displayName[locale] },
+                { name: 'Fallback' },
+                { name: 'Another tag', displayName: displayName[locale] },
+              ],
+            }
+          : clinic,
+      ),
+    })
+    const result = await getListingComparisonServerData(payload, {}, locale)
+    expect(result.results.find(({ id }) => id === 201)?.tags).toEqual([displayName[locale], 'Fallback'])
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'clinics', locale, fallbackLocale: false }),
+    )
+  })
+
+  it.each([
+    ['de', 'Klinikeingang', 501],
+    ['de', 'Klinikeingang', { id: 501, filename: 'clinic.webp', alt: 'Default entrance' }],
+    ['en', 'Clinic entrance', 501],
+    ['en', 'Clinic entrance', { id: 501, filename: 'clinic.webp', alt: 'Default entrance' }],
+  ] as const)('uses the %s thumbnail description for a relation (%s)', async (locale, localizedAlt, thumbnail) => {
+    const payload = createMockPayload({
+      ...baseData,
+      clinics: baseData.clinics.map((clinic) => (clinic.id === 201 ? { ...clinic, thumbnail } : clinic)),
+      clinicMedia: [{ id: 501, filename: 'clinic.webp', alt: 'Default entrance', localizedAlt }],
+    })
+    const result = await getListingComparisonServerData(payload, {}, locale)
+    expect(result.results.find(({ id }) => id === 201)?.media.alt).toBe(localizedAlt)
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'clinicMedia', locale, fallbackLocale: false }),
+    )
+  })
+
   it('defines stable public Data Cache keys and canonical listing tags', () => {
     const cacheFacets = {
       cityDocs: baseData.cities,
@@ -303,11 +651,14 @@ describe('getListingComparisonServerData (contract)', () => {
       'surface:listing-comparison',
       'collection:clinics',
       'collection:clinictreatments',
+      'collection:doctors',
+      'collection:doctortreatments',
       'collection:reviews',
       'collection:treatments',
       'collection:medical-specialties',
       'collection:cities',
       'collection:countries',
+      'collection:tags',
       'surface:sitemap:pages',
     ])
   })
@@ -332,6 +683,16 @@ describe('getListingComparisonServerData (contract)', () => {
     }
   })
 
+  it('includes the assignment change time in listing freshness', async () => {
+    const payload = createMockPayload({
+      ...baseData,
+      doctors: [{ id: 44, clinic: 201, active: true, updatedAt: '2026-03-01T00:00:00.000Z' }],
+      doctortreatments: [{ id: 55, doctor: 44, treatment: 101, updatedAt: '2026-03-02T00:00:00.000Z' }],
+    })
+    const listing = await getListingComparisonServerData(payload, {})
+    expect(listing.freshness.updatedAt).toBe('2026-03-02T00:00:00.000Z')
+  })
+
   it('computes specialty-scoped prices, global pagination totals, and clinic review counts', async () => {
     const payload = createMockPayload(baseData)
 
@@ -351,7 +712,16 @@ describe('getListingComparisonServerData (contract)', () => {
     expect(result.freshness).toMatchObject({
       updatedAt: '2026-01-13T00:00:00.000Z',
       latestPatientReviewAt: '2026-01-12T00:00:00.000Z',
-      sourceCollections: ['cities', 'clinics', 'clinictreatments', 'medical-specialties', 'reviews', 'treatments'],
+      sourceCollections: [
+        'cities',
+        'clinics',
+        'clinictreatments',
+        'doctors',
+        'doctortreatments',
+        'medical-specialties',
+        'reviews',
+        'treatments',
+      ],
     })
     expect(
       payload.find.mock.calls
@@ -477,23 +847,28 @@ describe('getListingComparisonServerData (contract)', () => {
   })
 
   it('keeps direct uncached server data calls free of a separate in-process freshness authority', async () => {
+    const data = structuredClone(baseData)
+    const payload = createMockPayload(data)
+    const first = await getListingComparisonServerData(payload, { specialty: '2' })
+    expect(first.results.map(({ id }) => id)).toEqual([201, 202])
+
+    data.clinictreatments[0]!.price = 6000
+    data.cities[0]!.name = 'New city'
+    data.clinics[1]!.status = 'pending'
+    const second = await getListingComparisonServerData(payload, { specialty: '2' })
+    expect(second.results).toMatchObject([{ id: 201, priceFrom: { value: 6000 }, location: 'New city, Germany' }])
+    expect(second.pagination.totalAvailableResults).toBe(2)
+  })
+
+  it('reads the public taxonomy without reverse doctor and offer joins', async () => {
     const payload = createMockPayload(baseData)
-
-    await getListingComparisonServerData(payload, { specialty: '2' })
-    await getListingComparisonServerData(payload, { city: '10' })
-
-    const catalogCollections = ['cities', 'treatments', 'medical-specialties', 'clinics']
-    const catalogCalls = payload.find.mock.calls.filter(([args]) =>
-      catalogCollections.includes(String(args.collection)),
-    )
-    const dynamicCalls = payload.find.mock.calls.filter(([args]) =>
-      ['clinictreatments', 'reviews'].includes(String(args.collection)),
-    )
-
-    expect(catalogCalls.map(([args]) => args.collection).sort()).toEqual(
-      [...catalogCollections, ...catalogCollections].sort(),
-    )
-    expect(dynamicCalls.length).toBeGreaterThan(2)
+    const result = await getListingComparisonServerData(payload, { specialty: '1' })
+    expect(result.results.map(({ id }) => id)).toEqual([201, 202])
+    for (const collection of ['medical-specialties', 'treatments']) {
+      expect(payload.find).toHaveBeenCalledWith(
+        expect.objectContaining({ collection, depth: 0, joins: false, overrideAccess: false }),
+      )
+    }
   })
 })
 

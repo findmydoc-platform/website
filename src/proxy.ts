@@ -1,10 +1,12 @@
 import { copyPreviewTarget } from '@/features/uiCopy/usage/registry'
 import { blogArchiveLocaleFromPath } from '@/i18n/blogArchivePath'
 import { createServerClient } from '@supabase/ssr'
-import type { User } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
+import { prepareSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
+import { approveHoldingStaff } from '@/auth/workspace/holding'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 import { personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { COPY_EDITOR_SHELL_ROOT, copyEditorBrowserMode, vercelCopyEditor } from '@/features/uiCopy/editorOrigins'
 import {
@@ -16,6 +18,7 @@ import { packagedPublicErrors } from '@/features/uiCopy/packagedPublicErrors'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import { isPreviewRuntime } from '@/features/runtimePolicy'
 import {
+  HOLDING_PLATFORM_VIEW,
   HOLDING_VIEW_REQUEST_HEADER,
   getLegacyTemporaryLandingLocation,
   isTemporaryLandingModeExemptPath,
@@ -41,6 +44,7 @@ import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import {
   FRONTEND_PATH_HEADER,
   FRONTEND_PREVIEW_LOCALE_HEADER,
+  patientAuthFormLocaleFromPath,
   patientAuthLocaleFromPath,
   uiCopyLocaleFromPath,
   UI_COPY_LOCALE_HEADER,
@@ -61,7 +65,7 @@ const shouldBypassProxy = (pathname: string): boolean => {
   return false
 }
 
-const getHoldingRequestUser = async (request: NextRequest): Promise<User | null> => {
+const getHoldingSession = async (request: NextRequest) => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!supabaseUrl || !supabaseAnonKey) return null
@@ -70,16 +74,15 @@ const getHoldingRequestUser = async (request: NextRequest): Promise<User | null>
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
         getAll: () => request.cookies.getAll(),
-        setAll() {
-          // Holding only reads the server-validated session for its platform staff exception.
-        },
+        setAll() {},
       },
     })
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser()
-    return error ? null : user
+    return await prepareSupabaseSessionUser(
+      supabase.auth,
+      undefined,
+      (user, sessionId) => approveHoldingStaff(user, sessionId, request.headers),
+      () => staffPasswordAllowed(undefined, request.headers),
+    )
   } catch {
     return null
   }
@@ -147,6 +150,7 @@ const nextWithPublicMode = (
 ): NextResponse =>
   nextWithRequestHeaders(request, {
     [CMS_TRANSLATION_SOURCE_HEADER]: translationSource,
+    [HOLDING_VIEW_REQUEST_HEADER]: publicMode === 'holding' ? HOLDING_PLATFORM_VIEW : null,
     [PUBLIC_SITE_MODE_REQUEST_HEADER]: publicMode,
     [TEMPORARY_LANDING_MODE_REQUEST_HEADER]: null,
   })
@@ -203,8 +207,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     PUBLIC_DISCOVERY_PATHS.has(pathname) ||
     isTemporaryLandingPublicDiscoveryPath(pathname) ||
     pathname.endsWith('-sitemap.xml')
-  let verifiedUser: Promise<User | null> | undefined
-  const getVerifiedUser = () => (verifiedUser ??= getHoldingRequestUser(request))
+  let session: ReturnType<typeof getHoldingSession> | undefined
+  const getSession = () => (session ??= getHoldingSession(request))
+  const getVerifiedUser = async () => (await getSession())?.user ?? null
   const holdingMode = (
     await resolveHoldingMode(request.nextUrl, process.env, discovery ? undefined : request.headers, getVerifiedUser)
   ).mode
@@ -213,11 +218,19 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response
   }
 
-  if (
-    holdingMode === 'holding' &&
-    temporaryLandingLocaleFromPath(pathname) &&
-    !isPlatformUser(await getVerifiedUser())
-  ) {
+  const holdingSession = holdingMode === 'holding' && !discovery ? await getSession() : null
+  const patientLocale =
+    holdingMode === 'holding' ? patientAuthLocaleFromPath(pathname, request.nextUrl.searchParams) : null
+  const needsPlatformAccess = patientLocale
+    ? patientAuthFormLocaleFromPath(pathname) !== null
+    : !isTemporaryLandingModeExemptPath(pathname) || isTemporaryLandingPublicExemptPath(pathname)
+  const viewer =
+    needsPlatformAccess && holdingSession?.confirmWorkspace
+      ? await holdingSession.confirmWorkspace().catch(() => null)
+      : holdingSession
+  const platformUser = isPlatformUser(viewer?.user ?? null)
+
+  if (holdingMode === 'holding' && temporaryLandingLocaleFromPath(pathname) && !platformUser) {
     const legacyLocation =
       request.method === 'GET' || request.method === 'HEAD' ? getLegacyTemporaryLandingLocation(request.nextUrl) : null
     const response = legacyLocation
@@ -250,8 +263,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return privateResponse(previewDeployment || translationSource ? withSearchRobotsHeader(response) : response)
   }
 
-  const platformUser = isPlatformUser(await getVerifiedUser())
-
   if (holdingMode === 'holding' && !platformUser) {
     if (isTemporaryLandingPublicExemptPath(pathname)) {
       if (isTemporaryLandingIndexablePath(pathname)) {
@@ -266,15 +277,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return privateResponse(withSearchRobotsHeader(response))
     }
 
-    if (
-      isTemporaryLandingModeExemptPath(pathname) ||
-      patientAuthLocaleFromPath(pathname, request.nextUrl.searchParams) === 'en'
-    ) {
+    if (isTemporaryLandingModeExemptPath(pathname) || patientLocale === 'en') {
       return privateResponse(withSearchRobotsHeader(nextWithTemporaryLandingHeaders(request, holdingMode)))
     }
 
     const locale = publicPageLocaleFromPath(pathname)
-    // Holding rejects these paths before an authorized frontend render can select a catalog.
     const response = new NextResponse(packagedPublicErrors(locale)('notFound'), {
       status: 404,
       headers: { 'Content-Language': locale },

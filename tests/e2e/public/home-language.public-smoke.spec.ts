@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { createBrowserIssueCollector, expectNoBrowserIssues } from '../helpers/browserIssues'
 import { setCookieConsent } from '../helpers/cookieConsent'
@@ -35,6 +35,170 @@ const variants = [
     categoryTabs: 'Filter by specialty',
   },
 ] as const
+
+async function expectHeadingFits(heading: Locator, maxLines: number) {
+  const { lines, overflowX, clipped, width } = await heading.evaluate(async (element) => {
+    await document.fonts.ready
+    const style = getComputedStyle(element)
+    return {
+      lines: Math.round(element.scrollHeight / Number.parseFloat(style.lineHeight)),
+      overflowX: element.scrollWidth - element.clientWidth,
+      clipped: element.scrollHeight > element.clientHeight && style.overflowY !== 'visible',
+      width: window.innerWidth,
+    }
+  })
+  const lineCount = expect(lines, `Heading lines at ${width}px`)
+  if (width >= 1024) lineCount.toBe(maxLines)
+  else lineCount.toBeLessThanOrEqual(maxLines)
+  expect(overflowX, `Horizontal heading overflow at ${width}px`).toBeLessThanOrEqual(1)
+  expect(clipped, `Clipped heading at ${width}px`).toBe(false)
+}
+
+async function expectHeadingCanDouble(page: Page, heading: Locator) {
+  const fontSize = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 })
+    return heading.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))
+  }
+  const desktopWidth = 1600
+  const maximumZoom = 5
+  const desktopSize = await fontSize(desktopWidth)
+  const zoomedSize = await fontSize(desktopWidth / maximumZoom)
+  expect(zoomedSize * maximumZoom).toBeGreaterThanOrEqual(desktopSize * 2)
+}
+
+test('the German Holding home keeps contact visible and reachable by keyboard @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  await setCookieConsent(context)
+  await page.goto(germanHome)
+  const heading = page.getByRole('heading', { level: 1 })
+  const contact = page.getByRole('link').and(page.locator('[href="#contact"]'))
+  await expect(heading).toBeVisible()
+  await expectHeadingCanDouble(page, heading)
+
+  for (const [width, height, maxLines] of [
+    [320, 568, 3],
+    [375, 700, 2],
+    [1280, 800, 2],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expectHeadingFits(heading, maxLines)
+    await expect(contact).toBeInViewport({ ratio: 1 })
+  }
+
+  await contact.press('Enter')
+  await expect(page).toHaveURL(/#contact$/)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
+})
+
+test('the Holding home plays one silent consultation clip at its original speed @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const requestedVideos = new Set<string>()
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') requestedVideos.add(request.url())
+  })
+  await page.goto(germanHome)
+
+  const video = page.getByTestId('immersive-video-hero').locator('video')
+  await expect(video).toHaveCount(1)
+  await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0)
+  const playback = await video.evaluate((clip: HTMLVideoElement) => ({
+    duration: clip.duration,
+    loop: clip.loop,
+    muted: clip.muted,
+    rate: clip.playbackRate,
+    source: clip.currentSrc,
+    supportsAv1: Boolean(clip.canPlayType('video/mp4; codecs="av01.0.05M.08"')),
+  }))
+  expect(playback).toMatchObject({ duration: 15, loop: true, muted: true, rate: 1 })
+  expect(playback.source).toMatch(playback.supportsAv1 ? /consultation-av1\.mp4$/ : /consultation\.mp4$/)
+  await video.evaluate((clip: HTMLVideoElement) => {
+    clip.currentTime = clip.duration - 1
+  })
+  await expect
+    .poll(
+      () =>
+        video.evaluate((clip: HTMLVideoElement) => {
+          const opacity = Number(getComputedStyle(clip).opacity)
+          return clip.currentTime > clip.duration - 1 && opacity > 0 && opacity < 1
+        }),
+      { intervals: [40], message: 'Video blends into the still before the loop restarts' },
+    )
+    .toBe(true)
+  await expect
+    .poll(() =>
+      video.evaluate((clip: HTMLVideoElement) =>
+        clip.currentTime < 3 && !clip.paused ? Number(getComputedStyle(clip).opacity) : 0,
+      ),
+    )
+    .toBe(1)
+  expect([...requestedVideos]).toEqual([playback.source])
+})
+
+test('the Holding home plays H.264 when AV1 cannot load @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  const supportsH264 = await page.evaluate(() =>
+    document.createElement('video').canPlayType('video/mp4; codecs="avc1.640032"'),
+  )
+  test.skip(!supportsH264, 'Requires H.264 playback')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.route('**/consultation-av1.mp4', (route) => route.abort('failed'))
+  await page.goto(germanHome)
+
+  const video = page.getByTestId('immersive-video-hero').locator('video')
+  await expect(video).toHaveCount(1)
+  await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0)
+  await expect(video).toHaveJSProperty('currentSrc', new URL('/images/holding-page/consultation.mp4', page.url()).href)
+})
+
+test('the Holding home loads only the still for reduced motion @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const media: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') media.push(request.url())
+  })
+  await page.goto(germanHome)
+
+  const hero = page.getByTestId('immersive-video-hero')
+  const still = hero.locator('img[alt=""]')
+  await expect(still).toBeVisible()
+  await still.evaluate((image: HTMLImageElement) => image.decode())
+  await expect(hero.locator('video')).toHaveCount(0)
+  expect(media).toEqual([])
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const video = hero.locator('video')
+  await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(video).toHaveCount(0)
+  await expect(still).toBeVisible()
+})
+
+test('the Holding home shows a decorative image when video playback is blocked @smoke', async ({ context, page }) => {
+  test.skip(process.env.PUBLIC_SITE_FALLBACK_MODE !== 'holding', 'Requires the Holding home')
+  await setCookieConsent(context)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () => {
+      performance.mark('blocked-playback')
+      return Promise.reject(new DOMException('Playback blocked', 'NotAllowedError'))
+    }
+  })
+  await page.goto(germanHome)
+  await page.waitForFunction(() => performance.getEntriesByName('blocked-playback').length > 0)
+
+  const hero = page.getByTestId('immersive-video-hero')
+  const background = hero.locator('img[alt=""]')
+  await expect(background).toBeVisible()
+  await background.evaluate((image: HTMLImageElement) => image.decode())
+  await expect(hero.locator('video')).toHaveCount(0)
+  await expect(hero.getByRole('heading', { level: 1 })).toBeVisible()
+})
 
 test('the baseline English home is reachable from the German home @smoke', async ({ context, page, request }) => {
   test.skip(
@@ -99,6 +263,35 @@ test('an unpublished English home stays out of search and links back to German @
   expect(await sitemap.text()).not.toMatch(/\/en<\/loc>/)
 })
 
+test('cookie settings leave the location selector usable on a narrow Full home @full-home', async ({
+  context,
+  page,
+}) => {
+  test.skip(scenario !== 'bilingual', 'Requires the Full home with clinic search')
+  await setCookieConsent(context)
+  await page.setViewportSize({ width: 320, height: 600 })
+  await page.goto(germanHome)
+
+  const settings = page.getByRole('button', { name: 'Cookie-Einstellungen', exact: true })
+  const location = page.getByRole('combobox', { name: 'Ort', exact: true })
+  await expect(settings).toBeEnabled()
+  await expect(location).toBeInViewport()
+  const point = await location.evaluate(async (field) => {
+    await document.fonts.ready
+    const { right, top, height } = field.getBoundingClientRect()
+    return { x: right - 8, y: top + height / 2 }
+  })
+  await page.mouse.click(point.x, point.y)
+  await expect(page.getByRole('dialog').getByRole('combobox')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(location).toBeFocused()
+
+  await settings.click()
+  await expect(page.getByRole('dialog').getByRole('checkbox').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeFocused()
+})
+
 for (const variant of variants) {
   test(`${variant.locale} Full home keeps filters when starting a comparison @full-home`, async ({
     context,
@@ -133,9 +326,12 @@ for (const variant of variants) {
     const specialty = content.getByRole('combobox', { name: variant.specialty, exact: true })
     const location = content.getByRole('combobox', { name: variant.location, exact: true })
     const submit = content.getByRole('button', { name: variant.submit, exact: true })
+    const heading = content.getByRole('heading', { level: 1 })
+    await expectHeadingCanDouble(page, heading)
 
     for (const width of [320, 375, 640, 768, 1024, 1280]) {
       await page.setViewportSize({ width, height: width < 640 ? 600 : 840 })
+      await expectHeadingFits(heading, width < 1024 ? 3 : 2)
       await expect(specialty).toBeVisible()
       await expect(submit).toBeVisible()
       await expect

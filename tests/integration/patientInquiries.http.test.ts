@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createLocalReq, getPayload, handleEndpoints, type Payload, type PayloadRequest } from 'payload'
 
 import config from '@payload-config'
+import { syntheticBearerSession } from '../fixtures/supabaseSession'
 import {
   createVerifiedPatientInquiry,
   readClinicInquiryDetail,
@@ -13,7 +14,9 @@ import {
   sendPatientInquiryMessage,
   submitGuestClinicInquiry,
 } from '@/features/inquiryCommunication/service'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { ensureBaseline } from '../fixtures/ensureBaseline'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { testSlug } from '../fixtures/testSlug'
 import {
   asClinicScopedPayloadUser,
@@ -41,6 +44,7 @@ vi.mock('@/auth/utilities/supaBaseServer', async (importOriginal) => {
     ...actual,
     createClient: async () => ({
       auth: {
+        ...syntheticBearerSession(syntheticBearerUsers),
         getUser: async (token?: string) => {
           const user = token ? syntheticBearerUsers.get(token) : undefined
           if (!user) {
@@ -123,6 +127,7 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
 
   beforeAll(async () => {
     payload = await getPayload({ config })
+    await ensureBaseline(payload)
     const country = await payload.create({
       collection: 'countries',
       data: { name: `${slugPrefix}-country`, isoCode: 'ZZ', language: 'English', currency: 'EUR' },
@@ -136,17 +141,10 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
     })
     cityId = city.id
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     createdClinicIds.push(clinicId)
     doctorId = fixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
 
     const patient = await createPatientTestUser(payload, {
       createdPatientIds,
@@ -339,14 +337,8 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
     if (createdClinicIds.length) {
-      await payload.delete({
-        collection: 'doctors',
-        overrideAccess: true,
-        trash: true,
-        where: { clinic: { in: createdClinicIds } },
-      })
       for (const id of createdClinicIds) {
-        await payload.delete({ collection: 'clinics', id, overrideAccess: true, trash: true })
+        await cleanupClinicFixture(payload, id)
       }
     }
     if (cityId) await payload.delete({ collection: 'cities', id: cityId, overrideAccess: true })
@@ -809,17 +801,11 @@ describe('patient inquiry registered Payload HTTP boundary', () => {
 
   it('keeps a retained inquiry and its healthy neighbor readable after the clinic moves to trash', async () => {
     if (!cityId) throw new Error('Expected the synthetic city for the patient inquiry HTTP test.')
-    const fixture = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-trashed` })
+    const fixture = await createPublicClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-trashed` })
     createdClinicIds.push(fixture.clinic.id)
     const message = 'Synthetic retained inquiry to a clinic later moved to trash.'
     const clinicReply = 'Synthetic clinic reply preserved in the retained conversation.'
     try {
-      await payload.update({
-        collection: 'clinics',
-        data: { status: 'approved' },
-        id: fixture.clinic.id,
-        overrideAccess: true,
-      })
       const created = await requestPatientEndpoint('/api/patient/inquiries', patientToken, {
         body: {
           clinicId: String(fixture.clinic.id),

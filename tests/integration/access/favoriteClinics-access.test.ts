@@ -116,14 +116,21 @@ describe('FavoriteClinics access', () => {
 
     createdFavoriteIds.push(favoriteA.id, favoriteB.id)
 
-    const patientRead = await payload.find({
-      collection: 'favoriteclinics',
-      user: asPayloadPatientUser(patientA),
-      overrideAccess: false,
-    })
+    for (const [patient, favorite, clinic] of [
+      [patientA, favoriteA, clinicA],
+      [patientB, favoriteB, clinicB],
+    ] as const) {
+      const patientRead = await payload.find({
+        collection: 'favoriteclinics',
+        user: asPayloadPatientUser(patient),
+        overrideAccess: false,
+        depth: 0,
+      })
 
-    expect(patientRead.docs).toHaveLength(1)
-    expect(patientRead.docs[0]?.id).toBe(favoriteA.id)
+      expect(patientRead.docs.map(({ id, patient, clinic }) => ({ id, patient, clinic }))).toEqual([
+        { id: favorite.id, patient: patient.id, clinic: clinic.id },
+      ])
+    }
 
     const platformUser = await createPlatformTestUser(payload, {
       emailPrefix: `${slugPrefix}-platform-reader`,
@@ -134,9 +141,10 @@ describe('FavoriteClinics access', () => {
       collection: 'favoriteclinics',
       user: asPayloadStaffUser(platformUser),
       overrideAccess: false,
+      depth: 0,
     })
 
-    expect(platformRead.docs.length).toBeGreaterThanOrEqual(2)
+    expect(platformRead.docs.map(({ id }) => id).sort()).toEqual([favoriteA.id, favoriteB.id].sort())
 
     await expect(
       payload.update({
@@ -156,5 +164,15 @@ describe('FavoriteClinics access', () => {
         overrideAccess: false,
       }),
     ).rejects.toThrow()
+
+    await expect(
+      payload.findByID({
+        collection: 'favoriteclinics',
+        id: favoriteB.id,
+        user: asPayloadPatientUser(patientB),
+        overrideAccess: false,
+        depth: 0,
+      }),
+    ).resolves.toMatchObject({ id: favoriteB.id, patient: patientB.id, clinic: clinicB.id })
   })
 })

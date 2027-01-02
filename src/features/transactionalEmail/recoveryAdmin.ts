@@ -4,7 +4,6 @@ import { createAdminClient } from '@/auth/utilities/supaBaseServer'
 import type { RecoveryPrincipal } from '@/auth/actions/recoveryPrincipal'
 import type { EmailEnvironment } from './environment'
 
-/** Offline recovery uses synthetic identity/link evidence and never constructs the live SDK. */
 export async function recoveryAdmin(environment: EmailEnvironment, principal: RecoveryPrincipal, signal?: AbortSignal) {
   signal?.throwIfAborted()
   if (environment === 'preview' || environment === 'production') return (await createAdminClient(signal)).auth.admin

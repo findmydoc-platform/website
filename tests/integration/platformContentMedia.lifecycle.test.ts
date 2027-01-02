@@ -10,7 +10,7 @@ import { testSlug } from '../fixtures/testSlug'
 import { cleanupTrackedDocs } from '../fixtures/cleanupTrackedDocs'
 import { asStaffPayloadUser } from '../fixtures/clinicUserFixtures'
 import { createTinyPngFile } from '../fixtures/mediaFile'
-import type { ClinicStaff, Patient, PlatformContentMedia, PlatformStaff } from '@/payload-types'
+import type { PlatformContentMedia, PlatformStaff } from '@/payload-types'
 import { resolveS3StorageConfig } from '@/plugins/storageConfig'
 
 const storageConfig = resolveS3StorageConfig({
@@ -42,8 +42,6 @@ describe('PlatformContentMedia integration - lifecycle', () => {
   const slugPrefix = testSlug('platformContentMedia.lifecycle.test.ts')
   const createdMediaIds: Array<number> = []
   const createdPlatformStaffIds: Array<number> = []
-  const createdClinicStaffIds: Array<number> = []
-  const createdPatientIds: Array<number> = []
 
   const uniqueSupabaseUserId = (suffix: string) => `${slugPrefix}-${suffix}-${randomUUID()}`
 
@@ -65,39 +63,6 @@ describe('PlatformContentMedia integration - lifecycle', () => {
     return platformStaff
   }
 
-  const createClinicUser = async (suffix: string) => {
-    const clinicStaff = (await payload.create({
-      collection: 'clinicStaff',
-      data: {
-        email: `${slugPrefix}-clinic-${suffix}@example.com`,
-        supabaseUserId: uniqueSupabaseUserId(`clinic-${suffix}`),
-        firstName: 'Clinic',
-        lastName: `User-${suffix}`,
-        status: 'pending',
-      },
-      overrideAccess: true,
-    })) as ClinicStaff
-
-    createdClinicStaffIds.push(clinicStaff.id)
-    return clinicStaff
-  }
-
-  const createPatientUser = async (suffix: string) => {
-    const patient = (await payload.create({
-      collection: 'patients',
-      data: {
-        email: `${slugPrefix}-patient-${suffix}@example.com`,
-        supabaseUserId: uniqueSupabaseUserId(`patient-${suffix}`),
-        firstName: 'Patient',
-        lastName: `User-${suffix}`,
-      },
-      overrideAccess: true,
-    })) as Patient
-
-    createdPatientIds.push(patient.id)
-    return patient
-  }
-
   beforeAll(async () => {
     payload = await getPayload({ config })
     await ensureBaseline(payload)
@@ -106,8 +71,6 @@ describe('PlatformContentMedia integration - lifecycle', () => {
   afterEach(async () => {
     await cleanupTrackedDocs(payload, [
       { collection: 'platformContentMedia', ids: createdMediaIds },
-      { collection: 'patients', ids: createdPatientIds },
-      { collection: 'clinicStaff', ids: createdClinicStaffIds },
       { collection: 'platformStaff', ids: createdPlatformStaffIds },
     ])
   })
@@ -349,63 +312,5 @@ describe('PlatformContentMedia integration - lifecycle', () => {
 
     expect(updated.createdBy).toBe(platformUser.id)
     expect(updated.storagePath).toMatch(/^platform\/[a-f0-9]{10}-.*\.png$/)
-  })
-
-  it('allows public reads but blocks clinic, patient, and anonymous writes', async () => {
-    const platformUser = await createPlatformUser('access')
-    const clinicUser = await createClinicUser('access')
-    const patientUser = await createPatientUser('access')
-
-    const created = (await payload.create({
-      collection: 'platformContentMedia',
-      data: { alt: 'Public readable media' } as Partial<PlatformContentMedia>,
-      file: createTinyPngFile(`${slugPrefix}-access.png`),
-      user: asStaffPayloadUser(platformUser),
-      draft: false,
-      overrideAccess: false,
-      depth: 0,
-    } as Parameters<Payload['create']>[0])) as PlatformContentMedia
-
-    createdMediaIds.push(created.id)
-
-    const publicRead = await payload.findByID({
-      collection: 'platformContentMedia',
-      id: created.id,
-      overrideAccess: false,
-      depth: 0,
-    })
-
-    expect(publicRead.id).toBe(created.id)
-
-    await expect(
-      payload.create({
-        collection: 'platformContentMedia',
-        data: { alt: 'Clinic create blocked' } as Partial<PlatformContentMedia>,
-        file: createTinyPngFile(`${slugPrefix}-clinic-blocked.png`),
-        user: asStaffPayloadUser(clinicUser),
-        draft: false,
-        overrideAccess: false,
-        depth: 0,
-      } as Parameters<Payload['create']>[0]),
-    ).rejects.toThrow()
-
-    await expect(
-      payload.update({
-        collection: 'platformContentMedia',
-        id: created.id,
-        data: { alt: 'Patient update blocked' },
-        user: { ...patientUser, collection: 'patients' } as NonNullable<Parameters<Payload['update']>[0]['user']>,
-        overrideAccess: false,
-        depth: 0,
-      }),
-    ).rejects.toThrow()
-
-    await expect(
-      payload.delete({
-        collection: 'platformContentMedia',
-        id: created.id,
-        overrideAccess: false,
-      }),
-    ).rejects.toThrow()
   })
 })

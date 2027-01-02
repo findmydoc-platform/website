@@ -5,6 +5,7 @@ import { RecoveryCompletionShell } from './RecoveryCompletionShell.client'
 import { createSiteMetadata } from '@/utilities/generateMeta'
 import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEmail/environment'
 import { resolveRecoveryKeys } from '@/auth/actions/recoveryConfiguration'
+import { recoveryAllowed } from '@/auth/actions/recoveryPrincipal'
 import { readWebsiteRecoveryContext, WEBSITE_RECOVERY_COOKIE } from '@/auth/actions/websiteRecoveryContext'
 import { recoveryCompletionCopy, recoveryMetadataTitle } from '@/features/uiCopy/passwordRecovery'
 import { localizedPatientAuthPath, RECOVERY_COMPLETION_PATH } from '@/i18n/patientAuthPath'
@@ -25,6 +26,7 @@ export default async function CompleteResetPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<{ inquiry?: string }> }>) {
   const { inquiry } = await searchParams
+  const requestHeaders = await headers()
   let csrf: string | null = null
   let resume = false
   let inquiryContinuationPending = false
@@ -35,16 +37,14 @@ export default async function CompleteResetPage({
       environment,
       resolveRecoveryKeys(environment),
     )
-    if (context && context.stage !== 'pending') {
+    if (context && context.stage !== 'pending' && (await recoveryAllowed(context.flow, undefined, requestHeaders))) {
       csrf = context.csrf
       resume = context.stage !== 'confirmed'
       inquiryContinuationPending =
         inquiry === 'continue' && context.flow === 'patient-recovery' && context.stage === 'signed-out'
     }
-  } catch {
-    /* Missing authority shares the safe invalid-link state. */
-  }
-  const locale = uiCopyLocaleFromHeaders(await headers())
+  } catch {}
+  const locale = uiCopyLocaleFromHeaders(requestHeaders)
   const copy = await recoveryCompletionCopy(locale)
   return (
     <RecoveryCompletionShell locale={locale}>

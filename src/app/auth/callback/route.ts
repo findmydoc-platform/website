@@ -4,7 +4,11 @@ import { preparationCookie } from '@/features/inquiryPreparations/context'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { openWebsiteRecovery, confirmWebsiteRecovery } from '@/auth/actions/websiteRecoveryHttp'
-import { createClient } from '@/auth/utilities/supaBaseServer'
+import { createCodeExchangeClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
+import { emailAccountAllowed } from '@/auth/workspace/staffPolicy'
+import { invitationBinding } from '@/auth/utilities/invitationSession'
+import { tokenHashDestinations } from '@/auth/utilities/tokenHashDestinations'
+import { callbackErrorKeys, verifyEmailSession } from '@/auth/utilities/sessionAuthentication'
 import { supabaseEmailTokenHashSchema } from '@/auth/utilities/supabaseEmailTokenHash'
 import { sanitizeInternalRedirectPath } from '@/utilities/routing/sanitizeInternalRedirectPath'
 import { InvalidPatientVerification, patientVerificationAuthority } from '@/auth/actions/patientVerificationCompletion'
@@ -54,17 +58,13 @@ export async function GET(request: NextRequest) {
       try {
         const { action } = await authority.load(Number(id))
         subject = action.supabaseSubject!
-      } catch {
-        // Opaque decoy contexts keep eligible and ineligible action IDs indistinguishable in the response.
-      }
+      } catch {}
       setPatientVerificationContext(
         response,
         pendingPatientContext(Number(id), subject, authority.environment, token),
         authority.keys,
       )
-    } catch {
-      // Every unavailable or ineligible link has the same public destination.
-    }
+    } catch {}
     return applyPrivateAuthHeaders(response)
   }
   if (requestUrl.searchParams.getAll('type').includes('recovery')) return openWebsiteRecovery(request)
@@ -72,16 +72,40 @@ export async function GET(request: NextRequest) {
     nextPath: requestUrl.searchParams.get('next'),
     fallbackPath: '/auth/password/reset/complete',
   })
+  const destination = new URL(next, requestUrl.origin)
   const hasTokenHashParameters = requestUrl.searchParams.has('token_hash') || requestUrl.searchParams.has('type')
 
-  if (code) {
-    const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-
-    if (error) {
-      return applyPrivateAuthHeaders(
-        NextResponse.redirect(`${requestUrl.origin}/auth/password/reset/complete?error=auth_callback_failed`),
-      )
+  if (requestUrl.searchParams.has('code')) {
+    const rejectCode = () =>
+      applyPrivateAuthHeaders(NextResponse.redirect(`${requestUrl.origin}/admin/login?message=auth_callback_failed`))
+    if (
+      !code?.trim() ||
+      requestUrl.searchParams.getAll('code').length !== 1 ||
+      hasTokenHashParameters ||
+      callbackErrorKeys.some((key) => requestUrl.searchParams.has(key))
+    )
+      return rejectCode()
+    try {
+      const supabase = await createCodeExchangeClient()
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+      if (error) {
+        return applyPrivateAuthHeaders(
+          NextResponse.redirect(`${requestUrl.origin}/auth/password/reset/complete?error=auth_callback_failed`),
+        )
+      }
+      const session = data?.session
+      if (!session?.user?.id) return rejectCode()
+      const proof = await verifyEmailSession(supabase.auth, session.access_token, session.user.id)
+      if (proof.status !== 'verified') return rejectCode()
+      if (!(await emailAccountAllowed(session.user.app_metadata?.user_type, request.headers))) {
+        await revokePendingSession(session.access_token)
+        return rejectCode()
+      }
+      if (destination.pathname === tokenHashDestinations.invite)
+        destination.hash = `invitation=${await invitationBinding(proof)}`
+      await supabase.commitSession()
+    } catch {
+      return rejectCode()
     }
   }
 
@@ -93,13 +117,13 @@ export async function GET(request: NextRequest) {
 
     const confirmationUrl = new URL('/auth/confirm', requestUrl.origin)
     confirmationUrl.searchParams.set('type', callback.type)
+    confirmationUrl.hash = `flow=${callback.flowId}`
     const response = NextResponse.redirect(confirmationUrl, { status: 303 })
     setPendingTokenHashCookie(response, callback)
     return applyPrivateAuthHeaders(response)
   }
 
-  // URL to redirect to after code exchange
-  return applyPrivateAuthHeaders(NextResponse.redirect(`${requestUrl.origin}${next}`))
+  return applyPrivateAuthHeaders(NextResponse.redirect(destination))
 }
 
 export async function POST(request: NextRequest) {

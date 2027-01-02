@@ -5,6 +5,9 @@ import { computedOnlyFieldAccess, platformOnlyFieldAccess } from '@/access/field
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { platformOrApprovedReviewsByClinic } from '@/access/scopeFilters'
 import {
+  finalizeRatingOperation,
+  prepareRatingOperation,
+  saveProjectedDeletion,
   updateAverageRatingsAfterChange,
   updateAverageRatingsAfterDelete,
 } from '@/hooks/calculations/updateAverageRatings'
@@ -21,6 +24,7 @@ import {
   reviewCreationRequirementSet,
 } from '@/collections/reviews/creationRequirements'
 import { preventReviewVersionRestore } from '@/collections/reviews/versioning'
+import { reconcileRatings } from '@/collections/reviews/reconcileRatings'
 import { reviewPublicationEndpoints } from '@/collections/reviews/endpoints'
 import {
   prepareReviewNotificationOperation,
@@ -196,18 +200,16 @@ export const Reviews: CollectionConfig = {
     },
     create: ({ req }) => isPatient({ req }) || isPlatformStaff({ req }),
     update: ({ req }) => {
-      // Only Platform Staff can edit reviews for quality control and moderation
-      // Patients must contact support for review modifications
       return isPlatformStaff({ req })
     },
     delete: ({ req }) => isPlatformStaff({ req }),
     readVersions: ({ req }) => isPlatformStaff({ req }),
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   versions: {
     maxPerDoc: 0,
   },
-  endpoints: reviewPublicationEndpoints,
+  endpoints: [...reviewPublicationEndpoints, { path: '/reconcile-ratings', method: 'post', handler: reconcileRatings }],
   fields: [
     stableIdField(),
     {
@@ -594,7 +596,6 @@ export const Reviews: CollectionConfig = {
           draft.publicAuthorName = null
         }
 
-        // Audit logging for Platform Staff edits
         if (operation === 'update' && originalDoc && req.user) {
           if (isPlatformStaff({ req })) {
             if (process.env.NODE_ENV !== 'production') {
@@ -603,11 +604,9 @@ export const Reviews: CollectionConfig = {
               )
             }
 
-            // Add edit timestamp for audit trail
             data.lastEditedAt = new Date().toISOString()
             data.editedBy = req.user.id
 
-            // Populate the name from the current user session without using `any`
             const userData = req.user as unknown as Record<string, unknown>
             const firstName = typeof userData.firstName === 'string' ? userData.firstName : ''
             const lastName = typeof userData.lastName === 'string' ? userData.lastName : ''
@@ -625,7 +624,6 @@ export const Reviews: CollectionConfig = {
     ],
     beforeValidate: [
       async ({ data, req, operation, originalDoc, collection }) => {
-        // Defensive: If data is missing, skip validation (Payload may call with undefined data in some edge cases)
         if (!data) return data
 
         const draft = data as ReviewDraft
@@ -653,7 +651,6 @@ export const Reviews: CollectionConfig = {
           return data
         }
 
-        // Prevent duplicate reviews for the same patient+clinic+doctor+treatment
         const query: Where = {
           patient: { equals: patientId },
           clinic: { equals: clinicId },
@@ -687,9 +684,9 @@ export const Reviews: CollectionConfig = {
         return data
       },
     ],
-    beforeOperation: [preventReviewVersionRestore, prepareReviewNotificationOperation],
-    beforeDelete: [captureReviewNotificationDeletion],
-    afterOperation: [finalizeReviewNotificationOperation],
+    beforeOperation: [preventReviewVersionRestore, prepareReviewNotificationOperation, prepareRatingOperation],
+    beforeDelete: [captureReviewNotificationDeletion, saveProjectedDeletion],
+    afterOperation: [finalizeReviewNotificationOperation, finalizeRatingOperation],
     afterChange: [captureReviewNotificationTransitions, updateAverageRatingsAfterChange, revalidateReviewChange],
     afterDelete: [updateAverageRatingsAfterDelete, revalidateReviewDelete],
   },

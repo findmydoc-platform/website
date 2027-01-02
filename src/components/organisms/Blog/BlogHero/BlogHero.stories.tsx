@@ -9,12 +9,6 @@ const blogBreadcrumbs = [
   { label: 'Blog', href: '/posts' },
 ]
 
-/**
- * BlogHero Component
- *
- * Compact hero banner for the blog listing page with a washed clinic interior photo.
- * Features: centered editorial copy and a soft photo background across breakpoints.
- */
 const meta = {
   title: 'Domain/Blog/Organisms/BlogHero',
   component: BlogHero,
@@ -28,12 +22,6 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/**
- * Default
- *
- * Blog hero with default title and subtitle.
- * Soft clinic interior image with a compact centered copy area.
- */
 export const Default: Story = {
   args: {},
   play: async ({ canvasElement }) => {
@@ -66,11 +54,6 @@ export const Default: Story = {
   },
 }
 
-/**
- * Custom Content
- *
- * Blog hero with custom title and subtitle.
- */
 export const CustomContent: Story = {
   args: {
     title: 'Health News',

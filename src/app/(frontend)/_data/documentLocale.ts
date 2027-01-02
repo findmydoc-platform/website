@@ -13,7 +13,6 @@ import { SAVED_CLINICS_PATHS } from '@/i18n/savedClinicsPath'
 import { PUBLIC_DISCOVERY_SURFACE_PATHS } from '@/features/publicDiscovery/site'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 
-// Dedicated Next routes take precedence over the CMS Page catch-all.
 const DEDICATED_PATHS = new Set([
   '/',
   ...Object.values(ABOUT_PATHS),
@@ -78,8 +77,6 @@ const resolveCmsDocumentLocale = cache(async (requestHeaders: Headers): Promise<
   return route?.locale
 })
 
-// The proxy's explicit locale wins for dedicated routes. CMS routes may expose
-// an original-language canonical without a language prefix.
 export async function resolveFrontendLocale(requestHeaders: Headers) {
   const explicitLocale = requestHeaders.get(UI_COPY_LOCALE_HEADER)
   const cmsLocale = await resolveCmsDocumentLocale(requestHeaders)

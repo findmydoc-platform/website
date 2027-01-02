@@ -98,17 +98,18 @@ export default async function Page(args: Args) {
   const aiImageDisclosureSettings = await loadCmsPageDisclosureSettings(layout, locale, draft)
 
   return (
-    <CmsPageArticle layout={layout} locale={locale} aiImageDisclosureSettings={aiImageDisclosureSettings}>
-      <CmsDocumentLanguage locale={route.locale} />
-      {!draft && (
-        <CmsLanguageSwitchRoute
-          locale={route.locale}
-          targets={route.languagePaths ?? { [route.locale]: route.canonicalPath }}
-        />
-      )}
-      <PayloadRedirects disableNotFound url={url} />
-      {draft && <LivePreviewListener />}
-    </CmsPageArticle>
+    <CmsDocumentLanguage locale={route.locale} className="contents">
+      <CmsPageArticle layout={layout} locale={locale} aiImageDisclosureSettings={aiImageDisclosureSettings}>
+        {!draft && (
+          <CmsLanguageSwitchRoute
+            locale={route.locale}
+            targets={route.languagePaths ?? { [route.locale]: route.canonicalPath }}
+          />
+        )}
+        <PayloadRedirects disableNotFound url={url} />
+        {draft && <LivePreviewListener />}
+      </CmsPageArticle>
+    </CmsDocumentLanguage>
   )
 }
 

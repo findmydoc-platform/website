@@ -1,4 +1,5 @@
 import { getPublicHomeDestination } from '@/app/(frontend)/_data/holdingLegalLinks'
+import { resolveDraftPayload } from '@/app/(frontend)/_data/resolveDraftPayload'
 import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import type { Metadata } from 'next'
 import { cookies, draftMode, headers } from 'next/headers'
@@ -39,15 +40,15 @@ export async function renderClinicProfile(
   previewRoot?: string,
 ) {
   const { slug } = await params
-  const [{ isEnabled: draftEnabled }, payload, requestHeaders, requestCookies, { website }] = await Promise.all([
-    draftMode(),
-    getPayload({ config: configPromise }),
+  const [requestHeaders, requestCookies, { website }] = await Promise.all([
     headers(),
     cookies(),
     getMessages({ locale }),
   ])
   const copyPreview = isClinicCopyPreview(requestHeaders)
-  const draft = draftEnabled && !copyPreview
+  const draftPayload = copyPreview ? null : await resolveDraftPayload()
+  const draft = draftPayload !== null
+  const payload = draftPayload ?? (await getPayload({ config: configPromise }))
   const translate = createClinicProfileTranslator(locale, website.clinicProfile)
 
   const clinicDetailData = draft
@@ -172,6 +173,7 @@ export async function renderClinicProfile(
         }}
         inquiryCreation={inquiryCreation}
         reviewSubmissionAccess={draft ? undefined : { isPatient: favoriteAuthContext.isPatient, loginHref }}
+        reviewDirectoryEnabled={!draft}
         cookieConsentConfig={cookieConsentConfig}
         cookieConsentInitialConsent={cookieConsentInitialConsent}
       />
@@ -183,7 +185,6 @@ function isClinicCopyPreview(requestHeaders: Headers): boolean {
   return requestHeaders.has(PERSONAL_COPY_PREVIEW_HEADER) || requestHeaders.has(TEAM_COPY_REVIEW_HEADER)
 }
 
-/** Called by the protected Copy preview after its catalog has been authorized. */
 export async function renderClinicCopyPreview(locale: UiCopyLocale, slug: string | null, root: string) {
   if (!isClinicCopyPreview(await headers())) notFound()
   if (!slug) {

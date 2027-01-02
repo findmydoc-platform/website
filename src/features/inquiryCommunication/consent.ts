@@ -6,7 +6,6 @@ import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEm
 import { packagedMessages } from '@/i18n/packagedMessages'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 
-// Open tabs from before runtime Copy still display this packaged consent.
 export function legacyInquiryConsentText(locale: UiCopyLocale = 'en'): string {
   return createTranslator({ locale, messages: packagedMessages(locale), namespace: 'website.inquiry.form' })('consent')
 }

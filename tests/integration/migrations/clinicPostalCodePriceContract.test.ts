@@ -83,26 +83,18 @@ describe('clinics and clinictreatments postal code and EUR price migration', () 
         req: {},
       } as never)
 
-      await upRecalculatedPrices({
-        db: {
-          execute: (statement: unknown) => client.query(extractSql(statement)),
-        },
-        payload: {},
-        req: {},
-      } as never)
-
+      const postalCodesSql = 'SELECT id, address_zip_code FROM clinics ORDER BY id'
+      const pricesSql = 'SELECT id, price FROM clinictreatments ORDER BY id'
       const postalCodes = await client.query<{
         address_zip_code: string | null
         id: number
-      }>('SELECT id, address_zip_code FROM clinics ORDER BY id')
+      }>(postalCodesSql)
       expect(postalCodes.rows).toEqual([
         { address_zip_code: '6420', id: 1 },
         { address_zip_code: null, id: 2 },
       ])
 
-      const prices = await client.query<{ id: number; price: string | null }>(
-        'SELECT id, price FROM clinictreatments ORDER BY id',
-      )
+      const prices = await client.query<{ id: number; price: string | null }>(pricesSql)
       expect(prices.rows.map(({ id, price }) => ({ id, price: price === null ? null : Number(price) }))).toEqual([
         { id: 1, price: 12.35 },
         { id: 2, price: 12.34 },
@@ -112,6 +104,17 @@ describe('clinics and clinictreatments postal code and EUR price migration', () 
         { id: 6, price: null },
         { id: 7, price: 99 },
       ])
+
+      await upRecalculatedPrices({
+        db: {
+          execute: (statement: unknown) => client.query(extractSql(statement)),
+        },
+        payload: {},
+        req: {},
+      } as never)
+
+      expect((await client.query(postalCodesSql)).rows).toEqual(postalCodes.rows)
+      expect((await client.query(pricesSql)).rows).toEqual(prices.rows)
 
       const averages = await client.query<{ average_price: string | null; id: number }>(
         'SELECT id, average_price FROM treatments ORDER BY id',

@@ -38,12 +38,14 @@ export const Default: Story = {
   },
 }
 
-export const Default320: Story = withViewportStory(Default, 'public320', 'Default / 320')
-export const Default375: Story = withViewportStory(Default, 'public375', 'Default / 375')
-export const Default640: Story = withViewportStory(Default, 'public640', 'Default / 640')
-export const Default768: Story = withViewportStory(Default, 'public768', 'Default / 768')
-export const Default1024: Story = withViewportStory(Default, 'public1024', 'Default / 1024')
-export const Default1280: Story = withViewportStory(Default, 'public1280', 'Default / 1280')
+const emptyForm: Story = {}
+
+export const Default320: Story = withViewportStory(emptyForm, 'public320', 'Default / 320')
+export const Default375: Story = withViewportStory(emptyForm, 'public375', 'Default / 375')
+export const Default640: Story = withViewportStory(emptyForm, 'public640', 'Default / 640')
+export const Default768: Story = withViewportStory(emptyForm, 'public768', 'Default / 768')
+export const Default1024: Story = withViewportStory(emptyForm, 'public1024', 'Default / 1024')
+export const Default1280: Story = withViewportStory(emptyForm, 'public1280', 'Default / 1280')
 
 export const PartnerLandingContext: Story = {
   args: {
@@ -75,34 +77,45 @@ export const PartnerLandingContext: Story = {
   },
 }
 
+const compactInputViewports = new Set(['public375', 'public640', 'public768', 'public1024'])
+
 const validationAndSubmitBase: Story = {
-  play: async ({ args, canvasElement }) => {
+  play: async ({ args, canvasElement, globals }) => {
     const canvas = within(canvasElement)
     const onSubmitContact = args.onSubmitContact
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }))
+    const nameInput = canvas.getByLabelText('Name')
+    const emailInput = canvas.getByLabelText('Email')
+    const messageInput = canvas.getByLabelText('Message')
+    const sendButton = canvas.getByRole('button', { name: 'Send message' })
+    await expect(nameInput).toHaveValue('')
+    await expect(emailInput).toHaveValue('')
+    await expect(messageInput).toHaveValue('')
+
+    await userEvent.click(sendButton)
 
     await waitFor(() => {
       expect(canvas.getByText('Name is required.')).toBeInTheDocument()
     })
 
-    await userEvent.type(canvas.getByLabelText('Name'), 'Alex Morgan')
-    await userEvent.type(canvas.getByLabelText('Email'), 'alex@findmydoc.com')
-    await userEvent.type(
-      canvas.getByLabelText('Message'),
-      'I would like to discuss partnership options for our clinic.',
-    )
+    const shortInput = compactInputViewports.has(globals.viewport?.value)
+    const name = shortInput ? 'Al Li' : 'Alex Morgan'
+    const email = shortInput ? 'a@example.org' : 'alex@findmydoc.com'
+    const message = shortInput ? 'Clinic inquiry.' : 'I would like to discuss partnership options for our clinic.'
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }))
+    await userEvent.type(nameInput, name)
+    await userEvent.type(emailInput, email)
+    await userEvent.type(messageInput, message)
+    await userEvent.click(sendButton)
 
     await waitFor(() => {
       expect(onSubmitContact).toHaveBeenCalledWith(
         'public-contact',
         {
           source: 'storybook',
-          name: 'Alex Morgan',
-          email: 'alex@findmydoc.com',
-          message: 'I would like to discuss partnership options for our clinic.',
+          name,
+          email,
+          message,
         },
         expect.any(String),
       )

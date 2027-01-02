@@ -2,8 +2,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
 
 import config from '@payload-config'
+import { syntheticBearerSession } from '../fixtures/supabaseSession'
 import { createVerifiedPatientInquiry, sendPatientInquiryMessage } from '@/features/inquiryCommunication/service'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -27,6 +29,7 @@ vi.mock('@/auth/utilities/supaBaseServer', async (importOriginal) => {
     ...actual,
     createClient: async () => ({
       auth: {
+        ...syntheticBearerSession(syntheticBearerUsers),
         getUser: async (token?: string) => {
           const user = token ? syntheticBearerUsers.get(token) : undefined
           if (!user) {
@@ -66,6 +69,8 @@ const requestRegisteredPayloadEndpoint = (path: string, token?: string, body: un
     }),
   })
 
+const futureReviewAt = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1_000).toISOString()
+
 describe('inquiry retention registered Payload HTTP boundary', () => {
   let payload: Payload
   let clinicId: number
@@ -84,15 +89,8 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for retention HTTP tests.')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
     const availableStaff = await createClinicTestUser(payload, {
       createdStaffIds,
       emailPrefix: `${slugPrefix}-staff`,
@@ -204,13 +202,7 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
     }
     await payload.delete({ collection: 'platformStaff', id: operatorId, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: clinicId } },
-    })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true, trash: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   it('authenticates before input parsing and keeps private responses fail closed', async () => {
@@ -269,7 +261,7 @@ describe('inquiry retention registered Payload HTTP boundary', () => {
       {
         reasonCategory: 'regulatory-review',
         responsibleFunction: 'data-protection',
-        reviewAt: '2027-01-01T00:00:00.000Z',
+        reviewAt: futureReviewAt(),
         targetId: String(operationalInquiryId),
         targetType: 'inquiry',
       },

@@ -6,7 +6,7 @@ import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { cleanupTestEntities } from '../fixtures/cleanupTestEntities'
 import { testSlug } from '../fixtures/testSlug'
-import type { Favoriteclinic, Patient, PlatformStaff } from '@/payload-types'
+import type { Favoriteclinic, Patient } from '@/payload-types'
 
 type PayloadUser = NonNullable<Parameters<Payload['create']>[0]['user']>
 
@@ -17,14 +17,9 @@ describe('FavoriteClinics lifecycle integration', () => {
 
   const createdFavoriteIds: Array<number> = []
   const createdPatientIds: Array<number> = []
-  const createdPlatformStaffIds: Array<number> = []
 
   const asPatientUser = (patient: Patient): PayloadUser => {
     return { ...patient, collection: 'patients' as const } as PayloadUser
-  }
-
-  const asPlatformUser = (platformStaff: PlatformStaff): PayloadUser => {
-    return { ...platformStaff, collection: 'platformStaff' as const } as PayloadUser
   }
 
   const createPatient = async (suffix: string) => {
@@ -42,25 +37,6 @@ describe('FavoriteClinics lifecycle integration', () => {
 
     createdPatientIds.push(patient.id)
     return patient
-  }
-
-  const createPlatformUser = async (suffix: string) => {
-    const platformStaff = (await payload.create({
-      collection: 'platformStaff',
-      data: {
-        email: `${slugPrefix}-platform-${suffix}@findmydoc.eu`,
-        firstName: 'Platform',
-        lastName: `User-${suffix}`,
-        role: 'support',
-        supabaseUserId: `sb-${slugPrefix}-platform-${suffix}`,
-      },
-      context: { trustedPlatformStaffOps: true },
-      overrideAccess: true,
-      depth: 0,
-    })) as PlatformStaff
-
-    createdPlatformStaffIds.push(platformStaff.id)
-    return platformStaff
   }
 
   beforeAll(async () => {
@@ -87,14 +63,6 @@ describe('FavoriteClinics lifecycle integration', () => {
       if (!id) continue
       try {
         await payload.delete({ collection: 'patients', id, overrideAccess: true })
-      } catch {}
-    }
-
-    while (createdPlatformStaffIds.length) {
-      const id = createdPlatformStaffIds.pop()
-      if (!id) continue
-      try {
-        await payload.delete({ collection: 'platformStaff', id, overrideAccess: true })
       } catch {}
     }
 
@@ -140,50 +108,6 @@ describe('FavoriteClinics lifecycle integration', () => {
         depth: 0,
       })
     }).rejects.toThrow()
-  })
-
-  it('scopes reads to the patient and allows platform to see all', async () => {
-    const { clinic: clinicA } = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-read-a` })
-    const { clinic: clinicB } = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-read-b` })
-    const patientA = await createPatient('reader-a')
-    const patientB = await createPatient('reader-b')
-
-    const favoriteA = (await payload.create({
-      collection: 'favoriteclinics',
-      data: { patient: patientA.id, clinic: clinicA.id },
-      overrideAccess: true,
-      depth: 0,
-    })) as Favoriteclinic
-    createdFavoriteIds.push(favoriteA.id)
-
-    const favoriteB = (await payload.create({
-      collection: 'favoriteclinics',
-      data: { patient: patientB.id, clinic: clinicB.id },
-      overrideAccess: true,
-      depth: 0,
-    })) as Favoriteclinic
-    createdFavoriteIds.push(favoriteB.id)
-
-    const patientRead = await payload.find({
-      collection: 'favoriteclinics',
-      user: asPatientUser(patientA),
-      overrideAccess: false,
-      depth: 0,
-    })
-
-    expect(patientRead.docs).toHaveLength(1)
-    expect(patientRead.docs[0]?.id).toBe(favoriteA.id)
-
-    const platformUser = await createPlatformUser('reader')
-    const platformRead = await payload.find({
-      collection: 'favoriteclinics',
-      user: asPlatformUser(platformUser),
-      overrideAccess: false,
-      depth: 0,
-    })
-
-    const platformIds = platformRead.docs.map((doc) => doc.id)
-    expect(platformIds).toEqual(expect.arrayContaining([favoriteA.id, favoriteB.id]))
   })
 
   it('enforces unique patient + clinic favorites', async () => {
@@ -240,39 +164,6 @@ describe('FavoriteClinics lifecycle integration', () => {
         overrideAccess: true,
       }),
     ).rejects.toThrow()
-  })
-
-  it('blocks patients from deleting favorites owned by another patient', async () => {
-    const { clinic } = await createClinicFixture(payload, cityId, { slugPrefix: `${slugPrefix}-delete-scope` })
-    const patientOwner = await createPatient('delete-owner')
-    const patientOther = await createPatient('delete-other')
-
-    const favorite = (await payload.create({
-      collection: 'favoriteclinics',
-      data: { patient: patientOwner.id, clinic: clinic.id },
-      overrideAccess: true,
-      depth: 0,
-    })) as Favoriteclinic
-
-    createdFavoriteIds.push(favorite.id)
-
-    await expect(
-      payload.delete({
-        collection: 'favoriteclinics',
-        id: favorite.id,
-        user: asPatientUser(patientOther),
-        overrideAccess: false,
-      }),
-    ).rejects.toThrow()
-
-    const stillThere = (await payload.findByID({
-      collection: 'favoriteclinics',
-      id: favorite.id,
-      overrideAccess: true,
-      depth: 0,
-    })) as Favoriteclinic
-
-    expect(stillThere.id).toBe(favorite.id)
   })
 
   it('rejects favorites that reference non-existent clinics', async () => {

@@ -1,5 +1,5 @@
 import { createLocalReq, type PayloadRequest } from 'payload'
-import { readClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
+import { readClinicPrincipalAccess, type ClinicPrincipalAccess } from '@/auth/utilities/clinicPrincipalAccess'
 import { readClinicStaffAssignment } from '@/auth/utilities/clinicStaffAssignment'
 import { requireNotificationTransaction } from '@/collections/clinicNotifications/common'
 import { createNotificationSourceProjector } from './projection'
@@ -49,7 +49,68 @@ function occurrenceMember(occurrence: {
   return parsed.data
 }
 
-/** One fixed selection is acknowledged through one transaction, without automatic command retries. */
+const selectionBatchSize = 100
+
+async function selectedUnread(
+  req: PayloadRequest,
+  access: ClinicPrincipalAccess,
+  notificationIds: readonly string[],
+  phase: 'preflight' | 'locked',
+) {
+  const clinicIds = access.clinics.map(({ id }) => String(id))
+  const project = createNotificationSourceProjector(req, false)
+  const receipts: Array<{ occurrence: number; clinicId: string; member: NotificationMember }> = []
+  for (let offset = 0; offset < notificationIds.length; offset += selectionBatchSize) {
+    const ids = notificationIds.slice(offset, offset + selectionBatchSize)
+    const result = await req.payload.find({
+      collection: 'clinicNotificationOccurrences',
+      depth: 0,
+      limit: ids.length,
+      pagination: false,
+      overrideAccess: true,
+      req,
+      where: {
+        and: [
+          { notificationId: { in: ids } },
+          { clinicScopeId: { in: clinicIds } },
+          { expiresAt: { greater_than: new Date().toISOString() } },
+        ],
+      },
+    })
+    const selected = result.docs.filter(({ notificationId }) => ids.includes(notificationId))
+    if (!selected.length) continue
+    const existing = await req.payload.find({
+      collection: 'clinicNotificationReadReceipts',
+      depth: 0,
+      limit: selected.length,
+      pagination: false,
+      overrideAccess: true,
+      req,
+      select: { occurrence: true },
+      where: {
+        and: [{ clinicStaff: { equals: access.staff.id } }, { occurrence: { in: selected.map(({ id }) => id) } }],
+      },
+    })
+    const read = new Set(
+      existing.docs.map(({ occurrence }) => (typeof occurrence === 'object' ? occurrence.id : occurrence)),
+    )
+    const candidates = selected
+      .filter(({ id }) => !read.has(id))
+      .map((occurrence) => ({
+        occurrence: occurrence.id,
+        clinicId: String(occurrence.clinicScopeId),
+        member: occurrenceMember(occurrence),
+      }))
+    await project.preload(candidates)
+    for (const candidate of candidates) {
+      if (!(await project(candidate.member, candidate.clinicId)).visible) continue
+      receipts.push(candidate)
+      if (phase === 'preflight') return receipts
+    }
+  }
+  return receipts
+}
+
 export async function markClinicNotificationsRead(
   req: PayloadRequest,
   input: { notificationIds: readonly string[] },
@@ -67,52 +128,9 @@ export async function markClinicNotificationsRead(
     if (req.user?.collection !== 'clinicStaff') throw new ClinicNotificationError('UNAUTHENTICATED')
     const initialAccess = await readClinicPrincipalAccess(req.payload, req.user.id, req)
     if (!initialAccess || !initialAccess.clinics.length) throw new ClinicNotificationError('CLINIC_ACCESS_DENIED')
-    const selectedIds = new Set(parsed.data.notificationIds)
-    const ids = [...selectedIds]
-    const initialProject = createNotificationSourceProjector(req)
-    let hasUnread = false
-    if (ids.length) {
-      for (let page = 1; ; page++) {
-        const occurrences = await req.payload.find({
-          collection: 'clinicNotificationOccurrences',
-          depth: 0,
-          limit: 100,
-          page,
-          pagination: true,
-          overrideAccess: true,
-          req,
-          where: {
-            and: [
-              { clinicScopeId: { in: initialAccess.clinics.map(({ id }) => String(id)) } },
-              { expiresAt: { greater_than: new Date().toISOString() } },
-            ],
-          },
-        })
-        for (const occurrence of occurrences.docs) {
-          if (!selectedIds.has(occurrence.notificationId)) continue
-          const receipts = await req.payload.find({
-            collection: 'clinicNotificationReadReceipts',
-            depth: 0,
-            limit: 1,
-            pagination: false,
-            overrideAccess: true,
-            req,
-            where: {
-              and: [{ occurrence: { equals: occurrence.id } }, { clinicStaff: { equals: initialAccess.staff.id } }],
-            },
-          })
-          if (
-            !receipts.docs.length &&
-            (await initialProject(occurrenceMember(occurrence), String(occurrence.clinicScopeId))).visible
-          ) {
-            hasUnread = true
-            break
-          }
-        }
-        if (hasUnread || !occurrences.hasNextPage) break
-      }
-    }
-    if (!hasUnread) {
+    const ids = [...new Set(parsed.data.notificationIds)].filter((id) => !id.includes('\u0000'))
+    const unread = await selectedUnread(req, initialAccess, ids, 'preflight')
+    if (!unread.length) {
       const current = await readClinicPrincipalAccess(req.payload, req.user.id, req)
       if (!current || !current.clinics.length) throw new ClinicNotificationError('CLINIC_ACCESS_DENIED')
       await recordNotificationDiagnostic(req, {
@@ -152,67 +170,16 @@ export async function markClinicNotificationsRead(
         ...(currentAssignment?.scope === 'group' ? [clinicGroupAuthorizationKey(currentAssignment.groupId)] : []),
       ].filter((key) => !heldKeys.has(key))
       if (!missingKeys.length) break
-      // A grant committed before the barrier may add clinics; every candidate source needs its own held key.
       await lockNotificationAuthorization(transactionReq, missingKeys)
       for (const key of missingKeys) heldKeys.add(key)
       access = await readClinicPrincipalAccess(req.payload, req.user.id, transactionReq)
     }
-    const project = createNotificationSourceProjector(transactionReq)
-    const receipts: Array<{
-      occurrence: number
-      clinicStaff: number
-      expiresAt: string
-      clinicId: string
-      member: NotificationMember
-    }> = []
-    let page = 1
-    if (ids.length)
-      for (;;) {
-        const result = await req.payload.find({
-          collection: 'clinicNotificationOccurrences',
-          depth: 0,
-          limit: 100,
-          page,
-          pagination: true,
-          overrideAccess: true,
-          req: transactionReq,
-          where: {
-            and: [
-              { clinicScopeId: { in: access.clinics.map(({ id }) => String(id)) } },
-              { expiresAt: { greater_than: new Date().toISOString() } },
-            ],
-          },
-        })
-        for (const occurrence of result.docs) {
-          if (!selectedIds.has(occurrence.notificationId)) continue
-          const member = occurrenceMember(occurrence)
-          if (!(await project(member, String(occurrence.clinicScopeId))).visible) continue
-          const existing = await req.payload.find({
-            collection: 'clinicNotificationReadReceipts',
-            depth: 0,
-            limit: 1,
-            pagination: false,
-            overrideAccess: true,
-            req: transactionReq,
-            where: { and: [{ occurrence: { equals: occurrence.id } }, { clinicStaff: { equals: access.staff.id } }] },
-          })
-          if (!existing.docs.length)
-            receipts.push({
-              occurrence: occurrence.id,
-              clinicStaff: access.staff.id,
-              expiresAt: occurrence.expiresAt,
-              clinicId: String(occurrence.clinicScopeId),
-              member,
-            })
-        }
-        if (!result.hasNextPage) break
-        page++
-      }
+    const receipts = await selectedUnread(transactionReq, access, ids, 'locked')
     for (const receipt of receipts) {
-      if (Date.parse(receipt.expiresAt) <= Date.now()) continue
+      if (Date.parse(receipt.member.expiresAt) <= Date.now()) continue
       await req.payload.create({
         collection: 'clinicNotificationReadReceipts',
-        data: { occurrence: receipt.occurrence, clinicStaff: receipt.clinicStaff, readAt: new Date().toISOString() },
+        data: { occurrence: receipt.occurrence, clinicStaff: access.staff.id, readAt: new Date().toISOString() },
         depth: 0,
         overrideAccess: true,
         req: transactionReq,
@@ -225,13 +192,13 @@ export async function markClinicNotificationsRead(
       receipts.some((receipt) => !finalAccess.clinics.some(({ id }) => String(id) === receipt.clinicId))
     )
       throw new ClinicNotificationError('CLINIC_ACCESS_DENIED')
-    const finalProject = createNotificationSourceProjector(transactionReq)
+    const finalProject = createNotificationSourceProjector(transactionReq, false)
+    await finalProject.preload(receipts)
     for (const receipt of receipts)
       if (!(await finalProject(receipt.member, receipt.clinicId)).visible)
         throw new ClinicNotificationError('CONTENT_ACCESS_DENIED')
-    // Eligibility is decided once under the authorization locks before the native commit call.
     const eligibilityDecidedAt = Date.now()
-    if (receipts.some((receipt) => Date.parse(receipt.expiresAt) <= eligibilityDecidedAt)) {
+    if (receipts.some((receipt) => Date.parse(receipt.member.expiresAt) <= eligibilityDecidedAt)) {
       await req.payload.db.rollbackTransaction(transactionID)
       transactionID = null
       if (attempt >= 3) throw new ClinicNotificationError('SERVICE_UNAVAILABLE')

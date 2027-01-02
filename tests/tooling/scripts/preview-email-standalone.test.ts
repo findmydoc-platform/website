@@ -17,7 +17,6 @@ function standaloneSkill() {
   const fixture = join(import.meta.dirname, 'fixtures', 'preview-email')
   cpSync(join(fixture, 'vercel.mjs'), join(home, 'vercel'))
   cpSync(join(fixture, 'status.mjs'), join(home, 'status.mjs'))
-  // Do not inherit the Website environment, user credentials or the real Vercel executable.
   const environment: Partial<NodeJS.ProcessEnv> = { HOME: home, PATH: home + ':' + dirname(process.execPath) }
   const run = (command: string, input = '', exitCode = 0) => {
     const result = spawnSync(

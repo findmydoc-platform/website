@@ -7,7 +7,6 @@ export async function withUiCopyDeliveryGuard<T>(req: PayloadRequest, run: () =>
   if (req.transactionID != null) return null
   const lock = await appendCopyRecordOnce(req, deliveryLock, { acquiredAt: Date.now() })
   if (!lock) return null
-  // The key is unique in Payload. Never steal this lock while a storage request may still be running.
   try {
     return await run()
   } finally {

@@ -1,3 +1,4 @@
+import type { PayloadRequest } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const configMocks = vi.hoisted(() => ({
@@ -29,7 +30,7 @@ describe('Payload database configuration', () => {
     vi.stubEnv('S3_BUCKET', 'findmydoc-preview-test')
     vi.stubEnv('S3_ENDPOINT', 'https://s3.example.test')
     vi.stubEnv('S3_REGION', 'eu-central-1')
-    vi.stubEnv('S3_SECRET_ACCESS_KEY', 'online-secret-key') // pragma: allowlist secret
+    vi.stubEnv('S3_SECRET_ACCESS_KEY', 'online-secret-key')
     vi.stubEnv('VERCEL', '1')
     vi.stubEnv('VERCEL_ENV', 'preview')
   })
@@ -51,12 +52,19 @@ describe('Payload database configuration', () => {
         },
       }),
     )
-    expect(config).toEqual(
-      expect.objectContaining({
-        hooks: {
-          afterError: [expect.any(Function)],
-        },
-      }),
-    )
+    const req = Object.assign(new Request('https://example.test/api/posts'), {
+      payload: { logger: { error: vi.fn() } },
+      responseHeaders: new Headers(),
+    }) as unknown as PayloadRequest
+    const [afterError] = (await config).hooks?.afterError ?? []
+    const result = await afterError?.({
+      context: {},
+      error: Object.assign(new Error('remaining connection slots'), { code: '53300' }),
+      req,
+    })
+
+    expect(result).toMatchObject({ status: 503 })
+    expect(req.responseHeaders?.get('cache-control')).toBe('private, no-store')
+    expect(req.responseHeaders?.get('vary')).toBe('Authorization')
   })
 })

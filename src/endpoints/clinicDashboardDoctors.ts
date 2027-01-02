@@ -1,3 +1,4 @@
+import { AssignmentRequired } from '@/features/clinicPairs/activation'
 import { getServerSideURL } from '@/utilities/getURL'
 import {
   addDataAndFileToRequest,
@@ -10,12 +11,16 @@ import {
 import { revalidateClinicDashboardTargetRequest } from '@/features/clinicDashboard/authorization'
 import { clinicAssignmentRelationId as relationId } from '@/auth/utilities/clinicStaffAssignment'
 import { CLINIC_DASHBOARD_PRIVATE_LIVE_HEADERS } from './clinicDashboardBootstrap'
+import {
+  clinicDashboardDoctorTreatmentsGetHandler,
+  clinicDashboardPairChangeHandler,
+  clinicDashboardDoctorTreatmentsPostHandler,
+} from './clinicDashboardTreatments'
 
 type DoctorCollection = 'doctors' | 'doctorspecialties' | 'doctorMedia'
 const response = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: CLINIC_DASHBOARD_PRIVATE_LIVE_HEADERS })
 
-/** The path selects a clinic. Native collection access and hooks authorize every stored source and write. */
 function handler(
   collection: DoctorCollection,
   method: 'get' | 'post' | 'patch' | 'delete',
@@ -53,15 +58,20 @@ function handler(
         ],
       }
       const options = { collection, req, overrideAccess: false as const, depth: 1 }
-      if (method === 'get')
+      if (method === 'get') {
+        const paged = collection === 'doctors' && query.page !== undefined
+        const page = paged ? Number(query.page) : 1
+        if (!Number.isSafeInteger(page) || page < 1) return response({ error: { code: 'INVALID_INPUT' } }, 400)
         return response(
           await req.payload.find({
             ...options,
             where,
-            pagination: false,
+            pagination: paged,
+            ...(paged ? { page, sort: 'id' } : {}),
             limit: collection === 'doctors' ? 100 : 1000,
           }),
         )
+      }
       if (single) {
         const current = await req.payload.find({ ...options, depth: 0, where, limit: 1 })
         if (!current.docs[0]) return response({ error: { code: 'TARGET_UNAVAILABLE' } }, 404)
@@ -92,6 +102,7 @@ function handler(
         id ? await req.payload.update({ ...options, id, data }) : await req.payload.update({ ...options, where, data }),
       )
     } catch (error: unknown) {
+      if (error instanceof AssignmentRequired) return response({ error: { code: 'ASSIGNMENT_REQUIRED' } }, 422)
       const status =
         error instanceof APIError && [400, 403, 404, 409, 413, 415].includes(error.status) ? error.status : 503
       return response(
@@ -164,7 +175,6 @@ const doctorImageHandler: PayloadHandler = async (req) => {
     const source = new URL(media.url, getServerSideURL())
     if (source.origin !== new URL(getServerSideURL()).origin || !source.pathname.startsWith('/api/doctorMedia/file/'))
       throw new Error('Invalid doctor image source.')
-    // Use this Website invocation's identity after validating the stored destination.
     const deploymentToken = req.headers.get('x-vercel-oidc-token')
     const upstream = await fetch(source, {
       cache: 'no-store',
@@ -221,6 +231,21 @@ const doctorImageHandler: PayloadHandler = async (req) => {
 }
 
 export const clinicDashboardDoctorEndpoints: Endpoint[] = [
+  {
+    path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments/change',
+    method: 'post',
+    handler: clinicDashboardPairChangeHandler,
+  },
+  {
+    path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments',
+    method: 'get',
+    handler: clinicDashboardDoctorTreatmentsGetHandler,
+  },
+  {
+    path: '/clinic-dashboard/clinics/:clinicId/doctor-treatments',
+    method: 'post',
+    handler: clinicDashboardDoctorTreatmentsPostHandler,
+  },
   { path: '/clinic-dashboard/clinics/:clinicId/doctors/:id/image', method: 'get', handler: doctorImageHandler },
   ...(['doctors', 'doctor-specialties', 'doctor-media'] as const).flatMap((path) => {
     const collection =

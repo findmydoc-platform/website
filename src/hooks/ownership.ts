@@ -1,8 +1,3 @@
-/**
- * Extracts a string identifier from a variety of relation-like inputs.
- * Accepts primitives (string/number) or objects with `id`/`value` fields.
- * Returns a trimmed string identifier or null when not resolvable.
- */
 function defaultExtractId(value: unknown): string | null {
   if (value == null) return null
   if (typeof value === 'string' || typeof value === 'number') {
@@ -19,10 +14,6 @@ function defaultExtractId(value: unknown): string | null {
   return null
 }
 
-/**
- * Reusable beforeChange hook that freezes a relation field after creation.
- * Use per collection by configuring the `relationField` and optional error message.
- */
 export function beforeChangeFreezeRelation({
   relationField,
   message,

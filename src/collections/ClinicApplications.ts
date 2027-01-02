@@ -16,11 +16,6 @@ import { clinicContactRoleOptions } from './common/selectionOptions'
 import { validateClinicApplicationWebsite } from './clinicApplications/validation'
 import { clinicApplicationProvisioningErrorLabels } from './clinicApplications/provisioningLifecycle'
 
-// Platform-controlled application intake for clinics.
-// Public submissions are accepted only through /api/auth/register/clinic.
-// Only platform staff can create/read/update/delete records directly.
-// Approval workflow: platform sets status to approved; provisioning authorizes private clinic participation and the initial staff member.
-
 export const ClinicApplications: CollectionConfig<'clinicApplications'> = {
   slug: 'clinicApplications',
   admin: {
@@ -30,8 +25,8 @@ export const ClinicApplications: CollectionConfig<'clinicApplications'> = {
     description: 'New clinic applications awaiting review',
   },
   access: {
-    create: isPlatformStaff, // public intake is handled by /api/auth/register/clinic
-    read: isPlatformStaff, // only platform staff can view
+    create: isPlatformStaff,
+    read: isPlatformStaff,
     update: isPlatformStaff,
     delete: isPlatformStaff,
   },

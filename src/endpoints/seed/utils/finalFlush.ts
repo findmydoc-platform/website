@@ -55,7 +55,6 @@ const PUBLIC_GLOBALS = [
   'cookieConsent',
 ] as const satisfies readonly CachePolicyGlobal[]
 
-// Best-effort only: separate runtimes may execute the same idempotent flush.
 const activeFinalFlushRunIds = new Set<string>()
 
 const isFinalFlushComplete = (finalFlush: SeedRunFinalFlushRecord | undefined): boolean => {
@@ -70,7 +69,6 @@ const GLOBAL_FLUSH_SCOPE: Record<SeedGlobal, ScopeEntry> = {
   landingPages: { collections: ['pages'], surfaces: ['home'], sitemaps: ['pages'] },
   aboutLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
   partnerLanding: { surfaces: ['about', 'partners-clinics'], sitemaps: ['pages'] },
-  // Cookie consent seeding can provision the managed privacy and imprint Pages.
   cookieConsent: { collections: ['pages'], surfaces: ['public-chrome'], sitemaps: ['pages'] },
 }
 
@@ -80,9 +78,9 @@ const COLLECTION_FLUSH_SCOPE: Partial<Record<CacheTaggableCollection, ScopeEntry
   redirects: { surfaces: ['redirects'] },
   clinics: { surfaces: ['clinic-detail', 'listing-comparison'], sitemaps: ['pages'] },
   clinictreatments: { surfaces: ['clinic-detail', 'listing-comparison'], sitemaps: ['pages'] },
-  doctors: { surfaces: ['clinic-detail'] },
+  doctors: { surfaces: ['clinic-detail', 'listing-comparison'], sitemaps: ['pages'] },
   doctorspecialties: { surfaces: ['clinic-detail'] },
-  doctortreatments: { surfaces: ['clinic-detail'] },
+  doctortreatments: { surfaces: ['clinic-detail', 'listing-comparison'], sitemaps: ['pages'] },
   reviews: { surfaces: ['clinic-detail', 'listing-comparison'], sitemaps: ['pages'] },
   reviewResponses: { surfaces: ['clinic-detail'] },
   accreditation: { surfaces: ['clinic-detail'] },
@@ -92,8 +90,8 @@ const COLLECTION_FLUSH_SCOPE: Partial<Record<CacheTaggableCollection, ScopeEntry
   countries: { surfaces: ['listing-comparison'] },
   categories: {},
   tags: { surfaces: ['listing-comparison'] },
-  clinicMedia: {},
-  doctorMedia: {},
+  clinicMedia: { surfaces: ['clinic-detail', 'listing-comparison'] },
+  doctorMedia: { surfaces: ['clinic-detail'] },
   platformContentMedia: {
     collections: ['pages', 'posts'],
     globals: ['landingPages', 'aboutLanding', 'partnerLanding'],

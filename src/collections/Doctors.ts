@@ -3,11 +3,13 @@ import {
   doctorCreateAccess,
   doctorPublicRead,
   guardDoctorOperation,
+  guardDoctorPairDelete,
   guardDoctorChange,
   verifyDoctorOperation,
 } from '@/features/doctorProfiles/authorization'
 import { slugField } from '@/fields/slugField'
 import { CollectionConfig } from 'payload'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
 import { languageOptions } from './common/selectionOptions'
 import { generateFullName } from '@/utilities/nameUtils'
 import { computedOnlyFieldAccess } from '@/access/fieldAccess'
@@ -33,8 +35,6 @@ const doctorGenderOptions = [
 
 export const Doctors: CollectionConfig<'doctors'> = {
   slug: 'doctors',
-  // This config controls what's populated by default when a doctor is referenced
-  // via relationship fields or join results.
   defaultPopulate: {
     fullName: true,
     firstName: true,
@@ -53,12 +53,13 @@ export const Doctors: CollectionConfig<'doctors'> = {
   },
   access: {
     read: doctorPublicRead,
-    create: doctorCreateAccess, // Platform: all, Clinic: assigned clinic only
-    update: doctorSourceAccess(), // Platform: all, Clinic: only their clinic
-    delete: isPlatformStaff, // Only Platform can delete
+    create: doctorCreateAccess,
+    update: doctorSourceAccess(),
+    delete: isPlatformStaff,
   },
   hooks: {
-    beforeOperation: [guardMcpTrash<'doctors'>('doctors'), guardDoctorOperation],
+    beforeOperation: [guardMcpTrash, guardDoctorOperation],
+    beforeDelete: [guardDoctorPairDelete, guardPreparedSelection],
     afterOperation: [
       async (args) => {
         await verifyDoctorOperation({ ...args, result: args.result as unknown })
@@ -69,7 +70,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
     afterChange: [revalidateDoctorChange],
     afterDelete: [revalidateDoctorDelete],
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {
@@ -83,7 +84,7 @@ export const Doctors: CollectionConfig<'doctors'> = {
     {
       name: 'active',
       type: 'checkbox',
-      defaultValue: true,
+      defaultValue: false,
       required: true,
       admin: {
         description: 'Show this doctor on public clinic pages',
@@ -212,6 +213,29 @@ export const Doctors: CollectionConfig<'doctors'> = {
               admin: {
                 description: 'Degrees and certifications',
               },
+            },
+            {
+              name: 'qualificationTranslations',
+              type: 'array',
+              localized: true,
+              admin: {
+                description:
+                  'Translate descriptive wording only. Keep official degrees and certificate names unchanged.',
+              },
+              fields: [
+                {
+                  name: 'original',
+                  type: 'text',
+                  required: true,
+                  admin: { description: 'Copy the exact qualification from the list above.' },
+                },
+                {
+                  name: 'label',
+                  type: 'text',
+                  required: true,
+                  admin: { description: 'Enter the wording patients should see in this language.' },
+                },
+              ],
             },
             {
               name: 'experienceYears',

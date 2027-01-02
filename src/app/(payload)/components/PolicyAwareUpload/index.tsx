@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { toast, Upload, useConfig, useDocumentInfo, useField } from '@payloadcms/ui'
 
 import { getMediaUploadHint, getMediaUploadValidationError } from '@/config/mediaUploadPolicy'
@@ -15,7 +15,6 @@ export default function PolicyAwareUpload() {
   const { setValue } = useField<File | undefined>({ path: 'file' })
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [uploadKey, setUploadKey] = useState(0)
-  const uploadContainerRef = useRef<HTMLDivElement>(null)
   const shouldRestoreFocusRef = useRef(false)
 
   const collectionConfig = collectionSlug ? getEntityConfig({ collectionSlug }) : null
@@ -23,12 +22,12 @@ export default function PolicyAwareUpload() {
   const acceptedMimeTypes = useMemo(() => uploadConfig?.mimeTypes ?? [], [uploadConfig?.mimeTypes])
   const hint = useMemo(() => getMediaUploadHint(acceptedMimeTypes), [acceptedMimeTypes])
 
-  useEffect(() => {
-    if (!shouldRestoreFocusRef.current) return
+  const focusUpload = useCallback((container: HTMLDivElement | null) => {
+    if (!container || !shouldRestoreFocusRef.current) return
 
     shouldRestoreFocusRef.current = false
-    uploadContainerRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
-  }, [uploadKey])
+    container.querySelector<HTMLButtonElement>('button')?.focus()
+  }, [])
 
   const handleChange = useCallback(
     (file?: File) => {
@@ -62,7 +61,7 @@ export default function PolicyAwareUpload() {
 
   return (
     <div className={baseClass}>
-      <div key={uploadKey} ref={uploadContainerRef}>
+      <div key={uploadKey} ref={focusUpload}>
         <Upload
           collectionSlug={collectionSlug}
           initialState={initialState}

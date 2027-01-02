@@ -39,9 +39,7 @@ export async function handleNotificationRetentionRequest(
     try {
       const { recordRetentionCompositionFailure } = await import('./retentionDiagnostics')
       await recordRetentionCompositionFailure(Date.now() - (deadline - notificationRetentionBudgetMs))
-    } catch {
-      /* Diagnostic failure cannot disclose initialization errors. */
-    }
+    } catch {}
     return Response.json({ ok: false }, { status: 503, headers: noStore })
   }
 }

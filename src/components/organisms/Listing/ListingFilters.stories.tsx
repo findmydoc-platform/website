@@ -61,22 +61,18 @@ export const Default: Story = {
       return JSON.parse(raw) as string[]
     }
 
-    // Initial state: no treatments selected
     expect(getTreatments()).toEqual([])
 
     const hip = canvas.getByRole('checkbox', { name: 'Hip replacement' })
     const knee = canvas.getByRole('checkbox', { name: 'Knee replacement' })
 
-    // Select a single treatment
     await userEvent.click(hip)
     expect(getTreatments()).toEqual(['Hip replacement'])
 
-    // Select an additional treatment
     await userEvent.click(knee)
     expect(getTreatments()).toEqual(expect.arrayContaining(['Hip replacement', 'Knee replacement']))
     expect(getTreatments().length).toBe(2)
 
-    // Deselect the first treatment
     await userEvent.click(hip)
     expect(getTreatments()).toEqual(['Knee replacement'])
   },

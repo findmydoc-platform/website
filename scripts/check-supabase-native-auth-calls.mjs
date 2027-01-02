@@ -29,7 +29,6 @@ function propertyStates(states, property) {
   )
 }
 
-/** Bind only this file's lexical identifiers. No imports, helper calls, or module graph are resolved. */
 function localAliasStates(file) {
   const options = { noLib: true, noResolve: true }
   const host = ts.createCompilerHost(options)
@@ -84,7 +83,6 @@ function localAliasStates(file) {
     return new Set(['other'])
   }
   let changed
-  // Keep every possible local assignment. The finite receiver/method states converge even for cyclic aliases.
   do {
     changed = false
     for (const { symbol, expression, properties } of bindings) {
@@ -118,7 +116,6 @@ function functionScopes(node) {
   return scopes.length ? scopes : ['<module>']
 }
 
-/** Inspect SDK-shaped Auth access, including local aliases and destructured method references. */
 export function findNativeAuthCalls(path, source) {
   const file = ts.createSourceFile(
     path,
@@ -210,7 +207,6 @@ function validInventory(inventory) {
   return flows.size > 0
 }
 
-/** Block native Auth APIs only in declared #1734 scopes after their product flow is replaced. */
 export function checkNativeAuthCalls(sources, inventory) {
   if (!validInventory(inventory)) return { ok: false, issues: [{ code: 'invalid-native-call-inventory' }] }
   const issues = []

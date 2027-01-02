@@ -1,9 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { postHogBrowserEvents, usePostHogAnalyticsReady } from '@/posthog/client-api'
 
-/** Scope acceptance to the rendered result view, never the pending browser URL. */
 export function useListingResultImpressions(resultViewSignature: string) {
   const isReady = usePostHogAnalyticsReady()
   const view = useMemo(
@@ -45,30 +44,32 @@ export function useListingResultImpressions(resultViewSignature: string) {
     [view],
   )
 
-  useEffect(() => {
-    const intersectionObserver = new IntersectionObserver(captureVisibleResults, { threshold: 0 })
-    observer.current = intersectionObserver
-    for (const element of view.elements.values()) intersectionObserver.observe(element)
-    // Edge contact can have zero area without a later threshold-0 notice.
-    // Scroll and activation therefore recheck current geometry as well.
-    window.addEventListener('scroll', captureVisibleResults, { capture: true, passive: true })
-    window.addEventListener('resize', captureVisibleResults)
-    window.addEventListener('focus', captureVisibleResults)
-    window.visualViewport?.addEventListener('scroll', captureVisibleResults)
-    window.visualViewport?.addEventListener('resize', captureVisibleResults)
-    document.addEventListener('visibilitychange', captureVisibleResults)
-    captureVisibleResults()
-    return () => {
-      intersectionObserver.disconnect()
-      observer.current = null
-      window.removeEventListener('scroll', captureVisibleResults, true)
-      window.removeEventListener('resize', captureVisibleResults)
-      window.removeEventListener('focus', captureVisibleResults)
-      window.visualViewport?.removeEventListener('scroll', captureVisibleResults)
-      window.visualViewport?.removeEventListener('resize', captureVisibleResults)
-      document.removeEventListener('visibilitychange', captureVisibleResults)
-    }
-  }, [captureVisibleResults, view])
+  const observeResults = useCallback(
+    (results: HTMLElement | null) => {
+      if (!results) return
+      const intersectionObserver = new IntersectionObserver(captureVisibleResults, { threshold: 0 })
+      observer.current = intersectionObserver
+      for (const element of view.elements.values()) intersectionObserver.observe(element)
+      window.addEventListener('scroll', captureVisibleResults, { capture: true, passive: true })
+      window.addEventListener('resize', captureVisibleResults)
+      window.addEventListener('focus', captureVisibleResults)
+      window.visualViewport?.addEventListener('scroll', captureVisibleResults)
+      window.visualViewport?.addEventListener('resize', captureVisibleResults)
+      document.addEventListener('visibilitychange', captureVisibleResults)
+      captureVisibleResults()
+      return () => {
+        intersectionObserver.disconnect()
+        observer.current = null
+        window.removeEventListener('scroll', captureVisibleResults, true)
+        window.removeEventListener('resize', captureVisibleResults)
+        window.removeEventListener('focus', captureVisibleResults)
+        window.visualViewport?.removeEventListener('scroll', captureVisibleResults)
+        window.visualViewport?.removeEventListener('resize', captureVisibleResults)
+        document.removeEventListener('visibilitychange', captureVisibleResults)
+      }
+    },
+    [captureVisibleResults, view],
+  )
 
-  return onResultElement
+  return { observeResults, onResultElement }
 }

@@ -24,7 +24,6 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-// Decode locally so the browser's error does not depend on a server response.
 const invalidImage = 'data:image/png;base64,AA=='
 
 const workingLandscapeBase: Story = {

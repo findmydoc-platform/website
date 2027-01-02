@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import '@testing-library/jest-dom'
 
 import { BroadcastChannel } from 'node:worker_threads'

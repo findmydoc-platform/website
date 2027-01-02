@@ -82,3 +82,22 @@ export const MapRecovery: Story = {
     await expect(retry).not.toBeInTheDocument()
   },
 }
+
+export const EmbeddedMapFooter: Story = {
+  args: {
+    viewport: (
+      <div role="img" aria-label="Embedded map" className="absolute inset-0 bg-muted">
+        <span className="absolute inset-x-0 bottom-0 bg-card text-right text-xs">Map provider footer</span>
+      </div>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const map = canvas.getByRole('img', { name: 'Embedded map' })
+    const attribution = canvas.getByRole('link', { name: /OpenStreetMap/ })
+    await expect(attribution.getBoundingClientRect().top).toBeGreaterThanOrEqual(map.getBoundingClientRect().bottom)
+    canvas.getByRole('button', { name: 'Zoom out' }).focus()
+    await userEvent.tab()
+    await expect(attribution).toHaveFocus()
+  },
+}

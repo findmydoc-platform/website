@@ -30,9 +30,6 @@ interface ExpressResponse {
   json: (body: unknown) => void
 }
 
-// Vercel terminates Payload API invocations after the explicit 300-second limit in
-// vercel.json. The extra five-minute grace ensures a processing job can only be
-// recovered after its serverless worker is no longer able to mutate data.
 const VERCEL_ACTIVE_JOB_LEASE_MS = 10 * 60 * 1000
 
 const respond = (res: unknown, statusCode: number, body: unknown) => {
@@ -115,8 +112,6 @@ const recoverTerminalActiveSeedRun = async (
     })
     return record
   }
-  // Payload updates this timestamp when a worker claims the job and as task state advances,
-  // so time spent waiting in the queue does not consume the worker lease.
   const payloadJobUpdatedAt = payloadJob?.updatedAt ? Date.parse(payloadJob.updatedAt) : Number.NaN
   const workerLeaseExpired =
     process.env.VERCEL === '1' &&
@@ -463,7 +458,6 @@ const loadSeedRunSnapshot = async (
   return buildSeedRunSnapshot(recoveredRecord)
 }
 
-/** POST /seed: start a queued seed run from the Developer Dashboard. */
 export const seedPostHandler = async (req: PayloadRequest, res?: unknown) => {
   if (!isPlatformSeedUser(req)) {
     return respond(res, 403, { error: 'Forbidden' })
@@ -528,7 +522,6 @@ export const seedPostHandler = async (req: PayloadRequest, res?: unknown) => {
   }
 }
 
-/** POST /seed/retry: queue a retry run for failed or cancelled jobs. */
 export const seedRetryHandler = async (req: PayloadRequest, res?: unknown) => {
   if (!isPlatformSeedUser(req)) {
     return respond(res, 403, { error: 'Forbidden' })
@@ -558,7 +551,6 @@ export const seedRetryHandler = async (req: PayloadRequest, res?: unknown) => {
   }
 }
 
-/** GET /seed: return the current or latest seed run snapshot. */
 export const seedGetHandler = async (req: PayloadRequest, res?: unknown) => {
   if (!isPlatformSeedUser(req)) {
     return respond(res, 403, { error: 'Forbidden' })
@@ -576,7 +568,6 @@ export const seedGetHandler = async (req: PayloadRequest, res?: unknown) => {
   return respond(res, 200, await finalizeRunSnapshot(req, snapshot))
 }
 
-/** GET /seed/advance: run the next queued job for the active seed run. */
 export const seedAdvanceHandler = async (req: PayloadRequest, res?: unknown) => {
   if (!isPlatformSeedUser(req)) {
     return respond(res, 403, { error: 'Forbidden' })

@@ -16,7 +16,6 @@ function walkFiles(dirPath) {
   if (!fs.existsSync(dirPath)) return []
 
   const entries = fs.readdirSync(dirPath, { withFileTypes: true })
-  /** @type {string[]} */
   const files = []
 
   for (const entry of entries) {

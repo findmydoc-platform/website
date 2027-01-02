@@ -455,7 +455,6 @@ describe('Lettermint delivery through the real worker', () => {
           { status: 202 },
         )
       })
-      // Only timer APIs are virtual; real Payload I/O and lease timestamps remain explicit.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       try {
         const pending = createTransactionalEmailWorker(req, { ...options, httpTransport, now: () => now }).run(

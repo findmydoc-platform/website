@@ -149,7 +149,6 @@ export const executeCollectionChangeRevalidation = ({
     previousStatus,
   })
 
-  // Payload autosaves new drafts before a slug exists. They cannot affect public output.
   if (!slug) return
 
   executePlan(

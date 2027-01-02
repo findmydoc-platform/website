@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { ArrowLeft, Share2 } from 'lucide-react'
 import { Container } from '@/components/molecules/Container'
 import { cn } from '@/utilities/ui'
@@ -41,7 +41,6 @@ export const PostActionBar: React.FC<PostActionBarProps> = ({
             contentClassName,
           )}
         >
-          {/* Back Link */}
           <Link
             href={backLink.href || '/posts'}
             className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -50,7 +49,6 @@ export const PostActionBar: React.FC<PostActionBarProps> = ({
             <span>{backLink.label || 'Back to Blog'}</span>
           </Link>
 
-          {/* Share Button */}
           <button
             type="button"
             onClick={shareButton?.onClick}

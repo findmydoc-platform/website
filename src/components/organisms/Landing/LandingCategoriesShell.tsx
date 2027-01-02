@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useId, useMemo, useState } from 'react'
+import React, { useId, useMemo, useState } from 'react'
 
 import { UiLink } from '@/components/molecules/Link'
 import { cn } from '@/utilities/ui'
@@ -59,11 +59,9 @@ export function LandingCategoriesShell({
 
   const [activeFilter, setActiveFilter] = useState(preferredDefault)
 
-  useEffect(() => {
-    if (!categoryFilters.has(activeFilter)) {
-      setActiveFilter(ALL_CATEGORY_VALUE)
-    }
-  }, [activeFilter, categoryFilters])
+  if (activeFilter !== ALL_CATEGORY_VALUE && !categoryFilters.has(activeFilter)) {
+    setActiveFilter(ALL_CATEGORY_VALUE)
+  }
 
   const categoryValueSet = useMemo(() => {
     return new Set(

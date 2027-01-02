@@ -1,6 +1,5 @@
 import type { ClinicStaff } from '@/payload-types'
 
-/** Current provisional assignment must still match its immutable operator-authorized invitation origin. */
 export function hasPersonalGroupInvitationSource(staff: ClinicStaff): boolean {
   const source = staff.personalGroupInvitation
   const groupId = typeof staff.group === 'object' ? staff.group?.id : staff.group

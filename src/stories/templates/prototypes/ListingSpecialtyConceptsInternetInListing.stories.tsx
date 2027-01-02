@@ -1305,13 +1305,6 @@ const InternetConceptHarness: React.FC<InternetConceptHarnessProps> = ({ variant
   })
   const [sortBy, setSortBy] = React.useState<SortOption>('rank')
 
-  React.useEffect(() => {
-    setFilters((current) => ({
-      ...current,
-      priceRange: clampPriceRange(current.priceRange, { min: 0, max: maxPrice }),
-    }))
-  }, [maxPrice])
-
   const applyJourneyPreset = React.useCallback(
     (presetId: JourneyPresetId) => {
       const preset = JOURNEY_PRESET_BY_ID.get(presetId)

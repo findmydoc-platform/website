@@ -5,6 +5,8 @@ import type { User } from '@supabase/supabase-js'
 import { AuthActions } from '@/collections/AuthActions'
 import { bindAuthActions } from '@/auth/actions/lifecycle'
 import { bindAuthActionProtocol } from '@/auth/actions/protocol/http'
+import { bindProtocolPasswordCompletion } from '@/auth/actions/protocol/passwordCompletion'
+import type { updateSupabasePassword } from '@/auth/utilities/supabasePassword'
 import { createActionReference, type AuthActionProtocolKeys } from '@/auth/actions/protocol/credentials'
 import type { DashboardActionFlow } from '@/auth/actions/contracts'
 import { protectAuthActionProtocolStorage } from '@/auth/actions/protocol/storage'
@@ -37,7 +39,6 @@ const keys: AuthActionProtocolKeys = {
 }
 const recoveryKeys = [{ version: 'current', secret: randomBytes(32).toString('hex') }]
 
-// Fake persistence calls the production guards. All flow and transition decisions remain in production code.
 function fixture(flow: DashboardActionFlow = 'clinic-invitation') {
   let clock = start
   let nextId = 100
@@ -182,9 +183,9 @@ function fixture(flow: DashboardActionFlow = 'clinic-invitation') {
     created_at: new Date(start).toISOString(),
   } as User
   const verifyUser = vi.fn(async () => user)
-  const updatePassword = vi.fn(async () => {
+  const updatePassword = vi.fn<typeof updateSupabasePassword>(async () => {
     calls.push('password')
-    return { data: { user }, error: null }
+    return { data: { user: { id: user.id } }, error: null }
   })
   passwordAuthority.getUser.mockResolvedValue({ data: { user }, error: null })
   passwordAuthority.getClaims.mockImplementation(async () => ({
@@ -611,7 +612,6 @@ describe('Website auth-action HTTP protocol', () => {
     expect(await (await f.handle(f.request('confirmAction', different, { id }), 'confirmAction')).json()).toEqual(
       safeInvalid,
     )
-    // The same changed body is a valid confirmation retry when it has its own request ID.
     expect((await f.handle(f.request('confirmAction', different), 'confirmAction')).status).toBe(200)
     expect(f.req.payload.update).toHaveBeenCalledOnce()
   })
@@ -649,6 +649,17 @@ describe('Website auth-action HTTP protocol', () => {
     expect(f.req.payload.update).toHaveBeenCalledOnce()
     f.user.id = randomUUID()
     expect(await (await f.handle(request, 'confirmAction')).json()).toEqual(safeInvalid)
+  })
+
+  it('leaves the action confirmed when the password update returns a different subject', async () => {
+    const f = fixture()
+    await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
+    f.updatePassword.mockResolvedValueOnce({ data: { user: { id: randomUUID() } }, error: null })
+    const request = f.request('completeAction', f.completeBody)
+    expect((await f.handle(request.clone(), 'completeAction')).status).toBe(503)
+    expect((await f.handle(request, 'completeAction')).status).toBe(503)
+    expect(f.action.state).toBe('confirmed')
+    expect(f.updatePassword).toHaveBeenCalledOnce()
   })
 
   it('keeps a provider failure and lost response from authorizing another password attempt', async () => {
@@ -705,13 +716,52 @@ describe('Website auth-action HTTP protocol', () => {
     expect(f.updatePassword).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    { status: 422, code: 'validation_failed' },
+    { status: 503, code: 'weak_password' },
+  ])('does not release the password lock for an uncertain provider response %j', async (error) => {
+    const f = fixture()
+    await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
+    f.updatePassword.mockResolvedValueOnce({ data: { user: null }, error })
+    expect((await f.handle(f.request('completeAction', f.completeBody), 'completeAction')).status).toBe(503)
+    const corrected = f.request('completeAction', { ...f.completeBody, password: 'corrected-offline-password' })
+    expect((await f.handle(corrected, 'completeAction')).status).toBe(503)
+    expect(f.updatePassword).toHaveBeenCalledOnce()
+    expect(f.action.state).toBe('confirmed')
+  })
+
+  it('reports an uncertain update and blocks a replacement invitation until reconciliation', async () => {
+    const f = fixture()
+    await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
+    const action = await f.actions.inspectDashboardAction({
+      id: f.action.id,
+      flow: 'clinic-invitation',
+      subject,
+      email,
+      state: 'confirmed',
+    })
+    const completion = bindProtocolPasswordCompletion(f.req, keys.environment)
+    expect(await completion.invitationRenewalBlocked(action)).toBe(false)
+    f.updatePassword.mockResolvedValueOnce({ data: { user: null }, error: { status: 503, code: undefined } })
+    const outcome = await completion.execute({
+      action,
+      subject,
+      requestId: randomUUID(),
+      verifyCurrentAuthority: async () => {},
+      updatePassword: () => f.updatePassword(token, password),
+    })
+    expect(f.updatePassword).toHaveBeenCalledOnce()
+    expect(outcome).toBe('unavailable')
+    expect(await completion.invitationRenewalBlocked(action)).toBe(true)
+  })
+
   it('permits a corrected password only after a definitive pre-persistence rejection', async () => {
     const f = fixture()
     await f.handle(f.request('confirmAction', f.authenticatedBody), 'confirmAction')
     f.updatePassword.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: 'weak_password' },
-    } as never)
+    })
     const first = f.request('completeAction', f.completeBody)
     expect(await (await f.handle(first.clone(), 'completeAction')).json()).toEqual(safeInvalid)
     expect(await (await f.handle(first, 'completeAction')).json()).toEqual(safeInvalid)
@@ -740,7 +790,7 @@ describe('Website auth-action HTTP protocol', () => {
     f.updatePassword.mockImplementationOnce(async () => {
       began()
       await pending
-      return { data: { user: f.user }, error: null }
+      return { data: { user: { id: f.user.id } }, error: null }
     })
     const first = f.handle(f.request('completeAction', f.completeBody), 'completeAction')
     await started
@@ -781,7 +831,7 @@ describe('Website auth-action HTTP protocol', () => {
     f.updatePassword.mockImplementationOnce(async () => {
       began()
       await pending
-      return { data: { user: f.user }, error: null }
+      return { data: { user: { id: f.user.id } }, error: null }
     })
     const competingRequest = f.request('completeAction', { ...recoveryBody, password })
     const first = f.handle(f.request('completeAction', f.completeBody), 'completeAction')
@@ -898,14 +948,22 @@ describe('Website auth-action HTTP protocol', () => {
 
   it('protects protocol KV claims from a caller-supplied capability and preserves other KV namespaces', async () => {
     const f = fixture()
-    await expect(
-      f.req.payload.create({
-        collection: 'payload-kv',
-        req: { ...f.req, context: { authActionProtocolKV: {} } },
-        overrideAccess: true,
-        data: { key: 'auth-action-protocol:v1:test:request:forged', data: {} },
-      }),
-    ).rejects.toThrow('Protocol storage is private.')
+    for (const key of [
+      'auth-action-protocol:v1:test:request:forged',
+      'auth-action-password:v1:test:subject:forged',
+      'auth-workspace:v1:development:session:forged',
+      'auth-workspace:v1:binding:subject:' + randomBytes(32).toString('hex'),
+      'auth-workspace:v1:binding:email:' + randomBytes(32).toString('hex'),
+    ]) {
+      await expect(
+        f.req.payload.create({
+          collection: 'payload-kv',
+          req: { ...f.req, context: { authActionProtocolKV: {} } },
+          overrideAccess: true,
+          data: { key, data: {} },
+        }),
+      ).rejects.toThrow('Protocol storage is private.')
+    }
     await expect(
       f.req.payload.create({
         collection: 'payload-kv',

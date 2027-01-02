@@ -1,5 +1,3 @@
-/* eslint-disable css/no-important, css/use-baseline -- Pixel-matched imported animation CSS intentionally keeps local values and visual-only browser effects. */
-
 .root {
   width: 100%;
   overflow-x: clip;

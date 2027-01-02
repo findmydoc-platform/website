@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -177,6 +177,9 @@ export const PatientWithAvatarFallback: Story = {
     state: patientFallbackState,
   },
   play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('button', { name: /open account menu/i })
+    await expect(within(trigger).getByText('MP', { exact: true })).toBeVisible()
+    await expect(trigger.querySelector('img')).not.toBeInTheDocument()
     await openAccountMenu(canvasElement)
     await expect(screen.getAllByText('Mina Patel').length).toBeGreaterThan(0)
     await verifyPatientMenuItems()

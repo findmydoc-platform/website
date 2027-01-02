@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { NextRequest } from 'next/server'
+import { syntheticSessionClaims } from '../../../fixtures/supabaseSession'
 import { UI_COPY_LOCALE_HEADER } from '@/i18n/requestLocale'
 import nextConfig from '../../../../next.config.js'
 
@@ -17,7 +18,9 @@ import {
 
 const mocks = vi.hoisted(() => ({
   createServerClient: vi.fn(),
+  approveHoldingStaff: vi.fn(),
   getUser: vi.fn(),
+  getClaims: vi.fn(),
   logCrawlerRequest: vi.fn(),
   resolveHoldingMode: vi.fn(),
 }))
@@ -25,6 +28,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@supabase/ssr', () => ({
   createServerClient: mocks.createServerClient,
 }))
+vi.mock('@/auth/workspace/holding', () => ({ approveHoldingStaff: mocks.approveHoldingStaff }))
 
 vi.mock('@/features/publicDiscovery/crawlerMonitoring', () => ({
   logCrawlerRequest: mocks.logCrawlerRequest,
@@ -59,17 +63,21 @@ describe('public site mode proxy', () => {
     }
 
     vi.clearAllMocks()
+    mocks.approveHoldingStaff.mockReset().mockResolvedValue(null)
     mockHoldingMode()
 
     mocks.createServerClient.mockReturnValue({
       auth: {
         getUser: mocks.getUser,
+        getSession: async () => ({ data: { session: { access_token: 'cookie-token' } }, error: null }),
+        getClaims: mocks.getClaims,
       },
     })
     mocks.getUser.mockResolvedValue({
       data: { user: null },
       error: null,
     })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'password'))
   })
 
   afterEach(() => {
@@ -439,17 +447,124 @@ describe('public site mode proxy', () => {
     },
   )
 
-  it('allows platform users to bypass temporary landing mode', async () => {
+  it('replaces an untrusted platform navigation header on a public Holding page', async () => {
+    mockHoldingMode('holding')
+    const response = await proxy(
+      new NextRequest('https://findmydoc.eu/posts', { headers: { [HOLDING_VIEW_REQUEST_HEADER]: 'platform' } }),
+    )
+    expect(response.headers.get(`x-middleware-request-${HOLDING_VIEW_REQUEST_HEADER}`)).toBe('public')
+  })
+
+  it.each([
+    ['full', '/posts'],
+    ['holding', '/admin'],
+    ['holding', '/admin/collections/posts'],
+    ['holding', '/admin/login'],
+    ['holding', '/auth/callback'],
+    ['holding', '/logout'],
+    ['holding', '/en/logout'],
+  ])('does not read private grants to evaluate the %s site flag or route to %s', async (mode, path) => {
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
+      error: null,
+    })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'oauth'))
+    mocks.approveHoldingStaff.mockResolvedValue({ staffId: 42 })
+    const actors: unknown[] = []
+    mocks.resolveHoldingMode.mockImplementation(async (_url, _env, _headers, actor) => {
+      actors.push(await actor())
+      return { mode }
+    })
+    const response = await proxy(new NextRequest('https://findmydoc.eu' + path))
+    expect(response.status).toBe(200)
+    expect(mocks.approveHoldingStaff).not.toHaveBeenCalled()
+    expect(actors).toEqual([null])
+    expect(mocks.getClaims).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    '/register/patient',
+    '/en/register/patient',
+    '/login/patient',
+    '/en/login/patient',
+    '/auth/password/reset',
+    '/en/auth/password/reset',
+  ])('keeps the normal navigation on %s only while the Google staff approval is current', async (path) => {
+    mockHoldingMode('holding')
+    const user = { id: 'user-2', app_metadata: { user_type: 'platform' } }
+    mocks.getUser.mockResolvedValue({ data: { user }, error: null })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims(user.id, 'oauth'))
+    mocks.approveHoldingStaff.mockResolvedValueOnce({ staffId: 42 })
+    const view = async () => {
+      const response = await proxy(new NextRequest('https://findmydoc.eu' + path))
+      expect(response.status).toBe(200)
+      return response.headers.get(`x-middleware-request-${HOLDING_VIEW_REQUEST_HEADER}`)
+    }
+    expect(await view()).toBe('platform')
+    expect(await view()).toBe('standalone')
+  })
+
+  it('checks a verified Google session once for platform access to the Holding home after flag evaluation', async () => {
+    const user = { id: 'user-2', app_metadata: { user_type: 'platform' } }
+    const claims = syntheticSessionClaims(user.id, 'oauth')
+    mocks.getUser.mockResolvedValue({ data: { user }, error: null })
+    mocks.getClaims.mockResolvedValue(claims)
+    mocks.approveHoldingStaff.mockResolvedValue({ staffId: 42 })
+    mocks.resolveHoldingMode.mockImplementation(async (_url, _env, _headers, actor) => {
+      expect(await actor()).toBeNull()
+      return { mode: 'holding' }
+    })
+    const request = new NextRequest('https://preview.findmydoc.eu/', { headers: { host: 'preview.findmydoc.eu' } })
+    const response = await proxy(request)
+    expect(response.headers.get(`x-middleware-request-${HOLDING_VIEW_REQUEST_HEADER}`)).toBe('platform')
+    expect(mocks.approveHoldingStaff).toHaveBeenCalledExactlyOnceWith(
+      user,
+      claims.data?.claims.session_id,
+      request.headers,
+    )
+    expect(mocks.getUser).toHaveBeenCalledOnce()
+    expect(mocks.getClaims).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a private Holding URL closed on a failed grant check', async () => {
+    mockHoldingMode('holding')
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
+      error: null,
+    })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'oauth'))
+    mocks.approveHoldingStaff.mockRejectedValueOnce(new Error('Unavailable'))
+    const response = await proxy(new NextRequest('https://findmydoc.eu/clinics/example'))
+    expect(response.status).toBe(404)
+  })
+
+  it('keeps holding mode for an unapproved OAuth session of an existing staff user', async () => {
+    mockHoldingMode('holding')
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
+      error: null,
+    })
+    mocks.getClaims.mockResolvedValue(syntheticSessionClaims('user-2', 'oauth'))
+    const response = await proxy(new NextRequest('https://findmydoc.eu/clinics/example'))
+    expect(response.status).toBe(404)
+    expect(mocks.getClaims).toHaveBeenCalledWith('cookie-token')
+  })
+
+  it('allows verified Development staff to bypass temporary landing mode', async () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'development')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'http://localhost:3000')
     mockHoldingMode('holding')
     mocks.getUser.mockResolvedValue({
       data: { user: { id: 'user-2', app_metadata: { user_type: 'platform' } } },
       error: null,
     })
 
-    const request = new NextRequest('https://findmydoc.eu/posts/example')
+    const request = new NextRequest('http://localhost:3000/clinics/example')
     const response = await proxy(request)
 
     expect(response.status).toBe(200)
+    expect(mocks.getClaims).toHaveBeenCalledWith('cookie-token')
+    expect(response.headers.get(`x-middleware-request-${HOLDING_VIEW_REQUEST_HEADER}`)).toBe('platform')
     expect(response.headers.get(SEARCH_ROBOTS_HEADER)).toBe(SEARCH_ROBOTS_HEADER_VALUE)
   })
 

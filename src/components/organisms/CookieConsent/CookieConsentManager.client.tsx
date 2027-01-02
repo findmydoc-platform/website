@@ -45,7 +45,7 @@ export function CookieConsentManager({
   })
 
   if (!config?.enabled) {
-    return null
+    return <div ref={controller.attachConsentControls} className="contents" />
   }
 
   const launcher =
@@ -64,7 +64,7 @@ export function CookieConsentManager({
     ) : null
 
   return (
-    <>
+    <div ref={controller.attachConsentControls} className="contents">
       {controller.isBannerVisible && !deferInitialPrompt ? (
         <CookieConsentBanner
           ready={controller.isReady}
@@ -101,6 +101,6 @@ export function CookieConsentManager({
         onRejectAll={() => controller.persistConsent('rejected', controller.rejectAllCategories)}
         onSave={() => controller.persistConsent('customized', controller.categoryDrafts)}
       />
-    </>
+    </div>
   )
 }

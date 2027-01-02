@@ -1,48 +1,29 @@
-# GitHub Automation Instructions
+# GitHub automation
 
-## Scope
+Applies to all `.github/**` content, including workflows, actions, scripts, coverage, issue templates, Dependabot and PR metadata. For CI routing or cost, use the [testing strategy](../docs/testing/strategy.md#ci-results-and-full-integration). See [prior measurements](https://github.com/findmydoc-platform/management/issues/407). Read [original cost research](https://github.com/findmydoc-platform/website/blob/d5ba7e51a9b0d07a3d03a07ab7f44712611fb8b8/docs/engineering/github-actions-pipeline-cost-optimization.md) when comparing earlier alternatives.
 
-These instructions apply to `.github/**`, including workflows, actions, scripts, coverage config, issue templates, Dependabot config, and pull request metadata.
-
-For CI routing or cost changes, use the [testing strategy](../docs/testing/strategy.md#ci-results-and-full-integration).
-The [CI optimization archive](https://github.com/findmydoc-platform/management/issues/407) holds prior measurement evidence.
-Read the [original cost research](https://github.com/findmydoc-platform/website/blob/d5ba7e51a9b0d07a3d03a07ab7f44712611fb8b8/docs/engineering/github-actions-pipeline-cost-optimization.md)
-when comparing a new optimization with the alternatives considered before rollout.
-
-## Workflow Security
+## Security
 
 - Start every workflow with the narrowest top-level `permissions` block, usually `contents: read`; add broader job-level permissions only where the exact step needs them.
 - Use `pull-requests: write` only for jobs that write PR comments, annotations, labels, or review metadata.
 - Use `contents: write`, `actions: write`, `deployments: write`, `id-token: write`, or environment secrets only for release, deployment, provenance, or explicitly documented automation needs.
 - Do not use `pull_request_target` for untrusted code checkout or script execution unless the workflow first proves the checked-out ref cannot control the executed code.
-- Preserve the existing action-pinning pattern: third-party actions should be pinned to full commit SHAs with an adjacent version comment when practical.
-- Keep shell steps defensive: use `bash`, prefer `set -euo pipefail` for multi-line scripts, quote variables, and avoid passing untrusted PR-controlled values into shell commands without validation.
+- Preserve third-party action pinning to full commit SHAs with adjacent version comments when practical. Use `bash`, prefer `set -euo pipefail` for multiline scripts, quote variables and validate untrusted PR inputs before shell use.
+- Never expose secrets, private machine addresses, account-local URLs or private remote-access hostnames in logs, summaries, artifacts, screenshots or PR bodies.
 
-## Trigger And Gate Design
+## Routing
 
-- Prefer explicit `paths` or `paths-ignore` for expensive workflows; broad `pull_request` and `push` triggers need a concrete reason.
-- Keep branch-protection checks stable. If a required workflow becomes path-conditional, provide a stable gate job that always reports success, failure, or an explicit skip decision.
-- Use `concurrency` for PR workflows so obsolete runs are canceled when a newer commit arrives.
-- Do not cancel deployment, release, database reset, or other external-state jobs unless the workflow is proven idempotent and cleanup-safe.
-- Keep PR-blocking checks limited to merge-critical correctness, security, and deploy confidence; move broad hygiene to `main`, nightly, release, or manual workflows unless it is fast and high-signal.
+- Prefer `paths` or `paths-ignore` for expensive workflows. Justify broad `pull_request` and `push` triggers. Keep required checks stable. Path-conditional required workflows need an always-reporting gate job for success, failure or explicit skip.
+- Cancel superseded PR runs with `concurrency`. Never cancel deployments, releases, database resets or external-state jobs without proven idempotency and safe cleanup.
+- Block PRs only for merge-critical correctness, security and deploy confidence. Move broad hygiene to `main`, nightly, release or manual workflows unless fast and high-signal.
+- Before adding a job, identify the protected change class among docs, workflow/security, frontend UI, API, Payload schema, migration, dependency, deployment and release.
+- Never add full builds, full suites, preview deploys or E2E for docs/metadata-only changes unless the files affect generated runtime output.
+- Dev-tool patches may use narrow checks. Runtime dependencies require affected builds/tests. Framework core or security updates need broader checks.
+- Filter by path first and use dependency routing when available. Narrow checks on shared runtime files only with explicit downstream impact coverage.
+- Reuse repo Node/pnpm versions, caches, scripts and summary writers before adding install/build work. Avoid repeated setup. Measure end-to-end feedback time and total runner work separately. Parallel jobs may repeat setup.
 
-## Cost And Feedback Routing
+## Evidence and validation
 
-- Before adding a job, state which change class it protects: docs, workflow/security, frontend UI, API, Payload schema, database migration, dependency, deployment, or release.
-- Do not add a full build, full test suite, preview deploy, or E2E lane for docs-only or metadata-only changes unless the changed file affects generated runtime output.
-- Treat dependency updates by risk: dev-tool patch updates can use narrow checks, runtime dependencies need affected build/tests, and core framework or security updates need broader validation.
-- Avoid duplicated setup across jobs. Reuse the repository's Node and pnpm versions, dependency caching, shared scripts, and existing summary writers before adding new install/build work.
-- Use path filters as a first pass and dependency-aware routing when available. Do not narrow checks for shared runtime files unless downstream impact is explicitly represented.
-- Measure complete feedback time and total runner work separately. Parallel jobs can shorten feedback time while increasing runner work through repeated setup.
-
-## Artifacts And Reporting
-
-- Upload artifacts only when they are needed for review, debugging, coverage, or audit evidence.
-- Set the shortest retention period that still matches the artifact's review value.
-- Keep summaries concise and action-oriented: status, skipped reason, relevant changed paths, and next debugging command when useful.
-- Do not expose secrets, private machine addresses, account-local URLs, or private remote-access hostnames in logs, summaries, artifacts, screenshots, or PR bodies.
-
-## Validation
-
-- Workflow, GitHub script, or CI-critical changes still require the root validation policy: run `pnpm check`.
-- If a workflow change alters permissions, secrets, token scope, third-party actions, or shell execution, recommend the security reviewer before handoff.
+- Upload only artifacts needed for review, debugging, coverage or audit. Keep them for the shortest useful review period.
+- Summarize status, skip reasons, affected paths and useful next debugging commands concisely.
+- Run `pnpm check` for workflow, GitHub script or CI-critical changes. Recommend the security reviewer before handoff for workflow changes affecting permissions, secrets, token scope, third-party actions or shell execution.

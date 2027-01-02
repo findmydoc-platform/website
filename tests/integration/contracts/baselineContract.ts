@@ -14,10 +14,6 @@ export interface BaselineContractOptions<TDoc> {
   deleteExpected?: 'allow' | 'deny'
 }
 
-/**
- * Shared baseline contract runner for collection integration tests.
- * Keeps CRUD + denied-write expectations consistent across collections.
- */
 export async function runBaselineContract<TDoc>(options: BaselineContractOptions<TDoc>): Promise<void> {
   const created = await options.createPrivileged()
   const id = options.getId(created)

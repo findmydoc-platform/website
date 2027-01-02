@@ -34,7 +34,6 @@ const allowed = {
   ]),
 }
 type FailureDetail = Partial<Record<keyof typeof allowed, string>>
-/** Closed diagnostic values only. Never serialize an error, SQL, message, request or submitted value. */
 export function registrationFailureDiagnostic(error: unknown): FailureDetail[] {
   const result: FailureDetail[] = []
   const visited = new Set<unknown>()

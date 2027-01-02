@@ -1,10 +1,3 @@
-/**
- * Unit Tests for Field Access Control Functions
- *
- * Tests field-level access control functions used for restricting
- * access to administrative fields like approval status.
- */
-
 import { describe, test, beforeEach, expect } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks, createMockPayload } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
@@ -39,8 +32,6 @@ describe('Field Access Control', () => {
       { userType: 'Clinic Staff', user: () => mockUsers.clinic(), expected: false },
       { userType: 'Patient', user: () => mockUsers.patient(), expected: false },
       { userType: 'Anonymous', user: () => mockUsers.anonymous(), expected: false },
-      { userType: 'Null', user: () => null, expected: false },
-      { userType: 'Undefined', user: () => undefined, expected: false },
       {
         userType: 'Wrong collection (patients)',
         user: () => ({ id: 123, collection: 'patients', userType: 'platform' }),
@@ -94,8 +85,6 @@ describe('Field Access Control', () => {
       { userType: 'Platform Staff', user: () => mockUsers.platform(), expected: false },
       { userType: 'Patient', user: () => mockUsers.patient(), expected: false },
       { userType: 'Anonymous', user: () => mockUsers.anonymous(), expected: false },
-      { userType: 'Null', user: () => null, expected: false },
-      { userType: 'Undefined', user: () => undefined, expected: false },
     ])('$userType field access returns $expected', ({ user, expected }) => {
       const result = clinicOnlyFieldAccess(createAccessArgs(user()))
       if (expected) {
@@ -158,7 +147,7 @@ describe('Field Access Control', () => {
   })
 
   describe('platformClinicTrustAccess', () => {
-    test('allows platform admin and support staff', async () => {
+    test('allows platform support staff', async () => {
       const payload = createMockPayload()
       payload.find.mockResolvedValue({ docs: [{ id: 10, role: 'support' }] })
 

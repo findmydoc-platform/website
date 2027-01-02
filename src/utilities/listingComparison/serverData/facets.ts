@@ -1,12 +1,10 @@
 import { getTaxonomyDisplayName } from '@/features/listingComparison/taxonomy'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
-import type { Clinic } from '@/payload-types'
 import { slugify } from '@/utilities/slugify'
 import { LISTING_COMPARISON_PRICE_MIN_DEFAULT } from '@/utilities/listingComparison/queryState'
 import type {
   CityMeta,
-  ClinicPresentationMeta,
-  ClinicRow,
+  ScopedClinicRow,
   FilterOption,
   SpecialtyFilterOption,
   TreatmentFilterGroup,
@@ -14,10 +12,6 @@ import type {
   TreatmentMeta,
 } from './types'
 
-/**
- * Facet utilities for listing-comparison filter options and counts.
- * They keep option values stable while deriving labels/counts from current in-memory scope.
- */
 export function canonicalizeFilterValues(values: string[], options: FilterOption[]): string[] {
   if (values.length === 0) return []
 
@@ -64,7 +58,7 @@ export function buildCityFacetOptions({
   cityOptions: FilterOption[]
   cityIdByValue: Map<string, number>
   selectedCityValues: string[]
-  cityFacetRows: ClinicRow[]
+  cityFacetRows: ScopedClinicRow[]
 }): FilterOption[] {
   const cityCountsById = new Map<number, number>()
   cityFacetRows.forEach((row) => {
@@ -96,7 +90,6 @@ export function buildTreatmentFacetOptions({
   selectedSpecialtyIds,
   specialtyTreatmentIds,
   ratingFilteredClinics,
-  presentationByClinicId,
   selectedCityIds,
   minPriceByTreatmentByClinicId,
   effectivePriceMin,
@@ -109,8 +102,7 @@ export function buildTreatmentFacetOptions({
   selectedTreatmentIds: Set<number>
   selectedSpecialtyIds: number[]
   specialtyTreatmentIds: Set<number>
-  ratingFilteredClinics: Clinic[]
-  presentationByClinicId: Map<number, ClinicPresentationMeta>
+  ratingFilteredClinics: Array<{ id: number; cityId: number | null }>
   selectedCityIds: Set<number>
   minPriceByTreatmentByClinicId: Map<number, Map<number, number>>
   effectivePriceMin: number
@@ -129,7 +121,7 @@ export function buildTreatmentFacetOptions({
   })
 
   const treatmentFacetClinics = ratingFilteredClinics.filter((clinic) => {
-    const cityId = presentationByClinicId.get(clinic.id)?.cityId
+    const { cityId } = clinic
     if (selectedCityIds.size > 0 && (!cityId || !selectedCityIds.has(cityId))) {
       return false
     }

@@ -46,7 +46,6 @@ function loadCompilerOptions(readConfig) {
     undefined,
     configPath,
   )
-  // The scan supplies its own files, so the compiler config does not need to discover inputs.
   const diagnostic = parsed.errors.find(({ code }) => code !== 18003)
   if (diagnostic) throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
   return parsed.options
@@ -124,7 +123,6 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
     if (declaration) return declaredBinding(declaration, next)
     if (exported === 'default') return
 
-    // Per-file type checking leaves export-star edges to the snapshot-based resolver.
     let match
     for (const statement of source.statements) {
       if (!ts.isExportDeclaration(statement) || statement.exportClause || !statement.moduleSpecifier) continue
@@ -193,7 +191,6 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
     if (value?.kind === 'array' && /^\d+$/u.test(key ?? '')) return resolveValue(value.elements[Number(key)])
     if (value?.kind !== 'object') return
     if (key !== undefined) {
-      // A later property or spread can replace an earlier value.
       for (const entry of [...value.properties].reverse()) {
         if (ts.isSpreadAssignment(entry)) {
           if (spreadPath?.has(value)) return unresolved
@@ -427,7 +424,6 @@ export function checkCopyReferences({ paths, readSource, readConfig = ts.sys.rea
       const declaration = declarationOf(node)
       if (isConstDeclaration(declaration) && declaration.initializer) {
         const keys = keysAt(declaration.initializer, seen)
-        // A use can be narrowed by surrounding control flow. Only follow a single constant value.
         return keys.length === 1 ? keys : [undefined]
       }
     }

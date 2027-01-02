@@ -32,6 +32,40 @@ describe('localized publication read policy', () => {
     await expect(readLocalizedPublicationAccess({ req })).resolves.toEqual({ _status: { equals: 'published' } })
   })
 
+  test('public list reads suppress drafts and locale fallback without forcing locale flattening', async () => {
+    const req = createMockReq(null, undefined, { locale: 'de', fallbackLocale: 'en' })
+    const collection = { slug: 'pages' } as ReadHookArgs['collection']
+    const args = { collection: { config: collection }, req, draft: true, flattenLocales: false }
+
+    const read = await constrainPublicLocalizedRead({
+      args,
+      collection,
+      context: {},
+      operation: 'read',
+      overrideAccess: false,
+      req,
+    })
+
+    expect(read).toMatchObject({ draft: false, flattenLocales: false, req: { fallbackLocale: false } })
+  })
+
+  test('the read policy preserves draft and locale options on creation', async () => {
+    const req = createMockReq(null, undefined, { locale: 'de', fallbackLocale: 'en' })
+    const collection = { slug: 'pages' } as ReadHookArgs['collection']
+    const args = { collection: { config: collection }, req, draft: true, data: {} }
+
+    const create = await constrainPublicLocalizedRead({
+      args,
+      collection,
+      context: {},
+      operation: 'create',
+      overrideAccess: false,
+      req,
+    })
+
+    expect(create).toMatchObject({ draft: true, req: { fallbackLocale: 'en' } })
+  })
+
   test('only platform staff can read all locales through collection access', async () => {
     const publicRequest = createMockReq(null, undefined, { locale: 'all' })
     const staffRequest = createMockReq(mockUsers.platform(), undefined, { locale: 'all' })

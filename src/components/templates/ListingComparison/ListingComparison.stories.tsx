@@ -17,7 +17,13 @@ import {
 } from '@/stories/utils/listingComparisonLocalFilters'
 import { storyClinicImages } from '@/stories/fixtures/assets'
 
-import { clinicFilterOptions, clinicResults, clinicTrust, makeClinicList } from '@/stories/fixtures/listings'
+import {
+  clinicFilterOptions,
+  clinicResults,
+  clinicTrust,
+  makeClinic,
+  makeClinicList,
+} from '@/stories/fixtures/listings'
 
 const meta = {
   title: 'Domain/Listing/Templates/ListingComparison',
@@ -95,7 +101,11 @@ const storyTreatmentGroups = [
   },
   {
     specialty: findStorySpecialty('implants'),
-    options: createStoryTreatmentOptions(['Dental implant', 'All-on-4 dental implants']),
+    options: createStoryTreatmentOptions([
+      'Dental implant',
+      'All-on-4 dental implants',
+      'Full-arch dental implant restoration',
+    ]),
   },
   {
     specialty: findStorySpecialty('cataract-surgery'),
@@ -146,21 +156,11 @@ const FilterHarness: React.FC<TemplateArgs> = ({ hero, trust, results = [], empt
   })
   const [sortBy, setSortBy] = React.useState<SortOption>('rank')
 
-  React.useEffect(() => {
-    setFilters((current) => {
-      const upper = Math.max(Math.min(current.priceRange[1], maxPrice), 0)
-      const lower = Math.min(Math.max(current.priceRange[0], 0), upper)
-
-      if (current.priceRange[0] === lower && current.priceRange[1] === upper) {
-        return current
-      }
-
-      return {
-        ...current,
-        priceRange: [lower, upper],
-      }
-    })
-  }, [maxPrice])
+  const upper = Math.max(Math.min(filters.priceRange[1], maxPrice), 0)
+  const lower = Math.min(Math.max(filters.priceRange[0], 0), upper)
+  if (filters.priceRange[0] !== lower || filters.priceRange[1] !== upper) {
+    setFilters({ ...filters, priceRange: [lower, upper] })
+  }
 
   const filteredResults = React.useMemo(() => applyListingComparisonLocalFilters(results, filters), [filters, results])
   const sortedResults = React.useMemo(() => sortListingComparison(filteredResults, sortBy), [filteredResults, sortBy])
@@ -228,15 +228,12 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
-    // Skip link exists (accessibility)
     expect(canvas.getByRole('link', { name: /skip to results/i })).toBeInTheDocument()
 
-    // Results render
     expect(canvas.getByLabelText(/clinic results/i)).toBeInTheDocument()
     expect(canvas.getByText('Ring Clinic')).toBeInTheDocument()
     expect(canvas.getByText(DISCLAIMER_COPY.comparisonPages)).toBeInTheDocument()
 
-    // Filters interaction narrows results (city filter)
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Berlin' }))
 
     await waitFor(() => {
@@ -297,7 +294,18 @@ export const LongResultsList: Story = {
   render: (args) => <FilterHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText(/#18$/)).toBeInTheDocument()
+    const heading = canvas.getByRole('heading', { name: /#18$/ })
+    heading.scrollIntoView({ behavior: 'instant', block: 'center' })
+
+    await waitFor(() => {
+      const { top, bottom, left, right } = heading.getBoundingClientRect()
+      const viewport = canvasElement.ownerDocument.documentElement
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(bottom).toBeLessThanOrEqual(viewport.clientHeight)
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(right).toBeLessThanOrEqual(viewport.clientWidth)
+      expect(heading).toBeVisible()
+    })
   },
 }
 
@@ -381,6 +389,27 @@ export const FilterByTreatmentHipReplacement: Story = {
   },
 }
 
+const sortableClinics = [
+  makeClinic({
+    id: 'sort-a',
+    name: 'Clinic A',
+    priceFrom: { value: 300, currency: 'EUR', label: 'From' },
+    rating: { value: 4, count: 10 },
+  }),
+  makeClinic({
+    id: 'sort-b',
+    name: 'Clinic B',
+    priceFrom: { value: 100, currency: 'EUR', label: 'From' },
+    rating: { value: 3, count: 10 },
+  }),
+  makeClinic({
+    id: 'sort-c',
+    name: 'Clinic C',
+    priceFrom: { value: 200, currency: 'EUR', label: 'From' },
+    rating: { value: 5, count: 10 },
+  }),
+]
+
 export const SortByPrice: Story = {
   args: {
     hero: {
@@ -392,7 +421,7 @@ export const SortByPrice: Story = {
       },
     },
     filters: undefined,
-    results: sampleResults,
+    results: sortableClinics,
     trust: comparisonTrust,
   },
   render: (args) => <FilterHarness {...args} />,
@@ -400,24 +429,20 @@ export const SortByPrice: Story = {
     const canvas = within(canvasElement)
     const doc = within(canvasElement.ownerDocument.body)
 
-    const expectedFirst = sortListingComparison(sampleResults, 'price-asc')[0]?.name
-    expect(expectedFirst).toBeTruthy()
-
-    // Check that results summary is displayed
     expect(canvas.getByRole('status')).toBeInTheDocument()
 
-    // Find and click the sort control
     const sortTrigger = canvas.getByRole('combobox', { name: /sort/i })
     await userEvent.click(sortTrigger)
 
-    // Select "Price: Low to High"
     const priceOption = await doc.findByRole('option', { name: /price: low to high/i })
     await userEvent.click(priceOption)
 
     await waitFor(() => {
-      // Verify the first clinic has changed (sorted by price)
       const articles = canvas.getAllByRole('article')
-      expect(articles[0]).toHaveTextContent(new RegExp(expectedFirst as string, 'i'))
+      expect(articles).toHaveLength(3)
+      expect(within(articles[0]!).getByRole('heading', { name: 'Clinic B' })).toBeVisible()
+      expect(within(articles[1]!).getByRole('heading', { name: 'Clinic C' })).toBeVisible()
+      expect(within(articles[2]!).getByRole('heading', { name: 'Clinic A' })).toBeVisible()
     })
   },
 }
@@ -433,7 +458,7 @@ export const SortByRating: Story = {
       },
     },
     filters: undefined,
-    results: sampleResults,
+    results: sortableClinics,
     trust: comparisonTrust,
   },
   render: (args) => <FilterHarness {...args} />,
@@ -441,26 +466,51 @@ export const SortByRating: Story = {
     const canvas = within(canvasElement)
     const doc = within(canvasElement.ownerDocument.body)
 
-    const expectedFirst = sortListingComparison(sampleResults, 'rating-desc')[0]?.name
-    expect(expectedFirst).toBeTruthy()
-
-    // Find and click the sort control
     const sortTrigger = canvas.getByRole('combobox', { name: /sort/i })
     await userEvent.click(sortTrigger)
 
-    // Select "Highest rated"
     const ratingOption = await doc.findByRole('option', { name: /highest rated/i })
     await userEvent.click(ratingOption)
 
     await waitFor(() => {
-      // Verify sorting by rating worked
       const articles = canvas.getAllByRole('article')
-      expect(articles[0]).toHaveTextContent(new RegExp(expectedFirst as string, 'i'))
+      expect(articles).toHaveLength(3)
+      expect(within(articles[0]!).getByRole('heading', { name: 'Clinic C' })).toBeVisible()
+      expect(within(articles[1]!).getByRole('heading', { name: 'Clinic A' })).toBeVisible()
+      expect(within(articles[2]!).getByRole('heading', { name: 'Clinic B' })).toBeVisible()
     })
   },
 }
 
-export const Default320: Story = withViewportStory(Default, 'public320', 'Default / 320')
+export const Default320: Story = {
+  ...withViewportStory(Default, 'public320', 'Default / 320'),
+  play: async (context) => {
+    await Default.play?.(context)
+    const canvas = within(context.canvasElement)
+    const treatment = 'Full-arch dental implant restoration'
+    const toggle = canvas.getByRole('button', { name: /^Treatment/ })
+
+    await userEvent.click(toggle)
+    await userEvent.click(canvas.getByRole('checkbox', { name: treatment }))
+    await userEvent.click(toggle)
+
+    const summary = within(toggle).getByText(treatment)
+    const expand = within(toggle).getByText('+')
+    expect(summary).toBeVisible()
+    expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth)
+    expect(expand).toBeVisible()
+    const expandBounds = expand.getBoundingClientRect()
+    expect(summary.getBoundingClientRect().right).toBeLessThanOrEqual(expandBounds.left)
+    expect(expandBounds.right).toBeLessThanOrEqual(toggle.getBoundingClientRect().right)
+
+    await userEvent.click(toggle)
+    const selected = canvas.getByRole('checkbox', { name: treatment })
+    expect(selected).toBeChecked()
+    await userEvent.click(selected)
+    await userEvent.click(toggle)
+    expect(toggle).not.toHaveTextContent(treatment)
+  },
+}
 export const Default375: Story = withViewportStory(Default, 'public375', 'Default / 375')
 export const Default640: Story = withViewportStory(Default, 'public640', 'Default / 640')
 export const Default768: Story = withViewportStory(Default, 'public768', 'Default / 768')

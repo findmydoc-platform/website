@@ -30,9 +30,11 @@ export const Interactive: Story = {
   render: (args) => {
     const [page, setPage] = React.useState(args.page)
 
-    React.useEffect(() => {
+    const [initialPage, setInitialPage] = React.useState(args.page)
+    if (initialPage !== args.page) {
+      setInitialPage(args.page)
       setPage(args.page)
-    }, [args.page])
+    }
 
     return (
       <Pagination

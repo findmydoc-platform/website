@@ -26,9 +26,8 @@ export const MedicalSpecialties: CollectionConfig = {
     afterChange: [revalidateMedicalSpecialtyChange],
     afterDelete: [revalidateMedicalSpecialtyDelete],
   },
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
-    // Keep simple read-only admin guidance colocated with the collection schema.
     {
       name: 'taxonomyGuidance',
       type: 'ui',
@@ -60,7 +59,15 @@ export const MedicalSpecialties: CollectionConfig = {
       type: 'textarea',
       required: false,
       admin: {
-        description: 'Short explanation of this specialty',
+        description: 'Original explanation of the specialty, shared across languages.',
+      },
+    },
+    {
+      name: 'localizedDescription',
+      type: 'textarea',
+      localized: true,
+      admin: {
+        description: 'Explain the specialty in the selected language.',
       },
     },
     {

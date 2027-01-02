@@ -14,7 +14,6 @@ export async function initializeUiCopyPreview(req: PayloadRequest): Promise<Resp
   const candidate = await authorizeUiCopyPreview(req)
   if (candidate instanceof Response) return candidate
 
-  // The endpoint must own the commit so revalidation never runs inside a caller's transaction.
   if (req.transactionID != null || req.context.disableRevalidate) return new Response(null, { status: 503 })
 
   try {

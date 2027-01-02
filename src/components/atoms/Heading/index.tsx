@@ -36,13 +36,9 @@ const headingVariants = cva('font-bold normal-case tracking-tight', {
 type HeadingLevel = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
 
 export type HeadingProps = {
-  /** Semantic HTML tag used for the heading element. */
   as?: HeadingLevel
-  /** Visual size override. Defaults to the same value as `as`. */
   size?: VariantProps<typeof headingVariants>['size']
-  /** Explicit alignment for clarity in code and reviews. */
   align: VariantProps<typeof headingVariants>['align']
-  /** Color variant using design tokens. */
   variant?: VariantProps<typeof headingVariants>['variant']
   className?: string
   children: React.ReactNode

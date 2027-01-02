@@ -1,9 +1,11 @@
+import { PublicPairRead } from '@/features/clinicPairs/eligibility'
+import type { UiCopyLocale } from '@/i18n/requestLocale'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
 import type { Payload } from 'payload'
 
-import type { City, Clinic, Clinictreatment, MedicalSpecialty, Review, Treatment } from '@/payload-types'
+import type { Clinic, Clinictreatment, Review } from '@/payload-types'
 import { buildPublicReviewWhere } from '@/collections/reviews/publicProjection'
 import { findLatestIsoTimestampString, normalizeToIsoTimestampString } from '@/utilities/timestamps'
 import { chunkArray, extractRelationId } from './relations'
@@ -11,14 +13,6 @@ import { chunkArray, extractRelationId } from './relations'
 const CLINIC_CHUNK_SIZE = 200
 const QUERY_PAGE_SIZE = 500
 const CLINIC_MEDIA_STATIC_DIR = path.resolve(process.cwd(), 'src/public/clinic-media')
-
-type ListingComparisonCatalogSnapshot = {
-  cityDocs: City[]
-  treatmentDocs: Treatment[]
-  specialtyDocs: MedicalSpecialty[]
-  approvedClinics: Clinic[]
-  availableClinicMediaFiles?: ReadonlySet<string>
-}
 
 type PagedDocs<T> = {
   docs: T[]
@@ -39,13 +33,9 @@ async function collectAllPages<T>(fetchPage: (page: number) => Promise<PagedDocs
   return allDocs
 }
 
-/**
- * Repository helpers for the listing-comparison pipeline.
- * They encapsulate all paginated/chunked Payload queries used by the server assembler.
- */
-export async function findAllCities(payload: Payload): Promise<City[]> {
-  return collectAllPages<City>(async (page) => {
-    const result = await payload.find({
+export async function findAllCities(payload: Payload) {
+  return collectAllPages(async (page) =>
+    payload.find({
       collection: 'cities',
       depth: 0,
       locale: 'all',
@@ -60,20 +50,16 @@ export async function findAllCities(payload: Payload): Promise<City[]> {
         displayName: true,
         updatedAt: true,
       },
-    })
-
-    return {
-      docs: result.docs as City[],
-      hasNextPage: result.hasNextPage,
-    }
-  })
+    }),
+  )
 }
 
-export async function findAllTreatments(payload: Payload): Promise<Treatment[]> {
-  return collectAllPages<Treatment>(async (page) => {
-    const result = await payload.find({
+export async function findAllTreatments(payload: Payload) {
+  return collectAllPages(async (page) =>
+    payload.find({
       collection: 'treatments',
       depth: 0,
+      joins: false,
       locale: 'all',
       fallbackLocale: false,
       page,
@@ -87,20 +73,16 @@ export async function findAllTreatments(payload: Payload): Promise<Treatment[]> 
         updatedAt: true,
         medicalSpecialty: true,
       },
-    })
-
-    return {
-      docs: result.docs as Treatment[],
-      hasNextPage: result.hasNextPage,
-    }
-  })
+    }),
+  )
 }
 
-export async function findAllSpecialties(payload: Payload): Promise<MedicalSpecialty[]> {
-  return collectAllPages<MedicalSpecialty>(async (page) => {
-    const result = await payload.find({
+export async function findAllSpecialties(payload: Payload) {
+  return collectAllPages(async (page) =>
+    payload.find({
       collection: 'medical-specialties',
       depth: 0,
+      joins: false,
       locale: 'all',
       fallbackLocale: false,
       page,
@@ -114,54 +96,67 @@ export async function findAllSpecialties(payload: Payload): Promise<MedicalSpeci
         updatedAt: true,
         parentSpecialty: true,
       },
-    })
-
-    return {
-      docs: result.docs as MedicalSpecialty[],
-      hasNextPage: result.hasNextPage,
-    }
-  })
+    }),
+  )
 }
 
-async function findAllApprovedClinics(payload: Payload): Promise<Clinic[]> {
-  return collectAllPages<Clinic>(async (page) => {
-    const result = await payload.find({
+export async function findAllApprovedClinics(payload: Payload) {
+  return collectAllPages(async (page) =>
+    payload.find({
       collection: 'clinics',
-      depth: 1,
+      depth: 0,
+      joins: false,
       page,
       limit: QUERY_PAGE_SIZE,
       pagination: true,
       overrideAccess: true,
-      where: {
-        status: {
-          equals: 'approved',
-        },
-      },
+      where: { status: { equals: 'approved' } },
       select: {
         id: true,
         name: true,
-        slug: true,
         averageRating: true,
         verification: true,
-        coordinates: true,
-        address: {
-          city: true,
-          country: true,
-        },
-        thumbnail: true,
-        tags: true,
+        address: { city: true },
         updatedAt: true,
       },
-    })
-
-    return {
-      docs: result.docs as Clinic[],
-      hasNextPage: result.hasNextPage,
-    }
-  })
+    }),
+  )
 }
 
-async function findAvailableClinicMediaFiles(): Promise<ReadonlySet<string> | undefined> {
+export async function findListingPageClinics(payload: Payload, ids: number[], locale: UiCopyLocale): Promise<Clinic[]> {
+  if (!ids.length) return []
+
+  const { docs } = await payload.find({
+    collection: 'clinics',
+    depth: 1,
+    joins: false,
+    locale,
+    fallbackLocale: false,
+    limit: ids.length,
+    pagination: false,
+    overrideAccess: true,
+    where: { status: { equals: 'approved' }, id: { in: ids } },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      averageRating: true,
+      verification: true,
+      coordinates: true,
+      address: {
+        city: true,
+        country: true,
+      },
+      thumbnail: true,
+      tags: true,
+      updatedAt: true,
+      createdAt: true,
+    },
+  })
+  return docs
+}
+
+export async function findAvailableClinicMediaFiles(): Promise<ReadonlySet<string> | undefined> {
   try {
     const entries = await fs.readdir(CLINIC_MEDIA_STATIC_DIR, { withFileTypes: true })
     return new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name))
@@ -174,37 +169,18 @@ async function findAvailableClinicMediaFiles(): Promise<ReadonlySet<string> | un
   }
 }
 
-export async function findListingComparisonCatalog(payload: Payload): Promise<ListingComparisonCatalogSnapshot> {
-  const [cityDocs, treatmentDocs, specialtyDocs, approvedClinics, availableClinicMediaFiles] = await Promise.all([
-    findAllCities(payload),
-    findAllTreatments(payload),
-    findAllSpecialties(payload),
-    findAllApprovedClinics(payload),
-    findAvailableClinicMediaFiles(),
-  ])
-
-  return {
-    cityDocs,
-    treatmentDocs,
-    specialtyDocs,
-    approvedClinics,
-    availableClinicMediaFiles,
-  }
-}
-
-export async function findClinicTreatmentsForClinics(
-  payload: Payload,
-  clinicIds: number[],
-): Promise<Clinictreatment[]> {
-  if (clinicIds.length === 0) return []
+export async function findClinicTreatmentsForClinics(payload: Payload, clinicIds: number[]) {
+  const pairUpdates: string[] = []
 
   const allDocs: Clinictreatment[] = []
   const clinicIdChunks = chunkArray(clinicIds, CLINIC_CHUNK_SIZE)
 
   for (const clinicIdChunk of clinicIdChunks) {
+    const publicPairRead = new PublicPairRead(clinicIdChunk)
     const chunkDocs = await collectAllPages<Clinictreatment>(async (page) => {
       const result = await payload.find({
         collection: 'clinictreatments',
+        context: { publicPairRead },
         depth: 0,
         page,
         limit: QUERY_PAGE_SIZE,
@@ -241,9 +217,10 @@ export async function findClinicTreatmentsForClinics(
     })
 
     allDocs.push(...chunkDocs)
+    pairUpdates.push(...(await publicPairRead.timestamps()))
   }
 
-  return allDocs
+  return { offers: allDocs, pairUpdates }
 }
 
 export async function findLatestApprovedReviewDateForClinics(
@@ -262,7 +239,6 @@ export async function findLatestApprovedReviewDateForClinics(
       limit: 1,
       page: 1,
       pagination: false,
-      // Trusted server query: only a date from rows matching the complete public predicate leaves this function.
       overrideAccess: true,
       sort: '-reviewDate',
       where: buildPublicReviewWhere({ clinic: { in: clinicIdChunk } }),
@@ -297,7 +273,6 @@ export async function countApprovedReviewsByClinic(
         page,
         limit: QUERY_PAGE_SIZE,
         pagination: true,
-        // Trusted server query: only clinic ids from rows matching the complete public predicate leave this function.
         overrideAccess: true,
         where: buildPublicReviewWhere({ clinic: { in: clinicIdChunk } }),
         select: {

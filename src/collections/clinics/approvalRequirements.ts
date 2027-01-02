@@ -1,3 +1,4 @@
+import { normalizeOpeningHours, validateOpeningHours } from './openingHours'
 import type { Clinic } from '@/payload-types'
 import {
   getMissingConditionalRequirements,
@@ -32,6 +33,21 @@ const createRequirement = (
   path,
   valueIsPresent,
 })
+
+export const firstApprovalRequirements = {
+  openingHours: createRequirement(
+    'openingHours',
+    'Opening hours',
+    'Enter opening hours for the whole week and mark the days the clinic is closed.',
+    (value) => Boolean(normalizeOpeningHours(value)) && validateOpeningHours(value) === true,
+  ),
+  profileGallery: createRequirement(
+    'profileGallery',
+    'Profile gallery',
+    'Add at least one published image of this clinic to its profile gallery.',
+    (value) => Array.isArray(value) && value.some(hasRelation),
+  ),
+}
 
 export const clinicApprovalRequirements = {
   country: createRequirement(

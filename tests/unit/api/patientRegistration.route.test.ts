@@ -28,9 +28,9 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
   }),
 }))
 
-const key = { version: 'offline-v1', secret: 'offline-only-verification-registration-key' } // pragma: allowlist secret
+const key = { version: 'offline-v1', secret: 'offline-only-verification-registration-key' }
 const subject = '3525d8e2-0ff0-44cc-9f14-ad8a783a57dd'
-const validBody = { email: 'PATIENT@example.test', firstName: 'John', lastName: 'Doe', password: 'OfflinePatient123' } // pragma: allowlist secret
+const validBody = { email: 'PATIENT@example.test', firstName: 'John', lastName: 'Doe', password: 'OfflinePatient123' }
 function makeRequest(body: unknown = validBody) {
   return new Request('http://localhost/api/auth/register/patient', {
     method: 'POST',

@@ -27,7 +27,8 @@ import {
 } from '@/features/inquiryCommunication/service'
 import { createInquiryModerationReport, decideInquiryModerationCase } from '@/features/inquiryModeration/service'
 import { communicationReviewDueAt } from '@/features/inquiryRetention/policy'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import {
@@ -37,6 +38,8 @@ import {
   createClinicTestUser,
   createPatientTestUser,
 } from '../fixtures/testUsers'
+
+const futureReviewAt = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1_000).toISOString()
 
 describe('inquiry retention lifecycle', () => {
   let payload: Payload
@@ -55,16 +58,9 @@ describe('inquiry retention lifecycle', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected a baseline city for retention tests.')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: clinicId,
-      overrideAccess: true,
-    })
 
     const operator = await payload.create({
       collection: 'platformStaff',
@@ -135,13 +131,7 @@ describe('inquiry retention lifecycle', () => {
     }
     await payload.delete({ collection: 'platformStaff', id: operatorId, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({
-      collection: 'doctors',
-      overrideAccess: true,
-      trash: true,
-      where: { clinic: { equals: clinicId } },
-    })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true, trash: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   it('cuts over legacy closed inquiries once without conversation backfill or activity churn', async () => {
@@ -234,7 +224,7 @@ describe('inquiry retention lifecycle', () => {
     const placed = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt: '2027-01-01T00:00:00.000Z',
+      reviewAt: futureReviewAt(),
       targetId: String(inquiryId),
       targetType: 'inquiry',
     })
@@ -306,14 +296,14 @@ describe('inquiry retention lifecycle', () => {
       placeInquiryLegalHold(operatorReq, {
         reasonCategory: 'litigation',
         responsibleFunction: 'legal',
-        reviewAt: '2027-02-01T00:00:00.000Z',
+        reviewAt: futureReviewAt(),
         targetId: String(inquiryId),
         targetType: 'inquiry',
       }),
       placeInquiryLegalHold(parallelOperatorReq, {
         reasonCategory: 'litigation',
         responsibleFunction: 'legal',
-        reviewAt: '2027-02-01T00:00:00.000Z',
+        reviewAt: futureReviewAt(),
         targetId: String(inquiryId),
         targetType: 'inquiry',
       }),
@@ -340,7 +330,7 @@ describe('inquiry retention lifecycle', () => {
     const replacement = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'regulatory-review',
       responsibleFunction: 'data-protection',
-      reviewAt: '2027-03-01T00:00:00.000Z',
+      reviewAt: futureReviewAt(),
       targetId: String(inquiryId),
       targetType: 'inquiry',
     })
@@ -510,7 +500,7 @@ describe('inquiry retention lifecycle', () => {
     const hold = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'legal-request',
       responsibleFunction: 'legal',
-      reviewAt: '2027-01-01T00:00:00.000Z',
+      reviewAt: futureReviewAt(),
       targetId: String(created.inquiry.id),
       targetType: 'inquiry',
     })
@@ -664,6 +654,13 @@ describe('inquiry retention lifecycle', () => {
       expect.objectContaining({ contentState: 'hard-deleted', createdAt: message.createdAt, id: message.id }),
     )
     expect(JSON.stringify(afterRestore)).not.toContain('Synthetic message content that must not survive deletion.')
+    const hidden = await readClinicInquiryQueue(clinicReq, {
+      lifecycle: 'all',
+      limit: 25,
+      query: 'Synthetic message content that must not survive deletion.',
+      unreadOnly: false,
+    })
+    expect(hidden.items).toEqual([])
     await payload.update({
       collection: 'clinicStaff',
       data: { status: 'offboarded' },
@@ -861,6 +858,21 @@ describe('inquiry retention lifecycle', () => {
     const afterRestore = (await readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })).inquiry
     expect(afterRestore).toMatchObject({ patientName: 'Deleted patient', contact: { mode: 'unavailable' } })
     expect(JSON.stringify(afterRestore)).not.toContain('restored-identity@example.com')
+    const retainedQuery = {
+      lifecycle: 'all',
+      limit: 25,
+      query: 'Synthetic retained internal note.',
+      unreadOnly: false,
+    } as const
+    await expect(readClinicInquiryQueue(clinicReq, retainedQuery)).resolves.toMatchObject({
+      items: [{ id: created.inquiry.id, binding: { kind: 'deleted-patient', canReply: false } }],
+    })
+    await expect(
+      readClinicInquiryQueue(clinicReq, retainedQuery, { excludeIdentityDeleted: true }),
+    ).resolves.toMatchObject({ items: [] })
+    await expect(
+      readClinicInquiryQueue(clinicReq, { ...retainedQuery, query: 'Restored Synthetic Identity' }),
+    ).resolves.toMatchObject({ items: [] })
 
     await expect(
       anonymizeInquiryPackage(operatorReq, {
@@ -984,7 +996,7 @@ describe('inquiry retention lifecycle', () => {
     const packageHold = await placeInquiryLegalHold(operatorReq, {
       reasonCategory: 'legal-request',
       responsibleFunction: 'legal',
-      reviewAt: '2027-01-01T00:00:00.000Z',
+      reviewAt: futureReviewAt(),
       targetId: String(created.inquiry.id),
       targetType: 'inquiry',
     })
@@ -1004,11 +1016,18 @@ describe('inquiry retention lifecycle', () => {
     )
     await deletionStarted
     try {
+      const pendingQueue = await readClinicInquiryQueue(clinicReq, {
+        lifecycle: 'all',
+        limit: 25,
+        query: 'Synthetic original request that must be deleted.',
+        unreadOnly: false,
+      })
+      expect(pendingQueue.items).toEqual([])
       await expect(
         placeInquiryLegalHold(parallelOperatorReq, {
           reasonCategory: 'legal-request',
           responsibleFunction: 'legal',
-          reviewAt: '2027-01-01T00:00:00.000Z',
+          reviewAt: futureReviewAt(),
           targetId: String(created.inquiry.id),
           targetType: 'inquiry',
         }),
@@ -1132,6 +1151,26 @@ describe('inquiry retention lifecycle', () => {
     })
     expect(JSON.stringify(restoredPackage)).not.toContain('Restored package content must stay unavailable.')
     expect(JSON.stringify(restoredPackage)).not.toContain('Restored note content must stay unavailable.')
+    const restoredQueue = await readClinicInquiryQueue(clinicReq, {
+      lifecycle: 'all',
+      limit: 25,
+      query: created.inquiry.id,
+      unreadOnly: false,
+    })
+    expect(restoredQueue.items.find(({ id }) => id === created.inquiry.id)).toMatchObject({
+      binding: { kind: 'deleted-patient', canReply: false },
+      latestActivityKind: 'internal-note',
+      preview: restoredPackage.preview,
+    })
+    for (const query of ['Restored Package Identity', 'Restored package content', 'Restored note content']) {
+      const matches = await readClinicInquiryQueue(clinicReq, {
+        lifecycle: 'all',
+        limit: 25,
+        query,
+        unreadOnly: false,
+      })
+      expect(matches.items).toEqual([])
+    }
     await expect(
       hardDeleteInquiryPackage(
         operatorReq,
@@ -1202,6 +1241,10 @@ describe('inquiry retention lifecycle', () => {
     await expect(readClinicInquiryDetail(clinicReq, { inquiryId: created.inquiry.id })).rejects.toMatchObject({
       kind: 'access-denied',
     })
+
+    await expect(
+      readClinicInquiryQueue(clinicReq, { lifecycle: 'all', limit: 25, unreadOnly: false }),
+    ).rejects.toMatchObject({ kind: 'access-denied' })
 
     const retained = await readPatientInquiryDetail(patientReq, { inquiryId: created.inquiry.id })
     expect(retained.actions.canView).toBe(true)

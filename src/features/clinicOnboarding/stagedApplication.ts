@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { APIError, type PayloadRequest } from 'payload'
+import type { PayloadRequest } from 'payload'
 import { normalizeEmail } from '@/auth/utilities/emailNormalization'
 import { platformClinicTrustAccess } from '@/access/fieldAccess'
 import { findDuplicateClinicApplication } from '@/collections/clinicApplications/findDuplicateApplication'
@@ -18,8 +18,10 @@ import { withMcpOnboardingWrite } from './stagedWriteGuards'
 import { releaseAbandonedClinicStaffEmail } from './staffEmailReservation'
 import { getStagedOnboardingBinding, readBoundStagedClinic, readBoundStagedNewStaff } from './stagedBinding'
 import { getStagedOnboardingIdentity } from './stagedIdentity'
+import { McpOnboardingError } from './publicError'
 
-// Serialize intake duplicate checks before any workflow writes. The control contains no intake data.
+export { McpOnboardingError } from './publicError'
+
 const admissionKey = 'notification-authorization:clinic-onboarding-admission'
 
 type Intake = Pick<
@@ -36,12 +38,6 @@ type StageInput = { requestKey: string } & (
       })
 )
 type Correction = Partial<Intake> & { applicationId: number; clinicStaffId?: number }
-
-export class McpOnboardingError extends APIError {
-  constructor(message: string, status: number) {
-    super(message, status, undefined, true)
-  }
-}
 
 export async function requireClinicOnboardingOperator(req: PayloadRequest) {
   if (!(await platformClinicTrustAccess({ req }))) {
@@ -141,7 +137,6 @@ export function getOnboardingClinicGroupId(clinic: Pick<Clinic, 'group'>): numbe
 }
 
 export function getApplicationRevision(application: ClinicApplication, clinicGroupId: number | null): string {
-  // Bind the reviewed intake, staff selection, and clinic membership even when writes share a timestamp.
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -327,7 +322,6 @@ export async function stageClinicOnboarding(req: PayloadRequest, input: StageInp
   }).catch(async (error: unknown) => {
     if (error instanceof McpOnboardingError) throw error
 
-    // A competing native create can commit the request while this operation rolls back.
     await requireClinicOnboardingOperator(req)
     const existing = await findApplicationByRequestKey(req, requestKey)
     if (!existing) throw error

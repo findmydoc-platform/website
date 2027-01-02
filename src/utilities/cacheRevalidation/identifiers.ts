@@ -68,7 +68,7 @@ const normalizeCacheTagIdentifier = (tag: string): string => {
   const normalizedTag = assertExactText(tag, 'cache tag')
   const parts = normalizedTag.split(':')
 
-  switch (parts[0]) {
+  switch (parts[0] ?? '') {
     case 'entity':
       if (parts.length !== 3) break
       assertTaggableCollection(parts[1] ?? '')

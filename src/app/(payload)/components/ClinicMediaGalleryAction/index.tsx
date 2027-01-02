@@ -1,12 +1,11 @@
 'use client'
 
 import { useAuth, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ClinicMediaGalleryActionPanel } from './Panel'
-import { clinicMediaGalleryActionUrl } from './actionUrl'
+import { addImageToClinicGallery, galleryErrorFallback } from './addImageToClinicGallery'
 
 const successKey = 'clinic-media-gallery-action-success'
-const fallbackError = 'The image could not be added to the clinic gallery.'
 
 export function ClinicMediaGalleryAction() {
   const { id, apiURL } = useDocumentInfo()
@@ -18,16 +17,18 @@ export function ClinicMediaGalleryAction() {
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<string>()
 
-  useEffect(() => {
-    try {
-      if (id && sessionStorage.getItem(successKey) === String(id)) {
-        sessionStorage.removeItem(successKey)
-        setStatus('Image added to the clinic gallery.')
-      }
-    } catch {
-      // Session storage may be unavailable in restricted browser contexts.
-    }
-  }, [id])
+  const readGalleryFlash = useCallback(
+    (feedback: HTMLParagraphElement | null) => {
+      if (!feedback) return
+      try {
+        if (id && sessionStorage.getItem(successKey) === String(id)) {
+          sessionStorage.removeItem(successKey)
+          setStatus('Image added to the clinic gallery.')
+        }
+      } catch {}
+    },
+    [id],
+  )
 
   if (!id || !apiURL || user?.collection !== 'platformStaff') return null
 
@@ -38,18 +39,7 @@ export function ClinicMediaGalleryAction() {
     setError(undefined)
     setStatus(undefined)
     try {
-      const response = await fetch(clinicMediaGalleryActionUrl(apiURL, window.location.origin), {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-      })
-      if (!response.ok) {
-        const result = (await response.json().catch(() => undefined)) as
-          { error?: unknown; errors?: Array<{ message?: unknown }> } | undefined
-        const message = typeof result?.error === 'string' ? result.error : result?.errors?.[0]?.message
-        throw new Error(typeof message === 'string' && message.trim() ? message : fallbackError)
-      }
+      await addImageToClinicGallery(apiURL)
       try {
         sessionStorage.setItem(successKey, String(id))
       } catch {
@@ -57,7 +47,7 @@ export function ClinicMediaGalleryAction() {
       }
       window.location.reload()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : fallbackError)
+      setError(cause instanceof Error ? cause.message : galleryErrorFallback)
     } finally {
       setSaving(false)
       setProcessing(false)
@@ -70,6 +60,7 @@ export function ClinicMediaGalleryAction() {
       busy={processing || saving}
       error={error}
       status={status}
+      statusRef={readGalleryFlash}
       onAdd={() => void addImage()}
     />
   )

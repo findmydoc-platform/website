@@ -1,5 +1,7 @@
+import { guardTreatmentDelete, guardTreatmentTrash, scopeCatalogueRemoval } from '@/features/clinicPairs/catalogue'
 import { CollectionConfig } from 'payload'
-import { computedOnlyFieldAccess } from '@/access/fieldAccess'
+import { guardPreparedSelection } from '@/features/inquiryPreparations/deletionGuard'
+import { computedOnlyFieldAccess, platformOnlyFieldAccess } from '@/access/fieldAccess'
 import { anyone } from '@/access/anyone'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { stableIdBeforeChangeHook, stableIdField } from './common/stableIdField'
@@ -7,8 +9,6 @@ import { revalidateTreatmentChange, revalidateTreatmentDelete } from '@/hooks/re
 
 export const Treatments: CollectionConfig<'treatments'> = {
   slug: 'treatments',
-  // This config controls what's populated by default when a treatment is referenced
-  // via relationship fields or join results.
   defaultPopulate: {
     name: true,
     displayName: true,
@@ -29,12 +29,14 @@ export const Treatments: CollectionConfig<'treatments'> = {
     delete: isPlatformStaff,
   },
   hooks: {
-    beforeChange: [stableIdBeforeChangeHook],
+    beforeOperation: [scopeCatalogueRemoval],
+    beforeChange: [stableIdBeforeChangeHook, guardTreatmentTrash],
+    beforeDelete: [guardTreatmentDelete, guardPreparedSelection],
     afterChange: [revalidateTreatmentChange],
     afterDelete: [revalidateTreatmentDelete],
   },
   timestamps: true,
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {
@@ -73,7 +75,15 @@ export const Treatments: CollectionConfig<'treatments'> = {
               type: 'richText',
               required: true,
               admin: {
-                description: 'Explain what the treatment is',
+                description: 'Original explanation of the treatment, shared across languages.',
+              },
+            },
+            {
+              name: 'localizedDescription',
+              type: 'richText',
+              localized: true,
+              admin: {
+                description: 'Explain the treatment in the selected language.',
               },
             },
             {
@@ -88,11 +98,13 @@ export const Treatments: CollectionConfig<'treatments'> = {
             {
               name: 'averagePrice',
               label: 'Average Price (EUR)',
+              access: { read: platformOnlyFieldAccess },
               type: 'number',
               required: false,
               admin: {
                 readOnly: true,
-                description: 'Average EUR price across active clinic offerings',
+                description:
+                  'Internal average across active offers, including clinics and doctors awaiting publication',
               },
             },
             {

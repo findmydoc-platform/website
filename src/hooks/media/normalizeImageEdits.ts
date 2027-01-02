@@ -10,7 +10,6 @@ const number = (value: unknown): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-/** Remove editor confirmations that would otherwise trigger a remote image reupload. */
 export const beforeOperationNormalizeImageEdits: CollectionBeforeOperationHook = async ({
   args,
   operation,
@@ -18,8 +17,6 @@ export const beforeOperationNormalizeImageEdits: CollectionBeforeOperationHook =
   collection,
 }) => {
   if (operation !== 'update') return args
-  // Cloud storage has already processed the file. Its nested update only persists metadata.
-  // Replace the query object so callers retaining the original query are not mutated.
   if (req.context?.skipCloudStorage === true) {
     req.query = { ...req.query }
     delete req.query.uploadEdits
@@ -55,7 +52,6 @@ export const beforeOperationNormalizeImageEdits: CollectionBeforeOperationHook =
     number(crop.height) === 100
   const sameWidth = number(edits.widthInPixels) === number(saved.width)
   const sameHeight = number(edits.heightInPixels) === number(saved.height)
-  // Real crops still need both pixel dimensions, even when one dimension is unchanged.
   if (!edits.crop || (fullCrop && sameWidth && sameHeight)) {
     if (fullCrop) delete normalized.crop
     if (sameWidth) delete normalized.widthInPixels
@@ -65,7 +61,6 @@ export const beforeOperationNormalizeImageEdits: CollectionBeforeOperationHook =
   if (focal) {
     const x = number(focal.x)
     const y = number(focal.y)
-    // Real edits still need the focus for generated sizes, including zero coordinates.
     if (
       x === (number(saved.focalX) ?? 50) &&
       y === (number(saved.focalY) ?? 50) &&

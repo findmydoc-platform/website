@@ -36,7 +36,6 @@ export const UiCopyDelivery: GlobalConfig = {
     ],
   },
   fields: [
-    // Payload inserts on the first update. A constant unique value also rejects concurrent first inserts.
     { name: 'singleton', type: 'text', hidden: true, required: true, unique: true },
     { name: 'activeCommit', type: 'text', required: true },
     { name: 'rollbackCommits', type: 'text', hasMany: true, maxRows: 3, defaultValue: [] },

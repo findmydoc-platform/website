@@ -20,7 +20,8 @@ import { runOwnedTransaction } from '@/features/transactionalEmail/transactions'
 import { TransactionalEmailError } from '@/features/transactionalEmail/errors'
 import { bindPayloadCommandCatalog } from '@/features/transactionalEmail/payloadCatalog'
 import { openStorageCapability } from '@/features/transactionalEmail/capability'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
 import { cleanupTransactionalEmailFixtures } from '../fixtures/cleanupTransactionalEmailFixtures'
@@ -55,7 +56,7 @@ describe('authoritative moderation report receipt', () => {
     await ensureBaseline(payload)
     const city = (await payload.find({ collection: 'cities', depth: 0, limit: 1, overrideAccess: true })).docs[0]
     if (!city) throw new Error('Expected baseline city')
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix: prefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix: prefix })
     clinicId = fixture.clinic.id
     doctorId = fixture.doctor.id
     const patient = await createPatientTestUser(payload, {
@@ -117,8 +118,7 @@ describe('authoritative moderation report receipt', () => {
     for (const id of inquiryIds)
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     await cleanupTrackedUsers(payload, { patientIds, staffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
   })
 
   async function reportInputFor(

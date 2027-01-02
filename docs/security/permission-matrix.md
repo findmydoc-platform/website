@@ -6,11 +6,40 @@ and version access expectations. Its source is the [permission matrix configurat
 An Admin entry describes expected administrative access or authority. It does not imply a separate Payload
 `access.admin` handler.
 
+## Platform staff roles
+
+Compare the same staff member, resource, feature settings and session with identical additional capabilities.
+The collection matrix covers only part of the decision. Fields and private operations also check the current role.
+
+| Operation | Admin | Support | Content Manager |
+| --- | --- | --- | --- |
+| Use [general staff access](../../src/access/isPlatformStaff.ts) and change [one's own profile image](../../src/collections/PlatformStaff.ts) | Yes | Yes | Yes |
+| Manage [clinic groups](../../src/collections/ClinicGroups.ts), create [clinics](../../src/collections/Clinics.ts) and edit [protected clinic fields](../../src/access/fieldAccess.ts) | Yes | Yes | No |
+| Read [cache revalidation history](../../src/endpoints/cacheRevalidationVisibility.ts) | Yes | Yes | No |
+| [Author Product UI Copy](../../src/features/uiCopy/author/session.ts) and open [team reviews](../../src/features/uiCopy/review/preview.ts) when the [Preview pilot](../../src/globals/UiCopyDelivery/preview.ts) is enabled | Yes | No | Yes |
+| Manage [MCP keys](../../src/security/generatedCollectionAccess.ts) or change [another staff member's role and capabilities](../../src/collections/PlatformStaff/hooks/guardRoleChange.ts) | Yes | No | No |
+
+Each specialist has a strict subset of Admin's role permissions. Support can manage clinic groups.
+Content Manager can use the Preview editor. Neither specialist has all the permissions of the other.
+The [Workspace role rule](./authentication-system.md#workspace-role-changes) uses this comparison in both
+environments, including when the pilot is off. Managing MCP keys differs from using an existing key with
+its own grants. Even Admin cannot change their own role or capabilities through an ordinary request.
+
+Payload grants [conversation moderation](../../src/features/inquiryModeration/service.ts) and
+[inquiry retention](../../src/features/inquiryRetention/service.ts) separately. Each operation requires its
+own explicit capability, even for Admin. For the same role, one staff member's access includes another's
+only if it includes every capability the other holds. An Admin without a specialist's grant cannot perform
+that operation. Different grants can therefore make the two accounts incomparable. Workspace groups select
+the base role independently of these grants.
+
 ## Authorization boundaries
 
 - Platform staff roles and clinic staff eligibility come from the current Payload principal. An operator or user's
   role, clinic, account state, field access, and record ownership can narrow an operation shown in the matrix.
   [Authentication and integrity](./authentication-system.md#authorization-and-integrity)
+- Patients can edit their own profile. The [patient field rules](../../src/collections/Patients/index.ts)
+  reserve updates to `email` and `supabaseUserId` for platform staff. Trusted server-side
+  [patient provisioning](./supabase-provisioning.md#patient-provisioning) can still bind the verified identity.
 - A staff member's active local or group assignment limits current clinic scope. Invitation and participation evidence
   can enable private Dashboard access independently of public clinic publication.
   [Staff assignments](./clinic-staff-assignments.md) · [Clinic participation](./clinic-participation.md)
@@ -18,11 +47,13 @@ An Admin entry describes expected administrative access or authority. It does no
   for Dashboard writes, review history, and private AuthAction commands.
   [Clinic Dashboard API](../integrations/clinic-dashboard-api.md) · [Review access and audit](../review-modification-process.md) ·
   [Auth actions](./auth-actions.md)
+- Only current platform administrators can [reconcile historical review ratings](../review-modification-process.md#reconcile-historical-ratings).
+  The command calculates values from public reviews. Ordinary users and staff cannot edit a computed rating directly.
 - MCP onboarding applications keep their intake, decision, and links under the onboarding workflow. Hooks reject
   direct changes to those fields and prevent deletion of the application. Hooks also protect the pending first staff
   account and the clinic's first contact. While an application is submitted, the linked clinic cannot be trashed or
-  permanently deleted through Admin, native APIs, or older MCP grants. Authorized staff can still edit the clinic
-  profile and manage publication in Payload Admin. [Clinic onboarding](../integrations/mcp.md#clinic-onboarding)
+  permanently deleted through Payload Admin or native APIs. Authorized staff can still edit the clinic profile and
+  manage publication in Payload Admin. [Clinic onboarding](../integrations/mcp.md#clinic-onboarding)
 - The [`uiCopyDelivery` Global](../../src/globals/UiCopyDelivery/config.ts) is outside the collection matrix.
   It denies ordinary reads and updates, including those by platform admins. It has no REST or GraphQL endpoints.
   The Website loader reads the active reference server-side. Only the [authorized ui-copy workflow](../frontend/runtime-product-ui-copy.md#one-time-initialization)

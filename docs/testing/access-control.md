@@ -30,7 +30,7 @@ New collections and access changes must stay aligned with the permission matrix.
    - Use `test.each(buildUserMatrix())` to cover platform, clinic, patient, and anonymous users per operation.
    - Pass `args` from `buildOperationArgs` into `validateAccessResult` so scenario-specific assertions (clinic scope, patient self-update, media ownership) work.
 4. If your collection needs a brand new scenario, extend `ConditionalScenarioKind` plus the translator in `matrix-helpers.ts`, add a short comment describing its intent, and keep the matrix notes in sync.
-5. Finish by running `pnpm matrix:verify` and `pnpm tests --project=unit` to confirm coverage and behaviour.
+5. Finish by running `pnpm matrix:verify` and `pnpm tests --project='unit*'` to confirm coverage and behaviour.
 
 Following this routine keeps the config, generated docs, and tests synchronized for future contributors.
 

@@ -3,7 +3,7 @@ import { CookieConsentLauncherSlot } from '@/features/cookieConsent/CookieConsen
 import { getTemporaryLandingPageContent } from '@/features/temporaryLandingMode'
 import { projectHoldingFooterLinks, type HoldingLegalLinks } from '@/features/temporaryLandingMode/navigation'
 import { publicContactCopy } from '@/features/uiCopy/publicContact'
-import { HoldingDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
+import { CmsDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { getServerSideURL } from '@/utilities/getURL'
 
 import { FormBridgeContactRequestFormAdapter } from './FormBridgeContactRequestFormAdapter.client'
@@ -27,8 +27,7 @@ export async function FormBridgeTemporaryLandingPageAdapter({
   }
 
   return (
-    <>
-      <HoldingDocumentLanguage locale={props.locale} />
+    <CmsDocumentLanguage locale={props.locale} className="contents">
       <TemporaryLandingPage
         {...props}
         content={holdingContent}
@@ -42,6 +41,6 @@ export async function FormBridgeTemporaryLandingPageAdapter({
         }
       />
       <CookieConsentLauncherSlot />
-    </>
+    </CmsDocumentLanguage>
   )
 }

@@ -23,7 +23,6 @@ export type PostHeroProps = {
     role?: string
     avatar?: string
   }
-  /** @deprecated Use author.name instead */
   authors?: string
   publishedAt?: string
   dateLabel?: string
@@ -50,7 +49,7 @@ export const PostHero: React.FC<PostHeroProps> = ({
   categories,
   categoryLang,
   author,
-  authors, // deprecated
+  authors,
   publishedAt,
   dateLabel,
   breadcrumbLabel,
@@ -61,8 +60,6 @@ export const PostHero: React.FC<PostHeroProps> = ({
   aiDisclosure,
   overlayOpacity = 72,
 }) => {
-  // Backward compatibility: use authors if author not provided.
-  // Keep a consistent row in the hero even when CMS author data is incomplete.
   const displayAuthor = author || (authors ? { name: authors } : { name: 'findmydoc Editorial Team' })
   const primaryCategory = categories?.[0]
   const avatarFallback = resolveAvatarPlaceholder({
@@ -112,12 +109,10 @@ export const PostHero: React.FC<PostHeroProps> = ({
       <Container className="relative z-10 flex min-h-[26rem] items-end py-16 text-white sm:min-h-[30rem] sm:py-20 md:min-h-[38rem] md:py-28 lg:min-h-[42rem] lg:py-32">
         <div className="grid w-full grid-cols-1 lg:grid-cols-12">
           <div className="text-left lg:col-span-7 lg:col-start-3">
-            {/* Breadcrumb Navigation */}
             {breadcrumbs && breadcrumbs.length > 0 && (
               <Breadcrumb items={breadcrumbs} label={breadcrumbLabel} variant="light" className="mb-4 sm:mb-6" />
             )}
 
-            {/* Category Badge */}
             {primaryCategory && (
               <span
                 lang={categoryLang}
@@ -127,7 +122,6 @@ export const PostHero: React.FC<PostHeroProps> = ({
               </span>
             )}
 
-            {/* Title */}
             <Heading
               as="h1"
               size="h1"
@@ -138,16 +132,13 @@ export const PostHero: React.FC<PostHeroProps> = ({
               {title}
             </Heading>
 
-            {/* Excerpt */}
             {excerpt && (
               <p className="mb-8 max-w-3xl text-base text-white/90 sm:text-lg md:mb-10 md:max-w-4xl md:text-xl">
                 {excerpt}
               </p>
             )}
 
-            {/* Author & Meta Info */}
             <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center md:gap-6">
-              {/* Author with Avatar */}
               {displayAuthor && (
                 <div className="flex items-center gap-3">
                   <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-full ring-2 ring-white/20">
@@ -174,7 +165,6 @@ export const PostHero: React.FC<PostHeroProps> = ({
                 </div>
               )}
 
-              {/* Date & Read Time */}
               <div className="flex flex-wrap items-center gap-3 text-sm text-white/80 sm:gap-5">
                 {publishedAt && (
                   <div className="flex items-center gap-1.5">

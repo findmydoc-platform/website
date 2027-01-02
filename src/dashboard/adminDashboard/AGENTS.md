@@ -1,16 +1,12 @@
-# Payload Admin Dashboard Widgets
+# Payload admin dashboard widgets
 
-## Dashboard Widget Rules
-
-- Dashboard widgets and their subcomponents must remain resilient with default Payload spacing, typography, and elevations.
-- Widget styling should continue to rely on Payload admin theme variables (`--theme-*`) to avoid regressions when tokens evolve.
+- Widgets and subcomponents must tolerate default Payload spacing, typography and elevations. Styling should use Payload admin theme variables (`--theme-*`).
 - New widget controls should be typed and normalized at component boundaries.
-- Dashboard widgets under `src/dashboard/adminDashboard/**` may own client state and application API adapters.
-- Pass stable view models and callback ports from dashboard widgets into reusable admin views under `src/components/**`.
-- Keep reusable admin views lightweight and presentational; avoid business logic there.
+- Widgets under `src/dashboard/adminDashboard/**` may own client state and application API adapters. Pass stable view models and callback ports to reusable admin views under `src/components/**`.
+- Keep reusable admin views lightweight and presentational. Avoid business logic.
 
-## Validation Expectations
+## Validation
 
-- For runtime-affecting admin UI changes run: `pnpm check` and `pnpm build`.
-- Verify key admin screens visually (login + dashboard) with Playwright screenshots in ignored artifacts directories.
-- For local verification behind admin login, prefer the shared Playwright session `output/playwright/sessions/admin.local.json` and refresh it with `pnpm playwright:session:record -- --persona admin` if needed.
+- Run `pnpm check` and `pnpm build` for runtime-affecting admin UI changes.
+- Inspect login and dashboard Playwright screenshots in ignored artifact directories.
+- For local authenticated admin checks, prefer `output/playwright/sessions/admin.local.json`. Refresh with `pnpm playwright:session:record -- --persona admin` if needed.

@@ -9,7 +9,7 @@ import { unstable_cache } from 'next/cache'
 import { findPageSitemapDocs } from '@/utilities/content/serverData'
 import { SEARCH_ROBOTS_HEADER, SEARCH_ROBOTS_HEADER_VALUE } from '@/features/searchIndexing'
 import { resolveSitemapIndexingAccessForRequest } from '@/features/searchIndexing/sitemapGuards'
-import { getListingComparisonServerData } from '@/utilities/listingComparison/serverData'
+import { getCachedListingComparisonFreshness } from '@/utilities/listingComparison/serverData'
 import { buildPagePath, buildSitemapTag } from '@/utilities/cachePolicy'
 import type { ContentLocale } from '@/utilities/contentLocalization'
 import { TEMPORARY_LANDING_PATHS } from '@/features/temporaryLandingMode/i18n'
@@ -49,15 +49,14 @@ const normalizePageSitemapPath = (slug: string | null | undefined, locale: Conte
 }
 
 const getPagesSitemap = unstable_cache(
-  async () => {
+  async (listingUpdatedAt?: string) => {
     const payload = await getPayload({ config })
     const SITE_URL =
       process.env.NEXT_PUBLIC_SERVER_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'https://example.com'
 
-    const [germanPages, englishPages, listingComparisonData, about, partners] = await Promise.all([
+    const [germanPages, englishPages, about, partners] = await Promise.all([
       findPageSitemapDocs(payload, 'de'),
       findPageSitemapDocs(payload, 'en'),
-      getListingComparisonServerData(payload),
       getEditorialLandingLanguages('about'),
       getEditorialLandingLanguages('clinicPartners'),
     ])
@@ -71,9 +70,7 @@ const getPagesSitemap = unstable_cache(
     for (const path of [...fixedPublicPaths, ...editorialPaths]) {
       sitemapByPath.set(path, {
         loc: buildSitemapLocation(SITE_URL, path),
-        ...(listingComparisonLocaleFromPath(path) && listingComparisonData.freshness.updatedAt
-          ? { lastmod: listingComparisonData.freshness.updatedAt }
-          : {}),
+        ...(listingComparisonLocaleFromPath(path) && listingUpdatedAt ? { lastmod: listingUpdatedAt } : {}),
       })
     }
 
@@ -125,7 +122,8 @@ export async function GET(request: Request) {
     )
   }
 
-  const sitemap = await getPagesSitemap()
+  const { updatedAt } = await getCachedListingComparisonFreshness()
+  const sitemap = await getPagesSitemap(updatedAt)
 
   return getServerSideSitemap(sitemap)
 }

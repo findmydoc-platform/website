@@ -3,7 +3,6 @@ import type {
   ClinicRegistrationSubmitData,
 } from '@/features/clinicRegistration/publicSubmission'
 
-// Keep the existing endpoint response contract out of public wording.
 const fieldFailures = new Map<string, ClinicRegistrationFailure>([
   ['Clinic name is required', 'nameRequired'],
   ['Invalid clinicName', 'nameTooLong'],

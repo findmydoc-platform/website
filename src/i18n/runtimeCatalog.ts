@@ -71,7 +71,6 @@ export async function teamRuntimeMessages(identity: string, locale: UiCopyLocale
 }
 
 const readCatalog = unstable_cache(
-  // Include only the source identity in the cache key. The storage adapter owns credentials.
   async (
     commit: string,
     locale: UiCopyLocale,

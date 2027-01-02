@@ -3,13 +3,16 @@ import * as React from 'react'
 export function PayloadAdminBar(props) {
   const { onAuthChange, onPreviewExit, logo } = props
 
-  React.useEffect(() => {
-    onAuthChange?.({ id: 'user-1', email: 'test@example.com' })
-  }, [onAuthChange])
+  const signIn = React.useCallback(
+    (bar) => {
+      if (bar) onAuthChange?.({ id: 'user-1', email: 'test@example.com' })
+    },
+    [onAuthChange],
+  )
 
   return React.createElement(
     'div',
-    { className: 'flex items-center gap-2' },
+    { className: 'flex items-center gap-2', ref: signIn },
     React.createElement('div', null, logo),
     React.createElement(
       'button',

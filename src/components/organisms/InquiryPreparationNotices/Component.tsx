@@ -45,11 +45,15 @@ export function InquiryPreparationNotices({
           {error}
         </p>
       ) : null}
-      <ul>
+      <ul className="*:min-h-48 lg:*:min-h-40">
         {items.map((item) => {
           const busy = loading.includes(item.reference)
           const unresolved = item.status === 'outcome-unknown' || unknown.includes(item.reference)
           const completed = item.status === 'submitted'
+          const correction =
+            item.status === 'selection-invalid' && item.field && !unresolved
+              ? t(`handoff.${item.field}Unavailable`)
+              : null
           const submittedRow = completed ? renderSubmitted?.(item) : null
           if (submittedRow) return <Fragment key={item.reference}>{submittedRow}</Fragment>
           const clinic = item.clinicName || t('handoff.unknownClinic')
@@ -65,7 +69,7 @@ export function InquiryPreparationNotices({
           return (
             <li
               key={item.reference}
-              className="grid min-h-48 grid-cols-[3.75rem_minmax(0,1fr)] gap-3 border-b border-border/70 px-4 py-5 sm:grid-cols-[4.25rem_minmax(0,1fr)] lg:min-h-40"
+              className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-3 border-b border-border/70 px-4 py-5 sm:grid-cols-[4.25rem_minmax(0,1fr)]"
             >
               <span
                 aria-hidden="true"
@@ -97,7 +101,11 @@ export function InquiryPreparationNotices({
                     {errors[item.reference]}
                   </p>
                 ) : null}
-                {completed && item.inquiryId ? (
+                {correction ? (
+                  <p className="text-sm text-secondary" role="status">
+                    {correction}
+                  </p>
+                ) : completed && item.inquiryId ? (
                   <UiLink
                     appearance="inline"
                     className={actionLinkClassName}

@@ -101,6 +101,7 @@ const appendQueuePage = (current: PatientInquiryQueueDTO, page: PatientInquiryQu
   const seen = new Set<string>()
   return {
     ...page,
+    changeCursor: current.changeCursor,
     items: [...current.items, ...page.items].filter((entry) => {
       if (seen.has(entry.id)) return false
       seen.add(entry.id)
@@ -126,7 +127,7 @@ export const patientInquiriesReducer = (
         sameQueueScope(state.queue.scope, action.scope) &&
         state.queue.data?.changeCursor === action.queue.changeCursor
       ) {
-        return state
+        return state.queue.loadingMore ? { ...state, queue: { ...state.queue, loadingMore: false } } : state
       }
       return {
         ...state,
@@ -134,7 +135,7 @@ export const patientInquiriesReducer = (
       }
     case 'queue-failed':
       return state.queue.data
-        ? { ...state, queue: { ...state.queue, refreshError: action.message, status: 'ready' } }
+        ? { ...state, queue: { ...state.queue, loadingMore: false, refreshError: action.message, status: 'ready' } }
         : { ...state, queue: { ...state.queue, error: action.message, loadingMore: false, status: 'error' } }
     case 'queue-load-more-started':
       return sameQueueScope(state.queue.scope, action.scope) && state.queue.data
@@ -225,7 +226,7 @@ export const patientInquiriesReducer = (
           state.detail.data?.id === action.inquiryId
             ? { ...state.detail, data: { ...state.detail.data, unread: action.unread } }
             : state.detail,
-        queue: nextQueue ? { ...state.queue, data: nextQueue, loadingMore: false, status: 'ready' } : state.queue,
+        queue: nextQueue ? { ...state.queue, data: nextQueue } : state.queue,
       }
     }
     case 'composer-text-changed':
@@ -320,7 +321,7 @@ export const patientInquiriesReducer = (
           data: action.inquiry,
           status: 'ready',
         },
-        queue: nextQueue ? { ...state.queue, data: nextQueue, loadingMore: false, status: 'ready' } : state.queue,
+        queue: nextQueue ? { ...state.queue, data: nextQueue } : state.queue,
       }
     }
     case 'composer-cleared':

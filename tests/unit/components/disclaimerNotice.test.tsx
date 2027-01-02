@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -18,6 +17,7 @@ describe('DisclaimerNotice', () => {
   it('keeps standalone route notes to icon and copy only', () => {
     render(<DisclaimerNotice routeLabel="Fixture route 572" copy={copy} variant="inline-note" standalone={true} />)
 
+    expect(screen.getByRole('complementary')).toHaveAccessibleName('Fixture route 572')
     expect(screen.getByText(copy)).toBeInTheDocument()
     expect(screen.queryByText('Fixture route 572')).not.toBeInTheDocument()
   })

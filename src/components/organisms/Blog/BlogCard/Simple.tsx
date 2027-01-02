@@ -1,16 +1,11 @@
 import { AiImageDisclosureFrame } from '@findmydoc-platform/payload-ai-image-disclosure/react'
 import React, { useId } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import { Heading } from '@/components/atoms/Heading'
 import { cn } from '@/utilities/ui'
 import type { BlogCardBaseProps } from '@/utilities/blog/normalizePost'
 
-/**
- * Simple variant: Minimal grid card without avatar (4:3 aspect ratio)
- * Used for: Blog listing grid (paginated posts)
- * Visual: Category badge top-right, vertical stack, author name + date (no avatar)
- */
 export const Simple: React.FC<
   BlogCardBaseProps & { lang?: string; languageLabel?: string; languageLabelLang?: string }
 > = ({
@@ -42,7 +37,7 @@ export const Simple: React.FC<
   const disclosure = image && aiDisclosure
 
   return (
-    <article lang={lang} className="relative isolate h-full">
+    <article lang={lang} className="@container relative isolate h-full">
       <div className={cn('group flex h-full flex-col rounded-3xl', className)}>
         <Link
           href={href}
@@ -62,11 +57,10 @@ export const Simple: React.FC<
               alt=""
               fill
               className="object-cover transition-transform duration-500 group-hover:scale-105"
-              sizes={imageSizes}
+              sizes={`auto, ${imageSizes}`}
               quality={imageQuality}
             />
 
-            {/* Category badge */}
             {category && (
               <div className="absolute inset-x-3 top-3 flex justify-end sm:inset-x-4 sm:top-4">
                 <span
@@ -86,25 +80,23 @@ export const Simple: React.FC<
             <span
               id={languageLabelId}
               lang={languageLabelLang}
-              className="mb-1 text-xs font-medium text-muted-foreground"
+              className="mb-1 text-xs font-medium text-supporting-foreground"
             >
               {languageLabel}
             </span>
           )}
-          {/* Title */}
           <Heading
             as="h3"
             size="h6"
             align="left"
-            className="mb-2 line-clamp-2 min-h-[3.5rem] transition-colors group-hover:text-primary"
+            className="mb-2 line-clamp-2 min-h-[2lh] transition-colors group-hover:text-primary"
           >
             {title}
           </Heading>
 
-          {/* Excerpt */}
           <p
             className={cn(
-              'line-clamp-2 min-h-[2.9rem] text-sm leading-relaxed text-muted-foreground',
+              'line-clamp-2 min-h-[2lh] text-sm leading-relaxed text-supporting-foreground',
               !excerpt && 'opacity-0',
             )}
             aria-hidden={!excerpt}
@@ -113,18 +105,17 @@ export const Simple: React.FC<
           </p>
         </div>
 
-        {/* Author Name and Date - No Avatar */}
-        <div className="mt-auto flex min-h-[2.5rem] min-w-0 flex-col items-start gap-1 border-t border-border/30 pt-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="mt-auto flex min-h-[2.5rem] min-w-0 flex-col items-start gap-1 border-t border-border/30 pt-3 text-sm @xs:flex-row @xs:items-center @xs:justify-between @xs:gap-3">
           <span
             lang={author?.name ? undefined : 'en'}
-            className="w-full min-w-0 truncate font-medium text-foreground sm:flex-1 sm:basis-0"
+            className="w-full min-w-0 truncate font-medium text-foreground @xs:flex-1 @xs:basis-0"
           >
             {authorName}
           </span>
           <span
             lang={dateLang}
             className={cn(
-              'max-w-full truncate text-xs text-muted-foreground sm:ml-3 sm:flex-shrink-0',
+              'max-w-full truncate text-xs text-supporting-foreground @xs:shrink-0',
               !dateLabel && 'opacity-0',
             )}
             aria-hidden={!dateLabel}

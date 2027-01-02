@@ -117,7 +117,6 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
         onEnter: playReveal,
       })
 
-      // Reveal immediately when the section already starts inside the trigger range.
       if (root.getBoundingClientRect().top <= window.innerHeight * resolveViewportThreshold(start)) {
         playReveal()
       }

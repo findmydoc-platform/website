@@ -7,12 +7,6 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 
 type ClinicRegistrationContactRole = 'Medical Director' | 'Clinic Management' | 'International Office'
 
-type MedicalSpecialtyLookup = {
-  id: number
-  name?: string | null
-  parentSpecialty?: unknown
-}
-
 const MAXIMUM_REQUEST_BODY_BYTES = 32 * 1024
 const MAXIMUM_CLINIC_NAME_LENGTH = 160
 const MAXIMUM_CONTACT_NAME_LENGTH = 100
@@ -213,7 +207,6 @@ const captureClinicRegistrationSubmittedSafely = async (
 const registrationFailureCode = (error: unknown): string =>
   error instanceof ClinicRegistrationSubmissionError ? error.code : 'clinic-registration-request-failed'
 
-// Public endpoint to submit a clinic application from the clinic registration funnel.
 export async function POST(req: NextRequest) {
   if (!hasJsonMediaType(req)) {
     return NextResponse.json({ error: 'Unsupported media type' }, { status: 415 })
@@ -286,19 +279,18 @@ export async function POST(req: NextRequest) {
     const medicalSpecialtiesResult = await payload.find({
       collection: 'medical-specialties',
       depth: 0,
+      joins: false,
       limit: 1000,
       overrideAccess: false,
       pagination: false,
+      where: { parentSpecialty: { exists: false } },
       select: {
         id: true,
-        name: true,
         parentSpecialty: true,
       },
     })
 
-    const specialtiesById = new Map(
-      (medicalSpecialtiesResult.docs as MedicalSpecialtyLookup[]).map((specialty) => [specialty.id, specialty]),
-    )
+    const specialtiesById = new Map(medicalSpecialtiesResult.docs.map((specialty) => [specialty.id, specialty]))
     const selectedSpecialties = medicalSpecialtyIds.map((id) => specialtiesById.get(id))
 
     if (

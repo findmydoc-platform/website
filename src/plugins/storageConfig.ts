@@ -32,7 +32,7 @@ export type S3StorageConfig = {
 
 const LOCAL_CREDENTIALS = {
   accessKeyId: 's3mock-access-key',
-  secretAccessKey: 's3mock-secret-key', // pragma: allowlist secret
+  secretAccessKey: 's3mock-secret-key',
 }
 
 const LOCAL_REGION = 'us-east-1'
@@ -58,7 +58,6 @@ function resolveStorageRuntime(env: StorageEnvironmentInput): ReturnType<typeof 
   const runtime = resolveServerRuntimeEnvironment(env)
   const configuredRuntime = getTrimmedValue(env, 'VERCEL_ENV') ?? getTrimmedValue(env, 'DEPLOYMENT_ENVIRONMENT')
 
-  // Runtime policy deliberately treats an unclassified NODE_ENV as development. Storage must not do so for a production process.
   if (
     runtime === 'development' &&
     getTrimmedValue(env, 'NODE_ENV') === 'production' &&

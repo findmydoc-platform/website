@@ -2,7 +2,6 @@ import { createLocalReq, type Payload } from 'payload'
 import { createPatientTestUser } from '../tests/fixtures/testUsers'
 import type { Review } from '../src/payload-types'
 
-/** Synthetic commands run only inside the isolated local acceptance harness. */
 export function createReviewNotificationControl(input: { payload: Payload; clinicId: number; doctorId: number }) {
   const { payload, clinicId, doctorId } = input
   let lastReviewId: number | undefined
@@ -65,7 +64,6 @@ export function createReviewNotificationControl(input: { payload: Payload; clini
     },
     '/withdraw-notification-review': async () => {
       const req = await createLocalReq({}, payload)
-      // Native override writes exercise the same trusted source hook as the authorized command.
       await payload.update({
         collection: 'reviews',
         id: await source(),

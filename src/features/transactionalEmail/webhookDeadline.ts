@@ -3,8 +3,6 @@ import type { PayloadRequest } from 'payload'
 import { TransactionalEmailError } from './errors'
 import { isActiveTransaction } from './transactions'
 
-// ADR 030 permits only transaction-local safety controls through this private bridge.
-// See docs/adrs/030-adr-bound-transactional-email-webhook-processing.md.
 export class WebhookDeadline {
   readonly #expiresAt = performance.now() + 5000
   #expired = false
@@ -18,7 +16,6 @@ export class WebhookDeadline {
         reject(new TransactionalEmailError('storage-unavailable'))
       }, 5000)
     })
-    // The same deadline can expire while native cleanup is still settling.
     void this.#expiration.catch(() => {})
   }
 
@@ -39,7 +36,6 @@ export class WebhookDeadline {
 
   async beforeOperation(req: PayloadRequest, transactionID: number | string) {
     this.check()
-    // Reserve time for the error path; never turn a depleted budget into PostgreSQL's unlimited zero.
     const remaining = Math.floor(this.#expiresAt - performance.now() - 100)
     if (
       !Number.isSafeInteger(remaining) ||

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { usePathname } from 'next/navigation'
 
 import {
@@ -14,7 +14,7 @@ import {
 } from '@/posthog/client-api'
 
 import { temporaryLandingLocaleFromPath } from '@/features/temporaryLandingMode/i18n'
-import { AUTH_CONFIRMATION_PATH } from '@/i18n/patientAuthPath'
+import { useDocumentLanguage } from '@/features/uiCopy/DocumentLanguage.client'
 import { publicPageLocaleFromPath } from '@/i18n/publicNavigationPath'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import { getManagedLegalPageSlugFromPath } from '@/utilities/legalPages'
@@ -31,12 +31,9 @@ export function CookieConsentClientAdapter({ config, ...props }: CookieConsentCl
   const pathname = usePathname()
   const launcherSlot = useCookieConsentLauncherSlot()
   const path = pathname?.replace(/\/+$/, '') || '/'
-  const locale =
-    path === AUTH_CONFIRMATION_PATH
-      ? 'de'
-      : temporaryLandingLocaleFromPath(path) === 'tr'
-        ? 'en'
-        : publicPageLocaleFromPath(path)
+  const documentLanguage =
+    useDocumentLanguage() ?? temporaryLandingLocaleFromPath(path) ?? publicPageLocaleFromPath(path)
+  const locale = documentLanguage === 'tr' ? 'en' : documentLanguage
   const activeConfig = config && 'de' in config ? config[locale] : config
   const deferInitialPrompt = Boolean(
     getManagedLegalPageSlugFromPath(path) ||
@@ -56,9 +53,7 @@ export function CookieConsentClientAdapter({ config, ...props }: CookieConsentCl
     let cookieValid = false
     try {
       cookieValid = version !== undefined && readCookieConsentFromDocument(version) !== null
-    } catch {
-      // The diagnostic never exposes storage errors or cookie contents.
-    }
+    } catch {}
     const sdk = getPostHogBrowserDiagnostics()
     setDiagnostics({ cookieValid, ...sdk, reason: cookieValid ? sdk.reason : 'cookie_invalid' })
   }, [version])
@@ -70,11 +65,18 @@ export function CookieConsentClientAdapter({ config, ...props }: CookieConsentCl
     [updateDiagnostics],
   )
 
-  useEffect(updateDiagnostics, [updateDiagnostics, sdkReady])
+  const reportAnalyticsDiagnostics = useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) return
+      node.dataset.analyticsReady = String(sdkReady)
+      updateDiagnostics()
+    },
+    [sdkReady, updateDiagnostics],
+  )
 
   return (
     <>
-      <span hidden data-analytics-diagnostics={JSON.stringify(diagnostics)} />
+      <span ref={reportAnalyticsDiagnostics} hidden data-analytics-diagnostics={JSON.stringify(diagnostics)} />
       <CookieConsentManager
         {...props}
         config={activeConfig}

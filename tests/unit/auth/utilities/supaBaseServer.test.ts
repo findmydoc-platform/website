@@ -47,6 +47,30 @@ describe('createAdminClient', () => {
       }),
     )
   })
+  it('exposes only the local PKCE verifier to the exchange and holds back the new session', async () => {
+    const verifier = { name: 'sb-example-auth-token-code-verifier.0', value: 'local-proof' }
+    const laterChunk = { name: 'sb-example-auth-token-code-verifier.10', value: 'later-chunk' }
+    cookieGetAll.mockReturnValue([
+      verifier,
+      laterChunk,
+      { name: 'sb-example-auth-token', value: 'other-identity' },
+      { name: 'sb-example-auth-token-code-verifier.other', value: 'foreign' },
+      { name: 'sb-example-auth-token-code-verifier.other.1', value: 'foreign' },
+      { name: 'sb-example-auth-token-code-verifier.1.old', value: 'foreign' },
+      { name: 'sb-other-auth-token-code-verifier', value: 'foreign' },
+      { name: 'unrelated', value: 'keep' },
+    ])
+    createServerClientMock.mockReturnValueOnce({ auth: {} })
+    const { createCodeExchangeClient } = await import('@/auth/utilities/supaBaseServer')
+    const client = await createCodeExchangeClient()
+    const { cookies } = createServerClientMock.mock.calls[0]![2]
+    expect(cookies.getAll()).toEqual([verifier, laterChunk])
+    cookies.setAll([{ name: 'sb-example-auth-token', value: 'pending', options: { path: '/' } }])
+    expect(cookieSet).not.toHaveBeenCalled()
+    await expect(client.commitSession()).resolves.toBe(true)
+    expect(cookieSet).toHaveBeenLastCalledWith('sb-example-auth-token', 'pending', { path: '/' })
+  })
+
   it('buffers token-verification cookies until the authorized subject is committed', async () => {
     createServerClientMock.mockReturnValueOnce({ auth: {} })
     const { createVerificationClient } = await import('@/auth/utilities/supaBaseServer')
@@ -56,9 +80,9 @@ describe('createAdminClient', () => {
     }
     options.cookies.setAll([{ name: 'sb-offline-auth-token', value: 'offline-session', options: { httpOnly: true } }])
     expect(cookieSet).not.toHaveBeenCalled()
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(true)
     expect(cookieSet).toHaveBeenCalledWith('sb-offline-auth-token', 'offline-session', { httpOnly: true })
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(false)
     expect(cookieSet).toHaveBeenCalledOnce()
   })
   it('replaces the old session cookie family before installing chunked verification cookies', async () => {
@@ -78,7 +102,7 @@ describe('createAdminClient', () => {
       { name: 'sb-example-auth-token.0', value: 'new-0', options: { path: '/' } },
       { name: 'sb-example-auth-token.1', value: 'new-1', options: { path: '/' } },
     ])
-    await client.commitSession()
+    await expect(client.commitSession()).resolves.toBe(true)
     expect(cookieSet.mock.calls.slice(0, 3)).toEqual([
       ['sb-example-auth-token', '', expect.objectContaining({ maxAge: 0, path: '/' })],
       ['sb-example-auth-token.0', '', expect.objectContaining({ maxAge: 0, path: '/' })],

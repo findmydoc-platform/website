@@ -69,7 +69,6 @@ const manyNavItems: HeaderNavItem[] = [
   { href: '/faq', label: 'FAQ', newTab: false },
 ]
 
-/** Default flat navigation items without submenus. */
 export const Default: Story = {
   args: {
     navItems: defaultNavItems,
@@ -88,17 +87,14 @@ const emptyBase: Story = {
   },
 }
 
-/** Empty mobile state with no navigation items. */
 export const Empty: Story = withViewportStory(emptyBase, 'public375', 'Empty navigation / 375')
 
-/** Navigation items with dropdown submenus on selected entries. */
 export const WithSubmenus: Story = {
   args: {
     navItems: navItemsWithSubs,
   },
 }
 
-/** Desktop submenu can be opened, traversed and dismissed with the keyboard. */
 const desktopNeutralSubmenuBase: Story = {
   args: {
     navItems: navItemsWithSubs,
@@ -112,11 +108,9 @@ const desktopNeutralSubmenuBase: Story = {
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
 
-    // Park the real pointer outside the dropdown before attempting native keyboard activation.
     await nativeBrowserInput?.hover(firstLevelLink)
     trigger.focus({ preventScroll: true })
     await expect(trigger).toHaveFocus()
-    // Normalize the initial state with the keyboard so pointer timers cannot affect activation.
     await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
 
@@ -139,11 +133,9 @@ const desktopNeutralSubmenuBase: Story = {
     const submenu = await waitFor(() => canvas.getByRole('list'))
     const submenuItem = await waitFor(() => canvas.getByRole('link', { name: 'All Clinics' }))
 
-    // Submenu and items should be present and visible while expanded.
     expect(submenu).toBeVisible()
     expect(submenuItem).toBeVisible()
 
-    // First-level sibling link should remain present and visible.
     expect(firstLevelLink).toBeVisible()
 
     await user.keyboard('{Tab}')
@@ -161,7 +153,6 @@ export const DesktopNeutralSubmenu: Story = withViewportStory(
   'Desktop Neutral Submenu',
 )
 
-/** Desktop submenu should remain open briefly to allow pointer travel into submenus. */
 const desktopHoverToleranceBase: Story = {
   args: {
     navItems: navItemsWithSubs,
@@ -170,16 +161,14 @@ const desktopHoverToleranceBase: Story = {
     const canvas = within(canvasElement)
     const firstLevelLink = await canvas.findByRole('link', { name: 'Stories' })
     const trigger = await canvas.findByRole('button', { name: 'Clinics' })
-    await fireEvent.mouseOver(trigger)
+    await fireEvent.pointerOver(trigger, { pointerType: 'mouse' })
     const submenuItem = await canvas.findByRole('link', { name: 'All Clinics' })
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    // React derives entry and exit from the actual source and destination of mouseout.
-    await fireEvent.mouseOut(trigger, { relatedTarget: firstLevelLink })
+    await fireEvent.pointerOut(trigger, { pointerType: 'mouse', relatedTarget: firstLevelLink })
     await expect(submenuItem).toBeVisible()
-    await fireEvent.mouseOut(firstLevelLink, { relatedTarget: submenuItem })
+    await fireEvent.pointerOut(firstLevelLink, { pointerType: 'mouse', relatedTarget: submenuItem })
 
-    // Let the first leave's grace period pass before a second leave can clear its timer.
     const view = canvasElement.ownerDocument.defaultView!
     await new Promise<void>((resolve) => {
       view.setTimeout(() => view.requestAnimationFrame(() => resolve()), 250)
@@ -187,9 +176,17 @@ const desktopHoverToleranceBase: Story = {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await expect(submenuItem).toBeVisible()
 
-    await fireEvent.mouseOut(submenuItem, { relatedTarget: firstLevelLink })
+    await fireEvent.pointerOut(submenuItem, { pointerType: 'mouse', relatedTarget: firstLevelLink })
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
     expect(submenuItem).not.toBeInTheDocument()
+
+    await fireEvent.pointerOver(trigger, { pointerType: 'touch' })
+    await fireEvent.pointerOut(trigger, { pointerType: 'touch' })
+    await fireEvent.mouseOver(trigger)
+    await fireEvent.click(trigger)
+    await fireEvent.mouseOut(trigger)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(canvas.getByRole('link', { name: 'All Clinics' })).toBeVisible()
   },
 }
 
@@ -233,7 +230,6 @@ const mobileCompactSubmenuBase: Story = {
   },
 }
 
-/** Mobile accordion parent items should stay compact when submenu groups are present. */
 export const MobileCompactSubmenu: Story = withViewportStory(
   mobileCompactSubmenuBase,
   'public375',
@@ -246,13 +242,6 @@ export const MobileCompactSubmenu320: Story = withViewportStory(
   'Mobile compact submenu / 320',
 )
 
-/**
- * This story demonstrates the flex-wrap behavior introduced in PR #569.
- * With many navigation items (8), the nav should wrap gracefully on narrow viewports
- * without causing horizontal scrollbars.
- *
- * Test by resizing the viewport to mobile widths (e.g., 375px, 320px).
- */
 export const ManyItems: Story = {
   args: {
     navItems: manyNavItems,
@@ -264,9 +253,6 @@ export const ManyItems: Story = {
   },
 }
 
-/**
- * Demonstrates wrapping at tablet breakpoint.
- */
 export const ManyItemsTablet: Story = {
   args: {
     navItems: manyNavItems,

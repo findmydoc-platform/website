@@ -52,9 +52,7 @@ const resolveSeedReqForJob = async (
 
   const resolvers = createStableIdResolvers(payload)
   const userId = await resolvers.resolveIdByStableId('platformStaff', input.reqUserStableId)
-  if (!userId) {
-    return undefined
-  }
+  if (!userId) throw new Error(`Missing platformStaff for seed step ${input.stepName}`)
 
   const userDoc = (await payload.findByID({
     collection: 'platformStaff',
@@ -102,9 +100,7 @@ const cancelQueuedJobsForBaselineRun = async (args: {
       req: args.req,
       overrideAccess: true,
     })
-  } catch {
-    // Ignore queue cancellation failures; the run record still prevents further advancement.
-  }
+  } catch {}
 
   await markSeedRunCancelled(args.payload, args.runId)
 }

@@ -1,3 +1,4 @@
+import type { ClinicOfferDetails } from '@/features/clinicTreatments/offerDetails'
 import type { UiCopyLocale } from '@/i18n/requestLocale'
 import type { FreshnessSignals } from '@/utilities/freshness'
 
@@ -33,10 +34,10 @@ export type ClinicDetailDoctor = {
 export type ClinicDetailTreatment = {
   id: string
   name: string
-  /** The clinic's estimated treatment price in EUR. Zero is a valid estimate. */
+  offerDetails?: ClinicOfferDetails
   priceFrom?: number
   category?: string
-  /** Doctors publicly listed for this treatment at the clinic. */
+  specialtyId?: number
   doctorIds?: string[]
   comparisonLink?: {
     href: string
@@ -61,7 +62,6 @@ type ClinicDetailReviewBase = {
 
 export type ClinicDetailReviewReference = {
   id: string
-  /** A name already published with the review, available when the detail can no longer be opened. */
   publicName?: string
 }
 
@@ -84,7 +84,22 @@ export type ClinicDetailReview = ClinicDetailReviewBase &
       }
   )
 
+export const clinicReviewPageSize = 6
+
+export type ClinicReviewQuery = {
+  page: number
+  query: string
+  treatment: string
+  doctor: string
+  rating: string
+  sort: string
+}
+
+export type ClinicReviewPage = { items: ClinicDetailReview[]; page: number; totalCount: number }
+export type LoadClinicReviews = (request: ClinicReviewQuery, signal?: AbortSignal) => Promise<ClinicReviewPage>
+
 export type ClinicDetailReviews = {
+  doctorsByTreatment?: Record<string, string[]>
   totalCount: number
   items: ClinicDetailReview[]
   hasMore?: boolean
@@ -115,7 +130,6 @@ export const clinicDetailWeekdays = [
 
 type ClinicDetailOpeningDay = { isClosed: true } | { isClosed: false; opensAt: string; closesAt: string }
 
-/** A complete Monday-to-Sunday schedule. Times use local HH:mm as entered by the clinic. */
 export type ClinicDetailOpeningHours = Record<(typeof clinicDetailWeekdays)[number], ClinicDetailOpeningDay>
 
 export type ClinicDetailGalleryImage = {
@@ -138,11 +152,10 @@ export type ClinicDetailData = {
   treatments: ClinicDetailTreatment[]
   doctors: ClinicDetailDoctor[]
   location: ClinicDetailLocation
-  /**
-   * The public clinic detail mapper should project a configured, validated Payload
-   * Clinic.openingHours week here. Omit unconfigured weeks and preserve explicit closures.
-   */
   openingHours?: ClinicDetailOpeningHours
+  arrival?: Array<{ label: string; value: string }>
+  internationalCare?: Array<{ label: string; value: string }>
+  facilities?: Array<{ label: string; value: string }>
   freshness: FreshnessSignals
   contact?: ClinicDetailContact
   contactHref: string
@@ -190,6 +203,7 @@ export type ClinicDetailAnalyticsPort = {
 
 export type ClinicContactRequestFailure =
   | 'sessionExpired'
+  | 'pairUnavailable'
   | 'doctorUnavailable'
   | 'treatmentUnavailable'
   | 'unsupportedBrowser'

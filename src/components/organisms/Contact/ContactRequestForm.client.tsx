@@ -210,7 +210,7 @@ export function ContactRequestForm({
         type="submit"
         variant="primary"
         hoverEffect="wave"
-        className="min-h-12 w-full rounded-xl"
+        className="h-auto min-h-12 w-full rounded-xl px-3 wrap-anywhere whitespace-normal"
         disabled={isSubmitting}
       >
         {isSubmitting ? copy.submittingLabel : primaryCtaLabel}

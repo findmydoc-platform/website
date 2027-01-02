@@ -59,6 +59,7 @@ export type ListingComparisonFiltersProps = {
   treatmentGroups?: ListingTreatmentGroup[]
   priceBounds?: PriceBounds
   initialValues?: ListingComparisonFilterValues
+  selectionKey?: string
   onChange?: (filters: ListingComparisonFilterValues) => void
   defaultOpenSections?: Partial<
     Record<'city' | 'waitTime' | 'medicalSpecialty' | 'subspecialty' | 'treatment', boolean>
@@ -191,28 +192,24 @@ const CollapsibleFilterSection: React.FC<CollapsibleFilterSectionProps> = ({
       <button
         type="button"
         aria-expanded={isOpen}
-        className="group flex w-full cursor-pointer items-center justify-between gap-2 px-1 py-1 text-left"
+        className="group flex w-full cursor-pointer items-center gap-2 rounded-md p-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
         onClick={onToggle}
       >
-        <span className="text-sm font-semibold text-foreground group-hover:text-primary">{label}</span>
-        <span className="flex items-center gap-2">
-          {!isOpen && summary ? (
-            <span title={summary} aria-label={summary} className="max-w-40 truncate text-xs text-muted-foreground">
-              {summary}
-            </span>
-          ) : null}
-          <span
-            aria-hidden="true"
-            className={cn(
-              'text-base leading-none font-bold text-foreground transition-colors group-hover:text-primary',
-            )}
-          >
-            {isOpen ? '−' : '+'}
-          </span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-sm font-semibold text-foreground group-hover:text-primary">{label}</span>
+          {!isOpen && summary ? <span className="text-xs text-supporting-foreground">{summary}</span> : null}
+        </span>
+        <span
+          aria-hidden="true"
+          className="shrink-0 text-base leading-none font-bold text-foreground transition-colors group-hover:text-primary"
+        >
+          {isOpen ? '−' : '+'}
         </span>
       </button>
 
-      {isOpen ? <div className="rounded-lg border border-border bg-background px-3 py-3">{children}</div> : null}
+      {isOpen ? (
+        <div className="rounded-lg border border-border bg-background p-3 @max-[12rem]:px-1">{children}</div>
+      ) : null}
     </section>
   )
 }
@@ -243,7 +240,7 @@ function RadioOptionWithLabel({ name, label, checked, disabled, onSelect }: Radi
       />
       <span
         aria-hidden="true"
-        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-primary ring-offset-background transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
+        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-primary ring-offset-background transition-colors peer-checked:bg-primary peer-focus:ring-2 peer-focus:ring-ring peer-focus:ring-offset-2"
       >
         <span
           className={cn(
@@ -268,6 +265,7 @@ export function ListingComparisonFilters({
   treatmentGroups = [],
   priceBounds,
   initialValues,
+  selectionKey,
   onChange,
   defaultOpenSections,
 }: ListingComparisonFiltersProps) {
@@ -293,23 +291,26 @@ export function ListingComparisonFilters({
     treatment: defaultOpenSections?.treatment,
   })
 
-  const [cities, setCities] = React.useState<string[]>(initialValues?.cities ?? [])
-  const [specialty, setSpecialty] = React.useState<string | null>(initialValues?.specialty ?? null)
-  const [waitTimes, setWaitTimes] = React.useState<string[]>(
-    (initialValues?.waitTimes ?? []).flatMap((range) => {
+  const createSelection = () => ({
+    cities: initialValues?.cities ?? [],
+    specialty: initialValues?.specialty ?? null,
+    waitTimes: (initialValues?.waitTimes ?? []).flatMap((range) => {
       const match = waitTimeOptions.find(
         (option) => option.minWeeks === range.minWeeks && option.maxWeeks === range.maxWeeks,
       )
       return match ? [match.label] : []
     }),
-  )
-  const [treatments, setTreatments] = React.useState<string[]>(initialValues?.treatments ?? [])
+    treatments: initialValues?.treatments ?? [],
+    priceRange: initialPriceRange,
+    rating: initialValues?.rating ?? null,
+  })
+  const [selection, setSelection] = React.useState(createSelection)
+  const [previousSelectionKey, setPreviousSelectionKey] = React.useState(selectionKey)
+  const { cities, specialty, waitTimes, treatments, priceRange, rating } = selection
   const [localTreatmentSearch, setLocalTreatmentSearch] = React.useState('')
   const treatmentSearch = treatmentSearchValue ?? localTreatmentSearch
   const setTreatmentSearch = onTreatmentSearchChange ?? setLocalTreatmentSearch
   const treatmentIsOpen = openSections.treatment ?? treatmentSearch.length > 0
-  const [priceRange, setPriceRange] = React.useState<[number, number]>(initialPriceRange)
-  const [rating, setRating] = React.useState<RatingFilterValue>(initialValues?.rating ?? null)
   const medicalSpecialtyGroupName = React.useId()
   const subspecialtyGroupName = React.useId()
   const treatmentSearchId = React.useId()
@@ -396,6 +397,27 @@ export function ListingComparisonFilters({
     return new Map(waitTimeOptions.map((option) => [option.label, option]))
   }, [waitTimeOptions])
 
+  const specialtyWasRemoved = specialty !== null && !specialtyValues.has(specialty)
+  const validTreatments = specialtyWasRemoved ? [] : treatments.filter((value) => treatmentSpecialtyByValue.has(value))
+  const boundedPriceRange = clampPriceRange(priceRange, activePriceBounds)
+  if (selectionKey !== previousSelectionKey) {
+    setPreviousSelectionKey(selectionKey)
+    setSelection(createSelection())
+  } else if (
+    specialtyWasRemoved ||
+    !hasSameSelectionSequence(treatments, validTreatments) ||
+    boundedPriceRange[0] !== priceRange[0] ||
+    boundedPriceRange[1] !== priceRange[1]
+  ) {
+    setSelection({
+      ...selection,
+      specialty: specialtyWasRemoved ? null : specialty,
+      treatments: validTreatments,
+      priceRange: boundedPriceRange,
+    })
+    if (specialtyWasRemoved) setLocalTreatmentSearch('')
+  }
+
   const selectedParentSpecialty = React.useMemo(
     () => resolveRootSpecialtyValue(specialty, specialtyOptionByValue),
     [specialty, specialtyOptionByValue],
@@ -467,10 +489,6 @@ export function ListingComparisonFilters({
   const treatmentEmptyStateMessage =
     normalizedTreatmentSearch.length > 0 ? t('noMatchingTreatments') : t('noScopedTreatments')
 
-  const onChangeRef = React.useRef<typeof onChange>(onChange)
-  // Update ref synchronously during render (standard pattern for storing latest callback)
-  onChangeRef.current = onChange
-
   const toggleOpenSection = React.useCallback((section: keyof typeof openSections) => {
     setOpenSections((current) => ({
       ...current,
@@ -478,97 +496,53 @@ export function ListingComparisonFilters({
     }))
   }, [])
 
-  React.useEffect(() => {
-    setPriceRange((currentRange) => clampPriceRange(currentRange, activePriceBounds))
-  }, [activePriceBounds])
-
-  React.useEffect(() => {
-    if (!specialty) return
-    if (specialtyValues.has(specialty)) return
-
-    setSpecialty(null)
-    setTreatments([])
-    setTreatmentSearch('')
-  }, [setTreatmentSearch, specialty, specialtyValues])
-
-  React.useEffect(() => {
-    setTreatments((currentTreatments) => {
-      const nextTreatments = currentTreatments.filter((value) => treatmentSpecialtyByValue.has(value))
-      return hasSameSelectionSequence(currentTreatments, nextTreatments) ? currentTreatments : nextTreatments
-    })
-  }, [treatmentSpecialtyByValue])
-
-  const handleSpecialtyChange = React.useCallback(
-    (nextSpecialty: string | null) => {
-      if (nextSpecialty === null) {
-        setSpecialty(null)
-        setTreatments([])
-        setTreatmentSearch('')
-        return
-      }
-
-      const allowedSpecialties = specialtyScopeByValue.get(nextSpecialty) ?? new Set([nextSpecialty])
-
-      setSpecialty(nextSpecialty)
-      setTreatments((currentTreatments) =>
-        currentTreatments.filter((value) => {
-          const treatmentSpecialty = treatmentSpecialtyByValue.get(value)
-          return treatmentSpecialty ? allowedSpecialties.has(treatmentSpecialty) : false
-        }),
-      )
-    },
-    [setTreatmentSearch, specialtyScopeByValue, treatmentSpecialtyByValue],
-  )
-
-  const handleTreatmentToggle = React.useCallback(
-    (treatmentValue: string, checked: boolean) => {
-      const treatmentSpecialty = treatmentSpecialtyByValue.get(treatmentValue)
-      if (!treatmentSpecialty) {
-        setTreatments((currentTreatments) => toggleValueInSelection(currentTreatments, treatmentValue, checked))
-        return
-      }
-
-      if (checked) {
-        if (specialty === null || specialty !== treatmentSpecialty) {
-          setSpecialty(treatmentSpecialty)
-          setTreatments([treatmentValue])
-          return
-        }
-
-        setTreatments((currentTreatments) => toggleValueInSelection(currentTreatments, treatmentValue, true))
-        return
-      }
-
-      setTreatments((currentTreatments) => toggleValueInSelection(currentTreatments, treatmentValue, false))
-    },
-    [specialty, treatmentSpecialtyByValue],
-  )
-
-  React.useEffect(() => {
-    if (!onChangeRef.current) return
-    const ranges = waitTimes.flatMap((label) => {
+  const changeSelection = (patch: Partial<typeof selection>) => {
+    const next = { ...selection, ...patch }
+    setSelection(next)
+    const ranges = next.waitTimes.flatMap((label) => {
       const option = waitTimeByLabel.get(label)
       return option ? [{ minWeeks: option.minWeeks, maxWeeks: option.maxWeeks }] : []
     })
+    onChange?.({ ...next, waitTimes: ranges })
+  }
 
-    onChangeRef.current({
-      cities,
-      specialty,
-      waitTimes: ranges,
-      treatments,
-      priceRange,
-      rating,
+  const handleSpecialtyChange = (nextSpecialty: string | null) => {
+    if (nextSpecialty === null) {
+      changeSelection({ specialty: null, treatments: [] })
+      setTreatmentSearch('')
+      return
+    }
+
+    const allowedSpecialties = specialtyScopeByValue.get(nextSpecialty) ?? new Set([nextSpecialty])
+    changeSelection({
+      specialty: nextSpecialty,
+      treatments: treatments.filter((value) => {
+        const treatmentSpecialty = treatmentSpecialtyByValue.get(value)
+        return treatmentSpecialty ? allowedSpecialties.has(treatmentSpecialty) : false
+      }),
     })
-  }, [cities, priceRange, rating, specialty, treatments, waitTimes, waitTimeByLabel])
+  }
+
+  const handleTreatmentToggle = (treatmentValue: string, checked: boolean) => {
+    const treatmentSpecialty = treatmentSpecialtyByValue.get(treatmentValue)
+    if (checked && treatmentSpecialty && specialty !== treatmentSpecialty) {
+      changeSelection({ specialty: treatmentSpecialty, treatments: [treatmentValue] })
+      return
+    }
+    changeSelection({ treatments: toggleValueInSelection(treatments, treatmentValue, checked) })
+  }
 
   return (
     <ListingFilters.Root
       heading={t('filters')}
-      defaultPriceRange={initialPriceRange}
       priceBounds={activePriceBounds}
-      defaultRating={initialValues?.rating ?? null}
-      onPriceChange={(nextRange) => setPriceRange(clampPriceRange(nextRange, activePriceBounds))}
-      onRatingChange={setRating}
+      value={{ priceRange, rating }}
+      onValueChange={(next) =>
+        changeSelection({
+          priceRange: clampPriceRange(next.priceRange ?? priceRange, activePriceBounds),
+          rating: next.rating === undefined ? rating : next.rating,
+        })
+      }
     >
       <ListingFilters.Price
         label={t('priceRange')}
@@ -594,7 +568,7 @@ export function ListingComparisonFilters({
                 disabled={option.disabled}
                 onCheckedChange={(checked) => {
                   if (option.disabled) return
-                  setCities((currentCities) => toggleValueInSelection(currentCities, option.value, checked))
+                  changeSelection({ cities: toggleValueInSelection(cities, option.value, checked) })
                 }}
               />
             ))}
@@ -616,7 +590,7 @@ export function ListingComparisonFilters({
                 label={option.label}
                 checked={waitTimes.includes(option.value)}
                 onCheckedChange={(checked) =>
-                  setWaitTimes((currentWaitTimes) => toggleValueInSelection(currentWaitTimes, option.value, checked))
+                  changeSelection({ waitTimes: toggleValueInSelection(waitTimes, option.value, checked) })
                 }
               />
             ))}
@@ -693,7 +667,7 @@ export function ListingComparisonFilters({
               ))}
 
               {visibleChildSpecialtyOptions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t('chooseSpecialty')}</p>
+                <p className="text-xs text-supporting-foreground">{t('chooseSpecialty')}</p>
               ) : null}
             </div>
           </CollapsibleFilterSection>
@@ -708,14 +682,15 @@ export function ListingComparisonFilters({
           onToggle={() => setOpenSections((current) => ({ ...current, treatment: !treatmentIsOpen }))}
         >
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Label htmlFor={treatmentSearchId} className="sr-only">
+            <div className="flex flex-wrap items-center gap-2">
+              <Label htmlFor={treatmentSearchId} className="basis-full @3xs:sr-only">
                 {t('searchTreatments')}
               </Label>
               <Input
                 ref={treatmentSearchInput}
                 id={treatmentSearchId}
                 type="text"
+                className="min-w-0 flex-1 basis-32 max-lg:min-h-11 @max-3xs:placeholder:text-transparent @max-[12rem]:px-2"
                 value={treatmentSearch}
                 placeholder={t('searchTreatments')}
                 onChange={(event) => setTreatmentSearch(event.currentTarget.value)}
@@ -729,7 +704,7 @@ export function ListingComparisonFilters({
               {treatmentSearch.length > 0 ? (
                 <button
                   type="button"
-                  className="cursor-pointer rounded-md border border-border bg-background px-2 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                  className="cursor-pointer rounded-md border border-input bg-background p-2 text-xs font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden max-lg:min-h-11"
                   onClick={clearTreatmentSearch}
                   aria-label={t('clearSearch')}
                 >
@@ -738,14 +713,14 @@ export function ListingComparisonFilters({
               ) : null}
             </div>
 
-            {visibleTreatmentGroups.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{treatmentEmptyStateMessage}</p>
-            ) : null}
+            <p role="status" className="text-xs text-supporting-foreground empty:sr-only">
+              {visibleTreatmentGroups.length === 0 ? treatmentEmptyStateMessage : null}
+            </p>
 
             {visibleTreatmentGroups.map((group) => (
               <div key={group.specialty.value} className="space-y-2">
                 {selectedChildSpecialty === null ? (
-                  <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <p className="text-[11px] font-semibold tracking-wide text-supporting-foreground uppercase">
                     {group.specialty.label}
                   </p>
                 ) : null}

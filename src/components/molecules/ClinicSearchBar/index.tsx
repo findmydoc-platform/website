@@ -51,11 +51,6 @@ export type ClinicSearchBarProps = {
   copy?: ClinicSearchBarCopy
   values: ClinicSearchValues
   onValuesChange: (values: ClinicSearchValues) => void
-  /**
-   * Callback fired when the search button is clicked.
-   * Responsible for handling navigation or filtering based on the selected values.
-   * @param values - The selected service value, location value, and budget.
-   */
   onSearch?: (values: ClinicSearchValues) => void
   serviceOptions?: ComboboxOption[]
   locationOptions?: ComboboxOption[]
@@ -80,12 +75,12 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
         onSearch?.(values)
       }}
       className={cn(
-        'flex w-full max-w-5xl flex-col items-stretch rounded-2xl bg-card p-2 shadow-lg',
+        '@container flex w-full max-w-5xl flex-col items-stretch rounded-2xl bg-card p-2 shadow-lg',
         'lg:flex-row lg:items-center',
         className,
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center px-4 py-2 lg:px-6 lg:py-0">
+      <div className="flex min-w-0 flex-1 items-center px-4 py-2 lg:px-6 lg:py-0 @max-[14rem]:px-1">
         <div className="w-full">
           <div className="text-sm text-foreground">{copy.service.label}</div>
           <Combobox
@@ -100,7 +95,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
             disabled={serviceOptions.length === 0}
             buttonClassName={cn(
               'h-auto min-h-11 w-full justify-between border-0 bg-transparent px-0 py-1 text-left text-base font-medium lg:min-h-0',
-              'shadow-none hover:bg-transparent [&>span]:min-w-0 [&>span]:truncate',
+              'wrap-anywhere whitespace-normal shadow-none hover:bg-transparent [&>span]:min-w-0 @max-[14rem]:[&>svg]:ml-0',
             )}
           />
         </div>
@@ -108,7 +103,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
 
       <Divider />
 
-      <div className="flex min-w-0 flex-1 items-center px-4 py-2 lg:px-6 lg:py-0">
+      <div className="flex min-w-0 flex-1 items-center px-4 py-2 lg:px-6 lg:py-0 @max-[14rem]:px-1">
         <div className="w-full">
           <div className="text-sm text-foreground">{copy.location.label}</div>
           <Combobox
@@ -123,7 +118,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
             disabled={locationOptions.length === 0}
             buttonClassName={cn(
               'h-auto min-h-11 w-full justify-between border-0 bg-transparent px-0 py-1 text-left text-base font-medium lg:min-h-0',
-              'shadow-none hover:bg-transparent [&>span]:min-w-0 [&>span]:truncate',
+              'wrap-anywhere whitespace-normal shadow-none hover:bg-transparent [&>span]:min-w-0 @max-[14rem]:[&>svg]:ml-0',
             )}
           />
         </div>
@@ -131,7 +126,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
 
       <Divider />
 
-      <div className="flex min-w-0 flex-1 items-center px-4 py-2 lg:px-6 lg:py-0">
+      <div className="flex min-w-0 flex-1 items-center px-4 py-2 lg:px-6 lg:py-0 @max-[14rem]:px-1">
         <div className="w-full">
           <label className="text-sm text-foreground" htmlFor={budgetId}>
             {copy.budget}
@@ -155,7 +150,7 @@ export const ClinicSearchBar: React.FC<ClinicSearchBarProps> = ({
           type="submit"
           variant="primary"
           hoverEffect="wave"
-          className="h-10 min-h-11 w-full rounded-full px-6 lg:min-h-0 lg:w-auto"
+          className="h-auto min-h-11 w-full rounded-full px-4 py-2 wrap-anywhere whitespace-normal lg:min-h-0 lg:w-auto lg:px-6"
         >
           {copy.submit}
         </Button>

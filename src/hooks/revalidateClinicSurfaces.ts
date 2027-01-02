@@ -1,6 +1,10 @@
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, PayloadRequest } from 'payload'
 import { after } from 'next/server.js'
-import { hasSameReviewPublicCacheProjection, isReviewPubliclyVisible } from '@/collections/reviews/publicProjection'
+import {
+  hasSameReviewPublicCacheProjection,
+  isIncompleteReviewPublicCacheProjection,
+  isReviewPubliclyVisible,
+} from '@/collections/reviews/publicProjection'
 import { toLoggedError } from '@/utilities/logging/shared'
 
 import {
@@ -14,6 +18,7 @@ import {
 type RelationId = string | number
 
 type RevalidatableDoc = {
+  readonly updatedAt?: string
   readonly id?: RelationId
   readonly slug?: string | null
   readonly status?: string | null
@@ -24,25 +29,16 @@ type RevalidatableDoc = {
   readonly thumbnail?: unknown
 }
 
-type ReviewRevalidatableDoc = RevalidatableDoc & {
-  readonly comment?: unknown
-  readonly deletedAt?: unknown
-  readonly publicAuthorName?: unknown
-  readonly publicComment?: unknown
-  readonly publicMeasure?: unknown
-  readonly publicNotice?: unknown
-  readonly reviewDate?: unknown
-  readonly starRating?: unknown
-  readonly treatment?: unknown
-  readonly withdrawalState?: unknown
-}
+type ReviewRevalidatableDoc = RevalidatableDoc & Parameters<typeof isReviewPubliclyVisible>[0]
 
 type ClinicIdentity = {
   readonly id: RelationId
   readonly slug: string
 }
 
-const isClinicIdentity = (value: ClinicIdentity | null): value is ClinicIdentity => value !== null
+type ClinicDependency = ClinicIdentity | 'not-public' | null
+
+const isClinicIdentity = (value: ClinicDependency): value is ClinicIdentity => value !== null && value !== 'not-public'
 
 const isRevalidationDisabled = (req: PayloadRequest): boolean =>
   Boolean(req.context.disableRevalidate || req.context.skipHooks)
@@ -95,7 +91,7 @@ const extractClinicIdentityFromRelation = (value: unknown): ClinicIdentity | nul
   return { id, slug }
 }
 
-const resolveClinicIdentity = async (req: PayloadRequest, value: unknown): Promise<ClinicIdentity | null> => {
+const resolveClinicDependency = async (req: PayloadRequest, value: unknown): Promise<ClinicDependency> => {
   const embedded = extractClinicIdentityFromRelation(value)
   if (embedded) return embedded
 
@@ -108,6 +104,7 @@ const resolveClinicIdentity = async (req: PayloadRequest, value: unknown): Promi
       id,
       depth: 0,
       overrideAccess: true,
+      disableErrors: true,
       req,
       select: {
         id: true,
@@ -117,7 +114,38 @@ const resolveClinicIdentity = async (req: PayloadRequest, value: unknown): Promi
       },
     })) as { id?: unknown; slug?: unknown; status?: unknown; deletedAt?: unknown } | null
 
+    if (
+      clinic?.deletedAt ||
+      clinic?.status === 'pending' ||
+      clinic?.status === 'draft' ||
+      clinic?.status === 'rejected'
+    )
+      return 'not-public'
     return extractClinicIdentityFromRelation(clinic)
+  } catch {
+    return null
+  }
+}
+
+const resolveClinicIdentity = async (req: PayloadRequest, value: unknown): Promise<ClinicIdentity | null> => {
+  const identity = await resolveClinicDependency(req, value)
+  return isClinicIdentity(identity) ? identity : null
+}
+
+const findDoctorForRevalidation = async (req: PayloadRequest, value: unknown) => {
+  const doctorId = extractRelationId(value)
+  if (doctorId === null) return null
+
+  try {
+    return await req.payload.findByID({
+      collection: 'doctors',
+      id: doctorId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+      req,
+      select: { clinic: true, active: true },
+    })
   } catch {
     return null
   }
@@ -125,29 +153,12 @@ const resolveClinicIdentity = async (req: PayloadRequest, value: unknown): Promi
 
 const resolveDoctorClinicIdentity = async (req: PayloadRequest, value: unknown): Promise<ClinicIdentity | null> => {
   if (value && typeof value === 'object' && 'clinic' in value) {
-    const identity = await resolveClinicIdentity(req, (value as { clinic?: unknown }).clinic)
+    const identity = await resolveClinicIdentity(req, value.clinic)
     if (identity) return identity
   }
 
-  const doctorId = extractRelationId(value)
-  if (doctorId === null) return null
-
-  try {
-    const doctor = (await req.payload.findByID({
-      collection: 'doctors',
-      id: doctorId,
-      depth: 0,
-      overrideAccess: true,
-      req,
-      select: {
-        clinic: true,
-      },
-    })) as { clinic?: unknown } | null
-
-    return resolveClinicIdentity(req, doctor?.clinic)
-  } catch {
-    return null
-  }
+  const doctor = await findDoctorForRevalidation(req, value)
+  return resolveClinicIdentity(req, doctor?.clinic)
 }
 
 const uniqueIdentities = (identities: readonly ClinicIdentity[]): ClinicIdentity[] => {
@@ -409,25 +420,80 @@ const dispatchRelatedClinicSurfaceRevalidation = ({
   const current = uniqueIdentities(currentClinics)
   const previous = uniqueIdentities(previousClinics)
 
-  executePlan(
-    {
-      kind: 'clinic-surface',
-      collection,
-      operation,
-      source: { kind: 'payload-hook', id: `${collection}:${id}` },
-      subject: {
-        id,
-        ...(status ? { status } : {}),
-        ...(previousStatus ? { previousStatus } : {}),
-        ...(globalDetailImpact === undefined ? {} : { globalDetailImpact }),
-        ...(current.length > 0 ? { clinicIds: current.map((clinic) => clinic.id) } : {}),
-        ...(current.length > 0 ? { clinicSlugs: current.map((clinic) => clinic.slug) } : {}),
-        ...(previous.length > 0 ? { previousClinicIds: previous.map((clinic) => clinic.id) } : {}),
-        ...(previous.length > 0 ? { previousClinicSlugs: previous.map((clinic) => clinic.slug) } : {}),
+  const dispatch = () =>
+    executePlan(
+      {
+        kind: 'clinic-surface',
+        collection,
+        operation,
+        source: { kind: 'payload-hook', id: `${collection}:${id}` },
+        subject: {
+          id,
+          ...(status ? { status } : {}),
+          ...(previousStatus ? { previousStatus } : {}),
+          ...(globalDetailImpact === undefined ? {} : { globalDetailImpact }),
+          ...(current.length > 0 ? { clinicIds: current.map((clinic) => clinic.id) } : {}),
+          ...(current.length > 0 ? { clinicSlugs: current.map((clinic) => clinic.slug) } : {}),
+          ...(previous.length > 0 ? { previousClinicIds: previous.map((clinic) => clinic.id) } : {}),
+          ...(previous.length > 0 ? { previousClinicSlugs: previous.map((clinic) => clinic.slug) } : {}),
+        },
       },
-    },
-    req.payload.logger,
-  )
+      req.payload.logger,
+    )
+
+  if (
+    req.transactionID &&
+    (collection === 'doctors' || collection === 'doctortreatments' || collection === 'clinictreatments')
+  ) {
+    try {
+      after(async () => {
+        try {
+          const saved = await req.payload.findByID({
+            collection,
+            id,
+            depth: 0,
+            overrideAccess: true,
+            disableErrors: true,
+            trash: true,
+            select: { updatedAt: true },
+          })
+          if (
+            operation === 'delete'
+              ? saved
+              : !saved || (doc.updatedAt && Date.parse(saved.updatedAt) < Date.parse(doc.updatedAt))
+          )
+            return
+        } catch (error: unknown) {
+          req.payload.logger.error(
+            { collection, id, err: toLoggedError(error) },
+            'Could not verify the committed revision. Refreshing affected clinic pages.',
+          )
+        }
+        dispatch()
+      })
+      return
+    } catch {
+      return dispatch()
+    }
+  }
+  dispatch()
+}
+
+export function dispatchClinicPairChangeRevalidation(
+  req: PayloadRequest,
+  clinic: ClinicIdentity,
+  targets: readonly { collection: 'doctors' | 'clinictreatments' | 'doctortreatments'; id: number }[],
+) {
+  if (isRevalidationDisabled(req)) return
+  for (const { collection, id } of targets)
+    dispatchRelatedClinicSurfaceRevalidation({
+      collection,
+      doc: { id },
+      currentClinics: [clinic],
+      operation: collection === 'doctortreatments' ? 'delete' : 'related-update',
+      req,
+      globalDetailImpact: collection === 'doctortreatments' ? false : undefined,
+    })
 }
 
 const revalidateRelatedClinicSurface = async (
@@ -542,26 +608,40 @@ export const revalidateDoctorDelete: CollectionAfterDeleteHook = async ({ doc, r
 
 type DoctorJoinCollection = 'doctorspecialties' | 'doctortreatments'
 
+export async function dispatchDoctorJoinChangeRevalidation({
+  collection,
+  doc,
+  operation,
+  previousDoc,
+  req,
+}: {
+  collection: DoctorJoinCollection
+  doc: RevalidatableDoc
+  operation: 'create' | 'update'
+  previousDoc?: RevalidatableDoc
+  req: PayloadRequest
+}) {
+  if (isRevalidationDisabled(req)) return
+  const currentClinic = await resolveDoctorClinicIdentity(req, doc.doctor)
+  const previousClinic = await resolveDoctorClinicIdentity(req, previousDoc?.doctor)
+
+  dispatchRelatedClinicSurfaceRevalidation({
+    collection,
+    currentClinics: [currentClinic].filter(isClinicIdentity),
+    previousClinics: [previousClinic].filter(isClinicIdentity),
+    globalDetailImpact:
+      collection === 'doctortreatments' ? !currentClinic || (operation === 'update' && !previousClinic) : undefined,
+    doc,
+    operation: 'related-update',
+    req,
+  })
+}
+
 const revalidateDoctorJoinChange =
   (collection: DoctorJoinCollection): CollectionAfterChangeHook =>
   async ({ doc, operation, previousDoc, req }) => {
-    if (isRevalidationDisabled(req)) return doc
-
-    const current = doc as RevalidatableDoc
-    const previous = previousDoc as RevalidatableDoc | undefined
-    const currentClinic = await resolveDoctorClinicIdentity(req, current.doctor)
-    const previousClinic = await resolveDoctorClinicIdentity(req, previous?.doctor)
-
-    return revalidateRelatedClinicSurface({
-      collection,
-      currentClinics: [currentClinic].filter(isClinicIdentity),
-      previousClinics: [previousClinic].filter(isClinicIdentity),
-      globalDetailImpact:
-        collection === 'doctortreatments' ? !currentClinic || (operation === 'update' && !previousClinic) : undefined,
-      doc: current,
-      operation: 'related-update',
-      req,
-    })
+    await dispatchDoctorJoinChangeRevalidation({ collection, doc, operation, previousDoc, req })
+    return doc
   }
 
 const revalidateDoctorJoinDelete =
@@ -585,39 +665,79 @@ export const revalidateDoctorSpecialtyDelete = revalidateDoctorJoinDelete('docto
 export const revalidateDoctorTreatmentChange = revalidateDoctorJoinChange('doctortreatments')
 export const revalidateDoctorTreatmentDelete = revalidateDoctorJoinDelete('doctortreatments')
 
-export const dispatchReviewChangeRevalidation = async ({
+const reviewClinicLookups = (req: PayloadRequest) => {
+  const identities = new Map<string, ClinicDependency>()
+  const clinicIdentity = async (value: unknown) => {
+    const id = extractRelationId(value)
+    if (id === null) return null
+    const key = String(id)
+    const embedded = extractClinicIdentityFromRelation(value)
+    if (embedded) identities.set(key, embedded)
+    else if (!identities.has(key)) identities.set(key, await resolveClinicDependency(req, id))
+    return identities.get(key) ?? null
+  }
+
+  const ratingClinic = async (value: unknown): Promise<ClinicDependency> => {
+    const doctor =
+      value && typeof value === 'object' && 'clinic' in value ? value : await findDoctorForRevalidation(req, value)
+    if (doctor && 'active' in doctor && doctor.active === false) return 'not-public'
+    return clinicIdentity(doctor?.clinic)
+  }
+
+  return { clinicIdentity, ratingClinic }
+}
+
+const dispatchReviewRevalidation = async ({
   doc,
+  operation,
   previousDoc,
   req,
 }: {
   readonly doc: ReviewRevalidatableDoc
+  readonly operation: 'create' | 'update' | 'delete'
   readonly previousDoc?: ReviewRevalidatableDoc
   readonly req: PayloadRequest
 }): Promise<void> => {
-  const current = doc
-  const previous = previousDoc
+  const incomplete =
+    isIncompleteReviewPublicCacheProjection(doc) ||
+    (operation === 'update' && isIncompleteReviewPublicCacheProjection(previousDoc))
+  const current = operation !== 'delete' && isReviewPubliclyVisible(doc) ? doc : undefined
+  const previous = previousDoc && isReviewPubliclyVisible(previousDoc) ? previousDoc : undefined
+  if (!incomplete && hasSameReviewPublicCacheProjection(current, previous)) return
 
-  if (hasSameReviewPublicCacheProjection(current, previous)) return
-
-  const currentClinics = [await resolveClinicIdentity(req, current.clinic)].filter(isClinicIdentity)
-  const previousClinics = [await resolveClinicIdentity(req, previous?.clinic)].filter(isClinicIdentity)
+  const { clinicIdentity, ratingClinic } = reviewClinicLookups(req)
+  const currentClinics = current ? [await clinicIdentity(current.clinic)] : []
+  const previousClinics = previous ? [await clinicIdentity(previous.clinic)] : []
+  const doctorChanged = extractRelationId(current?.doctor) !== extractRelationId(previous?.doctor)
+  if (doctorChanged || current?.starRating !== previous?.starRating) {
+    const doctorClinic = current ? await ratingClinic(current.doctor) : null
+    if (current) currentClinics.push(doctorClinic)
+    if (previous) previousClinics.push(doctorChanged ? await ratingClinic(previous.doctor) : doctorClinic)
+  }
 
   dispatchRelatedClinicSurfaceRevalidation({
     collection: 'reviews',
-    currentClinics,
-    previousClinics,
-    doc: current,
-    operation: 'related-update',
+    currentClinics: currentClinics.filter(isClinicIdentity),
+    previousClinics: previousClinics.filter(isClinicIdentity),
+    globalDetailImpact: incomplete || currentClinics.includes(null) || previousClinics.includes(null),
+    doc,
+    operation: operation === 'delete' ? 'delete' : 'related-update',
     req,
-    status: normalizeOptionalStatus(current.status),
-    previousStatus: normalizeOptionalStatus(previous?.status),
+    status: normalizeOptionalStatus(doc.status),
+    previousStatus: normalizeOptionalStatus(previousDoc?.status),
   })
 }
 
-export const revalidateReviewChange: CollectionAfterChangeHook = async ({ doc, previousDoc, req }) => {
+export const dispatchReviewChangeRevalidation = async (args: {
+  readonly doc: ReviewRevalidatableDoc
+  readonly previousDoc?: ReviewRevalidatableDoc
+  readonly req: PayloadRequest
+}): Promise<void> => dispatchReviewRevalidation({ ...args, operation: 'update' })
+
+export const revalidateReviewChange: CollectionAfterChangeHook = async ({ doc, operation, previousDoc, req }) => {
   if (isRevalidationDisabled(req)) return doc
 
-  await dispatchReviewChangeRevalidation({ doc, previousDoc, req })
+  await dispatchReviewRevalidation({ doc, operation, previousDoc, req })
 
   return doc
 }
@@ -625,18 +745,9 @@ export const revalidateReviewChange: CollectionAfterChangeHook = async ({ doc, p
 export const revalidateReviewDelete: CollectionAfterDeleteHook = async ({ doc, req }) => {
   if (isRevalidationDisabled(req)) return doc
 
-  const current = doc as RevalidatableDoc
-  if (!isReviewPubliclyVisible(current)) return doc
+  await dispatchReviewRevalidation({ doc, operation: 'delete', previousDoc: doc, req })
 
-  return revalidateRelatedClinicSurface({
-    collection: 'reviews',
-    currentClinics: [await resolveClinicIdentity(req, current.clinic)].filter(isClinicIdentity),
-    doc: current,
-    operation: 'delete',
-    req,
-    status: normalizeOptionalStatus(current.status),
-    previousStatus: normalizeOptionalStatus(current.status),
-  })
+  return doc
 }
 
 type PublicReviewResponseProjection = {
@@ -737,5 +848,7 @@ export const revalidateCityChange = buildBroadCollectionHook('cities')
 export const revalidateCityDelete = buildBroadCollectionDeleteHook('cities')
 export const revalidateCountryChange = buildBroadCollectionHook('countries')
 export const revalidateCountryDelete = buildBroadCollectionDeleteHook('countries')
+export const revalidateTagChange = buildBroadCollectionHook('tags')
+export const revalidateTagDelete = buildBroadCollectionDeleteHook('tags')
 export const revalidateAccreditationChange = buildBroadCollectionHook('accreditation')
 export const revalidateAccreditationDelete = buildBroadCollectionDeleteHook('accreditation')

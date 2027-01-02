@@ -1,6 +1,3 @@
-// CommonJS mirror for tooling that cannot load the TypeScript ESM runtime policy.
-// Use a distinct basename so extensionless ./core imports resolve to core.ts in analysis tools.
-// Keep behavior aligned with core.ts; next-sitemap and runtime-policy tests cover both paths.
 const normalizeEnvValue = (value) => {
   if (!value) return null
 

@@ -196,7 +196,6 @@ async function stage(req: PayloadRequest) {
         if (await expiredCopyArtifact(req, { commit })) return privateResponse(410)
         const review = await readCopyReview(req, draft, commit)
         if (review && (review.pull !== pull || !isDeepStrictEqual(review.digests, digests))) return privateResponse(409)
-        // An interrupted upload must remain discoverable without protecting it as a completed review.
         await registerCopyArtifact(req, { commit })
         if ((await storeApprovedCatalog(commit, files)) === 'conflict') return privateResponse(409)
         await recordCopyReview(req, draft, { commit, pull, digests })
@@ -268,7 +267,6 @@ async function deliver(req: PayloadRequest, input: DeliveryInput, target: 'previ
       if (input.expectedActive === null) await establishProductionBaseline(req, next.activeCommit)
       else await replaceDelivery(req, input.expectedActive, next)
     } catch (error) {
-      // If the update never committed, another authorized operation may proceed.
       const observed = await currentDelivery(req).catch(() => null)
       if (observed?.version === version) {
         const row = await findCopyRecord(req, journalKey)

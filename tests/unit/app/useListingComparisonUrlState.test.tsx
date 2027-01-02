@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-import * as React from 'react'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -34,11 +32,13 @@ function HookHarness({
     priceBounds: { min: 0, max: 20000 },
   })
 
-  React.useEffect(() => {
-    onState(state)
-  }, [onState, state])
-
-  return null
+  return (
+    <div
+      ref={(node) => {
+        if (node) onState(state)
+      }}
+    />
+  )
 }
 
 function getQueryParamsFromHref(href: string): URLSearchParams {
@@ -92,8 +92,7 @@ describe('useListingComparisonUrlState', () => {
     expect(typeof href).toBe('string')
 
     const params = getQueryParamsFromHref(href as string)
-    expect(params.get('specialty')).toBe('2')
-    expect(params.get('specialty')).not.toContain(',')
+    expect(params.getAll('specialty')).toEqual(['2'])
   })
 
   it('clearSpecialtySelection removes both specialty and treatment from URL state', () => {
@@ -188,7 +187,6 @@ describe('useListingComparisonUrlState', () => {
     expect(typeof href).toBe('string')
 
     const params = getQueryParamsFromHref(href as string)
-    expect(params.get('specialty')).toBe('2')
-    expect(params.get('specialty')).not.toContain(',')
+    expect(params.getAll('specialty')).toEqual(['2'])
   })
 })

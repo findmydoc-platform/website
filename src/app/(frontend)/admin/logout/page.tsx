@@ -1,50 +1,18 @@
-'use client'
-
-import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/auth/utilities/supaBaseClient'
-import { resetPostHogBrowserIdentity } from '@/posthog/client-api'
-import { Heading } from '@/components/atoms/Heading'
-
-const EXIT_PREVIEW_PATH = `/next/exit-preview?redirect=${encodeURIComponent('/admin/login')}`
+import { workspaceRuntime } from '@/auth/workspace/configuration'
+import { LogoutStatus } from '../../_components/LogoutStatus.client'
+import { signOutAction } from '../../logout/signOutAction'
+import AdminLogout from './AdminLogout.client'
 
 export default function LogoutPage() {
-  const router = useRouter()
-
-  useEffect(() => {
-    const handleLogout = async () => {
-      try {
-        const supabase = createClient()
-
-        await supabase.auth.signOut()
-      } catch (error) {
-        console.error('Logout error:', error)
-      }
-
-      try {
-        resetPostHogBrowserIdentity()
-      } catch (error) {
-        console.error('Logout identity reset error:', error)
-      }
-
-      // Small delay to show the "logging out" message.
-      setTimeout(() => {
-        router.replace(EXIT_PREVIEW_PATH)
-      }, 1000)
-    }
-
-    handleLogout()
-  }, [router])
-
+  if (!workspaceRuntime()) return <AdminLogout />
   return (
-    <div className="flex flex-col items-center justify-center gap-6 p-6 md:p-10">
-      <div className="space-y-4 text-center">
-        <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
-        <Heading as="h1" align="center" size="h4" className="text-2xl font-semibold">
-          Logging out...
-        </Heading>
-        <p className="text-muted-foreground">Please wait while we sign you out.</p>
-      </div>
-    </div>
+    <LogoutStatus
+      title="Logging out..."
+      description="Please wait while we sign you out."
+      errorMessage="We could not confirm that you signed out. Please try again."
+      retryLabel="Try again"
+      signOutAction={signOutAction}
+      exitPreviewPath={`/next/exit-preview?redirect=${encodeURIComponent('/admin/login')}`}
+    />
   )
 }

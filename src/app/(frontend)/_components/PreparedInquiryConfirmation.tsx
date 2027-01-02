@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 
 import { Alert } from '@/components/atoms/alert'
 import { Heading } from '@/components/atoms/Heading'

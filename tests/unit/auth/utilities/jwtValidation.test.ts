@@ -1,7 +1,3 @@
-/**
- * Simple unit tests for JWT validation utilities.
- */
-
 import { describe, it, expect } from 'vitest'
 import { extractTokenFromHeader, transformSupabaseUser } from '@/auth/utilities/jwtValidation'
 import { validateSupabaseUser } from '@/auth/utilities/supabaseAuthPolicy'

@@ -1,0 +1,13 @@
+{
+  "only-platform-staff-project-role": {
+    "kind": "equivalent",
+    "reason": "The binding query selects role only for platformStaff. Clinic staff and patients return only their identity fields, so the adjacent role-presence guard rejects the same records if the explicit collection check is removed.",
+    "sourceSha256": "cd3558d4e6aebceaaab4f92900b0c191cb80144599bcbe62e0ef0e5cbd1e092f",
+    "mutant": {
+      "line": 43,
+      "column": 63,
+      "mutatorName": "ConditionalExpression",
+      "replacement": "false"
+    }
+  }
+}

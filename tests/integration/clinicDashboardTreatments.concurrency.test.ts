@@ -4,6 +4,8 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 import { updateClinicTreatment } from '@/features/clinicDashboard/treatments/service'
 import { buildRichText } from '../fixtures/richText'
+import { createClinicPair } from '../fixtures/clinicPair'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
 import { createClinicFixture } from '../fixtures/createClinicFixture'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
 import { testSlug } from '../fixtures/testSlug'
@@ -47,25 +49,13 @@ describe('Clinic Dashboard treatment concurrency', () => {
     })
     treatmentId = treatment.id
 
-    const offering = await payload.create({
-      collection: 'clinictreatments',
-      data: {
-        active: false,
-        clinic: clinicId,
-        price: 100,
-        treatment: treatment.id,
-      },
-      depth: 0,
-      overrideAccess: true,
-    })
+    const { offer: offering } = await createClinicPair(payload, { clinicId, doctorId, treatmentId })
     offeringId = offering.id
   }, 60_000)
 
   afterAll(async () => {
     if (!payload) return
-    if (offeringId) await payload.delete({ collection: 'clinictreatments', id: offeringId, overrideAccess: true })
-    if (doctorId) await payload.delete({ collection: 'doctors', id: doctorId, overrideAccess: true })
-    if (clinicId) await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
+    if (clinicId) await cleanupClinicFixture(payload, clinicId)
     if (treatmentId) await payload.delete({ collection: 'treatments', id: treatmentId, overrideAccess: true })
   })
 

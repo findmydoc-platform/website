@@ -23,8 +23,6 @@ export async function POST(request: NextRequest) {
     const req = await createLocalReq({}, payload)
     req.headers = request.headers
     await requestPasswordRecovery(req, { ...validation.data, context: websiteRecoveryContext(request) })
-  } catch {
-    // Eligibility, limits, inactive environments and infrastructure failures share one public response.
-  }
+  } catch {}
   return Response.json({ success: true }, { headers })
 }

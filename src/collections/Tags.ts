@@ -2,6 +2,7 @@ import { slugField } from '@/fields/slugField'
 import { CollectionConfig } from 'payload'
 import { anyone } from '@/access/anyone'
 import { isPlatformStaff } from '@/access/isPlatformStaff'
+import { revalidateTagChange, revalidateTagDelete } from '@/hooks/revalidateClinicSurfaces'
 import { stableIdBeforeChangeHook, stableIdField } from './common/stableIdField'
 
 export const Tags: CollectionConfig = {
@@ -24,9 +25,11 @@ export const Tags: CollectionConfig = {
   },
   hooks: {
     beforeChange: [stableIdBeforeChangeHook],
+    afterChange: [revalidateTagChange],
+    afterDelete: [revalidateTagDelete],
   },
   timestamps: true,
-  trash: true, // Enable soft delete - records are marked as deleted instead of permanently removed
+  trash: true,
   fields: [
     stableIdField(),
     {
@@ -37,7 +40,12 @@ export const Tags: CollectionConfig = {
         description: 'Tag name',
       },
     },
-    // generate slug from 'name', readOnly, with lock toggle in sidebar
+    {
+      name: 'displayName',
+      type: 'text',
+      localized: true,
+      admin: { description: 'Label patients see in the selected language. Leave empty to show the tag name.' },
+    },
     slugField({
       fieldToUse: 'name',
     }),

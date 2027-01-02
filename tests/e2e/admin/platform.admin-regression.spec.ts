@@ -39,7 +39,8 @@ test('platform staff can publish and unpublish a complete article @regression @t
   })
 })
 
-test('platform staff sees and completes clinic approval requirements @regression', async ({ page }) => {
+test('platform staff sees and completes clinic approval requirements @regression', async ({ page }, testInfo) => {
+  test.setTimeout(180_000)
   const issues = createBrowserIssueCollector(page, {
     ignoredConsoleErrors: [/status of 400.*\/api\/clinics\//, /server responded with a status of 400/i],
   })
@@ -48,9 +49,26 @@ test('platform staff sees and completes clinic approval requirements @regression
     page,
     persona: 'admin',
     request: page.request,
+    captureHandler: async ({ step }) => {
+      if (step.stepId !== 'assert-approval-validation' && step.stepId !== 'inspect-saved-approval-requirements') return
+      const state = step.stepId === 'assert-approval-validation' ? 'missing' : 'approved'
+      if (state === 'missing') {
+        await openAdminTab(page, 'Details & Status')
+        await expect(page.getByRole('button', { name: 'Close toast' })).toHaveCount(0, { timeout: 10_000 })
+      }
+      const checklist = page.getByRole('region', { name: 'Approval requirements' })
+      for (const width of [320, 375, 640, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+          .toBe(true)
+        await checklist.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+        await checklist.screenshot({ path: testInfo.outputPath(`clinic-${state}-${width}.png`) })
+      }
+    },
   })
-
-  await expect(result.state.clinicId).toBeTruthy()
+  const clinic = await page.request.get(`/api/clinics/${result.state.clinicId}?depth=0`)
+  await expect(clinic.json()).resolves.toMatchObject({ status: 'approved' })
   await expect(page.locator('.requirements-checklist--success [aria-live=polite]')).toBeVisible()
   await expectNoBrowserIssues(issues)
 })
@@ -154,6 +172,11 @@ test('platform staff can create a treatment and link clinic and doctor relations
   await expect(result.state.treatmentId).toBeTruthy()
   await expect(result.state.clinicTreatmentId).toBeTruthy()
   await expect(result.state.doctorTreatmentId).toBeTruthy()
+  const link = await page.request.get(`/api/doctortreatments/${result.state.doctorTreatmentId}?depth=0`)
+  await expect(link.json()).resolves.toMatchObject({
+    doctor: Number(result.state.doctorId),
+    treatment: Number(result.state.treatmentId),
+  })
   await openAdminTab(page, 'Treatment Details')
   await expect(getAdminFieldRoot(page, 'averagePrice').getByRole('spinbutton')).toHaveValue(result.state.price)
   await expectNoBrowserIssues(issues)

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 
-import { openAdminTab } from '../../adminUI'
+import { prepareClinicApproval } from '../../adminFixtures'
+import { openAdminTab, selectComboboxOption } from '../../adminUI'
 import type { AdminJourneyDefinition, AdminJourneyStep } from '../types'
 import { createCollectionCreateFragment, defineJourneySteps } from '../fragments'
 import {
@@ -90,6 +91,20 @@ export const clinicApprovalJourney: AdminJourneyDefinition<ClinicApprovalJourney
         screenshotSlug: 'clinic-approval-inline-validation',
       },
     }),
+    {
+      stepId: 'prepare-gallery-hours-and-pair',
+      kind: 'api-fixture',
+      label: 'Prepare opening hours, a gallery image and an active doctor and offer',
+      requiresState: ['clinicId'],
+      run: async ({ request, state, page }) => {
+        if (!state.clinicId) throw new Error('Missing clinic ID')
+        await prepareClinicApproval(request, state.clinicId)
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await openAdminTab(page, 'Details & Status')
+        await selectComboboxOption(page, 'Status', 'Approved')
+        await openAdminTab(page, 'Address')
+      },
+    },
     createFillClinicApprovalRequirementsStep({
       stepId: 'fill-approval-requirements',
     }),

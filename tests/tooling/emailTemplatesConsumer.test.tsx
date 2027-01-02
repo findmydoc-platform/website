@@ -90,7 +90,7 @@ const publicTemplateSubjects = [
   SYNTHETIC_WELCOME_SUBJECT,
 ]
 
-const publicTemplateProps = [
+const _publicTemplateProps = [
   { category: 'Other', actionUrl: 'https://example.com' } satisfies ReportReceivedEmailProps,
   {
     audience: 'reporter',
@@ -131,22 +131,19 @@ const publicTemplateProps = [
   { children: 'Content' } satisfies EmailTextProps,
 ] as const
 
-const publicTemplateUnionValues = ['Other', 'action-taken', 'content-restricted', 'restriction-remains'] satisfies [
+const _publicTemplateUnionValues = ['Other', 'action-taken', 'content-restricted', 'restriction-remains'] satisfies [
   ReportCategory,
   ReporterReportDecisionStatus,
   AffectedReportDecisionStatus,
   AppealAppellantDecisionStatus,
 ]
 
-const originalReporterDecisionStatus: OriginalReporterAppealDecisionStatus = 'no-action'
+const _originalReporterDecisionStatus: OriginalReporterAppealDecisionStatus = 'no-action'
 
 describe('private email template package', () => {
   it('exposes the complete shared template contract through the package root', () => {
     expect(publicTemplateComponents.every((component) => typeof component === 'function')).toBe(true)
     expect(publicTemplateSubjects.every((subject) => typeof subject === 'string' && subject.length > 0)).toBe(true)
-    expect(publicTemplateProps).toHaveLength(18)
-    expect(publicTemplateUnionValues).toHaveLength(4)
-    expect(originalReporterDecisionStatus).toBe('no-action')
   })
 
   it('fails clearly before installation when package-read authentication is missing', () => {

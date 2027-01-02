@@ -3,11 +3,10 @@ import { isPlatformStaff } from '@/access/isPlatformStaff'
 import { platformOnlyFieldAccess, platformSelfFieldAccess } from '@/access/fieldAccess'
 import { enforceSupabaseIdentityInvariant } from '@/auth/hooks/enforceSupabaseIdentityInvariant'
 import { supabaseStrategy } from '@/auth/strategies/supabaseStrategy'
-import { guardPlatformStaffRoleChange } from './PlatformStaff/hooks/guardRoleChange'
+import { guardPlatformStaffRoleChange, recordPlatformStaffGrants } from './PlatformStaff/hooks/guardRoleChange'
 import { revalidatePlatformAuthorPosts } from './PlatformStaff/hooks/revalidatePlatformAuthorPosts'
 import { stableIdBeforeChangeHook, stableIdField } from './common/stableIdField'
 
-// Direct authentication principal for platform operations and Payload Admin.
 export const PlatformStaff: CollectionConfig = {
   slug: 'platformStaff',
   auth: {
@@ -33,7 +32,12 @@ export const PlatformStaff: CollectionConfig = {
   },
   hooks: {
     afterChange: [revalidatePlatformAuthorPosts],
-    beforeChange: [stableIdBeforeChangeHook, enforceSupabaseIdentityInvariant, guardPlatformStaffRoleChange],
+    beforeChange: [
+      stableIdBeforeChangeHook,
+      enforceSupabaseIdentityInvariant,
+      guardPlatformStaffRoleChange,
+      recordPlatformStaffGrants,
+    ],
   },
   fields: [
     {

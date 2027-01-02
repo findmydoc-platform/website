@@ -108,7 +108,6 @@ export const ArchiveBlock: React.FC<
       live: Boolean(mapLinkHref),
     }))
 
-  // Normalize posts to presentational props
   const formattedPosts = posts.map((post) => {
     const formatted = normalizePost(post, { contentLocale, aiImageDisclosureSettings })
     return mapLinkHref ? { ...formatted, href: mapLinkHref(formatted.href) } : formatted

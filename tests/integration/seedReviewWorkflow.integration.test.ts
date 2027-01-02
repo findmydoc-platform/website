@@ -3,6 +3,7 @@ import { getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 
 import { projectPublicReviewText } from '@/collections/reviews/publicProjection'
+import { loadSeedFile } from '@/endpoints/seed/utils/load-json'
 import { runDemoSeeds } from '@/endpoints/seed/demo/run-demo'
 import type { Review, ReviewAppeal, ReviewResponse } from '@/payload-types'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
@@ -532,6 +533,56 @@ describe('demo review workflow seed integration', { concurrent: false }, () => {
     })
   }, 180_000)
 
+  it('publishes the nine complete clinics and keeps the remaining active pairs private', async () => {
+    const ids = (await loadSeedFile('demo', 'clinics')).map(({ stableId }) => stableId)
+    const demo = await payload.find({
+      collection: 'clinics',
+      where: { stableId: { in: ids } },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    })
+    const where = { clinic: { in: demo.docs.map(({ id }) => id) } }
+    const clinics = await payload.find({
+      collection: 'clinics',
+      where: { id: where.clinic },
+      depth: 0,
+      pagination: false,
+      overrideAccess: false,
+    })
+    expect(clinics.docs).toHaveLength(9)
+    for (const clinic of clinics.docs) {
+      expect(clinic.openingHours).toBeTruthy()
+      expect(clinic.profileGallery).toHaveLength(1)
+    }
+    const doctors = await payload.find({
+      collection: 'doctors',
+      where,
+      depth: 0,
+      pagination: false,
+      overrideAccess: false,
+    })
+    const offers = await payload.find({
+      collection: 'clinictreatments',
+      where,
+      depth: 0,
+      pagination: false,
+      overrideAccess: false,
+    })
+    expect(new Set(doctors.docs.map((doctor) => doctor.clinic))).toEqual(new Set(clinics.docs.map(({ id }) => id)))
+    expect(offers.docs).toHaveLength(28)
+    expect(offers.docs.every((offer) => clinics.docs.some((clinic) => clinic.id === offer.clinic))).toBe(true)
+    expect(
+      (
+        await payload.count({
+          collection: 'clinictreatments',
+          overrideAccess: true,
+          where: { ...where, active: { equals: true } },
+        })
+      ).totalDocs,
+    ).toBe(31)
+  })
+
   it('enforces central platform, clinic, tenant, and public visibility boundaries', async () => {
     const [clinicResult, platformResult] = await Promise.all([
       payload.find({
@@ -680,6 +731,9 @@ describe('demo review workflow seed integration', { concurrent: false }, () => {
     const result = await runDemoSeeds(payload)
 
     expect(result.failures).toEqual([])
+    for (const name of ['doctor-activation', 'clinic-treatment-activation', 'clinic-publication']) {
+      expect(result.units.find((unit) => unit.name === name)).toMatchObject({ created: 0, updated: 0 })
+    }
     expect(await readWorkflowHistory(payload)).toEqual(firstHistory)
 
     const persistedClinicStaff = await payload.findByID({

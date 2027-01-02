@@ -9,7 +9,6 @@ const configurationSchema = z
   })
   .strict()
 
-/** Resolve only when verification is used; an absent ring must not disable unrelated mail commands. */
 export function resolveVerificationKeys(
   environment: (typeof authActionEnvironments)[number],
   env: Record<string, string | undefined> = process.env,

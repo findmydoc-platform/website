@@ -1,15 +1,7 @@
-/**
- * Unit Tests for Scope Filter Functions
- *
- * Tests all scope-based access control filters that implement
- * the permission matrix logic for clinic and patient resources.
- */
-
 import { describe, it, beforeEach, vi } from 'vitest'
 import { createAccessArgs, expectAccess, clearAllMocks } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
 
-// Import all scope filter functions
 import {
   platformOrOwnClinicResource,
   platformOrOwnPatientResource,
@@ -22,12 +14,10 @@ vi.mock('@/access/clinicReviewScope', () => ({
   currentClinicReviewScope: vi.fn(async () => ({ clinic: { equals: 123 } })),
 }))
 
-// Mock the utility function
 vi.mock('@/access/utils/getClinicAssignment', () => ({
   getUserAssignedClinicId: vi.fn(),
 }))
 
-// Import the mocked function so we can control its return value
 import { getUserAssignedClinicId } from '@/access/utils/getClinicAssignment'
 const mockGetUserAssignedClinicId = vi.mocked(getUserAssignedClinicId)
 
@@ -44,7 +34,6 @@ describe('Scope Filter Functions', () => {
     })
 
     it('Clinic Staff gets scoped access (returns clinic filter)', async () => {
-      // Mock clinic assignment
       mockGetUserAssignedClinicId.mockResolvedValue(123)
 
       const result = await platformOrOwnClinicResource(createAccessArgs(mockUsers.clinic()))
@@ -56,7 +45,6 @@ describe('Scope Filter Functions', () => {
     })
 
     it('Clinic Staff without clinic assignment gets no access', async () => {
-      // Mock no clinic assignment
       mockGetUserAssignedClinicId.mockResolvedValue(null)
 
       const result = await platformOrOwnClinicResource(createAccessArgs(mockUsers.clinic()))

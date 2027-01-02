@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import {
   CircleUserRound,
   Heart,
@@ -128,7 +128,7 @@ const AccountMenuLinkItem = ({ className, href, hrefLang, icon: Icon, label }: A
     <DropdownMenuItem
       asChild
       className={cn(
-        'min-h-11 !cursor-pointer !text-foreground no-underline hover:!bg-muted/60 hover:!text-foreground focus:!bg-muted/60 focus:!text-foreground active:!text-foreground data-[highlighted]:!bg-muted/60 data-[highlighted]:!text-foreground [&_svg]:text-muted-foreground focus:[&_svg]:text-muted-foreground data-[highlighted]:[&_svg]:text-muted-foreground',
+        'min-h-11 !cursor-pointer !text-foreground no-underline hover:!bg-muted/60 hover:!text-foreground focus:!bg-muted/60 focus:!text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid active:!text-foreground data-[highlighted]:!bg-muted/60 data-[highlighted]:!text-foreground [&_svg]:text-supporting-foreground',
         className,
       )}
     >
@@ -169,12 +169,12 @@ const GuestTrigger = React.forwardRef<HTMLButtonElement, AccountTriggerButtonPro
       hoverEffect="none"
       variant="ghost"
       className={cn(
-        'size-11 rounded-md p-0 font-bold text-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden md:size-auto md:gap-2.5 md:rounded-sm md:px-2 md:py-1.5 md:text-base',
+        'size-[44px] rounded-md p-0 font-bold text-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden md:size-auto md:min-h-11 md:gap-2.5 md:rounded-sm md:px-2 md:py-1.5 md:text-base',
         className,
       )}
       {...props}
     >
-      <CircleUserRound aria-hidden className="size-5 shrink-0" />
+      <CircleUserRound aria-hidden className="size-[20px] shrink-0" />
       <span className="hidden md:inline">{label}</span>
     </Button>
   ),
@@ -190,12 +190,12 @@ const PatientTrigger = React.forwardRef<
     type="button"
     variant="ghost"
     className={cn(
-      'size-11 rounded-full border-0 bg-transparent p-0 hover:bg-card focus-visible:bg-card focus-visible:ring-1 focus-visible:ring-border/70 focus-visible:ring-offset-0',
+      'size-[44px] rounded-full border-0 bg-transparent p-0 hover:bg-card focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
       className,
     )}
     {...props}
   >
-    <Avatar aria-hidden className="size-9 border border-border bg-muted">
+    <Avatar aria-hidden className="size-[36px] border border-border bg-muted">
       {state.avatarUrl ? <AvatarImage src={state.avatarUrl} alt="" /> : null}
       <AvatarFallback className="text-xs font-semibold text-foreground">
         {getInitials(state.displayName)}
@@ -226,7 +226,7 @@ const GuestMenuContent = ({
     <>
       <DropdownMenuLabel className="px-2 py-2">
         <span className="block text-sm font-semibold text-foreground">{copy.title}</span>
-        <span className="block text-xs font-normal text-muted-foreground">{copy.description}</span>
+        <span className="block text-xs font-normal text-supporting-foreground">{copy.description}</span>
       </DropdownMenuLabel>
       {primaryGroup}
       {primaryGroup && secondaryGroup ? <DropdownMenuSeparator /> : null}
@@ -263,10 +263,8 @@ const PatientMenuContent = ({
     <>
       <DropdownMenuLabel className="max-w-72 px-3 py-3 font-normal">
         <span className="block min-w-0">
-          <span className="block truncate text-sm font-semibold text-foreground">{state.displayName}</span>
-          {state.email ? (
-            <span className="block truncate pt-0.5 text-xs text-muted-foreground">{state.email}</span>
-          ) : null}
+          <span className="block text-sm font-semibold text-foreground">{state.displayName}</span>
+          {state.email ? <span className="block pt-0.5 text-xs text-supporting-foreground">{state.email}</span> : null}
         </span>
       </DropdownMenuLabel>
       {primaryGroup || secondaryGroup ? <DropdownMenuSeparator /> : null}
@@ -304,7 +302,7 @@ export const PublicAccountMenu = ({
           lang={lang}
           align="end"
           sideOffset={8}
-          className="w-[min(18rem,calc(100vw-2rem))] duration-200 ease-out motion-reduce:duration-0 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none"
+          className="w-[min(18rem,calc(100vw-32px))] min-w-0 overscroll-contain wrap-anywhere duration-200 ease-out motion-reduce:duration-0 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none"
         >
           {state.kind === 'guest' ? (
             <GuestMenuContent links={links} clinicPartnerHrefLang={clinicPartnerHrefLang} copy={copy} />

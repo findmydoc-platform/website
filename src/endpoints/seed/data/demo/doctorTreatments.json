@@ -118,5 +118,71 @@
     "doctorStableId": "seed-doctor-baris-cetin",
     "treatmentStableId": "10000000-0000-0000-0000-000000000004",
     "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-21",
+    "doctorStableId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000003",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-22",
+    "doctorStableId": "seed-doctor-cem-soylu",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000005",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-23",
+    "doctorStableId": "seed-doctor-selin-ozkan",
+    "treatmentStableId": "88888888-8888-8888-8888-888888888888",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-24",
+    "doctorStableId": "seed-doctor-kaan-sahin",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000008",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-25",
+    "doctorStableId": "seed-doctor-elif-arslan",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000001",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-26",
+    "doctorStableId": "seed-doctor-mert-kilic",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000007",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-27",
+    "doctorStableId": "seed-doctor-zeynep-gunes",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000007",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-28",
+    "doctorStableId": "seed-doctor-yigit-kara",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000008",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-29",
+    "doctorStableId": "seed-doctor-derya-erdem",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000003",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-30",
+    "doctorStableId": "seed-doctor-baris-cetin",
+    "treatmentStableId": "77777777-7777-7777-7777-777777777777",
+    "specializationLevel": "general_practice"
+  },
+  {
+    "stableId": "seed-doctor-treatment-31",
+    "doctorStableId": "seed-doctor-baris-cetin",
+    "treatmentStableId": "10000000-0000-0000-0000-000000000006",
+    "specializationLevel": "general_practice"
   }
 ]

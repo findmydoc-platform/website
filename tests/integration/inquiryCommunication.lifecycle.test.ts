@@ -27,7 +27,9 @@ import {
 } from '@/features/inquiryCommunication/service'
 import type { InquiryAttachmentStorageGateway } from '@/features/inquiryCommunication/storage'
 import { ensureBaseline } from '../fixtures/ensureBaseline'
-import { createClinicFixture } from '../fixtures/createClinicFixture'
+import { createActiveClinicPair } from '../fixtures/clinicPair'
+import { cleanupClinicFixture } from '../fixtures/cleanupTestEntities'
+import { createPublicClinicFixture } from '../fixtures/createPublicClinicFixture'
 import { testSlug } from '../fixtures/testSlug'
 import {
   asClinicScopedPayloadUser,
@@ -49,8 +51,8 @@ describe('inquiry communication lifecycle', () => {
   let operator: PayloadRequest
   let clinicName: string
   let doctorId: number
+  let localizedTreatmentId: number | undefined
   let foreignClinicId: number
-  let foreignDoctorId: number
   let patientReq: PayloadRequest
   let foreignPatientReq: PayloadRequest
   let clinicReqA: PayloadRequest
@@ -78,25 +80,17 @@ describe('inquiry communication lifecycle', () => {
     const city = cities.docs[0]
     if (!city) throw new Error('Expected baseline city')
 
-    const fixture = await createClinicFixture(payload, city.id, { slugPrefix })
+    const fixture = await createPublicClinicFixture(payload, city.id, { slugPrefix })
     clinicId = fixture.clinic.id
     clinicName = fixture.clinic.name
     doctorId = fixture.doctor.id
 
-    const foreignClinicFixture = await createClinicFixture(payload, city.id, {
+    const foreignClinicFixture = await createPublicClinicFixture(payload, city.id, {
       clinicIndex: 1,
       doctorIndex: 1,
       slugPrefix: `${slugPrefix}-foreign-clinic`,
     })
     foreignClinicId = foreignClinicFixture.clinic.id
-    foreignDoctorId = foreignClinicFixture.doctor.id
-    await payload.update({
-      collection: 'clinics',
-      data: { status: 'approved' },
-      depth: 0,
-      id: foreignClinicId,
-      overrideAccess: true,
-    })
 
     const patient = await createPatientTestUser(payload, {
       createdPatientIds,
@@ -161,10 +155,10 @@ describe('inquiry communication lifecycle', () => {
       await payload.delete({ collection: 'patientClinicInquiries', id, overrideAccess: true })
     }
     await cleanupTrackedUsers(payload, { patientIds: createdPatientIds, staffIds: createdStaffIds })
-    await payload.delete({ collection: 'doctors', overrideAccess: true, where: { clinic: { equals: clinicId } } })
-    await payload.delete({ collection: 'doctors', id: foreignDoctorId, overrideAccess: true })
-    await payload.delete({ collection: 'clinics', id: clinicId, overrideAccess: true })
-    await payload.delete({ collection: 'clinics', id: foreignClinicId, overrideAccess: true })
+    await cleanupClinicFixture(payload, clinicId)
+    await cleanupClinicFixture(payload, foreignClinicId)
+    if (localizedTreatmentId)
+      await payload.delete({ collection: 'treatments', id: localizedTreatmentId, overrideAccess: true })
   })
 
   const createInquiry = async (suffix: string) => {
@@ -341,6 +335,7 @@ describe('inquiry communication lifecycle', () => {
 
   it('keeps patient messaging available through a ready group principal and closes it after scoped access loss', async () => {
     const inquiry = await createInquiry('group-patient-messaging')
+    const queueItem = async () => (await readPatientInquiryQueue(patientReq)).items.find(({ id }) => id === inquiry.id)
     const group = await payload.create({
       collection: 'clinicGroups',
       data: { name: 'Patient messaging group' },
@@ -359,6 +354,10 @@ describe('inquiry communication lifecycle', () => {
     try {
       await replaceClinicStaffAssignment(operator, staffId, { scope: 'group', groupId: group.id })
       await replaceClinicStaffAssignment(operator, secondStaffId, { scope: 'unassigned' })
+      await expect(queueItem()).resolves.toMatchObject({
+        binding: { canReply: true },
+        clinic: { messagingAvailable: true },
+      })
       expect((await readPatientInquiryDetail(patientReq, { inquiryId: inquiry.id })).clinic.messagingAvailable).toBe(
         true,
       )
@@ -393,6 +392,10 @@ describe('inquiry communication lifecycle', () => {
         context: { skipClinicStaffAuthSync: true },
         overrideAccess: true,
       })
+      await expect(queueItem()).resolves.toMatchObject({
+        binding: { canReply: false },
+        clinic: { messagingAvailable: false },
+      })
       expect((await readPatientInquiryDetail(patientReq, { inquiryId: inquiry.id })).clinic.messagingAvailable).toBe(
         false,
       )
@@ -409,6 +412,10 @@ describe('inquiry communication lifecycle', () => {
         data: { participationStatus: 'disabled' },
         overrideAccess: true,
       })
+      await expect(queueItem()).resolves.toMatchObject({
+        binding: { canReply: false },
+        clinic: { messagingAvailable: false },
+      })
       expect((await readPatientInquiryDetail(patientReq, { inquiryId: inquiry.id })).clinic.messagingAvailable).toBe(
         false,
       )
@@ -418,10 +425,18 @@ describe('inquiry communication lifecycle', () => {
         data: { participationStatus: 'approved' },
         overrideAccess: true,
       })
+      await expect(queueItem()).resolves.toMatchObject({
+        binding: { canReply: true },
+        clinic: { messagingAvailable: true },
+      })
       expect((await readPatientInquiryDetail(patientReq, { inquiryId: inquiry.id })).clinic.messagingAvailable).toBe(
         true,
       )
       await changeClinicGroup(operator, clinicId, { fromGroupId: group.id, toGroupId: null })
+      await expect(queueItem()).resolves.toMatchObject({
+        binding: { canReply: false },
+        clinic: { messagingAvailable: false },
+      })
       expect((await readPatientInquiryDetail(patientReq, { inquiryId: inquiry.id })).clinic.messagingAvailable).toBe(
         false,
       )
@@ -810,6 +825,11 @@ describe('inquiry communication lifecycle', () => {
     )
     const attachmentId = attachmentActivity?.kind === 'external-message' ? attachmentActivity.attachment?.id : undefined
     expect(attachmentId).toEqual(expect.any(String))
+    const attachmentQuery = { lifecycle: 'all', limit: 1, query: 'cross-clinic.pdf', unreadOnly: false } as const
+    await expect(readClinicInquiryQueue(clinicReqA, attachmentQuery)).resolves.toMatchObject({
+      items: [{ id: inquiry.id, latestActivityKind: 'external-message', preview: 'cross-clinic.pdf' }],
+    })
+    await expect(readClinicInquiryQueue(foreignClinicReq, attachmentQuery)).resolves.toMatchObject({ items: [] })
 
     const foreignReadStorage = storageGateway()
     await expect(
@@ -1074,6 +1094,218 @@ describe('inquiry communication lifecycle', () => {
     expect(JSON.stringify(afterSpam)).not.toContain('spam')
   })
 
+  it('bounds patient queue reads and keeps the last external reply across pages and private changes', async () => {
+    const baseline = await readPatientInquiryQueue(patientReq)
+    const older = await createInquiry('patient-page-older')
+    const first = await sendClinicInquiryMessage(clinicReqA, {
+      expectedRevision: older.revision,
+      idempotencyKey: `${slugPrefix}-patient-page-original`,
+      inquiryId: older.id,
+      text: 'Earlier reply.',
+    })
+    const reply = 'Latest external reply.'
+    const sent = await sendClinicInquiryMessage(clinicReqA, {
+      expectedRevision: first.inquiry.revision,
+      idempotencyKey: `${slugPrefix}-patient-page-reply`,
+      inquiryId: older.id,
+      text: reply,
+    })
+    const activity = sent.inquiry.timeline.find((item) => item.kind === 'external-message' && item.text === reply)
+    if (!activity) throw new Error('Expected the latest external reply.')
+    const newer = await createInquiry('patient-page-newer')
+    await updateClinicInquiryState(clinicReqA, {
+      action: 'close',
+      expectedRevision: newer.revision,
+      inquiryId: newer.id,
+    })
+    const beforeNote = await readPatientInquiryQueue(patientReq, { limit: 1 })
+    await addClinicInquiryNote(clinicReqB, {
+      idempotencyKey: `${slugPrefix}-patient-page-private`,
+      inquiryId: older.id,
+      text: 'Private clinic work.',
+    })
+    const reads = vi.spyOn(payload, 'find')
+    try {
+      const recent = await readPatientInquiryQueue(patientReq, { limit: 1 })
+      expect(recent).toMatchObject({
+        changeCursor: beforeNote.changeCursor,
+        counts: { all: baseline.counts.all + 2, closed: baseline.counts.closed + 1, open: baseline.counts.open + 1 },
+        items: [{ id: newer.id, binding: { canReply: false }, latestActivityKind: 'inquiry' }],
+        nextCursor: expect.any(String),
+        unreadCount: baseline.unreadCount + 1,
+      })
+      expect(reads.mock.calls.length).toBeLessThan(20)
+      reads.mockClear()
+      const next = await readPatientInquiryQueue(patientReq, { cursor: recent.nextCursor, limit: 1 })
+      expect(next).toMatchObject({
+        changeCursor: recent.changeCursor,
+        counts: recent.counts,
+        items: [
+          {
+            id: older.id,
+            binding: { canReply: true },
+            latestActivityKind: 'external-message',
+            preview: reply,
+            unread: { count: 2, isUnread: true },
+          },
+        ],
+        unreadCount: recent.unreadCount,
+      })
+      expect(reads.mock.calls.length).toBeLessThan(20)
+      await updatePatientInquiryReadPosition(patientReq, { inquiryId: older.id, activityId: activity.id, mode: 'read' })
+      const refreshed = await readPatientInquiryQueue(patientReq, { lifecycle: 'closed', limit: 1 })
+      expect(refreshed).toMatchObject({ counts: recent.counts, items: recent.items, unreadCount: baseline.unreadCount })
+      expect(refreshed.changeCursor).not.toBe(recent.changeCursor)
+      const read = await readPatientInquiryQueue(patientReq, { lifecycle: 'open', limit: 1 })
+      expect(read.items).toMatchObject([
+        { id: older.id, unread: { count: 0, isUnread: false, lastReadActivityId: activity.id } },
+      ])
+    } finally {
+      reads.mockRestore()
+    }
+  })
+
+  it('keeps both localized treatment labels and the shared treatment name in the patient queue', async () => {
+    const [existing] = (await payload.find({ collection: 'treatments', limit: 1, depth: 0 })).docs
+    if (!existing) throw new Error('Expected a baseline treatment.')
+    const treatment = await payload.create({
+      collection: 'treatments',
+      overrideAccess: true,
+      data: {
+        description: existing.description,
+        displayName: 'Testbehandlung',
+        medicalSpecialty: existing.medicalSpecialty,
+        name: 'Shared treatment name',
+      },
+      locale: 'de',
+    })
+    localizedTreatmentId = treatment.id
+    await payload.update({
+      collection: 'treatments',
+      overrideAccess: true,
+      id: treatment.id,
+      locale: 'en',
+      data: { displayName: 'Test treatment' },
+    })
+    const pair = await createActiveClinicPair(payload, clinicId, treatment.id)
+    const { inquiry } = await createVerifiedPatientInquiry(patientReq, {
+      clinicId: String(clinicId),
+      consent: true,
+      doctorId: String(pair.doctor.id),
+      idempotencyKey: `${slugPrefix}-localized-treatment`,
+      message: 'Synthetic inquiry for a localized treatment.',
+      phoneNumber: '+493000000001',
+      treatmentId: String(treatment.id),
+    })
+    createdInquiryIds.push(inquiry.id)
+    const queue = await readPatientInquiryQueue(patientReq, { limit: 1 })
+    expect(queue.items).toMatchObject([
+      {
+        id: inquiry.id,
+        interest: { label: 'Shared treatment name', treatmentId: String(treatment.id) },
+        patientPresentation: {
+          interest: { kind: 'treatment', labels: { de: 'Testbehandlung', en: 'Test treatment' } },
+        },
+      },
+    ])
+  })
+
+  it('keeps the previous external reply visible when the latest message moves to trash', async () => {
+    const inquiry = await createInquiry('patient-message-trashed')
+    const first = await sendClinicInquiryMessage(clinicReqA, {
+      expectedRevision: inquiry.revision,
+      idempotencyKey: `${slugPrefix}-earlier-reply`,
+      inquiryId: inquiry.id,
+      text: 'Reply still available.',
+    })
+    const second = await sendClinicInquiryMessage(clinicReqA, {
+      expectedRevision: first.inquiry.revision,
+      idempotencyKey: `${slugPrefix}-trashed-reply`,
+      inquiryId: inquiry.id,
+      text: 'Reply moved to trash.',
+    })
+    const activity = second.inquiry.timeline.find(
+      (item) => item.kind === 'external-message' && item.text === 'Reply moved to trash.',
+    )
+    if (!activity) throw new Error('Expected the second reply.')
+    const id = activity.id.replace(/^message:/u, '')
+    const newer = await createInquiry('patient-message-newer')
+    const firstPage = () => readPatientInquiryQueue(patientReq, { limit: 1 })
+    const before = await firstPage()
+    expect(before.items).toMatchObject([{ id: newer.id }])
+    const replyPage = () => readPatientInquiryQueue(patientReq, { limit: 1, cursor: before.nextCursor })
+    expect(await replyPage()).toMatchObject({
+      changeCursor: before.changeCursor,
+      items: [{ id: inquiry.id, preview: 'Reply moved to trash.' }],
+    })
+    await payload.update({
+      collection: 'inquiryMessages',
+      id,
+      overrideAccess: true,
+      data: { deletedAt: new Date().toISOString() },
+    })
+    let trashCursor: string
+    try {
+      const queue = await replyPage()
+      expect(queue.items).toMatchObject([{ id: inquiry.id, preview: 'Reply still available.' }])
+      trashCursor = queue.changeCursor
+      expect(trashCursor).not.toBe(before.changeCursor)
+      expect((await firstPage()).changeCursor).toBe(trashCursor)
+    } finally {
+      await payload.update({
+        collection: 'inquiryMessages',
+        id,
+        data: { deletedAt: null },
+        overrideAccess: true,
+        trash: true,
+      })
+    }
+    const restored = await replyPage()
+    expect(restored.changeCursor).not.toBe(trashCursor)
+    expect(restored.items).toMatchObject([{ id: inquiry.id, preview: 'Reply moved to trash.' }])
+    expect((await firstPage()).changeCursor).toBe(restored.changeCursor)
+  })
+
+  it('bounds clinic queue reads and finds an older internal note beyond the requested page', async () => {
+    const older = await createInquiry('queue-batch-older')
+    const note = 'Coral synthetic follow-up'
+    await addClinicInquiryNote(clinicReqB, {
+      idempotencyKey: `${slugPrefix}-queue-batch-note`,
+      inquiryId: older.id,
+      text: note,
+    })
+    const reply = 'Synthetic reply after the note.'
+    await sendClinicInquiryMessage(clinicReqA, {
+      expectedRevision: older.revision,
+      idempotencyKey: `${slugPrefix}-queue-batch-reply`,
+      inquiryId: older.id,
+      text: reply,
+    })
+    const newer = await createInquiry('queue-batch-newer')
+    const input = { lifecycle: 'all', limit: 1, unreadOnly: false } as const
+    const reads = vi.spyOn(payload, 'find')
+    try {
+      const first = await readClinicInquiryQueue(clinicReqA, input)
+      expect(first.items).toMatchObject([{ id: newer.id, latestActivityKind: 'inquiry' }])
+      expect(first.nextCursor).toEqual(expect.any(String))
+      expect(reads.mock.calls.length).toBeLessThan(25)
+      reads.mockClear()
+      const next = await readClinicInquiryQueue(clinicReqA, { ...input, cursor: first.nextCursor })
+      expect(next.items).toMatchObject([
+        { id: older.id, latestActivityKind: 'external-message', preview: reply, unread: { isUnread: false } },
+      ])
+      expect(reads.mock.calls.length).toBeLessThan(25)
+      reads.mockClear()
+      const matches = await readClinicInquiryQueue(clinicReqA, { ...input, query: note.toUpperCase() })
+      expect(matches.items).toEqual(next.items)
+      expect(matches.nextCursor).toBeUndefined()
+      expect(matches.unreadCount).toBe(first.unreadCount)
+      expect(reads.mock.calls.length).toBeLessThan(25)
+    } finally {
+      reads.mockRestore()
+    }
+  })
+
   it('returns the personal clinic unread total before filters and paging', async () => {
     const baseline = await readClinicInquiryQueue(clinicReqA, {
       lifecycle: 'all',
@@ -1111,17 +1343,18 @@ describe('inquiry communication lifecycle', () => {
       unchanged: true,
       unreadCount: filtered.unreadCount,
     })
-    const expensiveProjectionCollections = new Set([
-      'inquiryAttachments',
-      'inquiryAuditEvents',
-      'inquiryInternalNotes',
-      'inquiryMessages',
-    ])
-    expect(
-      findSpy.mock.calls.some(([options]) =>
-        expensiveProjectionCollections.has(String((options as { collection?: unknown }).collection)),
-      ),
-    ).toBe(false)
+    const activityReads = findSpy.mock.calls
+      .map(([options]) => options)
+      .filter(({ collection }) =>
+        ['inquiryAttachments', 'inquiryAuditEvents', 'inquiryInternalNotes', 'inquiryMessages'].includes(collection),
+      )
+    expect(activityReads).toHaveLength(2)
+    for (const options of activityReads) {
+      expect(['inquiryInternalNotes', 'inquiryMessages']).toContain(options.collection)
+      expect(options.trash).toBe(true)
+      expect(options.select).toEqual({ inquiry: true })
+      expect(options.where?.and).toContainEqual({ deletedAt: { exists: true } })
+    }
     findSpy.mockRestore()
 
     await expect(

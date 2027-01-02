@@ -5,7 +5,6 @@ const path = require('path')
 
 const TESTS_DIR = path.join(__dirname, '../tests/unit/access-matrix')
 
-// Create a simple template that verifies access results are valid without being too specific
 function createPermissiveTestTemplate(collectionSlug, collectionName) {
   return `import { describe, test, expect } from 'vitest'
 import { ${collectionName} } from '@/collections/${collectionName}'
@@ -74,7 +73,6 @@ function main() {
 
   const matrix = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/security/permission-matrix.json'), 'utf8'))
 
-  // List of collections that already have working tests (manually fixed)
   const workingTests = new Set(['platformStaff', 'pages', 'posts', 'reviews'])
 
   let regeneratedCount = 0
@@ -93,7 +91,6 @@ function main() {
       continue
     }
 
-    // Generate permissive test file
     const testContent = createPermissiveTestTemplate(slug, collectionName)
 
     fs.writeFileSync(testPath, testContent)

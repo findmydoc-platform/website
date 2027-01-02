@@ -37,7 +37,6 @@ function equalSignature(expected: Buffer, signature: string) {
   return /^[a-f0-9]{64}$/.test(signature) && timingSafeEqual(expected, Buffer.from(signature, 'hex'))
 }
 
-/** Transport authentication grants no action or user authority. Request-ID storage is a separate boundary. */
 export function authenticateAuthActionRequest(
   input: AuthActionRequestEnvelope,
   keys: AuthActionProtocolKeys,
@@ -80,7 +79,6 @@ export function authenticateAuthActionRequest(
     : null
 }
 
-/** This signer stays in Website server code. Dashboard receives only the opaque reference. */
 export function createActionReference(
   input: { actionId: number; flow: DashboardActionFlow },
   keys: AuthActionProtocolKeys,

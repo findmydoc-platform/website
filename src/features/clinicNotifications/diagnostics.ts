@@ -38,9 +38,7 @@ export async function recordNotificationDiagnostic(
   try {
     if (safe.result === 'failure') req.payload.logger.error(fields, 'Clinic notification operation failed')
     else req.payload.logger.info(fields, 'Clinic notification operation')
-  } catch {
-    /* Diagnostics cannot change committed business work or rejection. */
-  }
+  } catch {}
   if (safe.result !== 'failure') return
   try {
     await sendPostHogException(new Error('Clinic notification operation failed'), {
@@ -54,7 +52,5 @@ export async function recordNotificationDiagnostic(
         ...(safe.transactionOutcome ? { notification_transaction_outcome: safe.transactionOutcome } : {}),
       },
     })
-  } catch {
-    /* The existing bounded exception sender cannot change business results. */
-  }
+  } catch {}
 }

@@ -83,13 +83,13 @@ function fixture() {
   ]
   const secrets: Record<Environment, Record<string, string | undefined>> = {
     preview: {
-      LETTERMINT_PROJECT_TOKEN: 'lm_preview_synthetic_token', // pragma: allowlist secret
-      LETTERMINT_WEBHOOK_SECRET: 'preview-synthetic-webhook-secret', // pragma: allowlist secret
+      LETTERMINT_PROJECT_TOKEN: 'lm_preview_synthetic_token',
+      LETTERMINT_WEBHOOK_SECRET: 'preview-synthetic-webhook-secret',
       LETTERMINT_RECIPIENT_DIGEST_KEY: 'preview-synthetic-digest-key',
     },
     production: {
-      LETTERMINT_PROJECT_TOKEN: 'lm_production_synthetic_token', // pragma: allowlist secret
-      LETTERMINT_WEBHOOK_SECRET: 'production-synthetic-webhook-secret', // pragma: allowlist secret
+      LETTERMINT_PROJECT_TOKEN: 'lm_production_synthetic_token',
+      LETTERMINT_WEBHOOK_SECRET: 'production-synthetic-webhook-secret',
       LETTERMINT_RECIPIENT_DIGEST_KEY: 'production-synthetic-digest-key',
     },
   }
@@ -372,7 +372,7 @@ describe('hosted Lettermint binding', () => {
     expect(() => bind(input)).toThrow('environment-unavailable')
     input.secrets.preview.LETTERMINT_PROJECT_TOKEN = ''
     expect(() => bind(input)).toThrow('environment-unavailable')
-    input.secrets.preview.LETTERMINT_PROJECT_TOKEN = 'lm_preview_synthetic_token' // pragma: allowlist secret
+    input.secrets.preview.LETTERMINT_PROJECT_TOKEN = 'lm_preview_synthetic_token'
     input.registry.fingerprints[0]!.sha256 = 'short'
     expect(() => bind(input)).toThrow('environment-unavailable')
   })
@@ -382,7 +382,7 @@ describe('hosted Lettermint binding', () => {
     input.registry.targets[0]!.sender = 'not an address'
     expect(() => bind(input)).toThrow('environment-unavailable')
     input.registry.targets[0]!.sender = 'preview@example.test'
-    input.secrets.preview.LETTERMINT_UNKNOWN_SECRET = 'synthetic-unreviewed-secret' // pragma: allowlist secret
+    input.secrets.preview.LETTERMINT_UNKNOWN_SECRET = 'synthetic-unreviewed-secret'
     expect(() => bind(input)).toThrow('environment-unavailable')
   })
 
@@ -441,7 +441,7 @@ describe('hosted Lettermint binding', () => {
 
   it('accepts only one previous webhook secret within a ten-minute reviewed overlap', () => {
     const input = fixture()
-    input.secrets.preview.LETTERMINT_PREVIOUS_WEBHOOK_SECRET = 'previous-preview-secret' // pragma: allowlist secret
+    input.secrets.preview.LETTERMINT_PREVIOUS_WEBHOOK_SECRET = 'previous-preview-secret'
     input.registry.fingerprints.push({
       ...input.registry.fingerprints[1]!,
       kind: 'webhook-previous',
@@ -469,7 +469,7 @@ describe('hosted Lettermint binding', () => {
   it('binds only the current environment current and explicitly configured previous digest keys', () => {
     const input = fixture()
     const previousVersion = 'digest-preview-previous'
-    const previousSecret = 'preview-synthetic-previous-digest-key' // pragma: allowlist secret
+    const previousSecret = 'preview-synthetic-previous-digest-key'
     input.secrets.preview.LETTERMINT_PREVIOUS_RECIPIENT_DIGEST_KEYS = JSON.stringify({
       [previousVersion]: previousSecret,
     })
@@ -646,7 +646,7 @@ describe('hosted Lettermint binding', () => {
         inactiveRegistry,
       ),
     ).toEqual({ environment: 'preview' })
-    input.secrets.preview.LETTERMINT_WEBHOOK_SECRET = 'wrong-synthetic-webhook-secret' // pragma: allowlist secret
+    input.secrets.preview.LETTERMINT_WEBHOOK_SECRET = 'wrong-synthetic-webhook-secret'
     expect(() =>
       validateTransactionalEmailStartupForTest(
         { VERCEL_ENV: 'preview', DEPLOYMENT_ENVIRONMENT: 'preview', ...input.secrets.preview },

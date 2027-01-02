@@ -6,7 +6,7 @@ import { createCommandPort } from '@/features/transactionalEmail/acceptance'
 import { dispatchCommandPreparation } from '@/features/transactionalEmail/catalog'
 import { createPatientVerificationCatalogEntry } from '@/features/transactionalEmail/patientVerification'
 
-const key = { version: 'offline-v1', secret: 'offline-only-patient-verification-test-key' } // pragma: allowlist secret
+const key = { version: 'offline-v1', secret: 'offline-only-patient-verification-test-key' }
 const subject = '3525d8e2-0ff0-44cc-9f14-ad8a783a57dd'
 const now = Date.parse('2026-10-03T12:00:00.000Z')
 const email = 'patient@example.test'

@@ -76,7 +76,6 @@ function throwCaptureError(error: unknown): never {
   throw new ClinicNotificationError('SERVICE_UNAVAILABLE')
 }
 
-/** Serializes activation before a source command reads the original transition state. */
 export async function prepareClinicNotificationCapture(req: PayloadRequest): Promise<void> {
   req.context = { ...req.context, clinicNotificationCaptureAttempt: true }
   try {
@@ -89,7 +88,6 @@ export async function prepareClinicNotificationCapture(req: PayloadRequest): Pro
   }
 }
 
-/** Source commands call this inside their owned transaction, after immutable source evidence exists. */
 export async function captureClinicNotificationOccurrence(
   req: PayloadRequest,
   input: {
@@ -144,7 +142,6 @@ export async function captureClinicNotificationOccurrence(
   }
 }
 
-/** This preparation-only activation interface refuses every hosted environment. */
 export async function activateClinicNotificationsForTest(req: PayloadRequest): Promise<void> {
   if (
     process.env.DEPLOYMENT_ENVIRONMENT !== 'test' ||

@@ -14,6 +14,7 @@ export type DemoRunSummary = SeedRunSummary
 async function applyPostRelations(
   payload: Payload,
   resolvers: ReturnType<typeof createStableIdResolvers>,
+  importedPosts: ReadonlySet<string>,
 ): Promise<SeedUnitSummary> {
   const warnings: string[] = []
   const failures: string[] = []
@@ -25,7 +26,7 @@ async function applyPostRelations(
   for (const rawRecord of records) {
     const record = rawRecord as SeedRecord & { relatedPostsStableIds?: unknown }
     const stableId = typeof record.stableId === 'string' ? record.stableId : null
-    if (!stableId) continue
+    if (!stableId || !importedPosts.has(stableId)) continue
 
     const postId = await resolvers.resolveIdByStableId('posts', stableId)
     if (!postId) {
@@ -84,6 +85,7 @@ export async function runDemoSeeds(payload: Payload, options: { reset?: boolean 
   assertSeedRunPolicy({ runtimeEnv, type: 'demo', reset })
 
   const resolvers = createStableIdResolvers(payload)
+  const importedPosts = new Set<string>()
   const units: SeedUnitSummary[] = []
   const warnings: string[] = []
   const failures: string[] = []
@@ -103,16 +105,13 @@ export async function runDemoSeeds(payload: Payload, options: { reset?: boolean 
       let req: Partial<PayloadRequest> | undefined
       if ('reqUserStableId' in step && step.reqUserStableId) {
         const userId = await resolvers.resolveIdByStableId('platformStaff', step.reqUserStableId)
-        if (!userId) {
-          warnings.push(`Missing platformStaff for demo seed reqUserStableId: ${step.reqUserStableId}`)
-        } else {
-          const userDoc = (await payload.findByID({
-            collection: 'platformStaff',
-            id: userId,
-            overrideAccess: true,
-          })) as PlatformStaff
-          req = { user: { ...userDoc, collection: 'platformStaff' } as NonNullable<PayloadRequest['user']> }
-        }
+        if (!userId) throw new Error(`Missing platformStaff for demo seed step ${step.name}`)
+        const userDoc = (await payload.findByID({
+          collection: 'platformStaff',
+          id: userId,
+          overrideAccess: true,
+        })) as PlatformStaff
+        req = { user: { ...userDoc, collection: 'platformStaff' } as NonNullable<PayloadRequest['user']> }
       }
 
       const result = await importCollection({
@@ -127,7 +126,8 @@ export async function runDemoSeeds(payload: Payload, options: { reset?: boolean 
         req,
         upsertPolicy: step.upsertPolicy,
       })
-      const { name: _ignoredName, ...rest } = result
+      const { name: _ignoredName, importedPostStableIds, ...rest } = result
+      for (const stableId of importedPostStableIds ?? []) importedPosts.add(stableId)
       units.push({ name: step.name, ...rest })
       warnings.push(...result.warnings)
       failures.push(...result.failures)
@@ -137,9 +137,8 @@ export async function runDemoSeeds(payload: Payload, options: { reset?: boolean 
     }
   }
 
-  // Apply related posts after all posts exist, so every stableId can resolve.
   try {
-    const relationResult = await applyPostRelations(payload, resolvers)
+    const relationResult = await applyPostRelations(payload, resolvers, importedPosts)
     units.push(relationResult)
     warnings.push(...relationResult.warnings)
     failures.push(...relationResult.failures)

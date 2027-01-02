@@ -87,9 +87,6 @@ async function getProvisionAdminClient(
   })
 }
 
-/**
- * Sends a Supabase invite and returns the Supabase user id once metadata has been applied.
- */
 export async function inviteSupabaseAccount(
   { email, userType, userMetadata }: InviteProvisionArgs,
   logger?: ServerLogger,
@@ -111,9 +108,6 @@ export async function inviteSupabaseAccount(
   return invitedUser.id
 }
 
-/**
- * Creates a Supabase user directly with the provided password and returns the Supabase user id.
- */
 export async function createSupabaseAccountWithPassword(
   { email, password, userType, userMetadata }: DirectProvisionArgs,
   logger?: ServerLogger,
@@ -138,9 +132,6 @@ export async function createSupabaseAccountWithPassword(
   return supabaseUser.id
 }
 
-/**
- * @internal Use inviteSupabaseAccount unless you need fine-grained control over the invite payload.
- */
 export async function inviteSupabaseUser(
   config: SupabaseInviteConfig,
   userType: InviteProvisionArgs['userType'],
@@ -288,9 +279,6 @@ const repairClinicSupabaseUser = async ({
   }
 }
 
-/**
- * Creates the initial clinic principal without native mail and reconciles uncertain responses by email and onboarding key.
- */
 export async function createInitialClinicSupabaseAccount(
   { email, onboardingKey, userMetadata }: InitialClinicProvisionArgs,
   logger?: ServerLogger,
@@ -316,7 +304,6 @@ export async function createInitialClinicSupabaseAccount(
     onboarding_key: normalizedOnboardingKey,
   }
 
-  // Reconcile before creating. An existing ambiguous or unclassified identity must never trigger another identity.
   const existing = await findSupabaseUsersByEmail(supabase, normalizedEmail)
   if (existing.length) {
     const candidate = existing[0]
@@ -387,9 +374,6 @@ export async function createInitialClinicSupabaseAccount(
   return user.id
 }
 
-/**
- * Reconciles one existing clinic-tagged Supabase account without creating or inviting a user.
- */
 export async function reconcileExistingClinicSupabaseAccount(
   { email, onboardingKey, userMetadata }: ExistingClinicAccountReconciliationArgs,
   logger?: ServerLogger,
@@ -456,7 +440,6 @@ export async function reconcileExistingClinicSupabaseAccount(
   return user.id
 }
 
-/** Synchronizes clinic account metadata and its ban state with the current Payload status. */
 export async function setClinicSupabaseAccountAccess(
   { enabled, supabaseUserId }: ClinicAccountAccessArgs,
   logger?: ServerLogger,
@@ -497,7 +480,6 @@ const isMissingSupabaseUserError = (error: unknown): boolean => {
   )
 }
 
-/** Permanently deletes a clinic identity; an already missing identity counts as complete. */
 export async function deleteClinicSupabaseAccount(supabaseUserId: string, logger?: ServerLogger): Promise<void> {
   const { activeLogger, supabase } = await getProvisionAdminClient(logger, {
     operation: 'delete_clinic_user',
@@ -521,9 +503,6 @@ export async function deleteClinicSupabaseAccount(supabaseUserId: string, logger
   )
 }
 
-/**
- * Deletes a Supabase user by id. Never throws; returns true on success, false on failure.
- */
 export async function deleteSupabaseAccount(supabaseUserId: string): Promise<boolean> {
   try {
     const { activeLogger, supabase } = await getProvisionAdminClient(undefined, {

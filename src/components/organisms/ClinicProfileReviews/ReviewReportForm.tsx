@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 
 import { Button } from '@/components/atoms/button'
 import { Field, FieldError } from '@/components/atoms/field'
@@ -28,14 +28,16 @@ export function ReviewReportForm({
   const [result, setResult] = useState<ReviewReportResult | null>(null)
   const inFlight = useRef(false)
   const reason = useRef<HTMLTextAreaElement>(null)
-  const confirmation = useRef<HTMLParagraphElement>(null)
   const focusConfirmation = useRef(false)
   const validation = usePublicFormValidation({ messages: { reason: { valueMissing: copy.invalid } } })
   const reasonError = validation.getFieldError('reason')
 
-  useEffect(() => {
-    if (result === 'received' && focusConfirmation.current) confirmation.current?.focus()
-  }, [result])
+  const showConfirmation = useCallback(
+    (confirmation: HTMLParagraphElement | null) => {
+      if (result === 'received' && focusConfirmation.current) confirmation?.focus()
+    },
+    [result],
+  )
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,7 +70,7 @@ export function ReviewReportForm({
   return (
     <div>
       <p
-        ref={confirmation}
+        ref={showConfirmation}
         role="status"
         tabIndex={-1}
         className={result === 'received' ? 'rounded-lg bg-primary/5 p-4 text-sm text-secondary' : 'sr-only'}

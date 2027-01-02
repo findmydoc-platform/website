@@ -17,6 +17,9 @@ function needsDisclosureSettings(block: Page['layout'][number]): boolean {
       return block.columns?.some(({ image }) => hasDisclosure(image)) ?? false
     case 'mediaBlock':
       return hasDisclosure(block.media)
+    case 'blogHero':
+    case 'cta':
+    case 'formBlock':
     default:
       return false
   }

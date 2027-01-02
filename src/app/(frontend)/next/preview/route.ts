@@ -7,11 +7,6 @@ import { redirect } from 'next/navigation'
 import configPromise from '@payload-config'
 import { sanitizeInternalRedirectPath } from '@/utilities/routing/sanitizeInternalRedirectPath'
 
-/**
- * Route handler to enable Next.js draft (preview) mode for a specific document.
- * Validates a shared secret and requires an authenticated Payload platform staff user.
- * Next.js 15 requires the first arg to be a NextRequest for correct typing.
- */
 export async function GET(request: NextRequest): Promise<Response> {
   const payload = await getPayload({ config: configPromise })
 

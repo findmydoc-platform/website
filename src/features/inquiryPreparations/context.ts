@@ -4,7 +4,6 @@ import { resolveTransactionalEmailEnvironment } from '@/features/transactionalEm
 
 const PREPARATION_COOKIE = 'findmydoc_inquiry_preparations'
 export const PREPARATION_LIFETIME = 7 * 24 * 60 * 60 * 1000
-// Payload's singleton collection hooks and Next route bundles must share the same request capability.
 const brokerKey = Symbol.for('findmydoc.inquiry-preparations.storage.v1')
 const existing: unknown = Reflect.get(globalThis, brokerKey)
 const storageRequests = (existing ?? new WeakSet<PayloadRequest>()) as WeakSet<PayloadRequest>
@@ -15,7 +14,6 @@ export const guardPreparationOperation: CollectionBeforeOperationHook = ({ req }
   if (!storageRequests.has(req)) throw new APIError('Preparation content is private.', 403)
 }
 
-/** Only the inquiry owner grants Local API access, including privileged reads. */
 export async function withPreparationStorage<T>(req: PayloadRequest, operation: () => Promise<T>): Promise<T> {
   if (storageRequests.has(req)) return operation()
   storageRequests.add(req)

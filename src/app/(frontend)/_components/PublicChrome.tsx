@@ -18,7 +18,11 @@ import { getLanguageSwitcherCopy } from '@/features/languageSwitch/copy'
 import { HeaderLanguageSwitcher } from '@/features/languageSwitch/HeaderLanguageSwitcher.client'
 import { isNonProductionRuntime } from '@/features/runtimePolicy'
 import { projectHoldingFooterGroups, projectHoldingHeaderNavItems } from '@/features/temporaryLandingMode/navigation'
-import { readHoldingViewRequestHeader, readPublicSiteModeRequestHeader } from '@/features/temporaryLandingMode'
+import {
+  isHoldingPlatformView,
+  readHoldingViewRequestHeader,
+  readPublicSiteModeRequestHeader,
+} from '@/features/temporaryLandingMode'
 import { resolveHoldingMode } from '@/features/temporaryLandingMode/resolver'
 import { CLINIC_PARTNER_PATHS, publishedEditorialDestination } from '@/i18n/editorialLandingPaths'
 import { PATIENT_LOGIN_PATH, PATIENT_LOGOUT_PATH } from '@/i18n/patientAuthPath'
@@ -80,9 +84,7 @@ const getFrontendChrome = cache(async () => {
   if (requestHost) {
     try {
       requestUrl = new URL(`http://${requestHost}`)
-    } catch {
-      // Fall back to the configured site origin when the request host is malformed.
-    }
+    } catch {}
   }
   const resolvedMode = requestMode ?? (await resolveHoldingMode(requestUrl)).mode
   const showSiteChrome = holdingView !== 'standalone'
@@ -90,12 +92,19 @@ const getFrontendChrome = cache(async () => {
 
   const personal = requestHeaders.get(PERSONAL_COPY_PREVIEW_HEADER)
   const review = requestHeaders.get(TEAM_COPY_REVIEW_HEADER)
-  const previewHref = previewLinks(requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/', personal, review)
+  const pathname = requestHeaders.get(FRONTEND_PATH_HEADER) ?? '/'
+  const previewHref = previewLinks(pathname, personal, review)
+  const currentPath = pathname.replace(/\/$/, '')
+  const isCurrent = (href?: string) => {
+    if (!href?.startsWith('/') || href.startsWith('//')) return false
+    return href.split(/[?#]/, 1)[0]?.replace(/\/$/, '') === currentPath
+  }
+  const platformView = requestMode === 'holding' && isHoldingPlatformView(requestHeaders)
   const [authData, { locale }] = await Promise.all([
-    personal || review ? null : extractSupabaseUserData({ headers: requestHeaders }),
+    personal || review || platformView ? null : extractSupabaseUserData({ headers: requestHeaders }),
     resolveFrontendLocale(requestHeaders),
   ])
-  const isHoldingPublicView = resolvedMode === 'holding' && authData?.userType !== 'platform'
+  const isHoldingPublicView = resolvedMode === 'holding' && !platformView && authData?.userType !== 'platform'
   const showPreviewBadge = isNonProductionRuntime(process.env)
   const configuredHeaderLogoSrc = process.env.NEXT_PUBLIC_HEADER_LOGO_SRC?.trim() || undefined
   const configuredFooterLogoSrc = process.env.NEXT_PUBLIC_FOOTER_LOGO_SRC?.trim() || undefined
@@ -172,11 +181,19 @@ const getFrontendChrome = cache(async () => {
     })),
     footerLogoSrc,
     headerLogoSrc,
-    headerNavItems: headerNavItems.map((item) => ({
-      ...item,
-      href: previewHref(item.href),
-      subItems: item.subItems?.map((link) => ({ ...link, href: previewHref(link.href) ?? link.href })),
-    })),
+    headerNavItems: headerNavItems.map((item) => {
+      const href = previewHref(item.href)
+      const subItems = item.subItems?.map((link) => {
+        const href = previewHref(link.href) ?? link.href
+        return { ...link, href, current: isCurrent(href) }
+      })
+      return {
+        ...item,
+        href,
+        subItems,
+        current: subItems?.length ? subItems.some((link) => link.current) : isCurrent(href),
+      }
+    }),
     home: {
       ...home,
       href: personal || review ? (previewHref(home.href === '/' ? '/home' : home.href) ?? home.href) : home.href,

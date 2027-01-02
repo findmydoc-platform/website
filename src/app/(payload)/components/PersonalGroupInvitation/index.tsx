@@ -2,7 +2,17 @@
 
 import { useState } from 'react'
 import { useAuth, useDocumentInfo, useForm, useFormModified, useFormProcessing } from '@payloadcms/ui'
-import { PersonalGroupInvitationPanel, type PersonalInvitationContact } from './Panel'
+import type { PersonalInvitationContact } from './contracts'
+import { PersonalGroupInvitationPanel } from './Panel'
+import { preparePersonalGroupInvitation, type PersonalInvitationOutcome } from './preparePersonalGroupInvitation'
+
+const invitationMessages: Record<PersonalInvitationOutcome, string> = {
+  completed: 'This person has already completed their personal invitation.',
+  prepared: 'The personal invitation is prepared for delivery.',
+  inactive: 'The personal account is prepared. Invitation delivery is inactive in this environment.',
+  ineligible: 'No new invitation was prepared. Use the existing invitation or the separate recovery workflow.',
+  deferred: 'The personal account is prepared. Invitation delivery awaits the existing Auth scheduler.',
+}
 
 export function PersonalGroupInvitation() {
   const { id, apiURL } = useDocumentInfo()
@@ -22,34 +32,9 @@ export function PersonalGroupInvitation() {
     setError(undefined)
     setResult(undefined)
     try {
-      const invitationURL = new URL(apiURL, window.location.origin)
-      invitationURL.pathname = `${invitationURL.pathname.replace(/\/$/, '')}/personal-invitation`
-      invitationURL.search = ''
-      invitationURL.hash = ''
-      const response = await fetch(invitationURL.href, {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(contact),
-      })
-      const body = (await response.json().catch(() => undefined)) as
-        { invitation?: string; errors?: { message?: string }[] } | undefined
-      if (!response.ok)
-        throw new Error(body?.errors?.[0]?.message ?? 'Preparation is unconfirmed. Retry the same person.')
-      setResult(
-        body?.invitation === 'completed'
-          ? 'This person has already completed their personal invitation.'
-          : body?.invitation === 'prepared'
-            ? 'The personal invitation is prepared for delivery.'
-            : body?.invitation === 'inactive'
-              ? 'The personal account is prepared. Invitation delivery is inactive in this environment.'
-              : body?.invitation === 'ineligible'
-                ? 'No new invitation was prepared. Use the existing invitation or the separate recovery workflow.'
-                : 'The personal account is prepared. Invitation delivery awaits the existing Auth scheduler.',
-      )
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Preparation is unconfirmed. Retry the same person.')
+      const outcome = await preparePersonalGroupInvitation(apiURL, contact)
+      if ('error' in outcome) setError(outcome.error)
+      else setResult(invitationMessages[outcome.invitation])
     } finally {
       setBusy(false)
       setProcessing(false)

@@ -92,6 +92,7 @@ export const getDemoSeedPolicy = (args: {
 }
 
 export type SeedingCardViewProps = {
+  cardRef?: React.Ref<HTMLDivElement>
   mode: SeedingCardMode
   userType: DashboardUserType
   isPlatformUser: boolean
@@ -200,9 +201,11 @@ export const SeedingCardView: React.FC<SeedingCardViewProps> = (props) => {
   const finalFlushStatus = formatFinalFlushStatus(props.run?.finalFlush)
   const jobSummaries = React.useMemo(() => buildSeedJobSummaries(props.run?.jobs ?? []), [props.run?.jobs])
 
-  React.useEffect(() => {
+  const [previousRunId, setPreviousRunId] = React.useState(runId)
+  if (previousRunId !== runId) {
+    setPreviousRunId(runId)
     setIsQueueCollapsed(false)
-  }, [runId])
+  }
 
   const rootCardStyle: React.CSSProperties = {
     display: 'block',
@@ -463,7 +466,7 @@ export const SeedingCardView: React.FC<SeedingCardViewProps> = (props) => {
   }
 
   return (
-    <div className="card" style={rootCardStyle}>
+    <div ref={props.cardRef} className="card" style={rootCardStyle}>
       <style>{`
         @keyframes seedRunningPulse {
           0%, 100% { opacity: 0.78; }

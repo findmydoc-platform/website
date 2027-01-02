@@ -1,8 +1,6 @@
 import type { Payload, PayloadRequest } from 'payload'
 import { readClinicAccessState } from '@/auth/utilities/clinicAccessState'
 
-// Normalize a clinic identifier into a numeric id if possible.
-// Accepts raw numbers, numeric strings, or prefixed values like "clinic-123".
 export const normalizeClinicId = (value: unknown): number | null => {
   if (value === null || value === undefined) return null
 
@@ -15,12 +13,6 @@ export const normalizeClinicId = (value: unknown): number | null => {
   return Number.isFinite(asNumber) ? asNumber : null
 }
 
-/**
- * Get the clinic ID that a clinic user is assigned to via their ClinicStaff profile
- * @param user - The authenticated user from req.user
- * @param payload - Payload instance from req.payload
- * @returns Promise<number | null> - The clinic ID or null if not found/applicable
- */
 export async function getUserAssignedClinicId(
   user: PayloadRequest['user'],
   payload: Payload,

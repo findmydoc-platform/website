@@ -12,7 +12,6 @@ describe('Clinic group membership endpoint', () => {
 
     await expect(clinicGroupMembershipEndpoint.handler(req)).rejects.toMatchObject({ status: 400 })
 
-    // Payload applies these request-owned response headers when serializing a thrown APIError.
     expect(req.responseHeaders?.get('Cache-Control')).toBe('private, no-store')
     expect(req.responseHeaders?.get('Vary')).toBe('Authorization, Cookie')
     expect(req.responseHeaders?.get('X-Request-ID')).toBe('membership-request')

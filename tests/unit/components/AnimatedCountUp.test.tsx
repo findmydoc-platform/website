@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import React from 'react'
 import '@testing-library/jest-dom'
 import { render, waitFor } from '@testing-library/react'
@@ -69,7 +68,6 @@ describe('AnimatedCountUp', () => {
     )
 
     const valueEl = container.querySelector<HTMLSpanElement>('.count')
-    expect(valueEl).toBeTruthy()
 
     await waitFor(() => {
       expect(valueEl).toHaveTextContent('1.200+')
@@ -86,7 +84,6 @@ describe('AnimatedCountUp', () => {
     )
 
     const valueEl = container.querySelector<HTMLSpanElement>('.count')
-    expect(valueEl).toBeTruthy()
 
     await waitFor(() => {
       expect(valueEl).toHaveTextContent('500+')

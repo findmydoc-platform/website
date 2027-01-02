@@ -12,7 +12,7 @@ export function recipientDigest(
   recipient: CatalogAcceptance,
   key: { version: string; secret: string } = {
     version: 'fake-v1',
-    secret: 'synthetic-mail-binding-key', // pragma: allowlist secret
+    secret: 'synthetic-mail-binding-key',
   },
 ) {
   return `${key.version}:${createHmac('sha256', key.secret)

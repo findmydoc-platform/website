@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/molecules/Link/NavigationLink'
 import type { ReactNode } from 'react'
 
 import { Heading } from '@/components/atoms/Heading'

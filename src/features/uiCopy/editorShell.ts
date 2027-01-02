@@ -100,8 +100,6 @@ export async function serveCopyEditorShell(request: NextRequest) {
     if (content !== null) {
       return new Response(content, { headers: { ...headers, 'Content-Type': `${asset.type}; charset=utf-8` } })
     }
-  } catch {
-    // Keep upstream errors and credentials out of the browser response.
-  }
+  } catch {}
   return new Response(null, { status: 502, headers })
 }

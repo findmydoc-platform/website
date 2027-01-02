@@ -10,7 +10,7 @@ import { slugify } from '@/utilities/slugify'
 import { splitUrlQuery } from '@/utilities/urlParts'
 import { resolveScopedPriceFrom } from './pricing'
 import { extractRelationId } from './relations'
-import type { CityMeta, ClinicPresentationMeta, ClinicRow, ListingComparisonResult } from './types'
+import type { CityMeta, ClinicPresentationMeta, ClinicRow, ListingComparisonResult, ScopedClinicRow } from './types'
 
 const PLACEHOLDER_MEDIA = {
   src: '/images/placeholders/clinic-placeholder.webp',
@@ -105,18 +105,15 @@ export function buildScopedClinicRows({
   clinics,
   selectedCityIds,
   treatmentScope,
-  presentationByClinicId,
   minPriceByTreatmentByClinicId,
 }: {
-  clinics: Clinic[]
+  clinics: Array<ScopedClinicRow['clinic'] & { cityId: number | null }>
   selectedCityIds: Set<number>
   treatmentScope: Set<number> | null
-  presentationByClinicId: Map<number, ClinicPresentationMeta>
   minPriceByTreatmentByClinicId: Map<number, Map<number, number>>
-}): ClinicRow[] {
-  return clinics.flatMap<ClinicRow>((clinic) => {
-    const presentation = presentationByClinicId.get(clinic.id)
-    const cityId = presentation?.cityId ?? null
+}): ScopedClinicRow[] {
+  return clinics.flatMap<ScopedClinicRow>((clinic) => {
+    const { cityId } = clinic
 
     if (selectedCityIds.size > 0 && (!cityId || !selectedCityIds.has(cityId))) {
       return []
@@ -132,8 +129,6 @@ export function buildScopedClinicRows({
       {
         clinic,
         cityId,
-        location: presentation?.location ?? '',
-        locationHref: presentation?.locationHref,
         priceFrom,
       },
     ]

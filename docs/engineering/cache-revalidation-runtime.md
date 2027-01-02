@@ -154,6 +154,8 @@ Redirect rules are cached at rule level, while reference redirect targets resolv
 
 Clinic Detail and Listing Comparison public server data are cached with canonical tags. Draft clinic reads, private favorites, cookies, auth state, preview reads, and request-bound data remain live.
 
+Listing Comparison shares one public catalog across locales, filters and the pages sitemap. Each catalog build gets a new revision. The result cache key includes that revision, the locale and the normalized query. If a price changes while a request is loading clinic cards, the request can only cache its result under the old revision. The next request that reads the rebuilt catalog gets the new price even when the latest source timestamp stays the same.
+
 Listing Comparison resolves tag display names in the requested locale. Tag edits and deletes invalidate the comparison across locales through the collection hook, including when a label reverts to the shared name. Doctor updates invalidate both surfaces, including changes to qualification wording.
 
 Post list, latest-post teasers, and sitemap reads use canonical aggregated-public tags. Paginated post lists do not maintain a path matrix; freshness is owned by tags plus bounded route/Data Cache behavior.

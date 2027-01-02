@@ -125,6 +125,38 @@ describe('Clinic treatment current source access', () => {
     },
   )
 
+  it.each([
+    { target: 9, expected: [8, 9] },
+    { target: 8, expected: [] },
+    { target: null, expected: [] },
+  ])(
+    'protects the old and new catalogue entries together only when moving to $target',
+    async ({ target, expected }) => {
+      const req = {
+        transactionID: Promise.resolve('native-owner'),
+        payload: {
+          db: { sessions: { 'native-owner': {} } },
+          findByID: vi.fn(async () => ({ id: 12 })),
+          find: vi.fn(async ({ collection }) => ({ docs: collection === 'treatments' ? [{ id: target }] : [] })),
+        },
+      } as unknown as PayloadRequest
+      const hook = ClinicTreatments.hooks!.beforeChange!.at(-1)!
+      await hook({
+        req,
+        data: { active: false, treatment: target },
+        originalDoc: { id: 43, clinic: 12, treatment: 8, active: true },
+        operation: 'update',
+        context: {},
+        collection: ClinicTreatments,
+      } as unknown as Parameters<typeof hook>[0])
+      const keys = expected.map((id) => 'notification-authorization:treatment:' + id)
+      expect(source.barrier.mock.calls.map(([, held]) => held)).toEqual([
+        ['notification-authorization:clinic:12'],
+        ...(keys.length ? [keys] : []),
+      ])
+    },
+  )
+
   it('denies an update whose stored clinic is absent even when input supplies a clinic', async () => {
     const req = request()
     const hook = ClinicTreatments.hooks!.beforeChange!.at(-1)!

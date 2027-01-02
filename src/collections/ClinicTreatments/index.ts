@@ -9,8 +9,12 @@ import {
   guardClinicTreatmentChange,
   verifyClinicTreatmentOperation,
 } from '@/features/clinicDashboard/treatments/authorization'
-import { updateAveragePriceAfterChange } from './hooks/updateAveragePriceAfterChange'
-import { updateAveragePriceAfterDelete } from './hooks/updateAveragePriceAfterDelete'
+import {
+  prepareAveragePrices,
+  collectPriceChange,
+  collectPriceDeletion,
+  updateAveragePrices,
+} from './hooks/updateAveragePrices'
 import { stableIdBeforeChangeHook, stableIdField } from '@/collections/common/stableIdField'
 import { revalidateClinicTreatmentChange, revalidateClinicTreatmentDelete } from '@/hooks/revalidateClinicSurfaces'
 import { normalizeClinicTreatmentPrice, validateClinicTreatmentPrice } from './priceValidation'
@@ -36,12 +40,12 @@ export const ClinicTreatments: CollectionConfig = {
   },
   timestamps: true,
   hooks: {
-    beforeOperation: [guardClinicTreatmentOperation],
+    beforeOperation: [guardClinicTreatmentOperation, prepareAveragePrices],
     beforeChange: [stableIdBeforeChangeHook, guardClinicTreatmentChange],
     beforeDelete: [guardOfferDelete],
-    afterOperation: [verifyClinicTreatmentOperation],
-    afterChange: [updateAveragePriceAfterChange, revalidateClinicTreatmentChange],
-    afterDelete: [updateAveragePriceAfterDelete, revalidateClinicTreatmentDelete],
+    afterOperation: [verifyClinicTreatmentOperation, updateAveragePrices],
+    afterChange: [collectPriceChange, revalidateClinicTreatmentChange],
+    afterDelete: [collectPriceDeletion, revalidateClinicTreatmentDelete],
   },
   fields: [
     stableIdField(),

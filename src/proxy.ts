@@ -6,6 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { isPlatformUser } from '@/auth/utilities/supabaseAuthPolicy'
 import { prepareSupabaseSessionUser } from '@/auth/utilities/sessionAuthentication'
 import { approveHoldingStaff } from '@/auth/workspace/holding'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 import { personalCopyPreviewRequest, PERSONAL_COPY_PREVIEW_HEADER } from '@/features/uiCopy/author/contract'
 import { COPY_EDITOR_SHELL_ROOT, copyEditorBrowserMode, vercelCopyEditor } from '@/features/uiCopy/editorOrigins'
 import {
@@ -76,8 +77,11 @@ const getHoldingSession = async (request: NextRequest) => {
         setAll() {},
       },
     })
-    return await prepareSupabaseSessionUser(supabase.auth, undefined, (user, sessionId) =>
-      approveHoldingStaff(user, sessionId, request.headers),
+    return await prepareSupabaseSessionUser(
+      supabase.auth,
+      undefined,
+      (user, sessionId) => approveHoldingStaff(user, sessionId, request.headers),
+      () => staffPasswordAllowed(undefined, request.headers),
     )
   } catch {
     return null

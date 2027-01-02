@@ -492,6 +492,14 @@ describe('POST /api/auth/register/clinic', () => {
 
     expect(res.status).toBe(400)
     expect(json.error).toBe('Invalid medicalSpecialties')
+    expect(findMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'medical-specialties',
+        joins: false,
+        overrideAccess: false,
+        where: { parentSpecialty: { exists: false } },
+      }),
+    )
     expect(serviceMocks.submit).not.toHaveBeenCalled()
   })
 })

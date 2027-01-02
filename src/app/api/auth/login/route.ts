@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/auth/utilities/supaBaseServer'
+import { createVerificationClient, revokePendingSession } from '@/auth/utilities/supaBaseServer'
+import { staffPasswordAllowed } from '@/auth/workspace/staffPolicy'
 import { getSupabaseLogger } from '@/auth/utilities/supabaseLogger'
 import { z } from 'zod'
 import { toLoggedError } from '@/utilities/logging/shared'
@@ -32,14 +33,17 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password, allowedUserTypes } = validation.data
-    const supabase = await createClient()
+    const denied = () => NextResponse.json({ error: 'Sign-in unavailable.' }, { status: 403 })
+    if (!allowedUserTypes.includes('patient') && !(await staffPasswordAllowed(undefined, request.headers)))
+      return denied()
+    const supabase = createVerificationClient()
 
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
 
-    if (authError || !authData.user) {
+    if (authError || !authData.user || !authData.session?.access_token) {
       return NextResponse.json(
         {
           error: authError?.message || 'Authentication failed',
@@ -49,8 +53,12 @@ export async function POST(request: NextRequest) {
     }
 
     const tokenUserType = authData.user.app_metadata?.user_type
-    if (!allowedUserTypes.includes(tokenUserType)) {
-      await supabase.auth.signOut()
+    if (
+      !allowedUserTypes.includes(tokenUserType) ||
+      (tokenUserType === 'platform' && !(await staffPasswordAllowed(undefined, request.headers)))
+    ) {
+      await revokePendingSession(authData.session.access_token).catch(() => undefined)
+      if (tokenUserType === 'platform') return denied()
 
       const allowedTypesText = allowedUserTypes.join(' or ')
       return NextResponse.json(
@@ -61,6 +69,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (!(await supabase.commitSession())) return denied()
     const redirectUrl = tokenUserType === 'patient' ? '/patient/inquiries' : '/admin'
 
     if (tokenUserType === 'patient' && authData.session) {

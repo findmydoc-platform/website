@@ -1472,3 +1472,70 @@ export const readInquiryModerationState = async (
     restrictedMessages,
   }
 }
+
+export const readInquiryQueueModeration = async (
+  req: PayloadRequest,
+  inquiryIds: RelationId[],
+  actor: { id: RelationId; kind: 'clinic' | 'patient' },
+) => {
+  const now = Date.now()
+  const restrictedConversations = new Set<string>()
+  const restrictedMessageIds = new Set<string>()
+  const restrictedAttachmentIds = new Set<string>()
+  let identitySuspended = false
+  for (let page = 1; ; page++) {
+    const result = await req.payload.find({
+      collection: 'inquiryModerationCases',
+      depth: 0,
+      limit: 100,
+      overrideAccess: true,
+      page,
+      req,
+      select: {
+        affectedActorKind: true,
+        affectedClinicStaff: true,
+        affectedPatient: true,
+        appealOutcome: true,
+        decisionOutcome: true,
+        effectiveUntil: true,
+        inquiry: true,
+        measureEndedAt: true,
+        targetAttachment: true,
+        targetMessage: true,
+        targetType: true,
+      },
+      sort: 'id',
+      where: {
+        and: [
+          { decisionAt: { exists: true } },
+          {
+            or: [
+              { inquiry: { in: inquiryIds } },
+              {
+                and: [
+                  { decisionOutcome: { equals: 'identity-messaging-suspended' } },
+                  actor.kind === 'patient'
+                    ? { affectedPatient: { equals: actor.id } }
+                    : { affectedClinicStaff: { equals: actor.id } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    for (const record of result.docs) {
+      if (!activeMeasure(record, now)) continue
+      if (record.decisionOutcome === 'identity-messaging-suspended' && affectedCurrentActor(record, actor)) {
+        identitySuspended = true
+      } else if (record.decisionOutcome === 'conversation-restricted') {
+        restrictedConversations.add(String(relationId(record.inquiry)))
+      } else if (record.decisionOutcome === 'content-restricted') {
+        if (record.targetType === 'message') restrictedMessageIds.add(String(relationId(record.targetMessage)))
+        if (record.targetType === 'attachment') restrictedAttachmentIds.add(String(relationId(record.targetAttachment)))
+      }
+    }
+    if (!result.hasNextPage) break
+  }
+  return { identitySuspended, restrictedAttachmentIds, restrictedConversations, restrictedMessageIds }
+}

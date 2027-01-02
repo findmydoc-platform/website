@@ -42,7 +42,7 @@ export default async function PatientRegistrationPage({
   if (preparation && inquiry) registrationSuccessQuery.set('inquiry', inquiry)
 
   return (
-    <PublicAuthRouteShell>
+    <PublicAuthRouteShell className="px-[min(1.25rem,20px)] sm:px-6">
       <PatientRegistrationForms
         locale={locale}
         targets={{

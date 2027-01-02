@@ -92,7 +92,7 @@ function mountButton(client: GoogleButtons, target: HTMLDivElement) {
   }
 }
 
-export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNode; redirectPath: string }) {
+export function WorkspaceSignIn({ children, redirectPath }: { children?: ReactNode; redirectPath: string }) {
   const router = useRouter()
   const [ready, setReady] = useState(false)
   const [stage, setStage] = useState<Stage>('loading')
@@ -255,15 +255,19 @@ export function WorkspaceSignIn({ children, redirectPath }: { children: ReactNod
             )}
           </div>
         )}
-        <div className="flex items-center gap-3 text-sm text-secondary">
-          <span className="h-px flex-1 bg-border" />
-          Or use your password
-          <span className="h-px flex-1 bg-border" />
-        </div>
+        {children && (
+          <div className="flex items-center gap-3 text-sm text-secondary">
+            <span className="h-px flex-1 bg-border" />
+            Or use your password
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        )}
       </div>
-      <fieldset disabled={checking} className="min-w-0">
-        {children}
-      </fieldset>
+      {children && (
+        <fieldset disabled={checking} className="min-w-0">
+          {children}
+        </fieldset>
+      )}
     </>
   )
 }

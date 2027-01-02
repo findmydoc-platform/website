@@ -22,50 +22,23 @@ export { ClinicNotificationError } from './errors'
 
 const batchSize = 100
 
-async function upperBound(
-  req: PayloadRequest,
-  collection: 'clinicNotificationOccurrences' | 'clinicNotificationReadReceipts',
-  where: Where,
-) {
-  const result = await req.payload.find({
-    collection,
-    where,
-    depth: 0,
-    limit: 1,
-    sort: '-id',
-    pagination: false,
-    select: { createdAt: true },
-    overrideAccess: true,
-    req,
-  })
-  return result.docs[0]?.id
-}
-
 async function readOccurrences(req: PayloadRequest, where: Where) {
-  const upperId = await upperBound(req, 'clinicNotificationOccurrences', where)
   const occurrences: ClinicNotificationOccurrence[] = []
-  if (upperId === undefined) return occurrences
-  let lastId: number | undefined
+  let beforeId: number | undefined
   for (;;) {
     const { docs }: { docs: ClinicNotificationOccurrence[] } = await req.payload.find({
       collection: 'clinicNotificationOccurrences',
-      where: {
-        and: [
-          where,
-          { id: { less_than_equal: upperId } },
-          ...(lastId === undefined ? [] : [{ id: { greater_than: lastId } }]),
-        ],
-      },
+      where: beforeId === undefined ? where : { and: [where, { id: { less_than: beforeId } }] },
       depth: 0,
       limit: batchSize,
-      sort: 'id',
+      sort: '-id',
       pagination: false,
       overrideAccess: true,
       req,
     })
     occurrences.push(...docs)
-    lastId = docs.at(-1)?.id
-    if (docs.length < batchSize || lastId === upperId) return occurrences
+    if (docs.length < batchSize) return occurrences.reverse()
+    beforeId = docs.at(-1)!.id
   }
 }
 
@@ -77,13 +50,28 @@ async function readPersonalReadTimes(
   const readTimes = new Map<number, string>()
   if (!occurrences.length) return readTimes
   const reader = { clinicStaff: { equals: staffId } }
-  const upperId = await upperBound(req, 'clinicNotificationReadReceipts', reader)
-  if (upperId === undefined) return readTimes
+  const filters: Where[] = [reader]
+  if (occurrences.length > batchSize) {
+    const latest = await req.payload.find({
+      collection: 'clinicNotificationReadReceipts',
+      where: reader,
+      depth: 0,
+      limit: 1,
+      sort: '-id',
+      pagination: false,
+      select: { createdAt: true },
+      overrideAccess: true,
+      req,
+    })
+    const upperId = latest.docs[0]?.id
+    if (upperId === undefined) return readTimes
+    filters.push({ id: { less_than_equal: upperId } })
+  }
   for (let offset = 0; offset < occurrences.length; offset += batchSize) {
     const ids = occurrences.slice(offset, offset + batchSize).map(({ id }) => id)
     const result = await req.payload.find({
       collection: 'clinicNotificationReadReceipts',
-      where: { and: [reader, { id: { less_than_equal: upperId } }, { occurrence: { in: ids } }] },
+      where: { and: [...filters, { occurrence: { in: ids } }] },
       select: { occurrence: true, readAt: true },
       depth: 0,
       limit: ids.length,

@@ -29,14 +29,21 @@ describe('callback with the Supabase server client and offline Auth HTTP respons
     vi.unstubAllGlobals()
   })
 
-  it.each(['invite', 'oauth'])(
-    'consumes an invitation exactly once and only publishes the direct %s result when eligible',
-    async (method) => {
+  const scenarios = [
+    { method: 'invite', userType: 'patient', blocked: false },
+    { method: 'oauth', userType: 'platform', blocked: true },
+    { method: 'invite', userType: 'platform', blocked: true },
+  ]
+  it.each(scenarios)(
+    'publishes only eligible $method invitations for $userType after staff password closure',
+    async ({ method, userType, blocked }) => {
+      vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      const revoke = method === 'invite' && blocked
       const requests: Request[] = []
       vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
         const request = new Request(input, init)
         requests.push(request)
-        if (requests.length > 1) return Response.json({}, { status: 503 })
+        if (requests.length > 1) return new Response(null, { status: 204 })
         const claims = {
           ...syntheticSessionClaims(subject, method).data?.claims,
           iss: 'https://example.supabase.co/auth/v1',
@@ -47,7 +54,7 @@ describe('callback with the Supabase server client and offline Auth HTTP respons
           refresh_token: 'offline',
           expires_in: 3600,
           token_type: 'bearer',
-          user: account,
+          user: { ...account, app_metadata: { ...account.app_metadata, user_type: userType } },
         })
       })
       const staged = await GET(
@@ -67,14 +74,15 @@ describe('callback with the Supabase server client and offline Auth HTTP respons
           body: JSON.stringify({ flowId }),
         }),
       )
-      expect(requests).toHaveLength(1)
+      expect(requests).toHaveLength(revoke ? 2 : 1)
+      if (revoke) expect(requests[1]!.url).toBe('https://example.supabase.co/auth/v1/logout?scope=local')
       expect(requests[0]!.url).toBe('https://example.supabase.co/auth/v1/verify')
       expect(requests[0]!.method).toBe('POST')
       expect(requests[0]!.redirect).toBe('error')
       expect(requests[0]!.cache).toBe('no-store')
       expect(await requests[0]!.json()).toMatchObject({ token_hash: 'offline', type: 'invite' })
       expect(result.headers.get('cache-control')).toBe('private, no-store')
-      if (method === 'oauth') {
+      if (blocked) {
         expect(result.status).toBe(400)
         expect(cookieStore.set).not.toHaveBeenCalled()
       } else {
@@ -88,45 +96,57 @@ describe('callback with the Supabase server client and offline Auth HTTP respons
     },
   )
 
-  it.each(['invite', 'oauth'])('exchanges the code and only publishes an eligible %s session', async (method) => {
-    const claims = {
-      ...syntheticSessionClaims(subject, method).data?.claims,
-      exp: Math.floor(Date.now() / 1000) + 3600,
-    }
-    const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode(claims), encode('offline')].join('.')
-    const exchange = vi.fn()
-    const userLookup = vi.fn()
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init)
-      const url = new URL(request.url)
-      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce') {
-        exchange(await request.json())
-        return Response.json({
-          access_token: token,
-          refresh_token: 'offline',
-          expires_in: 3600,
-          token_type: 'bearer',
-          user: account,
-        })
+  it.each(scenarios)(
+    'publishes only eligible $method codes for $userType after staff password closure',
+    async ({ method, userType, blocked }) => {
+      vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      const revocations: string[] = []
+      const claims = {
+        ...syntheticSessionClaims(subject, method).data?.claims,
+        exp: Math.floor(Date.now() / 1000) + 3600,
       }
-      if (url.pathname === '/auth/v1/user') {
-        userLookup(request.headers.get('authorization'))
-        return Response.json(account)
-      }
-      return Response.json({}, { status: 400 })
-    })
-    const result = await GET(new NextRequest('http://localhost/auth/callback?code=offline&next=/auth/invite/complete'))
-    expect(exchange).toHaveBeenCalledWith({ auth_code: 'offline', code_verifier: 'offline-challenge' })
-    expect(userLookup).toHaveBeenCalledWith(`Bearer ${token}`)
-    expect(result.headers.get('cache-control')).toBe('private, no-store')
-    if (method === 'oauth') {
-      expect(result.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
-      expect(cookieStore.set).not.toHaveBeenCalled()
-    } else {
-      expect(result.headers.get('location')).toMatch(
-        /^http:\/\/localhost\/auth\/invite\/complete#invitation=[a-f0-9]{64}$/,
+      const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode(claims), encode('offline')].join('.')
+      const exchange = vi.fn()
+      const userLookup = vi.fn()
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init)
+        const url = new URL(request.url)
+        if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce') {
+          exchange(await request.json())
+          return Response.json({
+            access_token: token,
+            refresh_token: 'offline',
+            expires_in: 3600,
+            token_type: 'bearer',
+            user: { ...account, app_metadata: { ...account.app_metadata, user_type: userType } },
+          })
+        }
+        if (url.pathname === '/auth/v1/logout') {
+          revocations.push(url.searchParams.get('scope')!)
+          return new Response(null, { status: 204 })
+        }
+        if (url.pathname === '/auth/v1/user') {
+          userLookup(request.headers.get('authorization'))
+          return Response.json({ ...account, app_metadata: { ...account.app_metadata, user_type: userType } })
+        }
+        return Response.json({}, { status: 400 })
+      })
+      const result = await GET(
+        new NextRequest('http://localhost/auth/callback?code=offline&next=/auth/invite/complete'),
       )
-      expect(cookieStore.set).toHaveBeenCalledWith(storage, expect.stringMatching(/^base64-/), expect.any(Object))
-    }
-  })
+      expect(revocations).toEqual(method === 'invite' && blocked ? ['local'] : [])
+      expect(exchange).toHaveBeenCalledWith({ auth_code: 'offline', code_verifier: 'offline-challenge' })
+      expect(userLookup).toHaveBeenCalledWith(`Bearer ${token}`)
+      expect(result.headers.get('cache-control')).toBe('private, no-store')
+      if (blocked) {
+        expect(result.headers.get('location')).toBe('http://localhost/admin/login?message=auth_callback_failed')
+        expect(cookieStore.set).not.toHaveBeenCalled()
+      } else {
+        expect(result.headers.get('location')).toMatch(
+          /^http:\/\/localhost\/auth\/invite\/complete#invitation=[a-f0-9]{64}$/,
+        )
+        expect(cookieStore.set).toHaveBeenCalledWith(storage, expect.stringMatching(/^base64-/), expect.any(Object))
+      }
+    },
+  )
 })

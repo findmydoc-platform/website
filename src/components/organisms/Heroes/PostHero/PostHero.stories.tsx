@@ -151,19 +151,13 @@ const brokenHeroImageBase: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const heroImage = canvas.getByAltText('Broken post hero image')
-
-    if (!heroImage.getAttribute('src')?.includes('blog-placeholder-1600-900')) {
-      fireEvent.error(heroImage)
-    }
+    const original = canvas.queryByAltText('Broken post hero image')
+    if (original) fireEvent.error(original)
 
     await waitFor(() => {
-      const imageSources = [
-        heroImage.getAttribute('src') ?? '',
-        heroImage.getAttribute('srcset') ?? '',
-        heroImage instanceof HTMLImageElement ? heroImage.currentSrc : '',
-      ].join(' ')
-      expect(imageSources).toContain('blog-placeholder-1600-900')
+      const replacement = canvasElement.querySelector('img[data-image-replacement]')
+      expect(replacement).toHaveAttribute('alt', '')
+      expect(replacement).toHaveAttribute('src', expect.stringContaining('blog-placeholder-1600-900'))
     })
   },
 }

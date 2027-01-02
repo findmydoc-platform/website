@@ -46,7 +46,7 @@ The ranges declared by glob 15, TypeScript ESLint and ts-morph accept `minimatch
 
 ### Stryker file selection
 
-Stryker core 10.1.1 requests minimatch `~10.2.4`. The scoped override selects `11.0.31` to cover [compile time](https://github.com/advisories/GHSA-p9q2-3w37-w9wr), [pattern expansion](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). Remove it when Stryker accepts a patched version. Verify file selection and the registered mutation tests after upgrades.
+Stryker core 10.2.0 requests minimatch `~10.2.4`. The scoped override selects `11.0.31` to cover [compile time](https://github.com/advisories/GHSA-p9q2-3w37-w9wr), [pattern expansion](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). Remove it when Stryker accepts a patched version. Verify file selection and the registered mutation tests after upgrades.
 
 ### Preview toolbar
 

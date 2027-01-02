@@ -119,16 +119,24 @@ serving and stop.
    release runner. Never redispatch a successful application or accept a run title as proof.
 2. Hold both Production domains, account automation, mail acceptance and delivery. Drain previous workers,
    requests, queues and retries. Reconcile outstanding provider calls and recovery executions under
-   [ADR 034](adrs/034-adr-website-recovery-execution-exclusion.md). Retire incompatible historical access paths.
-   Bind the Production reader only to the exact staged Website deployment and verify the binding.
-3. Use the private Ops procedure to compare the previous [decision and cutover record](../src/auth/actions/protocol/storage.ts)
+   [ADR 034](adrs/034-adr-website-recovery-execution-exclusion.md).
+3. Before promotion, test the current pair under this hold. The Clinic Dashboard server at
+   `https://clinics.findmydoc.eu` targets only `https://findmydoc.eu` in Production. Send one authorized
+   and one unauthorized request from that server. Verify that the [Website API](integrations/clinic-dashboard-api.md)
+   receives both, accepts the first and rejects the second. A browser check or a rejection before the API
+   cannot prove this. Never reuse Preview credentials. If either check fails or lacks evidence, leave both
+   domains on the current pair and stop.
+4. Retire incompatible historical access paths. Bind the Production reader only to the exact staged
+   Website deployment and verify the binding. Use the private Ops procedure to compare the previous
+   [decision and cutover record](../src/auth/actions/protocol/storage.ts)
    with independent evidence. Only a verified first baseline can start without a decision. Review the dry run,
    authorize the exact [phase](../src/auth/workspace/staffRelease.ts) and verify the result in a fresh read.
    Keep approvals, revisions and account details private. No request, migration or startup task selects a phase.
-4. Before the first promotion, verify the `password` decision with no recovery guard or cutover marker.
+5. Before the first promotion, verify the `password` decision with no recovery guard or cutover marker.
    After cutover, every replacement requires a fresh `google-only` decision, the installed guard and the
-   original marker. Promote both approved deployments under protection. Verify `https://findmydoc.eu`
-   and `https://clinics.findmydoc.eu`. Test allowed and denied Dashboard requests to the matching Website API.
+   original marker. Promote both approved deployments under protection. Before confirming routing, verify
+   that `https://findmydoc.eu` and `https://clinics.findmydoc.eu` serve the new pair. Repeat both server-side
+   API checks through these protected Production domains.
    On the password baseline, verify staff sign-in and recovery and rejection of Google staff sessions.
 
 ### Switch and recover

@@ -37,6 +37,7 @@ The Website uses StrykerJS and its Vitest runner to check how well existing test
 | `workspace-revision`, `workspace-revocation` | Role changes invalidate earlier approvals. A concurrent check can revoke access or apply a newer role without reopening an invalidated session. Revocation blocks older positive checks. Parallel sign-ins with the same role can complete after reactivation. Older denials cannot revoke their approvals. |
 | `workspace-grant-hook`, `workspace-new-grants`, `workspace-capabilities` | After the privilege guard, the grant hook checks the current role and capabilities under the staff lock. It rejects stale edits and versions each new grant in the same transaction, even when Google sign-in is disabled. |
 | `workspace-cleanup` | Approval requires the correct staff ID, role and grants. An Admin downgrade or a change between specialist roles clears both grants. A promotion or unchanged role preserves them unless a pending removal covers an existing grant. Cleanup preserves grants committed after the confirmed loss. |
+| `review-projection-completeness`, `review-detail-scope`, `review-doctor-rating-impact`, `review-unknown-dependencies` | A visible review change refreshes the previous and current clinics and any affected doctor's practice. Missing public fields or unresolved relations require the broader refresh. |
 
 ## Check and report changes
 

@@ -48,7 +48,7 @@
       "dependencies": []
     },
     "comparison-tag-invalidation": {
-      "mutate": "src/utilities/cacheRevalidation/planner.ts:466-469",
+      "mutate": "src/utilities/cacheRevalidation/planner.ts:476-479",
       "tests": [
         "tests/unit/hooks/revalidateClinicSurfaces.test.ts",
         "tests/unit/utilities/cacheRevalidation/listingTaxonomies.test.ts"
@@ -61,8 +61,57 @@
         "tests/unit/helpers/testHelpers.ts"
       ]
     },
+    "review-detail-scope": {
+      "mutate": "src/utilities/cacheRevalidation/planner.ts:448-455",
+      "tests": [
+        "tests/unit/hooks/revalidateClinicRelatedCollections.test.ts",
+        "tests/unit/utilities/cacheRevalidation/reviewDetailScope.test.ts"
+      ],
+      "dependencies": [
+        "src/collections/reviews/publicProjection.ts",
+        "src/hooks/revalidateClinicSurfaces.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/clinicDetail/serverData/getClinicDetailServerData.ts",
+        "src/utilities/listingComparison/serverData/getListingComparisonServerData.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "review-projection-completeness": {
+      "mutate": "src/collections/reviews/publicProjection.ts:252-257",
+      "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],
+      "dependencies": [
+        "src/hooks/revalidateClinicSurfaces.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "review-doctor-rating-impact": {
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:711-712",
+      "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],
+      "dependencies": [
+        "src/collections/reviews/publicProjection.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
+    "review-unknown-dependencies": {
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:722-722",
+      "tests": ["tests/unit/hooks/revalidateClinicRelatedCollections.test.ts"],
+      "dependencies": [
+        "src/collections/reviews/publicProjection.ts",
+        "src/utilities/cachePolicy/index.ts",
+        "src/utilities/cacheRevalidation/executor.ts",
+        "src/utilities/cacheRevalidation/planner.ts",
+        "tests/unit/helpers/testHelpers.ts"
+      ]
+    },
     "tag-cache-hooks": {
-      "mutate": "src/hooks/revalidateClinicSurfaces.ts:812-813",
+      "mutate": "src/hooks/revalidateClinicSurfaces.ts:851-852",
       "tests": ["tests/unit/hooks/revalidateClinicSurfaces.test.ts"],
       "dependencies": [
         "src/collections/Tags.ts",

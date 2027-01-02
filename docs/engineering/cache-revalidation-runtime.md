@@ -158,6 +158,15 @@ Listing Comparison shares one public catalog across locales, filters and the pag
 
 Listing Comparison resolves tag display names in the requested locale. Tag edits and deletes invalidate the comparison across locales through the collection hook, including when a label reverts to the shared name. Doctor updates invalidate both surfaces, including changes to qualification wording.
 
+[Review hooks](../../src/hooks/revalidateClinicSurfaces.ts) compare the public review before and after each write.
+A move refreshes the old and new public clinic profiles. A change to the stars, doctor or public visibility also
+refreshes the public clinics of the affected active doctors. Private moderation notes alone trigger no refresh.
+
+The [planner](../../src/utilities/cacheRevalidation/planner.ts) expires each affected clinic's slug and detail tags
+and both language paths. It also expires the Listing Comparison and pages sitemap tags. If a partial write result
+or a failed lookup leaves dependencies unknown, the planner keeps the broad `collection:reviews` and
+`surface:clinic-detail` tags. It still refreshes any known clinic paths.
+
 Post list, latest-post teasers, and sitemap reads use canonical aggregated-public tags. Paginated post lists do not maintain a path matrix; freshness is owned by tags plus bounded route/Data Cache behavior.
 
 Seed imports suppress per-record public revalidation through `disableRevalidate`. A run that wrote public-affecting data emits one terminal `seed-final-flush` plan that aggregates affected collections, globals, surfaces, sitemaps, and discovery IDs. A `platformContentMedia` write adds its published Page, Post, landing-page, and sitemap consumers to that plan.

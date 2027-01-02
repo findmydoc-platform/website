@@ -4,14 +4,19 @@ Supabase creates and manages external identities. Payload stores the direct appl
 
 ## Staff Provisioning
 
-The trusted operations workflow creates, repairs and deletes platform staff. It checks that no patient or clinic
+For approved test environments, the trusted operations workflow creates and repairs platform staff. It checks that no patient or clinic
 staff principal uses the Supabase ID, sets the Supabase classification to `platform` and creates or updates
 the matching `platformStaff` document. The default role for this workflow is `support`.
+Production rollout requires [Platform User Ensure](https://github.com/findmydoc-platform/ops/issues/196) to
+perform read-only checks. It must report missing, ambiguous or mismatched identities without changing a record
+or requesting access email. Deletion remains a separate operation.
 
 ### First Workspace sign-in
 
-In Development and protected Preview, the [Google sign-in handler](authentication-system.md#sign-in-and-role-check)
-can provision platform staff after the server verifies the identity and one direct role assignment.
+In Development, protected Preview and the approved [Google-only phase](authentication-system.md#production-staff-access)
+of Production, the [Google sign-in handler](authentication-system.md#sign-in-and-role-check)
+can provision platform staff after the server verifies the identity and selects a
+[role from direct group memberships](authentication-system.md#workspace-role-changes).
 Password sign-in, ordinary API requests and the shared authentication strategy cannot create platform staff.
 
 The server checks the Supabase user ID and the [normalized email address](../../src/auth/utilities/emailNormalization.ts)
@@ -20,10 +25,10 @@ converting it to lowercase. Aliases that deliver to the same inbox keep their ow
 
 | Match | Result |
 | --- | --- |
-| Neither the ID nor the address is in use | The trusted server creates one staff record with the role from the group and no additional capabilities. |
-| One platform staff record matches both values and the role | The server reuses the record with its ID, capabilities and content associations intact. |
+| Neither the ID nor the address is in use | The trusted server creates one staff record with the selected role and no additional capabilities. |
+| One platform staff record matches both values | The server reuses the record, preserves its ID and content associations and applies the selected role when it approves the session. |
 | A patient or clinic staff record matches either value | The server denies sign-in without converting the account. A clinic reservation for the address counts even before it has a Supabase ID. |
-| Only one value matches a platform staff record, multiple records match or the role differs | The server denies sign-in and leaves the records unchanged. |
+| Only one value matches a platform staff record or multiple records match | The server denies sign-in and leaves the records unchanged. |
 
 If the staff record or Supabase classification is missing, the [provisioning handler](../../src/auth/workspace/provisioning.ts)
 starts a Payload transaction. It [reserves two unique keys](../../src/auth/utilities/principalReservation.ts) in
@@ -39,8 +44,18 @@ any missing staff record. The write must use the reserved identity and the origi
 The handler verifies the reservations and deletes the temporary rows before commit.
 
 Before it [approves the session](authentication-system.md#session-lifetime), the server rereads the Supabase
-identity and confirms that the stored staff ID and role still match. This check also applies when an existing
-platform account and staff record required no write.
+identity. The original staff ID must still match. If the role changed during the check, the server
+verifies the [concurrent Workspace decision](authentication-system.md#workspace-role-changes) against
+the current record. These checks also apply when provisioning required no write. If the selected role
+differs, the approval transaction updates it and
+[clears both capabilities on a downgrade or a switch between specialist roles](authentication-system.md#workspace-role-changes).
+A promotion or unchanged role preserves existing grants unless a previous removal is pending.
+
+If a previous check confirmed the loss of every role group and [capability removal](authentication-system.md#revocation-and-capability-removal)
+is still pending, Payload must finish that removal in the transaction that approves the session.
+It clears each grant covered by a confirmed loss and preserves grants committed after the last applicable
+database read, including a new grant of the same right. A separate downgrade or switch between specialist
+roles still clears both capabilities.
 
 If Supabase accepts a classification change but the response is lost, the classification can persist without
 a Payload record. A staff record can also persist if session approval fails. A new sign-in repeats the identity
@@ -99,5 +114,6 @@ lifecycle state retries the same Supabase operation. Authorization fails closed 
 resolve to the same eligible principal. No runtime path promises immediate invalidation of an already-issued Supabase
 access token.
 
-The operations workflow still owns platform-staff production writes. Clinic staff creation and lifecycle synchronization
-are owned by the clinic onboarding service and Payload lifecycle hooks.
+Only the existing administrator can use the Production [continuity trial](authentication-system.md#production-staff-access).
+Regular Production onboarding starts after the Google-only cutover. The clinic onboarding service and Payload
+lifecycle hooks continue to own clinic staff creation and synchronization.

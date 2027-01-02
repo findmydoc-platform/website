@@ -105,14 +105,32 @@ async function readPublicPairs(req: PayloadRequest, clinicIds?: number[]) {
   return { active, updatedAt }
 }
 
+type PublicPairScope = {
+  readonly clinicIds: number[]
+  snapshot?: ReturnType<typeof readPublicPairs>
+}
+
+const scopesKey = Symbol.for('findmydoc.clinic-pairs.public-reads.v1')
+const existingScopes: unknown = Reflect.get(globalThis, scopesKey)
+const scopes = (existingScopes ?? new WeakMap<object, PublicPairScope>()) as WeakMap<object, PublicPairScope>
+if (!existingScopes)
+  Object.defineProperty(globalThis, scopesKey, { value: scopes, writable: false, configurable: false })
+
+function readScopedPairs(req: PayloadRequest, scope: PublicPairScope) {
+  return (scope.snapshot ??= readPublicPairs(req, scope.clinicIds))
+}
+
 export class PublicPairRead {
-  private snapshot?: ReturnType<typeof readPublicPairs>
-  constructor(private readonly clinicIds: number[]) {}
+  readonly #scope: PublicPairScope
+  constructor(clinicIds: number[]) {
+    this.#scope = { clinicIds: [...clinicIds] }
+    scopes.set(this, this.#scope)
+  }
   read(req: PayloadRequest) {
-    return (this.snapshot ??= readPublicPairs(req, this.clinicIds))
+    return readScopedPairs(req, this.#scope)
   }
   async timestamps() {
-    return (await this.snapshot)?.updatedAt ?? []
+    return (await this.#scope.snapshot)?.updatedAt ?? []
   }
 }
 
@@ -120,8 +138,9 @@ export async function publicPairAccess(
   req: PayloadRequest,
   collection: 'doctors' | 'clinictreatments' | 'doctortreatments' | 'doctorspecialties',
 ) {
-  const scoped = req.context?.publicPairRead
-  const { active } = await (scoped instanceof PublicPairRead ? scoped.read(req) : readPublicPairs(req))
+  const reader = req.context?.publicPairRead
+  const scope = reader && typeof reader === 'object' ? scopes.get(reader) : undefined
+  const { active } = await (scope ? readScopedPairs(req, scope) : readPublicPairs(req))
   const ids = new Set<number>()
   for (const pair of active) {
     ids.add(

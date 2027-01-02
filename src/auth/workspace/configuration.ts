@@ -1,12 +1,16 @@
 import { z } from 'zod'
 
-const origins = { development: 'http://localhost:3000', preview: 'https://preview.findmydoc.eu' } as const
+const origins = {
+  development: 'http://localhost:3000',
+  preview: 'https://preview.findmydoc.eu',
+  production: 'https://findmydoc.eu',
+} as const
 export const workspaceRoles = ['admin', 'support', 'content-manager'] as const
 export type WorkspaceRole = (typeof workspaceRoles)[number]
 
 const group = z.email().toLowerCase().endsWith('@findmydoc.eu')
-const config = z
-  .object({
+export const workspaceSettings = z
+  .strictObject({
     clientId: z.string().regex(/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/),
     groups: z.strictObject({ admin: group, support: group, 'content-manager': group }),
     serviceAccount: z.string().regex(/^[a-z][a-z0-9-]+@[a-z][a-z0-9-]+\.iam\.gserviceaccount\.com$/),
@@ -19,11 +23,12 @@ const config = z
   })
   .refine((value) => new Set(Object.values(value.groups)).size === workspaceRoles.length)
 
-export type WorkspaceConfiguration = z.infer<typeof config> & NonNullable<ReturnType<typeof workspaceRuntime>>
+export type WorkspaceConfiguration = z.infer<typeof workspaceSettings> &
+  NonNullable<ReturnType<typeof workspaceRuntime>>
 
 export function workspaceRuntime() {
   const environment = process.env.VERCEL_ENV
-  if (environment !== 'development' && environment !== 'preview') return null
+  if (environment !== 'development' && environment !== 'preview' && environment !== 'production') return null
   const origin = origins[environment]
   if (
     process.env.DEPLOYMENT_ENVIRONMENT !== environment ||
@@ -33,13 +38,11 @@ export function workspaceRuntime() {
     process.env.NEXT_PUBLIC_SERVER_URL !== origin
   )
     return null
-  if (
-    environment === 'preview' &&
-    (process.env.VERCEL !== '1' ||
-      !process.env.VERCEL_DEPLOYMENT_ID ||
-      process.env.GOOGLE_WORKSPACE_PREVIEW_ENABLED !== 'true')
-  )
-    return null
+  if (environment !== 'production' && process.env.RELEASE_VERSION !== undefined) return null
+  if (environment === 'development') {
+    if (process.env.VERCEL === '1' || process.env.VERCEL_DEPLOYMENT_ID) return null
+  } else if (process.env.VERCEL !== '1' || !process.env.VERCEL_DEPLOYMENT_ID) return null
+  if (environment === 'preview' && process.env.GOOGLE_WORKSPACE_PREVIEW_ENABLED !== 'true') return null
   return { environment, origin } as const
 }
 
@@ -48,7 +51,7 @@ export function workspaceConfiguration(headers?: Headers): WorkspaceConfiguratio
   if (!target || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null
   if (target.environment === 'development' && !process.env.VERCEL_OIDC_TOKEN) return null
   if (headers?.get('host') !== new URL(target.origin).host) return null
-  const result = config.safeParse({
+  const result = workspaceSettings.safeParse({
     clientId: process.env.GOOGLE_WORKSPACE_CLIENT_ID,
     groups: {
       admin: process.env.GOOGLE_WORKSPACE_ADMIN_GROUP,

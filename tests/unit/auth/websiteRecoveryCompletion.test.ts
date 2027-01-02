@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server'
 import type { Payload } from 'payload'
 import { createEmailCommandStorage } from '../../helpers/emailCommandStorage'
 import { syntheticEmailVerification, syntheticSessionClaims } from '../../fixtures/supabaseSession'
+import { productionRelease, productionWorkspace, workspaceProvider } from '../../fixtures/workspaceSignIn'
+import * as mailEnvironment from '@/features/transactionalEmail/environment'
 import { GET, POST } from '@/app/auth/callback/route'
 import { readWebsiteRecoveryContext } from '@/auth/actions/websiteRecoveryContext'
 import { requestPasswordRecovery } from '@/auth/actions/passwordRecoveryRequests'
@@ -22,6 +24,7 @@ const boundary = vi.hoisted(() => ({
   getUser: vi.fn(),
   getClaims: vi.fn(),
   commit: vi.fn(),
+  revoke: vi.fn(),
   update: vi.fn(),
   signOut: vi.fn(),
   clear: vi.fn(),
@@ -54,6 +57,7 @@ vi.mock('@/auth/utilities/supaBaseServer', () => ({
     commitSession: boundary.commit,
   }),
   clearLocalAuthSession: boundary.clear,
+  revokePendingSession: boundary.revoke,
   signOutRecoverySession: boundary.signOut,
 }))
 
@@ -81,12 +85,25 @@ describe('Website recovery at the callback HTTP boundary', () => {
     boundary.payload = storage.payload
     boundary.verify.mockReset()
     boundary.commit.mockReset().mockResolvedValue(undefined)
+    boundary.revoke.mockReset().mockResolvedValue(undefined)
     boundary.clear.mockReset().mockResolvedValue(undefined)
   })
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
+  async function enableProductionPasswords() {
+    vi.spyOn(mailEnvironment, 'resolveTransactionalEmailEnvironment').mockReturnValue('test')
+    const identity = await workspaceProvider(subject, 'principal@findmydoc.eu', 'production')
+    identity.install()
+    storage.rows['payload-kv']!.set(9999, {
+      id: 9999,
+      key: 'auth-workspace:v1:production:policy:current',
+      data: { phase: 'password', release: productionRelease },
+    })
+  }
   async function recovery(collection: 'patients' | 'platformStaff', locale?: PatientAuthLocale) {
     const email = 'principal@example.test'
     storage.rows[collection]!.set(61, {
@@ -204,15 +221,65 @@ describe('Website recovery at the callback HTTP boundary', () => {
       token: url.searchParams.get('token_hash')!,
     }
   }
-  function submit(context: { cookie: string; csrf: string }, extra: { origin?: string; csrf?: string } = {}) {
+  function submit(
+    context: { cookie: string; csrf: string },
+    extra: { origin?: string; csrf?: string; target?: string } = {},
+  ) {
+    const target = extra.target ?? origin
     return POST(
-      new NextRequest(`${origin}/auth/callback?flow=recovery`, {
+      new NextRequest(`${target}/auth/callback?flow=recovery`, {
         method: 'POST',
-        headers: { origin: extra.origin ?? origin, 'content-type': 'application/json', cookie: context.cookie },
+        headers: {
+          host: new URL(target).host,
+          origin: extra.origin ?? target,
+          'content-type': 'application/json',
+          cookie: context.cookie,
+        },
         body: JSON.stringify({ csrf: extra.csrf ?? context.csrf }),
       }),
     )
   }
+  test('only opens and confirms a production staff link on the approved host', async () => {
+    const { url } = await recovery('platformStaff')
+    await enableProductionPasswords()
+    const open = async (target: string, host = new URL(target).host) => {
+      const request = new NextRequest(new URL(url.pathname + url.search, target), { headers: { host } })
+      const response = await GET(request)
+      expect(response.status).toBe(303)
+      const cookie = response.cookies.get('findmydoc_website_recovery')!
+      const context = readWebsiteRecoveryContext(cookie.value, 'test', [key])!
+      return { cookie: cookie.name + '=' + cookie.value, csrf: context.csrf, flow: context.flow }
+    }
+    for (const blocked of [
+      await open(origin),
+      await open(origin, 'findmydoc.eu'),
+      await open(productionRelease.origin, 'example.test'),
+    ]) {
+      expect(blocked.flow).not.toBe('platform-recovery')
+      expect((await submit(blocked, { target: productionRelease.origin })).status).toBe(400)
+    }
+    const pending = await open(productionRelease.origin)
+    expect(pending.flow).toBe('platform-recovery')
+    expect((await submit(pending)).status).toBe(400)
+    expect(boundary.verify).not.toHaveBeenCalled()
+    expect(boundary.commit).not.toHaveBeenCalled()
+    expect(boundary.adminUpdate).not.toHaveBeenCalled()
+    const { data } = await boundary.getUser()
+    boundary.verify
+      .mockReset()
+      .mockResolvedValueOnce(
+        syntheticEmailVerification(data.user, 'recovery', { iss: productionRelease.authOrigin + '/auth/v1' }),
+      )
+    const confirmed = await submit(pending, { target: productionRelease.origin })
+    expect(confirmed.status).toBe(200)
+    expect(boundary.commit).toHaveBeenCalledOnce()
+    const receipt = confirmed.cookies.get('findmydoc_website_recovery')!
+    const grant = { cookie: receipt.name + '=' + receipt.value, csrf: pending.csrf }
+    expect((await finish(grant)).status).toBe(400)
+    expect(boundary.update).not.toHaveBeenCalled()
+    expect((await finish(grant, undefined, productionRelease.origin)).status).toBe(200)
+    expect(boundary.update).toHaveBeenCalledOnce()
+  })
   test.each(['patients', 'platformStaff'] as const)(
     'confirms %s once on protected POST and issues completion grant',
     async (collection) => {
@@ -301,6 +368,90 @@ describe('Website recovery at the callback HTTP boundary', () => {
       expect((await finish(grant)).status).toBe(400)
       expect(boundary.update).not.toHaveBeenCalled()
       expect(boundary.signOut).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each(['pending', 'verifying'] as const)(
+    'rejects a %s staff recovery at the switch without publishing the session',
+    async (step) => {
+      const pending = await staged('platformStaff')
+      if (step === 'pending') vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      else {
+        const { data } = await boundary.getUser()
+        boundary.verify.mockReset().mockImplementationOnce(async () => {
+          vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+          return syntheticEmailVerification(data.user, 'recovery')
+        })
+      }
+      const response = await submit(pending)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ code: 'INVALID_OR_EXPIRED_LINK' })
+      expect(boundary.verify).toHaveBeenCalledTimes(step === 'pending' ? 0 : 1)
+      expect(boundary.revoke).toHaveBeenCalledTimes(step === 'pending' ? 0 : 1)
+      expect(boundary.commit).not.toHaveBeenCalled()
+      expect(boundary.adminUpdate).not.toHaveBeenCalled()
+      expect(boundary.signOut).not.toHaveBeenCalled()
+      expect(storage.rows.authActions!.get(pending.id)?.state).toBe('active')
+    },
+  )
+
+  test('checks the staff policy after the final identity lookup and before the password call', async () => {
+    const grant = await confirmed('platformStaff')
+    const { data } = await boundary.getUser()
+    boundary.adminUser.mockImplementation(async () => {
+      if (boundary.adminUpdate.mock.calls.length === 2) vi.stubEnv('RELEASE_VERSION', 'v1.0.0')
+      return { data, error: null }
+    })
+    expect((await finish(grant)).status).toBe(400)
+    expect(boundary.adminUpdate).toHaveBeenCalledTimes(2)
+    expect(boundary.update).not.toHaveBeenCalled()
+    expect(boundary.signOut).not.toHaveBeenCalled()
+    expect((await finish(grant)).status).toBe(400)
+    expect(storage.rows.authActions!.get(grant.id)?.state).toBe('confirmed')
+  })
+
+  test.each(['ready', 'started', 'password-updated', 'completed', 'signed-out'] as const)(
+    'does not resume %s staff recovery on another host or after closure',
+    async (stage) => {
+      const grant = await confirmed('platformStaff')
+      if (stage !== 'ready') {
+        if (stage === 'started') boundary.update.mockResolvedValueOnce({ data: { user: null }, error: { status: 503 } })
+        if (stage === 'password-updated') {
+          const perform = boundary.adminUpdate.getMockImplementation()!
+          boundary.adminUpdate.mockImplementationOnce(perform).mockRejectedValueOnce(new Error('offline'))
+        }
+        if (stage === 'completed') boundary.signOut.mockResolvedValueOnce({ error: { status: 503 } })
+        if (stage === 'signed-out') boundary.clear.mockRejectedValueOnce(new Error('offline'))
+        const first = await finish(grant)
+        expect(first.status).toBe(503)
+        if (stage !== 'started') {
+          const cookie = first.cookies.get('findmydoc_website_recovery')!
+          expect(readWebsiteRecoveryContext(cookie.value, 'test', [key])?.stage).toBe(stage)
+          grant.cookie = cookie.name + '=' + cookie.value
+        }
+      }
+      vi.clearAllMocks()
+      await enableProductionPasswords()
+      expect((await finish(grant)).status).toBe(400)
+      expect(boundary.adminUpdate).not.toHaveBeenCalled()
+      expect(boundary.update).not.toHaveBeenCalled()
+      expect(boundary.signOut).not.toHaveBeenCalled()
+      expect(boundary.clear).not.toHaveBeenCalled()
+      storage.rows['payload-kv']!.set(9999, {
+        id: 9999,
+        key: 'auth-workspace:v1:production:policy:current',
+        data: { phase: 'google-only', release: productionRelease, workspace: productionWorkspace },
+      })
+      storage.rows['payload-kv']!.set(10000, {
+        id: 10000,
+        key: 'auth-workspace:v1:production:policy:cutover',
+        data: { revision: 9999, authOrigin: productionRelease.authOrigin },
+      })
+      expect((await finish(grant, undefined, productionRelease.origin)).status).toBe(400)
+      expect(boundary.adminUpdate).not.toHaveBeenCalled()
+      expect(boundary.update).not.toHaveBeenCalled()
+      expect(boundary.signOut).not.toHaveBeenCalled()
+      expect(boundary.clear).not.toHaveBeenCalled()
     },
   )
 
@@ -985,11 +1136,16 @@ describe('Website recovery at the callback HTTP boundary', () => {
     pool.clients.length = 0
     return { ...pending, cookie: `${cookie.name}=${cookie.value}` }
   }
-  function finish(context: { cookie: string; csrf: string }, password = 'OfflineNewPassword123') {
+  function finish(context: { cookie: string; csrf: string }, password = 'OfflineNewPassword123', target = origin) {
     return completePassword(
-      new NextRequest(`${origin}/auth/password/complete`, {
+      new NextRequest(`${target}/auth/password/complete`, {
         method: 'POST',
-        headers: { origin, 'content-type': 'application/json', cookie: context.cookie },
+        headers: {
+          host: new URL(target).host,
+          origin: target,
+          'content-type': 'application/json',
+          cookie: context.cookie,
+        },
         body: JSON.stringify({
           csrf: context.csrf,
           password,

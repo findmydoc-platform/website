@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type { Clinic } from '@/payload-types'
 import { buildCityFacetOptions, buildTreatmentFacetOptions } from '@/utilities/listingComparison/serverData/facets'
 import type {
-  ClinicPresentationMeta,
   ClinicRow,
   FilterOption,
   SpecialtyFilterOption,
@@ -57,12 +56,10 @@ describe('listingComparison facet helpers', () => {
       { id: 2, name: 'Breast augmentation', slug: 'breast-augmentation', medicalSpecialtyId: 10 },
     ]
 
-    const clinics: Clinic[] = [makeClinic(101, 'Alpha'), makeClinic(102, 'Bravo')]
-
-    const presentationByClinicId = new Map<number, ClinicPresentationMeta>([
-      [101, { cityId: 1, location: 'Berlin, Germany' }],
-      [102, { cityId: 2, location: 'Munich, Germany' }],
-    ])
+    const clinics = [
+      { id: 101, cityId: 1 },
+      { id: 102, cityId: 2 },
+    ]
 
     const minPriceByTreatmentByClinicId = new Map<number, Map<number, number>>([
       [
@@ -82,7 +79,6 @@ describe('listingComparison facet helpers', () => {
       selectedSpecialtyIds: [],
       specialtyTreatmentIds: new Set<number>(),
       ratingFilteredClinics: clinics,
-      presentationByClinicId,
       selectedCityIds: new Set([1]),
       minPriceByTreatmentByClinicId,
       effectivePriceMin: 0,
@@ -109,8 +105,7 @@ describe('listingComparison facet helpers', () => {
       { id: 3, name: 'Dental implant', slug: 'dental-implant', medicalSpecialtyId: 11 },
     ]
 
-    const clinics: Clinic[] = [makeClinic(101, 'High Rated Clinic')]
-    const presentationByClinicId = new Map<number, ClinicPresentationMeta>([[101, { cityId: 1, location: 'Istanbul' }]])
+    const clinics = [{ id: 101, cityId: 1 }]
     const minPriceByTreatmentByClinicId = new Map<number, Map<number, number>>([
       [
         101,
@@ -128,7 +123,6 @@ describe('listingComparison facet helpers', () => {
       selectedSpecialtyIds: [],
       specialtyTreatmentIds: new Set<number>(),
       ratingFilteredClinics: clinics,
-      presentationByClinicId,
       selectedCityIds: new Set<number>(),
       minPriceByTreatmentByClinicId,
       effectivePriceMin: 0,

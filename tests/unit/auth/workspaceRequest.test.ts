@@ -11,6 +11,8 @@ const storage = vi.hoisted(() => ({
   consumeChallenge: vi.fn(),
   challengeConsumed: vi.fn(),
   approveSession: vi.fn(),
+  revokeWorkspaceAccess: vi.fn(),
+  workspaceRevision: vi.fn(),
   revokeSession: vi.fn(),
 }))
 const { getPayload, lookup, cookie } = vi.hoisted(() => ({ getPayload: vi.fn(), lookup: vi.fn(), cookie: vi.fn() }))
@@ -33,7 +35,7 @@ vi.mock('next/headers.js', () => ({ cookies: async () => ({ getAll: () => [], se
 vi.mock('@/auth/workspace/approvals', () => storage)
 
 const endpoint = workspaceOrigin + '/api/auth/workspace'
-const server = { secret: randomUUID(), find: lookup, create: vi.fn(), delete: vi.fn() }
+const server = { logger: { warn: vi.fn() }, secret: randomUUID(), find: lookup, create: vi.fn(), delete: vi.fn() }
 const subject = randomUUID()
 const email = 'workspace@findmydoc.eu'
 let provider: Awaited<ReturnType<typeof workspaceProvider>>
@@ -66,6 +68,8 @@ async function complete(overrides: Record<string, unknown> = {}, signal?: AbortS
 describe('Staff Google sign-in request', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
+    storage.approveSession.mockResolvedValue(true)
+    storage.consumeChallenge.mockResolvedValue(101)
     provider = await workspaceProvider(subject, email)
     provider.install()
     getPayload.mockResolvedValue(server)
@@ -216,16 +220,21 @@ describe('Staff Google sign-in request', () => {
         { id: 9, supabaseUserId: subject, email: email.toUpperCase(), role: 'admin' },
       ],
     })
+    storage.workspaceRevision.mockImplementationOnce(async () => {
+      expect(provider.calls.directory).toBe(0)
+      return { version: 31, generation: 18 }
+    })
     storage.approveSession.mockImplementationOnce(async () => {
       expect(provider.calls.directory).toBe(5)
       expect(cookie).not.toHaveBeenCalled()
+      return true
     })
     expect((await complete()).status).toBe(200)
     expect(storage.approveSession).toHaveBeenCalledWith(
       server,
-      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+      expect.objectContaining({ subject, sessionId: provider.sessionId, revision: { version: 31, generation: 18 } }),
       { staffId: 9, role: 'admin' },
-      expect.any(Number),
+      { role: 'admin', checkedAt: expect.any(Number), id: 101 },
     )
     expect(cookie).toHaveBeenCalled()
     expect(provider.calls.revocations).toBe(0)
@@ -250,6 +259,20 @@ describe('Staff Google sign-in request', () => {
     })
   }
 
+  it('completes provisioning after a previous attempt classified the identity without creating the staff account', async () => {
+    newAccount()
+    provider.auth.user.app_metadata.user_type = 'platform'
+    expect((await complete()).status).toBe(200)
+    expect(provider.calls.updates).toBe(0)
+    expect(storage.approveSession).toHaveBeenCalledWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+      { staffId: 9, role: 'admin' },
+      { role: 'admin', checkedAt: expect.any(Number), id: 101 },
+    )
+    expect(cookie).toHaveBeenCalled()
+  })
+
   it('provisions an eligible new Google identity without taking role or permissions from user metadata', async () => {
     newAccount()
     provider.auth.user.user_metadata = { role: 'admin', capabilities: ['conversation-moderation'] }
@@ -261,7 +284,7 @@ describe('Staff Google sign-in request', () => {
       server,
       expect.objectContaining({ subject, sessionId: provider.sessionId }),
       { staffId: 9, role: 'support' },
-      expect.any(Number),
+      { role: 'support', checkedAt: expect.any(Number), id: 101 },
     )
     expect(cookie).toHaveBeenCalled()
   })
@@ -331,6 +354,27 @@ describe('Staff Google sign-in request', () => {
     },
   )
 
+  it.each([undefined, 17] as const)(
+    'checks a concurrent role change against the original revision %s',
+    async (version) => {
+      const current = { id: 9, supabaseUserId: subject, email }
+      lookup.mockImplementation(async ({ collection }) => ({
+        docs:
+          collection === 'platformStaff' ? [{ ...current, role: provider.calls.directory ? 'admin' : 'support' }] : [],
+      }))
+      const revision = version ? { version, generation: 11 } : undefined
+      storage.workspaceRevision.mockResolvedValueOnce(revision).mockResolvedValueOnce({ version: 18 })
+      provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+      expect((await complete()).status).toBe(200)
+      expect(storage.approveSession).toHaveBeenCalledExactlyOnceWith(
+        server,
+        expect.objectContaining({ subject, revision }),
+        { staffId: 9, role: 'support' },
+        { role: 'support', checkedAt: expect.any(Number), id: 101 },
+      )
+    },
+  )
+
   it.each(['removed', 'replaced'] as const)(
     'rejects first classification if the matched staff record was %s before reservation',
     async (change) => {
@@ -353,7 +397,7 @@ describe('Staff Google sign-in request', () => {
       server,
       expect.objectContaining({ subject, sessionId: provider.sessionId }),
       { staffId: 17, role: 'admin' },
-      expect.any(Number),
+      { role: 'admin', checkedAt: expect.any(Number), id: 101 },
     )
     expect(cookie).toHaveBeenCalled()
   })
@@ -433,14 +477,36 @@ describe('Staff Google sign-in request', () => {
     expect(storage.approveSession).not.toHaveBeenCalled()
   })
 
-  it.each(['missing group', 'multiple groups', 'different group', 'incomplete list'] as const)(
+  it.each(['platform', 'unclassified'])(
+    'keeps the original %s principal until the new role is approved',
+    async (kind) => {
+      if (kind === 'unclassified') newAccount({ id: 9, supabaseUserId: subject, email, role: 'admin' })
+      provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+      expect((await complete()).status).toBe(200)
+      expect(storage.approveSession).toHaveBeenCalledExactlyOnceWith(
+        server,
+        expect.objectContaining({ subject, sessionId: provider.sessionId }),
+        { staffId: 9, role: 'admin' },
+        { role: 'support', checkedAt: expect.any(Number), id: 101 },
+      )
+      expect(server.logger.warn).toHaveBeenCalledExactlyOnceWith({
+        event: 'auth.workspace.role_overlap',
+        roles: ['admin', 'support'],
+      })
+      expect(cookie).toHaveBeenCalled()
+    },
+  )
+
+  it.each(['missing group', 'incomparable groups', 'incomplete list'] as const)(
     'does not create or change a principal when Directory returns %s',
     async (reason) => {
-      if (reason !== 'different group') newAccount()
+      newAccount()
       const { groups, roleGroups, direct } = provider
-      if (reason === 'missing group' || reason === 'different group') groups.set(roleGroups.admin, { members: [] })
-      if (reason === 'multiple groups' || reason === 'different group')
+      if (reason === 'missing group') groups.set(roleGroups.admin, { members: [] })
+      if (reason === 'incomparable groups') {
         groups.set(roleGroups.support, { members: [direct] })
+        groups.set(roleGroups['content-manager'], { members: [direct] })
+      }
       if (reason === 'incomplete list') groups.set(roleGroups.support, {})
       expect((await complete()).status).toBe(403)
       expect(provider.calls).toMatchObject({ updates: 0, revocations: 1 })
@@ -488,6 +554,135 @@ describe('Staff Google sign-in request', () => {
     expect(provider.calls.updates).toBe(conflict === 'changed before update' ? 0 : 1)
     expect(server.create.mock.calls.some(([input]) => input.collection === 'platformStaff')).toBe(false)
     expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+    expect(provider.calls.revocations).toBe(1)
+  })
+
+  it.each(['removed', 'suspended'] as const)('leaves other sessions alone for a new %s account', async (reason) => {
+    newAccount()
+    if (reason === 'removed') provider.groups.set(provider.roleGroups.admin, { members: [] })
+    else provider.account.suspended = true
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls).toMatchObject({ updates: 0, revocations: 1 })
+    expect(server.create).not.toHaveBeenCalled()
+    expect(storage.revokeWorkspaceAccess).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('requires an existing Payload binding to revoke a classified Google account after group loss', async () => {
+    newAccount()
+    provider.auth.user.app_metadata.user_type = 'platform'
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls).toMatchObject({ directory: 5, revocations: 1, updates: 0 })
+    expect(server.create).not.toHaveBeenCalled()
+    expect(storage.revokeWorkspaceAccess).not.toHaveBeenCalled()
+    expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('does not revoke other sessions if the verified staff identity changes during a negative check', async () => {
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const response = await network(request)
+      if (request.url.includes('/users/' + provider.googleId)) provider.auth.user.app_metadata.user_type = 'clinic'
+      return response
+    })
+    expect((await complete()).status).toBe(403)
+    expect(provider.calls.revocations).toBe(1)
+    expect(storage.revokeWorkspaceAccess).not.toHaveBeenCalled()
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('discards the pending session if a later revocation prevents approving it', async () => {
+    storage.approveSession.mockResolvedValueOnce(false)
+    expect((await complete()).status).toBe(403)
+    expect(storage.revokeSession).toHaveBeenCalledWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+    )
+    expect(provider.calls.revocations).toBe(1)
+    expect(cookie).not.toHaveBeenCalled()
+  })
+
+  it('revokes an approved session if the request ends before the cookies can be published', async () => {
+    const stop = new AbortController()
+    storage.approveSession.mockImplementationOnce(async () => {
+      stop.abort()
+      return true
+    })
+    expect((await complete({}, stop.signal)).status).toBe(503)
+    expect(cookie).not.toHaveBeenCalled()
+    expect(storage.revokeSession).toHaveBeenCalledExactlyOnceWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+    )
+    expect(provider.calls.revocations).toBe(1)
+  })
+
+  it.each(['removed', 'suspended', 'unavailable', 'ambiguous'] as const)(
+    'limits revocation to conclusive evidence at sign-in (%s)',
+    async (problem) => {
+      storage.workspaceRevision.mockResolvedValueOnce({ version: 15, generation: 15 })
+      const grants = { 'conversation-moderation': 19 }
+      lookup.mockImplementation(async ({ collection }) => ({
+        docs:
+          collection === 'payload-kv'
+            ? [{ data: grants }]
+            : collection === 'platformStaff'
+              ? [{ id: 9, supabaseUserId: subject, email, role: 'admin' }]
+              : [],
+      }))
+      if (problem === 'removed') provider.groups.set(provider.roleGroups.admin, { members: [] })
+      if (problem === 'suspended') provider.account.suspended = true
+      if (problem === 'unavailable') provider.groups.set(provider.roleGroups.support, {})
+      if (problem === 'ambiguous') {
+        provider.groups.set(provider.roleGroups.support, { members: [provider.direct] })
+        provider.groups.set(provider.roleGroups['content-manager'], { members: [provider.direct] })
+      }
+      expect((await complete()).status).toBe(403)
+      if (problem !== 'unavailable') {
+        expect(storage.revokeWorkspaceAccess).toHaveBeenCalledExactlyOnceWith(
+          server,
+          expect.objectContaining({
+            subject,
+            sessionId: provider.sessionId,
+            revision: { version: 15, generation: 15 },
+            grants: problem === 'removed' ? grants : undefined,
+          }),
+          { staffId: 9, role: 'admin' },
+          problem,
+        )
+      } else {
+        expect(storage.revokeWorkspaceAccess).not.toHaveBeenCalled()
+      }
+      expect(storage.approveSession).not.toHaveBeenCalled()
+      expect(cookie).not.toHaveBeenCalled()
+      expect(provider.calls.revocations).toBe(1)
+    },
+  )
+
+  it.each([
+    ['suspended', 'absent', 'removed'],
+    ['archived', 'absent', 'removed'],
+    ['suspended', 'unknown', 'suspended'],
+    ['archived', 'inactive', 'suspended'],
+  ] as const)('revokes a %s account with %s membership as %s', async (status, membership, reason) => {
+    provider.account[status] = true
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
+    if (membership === 'unknown') provider.groups.set(provider.roleGroups.admin, {})
+    if (membership === 'inactive')
+      provider.groups.set(provider.roleGroups.admin, { members: [{ ...provider.direct, status: 'SUSPENDED' }] })
+    expect((await complete()).status).toBe(403)
+    expect(storage.revokeWorkspaceAccess).toHaveBeenCalledExactlyOnceWith(
+      server,
+      expect.objectContaining({ subject, sessionId: provider.sessionId }),
+      { staffId: 9, role: 'admin' },
+      reason,
+    )
     expect(cookie).not.toHaveBeenCalled()
     expect(provider.calls.revocations).toBe(1)
   })
@@ -553,17 +748,22 @@ describe('Staff Google sign-in request', () => {
   it('revokes only the pending Supabase session when the browser cancels during Directory checks', async () => {
     const stop = new AbortController()
     const network = globalThis.fetch
+    let interrupted = false
+    provider.account.suspended = true
+    provider.groups.set(provider.roleGroups.admin, { members: [] })
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = new Request(input, init)
-      if (req.url.includes('/users/')) {
+      if (req.url.includes('/hasMember/')) {
         stop.abort()
-        req.signal.throwIfAborted()
+        interrupted = req.signal.aborted
       }
       return network(input, init)
     })
     expect((await complete({}, stop.signal)).ok).toBe(false)
+    expect(interrupted).toBe(true)
     expect(cookie).not.toHaveBeenCalled()
     expect(storage.approveSession).not.toHaveBeenCalled()
+    expect(storage.revokeWorkspaceAccess).not.toHaveBeenCalled()
     expect(provider.calls.revocations).toBe(1)
   })
 

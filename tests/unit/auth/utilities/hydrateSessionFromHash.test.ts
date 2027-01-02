@@ -1,7 +1,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { captureSupabaseAuthHashFromUrl, hydrateSessionFromHash } from '@/auth/utilities/hydrateSessionFromHash'
+import {
+  captureSupabaseAuthHashFromUrl,
+  hydrateSessionFromHash,
+  InvitationVerificationUnavailable,
+} from '@/auth/utilities/hydrateSessionFromHash'
 import { syntheticSessionClaims } from '../../../fixtures/supabaseSession'
+
+const authorize = async () => 'verified'
 
 function createSupabaseMock(method = 'invite') {
   return {
@@ -42,7 +48,7 @@ describe('hydrateSessionFromHash', () => {
   it('does nothing when there is no hash', async () => {
     const supabase = createSupabaseMock()
 
-    await hydrateSessionFromHash(supabase)
+    await hydrateSessionFromHash(supabase, authorize)
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
   })
@@ -53,15 +59,15 @@ describe('hydrateSessionFromHash', () => {
     global.window.location.hash = '#invitation=' + binding
     expect(captureSupabaseAuthHashFromUrl()).toBe(true)
     global.window.location.hash = ''
-    expect(await hydrateSessionFromHash(supabase)).toBe(binding)
-    expect(await hydrateSessionFromHash(supabase)).toBeUndefined()
+    expect(await hydrateSessionFromHash(supabase, authorize)).toBe(binding)
+    expect(await hydrateSessionFromHash(supabase, authorize)).toBeUndefined()
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
   })
 
   it('clears the URL and refuses OAuth tokens disguised as an invitation before setting a session', async () => {
     const supabase = createSupabaseMock('oauth')
     global.window.location.hash = '#access_token=oauth&refresh_token=refresh&type=invite'
-    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
+    await expect(hydrateSessionFromHash(supabase, authorize)).rejects.toThrow()
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
     expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')
   })
@@ -73,7 +79,7 @@ describe('hydrateSessionFromHash', () => {
       error: null,
     })
     global.window.location.hash = '#access_token=invite&refresh_token=refresh'
-    await expect(hydrateSessionFromHash(supabase)).rejects.toMatchObject({ name: 'Error' })
+    await expect(hydrateSessionFromHash(supabase, authorize)).rejects.toMatchObject({ name: 'Error' })
   })
 
   it.each([
@@ -88,16 +94,33 @@ describe('hydrateSessionFromHash', () => {
     })
     supabase.auth.setSession = install
     global.window.location.hash = '#access_token=invite&refresh_token=refresh'
-    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
+    await expect(hydrateSessionFromHash(supabase, authorize)).rejects.toThrow()
     expect(install).toHaveBeenCalledOnce()
   })
+
+  it.each(['invalid', 'unavailable', 'disconnected'])(
+    'does not replace a session if invitation authorization is %s',
+    async (status) => {
+      const supabase = createSupabaseMock()
+      global.window.location.hash = '#access_token=access123&refresh_token=offline&type=invite'
+      const verify = vi.fn(async () => {
+        if (status === 'disconnected') throw new Error('offline')
+        return status
+      })
+      const result = hydrateSessionFromHash(supabase, verify)
+      if (status === 'invalid') await expect(result).rejects.not.toBeInstanceOf(InvitationVerificationUnavailable)
+      else await expect(result).rejects.toBeInstanceOf(InvitationVerificationUnavailable)
+      expect(verify).toHaveBeenCalledWith({ token: 'access123', binding: expect.stringMatching(/^[a-f0-9]{64}$/) })
+      expect(supabase.auth.setSession).not.toHaveBeenCalled()
+    },
+  )
 
   it('sets session when access and refresh tokens exist in hash', async () => {
     const supabase = createSupabaseMock()
 
     global.window.location.hash = '#access_token=access123&refresh_token=refresh456'
 
-    await hydrateSessionFromHash(supabase)
+    await hydrateSessionFromHash(supabase, authorize)
 
     expect(supabase.auth.setSession).toHaveBeenCalledWith({
       access_token: 'access123',
@@ -118,7 +141,7 @@ describe('hydrateSessionFromHash', () => {
 
     global.window.location.hash = '#access_token=access123&refresh_token=refresh456'
 
-    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow('invalid session')
+    await expect(hydrateSessionFromHash(supabase, authorize)).rejects.toThrow('invalid session')
 
     expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')
 
@@ -139,7 +162,7 @@ describe('hydrateSessionFromHash', () => {
 
     global.window.location.hash = ''
 
-    await hydrateSessionFromHash(supabase)
+    await hydrateSessionFromHash(supabase, authorize)
 
     expect(supabase.auth.setSession).toHaveBeenCalledWith({
       access_token: 'access123',
@@ -164,7 +187,7 @@ describe('hydrateSessionFromHash', () => {
 
     global.window.location.hash = hash
 
-    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
+    await expect(hydrateSessionFromHash(supabase, authorize)).rejects.toThrow()
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
     expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')
@@ -176,7 +199,7 @@ describe('hydrateSessionFromHash', () => {
     global.window.location.hash =
       '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'
 
-    await expect(hydrateSessionFromHash(supabase)).rejects.toThrow()
+    await expect(hydrateSessionFromHash(supabase, authorize)).rejects.toThrow()
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
     expect(global.window.history.replaceState).toHaveBeenCalledWith({}, 'Test', '/auth/invite/complete')
@@ -187,7 +210,7 @@ describe('hydrateSessionFromHash', () => {
 
     global.window.location.hash = '#clinic-directory'
 
-    await hydrateSessionFromHash(supabase)
+    await hydrateSessionFromHash(supabase, authorize)
 
     expect(supabase.auth.setSession).not.toHaveBeenCalled()
     expect(global.window.history.replaceState).not.toHaveBeenCalled()

@@ -3,8 +3,6 @@ import { headers } from 'next/headers'
 import { getLocalPlatformStaffUserState } from '@/auth/utilities/firstAdminCheck'
 import { extractSupabaseUserData } from '@/auth/utilities/jwtValidation'
 import { AuthFlashStatus } from '@/app/(frontend)/_components/AuthFlashStatus'
-import { Logo } from '@/components/molecules/Logo/Logo'
-import * as LoginForm from '@/components/organisms/Auth/LoginForm'
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { findUserBySupabaseId } from '@/auth/utilities/userLookup'
@@ -14,8 +12,8 @@ import { createScopedLogger, getRequestLogContext, hashLogValue } from '@/utilit
 import { isNonProductionRuntime } from '@/features/runtimePolicy'
 import { readHoldingViewRequestHeader } from '@/features/temporaryLandingMode'
 import { sanitizeInternalRedirectPath } from '@/utilities/routing/sanitizeInternalRedirectPath'
-import { workspaceConfiguration } from '@/auth/workspace/configuration'
-import { WorkspaceSignIn } from './WorkspaceSignIn'
+import { staffLoginMethods } from '@/auth/workspace/staffPolicy'
+import { StaffLoginView } from './StaffLoginView'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +41,7 @@ export default async function LoginPage({
 
   let statusMessage: string | undefined
   let statusVariant: 'success' | 'info' | 'warning' | undefined
+  let methods: Awaited<ReturnType<typeof staffLoginMethods>>
 
   if (authData?.userType === 'platform') {
     if (!isFindmydocPlatformEmail(authData.userEmail)) {
@@ -67,8 +66,13 @@ export default async function LoginPage({
         statusVariant = 'warning'
       }
     }
+    methods = await staffLoginMethods(payload, requestHeaders)
   } else {
-    const localPlatformStaffUserState = await getLocalPlatformStaffUserState(payload)
+    const [localPlatformStaffUserState, availableMethods] = await Promise.all([
+      getLocalPlatformStaffUserState(payload),
+      staffLoginMethods(payload, requestHeaders),
+    ])
+    methods = availableMethods
     if (localPlatformStaffUserState.status === 'no_platform_staff') {
       logger.warn(
         {
@@ -113,29 +117,17 @@ export default async function LoginPage({
     statusVariant = 'warning'
   }
 
-  const passwordForm = (
-    <LoginForm.Form>
-      <LoginForm.EmailField placeholder="staff@example.com" />
-      <LoginForm.PasswordField forgotPasswordHref="/auth/password/reset" />
-      <LoginForm.SubmitButton>Sign in</LoginForm.SubmitButton>
-    </LoginForm.Form>
-  )
-
   return (
-    <div className="flex min-h-svh flex-col items-center justify-start gap-5 px-6 pt-6 pb-44 md:justify-center md:gap-6 md:p-10">
-      {showPreviewLogo ? (
-        <Logo loading="eager" priority="high" className="h-16" showPreviewBadge={showPreviewBadge} />
-      ) : null}
-      <LoginForm.Root userTypes="platform" redirectPath={postLoginRedirectPath} className="w-full max-w-md">
-        <LoginForm.Header title="Platform Login" description="Sign in to the platform administration area" />
-        <LoginForm.Status message={statusMessage} variant={statusVariant} />
-        <AuthFlashStatus />
-        {workspaceConfiguration(requestHeaders) ? (
-          <WorkspaceSignIn redirectPath={postLoginRedirectPath}>{passwordForm}</WorkspaceSignIn>
-        ) : (
-          passwordForm
-        )}
-      </LoginForm.Root>
-    </div>
+    <StaffLoginView
+      redirectPath={postLoginRedirectPath}
+      google={Boolean(methods.google)}
+      password={methods.password}
+      showPreviewBadge={showPreviewBadge}
+      showPreviewLogo={showPreviewLogo}
+      statusMessage={statusMessage}
+      statusVariant={statusVariant}
+    >
+      <AuthFlashStatus />
+    </StaffLoginView>
   )
 }

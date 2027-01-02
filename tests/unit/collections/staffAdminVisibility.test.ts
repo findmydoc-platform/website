@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 
 import { ClinicStaff } from '@/collections/ClinicStaff'
 import { PlatformStaff } from '@/collections/PlatformStaff'
+import {
+  guardPlatformStaffRoleChange,
+  recordPlatformStaffGrants,
+} from '@/collections/PlatformStaff/hooks/guardRoleChange'
 import { createAccessArgs, type TestUser } from '../helpers/testHelpers'
 import { mockUsers } from '../helpers/mockUsers'
 
@@ -31,6 +35,12 @@ const expectFieldRead = async (field: FieldNode | undefined, user: TestUser, exp
 }
 
 describe('staff Admin identity visibility', () => {
+  it('records grants only after the privilege guard accepts the change', () => {
+    const steps = PlatformStaff.hooks!.beforeChange!
+    expect(steps).toContain(guardPlatformStaffRoleChange)
+    expect(steps.indexOf(recordPlatformStaffGrants)).toBeGreaterThan(steps.indexOf(guardPlatformStaffRoleChange))
+  })
+
   const platformFields = PlatformStaff.fields as FieldNode[]
   const clinicFields = ClinicStaff.fields as FieldNode[]
 

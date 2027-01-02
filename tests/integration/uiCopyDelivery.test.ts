@@ -175,7 +175,7 @@ const submitReview = (body: ReturnType<typeof candidate> & { draft: string; pull
   })
 
 const editorOrigin = 'https://editor-fixture.findmydoc.eu'
-const websiteOrigin = 'https://website.example.test'
+const websiteOrigin = 'https://preview.findmydoc.eu'
 
 function editorRequest(
   path: string,
@@ -199,6 +199,7 @@ function editorRequest(
       request: new Request(websiteOrigin + '/api/ui-copy/editor/' + path, {
         method: body === undefined ? 'GET' : 'POST',
         headers: {
+          host: new URL(websiteOrigin).host,
           origin,
           'content-type': 'application/json',
           ...(lease && { 'x-findmydoc-editor-lease': lease }),
@@ -236,6 +237,13 @@ it('shows only successfully prepared saves to the author, fixes team review and 
   stubPreviewWorkflow()
   stubReviewWorkflow()
   vi.stubEnv('VERCEL', '1')
+  vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_offlinepreview')
+  vi.stubEnv('VERCEL_TARGET_ENV', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_VERCEL_ENV', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_SERVER_URL', websiteOrigin)
+  vi.stubEnv('RELEASE_VERSION', undefined)
+  vi.stubEnv('UI_COPY_EDITOR_SERVICE_ORIGIN', undefined)
   vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', randomUUID())
   const serviceToken = randomUUID()
@@ -904,10 +912,15 @@ it('shows only successfully prepared saves to the author, fixes team review and 
 
     vi.stubEnv('VERCEL', undefined)
     vi.stubEnv('UI_COPY_EDITOR_ORIGIN', localEditor)
-    expect(
-      (await editorRequest('library', { cookie, origin: localEditor, oidcToken: 'local-header-fixture' })).status,
-    ).toBe(200)
-    expect(editorRequests.at(-1)).toEqual({ path: '/internal/catalog', token: null })
+    const inconsistent = await editorRequest('library', {
+      cookie,
+      origin: localEditor,
+      oidcToken: 'local-header-fixture',
+    })
+    expect(inconsistent.status).toBe(401)
+    expect(await inconsistent.json()).toEqual({ error: 'sign_in_required' })
+    expect(editorRequests).toHaveLength(callsBeforeDeniedRequests)
+    vi.stubEnv('VERCEL', '1')
     vi.stubEnv('UI_COPY_EDITOR_ORIGIN', editorOrigin)
 
     const expiring = await (await editorRequest('drafts', { cookie, body: {} })).json()

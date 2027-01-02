@@ -236,6 +236,27 @@ const createReviewPublicCacheProjection = (
   }
 }
 
+const reviewProjectionFields = [
+  'withdrawalState',
+  'publicMeasure',
+  'deletedAt',
+  'clinic',
+  'doctor',
+  'treatment',
+  'starRating',
+  'reviewDate',
+  'publicAuthorName',
+] as const
+
+export const isIncompleteReviewPublicCacheProjection = (review: ReviewProjectionRecord | undefined): boolean => {
+  if (!review?.status) return true
+  if (!isReviewPubliclyVisible(review)) return false
+  if (reviewProjectionFields.some((field) => review[field] === undefined)) return true
+  if (review.publicMeasure === 'placeholder') return false
+  if (review.publicMeasure === 'redaction') return review.publicComment === undefined
+  return review.comment === undefined || (review.publicMeasure === 'context' && review.publicNotice === undefined)
+}
+
 export const hasSameReviewPublicCacheProjection = (
   current: ReviewProjectionRecord | null | undefined,
   previous: ReviewProjectionRecord | null | undefined,

@@ -11,11 +11,31 @@ import {
   revalidateMedicalSpecialtyChange,
   revalidateReviewResponseChange,
   revalidateReviewChange,
+  revalidateReviewDelete,
 } from '@/hooks/revalidateClinicSurfaces'
+import { buildClinicDetailDataCacheTags, buildClinicDetailIdentityCacheTags } from '@/utilities/clinicDetail/serverData'
+import { buildListingComparisonDataCacheTags } from '@/utilities/listingComparison/serverData/getListingComparisonServerData'
 import { createMockReq } from '../helpers/testHelpers'
 
 const schedule = vi.hoisted(() => vi.fn<(handler: () => Promise<void>) => void>())
 vi.mock('next/server.js', () => ({ after: schedule }))
+
+const visibleReview = {
+  id: 320,
+  clinic: 12,
+  doctor: 51,
+  treatment: 28,
+  status: 'approved',
+  publicMeasure: 'none',
+  withdrawalState: 'active',
+  deletedAt: null,
+  reviewDate: '2026-08-08T10:00:00.000Z',
+  starRating: 5,
+  comment: 'Visible review text',
+  publicAuthorName: null,
+  publicComment: null,
+  publicNotice: null,
+}
 
 const buildReq = (context: Record<string, unknown> = {}): PayloadRequest => {
   const req = createMockReq(null, undefined, {
@@ -31,6 +51,21 @@ const buildReq = (context: Record<string, unknown> = {}): PayloadRequest => {
     }
     if (collection === 'clinics' && id === 13) {
       return approvedClinic(13, 'munich-care')
+    }
+    if (collection === 'clinics' && id === 14) {
+      return approvedClinic(14, 'hamburg-health')
+    }
+    if (collection === 'clinics' && id === 15) {
+      return { id, slug: 'pending', status: 'pending' } as unknown as FindByIDResult
+    }
+    if (collection === 'doctors' && id === 55) {
+      return { id, clinic: 15, active: true } as unknown as FindByIDResult
+    }
+    if (collection === 'doctors' && id === 54) {
+      return { id, clinic: 14, active: false } as unknown as FindByIDResult
+    }
+    if (collection === 'doctors' && id === 53) {
+      return { id, clinic: 14 } as unknown as FindByIDResult
     }
     if (collection === 'doctors' && (id === 51 || id === 52)) {
       return { id, clinic: id === 51 ? 12 : 13 } as unknown as FindByIDResult
@@ -239,17 +274,259 @@ describe('clinic related collection revalidation hooks', () => {
     },
   )
 
+  it('expires both review clinics and the comparison without evicting a third clinic', async () => {
+    await revalidateReviewChange({
+      doc: { ...visibleReview, clinic: 13 },
+      previousDoc: visibleReview,
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    const tags = getTagCalls()
+    const affected = (keys: string[]) => keys.some((key) => tags.includes(key))
+    for (const [id, slug] of [
+      [12, 'berlin-health'],
+      [13, 'munich-care'],
+      [14, 'hamburg-health'],
+    ] as const) {
+      expect(affected(buildClinicDetailIdentityCacheTags(slug))).toBe(id !== 14)
+      expect(affected(buildClinicDetailDataCacheTags({ id, slug }))).toBe(id !== 14)
+    }
+    expect(affected(buildListingComparisonDataCacheTags())).toBe(true)
+    expect(tags).toEqual(
+      expect.arrayContaining(['surface:clinic-detail:12', 'surface:clinic-detail:13', 'surface:sitemap:pages']),
+    )
+    expect(getPathCalls()).toEqual([
+      '/clinics/munich-care',
+      '/en/clinics/munich-care',
+      '/clinics/berlin-health',
+      '/en/clinics/berlin-health',
+    ])
+  })
+
+  it("refreshes both doctors' clinics when a public review is reassigned", async () => {
+    await revalidateReviewChange({
+      doc: { ...visibleReview, doctor: 53 },
+      previousDoc: { ...visibleReview, doctor: { id: 52 } },
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls().sort()).toEqual(
+      [
+        'entity:reviews:320',
+        'surface:clinic-detail:12',
+        'surface:clinic-detail:13',
+        'surface:clinic-detail:14',
+        'slug:clinics:berlin-health',
+        'slug:clinics:munich-care',
+        'slug:clinics:hamburg-health',
+        'surface:listing-comparison',
+        'surface:sitemap:pages',
+      ].sort(),
+    )
+    expect(getPathCalls().sort()).toEqual(
+      [
+        '/clinics/berlin-health',
+        '/en/clinics/berlin-health',
+        '/clinics/munich-care',
+        '/en/clinics/munich-care',
+        '/clinics/hamburg-health',
+        '/en/clinics/hamburg-health',
+      ].sort(),
+    )
+  })
+
+  it.each([
+    { operation: 'create', previousDoc: {} },
+    { operation: 'update', previousDoc: { ...visibleReview, doctor: 52, starRating: 3 } },
+  ] as const)(
+    'expires the clinic of a doctor whose rating changes on $operation',
+    async ({ operation, previousDoc }) => {
+      await revalidateReviewChange({
+        doc: { ...visibleReview, doctor: 52 },
+        previousDoc,
+        operation,
+        req: buildReq(),
+      } as ReviewChangeArgs)
+
+      expect(getPathCalls()).toEqual([
+        '/clinics/berlin-health',
+        '/en/clinics/berlin-health',
+        '/clinics/munich-care',
+        '/en/clinics/munich-care',
+      ])
+      expect(getTagCalls()).toEqual([
+        'entity:reviews:320',
+        'surface:clinic-detail:12',
+        'surface:clinic-detail:13',
+        'slug:clinics:berlin-health',
+        'slug:clinics:munich-care',
+        'surface:listing-comparison',
+        'surface:sitemap:pages',
+      ])
+    },
+  )
+
+  it.each([
+    { operation: 'create', doc: { id: 320 }, previousDoc: {} },
+    { operation: 'update', doc: { id: 320 }, previousDoc: { ...visibleReview, status: 'pending' } },
+    { operation: 'update', doc: { id: 320 }, previousDoc: visibleReview },
+    { operation: 'update', doc: visibleReview, previousDoc: undefined },
+    { operation: 'update', doc: { ...visibleReview, clinic: 99 }, previousDoc: visibleReview },
+    { operation: 'update', doc: visibleReview, previousDoc: { ...visibleReview, doctor: 99 } },
+    { operation: 'delete', doc: { id: 320 }, previousDoc: undefined },
+  ] as const)(
+    'falls back to all clinic profiles on incomplete review $operation #$#',
+    async ({ operation, doc, previousDoc }) => {
+      const req = buildReq()
+      if (operation === 'delete') {
+        await revalidateReviewDelete({ doc, id: doc.id, req } as Parameters<typeof revalidateReviewDelete>[0])
+      } else {
+        await revalidateReviewChange({ doc, previousDoc, operation, req } as ReviewChangeArgs)
+      }
+
+      expect(getTagCalls()).toEqual(
+        expect.arrayContaining([
+          'collection:reviews',
+          'surface:clinic-detail',
+          'surface:listing-comparison',
+          'surface:sitemap:pages',
+        ]),
+      )
+    },
+  )
+
+  it.each([
+    { publicMeasure: 'none', field: 'deletedAt' },
+    { publicMeasure: 'none', field: 'comment' },
+    { publicMeasure: 'context', field: 'publicNotice' },
+    { publicMeasure: 'redaction', field: 'publicComment' },
+  ] as const)(
+    'expires all profiles when a $publicMeasure projection omits $field',
+    async ({ publicMeasure, field }) => {
+      const previousDoc = { ...visibleReview, publicMeasure }
+      const projected: Partial<typeof visibleReview> = { ...previousDoc }
+      delete projected[field]
+      await revalidateReviewChange({
+        doc: projected,
+        previousDoc,
+        operation: 'update',
+        req: buildReq(),
+      } as ReviewChangeArgs)
+
+      expect(getTagCalls()).toEqual(
+        expect.arrayContaining([
+          'surface:clinic-detail',
+          'surface:clinic-detail:12',
+          'surface:listing-comparison',
+          'surface:sitemap:pages',
+        ]),
+      )
+    },
+  )
+
+  it('keeps projected moderation changes private when both states are hidden', async () => {
+    const req = buildReq()
+    await revalidateReviewChange({
+      doc: { id: visibleReview.id, status: 'rejected' },
+      previousDoc: { id: visibleReview.id, status: 'pending' },
+      operation: 'update',
+      req,
+    } as ReviewChangeArgs)
+
+    expect(req.payload.findByID).not.toHaveBeenCalled()
+    expect(getTagCalls()).toEqual([])
+    expect(getPathCalls()).toEqual([])
+  })
+
+  it('ignores private edits when the redacted public text is complete and unchanged', async () => {
+    const review = { ...visibleReview, publicMeasure: 'redaction', publicComment: 'Synthetic public excerpt' }
+    await revalidateReviewChange({
+      doc: { ...review, comment: 'Edited private text' },
+      previousDoc: review,
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls()).toEqual([])
+    expect(getPathCalls()).toEqual([])
+  })
+
+  it('scopes an ordinary text edit to its clinic when no context notice was selected', async () => {
+    const review: Partial<typeof visibleReview> = { ...visibleReview }
+    delete review.publicNotice
+    await revalidateReviewChange({
+      doc: { ...review, comment: 'Updated public text' },
+      previousDoc: review,
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls()).toContain('surface:clinic-detail:12')
+    expect(getTagCalls()).not.toContain('surface:clinic-detail')
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+  })
+
+  it('ignores edits to hidden text when a placeholder omits all text fields', async () => {
+    const placeholder: Partial<typeof visibleReview> = { ...visibleReview, publicMeasure: 'placeholder' }
+    delete placeholder.comment
+    delete placeholder.publicComment
+    delete placeholder.publicNotice
+    await revalidateReviewChange({
+      doc: placeholder,
+      previousDoc: { ...visibleReview, publicMeasure: 'placeholder' },
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls()).toEqual([])
+    expect(getPathCalls()).toEqual([])
+  })
+
+  it.each([
+    { label: 'approval', before: { status: 'pending', clinic: 13, doctor: 52 }, after: {} },
+    { label: 'approval with omitted private text', before: { status: 'pending', comment: undefined }, after: {} },
+    { label: 'withdrawal', before: {}, after: { withdrawalState: 'withdrawn', clinic: 13, doctor: 52 } },
+    { label: 'removal', before: {}, after: { publicMeasure: 'removed', clinic: 13, doctor: 52 } },
+    { label: 'text edit', before: { doctor: 52 }, after: { doctor: 52, comment: 'Edited review' } },
+    { label: 'inactive doctor', before: { doctor: 54 }, after: { doctor: 54, starRating: 3 } },
+    { label: 'unpublished practice', before: { doctor: 55 }, after: { doctor: 55, starRating: 3 } },
+  ])('expires only affected public clinics on $label', async ({ before, after }) => {
+    await revalidateReviewChange({
+      doc: { ...visibleReview, ...after },
+      previousDoc: { ...visibleReview, ...before },
+      operation: 'update',
+      req: buildReq(),
+    } as ReviewChangeArgs)
+
+    expect(getTagCalls()).toEqual([
+      'entity:reviews:320',
+      'surface:clinic-detail:12',
+      'slug:clinics:berlin-health',
+      'surface:listing-comparison',
+      'surface:sitemap:pages',
+    ])
+    expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
+  })
+
+  it('keeps hidden reviews private even if the linked clinic changes', async () => {
+    const req = buildReq()
+    await revalidateReviewChange({
+      doc: { ...visibleReview, clinic: 13, publicMeasure: 'removed' },
+      previousDoc: { ...visibleReview, withdrawalState: 'withdrawn' },
+      operation: 'update',
+      req,
+    } as ReviewChangeArgs)
+
+    expect(req.payload.findByID).not.toHaveBeenCalled()
+    expect(getPathCalls()).toEqual([])
+    expect(getTagCalls()).toEqual([])
+  })
+
   it('directly dispatches review revalidation even when the hook path is disabled', async () => {
     const req = buildReq({ disableRevalidate: true })
-    const publicFields = {
-      id: 301,
-      clinic: 12,
-      status: 'approved',
-      publicMeasure: 'none',
-      reviewDate: '2026-08-08T10:00:00.000Z',
-      starRating: 5,
-      comment: 'Visible review text',
-    }
+    const publicFields = { ...visibleReview, id: 301 }
 
     await dispatchReviewChangeRevalidation({
       doc: { ...publicFields, withdrawalState: 'withdrawn' },
@@ -261,7 +538,7 @@ describe('clinic related collection revalidation hooks', () => {
     expect(getTagCalls()).toEqual(
       expect.arrayContaining([
         'entity:reviews:301',
-        'collection:reviews',
+        'slug:clinics:berlin-health',
         'surface:clinic-detail:12',
         'surface:listing-comparison',
       ]),
@@ -281,15 +558,7 @@ describe('clinic related collection revalidation hooks', () => {
     },
   ])('revalidates existing clinic and listing tags when $label changes public output', async ({ doc, previous }) => {
     const req = buildReq()
-    const publicFields = {
-      id: 302,
-      clinic: 12,
-      status: 'approved',
-      reviewDate: '2026-08-08T10:00:00.000Z',
-      starRating: 5,
-      comment: 'Visible review text',
-      publicAuthorName: 'Maya K.',
-    }
+    const publicFields = { ...visibleReview, id: 302, publicAuthorName: 'Maya K.' }
 
     await revalidateReviewChange({
       collection: { slug: 'reviews' } as unknown as ReviewChangeArgs['collection'],
@@ -305,7 +574,7 @@ describe('clinic related collection revalidation hooks', () => {
     expect(getTagCalls()).toEqual(
       expect.arrayContaining([
         'entity:reviews:302',
-        'collection:reviews',
+        'slug:clinics:berlin-health',
         'surface:clinic-detail:12',
         'surface:listing-comparison',
         'surface:sitemap:pages',
@@ -316,15 +585,10 @@ describe('clinic related collection revalidation hooks', () => {
   it('does not revalidate public caches for internal moderation-reason-only changes', async () => {
     const req = buildReq()
     const publicFields = {
+      ...visibleReview,
       id: 303,
-      clinic: 12,
-      status: 'approved',
       publicMeasure: 'context',
       publicNotice: 'Visible factual context.',
-      withdrawalState: 'active',
-      reviewDate: '2026-08-08T10:00:00.000Z',
-      starRating: 5,
-      comment: 'Visible review text',
     }
 
     await revalidateReviewChange({
@@ -345,12 +609,8 @@ describe('clinic related collection revalidation hooks', () => {
   it('invalidates public surfaces when the same notice changes its kind', async () => {
     const req = buildReq()
     const review = {
+      ...visibleReview,
       id: 304,
-      clinic: 12,
-      status: 'approved',
-      withdrawalState: 'active',
-      reviewDate: '2026-08-08T10:00:00.000Z',
-      starRating: 5,
       comment: 'Synthetic public review',
       publicComment: 'Synthetic public review',
       publicNotice: REVIEW_REDACTION_NOTICE,
@@ -367,7 +627,7 @@ describe('clinic related collection revalidation hooks', () => {
     } as ReviewChangeArgs)
 
     expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
-    expect(getTagCalls()).toEqual(expect.arrayContaining(['collection:reviews', 'surface:clinic-detail:12']))
+    expect(getTagCalls()).toEqual(expect.arrayContaining(['slug:clinics:berlin-health', 'surface:clinic-detail:12']))
   })
 
   it.each([
@@ -377,18 +637,7 @@ describe('clinic related collection revalidation hooks', () => {
     'revalidates public caches when a visible review changes its $field relation',
     async ({ field, current, previous }) => {
       const req = buildReq()
-      const publicFields = {
-        id: 305,
-        clinic: 12,
-        doctor: 41,
-        treatment: 51,
-        status: 'approved',
-        publicMeasure: 'none',
-        withdrawalState: 'active',
-        reviewDate: '2026-08-08T10:00:00.000Z',
-        starRating: 5,
-        comment: 'Visible review text',
-      }
+      const publicFields = { ...visibleReview, id: 305 }
 
       await revalidateReviewChange({
         collection: { slug: 'reviews' } as unknown as ReviewChangeArgs['collection'],
@@ -404,7 +653,7 @@ describe('clinic related collection revalidation hooks', () => {
       expect(getTagCalls()).toEqual(
         expect.arrayContaining([
           'entity:reviews:305',
-          'collection:reviews',
+          'slug:clinics:berlin-health',
           'surface:clinic-detail:12',
           'surface:listing-comparison',
         ]),
@@ -416,25 +665,16 @@ describe('clinic related collection revalidation hooks', () => {
     {
       label: 'soft-deleted',
       currentDeletedAt: '2026-08-08T11:00:00.000Z',
-      previousDeletedAt: undefined,
+      previousDeletedAt: null,
     },
     {
       label: 'restored',
-      currentDeletedAt: undefined,
+      currentDeletedAt: null,
       previousDeletedAt: '2026-08-08T11:00:00.000Z',
     },
   ])('revalidates public caches when a review is $label', async ({ currentDeletedAt, previousDeletedAt }) => {
     const req = buildReq()
-    const publicFields = {
-      id: 304,
-      clinic: 12,
-      status: 'approved',
-      publicMeasure: 'none',
-      withdrawalState: 'active',
-      reviewDate: '2026-08-08T10:00:00.000Z',
-      starRating: 5,
-      comment: 'Visible review text',
-    }
+    const publicFields = { ...visibleReview, id: 304 }
 
     await revalidateReviewChange({
       collection: { slug: 'reviews' } as unknown as ReviewChangeArgs['collection'],
@@ -448,7 +688,7 @@ describe('clinic related collection revalidation hooks', () => {
 
     expect(getPathCalls()).toEqual(['/clinics/berlin-health', '/en/clinics/berlin-health'])
     expect(getTagCalls()).toEqual(
-      expect.arrayContaining(['entity:reviews:304', 'collection:reviews', 'surface:clinic-detail:12']),
+      expect.arrayContaining(['entity:reviews:304', 'slug:clinics:berlin-health', 'surface:clinic-detail:12']),
     )
   })
 

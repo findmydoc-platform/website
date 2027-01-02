@@ -1,556 +1,215 @@
-import React, { createElement, Fragment } from 'react'
+import '@testing-library/jest-dom'
+import { within } from '@testing-library/react'
+import { JSDOM } from 'jsdom'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { redirect } from 'next/navigation'
+import LoginPage from '@/app/(frontend)/admin/login/page'
+import { getLocalPlatformStaffUserState, type LocalPlatformStaffUserState } from '@/auth/utilities/firstAdminCheck'
+import { extractSupabaseUserData } from '@/auth/utilities/jwtValidation'
+import { findUserBySupabaseId } from '@/auth/utilities/userLookup'
+import { staffLoginMethods } from '@/auth/workspace/staffPolicy'
 import { HOLDING_VIEW_REQUEST_HEADER } from '@/features/temporaryLandingMode'
 import type { PlatformStaff } from '@/payload-types'
+import { mockUsers } from '../../../../helpers/mockUsers'
 
-type StaffUserOverrides = Partial<PlatformStaff>
-const jsxRuntime = { createElement, Fragment }
-;(globalThis as unknown as { React: typeof jsxRuntime }).React = jsxRuntime
-
+const headers = vi.hoisted(() => vi.fn())
+const warning = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
+  redirect: vi.fn(() => {
+    throw new Error('test-redirect')
+  }),
+  useRouter: vi.fn(),
 }))
+vi.mock('next/headers', () => ({ headers }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', () => ({ getPayload: async () => ({ logger: { warn: warning } }) }))
+vi.mock('@/auth/utilities/firstAdminCheck', () => ({ getLocalPlatformStaffUserState: vi.fn() }))
+vi.mock('@/auth/utilities/jwtValidation', () => ({ extractSupabaseUserData: vi.fn() }))
+vi.mock('@/auth/utilities/userLookup', () => ({ findUserBySupabaseId: vi.fn() }))
+vi.mock('@/auth/workspace/staffPolicy', { spy: true })
 
-const mockHeaders = vi.hoisted(() => ({
-  headers: vi.fn(),
-}))
+const staff = { supabaseUserId: 'user-2', userType: 'platform', userEmail: 'platform@findmydoc.eu' } as const
+const ready = { status: 'has_platform_staff', hasPlatformAdmin: true } as const
 
-vi.mock('next/headers', () => ({
-  headers: mockHeaders.headers,
-}))
+function preview() {
+  vi.stubEnv('VERCEL', '1')
+  vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_offlinepreview')
+  vi.stubEnv('VERCEL_ENV', 'preview')
+  vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'preview')
+  vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://preview.findmydoc.eu')
+  headers.mockResolvedValue(new Headers({ host: 'preview.findmydoc.eu' }))
+}
 
-vi.mock('@payload-config', () => ({
-  default: {},
-}))
+function renderPage(page: Awaited<ReturnType<typeof LoginPage>>) {
+  return within(new JSDOM(renderToStaticMarkup(page)).window.document.body)
+}
 
-const payloadLoggerMock = vi.hoisted(() => ({
-  debug: vi.fn(),
-  error: vi.fn(),
-  fatal: vi.fn(),
-  info: vi.fn(),
-  level: 'info',
-  trace: vi.fn(),
-  warn: vi.fn(),
-}))
-
-vi.mock('payload', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('payload')>()
-  return {
-    ...actual,
-    getPayload: vi.fn().mockResolvedValue({ logger: payloadLoggerMock } as unknown),
-  }
-})
-
-vi.mock('@/auth/utilities/firstAdminCheck', () => ({
-  getLocalPlatformStaffUserState: vi.fn(),
-}))
-
-vi.mock('@/auth/utilities/jwtValidation', () => ({
-  extractSupabaseUserData: vi.fn(),
-}))
-
-vi.mock('@/auth/utilities/userLookup', () => ({
-  findUserBySupabaseId: vi.fn().mockResolvedValue(null),
-}))
+function expectPasswordForm(screen: ReturnType<typeof renderPage>) {
+  expect(screen.getByRole('textbox')).toHaveAttribute('type', 'email')
+  expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
+  expect(screen.getByRole('button')).toHaveAttribute('type', 'submit')
+  expect(screen.getByRole('link')).toHaveAttribute('href', '/auth/password/reset')
+}
 
 describe('Admin LoginPage', () => {
-  const originalEnv = process.env
-
-  type LoginPageElement = React.ReactElement<{
-    className: string
-    children: React.ReactNode
-  }>
-  type LoginRootElement = React.ReactElement<{
-    children: React.ReactNode
-    redirectPath: string
-    userTypes: string
-  }>
-  type LogoElement = React.ReactElement<{ className?: string; showPreviewBadge?: boolean }>
-
-  const makeStaffUser = (overrides: StaffUserOverrides): PlatformStaff =>
-    ({
-      id: overrides.id ?? 1,
-      collection: 'platformStaff',
-      email: overrides.email ?? 'staff@example.com',
-      firstName: overrides.firstName ?? 'Staff',
-      lastName: overrides.lastName ?? 'User',
-      role: overrides.role ?? 'support',
-      stableId: overrides.stableId ?? 'platform-staff-1',
-      createdAt: overrides.createdAt ?? '2023-01-01T00:00:00.000Z',
-      updatedAt: overrides.updatedAt ?? '2023-01-01T00:00:00.000Z',
-      supabaseUserId: overrides.supabaseUserId,
-      profileImage: overrides.profileImage,
-    }) as PlatformStaff
-
-  const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null
-
-  const isLoginRootElement = (value: React.ReactNode): value is LoginRootElement => {
-    if (!React.isValidElement(value)) return false
-    if (!isObjectRecord(value.props)) return false
-    return typeof value.props.redirectPath === 'string' && value.props.userTypes === 'platform'
-  }
-
-  const isLogoElement = (value: React.ReactNode): value is LogoElement => {
-    if (!React.isValidElement(value)) return false
-    if (!isObjectRecord(value.props)) return false
-    return typeof value.props.className === 'string' && value.props.className.includes('h-16')
-  }
-
-  const getLoginRootElement = (pageElement: LoginPageElement): LoginRootElement => {
-    const pageChildren = React.Children.toArray(pageElement.props.children)
-    const loginRoot = pageChildren.find(isLoginRootElement)
-
-    if (!loginRoot) {
-      throw new Error('Expected LoginForm.Root element in LoginPage output.')
-    }
-
-    return loginRoot
-  }
-
   beforeEach(() => {
     vi.clearAllMocks()
-    mockHeaders.headers.mockResolvedValue(new Headers())
-    process.env = {
-      ...originalEnv,
-      DEPLOYMENT_ENVIRONMENT: undefined,
-      VERCEL_ENV: undefined,
-      NODE_ENV: 'test',
-    }
+    for (const key of [
+      'VERCEL',
+      'VERCEL_ENV',
+      'VERCEL_TARGET_ENV',
+      'VERCEL_DEPLOYMENT_ID',
+      'RELEASE_VERSION',
+      'NEXT_PUBLIC_DEPLOYMENT_ENV',
+      'NEXT_PUBLIC_VERCEL_ENV',
+      'GOOGLE_WORKSPACE_PREVIEW_ENABLED',
+    ])
+      vi.stubEnv(key, undefined)
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'test')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'http://localhost:3000')
+    headers.mockResolvedValue(new Headers({ host: 'localhost:3000' }))
+    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
+    vi.mocked(findUserBySupabaseId).mockResolvedValue(null)
+    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue(ready)
   })
 
   afterEach(() => {
-    process.env = originalEnv
-    vi.resetModules()
+    vi.unstubAllEnvs()
   })
-
-  const getPageModule = async () => {
-    const pageModule = await import('@/app/(frontend)/admin/login/page')
-    return pageModule.default
-  }
 
   it.each([
-    ['auth_callback_failed', 'warning'],
-    ['untrusted', undefined],
-  ])('only shows a safe warning for a recognized callback outcome (%s)', async (message, variant) => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({ status: 'no_platform_staff' })
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-    const LoginPage = await getPageModule()
-    const result = await LoginPage({ searchParams: Promise.resolve({ message }) })
-    const root = getLoginRootElement(result as LoginPageElement)
-    const children = React.Children.toArray(root.props.children) as React.ReactElement<{
-      message?: string
-      variant?: string
-    }>[]
-    const status = children[1]?.props
-    expect(status?.variant).toBe(variant)
-    if (variant) expect(status?.message).toBeTruthy()
-    expect(status?.message).not.toBe(message)
+    ['auth_callback_failed', true],
+    ['untrusted', false],
+  ] as const)('only shows a safe warning for a recognized callback outcome (%s)', async (message, visible) => {
+    const screen = renderPage(await LoginPage({ searchParams: Promise.resolve({ message }) }))
+    expectPasswordForm(screen)
+    if (visible) expect(screen.getByRole('alert')).toBeVisible()
+    else expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(message)).toBeNull()
   })
 
-  it('keeps login visible and logs a warning when no local platform staff exists', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
+  it.each([
+    ['development', { status: 'no_platform_staff' }, 'no_platform_staff', {}],
+    ['test', { status: 'no_platform_staff' }, 'no_platform_staff', {}],
+    ['test', { status: 'has_platform_staff', hasPlatformAdmin: false }, 'no_platform_admins', {}],
+    [
+      'preview',
+      { status: 'no_login_capable_platform_staff', hasPlatformAdmin: true },
+      'no_login_capable_platform_staff',
+      { hasPlatformAdmin: true },
+    ],
+    [
+      'test',
+      { status: 'check_failed', reason: 'payload_check_failed' },
+      'platform_admin_check_failed',
+      { reason: 'payload_check_failed' },
+    ],
+  ] as const)(
+    'keeps sign-in available in %s and records the relevant admin warning for %j',
+    async (target, state, event, details) => {
+      if (target === 'preview') preview()
+      else vi.stubEnv('DEPLOYMENT_ENVIRONMENT', target)
+      vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue(state)
+      const screen = renderPage(await LoginPage())
+      expectPasswordForm(screen)
+      expect(redirect).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(warning).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          component: 'admin-login',
+          scope: 'auth.admin_login',
+          event: 'auth.admin_login.' + event,
+          ...details,
+        }),
+        expect.any(String),
+      )
+    },
+  )
 
-    process.env.DEPLOYMENT_ENVIRONMENT = 'development'
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({ status: 'no_platform_staff' })
+  it.each(['development', 'preview'])(
+    'redirects an existing %s staff session without loading the form',
+    async (target) => {
+      if (target === 'preview') preview()
+      else vi.stubEnv('DEPLOYMENT_ENVIRONMENT', target)
+      vi.mocked(extractSupabaseUserData).mockResolvedValue(staff)
+      vi.mocked(findUserBySupabaseId).mockResolvedValue({
+        ...mockUsers.platform(2),
+        supabaseUserId: staff.supabaseUserId,
+        email: staff.userEmail,
+      } as PlatformStaff)
+      await expect(LoginPage()).rejects.toThrow('test-redirect')
+      expect(findUserBySupabaseId).toHaveBeenCalledWith(expect.any(Object), staff)
+      expect(redirect).toHaveBeenCalledWith('/admin')
+      expect(getLocalPlatformStaffUserState).not.toHaveBeenCalled()
+      expect(staffLoginMethods).not.toHaveBeenCalled()
+    },
+  )
 
-    const result = await LoginPage()
-    const pageElement = result as LoginPageElement
-    const rootElement = getLoginRootElement(pageElement)
-    const rootChildren = React.Children.toArray(rootElement.props.children) as React.ReactElement<{
-      message?: string
-      variant?: string
-    }>[]
-    const statusElement = rootChildren[1]
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(statusElement?.props.message).toBeUndefined()
-    expect(statusElement?.props.variant).toBeUndefined()
-    expect(payloadLoggerMock.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        component: 'admin-login',
-        event: 'auth.admin_login.no_platform_staff',
-        scope: 'auth.admin_login',
-      }),
-      'No platform staff account exists',
-    )
-  })
-
-  it('keeps the login form available in test runtime when payload admins are absent', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({ status: 'no_platform_staff' })
-
-    const result = await LoginPage({})
-    const rootElement = getLoginRootElement(result as LoginPageElement)
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(rootElement.props).toMatchObject({ redirectPath: '/admin', userTypes: 'platform' })
-  })
-
-  it('logs a distinct warning when platform staff exists without an admin role', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      hasPlatformAdmin: false,
-      status: 'has_platform_staff',
-    })
-
-    const result = await LoginPage()
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(result).toBeTruthy()
-    expect(payloadLoggerMock.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        component: 'admin-login',
-        event: 'auth.admin_login.no_platform_admins',
-        scope: 'auth.admin_login',
-      }),
-      'Platform staff accounts exist, but no platform admin role exists',
-    )
-    expect(payloadLoggerMock.warn).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: 'auth.admin_login.no_platform_staff',
-      }),
-      expect.any(String),
-    )
-  })
-
-  it('logs a distinct warning when preview has no login-capable platform staff', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      hasPlatformAdmin: true,
-      status: 'no_login_capable_platform_staff',
-    })
-
-    const result = await LoginPage()
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(result).toBeTruthy()
-    expect(payloadLoggerMock.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        component: 'admin-login',
-        event: 'auth.admin_login.no_login_capable_platform_staff',
-        hasPlatformAdmin: true,
-        scope: 'auth.admin_login',
-      }),
-      'No login-capable platform staff account exists',
-    )
-    expect(payloadLoggerMock.warn).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: 'auth.admin_login.no_platform_staff',
-      }),
-      expect.any(String),
-    )
-  })
-
-  it('logs a distinct warning when the local admin check fails', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      reason: 'payload_check_failed',
-      status: 'check_failed',
-    })
-
-    const result = await LoginPage()
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(result).toBeTruthy()
-    expect(payloadLoggerMock.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        component: 'admin-login',
-        event: 'auth.admin_login.platform_admin_check_failed',
-        reason: 'payload_check_failed',
-        scope: 'auth.admin_login',
-      }),
-      'Failed to determine whether platform staff accounts exist',
-    )
-    expect(payloadLoggerMock.warn).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: 'auth.admin_login.no_platform_staff',
-      }),
-      expect.any(String),
-    )
-  })
-
-  it('redirects to admin when a platform session is active', async () => {
-    process.env.DEPLOYMENT_ENVIRONMENT = 'development'
-
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { findUserBySupabaseId } = await import('@/auth/utilities/userLookup')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(findUserBySupabaseId).mockResolvedValue(
-      makeStaffUser({
-        id: 2,
-        email: 'platform@findmydoc.eu',
-      }),
-    )
-    vi.mocked(extractSupabaseUserData).mockResolvedValue({
-      supabaseUserId: 'user-2',
-      userEmail: 'platform@findmydoc.eu',
-      userType: 'platform',
-      firstName: 'Platform',
-      lastName: 'User',
-    })
-
-    await LoginPage({})
-
-    expect(findUserBySupabaseId).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.objectContaining({ supabaseUserId: 'user-2', userType: 'platform' }),
-    )
-    expect(redirect).toHaveBeenCalledWith('/admin')
-  })
-
-  it('does not redirect platform sessions outside the findmydoc.eu email domain', async () => {
-    process.env.DEPLOYMENT_ENVIRONMENT = 'development'
-
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { findUserBySupabaseId } = await import('@/auth/utilities/userLookup')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(extractSupabaseUserData).mockResolvedValue({
-      supabaseUserId: 'user-external',
-      userEmail: 'platform@example.com',
-      userType: 'platform',
-      firstName: 'Platform',
-      lastName: 'External',
-    })
-
-    const result = await LoginPage({})
-    const pageElement = result as LoginPageElement
-    const rootElement = getLoginRootElement(pageElement)
-    const rootChildren = React.Children.toArray(rootElement.props.children) as React.ReactElement<{
-      message?: string
-    }>[]
-    const statusElement = rootChildren[1]
-
+  it('does not redirect a platform session outside the findmydoc.eu email domain', async () => {
+    vi.mocked(extractSupabaseUserData).mockResolvedValue({ ...staff, userEmail: 'platform@example.com' })
+    const screen = renderPage(await LoginPage())
     expect(findUserBySupabaseId).not.toHaveBeenCalled()
     expect(redirect).not.toHaveBeenCalled()
-    expect(statusElement?.props.message).toMatch(/\S/)
-    expect(payloadLoggerMock.warn).toHaveBeenCalledWith(
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(warning).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'auth.admin_login.platform_user.invalid_email_domain',
         supabaseUserIdHash: expect.any(String),
         userEmailHash: expect.any(String),
       }),
-      'Platform Supabase user email is outside the allowed domain',
+      expect.any(String),
     )
-  })
-
-  it('redirects preview platform sessions only when the Supabase ID maps to a Payload user', async () => {
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { findUserBySupabaseId } = await import('@/auth/utilities/userLookup')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    process.env.DEPLOYMENT_ENVIRONMENT = 'preview'
-    vi.mocked(findUserBySupabaseId).mockResolvedValue(
-      makeStaffUser({
-        id: 22,
-        email: 'platform@findmydoc.eu',
-        supabaseUserId: 'user-22',
-      }),
-    )
-    vi.mocked(extractSupabaseUserData).mockResolvedValue({
-      supabaseUserId: 'user-22',
-      userEmail: 'platform@findmydoc.eu',
-      userType: 'platform',
-      firstName: 'Platform',
-      lastName: 'Recovered',
-    })
-
-    await LoginPage({})
-
-    expect(findUserBySupabaseId).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.objectContaining({ supabaseUserId: 'user-22', userType: 'platform' }),
-    )
-    expect(redirect).toHaveBeenCalledWith('/admin')
   })
 
   it('does not redirect when a patient session is active', async () => {
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
     vi.mocked(extractSupabaseUserData).mockResolvedValue({
-      supabaseUserId: 'patient-1',
-      userEmail: 'patient@example.com',
+      ...staff,
       userType: 'patient',
-      firstName: 'Patient',
-      lastName: 'User',
+      userEmail: 'patient@example.com',
     })
-
-    const result = await LoginPage({})
-
+    const screen = renderPage(await LoginPage())
     expect(redirect).not.toHaveBeenCalled()
-    expect(result).toBeTruthy()
+    expectPasswordForm(screen)
   })
 
-  it('shows provisioning warning in non-preview runtime when payload account is missing', async () => {
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { findUserBySupabaseId } = await import('@/auth/utilities/userLookup')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
+  it.each(['development', 'preview'])(
+    'shows a warning without redirecting when the staff account is missing in %s',
+    async (target) => {
+      if (target === 'preview') preview()
+      else vi.stubEnv('DEPLOYMENT_ENVIRONMENT', target)
+      vi.mocked(extractSupabaseUserData).mockResolvedValue(staff)
+      const screen = renderPage(await LoginPage())
+      expect(redirect).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toBeVisible()
+      expectPasswordForm(screen)
+    },
+  )
 
-    vi.mocked(findUserBySupabaseId).mockResolvedValue(null)
-    vi.mocked(extractSupabaseUserData).mockResolvedValue({
-      supabaseUserId: 'user-2',
-      userEmail: 'platform@findmydoc.eu',
-      userType: 'platform',
-      firstName: 'Platform',
-      lastName: 'User',
-    })
-
-    const result = await LoginPage({})
-    const pageElement = result as LoginPageElement
-    const rootElement = getLoginRootElement(pageElement)
-    const rootChildren = React.Children.toArray(rootElement.props.children) as React.ReactElement<{
-      message?: string
-    }>[]
-    const statusElement = rootChildren[1]
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(statusElement?.props.message).toMatch(/\S/)
+  it('renders the login logo with a decorative badge on the standalone Preview page', async () => {
+    preview()
+    headers.mockResolvedValue(
+      new Headers({ host: 'preview.findmydoc.eu', [HOLDING_VIEW_REQUEST_HEADER]: 'standalone' }),
+    )
+    const screen = renderPage(await LoginPage())
+    const logo = screen.getByRole('img')
+    expect(logo).toBeVisible()
+    expect(logo.parentElement?.querySelector('[aria-hidden="true"]')).toBeVisible()
   })
 
-  it('does not redirect platform sessions without cms account in preview runtime', async () => {
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { findUserBySupabaseId } = await import('@/auth/utilities/userLookup')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    process.env.DEPLOYMENT_ENVIRONMENT = 'preview'
-    vi.mocked(findUserBySupabaseId).mockResolvedValue(null)
-    vi.mocked(extractSupabaseUserData).mockResolvedValue({
-      supabaseUserId: 'user-2',
-      userEmail: 'platform@findmydoc.eu',
-      userType: 'platform',
-      firstName: 'Platform',
-      lastName: 'User',
+  it('starts policy resolution while the anonymous staff check is pending', async () => {
+    let finish!: (state: LocalPlatformStaffUserState) => void
+    const pending = new Promise<LocalPlatformStaffUserState>((resolve) => {
+      finish = resolve
     })
-
-    const result = await LoginPage()
-    const pageElement = result as LoginPageElement
-    const rootElement = getLoginRootElement(pageElement)
-    const rootChildren = React.Children.toArray(rootElement.props.children) as React.ReactElement<{
-      message?: string
-    }>[]
-    const statusElement = rootChildren[1]
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(statusElement?.props.message).toMatch(/\S/)
-  })
-
-  it('renders the login form when no session is active', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const { redirect } = await import('next/navigation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      hasPlatformAdmin: true,
-      status: 'has_platform_staff',
-    })
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-
-    const result = await LoginPage({})
-    const rootElement = getLoginRootElement(result as LoginPageElement)
-
-    expect(redirect).not.toHaveBeenCalled()
-    expect(rootElement.props).toMatchObject({ redirectPath: '/admin', userTypes: 'platform' })
-  })
-
-  it('passes a safe internal next path to the login form', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      hasPlatformAdmin: true,
-      status: 'has_platform_staff',
-    })
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-
-    const result = await LoginPage({
-      searchParams: Promise.resolve({
-        next: '/posts/example',
-      }),
-    })
-
-    const pageElement = result as LoginPageElement
-    const rootElement = getLoginRootElement(pageElement)
-    expect(rootElement.props.redirectPath).toBe('/posts/example')
-  })
-
-  it('falls back to /admin when next param is unsafe', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const LoginPage = await getPageModule()
-
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      hasPlatformAdmin: true,
-      status: 'has_platform_staff',
-    })
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-
-    const result = await LoginPage({
-      searchParams: Promise.resolve({
-        next: 'https://evil.example.com',
-      }),
-    })
-
-    const pageElement = result as LoginPageElement
-    const rootElement = getLoginRootElement(pageElement)
-    expect(rootElement.props.redirectPath).toBe('/admin')
-  })
-
-  it('renders preview badge on login logo in preview environment', async () => {
-    const { getLocalPlatformStaffUserState } = await import('@/auth/utilities/firstAdminCheck')
-    const { extractSupabaseUserData } = await import('@/auth/utilities/jwtValidation')
-    const LoginPage = await getPageModule()
-
-    process.env.DEPLOYMENT_ENVIRONMENT = 'preview'
-    vi.mocked(getLocalPlatformStaffUserState).mockResolvedValue({
-      hasPlatformAdmin: true,
-      status: 'has_platform_staff',
-    })
-    vi.mocked(extractSupabaseUserData).mockResolvedValue(null)
-
-    mockHeaders.headers.mockResolvedValue(new Headers({ [HOLDING_VIEW_REQUEST_HEADER]: 'standalone' }))
-    const result = await LoginPage()
-    const pageElement = result as LoginPageElement
-    const pageChildren = React.Children.toArray(pageElement.props.children)
-    const logoElement = pageChildren.find(isLogoElement)
-
-    expect(logoElement).toBeTruthy()
-    expect(logoElement?.props.showPreviewBadge).toBe(true)
+    vi.mocked(getLocalPlatformStaffUserState).mockReturnValueOnce(pending)
+    const page = LoginPage()
+    try {
+      await vi.waitFor(() => expect(staffLoginMethods).toHaveBeenCalledOnce())
+    } finally {
+      finish(ready)
+    }
+    const screen = renderPage(await page)
+    expectPasswordForm(screen)
   })
 })

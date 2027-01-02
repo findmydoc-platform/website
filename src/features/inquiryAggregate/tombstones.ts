@@ -18,6 +18,11 @@ export const inquiryPackageTombstoneKey = (
     .update(`${String(inquiryId)}:package:${operation}`)
     .digest('hex')
 
+const hardDeleteOperations = ['hard-delete-pending', 'hard-deleted'] as const
+
+export const isInquiryHardDeleteOperation = (operation: string | undefined) =>
+  hardDeleteOperations.some((value) => value === operation)
+
 export const hasInquiryPackageHardDeleteBarrier = async (
   req: PayloadRequest,
   inquiryId: number | string,
@@ -32,7 +37,7 @@ export const hasInquiryPackageHardDeleteBarrier = async (
     where: {
       and: [
         { tombstoneKey: { equals: inquiryPackageTombstoneKey(inquiryId, 'hard-deleted') } },
-        { operation: { in: ['hard-delete-pending', 'hard-deleted'] } },
+        { operation: { in: [...hardDeleteOperations] } },
       ],
     },
   } as never)
@@ -56,10 +61,7 @@ export const readInquiryHardDeleteTombstones = async (
       req,
       sort: ['createdAt', 'id'],
       where: {
-        and: [
-          { inquiryId: { equals: String(inquiryId) } },
-          { operation: { in: ['hard-delete-pending', 'hard-deleted'] } },
-        ],
+        and: [{ inquiryId: { equals: String(inquiryId) } }, { operation: { in: [...hardDeleteOperations] } }],
       },
     } as never)
     for (const proof of result.docs) {

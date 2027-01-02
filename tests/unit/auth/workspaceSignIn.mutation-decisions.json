@@ -2,12 +2,56 @@
   "only-verified-proofs-carry-oauth": {
     "kind": "equivalent",
     "reason": "verifySession constructs an oauth marker only on verified OAuth proofs. Both invalid and unavailable results lack the marker, so the remaining !verified.oauth test rejects each before any staff lookup. Verified password proofs lack it too.",
-    "sourceSha256": "000ea34f51d50d61a6e79e38dd4af8531e49afd9ba5b63194dec8e17afb25196",
+    "sourceSha256": "1e90614f0bf0ee78405890e66b66d1377b6ab1bb71d1900ba65be2a427edc27d",
     "mutant": {
-      "line": 41,
+      "line": 52,
       "column": 9,
       "mutatorName": "ConditionalExpression",
       "replacement": "false"
+    }
+  },
+  "new-principal-has-no-trial-id": {
+    "kind": "equivalent",
+    "reason": "resolvePrincipalBinding returns only kind for a new identity. The next comparison always rejects its missing id because a trial requires a positive administrator id. Existing identities still go through both the id and role checks.",
+    "sourceSha256": "1e90614f0bf0ee78405890e66b66d1377b6ab1bb71d1900ba65be2a427edc27d",
+    "mutant": {
+      "line": 68,
+      "column": 9,
+      "mutatorName": "ConditionalExpression",
+      "replacement": "false"
+    }
+  },
+  "denial-has-no-role": {
+    "kind": "equivalent",
+    "reason": "A denial is a string with no role. Even if the type check is false, its missing role cannot equal admin. The trial still revokes the existing approval and preserves staff capabilities.",
+    "sourceSha256": "1e90614f0bf0ee78405890e66b66d1377b6ab1bb71d1900ba65be2a427edc27d",
+    "mutant": {
+      "line": 78,
+      "column": 32,
+      "mutatorName": "ConditionalExpression",
+      "replacement": "false"
+    }
+  },
+  "empty-type-cannot-select-a-role": {
+    "kind": "equivalent",
+    "reason": "typeof never returns an empty string. Denials then reach the role comparison, which rejects their missing role. Only an eligible administrator can continue through the trial.",
+    "sourceSha256": "1e90614f0bf0ee78405890e66b66d1377b6ab1bb71d1900ba65be2a427edc27d",
+    "mutant": {
+      "line": 78,
+      "column": 51,
+      "mutatorName": "StringLiteral",
+      "replacement": "\"\""
+    }
+  },
+  "trial-denial-does-not-remove-rights": {
+    "kind": "equivalent",
+    "reason": "Both strings select revocation. Only the exact removed reason clears capabilities, and neither trial-mismatch nor the empty string matches it. The session loses access in either case without a staff update.",
+    "sourceSha256": "1e90614f0bf0ee78405890e66b66d1377b6ab1bb71d1900ba65be2a427edc27d",
+    "mutant": {
+      "line": 78,
+      "column": 91,
+      "mutatorName": "StringLiteral",
+      "replacement": "\"\""
     }
   }
 }

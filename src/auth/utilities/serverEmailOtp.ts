@@ -1,7 +1,7 @@
 import 'server-only'
 import { decodeJwt, decodeProtectedHeader } from 'jose'
 import { z } from 'zod'
-import { createVerificationClient } from './supaBaseServer'
+import { createVerificationClient, revokePendingSession } from './supaBaseServer'
 import { classifyEmailClaims } from './sessionAuthentication'
 
 const signingAlgorithms = z.enum(['ES256', 'RS256', 'HS256'])
@@ -29,7 +29,13 @@ export async function verifyServerEmailOtp(
       return unsupported
     const proof = classifyEmailClaims(claims, user.id)
     if (proof.status !== 'verified') return unsupported
-    return { error: null, user, proof, commitSession: client.commitSession }
+    return {
+      error: null,
+      user,
+      proof,
+      commitSession: client.commitSession,
+      discardSession: () => revokePendingSession(token),
+    }
   } catch {
     return unsupported
   }

@@ -1,6 +1,6 @@
 import { LISTING_COMPARISON_PRICE_MIN_DEFAULT } from '@/utilities/listingComparison/queryState'
 import type { SortOption } from '@/utilities/listingComparison/sort'
-import type { ClinicRow } from './types'
+import type { ScopedClinicRow } from './types'
 
 export const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
@@ -29,12 +29,12 @@ export function resolveScopedPriceFrom(
   return Number.isFinite(minPrice) ? minPrice : null
 }
 
-export function applyPriceWindow(
-  rows: ClinicRow[],
+export function applyPriceWindow<T extends ScopedClinicRow>(
+  rows: T[],
   priceMin: number,
   priceMax: number,
   defaultPriceMax: number,
-): ClinicRow[] {
+): T[] {
   const hasPriceWindowFilter = priceMin > LISTING_COMPARISON_PRICE_MIN_DEFAULT || priceMax < defaultPriceMax
 
   return rows.filter((row) => {
@@ -46,7 +46,7 @@ export function applyPriceWindow(
   })
 }
 
-export function compareClinicRows(sortBy: SortOption, left: ClinicRow, right: ClinicRow): number {
+export function compareClinicRows(sortBy: SortOption, left: ScopedClinicRow, right: ScopedClinicRow): number {
   const leftPrice = left.priceFrom
   const rightPrice = right.priceFrom
   const leftPriceAsc = leftPrice ?? Number.POSITIVE_INFINITY

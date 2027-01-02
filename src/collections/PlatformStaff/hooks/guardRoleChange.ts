@@ -1,4 +1,5 @@
 import { APIError, type CollectionBeforeChangeHook } from 'payload'
+import { lockStaffGrants } from '@/auth/actions/protocol/storage'
 
 type PlatformStaffRole = 'admin' | 'content-manager' | 'support'
 
@@ -63,5 +64,27 @@ export const guardPlatformStaffRoleChange: CollectionBeforeChangeHook = async ({
     throw new APIError('Only a platform administrator can change staff roles or capabilities.', 403)
   }
 
+  return data
+}
+
+export const recordPlatformStaffGrants: CollectionBeforeChangeHook = async ({ data, operation, originalDoc, req }) => {
+  if (operation !== 'update') return data
+  await lockStaffGrants(req, originalDoc.id, async () => {
+    const current = await req.payload.findByID({
+      collection: 'platformStaff',
+      id: originalDoc.id,
+      depth: 0,
+      overrideAccess: true,
+      req,
+      select: { role: true, capabilities: true },
+    })
+    const previous = normalizedCapabilities(originalDoc.capabilities)
+    if (
+      current.role !== originalDoc.role ||
+      JSON.stringify(normalizedCapabilities(current.capabilities)) !== JSON.stringify(previous)
+    )
+      throw new APIError('Staff access changed. Reload the staff record and try again.', 409)
+    return normalizedCapabilities(data.capabilities).filter((value) => !previous.includes(value))
+  })
   return data
 }

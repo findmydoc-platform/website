@@ -1390,15 +1390,11 @@ const contentProjection = (
   }
 }
 
-export const readInquiryModerationState = async (
+export const readInquiryIdentitySuspension = async (
   req: PayloadRequest,
-  inquiryId: RelationId,
   actor: { id: RelationId; kind: 'clinic' | 'patient' },
-): Promise<InquiryModerationState> => {
-  const now = Date.now()
-  const inquiryCases = await findMany(req, 'inquiryModerationCases', {
-    and: [{ inquiry: { equals: inquiryId } }, { decisionAt: { exists: true } }],
-  })
+  now: number,
+) => {
   const actorIdentityCases = await findMany(req, 'inquiryModerationCases', {
     and: [
       { decisionAt: { exists: true } },
@@ -1408,8 +1404,22 @@ export const readInquiryModerationState = async (
         : { affectedClinicStaff: { equals: actor.id } },
     ],
   })
+  return actorIdentityCases.find(
+    (moderationCase) => activeMeasure(moderationCase, now) && affectedCurrentActor(moderationCase, actor),
+  )
+}
+
+export const readInquiryModerationState = async (
+  req: PayloadRequest,
+  inquiryId: RelationId,
+  actor: { id: RelationId; kind: 'clinic' | 'patient' },
+): Promise<InquiryModerationState> => {
+  const now = Date.now()
+  const inquiryCases = await findMany(req, 'inquiryModerationCases', {
+    and: [{ inquiry: { equals: inquiryId } }, { decisionAt: { exists: true } }],
+  })
+  const identityCase = await readInquiryIdentitySuspension(req, actor, now)
   const cases = inquiryCases.filter((moderationCase) => activeMeasure(moderationCase, now))
-  const identityCases = actorIdentityCases.filter((moderationCase) => activeMeasure(moderationCase, now))
   const restrictedMessageIds = new Set<string>()
   const restrictedAttachmentIds = new Set<string>()
   const restrictedMessages = new Map<string, InquiryContentModerationDTO>()
@@ -1432,10 +1442,6 @@ export const readInquiryModerationState = async (
       (moderationCase) =>
         moderationCase.decisionOutcome === 'conversation-restricted' && affectedCurrentActor(moderationCase, actor),
     ) ?? cases.find((moderationCase) => moderationCase.decisionOutcome === 'conversation-restricted')
-  const identityCase = identityCases.find(
-    (moderationCase) =>
-      moderationCase.decisionOutcome === 'identity-messaging-suspended' && affectedCurrentActor(moderationCase, actor),
-  )
   const conversationAffected = conversationCase ? affectedCurrentActor(conversationCase, actor) : false
   return {
     moderation: {
@@ -1465,4 +1471,71 @@ export const readInquiryModerationState = async (
     restrictedMessageIds,
     restrictedMessages,
   }
+}
+
+export const readInquiryQueueModeration = async (
+  req: PayloadRequest,
+  inquiryIds: RelationId[],
+  actor: { id: RelationId; kind: 'clinic' | 'patient' },
+) => {
+  const now = Date.now()
+  const restrictedConversations = new Set<string>()
+  const restrictedMessageIds = new Set<string>()
+  const restrictedAttachmentIds = new Set<string>()
+  let identitySuspended = false
+  for (let page = 1; ; page++) {
+    const result = await req.payload.find({
+      collection: 'inquiryModerationCases',
+      depth: 0,
+      limit: 100,
+      overrideAccess: true,
+      page,
+      req,
+      select: {
+        affectedActorKind: true,
+        affectedClinicStaff: true,
+        affectedPatient: true,
+        appealOutcome: true,
+        decisionOutcome: true,
+        effectiveUntil: true,
+        inquiry: true,
+        measureEndedAt: true,
+        targetAttachment: true,
+        targetMessage: true,
+        targetType: true,
+      },
+      sort: 'id',
+      where: {
+        and: [
+          { decisionAt: { exists: true } },
+          {
+            or: [
+              { inquiry: { in: inquiryIds } },
+              {
+                and: [
+                  { decisionOutcome: { equals: 'identity-messaging-suspended' } },
+                  actor.kind === 'patient'
+                    ? { affectedPatient: { equals: actor.id } }
+                    : { affectedClinicStaff: { equals: actor.id } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    for (const record of result.docs) {
+      if (!activeMeasure(record, now)) continue
+      if (record.decisionOutcome === 'identity-messaging-suspended' && affectedCurrentActor(record, actor)) {
+        identitySuspended = true
+      } else if (record.decisionOutcome === 'conversation-restricted') {
+        restrictedConversations.add(String(relationId(record.inquiry)))
+      } else if (record.decisionOutcome === 'content-restricted') {
+        if (record.targetType === 'message') restrictedMessageIds.add(String(relationId(record.targetMessage)))
+        if (record.targetType === 'attachment') restrictedAttachmentIds.add(String(relationId(record.targetAttachment)))
+      }
+    }
+    if (!result.hasNextPage) break
+  }
+  return { identitySuspended, restrictedAttachmentIds, restrictedConversations, restrictedMessageIds }
 }

@@ -4,6 +4,7 @@ import { isValidEmail, normalizeEmail } from '@/auth/utilities/emailNormalizatio
 import { isFindmydocPlatformEmail } from '@/auth/utilities/platformStaffEmailPolicy'
 import type { GoogleIdentity } from './identity'
 import { workspaceConfiguration } from './configuration'
+import { staffLoginMethods } from './staffPolicy'
 import type { WorkspaceGrant } from './approvals'
 
 const grantedPrincipals = new WeakMap<object, Pick<WorkspaceGrant, 'sessionId' | 'expiresAt'>>()
@@ -71,12 +72,22 @@ export async function resolveWorkspaceApproval(
   loadPayload: () => Payload | Promise<Payload>,
   headers?: Headers,
 ) {
-  const config = workspaceConfiguration(headers)
+  const workloadToken = headers?.get('x-vercel-oidc-token')
   const identity = linkedGoogleIdentity(user)
-  if (!config || !identity) return null
-  const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
-  const workspace = await approvedStaff(payload, { subject: user.id, sessionId, identity, config })
-  return workspace ? { payload, identity, workspace } : null
+  if (!headers || !workspaceConfiguration(headers) || !identity) return null
+  const subject = user.id
+  try {
+    const [payload, { approvedStaff }] = await Promise.all([loadPayload(), import('./approvals')])
+    const { google: config, trial } = await staffLoginMethods(payload, headers)
+    if (!config || (trial && trial.subject !== subject)) return null
+    const binding = { subject, sessionId, identity, config }
+    const workspace = await approvedStaff(payload, binding, workloadToken, Boolean(trial))
+    if (trial && (workspace?.staffId !== trial.id || workspace.role !== 'admin' || trial.expiresAt <= Date.now()))
+      return null
+    return workspace ? { payload, identity, workspace } : null
+  } catch {
+    throw new Error('Workspace approval unavailable')
+  }
 }
 
 export function workspaceApproval(payload?: Payload, headers?: Headers) {

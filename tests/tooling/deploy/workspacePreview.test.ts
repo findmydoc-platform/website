@@ -386,6 +386,15 @@ it('grants workflow identity only to an isolated main publisher without package 
   expect(alias.if).toContain("steps.vercel_preview.outputs.publishWorkspace == 'false'")
 })
 
+it('isolates unrelated label events from pending and running PR previews', () => {
+  const workflow = parse(
+    readFileSync(new URL('../../../.github/workflows/deploy-preview.yml', import.meta.url), 'utf8'),
+  )
+  expect(workflow.concurrency.group).toContain(
+    "${{ github.event.action == 'labeled' && github.event.label.name != 'deploy-preview' && '-labels' || '' }}",
+  )
+})
+
 it('requests trusted PR previews only with the deploy-preview label', () => {
   const workflow = parse(
     readFileSync(new URL('../../../.github/workflows/deploy-preview.yml', import.meta.url), 'utf8'),
